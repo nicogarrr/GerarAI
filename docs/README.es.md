@@ -1,4 +1,4 @@
-> Versión original en español del README (conservada por referencia). El README principal está en inglés: [../README.md](../README.md).
+> Versión original en español del README (conservada por referencia). El README principal está en español: [../README.md](../README.md); el resumen en inglés es [../README.en.md](../README.en.md).
 
 # GerarAI — Research OS de inversión personal
 
@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/nicogarrr/GerarAI?include_prereleases&label=release&color=orange)](https://github.com/nicogarrr/GerarAI/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](../LICENSE)
 
-**GerarAI es tu memoria de inversor a largo plazo.** No es un terminal más ni una fábrica de DCF: es donde vive por qué sigues o posees cada empresa, qué evidencias sostienen tu tesis, qué la contradice y qué ha cambiado con el tiempo.
+**GerarAI es tu memoria de inversor para cualquier plazo: intradía, corto, medio o largo.** No es un terminal más ni una fábrica de DCF: es donde vive por qué sigues o posees cada empresa, qué evidencias sostienen tu tesis, qué la contradice y qué ha cambiado con el tiempo. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos; los datos llegan con el retraso de cada fuente y licencia, con la hora de cada precio visible, sin fingir tiempo real.
 
 > Esto no es asesoramiento financiero. Los datos pueden llegar con retraso o estar incompletos según el proveedor.
 

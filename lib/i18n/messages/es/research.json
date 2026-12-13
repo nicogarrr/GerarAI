@@ -3255,6 +3255,30 @@
     "position": "Posición",
     "noPosition": "Sin posición",
     "expectedWindow": "Ventana esperada",
-    "dependsOn": "Depende de {kind}"
+    "dependsOn": "Depende de {kind}",
+    "states": {
+      "confirmado": "Confirmado",
+      "cumplido": "Cumplido",
+      "en_plazo": "En plazo",
+      "retrasado": "Retrasado",
+      "contradicho": "Contradicho",
+      "sin_datos": "Sin datos"
+    },
+    "relations": {
+      "confirma": "Confirma",
+      "retrasa": "Retrasa",
+      "contradice": "Contradice",
+      "actualiza": "Actualiza"
+    },
+    "kinds": {
+      "guidance": "Previsiones de la empresa",
+      "metrica": "Métrica",
+      "otro": "Otro"
+    },
+    "decisions": {
+      "mantener": "Mantener",
+      "actualizar": "Actualizar",
+      "descartar": "Descartar"
+    }
   }
 }

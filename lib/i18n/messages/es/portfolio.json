@@ -335,7 +335,7 @@
       "noThesisDraft": "Sin tesis publicada vigente (hay borrador sin publicar): excluida de la previsión.",
       "adrWithoutListedValues": "ADR sin valores por acción cotizada: comparación con el precio no verificada (N/D).",
       "currencyMismatch": "Moneda de la posición distinta de la moneda de cotización de la compañía: comparación sin conversión verificada (N/D).",
-      "basisUnverified": "Base de valoración no verificada (tesis sin value_per_share_basis del motor): comparación con el precio N/D, nunca asumida.",
+      "basisUnverified": "Base de valoración no verificada (tesis sin valor por acción del motor): comparación con el precio N/D, nunca asumida.",
       "noComputableIntrinsic": "Tesis sin valores intrínsecos computables.",
       "noBaseValue": "Sin valor en moneda base (conversión N/D): no se suma a la cartera.",
       "valuationHold": "Valoración pendiente: {reason}."
@@ -1108,7 +1108,7 @@
     "caymanIssuerNoVerifiedRate": "Emisor constituido en Islas Caimán (ADS en NYSE; la sede en Hong Kong es la que figura como domicilio en la base de datos). Sin tipo de retención verificado.",
     "noDomicileNoVerifiedRate": "Sin domicilio ni emisor verificado; retención no verificada.",
     "caymanZeroScenarioConditions": "Escenario 0 % = solo ley de Islas Caimán (20-F Item 10.E): sin retención en Caimán. Condiciones: Alibaba no cree ser residente fiscal en China, pero si las autoridades chinas la trataran como tal podría aplicarse 20 % de IIT a un tenedor persona física no residente, con reducción por convenio incierta para ADS. Comisiones del depositario aparte. Retención efectiva del broker: NO verificada.",
-    "declaredFutureExDate": "Declarado con ex_date futura según el proveedor de datos (no verificado contra fuente primaria); no alimenta la réplica.",
+    "declaredFutureExDate": "Declarado con fecha ex-dividendo futura según el proveedor de datos (no verificado contra fuente primaria); no alimenta la réplica.",
     "ingested": "INGESTADO",
     "subsetPrefix": "Subconjunto cubierto: hay posiciones excluidas sin tipo de cambio o sin retención verificada (sin datos, no cero). ",
     "issuerInTemplate": "Emisor en {domicilio} sin tipo de retención verificado.",

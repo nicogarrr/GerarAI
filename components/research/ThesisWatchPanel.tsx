@@ -48,6 +48,34 @@ const KIND_KEYS = {
   financiacion: 'labels.eventTypes.financiacion',
 } as const;
 
+// Códigos cerrados de thesis_watch.py: se pintan con etiqueta i18n
+// (research.thesisWatch.*), nunca como snake_case crudo del backend.
+// Claves literales a propósito: el guard de huérfanas las ve en el fuente.
+const STATE_KEYS: Record<string, string> = {
+  confirmado: 'research.thesisWatch.states.confirmado',
+  cumplido: 'research.thesisWatch.states.cumplido',
+  en_plazo: 'research.thesisWatch.states.en_plazo',
+  retrasado: 'research.thesisWatch.states.retrasado',
+  contradicho: 'research.thesisWatch.states.contradicho',
+  sin_datos: 'research.thesisWatch.states.sin_datos',
+};
+const RELATION_KEYS: Record<string, string> = {
+  confirma: 'research.thesisWatch.relations.confirma',
+  retrasa: 'research.thesisWatch.relations.retrasa',
+  contradice: 'research.thesisWatch.relations.contradice',
+  actualiza: 'research.thesisWatch.relations.actualiza',
+};
+const EXTRA_KIND_KEYS: Record<string, string> = {
+  guidance: 'research.thesisWatch.kinds.guidance',
+  metrica: 'research.thesisWatch.kinds.metrica',
+  otro: 'research.thesisWatch.kinds.otro',
+};
+const DECISION_KEYS: Record<string, string> = {
+  mantener: 'research.thesisWatch.decisions.mantener',
+  actualizar: 'research.thesisWatch.decisions.actualizar',
+  descartar: 'research.thesisWatch.decisions.descartar',
+};
+
 const STATE_CLASS: Record<string, string> = {
   confirmado: 'bg-emerald-500/10 text-emerald-300',
   cumplido: 'bg-emerald-500/10 text-emerald-300',
@@ -84,6 +112,15 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
 
   if (!data || data.thesis_version == null) return null;
   if (!data.enabled && data.items.length === 0) return null;
+
+  // Un código futuro desconocido se humaniza (guiones bajos → espacios):
+  // jamás se pinta snake_case interno como texto.
+  const watchLabel = (keys: Record<string, string>, code: string) => (code in keys
+    ? t(keys[code] as Parameters<typeof t>[0])
+    : code.replace(/_/g, ' '));
+  const kindLabel = (kind: string) => (kind in KIND_KEYS
+    ? t(KIND_KEYS[kind as keyof typeof KIND_KEYS])
+    : watchLabel(EXTRA_KIND_KEYS, kind));
 
   const decide = async (eventId: number, decision: 'mantener' | 'actualizar' | 'descartar') => {
     setError(false);
@@ -129,9 +166,9 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium text-gray-200">{item.label}</span>
                 <Badge className={STATE_CLASS[item.state] ?? STATE_CLASS.sin_datos}>
-                  {item.state}
+                  {watchLabel(STATE_KEYS, item.state)}
                 </Badge>
-                <span className="text-xs text-gray-500">{item.kind in KIND_KEYS ? t(KIND_KEYS[item.kind as keyof typeof KIND_KEYS]) : item.kind}</span>
+                <span className="text-xs text-gray-500">{kindLabel(item.kind)}</span>
                 {item.expected_window ? (
                   <span className="text-xs text-gray-500">
                     {t('research.thesisWatch.expectedWindow')}: {item.expected_window}
@@ -139,7 +176,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                 ) : null}
                 {item.depends_on ? (
                   <span className="text-xs text-gray-500">
-                    {t('research.thesisWatch.dependsOn', { kind: item.depends_on })}
+                    {t('research.thesisWatch.dependsOn', { kind: kindLabel(item.depends_on) })}
                   </span>
                 ) : null}
               </div>
@@ -161,7 +198,9 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
               <li key={event.id} className="relative">
                 <p className="text-sm text-gray-200">
                   {event.observed_date ? `${event.observed_date} · ` : ''}
-                  {event.label} · {event.relation} ({event.state_before} → {event.state_after})
+                  {event.label} · {watchLabel(RELATION_KEYS, event.relation)}
+                  {' '}({watchLabel(STATE_KEYS, event.state_before)}
+                  {' → '}{watchLabel(STATE_KEYS, event.state_after)})
                 </p>
                 {event.assumption ? (
                   <p className="mt-0.5 text-xs text-gray-500">
@@ -183,7 +222,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                 ) : null}
                 {decision ? (
                   <p className="mt-1 text-xs text-emerald-300">
-                    {t('research.thesisWatch.decided', { decision })}
+                    {t('research.thesisWatch.decided', { decision: watchLabel(DECISION_KEYS, decision) })}
                   </p>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-2">
