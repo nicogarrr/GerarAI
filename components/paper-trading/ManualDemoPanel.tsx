@@ -57,7 +57,7 @@ export type ManualDemoPanelProps = {
     /** Epoch ms en que se consultaron las cotizaciones de `valuation`. */
     valuationAsOf?: number | null;
     /** Vuelve a consultar cotizaciones bajo demanda. El panel lo llama solo:
-     *  cada 60 s con la pestaña visible y posiciones abiertas, y al pulsar el
+     *  según el horizonte, con pestaña visible y posiciones abiertas, o con el
      *  botón manual. */
     refreshValuation?: () => Promise<RefreshResult>;
     /** Cadencia de auto-refresco según horizonte (suelo 60 s). */
@@ -80,10 +80,11 @@ const ASOF_OPTIONS: Intl.DateTimeFormatOptions = { timeZone: 'Europe/Madrid', ho
 const VALUATION_REFRESH_MS = 60_000;
 const MAX_REFRESH_BACKOFF_MS = 16 * 60_000;
 
-function ValuationSummary({ valuation, asOf, onRefresh, pending, error }: {
+function ValuationSummary({ valuation, asOf, onRefresh, refreshIntervalMs, pending, error }: {
     valuation: DemoValuation;
     asOf: number | null;
     onRefresh: (() => void) | null;
+    refreshIntervalMs: number | null;
     pending: boolean;
     error: string | null;
 }) {
@@ -111,6 +112,9 @@ function ValuationSummary({ valuation, asOf, onRefresh, pending, error }: {
             ) : null}
             <p className="text-xs text-gray-500">
                 {ti('paperTrading.valuation.note')}
+                {refreshIntervalMs !== null ? (
+                    <>. {ti('paperTrading.valuation.refreshHint', { minutes: f.formatNumber(refreshIntervalMs / 60_000) })}</>
+                ) : null}
                 {asOf ? ti('paperTrading.valuation.asOf', { time: asofFormat.format(new Date(asOf)) }) : ''}.
             </p>
             {error ? <p role="alert" className="text-xs text-amber-300">{error}</p> : null}
@@ -130,7 +134,7 @@ function ValuationSummary({ valuation, asOf, onRefresh, pending, error }: {
  * Es una demo de práctica con dinero ficticio: las operaciones se registran
  * con el precio que introduce el usuario (manual simulada). No hay motor de
  * órdenes límite ni conexión con un broker; el registro sigue siendo manual.
- * Lo único automático es la reconsulta de la valoración mostrada (cada 60 s
+ * Lo único automático es la reconsulta de la valoración mostrada (según el horizonte
  * con la pestaña visible), nunca el precio de los fills.
  */
 export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitSplit, fetchOptionChain = null, valuation: initialValuation = null, valuationAsOf = null, refreshValuation, historyHasMore = false, historyNextBefore = null, loadMoreHistory, refreshSeconds = 60 }: ManualDemoPanelProps) {
@@ -266,27 +270,28 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
     // Auto-refresco de la valoración: una cotización servida envejece sola,
     // así que el panel la reconsulta periódicamente sin acción del usuario.
     // Puertas: pestaña visible, posiciones abiertas, candado compartido y
-    // backoff exponencial tras fallos (60s×2^n, tope 16 min).
+    // backoff exponencial tras fallos (intervalo×2^n, tope 16 min).
     // Al volver a la pestaña se repone si el último intento ya cumplió su
     // espera. Sin endpoint nuevo: reutiliza la acción de valoración.
     // La cadencia es APROXIMADA: el intervalo marca los ticks y due() mide
     // desde el inicio de la última consulta, así que el ritmo real es
-    // 60-120 s según fase y duración del fetch, y mayor con backoff o
-    // Retry-After. El copy lo dice («aproximadamente»): nada de prometer
+    // de 1-2 intervalos según la fase y duración de la consulta, o más con
+    // backoff o Retry-After. El copy lo dice («aproximadamente»): nada de prometer
     // una monitorización exacta.
     const hasPositions = positions.length > 0;
+    const refreshIntervalMs = Math.max(VALUATION_REFRESH_MS, refreshSeconds * 1000);
     useEffect(() => {
         if (!refreshValuation || !hasPositions) return;
         const due = () => {
             const lock = refreshLock.current;
-            const wait = Math.min(Math.max(VALUATION_REFRESH_MS, refreshSeconds * 1000) * 2 ** lock.failures, MAX_REFRESH_BACKOFF_MS);
+            const wait = Math.min(refreshIntervalMs * 2 ** lock.failures, MAX_REFRESH_BACKOFF_MS);
             return Date.now() - lock.lastStart >= wait && Date.now() >= lock.holdUntil;
         };
         const tick = () => {
             if (document.visibilityState !== 'visible' || !due()) return;
             void runRefresh();
         };
-        const timer = window.setInterval(tick, Math.max(VALUATION_REFRESH_MS, refreshSeconds * 1000));
+        const timer = window.setInterval(tick, refreshIntervalMs);
         const onVisible = () => {
             if (document.visibilityState === 'visible' && due()) tick();
         };
@@ -295,7 +300,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisible);
         };
-    }, [refreshValuation, hasPositions, runRefresh, refreshSeconds]);
+    }, [refreshValuation, hasPositions, runRefresh, refreshIntervalMs]);
     return (
         <div className="mt-6 space-y-6">
             <p className="rounded-lg border border-gray-800 bg-gray-900/40 p-3 text-sm text-gray-400">
@@ -355,7 +360,14 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                 <TabsContent value="posiciones" className="mt-4">
                     <Panel title={ti('paperTrading.panel.positionsPanel')}>
                         {activeValuation ? (
-                            <ValuationSummary valuation={activeValuation} asOf={asOf} onRefresh={refreshValuation ? onRefresh : null} pending={refreshBusy} error={refreshError} />
+                            <ValuationSummary
+                                valuation={activeValuation}
+                                asOf={asOf}
+                                onRefresh={refreshValuation ? onRefresh : null}
+                                refreshIntervalMs={refreshValuation && hasPositions ? refreshIntervalMs : null}
+                                pending={refreshBusy}
+                                error={refreshError}
+                            />
                         ) : refreshValuation && positions.length > 0 ? (
                             <div className="mb-3 space-y-2">
                                 <p className="text-xs text-gray-500">
