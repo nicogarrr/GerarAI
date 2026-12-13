@@ -15,13 +15,29 @@
 #
 # BACKUP_VERIFY=auto|full|light (default auto). BACKUP_KEEP default 7
 # (matches the VM since 2026-12-12; repo default was 2 and had diverged).
+#
+# Disk retention beyond verified dumps: a dump whose verification fails
+# was retained FOREVER (rotation only touched verified markers), so a
+# streak of failing nights filled the disk with ~DB/8 each, and the
+# append-only logs grew without bound. Now: unverified timestamped
+# dumps keep the newest BACKUP_UNVERIFIED_KEEP (default 2) and any
+# older than BACKUP_UNVERIFIED_MAX_AGE_D (default 14) beyond that are
+# removed; logs over BACKUP_LOG_MAX_BYTES (default 10 MiB) rotate to a
+# single .1 generation. Verified dumps and the newest strict dump keep
+# their existing protection.
 set -euo pipefail
 DIR="${BACKUP_DIR:-$HOME/backups}"
 SOURCE="${PG_SOURCE_CONTAINER:-cavaai-postgres}"
 IMAGE="${PG_VERIFY_IMAGE:-postgres:17}"
 KEEP="${BACKUP_KEEP:-7}"
 VERIFY="${BACKUP_VERIFY:-auto}"
+UNVERIFIED_KEEP="${BACKUP_UNVERIFIED_KEEP:-2}"
+UNVERIFIED_MAX_AGE_D="${BACKUP_UNVERIFIED_MAX_AGE_D:-14}"
+LOG_MAX_BYTES="${BACKUP_LOG_MAX_BYTES:-10485760}"
 [[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || exit 2
+[[ "$UNVERIFIED_KEEP" =~ ^[0-9]+$ ]] || exit 2
+[[ "$UNVERIFIED_MAX_AGE_D" =~ ^[1-9][0-9]*$ ]] || exit 2
+[[ "$LOG_MAX_BYTES" =~ ^[1-9][0-9]*$ ]] || exit 2
 [[ "$VERIFY" == auto || "$VERIFY" == full || "$VERIFY" == light ]] || exit 2
 mkdir -p "$DIR"
 LOG="$DIR/pg-daily.log"
@@ -133,5 +149,31 @@ for marker in "${markers[@]}"; do
   kept=$((kept + 1))
   if (( kept > KEEP )) && [[ "$marker" != "$newest_strict" ]]; then
     rm -f -- "$DIR/$dump" "$DIR/$dump.sha256" "$DIR/$marker"
+  fi
+done
+
+# Retencion de dumps NO verificados con marca temporal: se conservan los
+# UNVERIFIED_KEEP mas nuevos (evidencia del fallo reciente) y se borran
+# los demas solo si superan la edad maxima. Un dump sin marca temporal
+# (manual/legacy) nunca se toca.
+unverified_kept=0
+while IFS= read -r dump; do
+  [[ -n "$dump" ]] || continue
+  [[ -f "$DIR/$dump.verified" || -f "$DIR/$dump.verified-light" ]] && continue
+  unverified_kept=$((unverified_kept + 1))
+  if (( unverified_kept > UNVERIFIED_KEEP )) \
+     && [[ -n "$(find "$DIR/$dump" -mtime +"$UNVERIFIED_MAX_AGE_D" -print 2>/dev/null)" ]]; then
+    rm -f -- "$DIR/$dump" "$DIR/$dump.sha256"
+    log "ROTATE unverified dump older than ${UNVERIFIED_MAX_AGE_D}d removed: $dump"
+  fi
+done < <(find "$DIR" -maxdepth 1 -type f -name 'pg-daily-[0-9]*T[0-9]*-*.sql.gz' -printf '%f\n' | sort -r)
+
+# Logs acotados: una sola generacion .1 por log.
+for logfile in pg-daily.log pg-cleanup.log pg-verify-container.log pg-verify.out pg-verify.err; do
+  if [[ -f "$DIR/$logfile" ]]; then
+    size="$(stat -c %s "$DIR/$logfile" 2>/dev/null || echo 0)"
+    if [[ "$size" =~ ^[0-9]+$ ]] && (( size > LOG_MAX_BYTES )); then
+      mv -f -- "$DIR/$logfile" "$DIR/$logfile.1"
+    fi
   fi
 done
