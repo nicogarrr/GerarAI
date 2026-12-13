@@ -183,6 +183,9 @@ export default function PortfolioTransactions({ transactions, userId, page, erro
   // las dos formas de empezar en vez de «Sin movimientos en esta página».
   const filters = page?.filters;
   const filtered = hasTransactionFilters(filters);
+  // defaultValue no actualiza un control ya editado. Al cambiar de página o
+  // filtro (incluido Atrás), los dos campos deben reflejar la consulta aplicada.
+  const filterKey = transactionsHref(filters, page?.offset);
   const noTransactionsAtAll = transactions.length === 0 && (!page || page.total === 0) && !filtered;
 
   const handleDelete = async (transactionId: string) => {
@@ -223,12 +226,12 @@ export default function PortfolioTransactions({ transactions, userId, page, erro
           <input type="hidden" name="tab" value="movimientos" />
           <label className="grid gap-1 text-xs text-gray-400">
             {ti('common.labels.ticker')}
-            <input name="ticker" defaultValue={filters?.ticker ?? ''} placeholder={ti('portfolio.transactions.filterAll')} autoCapitalize="characters" maxLength={32}
+            <input key={filterKey} name="ticker" defaultValue={filters?.ticker ?? ''} placeholder={ti('portfolio.transactions.filterAll')} autoCapitalize="characters" maxLength={32}
               className="min-h-11 w-28 rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-100 sm:text-sm md:min-h-9" />
           </label>
           <label className="grid gap-1 text-xs text-gray-400">
             {ti('portfolio.transactions.filterType')}
-            <select name="type" defaultValue={filters?.type ?? ''} className="min-h-11 rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-100 sm:text-sm md:min-h-9">
+            <select key={filterKey} name="type" defaultValue={filters?.type ?? ''} className="min-h-11 rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-100 sm:text-sm md:min-h-9">
               <option value="">{ti('portfolio.transactions.filterAll')}</option>
               <option value="buy">{ti('portfolio.transactions.typeBuys')}</option>
               <option value="sell">{ti('portfolio.transactions.typeSells')}</option>
@@ -272,12 +275,7 @@ export default function PortfolioTransactions({ transactions, userId, page, erro
               </>
             ) : (
               filtered && page?.total === 0 ? (
-                <>
-                  <p className="text-gray-500 text-sm mb-4">{ti('portfolio.transactions.emptyFiltered')}</p>
-                  <Button asChild variant="outline" className="min-h-11">
-                    <Link prefetch={false} href={transactionsHref(undefined)}>{ti('portfolio.transactions.filterClear')}</Link>
-                  </Button>
-                </>
+                <p className="text-gray-500 text-sm">{ti('portfolio.transactions.emptyFiltered')}</p>
               ) : (
                 <>
                   <p className="text-gray-500 text-sm mb-4">{ti('portfolio.transactions.emptyPage')}</p>
