@@ -52,6 +52,7 @@ import os
 import re
 import time
 import urllib.parse
+import gzip
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -378,6 +379,12 @@ class BdeClient:
                 request = urllib.request.Request(url, headers=_HEADERS)
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - host fijo BdE
                     raw = response.read()
+            # El BdE sirve SIEMPRE gzip (content-encoding: gzip aunque no se
+            # pida; medido en vivo 2026-12-14). Sin descomprimir, toda
+            # respuesta real fallaba al decodificar UTF-8 y el conector se
+            # declaraba "no disponible" en cada llamada.
+            if raw[:2] == b"\x1f\x8b":
+                raw = gzip.decompress(raw)
             return json.loads(raw.decode("utf-8"))
         except BdeError:
             raise

@@ -9,6 +9,7 @@ día; el test pinea el parseo y la procedencia, no la frescura del dato.
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
 
 import pytest
@@ -116,6 +117,20 @@ def test_fail_closed_serie_ajena_duplicados_y_longitudes():
         parse_favoritas([], specs=(spec,), vintage="x")
     with pytest.raises(BdeError, match="no catalogada"):
         spec_for("credito_hogares")  # sin código verificado: no se inventa
+
+
+def test_respuesta_gzip_real_se_descomprime(monkeypatch):
+    """El BdE sirve siempre gzip (medido en vivo 2026-12-14); sin descomprimir,
+    toda respuesta real era UnicodeDecodeError -> "no disponible"."""
+    monkeypatch.setenv("GERARAI_BDE_MACRO_ENABLED", "1")
+    payload = [
+        {"serie": "DTNPDE2010_P0000P_PS_APU", "fechaValor": "2026-04-01T08:15:00Z", "valor": 101.4},
+    ]
+    zipped = gzip.compress(json.dumps(payload).encode())
+    client = BdeClient(opener=lambda url: zipped)
+    out = client.latest(("deuda_pde_pib",))
+    assert out["deuda_pde_pib"].latest.value == 101.4
+    assert out["deuda_pde_pib"].latest.period == "2026-04-01"
 
 
 def test_cache_y_rate_limit_respetuoso(monkeypatch):
