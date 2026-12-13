@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -96,7 +96,7 @@ def _latest_metrics(db: Session) -> dict[int, dict[str, CalculatedMetric]]:
             func.row_number()
             .over(
                 partition_by=(CalculatedMetric.company_id, CalculatedMetric.metric),
-                order_by=(CalculatedMetric.period.desc(), desc(CalculatedMetric.id)),
+                order_by=(CalculatedMetric.period.desc(), CalculatedMetric.id.desc()),
             )
             .label("rn"),
         )
@@ -152,7 +152,7 @@ def _pb_review_reasons(row: CalculatedMetric, pb: Decimal, trace: dict, today: d
     if all(k in trace for k in keys):
         price, equity, shares = (_finite_decimal(trace[k]) for k in keys)
         ratio = _finite_decimal(trace.get("adr_ratio") or "1")
-        if any(v is None or v <= 0 for v in (price, equity, shares, ratio)):
+        if price is None or equity is None or shares is None or ratio is None or min(price, equity, shares, ratio) <= 0:
             reasons.append("pb_inputs_inconsistent")
         else:
             expected = price * shares * factor / equity / ratio
