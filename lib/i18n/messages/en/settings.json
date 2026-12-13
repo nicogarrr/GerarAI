@@ -341,5 +341,18 @@
     "saved": "Username saved.",
     "cooldown": "You can only change it once every 30 days. Next change: {date}.",
     "cooldownShort": "You can only change your username once every 30 days."
+  },
+  "horizon": {
+    "title": "Your horizon",
+    "description": "Intraday, short, medium or long term. It sets defaults; it hides no module.",
+    "options": {
+      "intradia": "Intraday",
+      "corto": "Short term",
+      "medio": "Medium term",
+      "largo": "Long term"
+    },
+    "note": "Market data may be delayed depending on the source; every price shows its timestamp.",
+    "saved": "Horizon saved.",
+    "invalid": "Invalid horizon."
   }
 }
