@@ -22,14 +22,29 @@ from typing import Any
 from app.valuation.currency import normalize_currency
 
 
-def position_base_value(position: Any) -> Decimal | None:
+def position_base_value(
+    position: Any, base_currency: str | None = None
+) -> Decimal | None:
+    """Valor en ``base_currency`` (por defecto, la base de la posicion).
+
+    Con una base pedida distinta (el total de Inicio/Cartera, o euros para
+    Hacienda), ``market_value_base`` solo vale si esta en esa misma divisa:
+    si esta en otra, no se rotula como si fuera la pedida; se deriva del
+    nativo cuando la posicion cotiza en la divisa pedida y, si no, es
+    desconocido (``None``), nunca un importe en otra unidad.
+    """
     if getattr(position, "valuation_hold_reason", None):
         return None
-    if position.market_value_base is not None:
-        return Decimal(position.market_value_base)
-    base = position.base_currency or "EUR"
-    pos_major, pos_divisor = normalize_currency(position.currency or base)
+    stored_base = position.base_currency or "EUR"
+    base = base_currency or stored_base
     base_major, base_divisor = normalize_currency(base)
+    if base_major is None:
+        return None
+    if position.market_value_base is not None:
+        stored_major, stored_divisor = normalize_currency(stored_base)
+        if stored_major == base_major:
+            return Decimal(position.market_value_base) * base_divisor / stored_divisor
+    pos_major, pos_divisor = normalize_currency(position.currency or base)
     if pos_major is None or pos_major != base_major:
         return None
     native = getattr(position, "market_value_native", None)
