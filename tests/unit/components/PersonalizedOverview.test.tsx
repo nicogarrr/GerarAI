@@ -992,7 +992,10 @@ describe('PersonalizedOverview', () => {
         // Arriba de todo: antes de la tarjeta de cartera.
         const portfolioHeading = screen.getByRole('heading', { name: 'Tu cartera hoy' });
         expect(priority.compareDocumentPosition(portfolioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(within(priority).getByRole('heading', { name: 'Qué ha cambiado hoy' })).toBeInTheDocument();
+        // Anti-duplicado (queja 2026-12-13): el h1 «Qué ha cambiado» ya titula
+        // la página; la tarjeta no repite «Qué ha cambiado hoy» como heading.
+        expect(within(priority).queryByRole('heading', { name: /Qué ha cambiado/ })).not.toBeInTheDocument();
+        expect(screen.getAllByRole('heading', { name: /Qué ha cambiado/ })).toHaveLength(1);
         const rows = priority.querySelectorAll('ul > li');
         expect(rows).toHaveLength(2);
         // 1 alerta accionable: la disparada, a la tarjeta decidible de su
