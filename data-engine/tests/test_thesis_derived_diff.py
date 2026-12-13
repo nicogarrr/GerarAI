@@ -6,7 +6,7 @@ from app.api.routes.thesis import derived_thesis_diff
 
 
 def _v(**kw):
-    base = dict(rating="expensive", bear_value=100, base_value=200, bull_value=300,
+    base = dict(rating="expensive", expected_value=210, bear_value=100, base_value=200, bull_value=300,
                 data_confidence_score=85, source_coverage_score=95, red_team_score=36,
                 created_at=datetime(2026, 10, 18, tzinfo=UTC))
     base.update(kw)
@@ -36,3 +36,8 @@ def test_changes_are_listed_in_spanish():
     assert d["rating_changed"] is True
     s = d["change_summary"]
     assert "cambia la calificación" in s and "escenario base +5,0 %" in s and "red team 36 → 40" in s
+
+
+def test_expected_value_change_is_explained_first():
+    d = derived_thesis_diff(_v(), _v(expected_value=231))
+    assert "valor esperado +10,0 %" in d["change_summary"]

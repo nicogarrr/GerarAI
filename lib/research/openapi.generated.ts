@@ -17716,6 +17716,8 @@ export interface components {
             created_at: string;
             /** Derived */
             derived?: boolean | null;
+            /** Fair Value Change Pct */
+            fair_value_change_pct?: number | null;
             /** Rating Changed */
             rating_changed: boolean;
         };
@@ -17736,6 +17738,7 @@ export interface components {
             status: string;
             /** Updated At */
             updated_at: string;
+            valuation: components["schemas"]["ThesisHistoryValuationOut"];
             /** Version */
             version: number;
         };
@@ -17750,6 +17753,32 @@ export interface components {
             provenance: components["schemas"]["ProvenanceOut"];
             /** Ticker */
             ticker: string;
+        };
+        /**
+         * ThesisHistoryValuationOut
+         * @description Valor razonable persistido en esa versión; withheld_reason lo marca archivado.
+         */
+        ThesisHistoryValuationOut: {
+            /** Base Value */
+            base_value: number | null;
+            /** Bear Value */
+            bear_value: number | null;
+            /** Bull Value */
+            bull_value: number | null;
+            /** Currency */
+            currency: string | null;
+            /** Current Price */
+            current_price: number | null;
+            /** Expected Value */
+            expected_value: number | null;
+            /** Margin Of Safety */
+            margin_of_safety: number | null;
+            /** Valuation Basis */
+            valuation_basis: {
+                [key: string]: unknown;
+            } | null;
+            /** Withheld Reason */
+            withheld_reason: string | null;
         };
         /**
          * ThesisHumanInput

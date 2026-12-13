@@ -58,6 +58,9 @@ def _seed_company_with_versions(tenant_ext: str) -> str:
             tenant_id=tenant_pk, company_id=company.id, version=version,
             status="published", thesis_markdown="t", executive_summary="e",
             rating="buy" if version == 2 else "watch",
+            expected_value=120 if version == 2 else 100,
+            bear_value=80, base_value=110, bull_value=150,
+            current_price=90, margin_of_safety=0.25,
         ))
     db.commit()
     db.close()
@@ -89,11 +92,22 @@ def test_history_envelope_and_derived_diff(monkeypatch) -> None:
     v2, v1 = payload["history"]
     assert set(v2) == {
         "id", "version", "status", "rating", "red_team_score",
-        "data_confidence_score", "created_at", "updated_at", "diff",
+        "data_confidence_score", "created_at", "updated_at", "valuation", "diff",
     }
-    # Rama derivada: 5 claves con derived=true.
+    # Histórico del valor razonable: cifra persistida de cada versión y
+    # cambio explicado frente a la anterior (100 -> 120 = +20 %).
+    assert v2["valuation"]["expected_value"] == 120
+    assert v2["valuation"]["currency"] == "USD"
+    # Sin modelo publicable vigente la cifra histórica se enseña como
+    # archivo fechado, marcada: no se borra el histórico ni se vende actual.
+    assert v2["valuation"]["withheld_reason"]
+    assert v1["valuation"]["expected_value"] == 100
+    assert v2["diff"]["fair_value_change_pct"] == 20.0
+    assert "valor esperado +20,0 %" in v2["diff"]["change_summary"]
+    # Rama derivada: derived=true.
     assert set(v2["diff"]) == {
-        "change_summary", "affected_assumptions", "rating_changed", "created_at", "derived",
+        "change_summary", "affected_assumptions", "rating_changed", "created_at",
+        "fair_value_change_pct", "derived",
     }
     assert v2["diff"]["derived"] is True
     assert v2["diff"]["rating_changed"] is True

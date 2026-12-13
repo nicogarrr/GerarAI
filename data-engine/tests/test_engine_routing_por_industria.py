@@ -153,3 +153,24 @@ def test_antiguas_entradas_cb_y_cpt_resuelven_por_reglas():
     # Y el ticker por sí solo ya no fuerza nada.
     assert resolve_engine_key(_co(ticker="CB")) == "standard_dcf"
     assert resolve_engine_key(_co(ticker="CPT")) == "standard_dcf"
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "engine"),
+    [
+        # En pérdidas / sin FCF: la etiqueta especulativa no debe robar el
+        # motor sectorial (un DCF de ingresos sobre float/depósitos inventa).
+        (dict(industry="Banks - Regional", tags=["pre_fcf"]), "bank"),
+        (dict(industry="Insurance - Life", tags=["speculative"]), "insurer"),
+        (dict(industry="REIT - Residential", tags=["pre_fcf"]), "reit"),
+        (dict(industry="REIT - Mortgage", tags=["pre_fcf"]), "bank"),
+        # Modelo declarado con tipo e industria genéricos: antes caía en DCF.
+        (dict(model="insurance_book_value"), "insurer"),
+        (dict(model="reit_nav"), "reit"),
+        (dict(model="bank_price_to_book"), "bank"),
+        # Sin señal sectorial, la etiqueta especulativa sigue mandando.
+        (dict(industry="Biotechnology", tags=["pre_fcf"]), "pre_revenue"),
+    ],
+)
+def test_sector_gana_a_etiqueta_especulativa_y_modelo_declarado(kwargs, engine):
+    assert resolve_engine_key(_co(**kwargs)) == engine
