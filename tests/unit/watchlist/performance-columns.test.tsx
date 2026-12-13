@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   entry: vi.fn(),
   monitor: vi.fn(),
   coverage: vi.fn(),
+  fx: vi.fn(),
   basics: vi.fn(),
   profile: vi.fn(),
   dca: vi.fn(),
@@ -39,7 +40,7 @@ vi.mock('@/lib/actions/market-workspace.actions', () => ({
   getResearchCompanyBasics: async () => null,
 }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({ getProfile: m.profile }));
-vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioFxContext: async () => ({ fxRates: {}, baseCurrency: 'EUR' }) }));
+vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioFxContext: m.fx }));
 vi.mock('@/lib/actions/dca-signals.actions', () => ({ getDcaSignals: m.dca }));
 
 type El = { type?: unknown; props?: Record<string, unknown> };
@@ -127,6 +128,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.dated.mockResolvedValue({});
   m.coverage.mockResolvedValue({ coverage: null, unavailable: true });
+  m.fx.mockResolvedValue({ fxRates: [], baseCurrency: 'EUR' });
   m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'stored' });
   m.basics.mockImplementation(async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, basic(s)])));
   m.profile.mockResolvedValue(null);
@@ -178,11 +180,38 @@ describe('/watchlist columnas de seguimiento', () => {
     }
   });
 
+  it('pinta 12 de 60 filas sin esperar FX ni cobertura y reutiliza un único contexto de cambio', async () => {
+    const symbols = Array.from({ length: 60 }, (_, i) => `T${String(i + 1).padStart(2, '0')}`);
+    m.state.mockResolvedValue({ items: symbols.map(item), unavailable: false });
+    m.coverage.mockReturnValue(new Promise(() => {}));
+    let resolveFx!: (context: unknown) => void;
+    m.fx.mockReturnValue(new Promise(resolve => { resolveFx = resolve; }));
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const page = await Promise.race([
+      Page({ searchParams: Promise.resolve({ page: '2', sort: 'symbol', dir: 'asc' }) }),
+      new Promise(resolve => setTimeout(() => resolve('bloqueada'), 2000)),
+    ]);
+    expect(order(page)).toEqual(symbols.slice(12, 24));
+    expect(m.basics).toHaveBeenCalledWith(symbols.slice(12, 24));
+    expect(m.entry).toHaveBeenCalledTimes(12);
+    expect(m.monitor.mock.calls.map(([values]) => values.length)).toEqual([12, 60]);
+    expect(m.fx).toHaveBeenCalledTimes(1);
+    expect(m.coverage).toHaveBeenCalledTimes(1);
+    const fxRates = [{ currency: 'USD', rate: 0.9 }];
+    resolveFx({ fxRates, baseCurrency: 'EUR' });
+    const streams = find(await paintDefault(page), 'AnalystTargetStream');
+    expect(streams).toHaveLength(12);
+    const target = await (streams[0].type as (p: unknown) => Promise<El>)(streams[0].props);
+    expect(target.props).toMatchObject({ symbol: 'T13', referencePrice: 100, fxRates, baseCurrency: 'EUR' });
+  });
+
   it('keeps the active thesis coverage denominator separate from the whole watchlist', async () => {
     m.state.mockResolvedValue({ items: [item('AAA'), item('BBB'), item('CCC')], unavailable: false });
     m.coverage.mockResolvedValue({ coverage: { covered: 1, evaluated: 2, followed: 3, paused: 1, coverage_pct: 50, generating: 0 }, unavailable: false });
     const { default: Page } = await import('@/app/(root)/watchlist/page');
-    const text = rawText(await Page({ searchParams: Promise.resolve({}) }));
+    const tree = await Page({ searchParams: Promise.resolve({}) });
+    const [stream] = find(tree, 'ThesisCoverageStream');
+    const text = rawText(await (stream.type as (p: unknown) => Promise<unknown>)(stream.props));
     expect(text).toContain('watchlist.page.thesisCoverage:{"covered":1,"evaluated":2,"pct":50}');
     expect(text).toContain('watchlist.page.thesisCoverageTotal:{"total":3}');
   });
