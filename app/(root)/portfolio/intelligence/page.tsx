@@ -39,6 +39,8 @@ const ATTRIBUTION_ND_LABEL_KEYS = {
   fundamental_growth: 'portfolio.intelligence.attrNd_fundamental_growth',
   multiple: 'portfolio.intelligence.attrNd_multiple',
   dividends: 'portfolio.intelligence.attrNd_dividends',
+  fees: 'portfolio.intelligence.attrNd_fees',
+  taxes: 'portfolio.intelligence.attrNd_taxes',
   buybacks: 'portfolio.intelligence.attrNd_buybacks',
   dilution: 'portfolio.intelligence.attrNd_dilution',
   fx: 'portfolio.intelligence.attrNd_fx',

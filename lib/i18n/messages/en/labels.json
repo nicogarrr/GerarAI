@@ -132,6 +132,8 @@
     "fundamental_growth": "Fundamental growth",
     "multiple": "Multiple",
     "dividends": "Dividends",
+    "fees": "Fees",
+    "taxes": "Taxes",
     "buybacks": "Buybacks",
     "dilution": "Dilution",
     "fx": "Currency",
