@@ -110,6 +110,12 @@ ING_CSV = (
 ).encode()
 
 
+def _anchors(res):
+    rec = res.reconciliation
+    assert rec is not None and rec.cash_is_statement_balance is False
+    return [(s.currency, s.amount, s.as_of, s.source) for s in rec.statement_cash]
+
+
 def test_ing_cash_statement_balance_chain_reconciles_and_dividend_is_visible():
     res = TransactionImportService().preview_import(ING_CSV, "movimientos.csv")
     assert res.detected_columns == {"broker": "ing_movimientos"}
@@ -120,6 +126,9 @@ def test_ing_cash_statement_balance_chain_reconciles_and_dividend_is_visible():
                for m in messages)
     assert any("Dividendo sintetico" in m and "no trae ISIN" in m for m in messages)
     assert any("movimiento de efectivo" in m for m in messages)
+    # Ancla de cuadre estructurada (la UI la pinta): saldo final del
+    # extracto, fechado en el movimiento mas reciente, no la caja de patas.
+    assert _anchors(res) == [("EUR", 1275.50, "2025-03-05", "ing_movimientos_saldo_final")]
 
 
 def test_ing_broken_balance_chain_is_an_error_with_the_difference():
@@ -127,6 +136,8 @@ def test_ing_broken_balance_chain_is_an_error_with_the_difference():
     res = TransactionImportService().preview_import(broken, "movimientos.csv")
     assert not res.success
     assert any("cadena de saldos no cuadra" in e.message for e in res.errors)
+    # La ruptura es visible Y el saldo declarado sigue como ancla.
+    assert _anchors(res) == [("EUR", 1275.50, "2025-03-05", "ing_movimientos_saldo_final")]
 
 
 def _n43_record(code: str, fields: dict[int, str]) -> str:
@@ -174,6 +185,9 @@ def test_renta4_norma43_reconciles_to_the_cent_and_dividend_is_visible():
     assert any("DIVIDENDO SINTETICO" in m and "no trae ISIN" in m for m in messages)
     # Sin número de cuenta en los avisos.
     assert not any("0000000001" in m for m in messages)
+    # Ancla por cuenta: saldo final del registro 33, fecha del ultimo
+    # movimiento (el 33 no trae fecha).
+    assert _anchors(res) == [("EUR", 1275.50, "2025-03-05", "norma43_saldo_final")]
 
 
 def test_norma43_wrong_final_balance_is_an_error():
@@ -182,6 +196,8 @@ def test_norma43_wrong_final_balance_is_an_error():
     assert not res.success
     assert any("no cuadra al centimo" in e.message and "diferencia -0.01" in e.message
                for e in res.errors)
+    # El saldo declarado (erroneo) se expone como ancla junto al error.
+    assert _anchors(res) == [("EUR", 1275.51, "2025-03-05", "norma43_saldo_final")]
 
 
 def test_self_bank_tolerant_cash_headers_and_fund_headers():
@@ -196,6 +212,7 @@ def test_self_bank_tolerant_cash_headers_and_fund_headers():
     assert res.detected_columns == {"broker": "banca_es_movimientos"}
     assert any("cuadra al centimo" in w.message for w in res.warnings)
     assert any("Dividendo sintetico" in w.message for w in res.warnings)
+    assert _anchors(res) == [("EUR", 1275.50, "2025-03-05", "banca_es_movimientos_saldo_final")]
 
     funds = (
         "Fecha;Concepto;ISIN;Valor;Títulos;Precio;Importe;Divisa\n"
