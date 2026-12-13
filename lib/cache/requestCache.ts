@@ -6,37 +6,47 @@
 interface CacheEntry<T> {
     data: T;
     timestamp: number;
+    /** Hasta cuándo se retiene la entrada para servirla como stale (SWR). */
+    retainUntil: number;
     promise?: Promise<T>;
+}
+
+export interface RequestCacheOptions<T> {
+    /**
+     * Ventana stale-while-revalidate (segundos tras el TTL): dentro de ella
+     * se devuelve el dato anterior AL INSTANTE y se refresca en segundo
+     * plano (precálculo), en vez de bloquear al primer render tras caducar
+     * con la carga completa. Fuera de la ventana se espera como siempre.
+     * Solo para lecturas cuya antigüedad ya se declara en la UI o cuyo
+     * desfase está documentado (clasificación /research, panel /mercados):
+     * nunca para datos de usuario donde servir viejo sería mentir.
+     */
+    staleSeconds?: number;
+    /**
+     * Fracción del TTL (0-1) a partir de la cual una lectura fresca dispara
+     * el refresco en segundo plano antes de caducar (precálculo proactivo):
+     * con 0.8 y TTL 60 s, a los 48 s ya se está recalculando y ningún
+     * render llega a ver la entrada caducada si el refresco tarda <12 s.
+     */
+    refreshAheadRatio?: number;
+    /**
+     * Si devuelve false el resultado NO se guarda (p. ej. clasificación
+     * degradada o payload con forma inválida): en primer plano se devuelve
+     * igual al llamador; en refresco de fondo se conserva el stale bueno.
+     */
+    validate?: (data: T) => boolean;
 }
 
 export class RequestCache {
     private cache = new Map<string, CacheEntry<unknown>>();
     private pendingRequests = new Map<string, Promise<unknown>>();
 
-    /**
-     * Get cached data or execute the fetcher function
-     * Deduplicates concurrent requests to the same key
-     */
-    async get<T>(
+    private launch<T>(
         key: string,
         fetcher: () => Promise<T>,
-        ttlSeconds: number = 60
+        ttlSeconds: number,
+        opts: RequestCacheOptions<T>,
     ): Promise<T> {
-        const now = Date.now();
-        const cached = this.cache.get(key);
-
-        // Return cached data if still valid
-        if (cached && (now - cached.timestamp) < ttlSeconds * 1000) {
-            return cached.data as T;
-        }
-
-        // If there's a pending request, wait for it instead of making a new one
-        const pending = this.pendingRequests.get(key);
-        if (pending) {
-            return pending as Promise<T>;
-        }
-
-        // Create new request
         const promise = fetcher()
             .then((data) => {
                 // Solo repuebla la caché si esta promesa sigue siendo la
@@ -45,8 +55,18 @@ export class RequestCache {
                 // .then tardío reintroduciría el dato obsoleto DESPUÉS de
                 // la invalidación (race invalidación-repoblación).
                 if (this.pendingRequests.get(key) === promise) {
-                    this.cache.set(key, { data, timestamp: now });
                     this.pendingRequests.delete(key);
+                    if (opts.validate?.(data) !== false) {
+                        // El TTL corre desde que el dato LLEGA, no desde que
+                        // se pidió: una carga de 10 s no debe nacer con el
+                        // TTL ya comido en 10 s.
+                        const arrivedAt = Date.now();
+                        this.cache.set(key, {
+                            data,
+                            timestamp: arrivedAt,
+                            retainUntil: arrivedAt + (ttlSeconds + (opts.staleSeconds ?? 0)) * 1000,
+                        });
+                    }
                 }
                 return data;
             })
@@ -56,9 +76,58 @@ export class RequestCache {
                 }
                 throw error;
             });
-
         this.pendingRequests.set(key, promise);
         return promise;
+    }
+
+    /**
+     * Get cached data or execute the fetcher function
+     * Deduplicates concurrent requests to the same key
+     */
+    async get<T>(
+        key: string,
+        fetcher: () => Promise<T>,
+        ttlSeconds: number = 60,
+        opts: RequestCacheOptions<T> = {},
+    ): Promise<T> {
+        const now = Date.now();
+        const cached = this.cache.get(key) as CacheEntry<T> | undefined;
+
+        if (cached) {
+            const ageMs = now - cached.timestamp;
+            if (ageMs < ttlSeconds * 1000) {
+                const ratio = opts.refreshAheadRatio;
+                if (
+                    ratio !== undefined && ratio > 0 && ratio < 1
+                    && ageMs >= ttlSeconds * 1000 * ratio
+                    && !this.pendingRequests.has(key)
+                ) {
+                    // Precálculo: se sirve el fresco y el siguiente render
+                    // ya encuentra el recalculado. El fallo de fondo no
+                    // rompe nada: queda la entrada vigente hasta caducar.
+                    void this.launch(key, fetcher, ttlSeconds, opts).catch(() => undefined);
+                }
+                return cached.data;
+            }
+            if (opts.staleSeconds && now < cached.retainUntil) {
+                // Stale-while-revalidate: respuesta inmediata con el dato
+                // anterior y un único refresco de fondo (single-flight vía
+                // pendingRequests). Si el refresco falla o degrada, el
+                // stale se conserva hasta agotar la ventana.
+                if (!this.pendingRequests.has(key)) {
+                    void this.launch(key, fetcher, ttlSeconds, opts).catch(() => undefined);
+                }
+                return cached.data;
+            }
+        }
+
+        // If there's a pending request, wait for it instead of making a new one
+        const pending = this.pendingRequests.get(key);
+        if (pending) {
+            return pending as Promise<T>;
+        }
+
+        return this.launch(key, fetcher, ttlSeconds, opts);
     }
 
     /**
@@ -78,12 +147,14 @@ export class RequestCache {
     }
 
     /**
-     * Clear expired entries
+     * Clear expired entries. Una entrada con ventana stale se retiene
+     * hasta su retainUntil aunque el ttl de limpieza sea menor: purgarla
+     * antes mataría el stale-while-revalidate que la retiene.
      */
     clearExpired(ttlSeconds: number = 300): void {
         const now = Date.now();
         for (const [key, entry] of this.cache.entries()) {
-            if ((now - entry.timestamp) >= ttlSeconds * 1000) {
+            if ((now - entry.timestamp) >= ttlSeconds * 1000 && now >= entry.retainUntil) {
                 this.cache.delete(key);
             }
         }
