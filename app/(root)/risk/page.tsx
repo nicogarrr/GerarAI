@@ -31,7 +31,7 @@ export default async function RiskPage() {
     }
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             <PortfolioRiskTabs />
             <header className="flex flex-col gap-3 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
