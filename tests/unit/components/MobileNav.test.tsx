@@ -1,7 +1,8 @@
+import { flattenNavItems, NAV_SECTIONS } from '@/lib/constants';
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
 import { markBrainReady, OPEN_BRAIN_PENDING_KEY } from '@/lib/brain/open-brain';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // El shell real consume el handoff; el panel de chat tiene su suite propia.
 vi.mock('@/components/brain/GlobalBrainPanel', () => ({
@@ -71,7 +72,13 @@ describe('MobileNav (dialog nativo)', () => {
         expect(dialog.open).toBe(true);
         expect(dialog).toHaveAttribute('closedby', 'any');
         expect(screen.getByRole('link', { name: 'Cartera' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Biblioteca' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Aprender' })).toHaveAttribute('href', '/inversores/aprender');
+        expect(screen.queryByRole('link', { name: 'Biblioteca' })).not.toBeInTheDocument();
+        const links = [...dialog.querySelectorAll('nav a[href]')];
+        expect(links.map((link) => link.getAttribute('href'))).toEqual([
+            ...flattenNavItems(NAV_SECTIONS).map((item) => item.href), '/help',
+        ]);
+        for (const link of links) expect(link).toHaveClass('min-h-11');
     });
 
     it('no bloquea el scroll del body (ni al abrir ni al cerrar)', async () => {
@@ -148,12 +155,23 @@ describe('MobileNav (handoffs y breakpoints)', () => {
         markBrainReady(ready);
         const onBrain = vi.fn();
         window.addEventListener('gerarai:open-brain', onBrain);
-        const entry = render(<MobileNav />);
+        const { href } = window.location;
+        const { state } = window.history;
+        onTestFinished(() => {
+            window.removeEventListener('gerarai:open-brain', onBrain);
+            window.history.replaceState(state, '', href);
+        });
+        window.history.replaceState(null, '', '/inicio');
+        const entry = render(<div data-brain-owner="u1"><MobileNav /></div>);
         await openDrawer();
         fireEvent.click(screen.getByRole('button', { name: /Cerebro/ }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(onBrain).toHaveBeenCalledTimes(ready ? 1 : 0);
-        expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(ready ? null : 'null');
+        const pending = window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY);
+        if (ready) expect(pending).toBeNull();
+        else expect(JSON.parse(pending!)).toEqual({
+            owner: 'u1', source: '/inicio', target: '/inicio', detail: null, at: expect.any(Number),
+        });
         if (!ready) {
             entry.unmount();
             const brain = render(<GlobalBrain userId="u1" />);
@@ -164,7 +182,6 @@ describe('MobileNav (handoffs y breakpoints)', () => {
             render(<GlobalBrain userId="u1" />);
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         }
-        window.removeEventListener('gerarai:open-brain', onBrain);
     });
 
     it('pulsar un enlace del árbol cierra el drawer', async () => {

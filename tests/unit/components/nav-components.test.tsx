@@ -1,7 +1,7 @@
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
 import { markBrainReady, OPEN_BRAIN_PENDING_KEY } from '@/lib/brain/open-brain';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ pathname: vi.fn(() => '/inicio') }));
 // El shell real consume el handoff; el panel de chat tiene su suite propia.
@@ -117,11 +117,22 @@ describe('BottomNav', () => {
         markBrainReady(ready);
         const onOpen = vi.fn();
         window.addEventListener('gerarai:open-brain', onOpen);
-        const entry = render(<HeaderBrainButton />);
+        const { href } = window.location;
+        const { state } = window.history;
+        onTestFinished(() => {
+            window.removeEventListener('gerarai:open-brain', onOpen);
+            window.history.replaceState(state, '', href);
+        });
+        window.history.replaceState(null, '', '/inicio');
+        const entry = render(<div data-brain-owner="u1"><HeaderBrainButton /></div>);
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
         expect(screen.getByRole('button', { name: 'Abrir el cerebro' }).closest('a')).toBeNull();
         expect(onOpen).toHaveBeenCalledTimes(ready ? 1 : 0);
-        expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(ready ? null : 'null');
+        const pending = window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY);
+        if (ready) expect(pending).toBeNull();
+        else expect(JSON.parse(pending!)).toEqual({
+            owner: 'u1', source: '/inicio', target: '/inicio', detail: null, at: expect.any(Number),
+        });
         if (!ready) {
             entry.unmount();
             const brain = render(<GlobalBrain userId="u1" />);
@@ -132,7 +143,6 @@ describe('BottomNav', () => {
             render(<GlobalBrain userId="u1" />);
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         }
-        window.removeEventListener('gerarai:open-brain', onOpen);
     });
     it('en una página hija del menú se enciende su hub inferior', () => {
         mocks.pathname.mockReturnValue('/mercados');
