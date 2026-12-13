@@ -54,8 +54,8 @@ test('los tipos compuestos del master sin factorización tienen etiqueta exacta'
     }
 });
 
-test('un token desconocido devuelve el tipo tal cual, nunca inventado', () => {
-    assert.equal(companyTypeLabel('algo_que_no_existe'), 'algo_que_no_existe');
+test('un token desconocido humaniza el tipo, nunca snake_case ni inventado', () => {
+    assert.equal(companyTypeLabel('algo_que_no_existe'), 'algo que no existe');
 });
 
 test('el badge de la cabecera usa la etiqueta, no el valor crudo', () => {
