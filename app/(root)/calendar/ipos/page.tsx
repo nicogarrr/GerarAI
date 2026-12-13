@@ -73,7 +73,7 @@ export default async function IposPage() {
     const priced = calendar.events.filter((event) => event.status === 'priced');
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-4xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-6">
             <PageHeader
                 kicker={ti('calendar.ipos.kicker')}
                 title={ti('calendar.ipos.headerTitle')}
