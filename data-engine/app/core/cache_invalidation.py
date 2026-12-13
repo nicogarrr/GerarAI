@@ -48,6 +48,7 @@ def install_invalidation_listeners() -> None:
         DcaAlertSettings,
         DcaSignalState,
         FxConversion,
+        FXRate,
         Portfolio,
         Position,
         Transaction,
@@ -55,9 +56,9 @@ def install_invalidation_listeners() -> None:
     )
 
     # /portfolio/summary (RiskService.dashboard) lee posiciones, caja, cartera
-    # y conversiones FX; los movimientos de dividendos entran como caja o
+    # y tipos FX (también sin posiciones), además de conversiones. Dividendos: caja o
     # transacciones, cubiertas por CashBalance/Transaction.
-    portfolio_models = (Transaction, CashBalance, Portfolio, FxConversion)
+    portfolio_models = (Transaction, CashBalance, Portfolio, FxConversion, FXRate)
     # /watchlist/dca-signals mezcla watchlist, overrides, politica y estados.
     dca_models = (DcaSignalState, DcaAlertOverride, DcaAlertSettings, WatchItem)
     # Las posiciones alimentan AMBAS respuestas (la lista DCA incluye los

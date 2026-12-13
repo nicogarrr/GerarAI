@@ -76,3 +76,41 @@ def test_upsert_fx_rate_wire(monkeypatch) -> None:
     assert payload["rate"] == 0.9
     assert payload["rate_date"] == today
     assert payload["source"] == "manual"
+
+
+def test_cash_only_summary_follows_fx_inserts_and_updates(monkeypatch) -> None:
+    """Sin posiciones que revalorizar, solo FXRate puede invalidar el resumen."""
+    from fakeredis import FakeRedis
+
+    from app.core import cache
+
+    redis = FakeRedis()
+    monkeypatch.setattr(cache, "_redis_client", lambda: redis)
+    client, tenant, user = _client(monkeypatch)
+    today = date.today().isoformat()
+    cash = signed_request(
+        client, SECRET, tenant, user, "PUT", "/api/portfolio/cash",
+        json_body={"currency": "USD", "balance": 100, "as_of": today},
+    )
+    assert cash.status_code == 200, cash.text
+
+    def summary():
+        res = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/summary")
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    assert summary()["missing_fx"]
+    assert redis.keys("portfolio_valuation:risk_dashboard:*")  # caché realmente caliente
+    for rate, expected in [(0.9, 90), (0.95, 95)]:
+        res = signed_request(
+            client, SECRET, tenant, user, "POST", "/api/portfolio/fx-rates",
+            json_body={
+                "base_currency": "EUR", "quote_currency": "USD", "rate": rate, "rate_date": today,
+            },
+        )
+        assert res.status_code == 201, res.text
+        current = summary()
+        assert current["missing_fx"] == []
+        assert current["cash"] == {"EUR": expected}
+        assert current["total_value"] == expected
+        assert current["fx_rates"][0]["rate"] == rate

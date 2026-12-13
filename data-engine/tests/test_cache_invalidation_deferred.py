@@ -6,7 +6,7 @@ aqui:
 - ``after_flush`` solo ACUMULA (no toca Redis antes del commit, para que nadie
   recachee el dato viejo entre flush y commit);
 - ``after_commit`` aplica las invalidaciones por tenant: cartera para
-  Transaction/CashBalance/Portfolio/FxConversion/Position, DCA para
+  Transaction/CashBalance/Portfolio/FxConversion/FXRate/Position, DCA para
   DcaSignalState/DcaAlertOverride/DcaAlertSettings/WatchItem, y AMBAS para
   Position (alimenta las dos respuestas);
 - ``after_rollback`` descarta lo acumulado;
@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 import app.core.cache as cache_module
 import app.models  # noqa: F401  (registra tablas e instala los listeners reales)
-from app.models import Company, Position, Tenant, Transaction, WatchItem
+from app.models import Company, FXRate, Position, Tenant, Transaction, WatchItem
 from app.models.entities import Base
 
 
@@ -179,3 +179,20 @@ def test_invalidation_listeners_installed_once():
     assert cache_invalidation._installed is True
     cache_invalidation.install_invalidation_listeners()  # no-op idempotente
     assert cache_invalidation._installed is True
+
+
+def test_fx_batch_invalidates_only_its_portfolio_once_after_commit(db, fake_redis):
+    tenant = _tenant(db)
+    own = f"portfolio_valuation:risk_dashboard:tenant:{tenant.id}:hash1"
+    other = "portfolio_valuation:risk_dashboard:tenant:999:hash2"
+    fake_redis.store.update({own, other})
+    for code in ("USD", "GBP"):
+        db.add(FXRate(
+            tenant_id=tenant.id, base_currency="EUR", quote_currency=code,
+            rate=Decimal("0.9"), rate_date=date(2026, 1, 1),
+        ))
+        db.flush()
+    assert fake_redis.scan_patterns == []
+    db.commit()
+    assert fake_redis.scan_patterns == [f"portfolio_valuation*:tenant:{tenant.id}:*"]
+    assert fake_redis.store == {other}
