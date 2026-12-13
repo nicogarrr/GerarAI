@@ -9,7 +9,7 @@ import { useLocale, useT, useFormat } from '@/lib/i18n/client';
 import { paperTradingMessage, paperTradingReason } from '@/lib/paper-trading/messages-en';
 import { useRouter } from 'next/navigation';
 import type { Currency } from '@/lib/paper-trading/types';
-import { clientOrderIdAfter, parseEsNumber, type DemoStateView, type SubmitFx } from './submit';
+import { clientOrderIdAfter, submitForConfirmation, type TicketConfirmation, parseEsNumber, type DemoStateView, type SubmitFx } from './submit';
 import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid, type TicketField } from './ticket-feedback';
 
 function newClientOrderId(): string {
@@ -28,7 +28,7 @@ function newClientOrderId(): string {
  * Es información, no validación: el servidor decide. Sin `account` no se
  * muestra nada (nunca se inventa).
  */
-export function FxTicket({ submitFx, disabled, account = null }: { submitFx: SubmitFx; disabled?: boolean; account?: DemoStateView | null }) {
+export function FxTicket({ submitFx, onConfirmation, disabled, account = null }: { submitFx: SubmitFx; onConfirmation?: (state: TicketConfirmation) => void; disabled?: boolean; account?: DemoStateView | null }) {
     const ti = useT();
     const locale = useLocale();
     const f = useFormat();
@@ -103,14 +103,18 @@ export function FxTicket({ submitFx, disabled, account = null }: { submitFx: Sub
         setSubmitError(null);
         setPending(true);
         try {
-            const result = await submitFx({
+            const result = await submitForConfirmation(submitFx, {
                 from,
                 to,
                 amount: parsedAmount,
                 rate: parsedRate,
                 executedAt,
                 clientOrderId: clientOrderId.current,
-            });
+            }, onConfirmation);
+            if (!result) {
+                setSubmitError(ti('paperTrading.panel.submitUnconfirmed'));
+                return;
+            }
             if (result.ok) {
                 if (result.outcome === 'filled') {
                     setNotice(ti('paperTrading.fx.filled'));

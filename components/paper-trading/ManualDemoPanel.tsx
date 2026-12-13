@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ import { formatCountEs } from '@/lib/format';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { paperTradingMessage } from '@/lib/paper-trading/messages-en';
 import { valuationMatches, type DemoValuation } from '@/lib/market/demo-valuation';
-import type { DemoStateView, HistoryPageResult, HistoryRow, SubmitFill, SubmitFx, SubmitSplit } from './submit';
+import type { DemoStateView, HistoryPageResult, HistoryRow, SubmitFill, SubmitFx, SubmitSplit, TicketConfirmation } from './submit';
 import type { DemoOptionChainResult } from '@/lib/paper-trading/option-chain-view';
 
 // Pestañas que no son la inicial (Operar): su contenido solo se monta al
@@ -136,6 +137,15 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
     const ti = useT();
     const locale = useLocale();
     const wired = account !== null;
+    const router = useRouter();
+    const [activeTab, setActiveTab] = useState('operar');
+    // Radix desmonta las pestañas inactivas. Conservar borrador e id al
+    // consultar Historial, solo mientras pueda faltar la confirmación.
+    const [trade, setTrade] = useState<TicketConfirmation>('confirmed');
+    const [fx, setFx] = useState<TicketConfirmation>('confirmed');
+    const [split, setSplit] = useState<TicketConfirmation>('confirmed');
+    const unknownSubmission = [trade, fx, split].includes('unknown');
+    const [checkingHistory, startCheckHistory] = useTransition();
     const [valuation, setValuation] = useState<DemoValuation | null>(initialValuation);
     const [asOf, setAsOf] = useState<number | null>(valuationAsOf);
     const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -180,7 +190,13 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
         const before = historyCursor;
         startLoadMore(async () => {
             setLoadMoreError(null);
-            const result = await loadMoreHistory(before);
+            let result: HistoryPageResult;
+            try {
+                result = await loadMoreHistory(before);
+            } catch {
+                setLoadMoreError(ti('paperTrading.panel.loadMoreNetwork'));
+                return;
+            }
             if (!result.ok) {
                 setLoadMoreError(paperTradingMessage(result.message, locale));
                 return;
@@ -288,18 +304,24 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
 
             {account ? <AccountSummary account={account} /> : null}
 
-            <Tabs defaultValue="operar">
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
                 <TabsList className="min-h-[50px]">
                     <TabsTrigger className="min-h-11" value="operar">{ti('paperTrading.panel.tabTrade')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="divisas" onPointerEnter={preloadDivisas} onFocus={preloadDivisas}>{ti('paperTrading.panel.tabFx')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="posiciones" onPointerEnter={preloadPosiciones} onFocus={preloadPosiciones}>{ti('paperTrading.panel.tabPositions')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="historial" onPointerEnter={preloadHistorial} onFocus={preloadHistorial}>{ti('paperTrading.panel.tabHistory')}</TabsTrigger>
                 </TabsList>
-                <TabsContent value="operar" className="mt-4">
+                <TabsContent
+                    value="operar"
+                    className="mt-4"
+                    forceMount={trade !== 'confirmed' || undefined}
+                    hidden={activeTab !== 'operar'}
+                    inert={activeTab !== 'operar'}
+                >
                     <Panel title={ti('paperTrading.panel.tradePanel')}>
                         {/* account real del servidor: el ticket guía con saldo
                             y posición en la divisa elegida (sin inventar). */}
-                        <OrderTicket submitFill={submitFill} disabled={!wired} account={account} fetchOptionChain={fetchOptionChain} />
+                        <OrderTicket submitFill={submitFill} onConfirmation={setTrade} disabled={!wired} account={account} fetchOptionChain={fetchOptionChain} />
                         {!wired ? (
                             <p className="mt-3 text-xs text-gray-500">
                                 {ti('paperTrading.panel.notWired')}
@@ -307,9 +329,15 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                         ) : null}
                     </Panel>
                 </TabsContent>
-                <TabsContent value="divisas" className="mt-4">
+                <TabsContent
+                    value="divisas"
+                    className="mt-4"
+                    forceMount={fx !== 'confirmed' || split !== 'confirmed' || undefined}
+                    hidden={activeTab !== 'divisas'}
+                    inert={activeTab !== 'divisas'}
+                >
                     <Panel title={ti('paperTrading.panel.fxPanel')}>
-                        <FxTicket submitFx={submitFx} disabled={!wired} account={account} />
+                        <FxTicket submitFx={submitFx} onConfirmation={setFx} disabled={!wired} account={account} />
                         {!wired ? (
                             <p className="mt-3 text-xs text-gray-500">
                                 {ti('paperTrading.panel.notWired')}
@@ -319,7 +347,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                     {submitSplit ? (
                         <div className="mt-4">
                             <Panel title={ti('paperTrading.panel.splitPanel')}>
-                                <SplitTicket submitSplit={submitSplit} disabled={!wired} account={account} />
+                                <SplitTicket submitSplit={submitSplit} onConfirmation={setSplit} disabled={!wired} account={account} />
                             </Panel>
                         </div>
                     ) : null}
@@ -346,9 +374,18 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                 </TabsContent>
                 <TabsContent value="historial" className="mt-4">
                     <Panel title={ti('paperTrading.panel.historyPanel')}>
+                        {unknownSubmission ? (
+                            <div className="mb-3 space-y-2">
+                                <p role="status" className="text-sm text-amber-300">{ti('paperTrading.panel.historyMayBeStale')}</p>
+                                <Button type="button" variant="outline" disabled={checkingHistory || loadingMore}
+                                    onClick={() => startCheckHistory(() => router.refresh())}>
+                                    {ti('paperTrading.panel.refreshHistory')}
+                                </Button>
+                            </div>
+                        ) : null}
                         <LedgerTable entries={historyView.items} />
                         <Pagination
-                            busy={loadingMore}
+                            busy={loadingMore || checkingHistory}
                             className="mt-3"
                             hasMore={Boolean(loadMoreHistory && moreHistory)}
                             label={ti('paperTrading.panel.historyLabel')}
