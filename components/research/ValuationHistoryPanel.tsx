@@ -17,11 +17,11 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
   const currency = data.currency;
   return (
     <div>
-      <div className="overflow-x-auto" role="region" aria-label={t('research.valuationHistory.title')} tabIndex={0}>
+      <div className="scroll-affordance-x overflow-x-auto" role="region" aria-label={t('research.valuationHistory.title')} tabIndex={0}>
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead>
             <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
-              <th className="py-2 pr-4" scope="col">{t('research.valuationHistory.year')}</th>
+              <th className="sticky left-0 bg-gray-900 py-2 pr-4" scope="col">{t('research.valuationHistory.year')}</th>
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.price')}</th>
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.eps')}</th>
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.fcfPerShare')}</th>
@@ -33,7 +33,7 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
           <tbody>
             {data.series.map((point) => (
               <tr className="border-b border-gray-900" key={point.year}>
-                <th className="py-2 pr-4 text-left font-normal tabular-nums text-gray-200" scope="row">{point.year}</th>
+                <th className="sticky left-0 bg-gray-900 py-2 pr-4 text-left font-normal tabular-nums text-gray-200" scope="row">{point.year}</th>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatResearchMetric(point.price, currency, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatResearchMetric(point.eps, currency, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatResearchMetric(point.fcf_per_share, currency, locale)}</td>
@@ -43,7 +43,7 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
               </tr>
             ))}
             <tr className="border-t border-gray-700">
-              <th className="py-2 pr-4 text-left font-normal text-gray-200" scope="row">{t('research.valuationHistory.median')}</th>
+              <th className="sticky left-0 bg-gray-900 py-2 pr-4 text-left font-normal text-gray-200" scope="row">{t('research.valuationHistory.median')}</th>
               <td className="px-3 py-2" colSpan={3} />
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.pe.median, locale)}</td>
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.ev_to_fcf.median, locale)}</td>

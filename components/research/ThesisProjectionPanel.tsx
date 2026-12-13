@@ -58,11 +58,11 @@ export function ThesisProjectionPanel({ data, locale = DEFAULT_LOCALE }: { data:
               </p>
             ) : null}
             {entry.proyecciones.length > 0 ? (
-              <div className="mt-3 overflow-x-auto" role="region" aria-label={t(projectionScenarioKey(scenario))} tabIndex={0}>
+              <div className="mt-3 scroll-affordance-x overflow-x-auto" role="region" aria-label={t(projectionScenarioKey(scenario))} tabIndex={0}>
                 <table className="w-full min-w-[560px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
-                      <th className="py-2 pr-4" scope="col">{t('research.thesis5y.year')}</th>
+                      <th className="sticky left-0 bg-gray-900 py-2 pr-4" scope="col">{t('research.thesis5y.year')}</th>
                       <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.thesis5y.revenue')}</th>
                       <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.thesis5y.fcf')}</th>
                       <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.thesis5y.eps')}</th>
@@ -73,7 +73,7 @@ export function ThesisProjectionPanel({ data, locale = DEFAULT_LOCALE }: { data:
                   <tbody>
                     {entry.proyecciones.map((row) => (
                       <tr className="border-b border-gray-900" key={row.ejercicio}>
-                        <th className="py-2 pr-4 text-left font-normal tabular-nums text-gray-200" scope="row">{row.ejercicio}</th>
+                        <th className="sticky left-0 bg-gray-900 py-2 pr-4 text-left font-normal tabular-nums text-gray-200" scope="row">{row.ejercicio}</th>
                         <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(row.ingresos, locale, 0)}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(row.fcf, locale, 0)}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(row.bps, locale)}</td>

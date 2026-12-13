@@ -62,11 +62,11 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: S
       {sensitivity && sensitivity.growths.length > 0 && sensitivity.multiples.length > 0 ? (
         <div>
           <p className="text-sm font-medium text-gray-200">{t('research.shareholderIrr.sensitivity')}</p>
-          <div className="mt-2 overflow-x-auto" role="region" aria-label={t('research.shareholderIrr.sensitivity')} tabIndex={0}>
+          <div className="mt-2 scroll-affordance-x overflow-x-auto" role="region" aria-label={t('research.shareholderIrr.sensitivity')} tabIndex={0}>
             <table className="w-full min-w-[480px] text-left text-sm">
               <thead>
                 <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
-                  <th className="py-2 pr-4" scope="col">{t('research.shareholderIrr.growth')} \ {t('research.shareholderIrr.multiple')}</th>
+                  <th className="sticky left-0 bg-gray-900 py-2 pr-4" scope="col">{t('research.shareholderIrr.growth')} \ {t('research.shareholderIrr.multiple')}</th>
                   {sensitivity.multiples.map((multiple) => (
                     <th className="whitespace-nowrap px-3 py-2 text-right" key={multiple} scope="col">{formatPlain(multiple, locale, 1)}x</th>
                   ))}
@@ -75,7 +75,7 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: S
               <tbody>
                 {sensitivity.growths.map((growth, rowIndex) => (
                   <tr className="border-b border-gray-900" key={growth}>
-                    <th className="py-2 pr-4 text-left font-normal tabular-nums text-gray-200" scope="row">{formatPct(growth * 100, locale)}</th>
+                    <th className="sticky left-0 bg-gray-900 py-2 pr-4 text-left font-normal tabular-nums text-gray-200" scope="row">{formatPct(growth * 100, locale)}</th>
                     {sensitivity.multiples.map((multiple, colIndex) => {
                       const irr = sensitivity.irr[rowIndex]?.[colIndex] ?? null;
                       return (
