@@ -6,7 +6,7 @@ import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowRight, BellRing, CheckCircle2, Circle, CircleDashed, Eye, Wallet } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Eye, Wallet } from 'lucide-react';
 import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
@@ -439,12 +439,15 @@ function PortfolioCardSkeleton() {
 }
 
 interface TodayRow {
+    icon: typeof BellRing;
+    tone?: string;
+    headline?: string | null;
     label: string;
     text: ReactNode;
     href: string;
     external: boolean;
     extra?: string;
-    /** Marca de «Guardado de …» cuando la fila pinta el dato cacheado. */
+    /** Fecha, alcance y advertencias que dan contexto al dato. */
     note?: string;
 }
 
@@ -462,6 +465,7 @@ interface TodayPriorityProps {
     watchlistLoading: boolean;
     watchlistError: string | null;
     watchlistStaleAt: string | null;
+    portfolioLoading: boolean;
     portfolioDailyChange: PortfolioSummary['dailyChange'];
     portfolioStaleAt: string | null;
     earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
@@ -496,6 +500,7 @@ function TodayPriority({
     watchlistError,
     watchlistStaleAt,
     portfolioDailyChange,
+    portfolioLoading,
     portfolioStaleAt,
     earningsCalendar,
 }: TodayPriorityProps) {
@@ -511,33 +516,44 @@ function TodayPriority({
 
     let alertRow: TodayRow | null = null;
     if (!alertsLoading && !(alertsError && alerts.length === 0 && triggeredAlerts.length === 0)) {
-        if (triggeredAlerts.length > 0) {
-            const item = triggeredAlerts[0];
+        // Un aviso con reloj adelantado no fue disparado «en las últimas
+        // 24 h». Para avisos antiguos sin triggeredAt, la fecha de alta solo
+        // sirve para fechar el aviso, nunca el suceso ni el recuento.
+        const eligible = triggeredAlerts.filter(({ triggeredAt }) => {
+            const at = Date.parse(triggeredAt ?? '');
+            return !Number.isFinite(at) || at <= mountedAt;
+        });
+        const recent = eligible.filter(({ triggeredAt }) =>
+            Date.parse(triggeredAt ?? '') >= mountedAt - 24 * 60 * 60 * 1000);
+        const item = recent[0] ?? eligible[0];
+        if (item) {
             const destination = alertCardDestination(item);
-            // Conteo honesto de 24 h: solo disparos con hora conocida; la
-            // lectura trae como máximo 3, así que si las 3 caen dentro se
-            // dice «al menos 3», nunca un total que no se ha leído.
-            const dayAgo = mountedAt - 24 * 60 * 60 * 1000;
-            const inDay = triggeredAlerts.filter((entry) => {
-                const at = entry.triggeredAt ? Date.parse(entry.triggeredAt) : Number.NaN;
-                return Number.isFinite(at) && at >= dayAgo;
-            }).length;
+            const copy = alertCardCopy(item, t, locale);
+            const inDay = new Set(recent.map(entry => entry.id)).size;
+            const noticeAt = [item.triggeredAt, item.createdAt].find(value => value && Date.parse(value) <= mountedAt);
+            const dateNote = copy.dateSuffix ? null : noticeAt
+                ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
+                : t('home.news.noDate');
             alertRow = {
+                icon: BellRing,
                 label: t('home.alerts.title'),
-                text: alertCardCopy(item, t, locale).heading,
+                text: copy.heading,
+                headline: copy.sourceHeadline,
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
                 extra: inDay > 0
-                    ? t(inDay >= triggeredAlerts.length && triggeredAlerts.length >= 3
-                        ? 'home.changes.alerts24hAtLeast'
-                        : 'home.changes.alerts24h', { n: inDay })
+                    ? t(inDay >= 3 ? 'home.changes.alerts24hAtLeast' : 'home.changes.alerts24h', { n: inDay })
                     : undefined,
-                note: alertsStaleNote,
+                note: [dateNote, alertsStaleNote].filter(Boolean).join(' · '),
             };
+        } else if (triggeredAlerts.length > 0) {
+            // Si solo llegaron marcas futuras, no afirmar que no hay avisos.
+            alertRow = null;
         } else if (alerts.length > 0) {
             // Reglas activas sin disparos: eso ES el cambio de hoy (ninguno),
             // no la primera regla disfrazada de novedad.
             alertRow = {
+                icon: BellRing,
                 label: t('home.alerts.title'),
                 text: t('home.changes.noAlertsTriggered'),
                 href: '/alerts',
@@ -546,6 +562,7 @@ function TodayPriority({
             };
         } else {
             alertRow = {
+                icon: BellRing,
                 label: t('home.alerts.title'),
                 text: t('home.alerts.createFirst'),
                 href: '/alerts',
@@ -558,6 +575,7 @@ function TodayPriority({
     if (!opportunitiesLoading && !opportunitiesError && opportunities.length > 0) {
         const op = opportunities[0];
         opportunityRow = {
+            icon: ChartNoAxesCombined,
             label: t('home.opportunities.title'),
             text: `${op.symbol} · ${t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}`,
             href: `/research/${op.symbol}?view=valoracion`,
@@ -572,7 +590,8 @@ function TodayPriority({
             const mover = movers.reduce((a, b) => Math.abs(b.changePercent ?? 0) > Math.abs(a.changePercent ?? 0) ? b : a);
             const notes = [
                 watchlistTotal > watchlist.length
-                    ? t('home.changes.watchlistScope', { n: watchlist.length, total: watchlistTotal })
+                    ? t(watchlist.length === 1 ? 'home.changes.watchlistScopeOne' : 'home.changes.watchlistScope',
+                        { n: watchlist.length, total: watchlistTotal })
                     : null,
                 mover.priceKind === 'close' && mover.priceAsOf
                     ? t('home.watchlist.close', { date: formatMarketDate(mover.priceAsOf) })
@@ -580,8 +599,11 @@ function TodayPriority({
                 watchlistStaleAt ? t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) }) : null,
             ].filter(Boolean);
             watchlistRow = {
+                icon: Eye,
+                tone: changeToneClass(mover.changePercent),
                 label: t('home.changes.watchlistMover'),
-                text: t('home.changes.watchlistMoverText', {
+                text: t(mover.priceKind === 'live' && !watchlistStaleAt
+                    ? 'home.changes.watchlistMoverText' : 'home.changes.watchlistMoverSnapshot', {
                     symbol: mover.symbol,
                     value: formatPercent(mover.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                 }),
@@ -606,6 +628,8 @@ function TodayPriority({
             portfolioStaleAt ? t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) }) : null,
         ].filter(Boolean);
         portfolioRow = {
+            icon: Wallet,
+            tone: changeToneClass(dc.dailyReturn),
             label: t('home.changes.portfolio'),
             text: t('home.changes.portfolioText', {
                 value: formatPercent(dc.dailyReturn, { digits: 2, signDisplay: 'always' }),
@@ -658,6 +682,7 @@ function TodayPriority({
                 : null,
         ].filter(Boolean);
         earningsRow = {
+            icon: CalendarDays,
             label: t('home.changes.earnings'),
             text: events.length > 3 ? `${shown} ${t('home.changes.earningsMore', { n: events.length - 3 })}` : shown,
             href: `/calendar/resultados#d-${earningsToday.date}`,
@@ -667,32 +692,50 @@ function TodayPriority({
     }
 
     const rows = [portfolioRow, alertRow, earningsRow, watchlistRow, opportunityRow].filter((row): row is TodayRow => row !== null);
-    if (rows.length === 0) return null;
+    if (rows.length === 0) {
+        if (!portfolioLoading && !alertsLoading && !watchlistLoading && !opportunitiesLoading) return null;
+        return (
+            <div role="status" aria-busy="true" className="space-y-3 rounded-xl border border-gray-700/60 p-4">
+                <span className="sr-only">{t('common.states.loading')}</span>
+                <Skeleton className="h-5 w-32" />
+                <Skeleton className="h-6 w-3/4" />
+            </div>
+        );
+    }
 
+    const linkClass = 'group flex min-h-11 items-center gap-3 rounded-lg px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-400 sm:px-5';
     return (
         <Card data-testid="today-priority" aria-label={t('home.changes.title')}>
-            <CardContent className="pt-4">
-                <ul className="space-y-2">
-                    {rows.map((row) => (
-                        <li key={row.label} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-gray-700/40 bg-surface-2 p-3">
-                            <span className="text-sm font-semibold text-gray-300">{row.label}</span>
+            <ul className="divide-y divide-gray-700/60">
+                {rows.map(({ icon: Icon, ...row }) => {
+                    const content = (
+                        <>
+                            <span className="grid min-w-0 flex-1 items-baseline gap-x-6 gap-y-1 lg:grid-cols-[14rem_minmax(0,1fr)]">
+                                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-gray-300">
+                                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
+                                    <span className="min-w-0 wrap-anywhere">{row.label}</span>
+                                    {row.extra ? <span className="shrink-0 rounded-full bg-teal-950 px-2 text-sm tabular-nums text-teal-200">{row.extra}</span> : null}
+                                </span>
+                                <span className={`min-w-0 text-base font-semibold wrap-anywhere tabular-nums group-hover:underline ${row.tone ?? 'text-gray-100'}`}>{row.text}</span>
+                                {row.headline ? <span className="text-sm wrap-anywhere text-gray-200 lg:col-start-2">{row.headline}</span> : null}
+                                {row.note ? <span className="text-sm wrap-anywhere text-gray-400 lg:col-start-2">{row.note}</span> : null}
+                            </span>
+                            {row.external
+                                ? <ArrowUpRight aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-300" />
+                                : <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-300" />}
+                        </>
+                    );
+                    return (
+                        <li key={row.label}>
                             {row.external ? (
-                                <a href={row.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:text-teal-200">
-                                    <span>{row.text}</span>
-                                    <ArrowRight aria-hidden="true" className="ml-1 h-4 w-4 shrink-0" />
-                                </a>
+                                <a href={row.href} target="_blank" rel="noopener noreferrer" className={linkClass}>{content}</a>
                             ) : (
-                                <IntentLink href={row.href} className="inline-flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-1 text-sm text-teal-300 hover:text-teal-200">
-                                    <span className="min-w-0 wrap-anywhere">{row.text}</span>
-                                    {row.extra ? <span className="font-mono text-gray-300">{row.extra}</span> : null}
-                                    <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-                                </IntentLink>
+                                <IntentLink href={row.href} className={linkClass}>{content}</IntentLink>
                             )}
-                            {row.note ? <span role="status" className="basis-full text-sm text-gray-400">{row.note}</span> : null}
                         </li>
-                    ))}
-                </ul>
-            </CardContent>
+                    );
+                })}
+            </ul>
         </Card>
     );
 }
@@ -1031,6 +1074,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 watchlistError={watchlistError}
                 watchlistStaleAt={watchlistStaleAt}
                 portfolioDailyChange={portfolioSummary?.dailyChange ?? null}
+                portfolioLoading={portfolioLoading}
                 portfolioStaleAt={portfolioStaleAt}
                 earningsCalendar={earningsCalendar}
             />
