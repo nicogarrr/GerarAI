@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { safeAssistantSourceUrl, type AssistantResponse } from '@/lib/research/assistant-contract';
@@ -35,22 +35,32 @@ function emptySectionCopy(t: ReturnType<typeof useT>, status: 'answered' | 'insu
     return status === 'insufficient_data' ? t('brain.guide.emptySectionInsufficient') : t('brain.guide.emptySection');
 }
 
-function GuideCitation({ citation, index, id }: { citation: AssistantResponse['citations'][number]; index: number; id: string }) {
+type SourceJump = { sourceIndex: number; refId: string; section: AssistantResponse['sections'][number]['key'] };
+
+function GuideCitation({ citation, index, id, jump, onReturn }: {
+    citation: AssistantResponse['citations'][number]; index: number; id: string;
+    jump: SourceJump | null; onReturn: () => void;
+}) {
     const t = useT();
     const url = safeAssistantSourceUrl(citation.url);
     return (
-        <li id={id} className="min-w-0 scroll-mt-3 rounded-lg border border-slate-700/60 bg-slate-900/60 p-2 text-xs text-slate-400">
+        <li id={id} tabIndex={-1} className="min-w-0 scroll-mt-3 focus-visible:outline focus-visible:outline-indigo-300 rounded-lg border border-slate-700/60 bg-slate-900/60 p-2 text-xs text-slate-400">
             <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-slate-200">{t('brain.guide.sourceN', { n: index + 1 })}</span>
                 <Badge variant="outline">{t(CITATION_KEYS[citation.kind] ?? 'brain.guide.citations.unclassified')}</Badge>
                 {url
-                    ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 text-indigo-300 underline underline-offset-2 hover:text-indigo-200"><span className="min-w-0 break-words">{citation.source || t('brain.guide.unnamedSource')}</span><ExternalLink aria-hidden className="h-3 w-3 shrink-0" /></a>
+                    ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-0 items-center gap-1 text-indigo-300 underline underline-offset-2 hover:text-indigo-200"><span className="min-w-0 break-words">{citation.source || t('brain.guide.unnamedSource')}</span><ExternalLink aria-hidden className="h-3 w-3 shrink-0" /></a>
                     : <span className="min-w-0 break-all text-slate-200">{citation.source || t('brain.guide.unnamedSource')}</span>}
             </div>
             <div className="mt-1 break-all">{t('brain.guide.referenceDate', { date: citation.as_of || t('signals.noDate') })}</div>
             {citation.excerpt
                 ? <details className="mt-1"><summary className="min-h-11 cursor-pointer py-2 text-slate-400 hover:text-slate-200 sm:min-h-10">{t('brain.guide.originalExcerpt')}</summary><p className="mt-1 whitespace-pre-wrap break-words text-slate-300">{citation.excerpt}</p></details>
                 : null}
+            {jump?.sourceIndex === index && (
+                <button type="button" className="inline-flex min-h-11 items-center text-indigo-300 underline underline-offset-2" onClick={onReturn}>
+                    {t('research.fichaBackHistory')} · {t(SECTION_KEYS[jump.section] ?? 'brain.guide.sections.unclassified')}
+                </button>
+            )}
         </li>
     );
 }
@@ -64,6 +74,16 @@ function GuideCitation({ citation, index, id }: { citation: AssistantResponse['c
 export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
     const t = useT();
     const sourcePrefix = useId();
+    // The dialog sits on top of a company, version or alert. Never replace
+    // that page's hash with a reference valid only inside this answer.
+    const [jump, setJump] = useState<SourceJump | null>(null);
+    function returnToSection() {
+        const ref = jump && document.getElementById(jump.refId);
+        const section = ref?.closest('details');
+        if (section) section.open = true;
+        ref?.focus();
+        setJump(null);
+    }
     return (
         <div className="space-y-3">
             <p className="text-xs text-slate-400">{t('brain.guide.header', { kind: result.mode === 'guide' ? t('brain.guide.kindCompany') : t('brain.guide.kindExploration') })}</p>
@@ -88,7 +108,18 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
                                             return (
                                                 <li key={citationId}>
                                                     {sourceIndex >= 0 ? (
-                                                        <a href={`#${sourcePrefix}-source-${sourceIndex}`} className="break-words text-indigo-300 underline underline-offset-2">
+                                                        <a id={`${sourcePrefix}-ref-${index}-${sourceIndex}`} href={`#${sourcePrefix}-source-${sourceIndex}`}
+                                                            className="inline-flex min-h-11 items-center break-words text-indigo-300 underline underline-offset-2"
+                                                            onClick={(event) => {
+                                                                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                                                event.preventDefault();
+                                                                const target = document.getElementById(event.currentTarget.hash.slice(1));
+                                                                if (!target) return;
+                                                                const excerpt = target.querySelector('details');
+                                                                if (excerpt) excerpt.open = true;
+                                                                setJump({ sourceIndex, refId: event.currentTarget.id, section: section.key });
+                                                                target.focus();
+                                                            }}>
                                                             {t('brain.guide.sourceRef', { n: sourceIndex + 1, name: result.citations[sourceIndex].source || t('brain.guide.unnamedSource') })}
                                                         </a>
                                                     ) : <span className="text-amber-200">{t('brain.guide.missingRef')}</span>}
@@ -119,7 +150,7 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
             <div className="border-t border-slate-800 pt-2">
                 <h4 className="text-sm font-semibold text-slate-200">{t('brain.guide.citationsTitle', { n: result.citations.length })}</h4>
                 {result.citations.length
-                    ? <ul className="mt-2 grid min-w-0 gap-2">{result.citations.map((citation, index) => <GuideCitation key={`${citation.id}-${index}`} citation={citation} index={index} id={`${sourcePrefix}-source-${index}`} />)}</ul>
+                    ? <ul className="mt-2 grid min-w-0 gap-2">{result.citations.map((citation, index) => <GuideCitation key={`${citation.id}-${index}`} citation={citation} index={index} id={`${sourcePrefix}-source-${index}`} jump={jump} onReturn={returnToSection} />)}</ul>
                     : <p className="mt-1 text-sm text-slate-400">{t('brain.guide.noSources')}</p>}
             </div>
         </div>
