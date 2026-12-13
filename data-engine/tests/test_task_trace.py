@@ -276,3 +276,20 @@ def test_snapshot_retencion_tolera_borrado_roto(tmp_path, monkeypatch):
     mw._write_snapshot(str(d), [])
     assert any("inflight-2000" in b for b in borrados)  # intento podar los viejos
     assert sum(1 for f in os.listdir(d) if f.startswith("inflight-")) == 4
+
+
+def test_unstored_result_warning_filtered_but_others_pass(caplog):
+    """El aviso por tarea de Dramatiq no tapa los WARNING reales."""
+    from app.workers.task_trace import silence_unstored_result_warnings
+
+    silence_unstored_result_warnings()
+    silence_unstored_result_warnings()  # idempotente: un solo filtro
+    worker_logger = logging.getLogger("dramatiq.worker.WorkerThread")
+    with caplog.at_level(logging.WARNING, logger="dramatiq.worker.WorkerThread"):
+        worker_logger.warning(
+            "Actor 'x' returned a value that is not None, and you haven't "
+            "added the Results middleware, so the value will be discarded."
+        )
+        worker_logger.warning("aviso real que debe verse")
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages == ["aviso real que debe verse"]
