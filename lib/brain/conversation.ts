@@ -7,6 +7,12 @@ export type StoredBrainMessage = {
     content: string;
     citations?: unknown[];
     viewUsed?: boolean;
+    /** Vista consultada al responder (p. ej. «AAPL · Valoración»): foto del
+        contexto de la decisión, no la página que se esté viendo al reabrir. */
+    viewLabel?: string;
+    /** Riesgos tipados de la respuesta: sin persistirlos, la decisión se
+        releía tras recargar sin sus riesgos (confianza y acciones sí volvían). */
+    risks?: Array<{ kind: string; detail: string }>;
     /** Acciones propuestas clicables (solo mensajes del asistente). */
     proposedActions?: Array<{ label: string; href: string | null; panelAction: 'focus-ticker' | null }>;
     /** Confianza 0-1 de la respuesta que genera el mensaje, si el backend la calculó. */
@@ -23,6 +29,38 @@ export const BRAIN_SUGGESTED_QUESTIONS = [
 const STORAGE_PREFIX = 'gerarai:brain:';
 const MAX_MESSAGES = 30;
 const MAX_CONTENT = 4000;
+const MAX_VIEW_LABEL = 120;
+const MAX_RISKS = 10;
+const MAX_RISK_KIND = 64;
+const MAX_RISK_DETAIL = 500;
+
+/** Etiqueta de vista guardable o undefined: texto acotado, sin huecos. */
+function cleanViewLabel(value: unknown): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    const label = value.trim().slice(0, MAX_VIEW_LABEL);
+    return label || undefined;
+}
+
+/** Riesgos guardables: forma tipada, acotados y sin duplicados exactos. */
+function cleanRisks(value: unknown): StoredBrainMessage['risks'] {
+    if (!Array.isArray(value)) return undefined;
+    const risks: NonNullable<StoredBrainMessage['risks']> = [];
+    const seen = new Set<string>();
+    for (const raw of value) {
+        if (risks.length >= MAX_RISKS) break;
+        if (typeof raw !== 'object' || raw === null) continue;
+        const item = raw as Record<string, unknown>;
+        if (typeof item.kind !== 'string' || typeof item.detail !== 'string') continue;
+        const kind = item.kind.trim().slice(0, MAX_RISK_KIND);
+        const detail = item.detail.trim().slice(0, MAX_RISK_DETAIL);
+        if (!kind || !detail) continue;
+        const key = `${kind}\n${detail}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        risks.push({ kind, detail });
+    }
+    return risks.length ? risks : undefined;
+}
 
 export function brainStorageKey(userId: string): string {
     return `${STORAGE_PREFIX}${userId}`;
@@ -30,9 +68,17 @@ export function brainStorageKey(userId: string): string {
 
 /** Recorta a lo guardable: últimos MAX_MESSAGES, contenido acotado por mensaje. */
 export function trimConversation(messages: StoredBrainMessage[]): StoredBrainMessage[] {
-    return messages.slice(-MAX_MESSAGES).map(({ citations, ...message }) => {
+    return messages.slice(-MAX_MESSAGES).map(({ citations, viewLabel, risks, ...message }) => {
         const safe = message.role === 'assistant' ? sanitizePortfolioChatCitations(citations) : [];
-        return { ...message, content: message.content.slice(0, MAX_CONTENT), ...(safe.length ? { citations: safe } : {}) };
+        const label = message.role === 'assistant' ? cleanViewLabel(viewLabel) : undefined;
+        const clean = message.role === 'assistant' ? cleanRisks(risks) : undefined;
+        return {
+            ...message,
+            content: message.content.slice(0, MAX_CONTENT),
+            ...(safe.length ? { citations: safe } : {}),
+            ...(label ? { viewLabel: label } : {}),
+            ...(clean ? { risks: clean } : {}),
+        };
     });
 }
 
@@ -66,6 +112,15 @@ export function restoreConversation(raw: string | null): StoredBrainMessage[] | 
         const citations = role === 'assistant' ? sanitizePortfolioChatCitations(candidate.citations) : [];
         if (citations.length) message.citations = citations;
         if (role === 'assistant' && typeof candidate.viewUsed === 'boolean') message.viewUsed = candidate.viewUsed;
+        // Contexto de la decisión restaurado con la misma forma acotada con
+        // la que se guardó: una etiqueta o un riesgo manipulados en
+        // sessionStorage se descartan, no se pintan tal cual.
+        if (role === 'assistant') {
+            const label = cleanViewLabel(candidate.viewLabel);
+            if (label) message.viewLabel = label;
+            const risks = cleanRisks(candidate.risks);
+            if (risks) message.risks = risks;
+        }
         // Acciones y confianza restauradas solo si tienen la forma esperada:
         // lo guardado por una versión vieja o manipulado se descarta, nunca
         // revienta el panel ni crea un enlace a donde no toca.
