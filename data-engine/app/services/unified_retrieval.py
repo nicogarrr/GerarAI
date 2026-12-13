@@ -255,6 +255,24 @@ def _translation_cap_s(search_timeout_s: float, configured_s: float) -> float:
     return max(0.1, min(float(configured_s), float(search_timeout_s) * TRANSLATION_BUDGET_FRACTION))
 
 
+# Reserva tras la pata v2 para sintetizar la respuesta (r18): el deadline
+# de la pata (20 s) era fijo y no miraba el plazo total del chat (45 s).
+# Si las herramientas deterministas ya habian comido 35 s, la pata sumaba
+# otros 20 sincrono (bounded_chat no interrumpe codigo sincrono) y el
+# cliente (55 s) abandonaba sin respuesta; y si llegaba, no quedaba
+# tiempo de sintesis y respondia el baseline tras quemar el presupuesto.
+# Ahora la pata recibe min(configurado, restante - reserva); fuera del
+# chat (eval, /query) no hay plazo y manda el configurado, como antes.
+SYNTHESIS_RESERVE_S = 10.0
+
+
+def _v2_leg_budget_s(configured_s: float, chat_remaining_s: float | None) -> float:
+    """Presupuesto de la pata v2 dentro del plazo total del chat."""
+    if chat_remaining_s is None:
+        return float(configured_s)
+    return max(0.0, min(float(configured_s), float(chat_remaining_s) - SYNTHESIS_RESERVE_S))
+
+
 def _deadline_remaining_s(timeout_s: float, started_monotonic: float, now: float | None = None) -> float:
     """Segundos que quedan del presupuesto de la pata v2 (nunca negativo)."""
     elapsed = (time.monotonic() if now is None else now) - started_monotonic
@@ -425,7 +443,17 @@ def _default_knowledge_search(
     # Variantes del llamante (expansion EN sin LLM) + traduccion ES->EN si
     # aplica, deduplicadas: search_knowledge fusiona rankings y rerankea
     # UNA vez (A19; antes eran dos busquedas v2 completas por pregunta).
-    search_timeout_s = float(getattr(settings, "knowledge_rag_search_timeout_s", 20.0) or 20.0)
+    from app.llm.interactive_deadline import remaining_or_none
+
+    search_timeout_s = _v2_leg_budget_s(
+        float(getattr(settings, "knowledge_rag_search_timeout_s", 20.0) or 20.0),
+        remaining_or_none(),
+    )
+    if search_timeout_s < 1.0:
+        raise _KnowledgeDegraded(
+            "knowledge_rag_v2 omitido: sin presupuesto dentro del plazo "
+            "del chat (queda la reserva de sintesis); responde el camino legacy"
+        )
     leg_started = time.monotonic()
     query_variants = list(extra_variants)
     translation_cap = _translation_cap_s(
