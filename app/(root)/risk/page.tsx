@@ -8,7 +8,6 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
-import PortfolioRiskTabs from '@/components/portfolio/PortfolioRiskTabs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -32,7 +31,6 @@ export default async function RiskPage() {
 
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
-            <PortfolioRiskTabs />
             <header className="flex flex-col gap-3 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                     <p className="text-sm font-semibold uppercase text-teal-300">{t('risk.header.eyebrow')}</p>
