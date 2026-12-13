@@ -211,7 +211,16 @@
     "newsNoHeadline": "News about {company}; the alert carries no verifiable headline.",
     "ruleMatched": "The rule \"{title}\" matched for {company}.",
     "fallback": "Alert for {company}: {title}.",
-    "fallbackNoDetail": "no details available"
+    "fallbackNoDetail": "no details available",
+    "dailyDigestMovers": "{movers} — {moved} of {total} symbols moved",
+    "dailyDigestNoChange": "No closing change in {covered} of {total} symbols",
+    "dailyDigestNoData": "No closing data for {total} symbols (no data, not 0)",
+    "dailyDigestNoPositions": "There were no open positions to summarise.",
+    "dailyDigestNoDataList": "no data: {tickers}",
+    "dailyDigestGapList": "session gap: {tickers}",
+    "dailyDigestMore": "and {n} more",
+    "dailyDigestPartial": "partial coverage",
+    "dailyDigestViewPortfolio": "View portfolio"
   },
   "quick": {
     "button": "Price alert",
