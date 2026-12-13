@@ -372,7 +372,7 @@ export const INDUSTRIAS: Record<string, string> = byCode(INDUSTRIA_CODES, esLabe
  *  en snake_case crudo (criterio 2026-12-13, mismo patrón que etiquetaValor,
  *  etiquetaFactor y graphEdgeTypeLabel). No inventa significado: solo quita
  *  la forma de identificador interno. */
-const humanizarCodigo = (value: string): string => humanizarCodigo(value);
+const humanizarCodigo = (value: string): string => value.replace(/_/g, ' ');
 
 /** Etiqueta ES de un sector; si el backend manda uno desconocido, se humaniza. */
 export function etiquetaSector(value: string, locale: 'es' | 'en' = 'es'): string {

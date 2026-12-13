@@ -49,6 +49,13 @@ describe('Etiquetas financieras en inglés', () => {
 });
 
 describe('Cobertura del resto del catalogo', () => {
+    it.each(['es', 'en'] as const)('los códigos nuevos se leen sin perder siglas ni inventar etiquetas (%s)', locale => {
+        expect(etiquetaTipoEvento('SEC_form_8-K', locale)).toBe('SEC form 8-K');
+        expect(etiquetaSector('AI & Health', locale)).toBe('AI & Health');
+        expect(etiquetaTipoInstrumento('ADR_series_B', locale)).toBe('ADR series B');
+        expect(etiquetaTipoEvento('earnings', locale)).toBe(locale === 'es' ? 'Resultados' : 'Earnings');
+    });
+
     it('tiers, direccion de impacto, eventos y temas macro', () => {
         expect(etiquetaTierFuente('tier_3_transcript')).toBe('Transcripción · T3');
         expect(etiquetaTierFuente('tier_3_transcript', 'en')).toBe('Transcript · T3');
