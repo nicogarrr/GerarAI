@@ -66,3 +66,16 @@ def test_search_preserves_empty_and_valid_contract(registry, payload):
     assert asyncio.run(run()) == payload
     registry.record_failure.assert_not_called()
     registry.record_success.assert_called_once()
+
+
+@pytest.mark.parametrize(('requested', 'sent'), [(0, '1'), (10, '10'), (1000, '250')])
+def test_search_bounds_article_count(registry, requested, sent):
+    def handler(request):
+        assert request.url.params['maxrecords'] == sent
+        return httpx.Response(200, json={'articles': []})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await g.GDELTClient(client).news_search('EXAMPLE', max_records=requested)
+
+    assert asyncio.run(run()) == {'articles': []}
