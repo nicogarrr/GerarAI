@@ -2096,7 +2096,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             />
           ) : (
             <EmptyState
-              action={<EmptyLink href="/research/sources">{t('research.fichaImportFirstDoc')}</EmptyLink>}
+              action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=fuentes`}>{t('research.fichaImportFirstDoc')}</EmptyLink>}
               title={t('research.fichaNoDocsIngested')}
             />
           )}
