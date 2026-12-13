@@ -1,4 +1,4 @@
-import {render,screen,within} from '@testing-library/react';
+import {fireEvent,render,screen,within} from '@testing-library/react';
 import {describe,expect,it} from 'vitest';
 import StrategyFactsheet from '@/components/proPicks/StrategyFactsheet';
 import type {WalkForwardBacktestResult} from '@/lib/actions/propicks-backtest.actions';
@@ -13,7 +13,20 @@ describe('strategy factsheet honest performance display',()=>{
   render(<StrategyFactsheet {...props} loading/>);expect(screen.getByText('Calculando métricas de Estrategia de prueba…')).toBeVisible();
  });
  it('shows real rulebook instead of invented performance when no global baseline exists',()=>{
-  render(<StrategyFactsheet {...props}/>);expect(screen.getByText('Sin métricas de desempeño')).toBeVisible();expect(screen.getByText('Qué decide esta estrategia')).toBeVisible();expect(screen.getByText('Spread CFROI-WACC')).toBeVisible();expect(screen.getByText(/No se sustituye por una estimación/)).toBeVisible();
+  render(<StrategyFactsheet {...props}/>);
+  expect(screen.getByText('Sin métricas de desempeño')).toBeVisible();
+  expect(screen.getByText('Qué decide esta estrategia')).toBeVisible();
+  expect(screen.getByText('Spread CFROI-WACC')).toBeVisible();
+  expect(screen.queryByText('Retorno neto')).not.toBeInTheDocument();
+
+  const help = screen.getByRole('button', { name: /Por qué no hay cifras aquí/ });
+  expect(help).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(help);
+  expect(help).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText(/No se sustituye por una estimación/)).toBeVisible();
+  fireEvent.keyDown(help, { key: 'Escape' });
+  expect(help).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText(/No se sustituye por una estimación/)).not.toBeInTheDocument();
  });
  it('unknown strategy still exposes error without inventing a rulebook',()=>{
   render(<StrategyFactsheet {...props} strategyId="not-defined" error="Sin servicio"/>);expect(screen.getByRole('alert')).toHaveTextContent('Sin servicio');expect(screen.queryByText('Qué decide esta estrategia')).not.toBeInTheDocument();
