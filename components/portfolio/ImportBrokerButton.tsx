@@ -101,7 +101,7 @@ export default function ImportBrokerButton() {
                 setError(ti('portfolio.importBroker.partialImport', {
                     imported: result.imported_count,
                     duplicates: result.duplicates_skipped,
-                    failed: result.failed_legs ?? 0,
+                    failed: result.failed_legs,
                 }));
                 router.refresh();
                 return;

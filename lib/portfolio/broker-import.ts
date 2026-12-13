@@ -59,17 +59,16 @@ export interface BrokerPreview {
     reconciliation?: BrokerReconciliation | null;
 }
 
-export interface BrokerCommitResult {
-    success: boolean;
+/** Resultado agregado de la acción, no la respuesta de un lote de la API. */
+export type BrokerCommitResult = {
     imported_count: number;
     duplicates_skipped: number;
     message: string;
-    /** Fallo a mitad entre lotes: lo ya importado queda dentro (cada lote es
-        atómico en el backend) y reintentar la confirmación es seguro porque
-        la reimportación es no-op para lo ya registrado. */
-    partial?: boolean;
-    failed_legs?: number;
-}
+} & (
+    | { success: true; partial?: false; failed_legs?: never }
+    // Los lotes confirmados quedan registrados; reintentarlos no duplica.
+    | { success: false; partial: true; failed_legs: number }
+);
 
 const BROKER_LABELS: Record<string, string> = {
     trade_republic: 'Trade Republic',
