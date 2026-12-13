@@ -697,9 +697,40 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
         ).all()
         if diff.to_version_id is not None
     }
+    # Histórico del valor razonable: cada versión declara su valor esperado
+    # y escenarios tal como quedaron persistidos, y el cambio frente a la
+    # anterior. Es un archivo fechado por versión, no análisis actual: la
+    # puerta de publicación no borra la cifra histórica (sin ella no hay
+    # histórico que explicar), pero viaja como withheld_reason para que la
+    # ficha la rotule archivada cuando el modelo vigente no la respalda.
+    withheld = thesis_withheld_reasons(db, versions + [
+        v for v in previous_by_id.values() if v is not None
+    ])
     items = []
     for version in versions:
         diff = diffs.get(version.id)
+        reason = withheld.get(version.id)
+        previous = previous_by_id.get(version.id)
+        change_pct = (
+            _pct_change(previous.expected_value, version.expected_value)
+            if previous is not None
+            else None
+        )
+        if diff:
+            diff_payload = {
+                "change_summary": diff.change_summary,
+                "affected_assumptions": diff.affected_assumptions,
+                "rating_changed": diff.rating_changed,
+                "created_at": diff.created_at.isoformat(),
+                "fair_value_change_pct": change_pct,
+            }
+        else:
+            derived = derived_thesis_diff(previous, version)
+            diff_payload = (
+                {**derived, "fair_value_change_pct": change_pct}
+                if derived is not None
+                else None
+            )
         items.append(
             {
                 "id": version.id,
@@ -710,16 +741,18 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
                 "data_confidence_score": version.data_confidence_score,
                 "created_at": version.created_at.isoformat(),
                 "updated_at": version.updated_at.isoformat(),
-                "diff": (
-                    {
-                        "change_summary": diff.change_summary,
-                        "affected_assumptions": diff.affected_assumptions,
-                        "rating_changed": diff.rating_changed,
-                        "created_at": diff.created_at.isoformat(),
-                    }
-                    if diff
-                    else derived_thesis_diff(previous_by_id.get(version.id), version)
-                ),
+                "valuation": {
+                    "expected_value": _as_float(version.expected_value),
+                    "bear_value": _as_float(version.bear_value),
+                    "base_value": _as_float(version.base_value),
+                    "bull_value": _as_float(version.bull_value),
+                    "current_price": _as_float(version.current_price),
+                    "margin_of_safety": _as_float(version.margin_of_safety),
+                    "currency": company.currency,
+                    "valuation_basis": version.valuation_basis,
+                    "withheld_reason": reason,
+                },
+                "diff": diff_payload,
             }
         )
     latest_at = versions[0].created_at.isoformat() if versions else None
@@ -735,6 +768,10 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
             note="Historial calculado desde versiones y diffs persistidos; sin actores inventados.",
         ),
     }
+
+
+def _as_float(value) -> float | None:
+    return float(value) if value is not None else None
 
 
 def _pct_change(old, new) -> float | None:
@@ -755,13 +792,16 @@ def derived_thesis_diff(previous, current) -> dict | None:
     if rating_changed:
         parts.append("cambia la calificación")
     for label, old, new in (
+        ("valor esperado", getattr(previous, "expected_value", None),
+         getattr(current, "expected_value", None)),
         ("bajista", previous.bear_value, current.bear_value),
         ("base", previous.base_value, current.base_value),
         ("alcista", previous.bull_value, current.bull_value),
     ):
         change = _pct_change(old, new)
         if change is not None and abs(change) >= 0.5:
-            parts.append(f"escenario {label} {change:+.1f} %".replace(".", ","))
+            prefix = "" if label == "valor esperado" else "escenario "
+            parts.append(f"{prefix}{label} {change:+.1f} %".replace(".", ","))
     for label, old, new in (
         ("confianza de datos", previous.data_confidence_score, current.data_confidence_score),
         ("cobertura de fuentes", previous.source_coverage_score, current.source_coverage_score),
@@ -772,7 +812,7 @@ def derived_thesis_diff(previous, current) -> dict | None:
     summary = (
         "Cambios frente a la versión anterior: " + "; ".join(parts) + "."
         if parts
-        else "Sin cambios materiales (±0,5 %) en calificación, escenarios ni puntuaciones frente a la versión anterior."
+        else "Sin cambios materiales (±0,5 %) en calificación, valor esperado, escenarios ni puntuaciones frente a la versión anterior."
     )
     return {
         "change_summary": summary,
