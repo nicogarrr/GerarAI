@@ -4,7 +4,7 @@
 export function GerarAIMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill="none">
-      <g stroke="currentColor" strokeWidth="3.2" strokeLinecap="round">
+      <g transform="translate(1 0)" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round">
         <path d="M17.39 18.89A8.75 8.75 0 1 1 17.37 5.11" />
         <path d="M12.4 12H18.8V14.3" strokeLinejoin="round" />
       </g>
