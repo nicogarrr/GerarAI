@@ -47,7 +47,7 @@ export default async function InvestorsPage({ searchParams }: PageProps) {
     const noneSynced = data.investors.length > 0 && data.investors.every((investor) => !investor.report_date);
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-clip py-6">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-clip">
             <header className="flex flex-col gap-3">
                 <h1 className="text-3xl font-semibold text-gray-100">{t('investors.hub.title')}</h1>
             </header>
