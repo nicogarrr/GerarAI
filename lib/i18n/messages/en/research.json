@@ -3255,6 +3255,30 @@
     "position": "Position",
     "noPosition": "No position",
     "expectedWindow": "Expected window",
-    "dependsOn": "Depends on {kind}"
+    "dependsOn": "Depends on {kind}",
+    "states": {
+      "confirmado": "Confirmed",
+      "cumplido": "Fulfilled",
+      "en_plazo": "On track",
+      "retrasado": "Delayed",
+      "contradicho": "Contradicted",
+      "sin_datos": "No data"
+    },
+    "relations": {
+      "confirma": "Confirms",
+      "retrasa": "Delays",
+      "contradice": "Contradicts",
+      "actualiza": "Updates"
+    },
+    "kinds": {
+      "guidance": "Company guidance",
+      "metrica": "Metric",
+      "otro": "Other"
+    },
+    "decisions": {
+      "mantener": "Keep",
+      "actualizar": "Update",
+      "descartar": "Discard"
+    }
   }
 }
