@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 from app.models import Company
 from app.services.expert_team.experts import Reasoner
 from app.services.expert_team.sotp_narrative import MARKER, free_numbers, strip_free_numbers, unknown_markers
+from app.services.expert_team.thesis_figure_evidence import FIGURE, ISO_DATE, FigureSources
 from app.services.expert_team.thesis_v2_experts import (
     block_fingerprint,
     expert_markers,
@@ -2057,54 +2058,25 @@ def strip_loose(text: str) -> str:
 # ------------------------------------------------------------------ que no se pierda ningún dato
 
 _FIG = re.compile(r"[-−+]?[$€£]?\d[\d.,]*(?:\s*(?:%|pp\b|M\$|M€|M£|M\b|\$|€|£|x\b|veces\b))?")
-_PROTECT = re.compile(r"\{\{\s*[a-z0-9_.]+\s*\}\}|\x01.\x01")
+_PROTECT = re.compile("|".join((_NAMES.pattern, MARKER.pattern, ISO_DATE.pattern)), re.I)
+_FALLBACK = re.compile(
+    _PROTECT.pattern + r"|^\s*#*\s*\d+[.)]\s|" + FIGURE.pattern, re.I | re.M,
+)
+
+
+def _unverified_figures(text: str) -> str:
+    """Solo tras agotar el reintento: retirar también escala y unidad sin perder puntuación ni citas."""
+    def replace(m: re.Match[str]) -> str:
+        raw = m.group()
+        return "[cifra no verificada]" if m["number"] and free_numbers(raw) else raw
+
+    return strip_loose(_FALLBACK.sub(replace, text))
 
 
 def _fig_key(text: str) -> str:
     """Forma comparable de una cifra tal como se escribe: «−12,7 %» y «-12,7%» son la misma."""
     t = (text or "").strip().replace("−", "-").replace("\u00a0", " ").replace(" ", "")
     return t.rstrip(".,;:")
-
-
-def _fig_number(text: str) -> str:
-    return re.sub(r"[^\d.,\-]", "", _fig_key(text)).strip(".,")
-
-
-def _float_es(num: str) -> float | None:
-    try:
-        return float(num.replace(".", "").replace(",", "."))
-    except ValueError:
-        return None
-
-
-def _float_en(num: str) -> float | None:
-    try:
-        return float(num.replace(",", ""))
-    except ValueError:
-        return None
-
-
-def _evidence_figure(fig: str, passages: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
-    """El pasaje que trae esa cifra tal cual (o el mismo valor en notación inglesa), si alguno la trae.
-
-    Una cifra corta y sin unidad («5», «12») no basta: aparece en cualquier texto. Hace falta unidad
-    (%, $, M, x) o al menos tres dígitos.
-    """
-    num = _fig_number(fig)
-    digits = sum(ch.isdigit() for ch in num)
-    unit = re.search(r"(%|pp|\$|€|£|M|x)$", _fig_key(fig))
-    if not num or (digits < 3 and not unit):
-        return None
-    value = _float_es(num.lstrip("-"))
-    for p in passages:
-        text = str(p.get("text") or "")
-        for m in re.finditer(r"(?<![\d.,])\d[\d.,]*\d|(?<![\d.,])\d", text):
-            tok = m.group(0)
-            if tok == num.lstrip("-"):
-                return p
-            if value is not None and digits >= 2 and value in (_float_en(tok), _float_es(tok)):
-                return p
-    return None
 
 
 @dataclass
@@ -2124,7 +2096,7 @@ class FigureGuard:
 
 
 def recover_figures(text: str, markers: Mapping[str, str], passages: Sequence[Mapping[str, Any]],
-                    extra: dict[str, str], guard: FigureGuard) -> str:
+                    extra: dict[str, str], guard: FigureGuard, *, sources: FigureSources | None = None) -> str:
     """Convierte en marcador cada cifra libre que ya tiene fuente, en vez de borrarla.
 
     - Si la cifra es exactamente el valor de un marcador del código, se escribe ese marcador.
@@ -2136,8 +2108,8 @@ def recover_figures(text: str, markers: Mapping[str, str], passages: Sequence[Ma
     for key, value in markers.items():
         if value and any(ch.isdigit() for ch in str(value)) and _FIG.fullmatch(str(value).strip()):
             by_value.setdefault(_fig_key(str(value)), key)
-    sourced = {v: k for k, v in extra.items()}
-    work, kept = _masked(text)
+    evidence = sources or FigureSources(passages)
+    matches = evidence.matches(text)
 
     def swap(m: re.Match[str]) -> str:
         raw = m.group(0)
@@ -2151,25 +2123,29 @@ def recover_figures(text: str, markers: Mapping[str, str], passages: Sequence[Ma
             return "{{" + key + "}}" + trail
         if free_numbers(fig) == []:  # año, fecha o formulario: no es cifra
             return raw
-        p = _evidence_figure(fig, passages)
-        if p is None:
+        index = matches.get(last + m.start("number"))
+        if index is None:
             return raw
-        nkey = sourced.get(fig)
+        p = passages[index]
+        nkey = evidence.markers.get((index, fig))
         if nkey is None:
-            nkey = f"fuente.{len(extra) + 1}"
+            number = len(extra) + 1
+            while f"fuente.{number}" in extra:  # al reanudar puede haber huecos
+                number += 1
+            nkey = f"fuente.{number}"
             extra[nkey] = fig
-            sourced[fig] = nkey
-            guard.to_sources.append({"cifra": fig, "marcador": nkey, "documento": p.get("document"),
-                                     "url": p.get("url"), "fecha": p.get("date")})
+            evidence.markers[index, fig] = nkey
+        guard.to_sources.append({"cifra": fig, "marcador": nkey, "documento": p.get("document"),
+                                 "url": p.get("url"), "fecha": p.get("date")})
         return "{{" + nkey + "}}" + trail
 
     pieces, last = [], 0
-    for prot in _PROTECT.finditer(work):
-        pieces.append(_FIG.sub(swap, work[last:prot.start()]))
+    for prot in _PROTECT.finditer(text):
+        pieces.append(FIGURE.sub(swap, text[last:prot.start()]))
         pieces.append(prot.group(0))
         last = prot.end()
-    pieces.append(_FIG.sub(swap, work[last:]))
-    return _unmasked("".join(pieces), kept)
+    pieces.append(FIGURE.sub(swap, text[last:]))
+    return "".join(pieces)
 
 
 def _parse(text: str, keys: Sequence[str]) -> tuple[dict[str, str] | None, dict[str, Any]]:
@@ -2473,6 +2449,7 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
     markers = thesis_markers(ctx)
     out = ThesisResult(status="ok", fingerprint=fp)
     guards: dict[str, FigureGuard] = {}
+    figure_sources = FigureSources(ctx.passages)
     if resume and cached:
         out.probability_choice = cached.get("probability_choice")
         out.probability_reason = cached.get("probability_reason")
@@ -2583,7 +2560,7 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
                 # Antes de juzgar: cada cifra que ya tiene fuente (marcador del código o pasaje citado) se
                 # convierte en marcador; solo cuenta como «sin marcador» lo que no tiene fuente.
                 guards[k] = FigureGuard()
-                body = recover_figures(body, markers, ctx.passages, out.figure_markers, guards[k])
+                body = recover_figures(body, markers, ctx.passages, out.figure_markers, guards[k], sources=figure_sources)
                 loose = loose_numbers(body)
                 if loose:
                     issues.append(f"{k}: números sin marcador: {', '.join(loose[:6])}")
@@ -2627,7 +2604,7 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
                 g.removed.extend(f"{k}: {n}" for n in gone)
                 v, touched = unquote_non_literal(v, evidence, rendered)
                 g.unquoted.extend(touched)
-                out.sections[k] = MARKER.sub(lambda mm: mm.group(0) if mm.group(1) in known else "", strip_loose(v))
+                out.sections[k] = MARKER.sub(lambda mm: mm.group(0) if mm.group(1) in known else "", _unverified_figures(v))
         if part == "a":
             for k in keys:
                 if k in out.sections:
