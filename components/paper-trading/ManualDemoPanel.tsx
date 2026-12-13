@@ -59,6 +59,8 @@ export type ManualDemoPanelProps = {
      *  cada 60 s con la pestaña visible y posiciones abiertas, y al pulsar el
      *  botón manual. */
     refreshValuation?: () => Promise<RefreshResult>;
+    /** Cadencia de auto-refresco según horizonte (suelo 60 s). */
+    refreshSeconds?: number;
 };
 
 export type RefreshResult =
@@ -130,7 +132,7 @@ function ValuationSummary({ valuation, asOf, onRefresh, pending, error }: {
  * Lo único automático es la reconsulta de la valoración mostrada (cada 60 s
  * con la pestaña visible), nunca el precio de los fills.
  */
-export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitSplit, fetchOptionChain = null, valuation: initialValuation = null, valuationAsOf = null, refreshValuation, historyHasMore = false, historyNextBefore = null, loadMoreHistory }: ManualDemoPanelProps) {
+export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitSplit, fetchOptionChain = null, valuation: initialValuation = null, valuationAsOf = null, refreshValuation, historyHasMore = false, historyNextBefore = null, loadMoreHistory, refreshSeconds = 60 }: ManualDemoPanelProps) {
     const ti = useT();
     const locale = useLocale();
     const wired = account !== null;
@@ -261,14 +263,14 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
         if (!refreshValuation || !hasPositions) return;
         const due = () => {
             const lock = refreshLock.current;
-            const wait = Math.min(VALUATION_REFRESH_MS * 2 ** lock.failures, MAX_REFRESH_BACKOFF_MS);
+            const wait = Math.min(Math.max(VALUATION_REFRESH_MS, refreshSeconds * 1000) * 2 ** lock.failures, MAX_REFRESH_BACKOFF_MS);
             return Date.now() - lock.lastStart >= wait && Date.now() >= lock.holdUntil;
         };
         const tick = () => {
             if (document.visibilityState !== 'visible' || !due()) return;
             void runRefresh();
         };
-        const timer = window.setInterval(tick, VALUATION_REFRESH_MS);
+        const timer = window.setInterval(tick, Math.max(VALUATION_REFRESH_MS, refreshSeconds * 1000));
         const onVisible = () => {
             if (document.visibilityState === 'visible' && due()) tick();
         };
@@ -277,7 +279,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisible);
         };
-    }, [refreshValuation, hasPositions, runRefresh]);
+    }, [refreshValuation, hasPositions, runRefresh, refreshSeconds]);
     return (
         <div className="mt-6 space-y-6">
             <p className="rounded-lg border border-gray-800 bg-gray-900/40 p-3 text-sm text-gray-400">
