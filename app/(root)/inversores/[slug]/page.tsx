@@ -17,7 +17,6 @@ import { InvestorViewSelector } from "../_components/InvestorViewSelector";
 import { VIEWS } from "../_components/investor-views";
 import { InvestorConcepts } from "../_components/InvestorConcepts";
 
-import { InvestorVideos } from "../_components/InvestorVideos";
 import { InvestorAvatar } from "../_components/Avatar";
 import { INVESTOR_PHOTOS } from "../_components/photos";
 import { PublicProfileSection } from "../_components/PublicProfile";
@@ -61,7 +60,7 @@ export default async function InvestorPage({
   try {
     [investor, choices] = await Promise.all([getInvestor(slug), getInvestors()]);
     if (!investor) notFound();
-    if (view !== "cartas" && view !== "videos") {
+    if (view !== "cartas") {
       portfolio = await getInvestorPortfolio(slug);
     } else if (view === "cartas") {
       try {
@@ -126,7 +125,7 @@ export default async function InvestorPage({
       </header>
 
       <InvestorViewSelector slug={investor.slug} view={view ?? "posiciones"} />
-      {view !== "cartas" && view !== "videos" && portfolio ? <>
+      {view !== "cartas" && portfolio ? <>
       {investor.has_13f && portfolio.positions.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-gray-800 bg-surface-1 p-8 text-center">
           <p className="text-gray-300">{t('investors.hub.noneSynced')}</p>
@@ -150,7 +149,6 @@ export default async function InvestorPage({
         pagina={pagina}
         publicLetters={investor.public_profile?.letters}
       /> : null}
-      {view === "videos" ? <InvestorVideos videos={investor.videos} /> : null}
 
       <InvestorConcepts slug={investor.slug} />
     </main>
