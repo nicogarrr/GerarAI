@@ -32,6 +32,13 @@ describe('identidad de marca', () => {
         assert.ok(!/from ['"]lucide-react['"]/.test(readFileSync('components/GerarAIWordmark.tsx', 'utf8')), 'el wordmark no debe depender de lucide-react');
     });
 
+    it('centra la G en la cabecera y le reserva margen dentro del marco del icono', () => {
+        const icon = readFileSync('app/icon.svg', 'utf8');
+        assert.equal(readFileSync('public/assets/icons/app-icon.svg', 'utf8'), icon);
+        assert.ok(icon.includes('<g transform="translate(12 12) scale(.87) translate(-11 -12)"'));
+        assert.ok(readFileSync('public/assets/icons/logo.svg', 'utf8').includes('translate(5 4)'));
+    });
+
     it('los PNG del manifest y el apple-touch-icon están a su tamaño exacto', () => {
         for (const [file, side] of [
             ['public/assets/icons/icon-192.png', 192],

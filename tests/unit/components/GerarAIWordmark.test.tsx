@@ -10,6 +10,7 @@ describe('GerarAIWordmark', () => {
         const { container } = render(<GerarAIWordmark />);
         const svg = container.querySelector('svg');
         expect(svg).not.toBeNull();
+        expect(svg!.querySelector('g')).toHaveAttribute('transform', 'translate(1 0)');
         const html = svg!.innerHTML;
         expect(html).toContain('M17.39 18.89');
         expect(html).toContain('M12.4 12H18.8V14.3');
