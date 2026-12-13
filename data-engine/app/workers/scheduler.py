@@ -49,6 +49,7 @@ from app.workers.dramatiq_app import (
     ingest_sec_bottleneck_filings,
     ingest_spy_daily,
     ingest_uk_pdmr_filings,
+    precompute_research,
     propicks_radar_scan,
     propose_paper_trades,
     recompute_fundamental_metrics,
@@ -679,6 +680,18 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="watchlist_thesis_backfill",
         hour=6,
         minute=20,
+        jitter=600,
+    )
+    # Cola de precálculo de investigación (P0, tras flag apagado por
+    # defecto): tras el backfill y antes de la revisión de las 07:00,
+    # encola solo los tickers de cartera/watchlist sin caché vigente.
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, precompute_research),
+        "cron",
+        job_id="research_precompute",
+        hour=6,
+        minute=40,
         jitter=600,
     )
     # Estimaciones de analistas citadas en prensa (fuentes-1, 8-nov-2026): una vez
