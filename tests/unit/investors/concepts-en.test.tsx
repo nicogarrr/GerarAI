@@ -1,11 +1,15 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ locale: 'en' }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw Error('NOT_FOUND'); }, usePathname: () => '/inversores/conceptos' }));
-vi.mock('next/link', () => ({ default: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props}>{children}</a> }));
+vi.mock('next/link', () => ({
+    default: ({ children, prefetch, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => (
+        <a {...props} data-prefetch={String(prefetch)}>{children}</a>
+    ),
+}));
 
 import ConceptsPage from '@/app/(root)/inversores/conceptos/page';
 import ConceptPage from '@/app/(root)/inversores/conceptos/[slug]/page';
@@ -36,6 +40,18 @@ describe('Conceptos de inversión en inglés', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Concepts' })).toBeTruthy();
         expect(screen.getByRole('heading', { name: 'Circle of competence' })).toBeTruthy();
         expect(screen.getAllByText('Berkshire Hathaway · 1996 letter').length).toBeGreaterThan(0);
+    });
+
+    it.each(['mouseEnter', 'focus', 'touchStart'] as const)('solo precarga la ficha elegida con %s', async (event) => {
+        mocks.locale = 'en';
+        withLocale(await ConceptsPage({ searchParams: Promise.resolve({}) }));
+        const cards = screen.getAllByRole('link').filter((link) =>
+            link.getAttribute('href')?.startsWith('/inversores/conceptos/'),
+        );
+        expect(cards).toHaveLength(12);
+        for (const card of cards) expect(card).toHaveAttribute('data-prefetch', 'false');
+        fireEvent[event](cards[1]);
+        expect(cards.filter((card) => card.dataset.prefetch === 'true')).toEqual([cards[1]]);
     });
 
     it('la ficha de un concepto y el gráfico de opciones salen en inglés', async () => {
