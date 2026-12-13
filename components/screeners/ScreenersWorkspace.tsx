@@ -7,6 +7,7 @@ import { ResultsSectionSkeleton, SavedScreensSkeleton, ScreenersBodySkeleton } f
 import { DegradedState, DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CriterionFields, CustomMetricFields, FormulaField, RankingFields } from '@/components/screeners/FilterFields';
@@ -290,8 +291,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
 
       {catalogKeys.length > 0 ? (
         <section aria-labelledby="screener-catalog-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
-          <h2 id="screener-catalog-title" className="text-lg font-semibold text-gray-100">{t('screener.screens.catalog.title', { count: catalogKeys.length })}</h2>
-          <p className="mt-1 text-sm text-gray-400">{t('screener.screens.catalog.subtitle')}</p>
+          <h2 id="screener-catalog-title" className="flex items-center gap-1 text-lg font-semibold text-gray-100">{t('screener.screens.catalog.title', { count: catalogKeys.length })}<InfoTip label={t('screener.screens.catalog.title', { count: catalogKeys.length })}><p>{t('screener.screens.catalog.subtitle')}</p></InfoTip></h2>
           <ul className="mt-3 flex flex-wrap gap-2">
             {catalogKeys.map((key) => (
               <li key={key}><Link className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm text-gray-200 hover:border-teal-300/50 hover:text-teal-100" href={screenerCatalogHref(key)}>{screenCriterionMetricLabel(key, locale)}</Link></li>
@@ -313,7 +313,6 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
             <div className="mt-4 space-y-4">{([['', true], ['_2', false], ['_3', false]] as const).map(([suffix, required], index) => <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} key={suffix || 'one'} number={index + 1} required={required} suffix={suffix} />)}</div>
             <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)]"><FormulaField availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} name="ranking_formula" title={t('screener.screens.rankMetric')} /><div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="saved-order">{t('screener.screens.orderDirection')}</label><select className="min-h-11 w-full rounded-md border border-gray-700 bg-black px-3 text-base text-gray-200 sm:text-sm" id="saved-order" name="ranking_direction" defaultValue="desc"><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></div></div>
             <label className="mt-4 flex items-center gap-2 text-sm text-gray-300"><input name="alerts_enabled" type="checkbox" />{t('screener.screens.notify')}</label>
-            <p className="mt-1 text-xs text-gray-400">{t('screener.screens.newMatchesHelp')}</p>
             <Button className="mt-4" type="submit"><Save aria-hidden="true" className="h-4 w-4" />{t('screener.screens.saveFilter')}</Button>
           </MutationForm>
         </div>
@@ -422,8 +421,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
         ninguna lista ni mensaje de vacío).
       */}
       <section className="scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-5" id="filtros-guardados">
-        <h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2>
-        <p className="mt-1 text-sm text-gray-400">{t('screener.screens.newMatchesHelp')}</p>
+        <h2 className="flex items-center gap-1 font-semibold text-gray-100">{t('screener.screens.savedTitle')}<InfoTip label={t('screener.screens.savedTitle')}><p>{t('screener.screens.newMatchesHelp')}</p></InfoTip></h2>
         <Suspense
           fallback={
             <TimedFallback
