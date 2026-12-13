@@ -19,6 +19,11 @@ from app.models import (
     MarketPrice,
 )
 from app.services.claim_scope import latest_thesis_version
+from app.services.decision_memory import (
+    build_decision_memory,
+    decision_memory,
+    status_for_verdict,
+)
 from app.services.metric_semantics import MetricSemanticsRegistry
 
 
@@ -32,6 +37,8 @@ class DecisionJournalService:
         rationale: str,
         what_must_be_true: list[str],
         transaction_id: int | None = None,
+        risks: list[str] | None = None,
+        invalidation_conditions: list[str] | None = None,
     ) -> DecisionJournalEntry:
         from app.services.journal_trade_link import resolve_decision_trade
 
@@ -61,6 +68,14 @@ class DecisionJournalService:
             metadata_={
                 "thesis_version": thesis.version if thesis else None,
                 "model_version": model.version if model else None,
+                # Memoria verificable: hipótesis/motivos ya van en columnas;
+                # riesgos e invalidaciones se congelan aquí al decidir.
+                "decision_memory": build_decision_memory(
+                    hypothesis=what_must_be_true,
+                    risks=risks,
+                    invalidation_conditions=invalidation_conditions,
+                ),
+                "price_currency": company.currency,
             },
         )
         if trade is not None:
@@ -68,6 +83,7 @@ class DecisionJournalService:
             entry.transaction_id = trade.id
             entry.decision_date = trade.trade_date
             entry.price = trade.price
+            entry.metadata_ = {**entry.metadata_, "price_currency": trade.currency}
         db.add(entry)
         # Una decision ya ejecutada tambien consume una candidata de las otras
         # entradas. Guardar decision y sugerencias juntas, sin confirmar heuristicas.
@@ -122,6 +138,71 @@ class DecisionJournalService:
 
         db.flush()
         auto_link_journal_trades(db, {company.id})
+        db.commit()
+        db.refresh(entry)
+        return entry
+
+    def record_outcome(
+        self,
+        db: Session,
+        company: Company,
+        entry_id: int,
+        *,
+        verdict: str,
+        note: str,
+    ) -> DecisionJournalEntry:
+        """Registra el resultado al revisar la decisión, sin reescribirla.
+
+        La rentabilidad desde la decisión solo se calcula si el precio de
+        entonces y el cierre de hoy comparten divisa conocida; si no, queda
+        ``None`` (sin dato), nunca una cifra entre divisas distintas.
+        """
+        status = status_for_verdict(verdict)
+        note = " ".join((note or "").split())
+        if len(note) < 5:
+            raise ValueError("Explica el resultado con al menos 5 caracteres")
+        entry = db.scalar(
+            select(DecisionJournalEntry).where(
+                DecisionJournalEntry.id == entry_id,
+                DecisionJournalEntry.company_id == company.id,
+            )
+        )
+        if entry is None:
+            raise LookupError("Entrada del diario no encontrada")
+        latest = db.scalar(
+            select(MarketPrice)
+            .where(MarketPrice.company_id == company.id)
+            .order_by(desc(MarketPrice.date), desc(MarketPrice.id))
+            .limit(1)
+        )
+        meta = dict(entry.metadata_ or {})
+        price_currency = meta.get("price_currency")
+        if price_currency is None and entry.transaction_id is None:
+            # Legado sin operación: el precio era el cierre guardado, en la
+            # divisa de la ficha. Con operación legada no se conoce: sin dato.
+            price_currency = company.currency
+        return_pct: float | None = None
+        if (
+            entry.price is not None and entry.price > 0
+            and latest is not None and latest.close is not None
+            and price_currency == company.currency
+        ):
+            return_pct = round(float((latest.close / entry.price - 1) * 100), 2)
+        memory = decision_memory(entry)
+        outcome = {
+            "verdict": verdict,
+            "note": note[:5000],
+            "reviewed_at": datetime.now(UTC).isoformat(),
+            "price_at_review": float(latest.close) if latest is not None and latest.close is not None else None,
+            "price_date": latest.date.isoformat() if latest is not None and latest.date else None,
+            "price_currency": company.currency if latest is not None else None,
+            "return_since_decision_pct": return_pct,
+        }
+        memory["outcome"] = outcome
+        memory["outcome_history"] = [*memory["outcome_history"], outcome]
+        meta["decision_memory"] = {"version": 1, **memory}
+        entry.metadata_ = meta
+        entry.status = status
         db.commit()
         db.refresh(entry)
         return entry
