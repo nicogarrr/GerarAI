@@ -89,12 +89,11 @@ _MODEL_LOCK = threading.Lock()
 BAKED_FASTEMBED_CACHE_DIR = "/opt/hf/fastembed"
 
 
-def _baked_model_dir(model: str) -> str | None:
-    """Directorio del modelo en la cache horneada, si esta ahi.
+def _model_dir_in(cache_dir: str, model: str) -> str | None:
+    """Directorio del modelo dentro de una cache fastembed/HF, si esta ahi.
 
     fastembed/HF guardan cada modelo como ``models--<org>--<nombre>`` dentro
-    de la cache. Sin ese directorio no se reintenta: un segundo intento
-    contra una cache vacia solo repetiria la descarga (o el fallo).
+    de la cache.
 
     Ojo (A22, medido en produccion main-753d707d): el repo canonico de
     fastembed no siempre coincide con el nombre pedido. Pedir
@@ -102,24 +101,31 @@ def _baked_model_dir(model: str) -> str | None:
     ``models--Qdrant--all-MiniLM-L6-v2-onnx``, asi que la ruta exacta nunca
     existia, el reintento nunca ocurria y cada arranque caia al fallback
     torch con ERROR en el log. Si la ruta exacta no esta, se acepta
-    cualquier ``models--*--<nombre>*`` de la cache horneada.
+    cualquier ``models--*--<nombre>*`` de la cache.
     """
-    candidate = os.path.join(
-        BAKED_FASTEMBED_CACHE_DIR, "models--" + model.replace("/", "--")
-    )
+    candidate = os.path.join(cache_dir, "models--" + model.replace("/", "--"))
     if os.path.isdir(candidate):
         return candidate
     basename = model.rsplit("/", 1)[-1].lower()
     try:
-        entries = os.listdir(BAKED_FASTEMBED_CACHE_DIR)
+        entries = os.listdir(cache_dir)
     except OSError:
         return None
     for entry in sorted(entries):
         if entry.lower().startswith("models--") and basename in entry.lower():
-            path = os.path.join(BAKED_FASTEMBED_CACHE_DIR, entry)
+            path = os.path.join(cache_dir, entry)
             if os.path.isdir(path):
                 return path
     return None
+
+
+def _baked_model_dir(model: str) -> str | None:
+    """Directorio del modelo en la cache horneada, si esta ahi.
+
+    Sin ese directorio no se reintenta la carga: un segundo intento contra
+    una cache vacia solo repetiria la descarga (o el fallo).
+    """
+    return _model_dir_in(BAKED_FASTEMBED_CACHE_DIR, model)
 
 
 def _cached_model(kind: str, cls: type, model: str):
@@ -182,6 +188,92 @@ def fastembed_available() -> bool:
     except Exception:
         return False
     return True
+
+
+# Default de fastembed cuando FASTEMBED_CACHE_PATH no esta fijada (la imagen
+# la fija a la cache horneada y el compose de produccion la re-apunta al
+# volumen /data/fastembed-cache en backend y worker-knowledge).
+DEFAULT_FASTEMBED_CACHE_DIR = "/tmp/fastembed_cache"
+
+
+def _configured_cache_dirs() -> list[str]:
+    """Caches donde un modelo puede vivir, en orden de carga real.
+
+    La configurada (FASTEMBED_CACHE_PATH o el default de fastembed) es la
+    que usa ``cls(model)`` sin kwargs; la horneada es el reintento de
+    ``_cached_model``. Un modelo presente en cualquiera de las dos carga
+    sin red; ausente de ambas, con HF_HUB_OFFLINE=1 no cargara jamas.
+    """
+    configured = (os.environ.get("FASTEMBED_CACHE_PATH") or "").strip()
+    dirs = [configured or DEFAULT_FASTEMBED_CACHE_DIR]
+    if BAKED_FASTEMBED_CACHE_DIR not in dirs:
+        dirs.append(BAKED_FASTEMBED_CACHE_DIR)
+    return dirs
+
+
+def _model_payload_present(model_dir: str, kind: str) -> bool:
+    """True si el directorio del modelo contiene pesos utilizables.
+
+    El directorio solo no basta: una descarga interrumpida deja
+    ``models--*`` con refs y sin blobs. Denso y reranker exigen un
+    ``.onnx`` no vacio; el sparse BM25 no lleva ONNX (tokenizer/vocab),
+    asi que basta cualquier fichero no vacio bajo el snapshot. Los
+    snapshots de HF son symlinks a blobs: se sigue el enlace y un enlace
+    roto no cuenta.
+    """
+    for root, _dirs, files in os.walk(model_dir, followlinks=True):
+        for name in files:
+            if kind != "sparse" and not name.lower().endswith(".onnx"):
+                continue
+            try:
+                if os.path.getsize(os.path.join(root, name)) > 0:
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def embedding_models_status(required) -> str:
+    """Estado de los modelos fastembed requeridos, para readiness.
+
+    ``required`` es un iterable de pares ``(kind, model)`` con kind en
+    ``dense``/``sparse``/``rerank`` (los que la configuracion activa de
+    verdad; el llamador decide). Devuelve ``ok`` o ``error:<codigo>`` con
+    codigo de lista blanca (sin rutas ni nombres de modelo: el endpoint
+    es publico).
+
+    No carga ningun modelo: cargar el ONNX cuesta segundos y cientos de
+    MB, incompatible con el deadline de la sonda. Se comprueba, por
+    modelo: ya cargado en este proceso (ok), fallo de carga cacheado por
+    el warmup o una busqueda previa (``embedding_model_load_failed``: el
+    proceso degrada a fallback hasta reiniciar, aunque el disco se
+    arregle), o pesos presentes en la cache configurada u horneada. Sin
+    pesos y con HF offline el modelo no puede aparecer solo:
+    ``embedding_model_missing``. Antes de esta sonda ese estado era
+    invisible: readiness 7/7 con el RAG degradado en silencio.
+    """
+    wanted = [(str(kind), str(model)) for kind, model in required if model]
+    if not wanted:
+        return "ok"
+    import importlib.util
+
+    if importlib.util.find_spec("fastembed") is None:
+        return "error:fastembed_not_installed"
+    cache_dirs = _configured_cache_dirs()
+    for kind, model in wanted:
+        if any(key[0] == kind and key[2] == model for key in _MODEL_CACHE):
+            continue
+        if any(key[0] == kind and key[2] == model for key in _MODEL_FAILURES):
+            return "error:embedding_model_load_failed"
+        present = False
+        for cache_dir in cache_dirs:
+            model_dir = _model_dir_in(cache_dir, model)
+            if model_dir is not None and _model_payload_present(model_dir, kind):
+                present = True
+                break
+        if not present:
+            return "error:embedding_model_missing"
+    return "ok"
 
 
 def embed_dense(
