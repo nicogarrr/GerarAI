@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FREE_SOURCES, freeSourcesEnabled, freeSourcesFor, parseFiscalAvgRate, parseFiscalDebt, parseFrankfurterEurUsd } from './catalog';
+import { FREE_SOURCES, freeSourcesEnabled, freeSourcesFor, parseFiscalAvgRate, parseFiscalDebt, parseFrankfurterEurUsd } from '@/lib/free-sources/catalog';
 
 describe('fuentes gratuitas por horizonte', () => {
     it('cada plazo tiene fuentes sin clave y ninguna promete tiempo real', () => {
