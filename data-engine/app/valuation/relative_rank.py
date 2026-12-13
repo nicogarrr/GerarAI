@@ -30,6 +30,7 @@ from typing import Any
 from sqlalchemy import JSON, func, literal_column, select
 from sqlalchemy.orm import Session
 
+from app.core.cache import PEER_RATIOS_PREFIX, PEER_RATIOS_TTL, cached, tenant_from_first_db_arg
 from app.core.tenancy import tenant_filters
 
 MIN_PEERS = 30
@@ -113,8 +114,22 @@ def rank_against(ratio: float | None, peers: Iterable[float]) -> dict[str, Any] 
     }
 
 
+@cached(
+    prefix=PEER_RATIOS_PREFIX,
+    ttl=PEER_RATIOS_TTL,
+    category="peer_ratios",
+    extract_tenant=tenant_from_first_db_arg,
+)
 def engine_peer_ratios(db: Session) -> dict[int, float]:
     """Cociente valor/precio de la última corrida del motor de cada empresa (por lotes).
+
+    Cache Redis 10 min por tenant (fiabilidad r18): es un escaneo del
+    universo entero de comparables (~0,3 s de SQL en frio, ~1 s bajo carga
+    de backup/seguridad) que el monitor de watchlist pagaba en CADA
+    peticion para situar como mucho 60 tickers. El universo solo cambia
+    cuando el motor guarda corridas nuevas (lotes), asi que un quintil con
+    <=10 min de antiguedad es la misma lectura; sin tenant conocido el
+    decorador no cachea (fail-open, nunca clave compartida).
 
     Usa el precio que la propia corrida guardó (``current_price``) y el valor
     por acción cotizada (``listed_value``): misma fecha y misma divisa. Las
