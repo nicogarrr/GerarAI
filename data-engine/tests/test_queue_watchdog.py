@@ -521,7 +521,7 @@ def test_deadletter_solo_alerta_por_crecimiento_no_por_acumulado(redis_client, d
     rafaga = wd.sample_tick(redis_client, namespace="dramatiq", queues=("sec",),
                             now=NOW + timedelta(seconds=600))
     assert rafaga["deadletter_growth"] == [
-        {"queue": "sec", "deadletter": 124, "growth": 15}]
+        {"queue": "sec", "deadletter": 124, "growth": 15, "window_seconds": 300.0}]
     # La alerta interna se persiste una vez por dia aunque el tick se repita.
     redis_client.set(wd._RESULT_KEY, json.dumps(rafaga), ex=900)
     redis_client.set(wd._TICK_LOCK_KEY, "1", ex=240)
@@ -530,3 +530,77 @@ def test_deadletter_solo_alerta_por_crecimiento_no_por_acumulado(redis_client, d
     alert = db.scalars(select(ResearchAlert)).one()
     assert alert.alert_type == "queue_deadletter_growth"
     assert alert.metadata_["audience"] == "internal_ops"
+
+
+# --- r31: ventana de rafaga, resultado caducado y una pausa por tick -------
+
+
+def test_deadletter_tras_parada_larga_no_es_rafaga(redis_client, monkeypatch):
+    # Watchdog parado 25 min: 15 mensajes acumulados a goteo no son la
+    # rafaga de un tick. Sin ventana se alertaba al reanudar y readiness
+    # degradaba por un crecimiento que nadie midio como rafaga.
+    monkeypatch.setenv("QUEUE_WATCHDOG_DEADLETTER_GROWTH_THRESHOLD", "10")
+    wd.sample_tick(redis_client, namespace="dramatiq", queues=("sec",), now=NOW)
+    for i in range(15):
+        redis_client.zadd("dramatiq:sec.XQ", {f"goteo-{i}": i})
+    reanudado = wd.sample_tick(redis_client, namespace="dramatiq", queues=("sec",),
+                               now=NOW + timedelta(seconds=1500))
+    assert reanudado["deadletter_growth"] == []
+    # La muestra quedo rebaseada: una rafaga real en el tick siguiente si alerta.
+    for i in range(12):
+        redis_client.zadd("dramatiq:sec.XQ", {f"rafaga-{i}": 100 + i})
+    siguiente = wd.sample_tick(redis_client, namespace="dramatiq", queues=("sec",),
+                               now=NOW + timedelta(seconds=1800))
+    assert siguiente["deadletter_growth"] == [
+        {"queue": "sec", "deadletter": 27, "growth": 12, "window_seconds": 300.0}]
+
+
+def test_resultado_cacheado_caducado_no_se_reutiliza(db, redis_client):
+    # El muestreador murio tras tomar el lease: el resultado en Redis es del
+    # tick anterior (TTL 900 > lease 240). Reutilizarlo alertaba con un
+    # atasco caducado como si fuera de ahora; se difiere al siguiente tick.
+    caducado = {"ts": NOW.timestamp() - 600, "queues": 16,
+                "stuck": [{"queue": "sec", "depth": 10,
+                           "ready_age_seconds": 2000.0, "net_rate_per_s": 0.0,
+                           "in_flight": 0, "no_consumer": False}],
+                "deadletter_growth": []}
+    redis_client.set(wd._RESULT_KEY, json.dumps(caducado), ex=900)
+    redis_client.set(wd._TICK_LOCK_KEY, "1", ex=240)
+    stats = wd.emit_queue_stuck_alerts(db, client=redis_client, now=NOW)
+    assert stats["sampled"] is False
+    assert stats["deferred"] is True
+    assert stats["created"] == []
+
+
+def test_resultado_cacheado_corrupto_difiere_no_tumba_el_tick(db, redis_client):
+    redis_client.set(wd._RESULT_KEY, "no-es-json", ex=900)
+    redis_client.set(wd._TICK_LOCK_KEY, "1", ex=240)
+    stats = wd.emit_queue_stuck_alerts(db, client=redis_client, now=NOW)
+    assert stats["status"] == "ok"
+    assert stats["deferred"] is True
+    assert stats["created"] == []
+
+
+def test_muestra_previa_no_finita_es_primera_vez(redis_client):
+    redis_client.set(f"{wd._SAMPLE_PREFIX}prices",
+                     '{"ts": NaN, "depth": 1, "deadletter": 0}')
+    assert wd.load_previous(redis_client, "prices") is None
+
+
+def test_una_sola_pausa_de_confirmacion_por_tick(redis_client, monkeypatch):
+    # Dos colas candidatas (cabeza vieja, in_flight 0): antes cada una
+    # dormia su pausa en serie dentro del actor; ahora una sola por tick.
+    _push(redis_client, "sec")
+    _push(redis_client, "yahoo")
+    monkeypatch.setattr(wd, "_IN_FLIGHT_RESAMPLE_DELAY_SECONDS", 0)
+    t0 = NOW.timestamp() * 1000
+    wd.sample_queues(redis_client, queues=("sec", "yahoo"), now_ms=t0)
+    for paso in range(1, 4):
+        wd.sample_queues(redis_client, queues=("sec", "yahoo"),
+                         now_ms=t0 + paso * 300_000)
+    pausas = []
+    monkeypatch.setattr(wd.time, "sleep", lambda s: pausas.append(s))
+    samples = wd.sample_queues(redis_client, queues=("sec", "yahoo"),
+                               now_ms=t0 + 1_200_000)
+    assert all(s.ready_age_seconds >= 900 for s in samples)
+    assert len(pausas) == 1
