@@ -273,8 +273,12 @@ def recompute_alignment(db: Session, company: Company, *, today: date | None = N
         CorporateAction.action_type.in_(("split", "reverse_split")), *tenant_filters(db, CorporateAction))))
     rows = load_insider_pairs(db, company.ticker.strip().upper())
     years = dilution_years(facts, company, splits, today)
+    windows = insider_windows(rows, today)
+    from app.services.research_quality import management_track_record
+
     payload = {"ticker": company.ticker, "computed_at": datetime.now(UTC).isoformat(), "as_of": today.isoformat(),
-               "years": years, "insiders": insider_windows(rows, today),
+               "years": years, "insiders": windows,
+               "track_record": management_track_record(years, windows),
                "dilution_reason": "No hay hechos anuales con fuente, fecha, unidad y periodo verificables en la base persistida. La cobertura XBRL puede ser parcial." if not years else None}
     record = db.scalar(select(ManagementAlignmentSnapshot).where(
         ManagementAlignmentSnapshot.company_id == company.id, *tenant_filters(db, ManagementAlignmentSnapshot)))
@@ -294,6 +298,14 @@ def read_alignment(db: Session, company: Company, *, today: date | None = None) 
         return {"status": "pendiente", "ticker": company.ticker,
                 "reason": "El job de agregación todavía no ha generado una instantánea compatible para esta empresa."}
     payload = dict(record.payload)
+    if "track_record" not in payload:
+        # Instantáneas anteriores: el resumen se deriva de la evidencia
+        # ya persistida en el payload, sin recomputar ni inventar.
+        from app.services.research_quality import management_track_record
+
+        payload["track_record"] = management_track_record(
+            payload.get("years") or [], payload.get("insiders") or []
+        )
     computed_date = _date(payload.get("as_of"))
     payload["stale"] = computed_date is None or computed_date < (today or date.today()) - timedelta(days=1)
     return {"status": "ok", **payload}

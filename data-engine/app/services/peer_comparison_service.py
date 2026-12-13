@@ -13,6 +13,7 @@ from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact, PeerRelationship
 from app.models.entities import InstrumentReference
 from app.services.metric_calculation_service import METRIC_DEFINITIONS, MetricCalculationService, MetricResult
+from app.services.research_quality import peer_benchmark_quality
 from app.services.shared_public_fundamentals import (
     companies_with_own_rows,
     public_financial_fact_filter,
@@ -565,8 +566,10 @@ class PeerComparisonService:
             score += 0.10
             dimensions["capital_profile"] = 1.0
             rationale.append("same valuation/capital profile")
-        target_tags = set(target.factor_tags or [])
-        candidate_tags = set(candidate.factor_tags or [])
+        # Solo etiquetas de negocio: «adr» describe la cotización, no el
+        # negocio (misma regla que la elegibilidad, _business_tags).
+        target_tags = _business_tags(target)
+        candidate_tags = _business_tags(candidate)
         tag_union = target_tags | candidate_tags
         tag_similarity = (
             len(target_tags & candidate_tags) / len(tag_union)
@@ -579,12 +582,9 @@ class PeerComparisonService:
             rationale.append(
                 f"shared factors: {', '.join(sorted(target_tags & candidate_tags))}"
             )
-        if candidate.currency == target.currency:
-            score += 0.04
-            dimensions["currency"] = 1.0
-        if candidate.exchange == target.exchange:
-            score += 0.03
-            dimensions["exchange"] = 1.0
+        # Divisa y bolsa NO puntúan: la regla de elegibilidad ya declara
+        # que no cuentan como similitud de negocio; premiarlas aquí
+        # reordenaba el grupo hacia la misma plaza sin ser comparables.
 
         if (
             target_market_cap is not None
@@ -788,16 +788,17 @@ class PeerComparisonService:
             # mediana/promedio - un margen real del 200% no distorsiona el
             # benchmark ni se presenta como lectura normal.
             peer_ok = [
-                (row["ticker"], Decimal(payload["value"]), payload.get("atypical"))
+                (row["ticker"], Decimal(payload["value"]), payload.get("atypical"), payload.get("period"))
                 for row in rows
                 if not row["is_target"]
                 for payload in [row["metrics"][metric]]
                 if payload["status"] == "ok" and payload["value"] is not None
             ]
-            peer_values = [value for _, value, atypical in peer_ok if not atypical]
+            peer_values = [value for _, value, atypical, _ in peer_ok if not atypical]
+            peer_periods = [period for _, _, atypical, period in peer_ok if not atypical]
             excluded_atypical = [
                 {"ticker": ticker, "value": _decimal_string(value), "atypical": atypical}
-                for ticker, value, atypical in peer_ok
+                for ticker, value, atypical, _ in peer_ok
                 if atypical
             ]
             target_payload = target["metrics"][metric] if target else None
@@ -824,6 +825,16 @@ class PeerComparisonService:
                 "target_vs_peer_median": _decimal_string(target_value - peer_median)
                 if target_value is not None and peer_median is not None
                 else None,
+                # Calidad del benchmark: dispersión (cuartiles/IQR),
+                # percentil del objetivo y alineación de ejercicios.
+                # Aditivo: la mediana y su semántica no cambian.
+                **peer_benchmark_quality(
+                    peer_values,
+                    target_value,
+                    peer_periods=peer_periods,
+                    target_period=(target_payload or {}).get("period"),
+                    min_sample=MIN_PEER_SAMPLE,
+                ),
             }
         return benchmarks
 

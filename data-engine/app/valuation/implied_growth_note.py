@@ -13,6 +13,7 @@ S&P 500, 2015–2026): «histórico − descontado» ordena algo mejor que el DC
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 IMPLIED_GROWTH_ENGINE = "standard_dcf"
@@ -23,7 +24,10 @@ STAGE1_YEARS = 5
 def _num(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value)
+    number = float(value)
+    # Un inf/nan del solver no es una expectativa: sin línea antes que
+    # publicar «inf %» como crecimiento descontado.
+    return number if math.isfinite(number) else None
 
 
 def _pct_es(ratio: float) -> str:
@@ -48,7 +52,10 @@ def implied_growth_vs_history(result: dict[str, Any]) -> dict[str, Any] | None:
     span = f" (FY{from_year}–FY{to_year})" if from_year and to_year else ""
     span_en = f" (FY{from_year}–FY{to_year})" if from_year and to_year else ""
     gap = implied - historical
+    from app.services.research_quality import implied_expectations_assessment
+
     return {
+        "expectations_assessment": implied_expectations_assessment(implied, historical),
         "method": IMPLIED_GROWTH_ENGINE,
         "implied_revenue_growth": implied,
         "historical_revenue_cagr": historical,

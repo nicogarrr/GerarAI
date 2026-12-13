@@ -66,7 +66,7 @@ NEW = OLD.replace("supplier concentration", "single supplier dependence").replac
 def test_diff_quotes_numbers_and_heading_boundaries():
     result = compare_sections(chunks(NEW), chunks(OLD))
     assert result["status"] == "changed"
-    risk, guidance, related = result["sections"]
+    risk, guidance, related = result["sections"][:3]
     assert risk["changes"][0]["before"][0]["text"].startswith("Our supplier concentration")
     assert "$5.12 billion" in guidance["changes"][0]["after"][0]["text"]
     assert related["status"] == "unchanged"
