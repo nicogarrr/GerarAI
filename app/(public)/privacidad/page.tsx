@@ -109,17 +109,13 @@ export default async function PrivacyPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s5.title')}</h2>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>
-                            {t('landing.privacidad.s5.docs1')}{' '}<code>FINANCIAL_DOCUMENT_RETENTION_DAYS</code>
-                            {t('landing.privacidad.s5.docs2')}
+                            {t('landing.privacidad.s5.docs1')}{t('landing.privacidad.s5.docs2')}
                         </li>
                         <li>
-                            {t('landing.privacidad.s5.telemetry1')}{' '}<code>CHAT_TELEMETRY_RETENTION_DAYS</code>
-                            {t('landing.privacidad.s5.telemetry2')}
+                            {t('landing.privacidad.s5.telemetry1')}{t('landing.privacidad.s5.telemetry2')}
                         </li>
                         <li>
-                            {t('landing.privacidad.s5.access1')}{' '}
-                            <code>ACCESS_REQUEST_RETENTION_DAYS</code>
-                            {t('landing.privacidad.s5.access2')}
+                            {t('landing.privacidad.s5.access1')}{t('landing.privacidad.s5.access2')}
                         </li>
                         <li>
                             {t('landing.privacidad.s5.backups')}
