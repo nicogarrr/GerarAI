@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { isNextRedirectError } from '@/lib/types/errors';
 import { PaperProposalCard } from './PaperProposalCard';
@@ -62,8 +63,7 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, cl
     // El error de la acción es una frase fija en castellano: se pinta la del idioma elegido.
     if (data.error) return <p role="alert" className="text-red-300">{t('propicks.paper.loadError')}</p>;
     return <section className="min-w-0 space-y-4" aria-label={t('propicks.paper.sectionLabel')}>
-        <h2 className="text-xl font-semibold text-gray-100">{t('propicks.paper.heading')}</h2>
-        <p className="text-sm text-gray-400">{t('propicks.paper.intro')} <Link href="/paper-trading" className="text-teal-300 hover:underline">{t('propicks.paper.demoLink')}</Link>.</p>
+        <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">{t('propicks.paper.heading')}<InfoTip label={t('propicks.paper.heading')}><p>{t('propicks.paper.intro')} <Link href="/paper-trading" className="text-teal-300 hover:underline">{t('propicks.paper.demoLink')}</Link>.</p></InfoTip></h2>
         {closeError ? (
             <p role="alert" className="text-sm text-red-300">{closeError}</p>
         ) : null}
