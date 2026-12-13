@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RadarDcaResult } from '@/lib/actions/propicks-radar-dca.actions';
 import type { TrackRecordPick, TrackRecordResponse } from '@/lib/actions/propicks-track-record.actions';
@@ -66,18 +66,35 @@ describe('Pro Picks en inglés: radar DCA y track record', () => {
     });
 
     it('el track record sale en inglés con números y fechas en inglés', async () => {
-        getTrackRecord.mockResolvedValue(track([pick(), pick({ ticker: 'OLD', status: 'salio', exit_month: '2026-03', exit_pct: -0.052, spy_pct_exit: 0.013 })]));
+        getTrackRecord.mockResolvedValue(track([
+            pick({ pct_90d: 0.043 }),
+            pick({ ticker: 'OLD', status: 'salio', exit_month: '2026-03', exit_pct: -0.052, spy_pct_exit: 0.013 }),
+        ]));
         en(<TrackRecordView />);
         await waitFor(() => expect(screen.getByText('Past selections')).toBeTruthy());
-        expect(screen.getByRole('columnheader', { name: 'At 90 days' })).toBeTruthy();
+        fireEvent.click(await screen.findByText('Show full table (2 rows)'));
+        const region = screen.getByRole('region', { name: /ProPicks track record:/ });
+        expect(within(region).getByRole('columnheader', { name: 'At 90 days' })).toBeVisible();
+        expect(within(region).getByText('+4.3%')).toBeVisible();
         expect(screen.getByRole('columnheader', { name: 'Exit / current' })).toBeTruthy();
         expect(screen.getByText('active')).toBeTruthy();
         expect(screen.getByText('+10.0%')).toBeTruthy();
         expect(screen.getByText('-5.2%')).toBeTruthy();
         expect(screen.getByText('exit price missing')).toBeTruthy();
-        expect(screen.getAllByText(/^pending \(/).length).toBe(2);
+        expect(screen.getAllByText(/^pending \(/)).toHaveLength(1);
         expect(screen.getByText(/SPY \(local-fixture\) with data through/)).toBeTruthy();
         expect(document.body.textContent).not.toMatch(/Entrada|activo|pendiente|Actualizar|datos hasta/);
+    });
+
+    it('avisa una sola vez cuando todos los resultados a 90 días están pendientes', async () => {
+        getTrackRecord.mockResolvedValue(track([pick(), pick({ ticker: 'NEXT' })]));
+        en(<TrackRecordView />);
+        expect(await screen.findByText(/90-day: the whole column is pending until/)).toBeVisible();
+        fireEvent.click(screen.getByText('Show full table (2 rows)'));
+        const table = screen.getByRole('table', { name: /ProPicks track record:/ });
+        expect(table).toBeVisible();
+        expect(within(table).queryByRole('columnheader', { name: 'At 90 days' })).not.toBeInTheDocument();
+        expect(within(table).queryAllByText(/^pending \(/)).toHaveLength(0);
     });
 
     it('sin histórico, el estado vacío sale en inglés', async () => {

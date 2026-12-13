@@ -14,7 +14,6 @@ const CASES: Array<[string, string]> = [
     ['components/taxes/FilingSections.tsx', "aria-label={t('taxes.filing.realizedTableToggle'"],
     ['components/taxes/TaxHarvestView.tsx', "aria-label={t('taxes.harvest.candidatesTitle')}"],
     ['components/proPicks/DcaBacktestPanel.tsx', "aria-label={t('propicks.dcaBacktest.caption')}"],
-    ['components/proPicks/TrackRecordView.tsx', "aria-label={t('propicks.trackRecord.caption')}"],
     ['components/research/MoatRankingTable.tsx', "aria-label={ti('research.moat.ranking.evaluatedTitle')}"],
     ['components/portfolio/WhatIfScenarioPanel.tsx', "aria-label={ti('portfolio.whatIf.results')}"],
 ];
@@ -25,6 +24,14 @@ describe('A22 tablas anchas: región con scroll alcanzable por teclado', () => {
         expect(code).toContain(label);
         expect(code).toContain('role="region" tabIndex={0}');
         expect(code).toContain('scroll-affordance-x');
+    });
+
+    it('TrackRecordView pasa el nombre de la tabla a la región compartida', () => {
+        // El contrato del DOM (foco, nombre, tabla y pista de scroll) se prueba
+        // abriendo el histórico en propicks/TrackRecordView.test.tsx, caso A22.
+        expect(src('components/proPicks/TrackRecordView.tsx')).toMatch(
+            /<OverflowScrollRegion\b[^>]*\blabel=\{t\('propicks\.trackRecord\.caption'\)\}/,
+        );
     });
 
     it('las cabeceras de fiscalidad y What-If llevan scope=col', () => {
