@@ -109,7 +109,7 @@ export function FairValueCard({
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}{hasValue && /valor esperado/i.test(reading.label) ? <InfoTip label={t('research.fairValueCard.title')}><p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p></InfoTip> : null}</h2>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
         <Badge variant={hasValue && reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge>
       </div>
 
@@ -156,11 +156,6 @@ export function FairValueCard({
           {t('research.fairValueCard.estimatedInputs', { list: estimated.join(', ') })}
         </p>
       ) : null}
-      {hasValue ? (
-        <p className="mt-1 text-sm leading-6 text-gray-500">
-          {solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}
-        </p>
-      ) : null}
       <FairValueWarnings label={t('research.fairValueCard.warnings')} warnings={reading.warnings} />
       {hasValue && reading.plausibility_warning?.message_es ? (
         <p className="mt-1 text-sm leading-6 text-amber-200/90" data-testid="fair-value-plausibility-warning">
@@ -183,9 +178,6 @@ export function FairValueCard({
         <p className="mt-1 text-sm leading-6 text-gray-500">{t('research.fairValueCard.noValueHint')}</p>
       ) : null}
 
-      <p className="mt-3 border-t border-gray-700/40 pt-2.5 text-sm leading-6 text-gray-500">
-        {t('research.fairValueCard.precedence', { text: precedence })}
-      </p>
       <span className="mt-1 flex flex-wrap gap-x-4">
         <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href={assumptionsHref}>
           {t('research.fairValueCard.viewAssumptions')}

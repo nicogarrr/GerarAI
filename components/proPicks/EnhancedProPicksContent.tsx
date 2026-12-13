@@ -313,6 +313,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                     <p>{t('propicks.content.confidence')}: {t('propicks.content.confidenceNote')}</p>
                                     <p>{t('propicks.content.gradeLegend')}</p>
                                     {neutralNote ? <p>{neutralNote.marker} {neutralNote.text}</p> : null}
+                                    <p>{t('propicks.content.naNote')}</p>
                                 </InfoTip>
                             ) : null}
                         </div>
@@ -482,11 +483,8 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                             );
                                         })}
                                     </div>
-                                    {(['value', 'momentum', 'profitability'] as const).some((key) => categoryDisplay(pick, key).kind === 'neutral') && (
-                                        <div className="text-sm leading-5 text-gray-400 mb-2">
-                                            {t('propicks.content.naNote')}
-                                        </div>
-                                    )}
+                                    {/* La nota N/D ya no se repite en cada tarjeta:
+                                        vive una vez tras la (i) del Top. */}
                                     {/* Las advertencias de DCF y de confianza viven una sola
                                         vez en la cabecera (ver arriba): repetirlas en las 20
                                         tarjetas eran 40 bloques identicos (vivo A12). */}
