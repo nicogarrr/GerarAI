@@ -2625,7 +2625,7 @@ class ScreenerRealOut(BaseModel):
     universe_size: int
 
 # --- GET /api/thesis/{ticker}/history -------------------------------------------
-# Forma medida contra la ruta: envelope de 5 claves; item de 9 claves con
+# Forma medida contra la ruta: envelope de 5 claves; item de 10 claves con
 # diff null o bloque de 4 claves (change_summary, affected_assumptions,
 # rating_changed, created_at); la rama DERIVADA (derived_thesis_diff) anade
 # derived=true y la persistida lo OMITE: exclude_unset + test de ausencia.
@@ -2636,7 +2636,24 @@ class ThesisHistoryDiffOut(BaseModel):
     affected_assumptions: list[str]
     rating_changed: bool
     created_at: str
+    # Cambio del valor esperado frente a la versión anterior, en %; null si
+    # falta alguna de las dos cifras o alguna versión está retenida.
+    fair_value_change_pct: float | None = None
     derived: bool | None = None
+
+
+class ThesisHistoryValuationOut(BaseModel):
+    """Valor razonable persistido en esa versión; withheld_reason lo marca archivado."""
+
+    expected_value: float | None
+    bear_value: float | None
+    base_value: float | None
+    bull_value: float | None
+    current_price: float | None
+    margin_of_safety: float | None
+    currency: str | None
+    valuation_basis: dict[str, Any] | None
+    withheld_reason: str | None
 
 
 class ThesisHistoryItemOut(BaseModel):
@@ -2648,6 +2665,7 @@ class ThesisHistoryItemOut(BaseModel):
     data_confidence_score: int
     created_at: str
     updated_at: str
+    valuation: ThesisHistoryValuationOut
     diff: ThesisHistoryDiffOut | None
 
 
