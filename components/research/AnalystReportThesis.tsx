@@ -1,6 +1,9 @@
 import { hasRows, safeLink, thesisParagraphs, type ThesisV2, type ThesisV2Table } from '@/lib/research/thesis-v2';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
+// Marcador exacto de _unverified_figures en tesis v2; la etiqueta que se lee sale de t().
+const UNVERIFIED_FIGURE = /\[cifra no verificada\]/g;
+
 /**
  * Tesis v2 de nivel comité dentro del Informe (pedido de Nico, 8-nov-2026:
  * «que lleguemos a un nivel de tesis mucho mejor»). Pura: cifras y tablas ya
@@ -49,10 +52,12 @@ export function AnalystReportThesis({ thesis, t }: { thesis: ThesisV2 | null; t:
           <h3 id={`tesis-${section.key}`} className="mb-2 border-b border-gray-800 pb-1 text-base font-semibold text-teal-300 print:break-after-avoid">{section.title}</h3>
           {thesisParagraphs(section.text).map((p, i) => (
             <p className="mb-3 text-[15px] leading-relaxed text-gray-200 print:text-justify print:text-[11pt]" key={i}>
-              {p.replaceAll('[cifra no verificada]', pendingFigure)}
+              {p.replace(UNVERIFIED_FIGURE, pendingFigure)}
             </p>
           ))}
-          {section.tables.filter(hasRows).map((table) => <ThesisTable key={table.title} table={table} />)}
+          {section.tables.filter(hasRows).map((table) => (
+            <ThesisTable key={table.title} table={table} section={section.key} t={t} />
+          ))}
         </section>
       ))}
       <footer className="mt-6 border-t border-gray-800 pt-3 text-xs text-gray-500">
@@ -71,7 +76,24 @@ export function AnalystReportThesis({ thesis, t }: { thesis: ThesisV2 | null; t:
   );
 }
 
-function ThesisTable({ table }: { table: ThesisV2Table }) {
+function watchValue(cell: string, t: TranslateFn): string {
+  switch (cell) {
+    case 'sin consumo': return t('research.informe.tesis.noBurn');
+    case 'saltado': return t('research.informe.tesis.triggered');
+    case 'No evaluable': return t('research.thesisArguments.status.no_evaluable');
+    case 'No aplica': return t('research.redFlags.statusNotApplicable');
+    case 'Aportar evidencia': return t('research.thesisGenerate.addEvidence');
+    case 'Pendiente: falta evidencia': return t('research.condState.noEvidence');
+    case 'sin capex': return t('research.informe.tesis.missingCapex');
+    case 'sin flujo de caja operativo': return t('research.informe.tesis.missingOcf');
+    case 'N/D': return t('research.informe.na');
+  }
+  const months = /^(< )?(\d+(?:,\d+)?) meses$/.exec(cell);
+  return months ? (months[1] ?? '') + t('research.informe.tesis.cashMonths', { n: months[2] }) : cell;
+}
+
+function ThesisTable({ table, section, t }: { table: ThesisV2Table; section: string; t: TranslateFn }) {
+  const watch = section === 'que_vigilar' || section === 'valoracion';
   return (
     <div className="mb-4 overflow-x-auto break-inside-avoid" role="region" aria-label={table.title} tabIndex={0}>
       <table className="w-full text-right text-xs print:text-[9pt]">
@@ -84,8 +106,9 @@ function ThesisTable({ table }: { table: ThesisV2Table }) {
             const href = safeLink(table.links?.[r]);
             return (
               <tr className="border-t border-gray-800" key={r}>
-                {row.map((cell, i) => {
-                  if (i === 0) return <th className="py-1 text-left font-normal text-gray-300" key={i} scope="row">{cell}</th>;
+                {row.map((raw, i) => {
+                  if (i === 0) return <th className="py-1 text-left font-normal text-gray-300" key={i} scope="row">{raw}</th>;
+                  const cell = watch ? watchValue(raw, t) : raw;
                   const last = i === row.length - 1;
                   return (
                     <td className="whitespace-nowrap py-1 pl-2 text-gray-100" key={i}>

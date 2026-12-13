@@ -167,13 +167,17 @@ def test_comparables_caen_a_capas_mas_anchas_y_lo_dicen(monkeypatch):
 
 
 def _val_with_pre():
+    def source(amount):
+        return {"value": amount * 1e6, "period": "2025-12-31:FY", "document": "FY25"}
+
     sp = {"price": 32.33, "shares_diluted": 256.0, "revenue": 71.0, "ebitda": -374.0, "net_income": -342.0,
           "cash": 4588.0, "debt": 2972.0, "leases": 0.0, "hybrids": 0.0, "minorities": 504.0, "currency": "USD",
           "basis": "ev_ebitda", "market_cap": 8276.0, "net_debt": -1616.0, "enterprise_value": 7163.0,
           "multiple": None, "margin": None, "sources": {}, "earnings_label": ""}
     rw = {"year": "2025", "cash": 4588.0, "debt": 2972.0, "operating_cash_flow": -72.0, "capex": -1065.0,
           "free_cash_flow": -1136.0, "burn": 1136.0, "months": 48.5, "dilution_cagr": 0.675, "ev_to_cash": 1.6,
-          "ev_to_revenue": 101.0, "formulas": {"consumo": "c", "meses": "m", "dilucion": "d"}, "sources": {}}
+          "ev_to_revenue": 101.0, "formulas": {"consumo": "c", "meses": "m", "dilucion": "d"},
+          "sources": {"ocf": source(-72), "capex": source(-1065)}}
     scen = _scen()
     pre = {"runway": {"quarters": 16.2, "missing": None}, "scenarios": scen, "formulas": R.FORMULAS,
            "revenue_anchor": {"year": 2028, "label": "consenso citado en prensa, ingresos 2028",
@@ -184,7 +188,8 @@ def _val_with_pre():
     return {"status": "not_meaningful", "reason": "sin beneficio", "starting_point": sp, "runway": rw,
             "pre_revenue": pre, "peers": [{"ticker": "AAA", "name": "Aaa", "multiple": 3.0}],
             "method": {"chosen": "caja_runway", "kind": "pre_revenue", "kind_reason": "quema caja",
-                       "kind_method": "caja", "discarded": {}}, "citations": {}, "warnings": []}
+                       "kind_method": "caja", "discarded": {}}, "warnings": [],
+            "citations": {"cash_and_equivalents": source(4588), "total_debt": source(2972)}}
 
 
 def test_ficha_pinta_runway_dilucion_y_tir_por_escenario():

@@ -368,6 +368,60 @@ def payout_text(ratio: float | None, missing: Sequence[str]) -> str:
     return pct(ratio, 0)
 
 
+def _runway_inputs(val: Mapping[str, Any]) -> dict[str, Any]:
+    """Vista de lectura común a prosa, tabla y umbrales. Nunca corrige el cálculo guardado."""
+    rw = dict(val.get("runway") or {})
+    if not rw:
+        return rw
+    from app.services.shareholder_irr_service import _fiscal_year
+    from app.valuation.balance_bridge import same_close
+
+    def dated(cite: Mapping[str, Any]) -> bool:
+        try:
+            date.fromisoformat(str(cite.get("period") or "").split(":")[0])
+        except ValueError:
+            return False
+        return cite.get("value") is not None and any(
+            cite.get(k) for k in ("document", "accession", "url", "inputs")
+        )
+
+    sources = rw.get("sources") or {}
+    ocf, capex = sources.get("ocf") or {}, sources.get("capex") or {}
+    period = str(ocf.get("period") or "")
+    if (rw.get("missing") or rw.get("operating_cash_flow") is None or rw.get("capex") is None
+            or not dated(ocf) or not dated(capex) or not period.endswith(":FY")
+            or period != capex.get("period") or str(_fiscal_year(period)) != str(rw.get("year") or "")):
+        rw["burn"] = None
+    cites = val.get("citations") or {}
+    cash, debt = cites.get("cash_and_equivalents") or {}, cites.get("total_debt") or {}
+    has_cash = rw.get("cash") is not None and dated(cash)
+    rw["cash_dated"] = has_cash
+    rw["same_balance"] = has_cash and rw.get("debt") is not None and dated(debt) and same_close(cites, "total_debt")
+    if not rw["same_balance"]:
+        rw["ev_to_cash"] = rw["ev_to_revenue"] = None
+    if (not has_cash or str(cash.get("period"))[:10] < period[:10]
+            or rw.get("burn") is None or rw["burn"] == 0):
+        rw["months"] = None
+    rw["quarters"] = (((val.get("pre_revenue") or {}).get("runway") or {}).get("quarters")
+                      if rw.get("months") is not None else None)
+    return rw
+
+
+def _runway_text(rw: Mapping[str, Any], key: str, *, unit: bool = True) -> str:
+    value = rw.get(key)
+    if value is None:
+        return "sin consumo" if rw.get("burn") == 0 else "N/D"
+    months = key == "months"
+    text = _es(value, 0 if months else 1)
+    if 0 < value < 0.05:
+        text = "< 0,1"
+    elif months and value < 12 and text == "12":
+        text = "< 12"  # el umbral se compara sin redondear
+    elif months and 0 < value < 1:
+        text = _es(value, 1)
+    return text + ((" meses" if months else " trimestres") if unit else "")
+
+
 def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Umbrales falsables sobre métricas que GerarAI vuelve a leer con cada informe. Derivados del propio
     escenario bajista: si la realidad cae por debajo de lo que ya suponía el bajista, la tesis está rota."""
@@ -395,74 +449,93 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
         f" (ejercicio {lev_year})" if lev_year else "")
     out: list[dict[str, Any]] = []
 
-    def add(key, metric, threshold_text, current, broken, action, why):
+    def add(key, metric, threshold_text, current, broken, action, why, *, applies=True, missing=None):
+        status = "saltado" if broken else "ok"
+        if not applies:
+            status, action, why = "No aplica", "—", "—"
+        elif broken is None:
+            status, action, why = "No evaluable", "Aportar evidencia", missing or "Pendiente: falta evidencia"
         out.append({"key": key, "metric": metric, "threshold": threshold_text, "current": current,
-                    "status": "saltado" if broken else "ok", "action": action, "why": why})
+                    "status": status, "action": action, "why": why})
 
     labels = basis_labels(sp)
     pb = sp.get("basis") == "pb"
     g_now = last.get("growth")
-    g_prev = prev.get("growth")
+    consecutive = isinstance(lev_year, int) and prev.get("year") == lev_year - 1
+    g_prev = prev.get("growth") if consecutive else None
+    sh_now, sh_prev = last.get("shares"), prev.get("shares")
+    growth_sh = (sh_now / sh_prev - 1) if consecutive and sh_now and sh_prev else None
     if pb:  # el «crecimiento» del escenario es el del valor contable por acción
         bv = [r.get("book_per_share") for r in hist_rows[-3:]]
-        g_now = (bv[-1] / bv[-2] - 1) if len(bv) >= 2 and bv[-1] and bv[-2] else None
-        g_prev = (bv[-2] / bv[-3] - 1) if len(bv) >= 3 and bv[-2] and bv[-3] else None
+        g_now = (bv[-1] / bv[-2] - 1) if consecutive and bv[-1] and bv[-2] else None
+        prior_year = prev.get("year")
+        complete = (consecutive and len(bv) >= 3 and isinstance(prior_year, int)
+                    and hist_rows[-3].get("year") == prior_year - 1)
+        g_prev = (bv[-2] / bv[-3] - 1) if complete and bv[-2] and bv[-3] else None
     thr = bear.get("organic_growth")
-    rw = val.get("runway") or {}
+    rw = _runway_inputs(val)
     if rw:
         months = rw.get("months")
-        add("runway", "Meses de caja al consumo del último ejercicio", "< 12 meses", _es(months, 0) + " meses" if months else "sin consumo",
-            months is not None and months < 12, "revisar: ampliación de capital o deuda a la vista",
-            "sin caja para llegar a los hitos, la financiación la pone el precio de la acción")
+        add("runway", "Meses de caja al consumo del último ejercicio", "< 12 meses", _runway_text(rw, "months"),
+            None if months is None else months < 12, "revisar: ampliación de capital o deuda a la vista",
+            "sin caja para llegar a los hitos, la financiación la pone el precio de la acción",
+            applies=rw.get("burn") != 0, missing=rw.get("missing"))
         dil = rw.get("dilution_cagr")
         add("dilucion_anual", "Dilución anual (TCAC de acciones diluidas, 3 años)", "> +10 % al año", pct(dil, signed=True),
-            dil is not None and dil > 0.10, "revisar", "cada ampliación reparte el valor futuro entre más acciones")
+            None if dil is None else dil > 0.10, "revisar", "cada ampliación reparte el valor futuro entre más acciones")
         ev_cash = rw.get("ev_to_cash")
+        cash = rw.get("cash")
+        # Con la caja acreditada en cero o negativa, EV/caja es indefinido
+        # (runway deja ev_to_cash=None): no falta evidencia, no aplica.
+        applies = not (rw.get("cash_dated") and cash is not None and cash <= 0)
         add("ev_caja", "Valor de empresa / caja", "≤ 1,0x (el mercado no paga nada por el negocio)", times(ev_cash),
-            ev_cash is not None and ev_cash <= 1.0, "ampliar", "a ese precio se compra la caja y el resto sale gratis")
+            None if ev_cash is None else ev_cash <= 1.0, "ampliar", "a ese precio se compra la caja y el resto sale gratis",
+            applies=applies)
     if thr is None:  # sin escenarios (valoración no proyectable): solo los umbrales que no dependen de ellos
-        lev = (sp["net_debt"] / sp["ebitda"]) if sp.get("ebitda") else None
-        sh_now, sh_prev = last.get("shares"), prev.get("shares")
-        growth_sh = (sh_now / sh_prev - 1) if sh_now and sh_prev else None
+        comparable = (sp.get("ebitda") or 0) > 0 and sp.get("net_debt") is not None and rw.get("same_balance", True)
+        lev = sp["net_debt"] / sp["ebitda"] if comparable else None
         add("dilucion", "Variación anual de acciones diluidas", "> +2 % en un ejercicio", pct(growth_sh, signed=True),
-            growth_sh is not None and growth_sh > 0.02, "revisar", "la emisión de acciones diluye al accionista")
-        g_now = last.get("growth")
+            None if growth_sh is None else growth_sh > 0.02, "revisar", "la emisión de acciones diluye al accionista")
+        g_now, g_prev = last.get("growth"), prev.get("growth") if consecutive else None
         add("crecimiento", "Crecimiento anual de ingresos", "< 0 % dos ejercicios seguidos", pct(g_now),
-            g_now is not None and (prev.get("growth") or 0) < 0 and g_now < 0, "revisar", "el negocio encoge")
-        if lev is not None:
+            None if g_now is None or g_prev is None else g_prev < 0 and g_now < 0, "revisar", "el negocio encoge")
+        if sp.get("ebitda") is not None:
             lim = leverage_limit(prev)
-            add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), lev > lim,
+            add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), None if lev is None else lev > lim,
                 "reducir", "el balance pasa a ser un riesgo")
         return out
     add("crecimiento", f"{labels['growth']} anual" + (" por acción" if pb else ""), f"< {pct(thr)} dos ejercicios seguidos",
-        pct(g_now), g_now is not None and g_prev is not None and g_now < thr and g_prev < thr,
+        pct(g_now), None if g_now is None or g_prev is None else g_now < thr and g_prev < thr,
         "revisar y, si se confirma, vender", "falla la palanca de crecimiento del escenario base")
     m_now = last.get("margin")
     add("margen", labels["margin"], f"< {pct(bear['margin_target'])}",
-        pct(m_now), m_now is not None and m_now < bear["margin_target"], "revisar el foso",
+        pct(m_now), None if m_now is None else m_now < bear["margin_target"], "revisar el foso",
         "pérdida de poder de precio o de eficiencia por debajo del peor de los tres últimos ejercicios")
     c_now = last.get("conversion")
     if pb:
         d_now, d_missing = payout_ratio(last)
         add("reparto", labels["conversion"], f"> {pct(1.0, 0)}", payout_text(d_now, d_missing),
-            d_now is not None and d_now > 1.0,
+            None if d_now is None or (d_missing and d_now <= 1.0) else d_now > 1.0,
             "revisar", "repartir más de lo que se gana consume el valor contable que compone")
         add("valor_contable", "Valor contable por acción", "cae en un ejercicio", pct(g_now, signed=True),
-            g_now is not None and g_now < 0, "revisar y, si se repite, vender",
+            None if g_now is None else g_now < 0, "revisar y, si se repite, vender",
             "la tesis es que el valor contable compone; si encoge, falla la suscripción o la inversión")
     else:
         add("conversion", labels["conversion"], f"< {pct(bear['cash_conversion'])}",
-            pct(c_now), c_now is not None and c_now < bear["cash_conversion"], "revisar capex y circulante",
+            pct(c_now), None if c_now is None else c_now < bear["cash_conversion"], "revisar capex y circulante",
             "menos caja para dividendo, recompras y deuda")
-    lev = (sp["net_debt"] / sp["ebitda"]) if (sp.get("ebitda") and sp.get("basis") == "ev_ebitda") else None
+    # Como sin escenarios: deuda y caja del mismo cierre acreditado
+    # (same_balance) o el cociente mezcla balances y no se evalúa; la fila
+    # queda como «No evaluable», no desaparece.
+    comparable_lev = (sp.get("basis") == "ev_ebitda" and (sp.get("ebitda") or 0) > 0
+                      and sp.get("net_debt") is not None and rw.get("same_balance", True))
+    lev = sp["net_debt"] / sp["ebitda"] if comparable_lev else None
     lim = leverage_limit(prev)
-    if lev is not None:
-        add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), lev > lim,
+    if sp.get("basis") == "ev_ebitda" and sp.get("ebitda") is not None:
+        add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), None if lev is None else lev > lim,
             "reducir", "el balance deja de ser una palanca y pasa a ser un riesgo")
-    sh_now, sh_prev = last.get("shares"), prev.get("shares")
-    growth_sh = (sh_now / sh_prev - 1) if sh_now and sh_prev else None
     add("dilucion", "Variación anual de acciones diluidas", "> +2 % en un ejercicio", pct(growth_sh, signed=True),
-        growth_sh is not None and growth_sh > 0.02, "revisar", "la remuneración en acciones se come la recompra")
+        None if growth_sh is None else growth_sh > 0.02, "revisar", "la remuneración en acciones se come la recompra")
     values = val.get("value_per_share") or {}
     price = sp["price"]
     # Cruce precio↔valor SOLO con la valoración completa y la unidad declarada:
@@ -479,7 +552,7 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
             "a ese precio incluso el escenario bajista rinde el coste del capital")
     if base.get("exit_multiple"):
         add("multiplo", f"Múltiplo de la propia empresa ({labels['multiple']})", f"> {times(val['scenarios']['bull']['drivers']['exit_multiple'])}",
-            times(sp.get("multiple")), (sp.get("multiple") or 0) > val["scenarios"]["bull"]["drivers"]["exit_multiple"],
+            times(sp.get("multiple")), None if sp.get("multiple") is None else sp["multiple"] > val["scenarios"]["bull"]["drivers"]["exit_multiple"],
             "recortar", "el mercado ya paga el múltiplo del escenario alcista")
     return out
 
@@ -1291,16 +1364,15 @@ def thesis_markers(ctx: ThesisContext) -> dict[str, str]:
     if sp.get("earnings_label") == "FFO":
         m["punto.ffo"] = millions(sp["net_income"], ccy)
         m["punto.ffo_accion"] = money(sp["net_income"] / sp["shares_diluted"] if sp.get("shares_diluted") else None, ccy)
-    rw = val.get("runway") or {}
+    rw = _runway_inputs(val)
     if rw:
         m |= {"caja.caja": millions(rw.get("cash"), ccy), "caja.consumo": millions(rw.get("burn"), ccy),
-              "caja.meses": (_es(rw["months"], 0) + " meses") if rw.get("months") else "sin consumo",
+              "caja.meses": _runway_text(rw, "months"),
               "caja.dilucion": pct(rw.get("dilution_cagr"), signed=True), "caja.ev_caja": times(rw.get("ev_to_cash")),
               "caja.ev_ingresos": times(rw.get("ev_to_revenue")), "caja.ejercicio": str(rw.get("year") or "")}
     pre = val.get("pre_revenue") or {}
     if pre and not pre.get("error"):
-        prw = pre.get("runway") or {}
-        m["caja.trimestres"] = (_es(prw["quarters"], 1) + " trimestres") if prw.get("quarters") else "N/D"
+        m["caja.trimestres"] = _runway_text(rw, "quarters")
         stats = pre.get("peer_stats") or {}
         m["preing.ev_ventas_mediana"] = times(stats.get("median")) if stats else "N/D"
         m["preing.ano_salida"] = str(((pre.get("scenarios") or {}).get("base") or {}).get("year")
@@ -1677,7 +1749,7 @@ def pre_revenue_rows(note: dict[str, Any], val: Mapping[str, Any], ccy: str) -> 
     if not pre or pre.get("error") or not note.get("rows") or len(note.get("head") or []) != 3:
         return
     f = pre.get("formulas") or {}
-    rw = pre.get("runway") or {}
+    rw = _runway_inputs(val)
     scen = pre.get("scenarios") or {}
     keys = ("bear", "base", "bull")
     anchor = pre.get("revenue_anchor") or {}
@@ -1692,8 +1764,7 @@ def pre_revenue_rows(note: dict[str, Any], val: Mapping[str, Any], ccy: str) -> 
     if cite.get("as_of"):
         anchor_src += f" ({cite['as_of']})"
     rows: list[tuple[list[str], Any]] = [
-        (["Runway (trimestres)", _es(rw["quarters"], 1) if rw.get("quarters") else (
-            f"N/D ({rw['missing']})" if rw.get("missing") else "sin consumo"), f.get("runway", "")], None),
+        (["Runway (trimestres)", _runway_text(rw, "quarters", unit=False), f.get("runway", "")], None),
         (["Dilución proyectada hasta el break-even (bajista / base / alcista)",
           trio("dilution", lambda v: pct(v, signed=True)), f.get("dilucion_proyectada", "")], None),
         ([f"Ingresos {anchor.get('year') or ''} (bajista / base / alcista)".replace("  ", " "),
@@ -1885,7 +1956,7 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
     if not val.get("scenarios"):
         note = {"title": "Valoración por TIR no proyectable", "head": ["Motivo (lo da el código)"],
                 "rows": [[str(val.get("reason") or "")]]}
-        rw = val.get("runway") or {}
+        rw = _runway_inputs(val)
         if rw:
             f = rw.get("formulas") or {}
             note = {"title": f"Caja, consumo y dilución (ejercicio {rw.get('year') or ''})", "head": ["Concepto", "Valor", "Fórmula / fuente"], "rows": [
@@ -1894,8 +1965,7 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
                 ["Flujo de caja operativo", millions(rw.get("operating_cash_flow"), ccy), _cite_text((rw.get("sources") or {}).get("ocf"))],
                 ["Capex", millions(rw.get("capex"), ccy), _cite_text((rw.get("sources") or {}).get("capex"))],
                 ["Consumo anual de caja", millions(rw.get("burn"), ccy), f.get("consumo", "")],
-                ["Meses de margen (runway)", _es(rw["months"], 0) if rw.get("months") else (
-                    f"N/D ({rw['missing']})" if rw.get("missing") else "sin consumo"), f.get("meses", "")],
+                ["Meses de margen (runway)", _runway_text(rw, "months", unit=False), f.get("meses", "")],
                 ["Dilución anual", pct(rw.get("dilution_cagr"), signed=True), f.get("dilucion", "")],
                 ["Valor de empresa / caja", times(rw.get("ev_to_cash")), "EV / (caja + inversiones a corto)"],
                 ["Valor de empresa / ingresos", times(rw.get("ev_to_revenue")), "EV / ingresos del último ejercicio"],

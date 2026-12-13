@@ -2789,6 +2789,11 @@
     "link": "Analyst-style report",
     "tesis": {
       "kicker": "GerarAI investment thesis · {date}",
+      "noBurn": "No cash burn",
+      "missingCapex": "Missing annual capital expenditure",
+      "missingOcf": "Missing annual operating cash flow",
+      "triggered": "Threshold triggered",
+      "cashMonths": "{n} months",
       "title": "{company} ({ticker}): investment thesis",
       "price": "Price",
       "irr5": "Weighted 5-year IRR",

@@ -2789,6 +2789,11 @@
     "link": "Informe tipo analista",
     "tesis": {
       "kicker": "Tesis de inversión GerarAI · {date}",
+      "noBurn": "sin consumo",
+      "missingCapex": "Falta el capex del ejercicio",
+      "missingOcf": "Falta el flujo de caja operativo del ejercicio",
+      "triggered": "Umbral alcanzado",
+      "cashMonths": "{n} meses",
       "title": "{company} ({ticker}): tesis de inversión",
       "price": "Precio",
       "irr5": "TIR ponderada a 5 años",
