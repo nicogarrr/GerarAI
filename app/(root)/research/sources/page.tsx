@@ -26,6 +26,7 @@ import { auditScoreText, auditStatusLabel } from '@/lib/audit-status-copy';
 import { auditFixLabel } from '@/lib/audit-status-copy';
 import { sourceDisplay, sourceTierDisplay } from '@/lib/research/source-display';
 import BackendOffline from '@/components/system/BackendOffline';
+import KnowledgeHubTabs from '@/components/knowledge/KnowledgeHubTabs';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 
 /** F323: tipo y nivel de fuente llegan como ids internos en ingles
@@ -123,6 +124,7 @@ export default async function ResearchSourcesPage({
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
+      <KnowledgeHubTabs />
       <header className="flex flex-col items-start justify-between gap-3 border-b border-gray-800 pb-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <Button asChild className="min-w-11" size="sm" variant="ghost">

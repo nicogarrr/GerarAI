@@ -112,6 +112,17 @@ export default async function InsiderPage({ searchParams }: PageProps) {
             <header className="border-b border-gray-800 pb-4">
                 <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{t('insider.header.title')}</h1>
             </header>
+            {/* Aviso unico (orden Nicolas 2026-12-13): las operaciones con
+                fecha futura excluidas se avisaban dos veces en esta misma
+                pagina (agregado por empresa y feed). Una sola linea bajo la
+                cabecera, con el mayor de los dos conteos: el agregado cubre
+                365 dias y el feed su ventana, asi que no se suman (seria
+                contar dos veces las mismas filas). */}
+            {!ticker && Math.max(operations?.excluded_future_rows ?? 0, feed?.excluded_future_rows ?? 0) > 0 ? (
+                <p role="status" className="-mt-3 text-xs text-amber-300">
+                    {t('insider.operations.excludedFutureRows', { count: new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: 0 }).format(Math.max(operations?.excluded_future_rows ?? 0, feed?.excluded_future_rows ?? 0)) })}
+                </p>
+            ) : null}
 
             <InsiderSignalsView
                 initialTicker={ticker ?? ''}

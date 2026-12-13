@@ -182,11 +182,8 @@ export default function InsiderOperationsView({ result, days }: { result: Inside
             <div>
                 <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('insider.operations.title')}<InfoTip label={t('insider.operations.title')}><p>{t('insider.operations.subtitle', { days: daysText })}</p><p>{t('insider.operations.coverageBody')}</p></InfoTip></h2>
             </div>
-            {result.excluded_future_rows ? (
-                <p role="status" className="text-xs text-amber-300">
-                    {t('insider.operations.excludedFutureRows', { count: f.formatNumber(result.excluded_future_rows, { maximumFractionDigits: 0 }) })}
-                </p>
-            ) : null}
+            {/* Aviso de filas futuras excluidas: una sola vez en la pagina
+                (app/(root)/insider/page.tsx), no repetido por seccion. */}
             {result.companies.length === 0 ? (
                 <Card className="p-6 text-center text-sm text-gray-400">
                     {t('insider.operations.empty', { days: daysText })}

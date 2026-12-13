@@ -13,10 +13,14 @@ const TABS = [
   // duplican paleta ni Biblioteca) y tiene límite de error propio hacia
   // Biblioteca si el dato real falla.
   { href: '/knowledge-graph', key: 'nav.items.grafo' },
+  // Fuentes integrada en el hub de Biblioteca (orden Nicolas 2026-12-13):
+  // /research/sources era una superficie suelta con solo flecha de vuelta;
+  // ahora comparte barra con Biblioteca/Aprender/Grafo y la pagina la pinta.
+  { href: '/research/sources', key: 'nav.items.fuentes' },
 ] as const;
 
 /**
- * Hub único de aprendizaje: la biblioteca, las cartas/conceptos y el grafo
+ * Hub único de aprendizaje: la biblioteca, las cartas/conceptos, el grafo y las fuentes
  * comparten esta barra. Antes el aprendizaje estaba partido entre
  * /knowledge y /discover/inversores; las rutas siguen válidas.
  */

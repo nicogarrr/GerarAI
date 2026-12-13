@@ -53,3 +53,22 @@ test('el aviso del Cerebro no repite su texto dentro de la misma línea (bug 01:
     assert.doesNotMatch(notice, /aiAvailability\.(checkedAt|checkFailedAt)/);
     assert.match(notice, /\{renewalCopy \? ` \$\{renewalCopy\}` : null\}<\/p>/);
 });
+
+test('el aviso de filas futuras de Insider sale una sola vez en la pagina', () => {
+    const insiderPage = readFileSync('app/(root)/insider/page.tsx', 'utf8');
+    const insiderFeed = readFileSync('components/insider/InsiderFeed.tsx', 'utf8');
+    const insiderOps = readFileSync('components/insider/InsiderOperationsView.tsx', 'utf8');
+    // Una sola linea bajo la cabecera, con el mayor conteo (no la suma).
+    assert.match(insiderPage, /Math\.max\(operations\?\.excluded_future_rows \?\? 0, feed\?\.excluded_future_rows \?\? 0\)/);
+    assert.match(insiderPage, /insider\.operations\.excludedFutureRows/);
+    // Ni el feed ni el agregado lo repiten por seccion.
+    assert.doesNotMatch(insiderFeed, /excludedFutureRows/);
+    assert.doesNotMatch(insiderOps, /excludedFutureRows/);
+});
+
+test('Insider por ticker no duplica Senales y Filings en la vista principal', () => {
+    const signalsView = readFileSync('components/insider/InsiderSignalsView.tsx', 'utf8');
+    // Con senales visibles el detalle de filings va plegado a un toque;
+    // sin senales se abre porque es lo unico que hay que ensenar.
+    assert.match(signalsView, /<details open=\{signals\.length === 0\}>/);
+});
