@@ -212,6 +212,28 @@ def classification_engine_key(company: Company) -> str:
         return "sotp"
     if "commodity" in model or "commodities" in tags or "mining" in company_type or "uranium" in company_type:
         return "commodity"
+    # Sector financiero/inmobiliario ANTES que la etiqueta especulativa: un
+    # banco o una aseguradora en pérdidas (pre_fcf/speculative) sigue sin
+    # valorarse con un DCF de ingresos — su caja es float/depósitos — y un
+    # REIT sin FCF sigue siendo NAV. El motor sectorial se negará declarando
+    # lo que falta si no hay entradas; eso es honesto, el DCF no. También el
+    # modelo declarado manda aunque tipo e industria vengan genéricos
+    # (insurance_book_value/reit_nav caían en standard_dcf).
+    industry = (getattr(company, "industry", None) or "").lower()
+    if "bank" in company_type or model.startswith("bank") or "bank" in industry:
+        return "bank"
+    if (
+        "insurer" in company_type
+        or "insurance" in company_type
+        or "insur" in model
+        or ("insurance" in industry and "broker" not in industry)
+    ):
+        return "insurer"
+    # REIT hipotecario: prestamista, no NAV de inmuebles (decisión 7-dic-2026).
+    if "reit" in industry and "mortgage" in industry:
+        return "bank"
+    if "reit" in company_type or "reit" in model or is_equity_reit_industry(industry):
+        return "reit"
     if (
         "pre_fcf" in tags
         or "speculative" in tags
@@ -221,44 +243,9 @@ def classification_engine_key(company: Company) -> str:
         or "probability_weighted_scenarios" in model
     ):
         return "pre_revenue"
-    if "bank" in company_type or model.startswith("bank"):
-        return "bank"
-    if "insurer" in company_type or "insurance" in company_type:
-        return "insurer"
-    # Las altas por watchlist/enriquecimiento dejan company_type en
-    # "research_candidate" y la clasificacion real solo vive en el industry del
-    # proveedor. Un FCFF DCF sobre una aseguradora no tiene sentido (el flujo
-    # operativo incluye float de reservas), asi que el motor correcto es el
-    # insurer, que se niega declarando combined_ratio/roe/g si no estan.
-    industry = (getattr(company, "industry", None) or "").lower()
-    if "insurance" in industry and "broker" not in industry:
-        return "insurer"
-    # Lo mismo para bancos («Banks - Regional», «Banks», «Banking»): el flujo
-    # operativo de un banco mueve depósitos y créditos, no es caja libre, y un
-    # FCFF DCF sobre él inventa cifras (SAN, 3-nov-2026: 232 € frente a 10 €
-    # de precio, con un margen FCF «normalizado» del 44 %). El marco de la
-    # empresa ya lo trata como banco (company_framework); el motor tiene que
-    # ser el mismo. Si al motor bank le faltan datos, valuation_service pasa
-    # al respaldo orientativo por múltiplos (no publicable) o deja N/D, nunca
-    # un DCF de caja libre.
-    if "bank" in industry:
-        return "bank"
-    # REIT hipotecario por industria propia («REIT - Mortgage»): su activo
-    # son préstamos, no inmuebles con NOI: se valora como un prestamista
-    # (decisión 7-dic-2026), nunca con un DCF de caja libre.
-    if "reit" in industry and "mortgage" in industry:
-        return "bank"
-    # REITs de renta por industria: la de la ficha (FMP/Yahoo «REIT -
-    # Residential», GICS «... (REITs)») o, cuando esa es la taxonomía gruesa
-    # de Finnhub («Real Estate», la que hay en prod para CPT, O, PLD), la de
-    # la referencia del instrumento («Residential REITs»). Un FCFF DCF sobre
-    # un REIT ignora que reparte casi todo su beneficio y se valora por NAV
-    # (NOI / cap rate); si al motor reit le faltan datos, valuation_service
-    # pasa al respaldo orientativo por múltiplos o deja N/D. Los REITs
-    # hipotecarios no van aquí: su activo son préstamos, no inmuebles con NOI.
-    if is_equity_reit_industry(industry) or is_equity_reit_industry(
-        reference_industry(company)
-    ):
+    # REIT por referencia del instrumento cuando la industria propia es la
+    # taxonomía gruesa («Real Estate»): ver is_equity_reit_industry.
+    if is_equity_reit_industry(reference_industry(company)):
         return "reit"
     # La referencia del instrumento (financedatabase) distingue lo que la
     # ficha gruesa no puede: los research_candidate llegan con industry
@@ -291,11 +278,7 @@ def classification_engine_key(company: Company) -> str:
     # DCF de caja inventado (decision 7-dic-2026).
     if ref == "capital markets":
         return "nd_capital_markets"
-    if "reit" in company_type:
-        return "reit"
     return "standard_dcf"
-
-
 
 
 def declared_engine_fallback(
