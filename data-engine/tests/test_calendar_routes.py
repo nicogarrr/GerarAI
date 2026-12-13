@@ -258,6 +258,40 @@ def test_catalysts_con_us_cruza_conectores(db, monkeypatch):
     assert out["held_count"] == 1
 
 
+@pytest.mark.parametrize(
+    ("degraded", "expected_status"),
+    [
+        ([], "ok"),
+        (["filings"], "partial"),
+        (["earnings", "dividends"], "partial"),
+        (["earnings", "dividends", "filings"], "unavailable"),
+    ],
+)
+def test_catalysts_declara_solo_las_fuentes_incompletas(db, monkeypatch, degraded, expected_status):
+    _fake_catalyst_common(monkeypatch, {"ACME"}, {"ACME"}, set(), set())
+    monkeypatch.setattr(
+        catalyst_service, "upcoming_dividend_records",
+        lambda *_: [{"ticker": "ACME", "pay_date": "2026-03-05", "source": "fmp"}],
+    )
+
+    def source(name):
+        async def fetch(*args, **kwargs):
+            return {
+                "status": "unavailable" if name in degraded else "ok",
+                "events": [],
+                "errors": ["detalle interno"] if name in degraded else [],
+            }
+        return fetch
+
+    monkeypatch.setattr(earnings_connector, "fetch_earnings_range", source("earnings"))
+    monkeypatch.setattr(earnings_connector, "fetch_dividends_range", source("dividends"))
+    monkeypatch.setattr(catalyst_service, "fetch_filing_deadlines", source("filings"))
+    result = asyncio.run(catalysts_calendar(desde=date(2026, 3, 1), hasta=date(2026, 3, 14), db=db))
+    assert result["status"] == expected_status
+    assert result["incomplete_sources"] == degraded
+    assert [event["type"] for event in result["events"]] == ["dividend_payment"]
+
+
 def test_catalysts_sin_us_no_llama_a_los_conectores(db, monkeypatch):
     _fake_catalyst_common(monkeypatch, {"SAN.MC"}, set(), set(), set())
     monkeypatch.setattr(catalyst_service, "build_catalysts", lambda **kw: [])

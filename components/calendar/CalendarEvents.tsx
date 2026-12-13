@@ -59,15 +59,22 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
 
     const groups = groupByDate(calendar.events);
     const degraded = calendar.status !== 'ok';
-
+    const sources = calendar.incomplete_sources ?? [];
+    const affected = [
+        sources.includes('earnings') && `${TYPE_LABEL.earnings} (NASDAQ)`,
+        sources.includes('dividends') && `${TYPE_LABEL.dividend_ex} (NASDAQ)`,
+        sources.includes('filings') && `${TYPE_LABEL.filing_deadline} (SEC)`,
+    ].filter(Boolean);
 
     return (
         <>
-     {degraded ? (
+            {degraded ? (
                 <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
-                    {calendar.status === 'unavailable'
-                        ? ti('calendar.catalysts.degradedUnavailable')
-                        : ti('calendar.catalysts.degradedPartial')}
+                    {affected.length > 0
+                        ? ti('calendar.catalysts.incompleteSources', { sources: affected.join(' · ') })
+                        : ti(calendar.status === 'unavailable'
+                            ? 'calendar.catalysts.degradedUnavailable'
+                            : 'calendar.catalysts.degradedPartial')}
                 </p>
             ) : null}
 
@@ -92,10 +99,12 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                         </Link>
                     </div>
                 </div>
-            ) : groups.length === 0 && !degraded ? (
-                <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">
-                    {ti('calendar.catalysts.emptyRange')}
-                </p>
+            ) : groups.length === 0 ? (
+                !degraded && (
+                    <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">
+                        {ti('calendar.catalysts.emptyRange')}
+                    </p>
+                )
             ) : (
                 <ol className="flex flex-col gap-4">
                     {groups.map(([day, events]) => (
@@ -116,6 +125,9 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                                             {event.type === 'corporate_action' ? catalystActionTitle(event.title, f.locale) : (TYPE_LABEL[event.type] ?? event.title)}
                                         </span>
                                         {event.detail ? <span className="text-gray-400">{catalystDetailText(event, f.locale)}</span> : null}
+                                        {degraded && event.type === 'dividend_payment' ? (
+                                            <span className="text-gray-400">{ti('calendar.catalysts.importedPayment')}</span>
+                                        ) : null}
                                         {event.origin === 'watchlist' ? (
                                             <Badge variant="outline" className="border-gray-700 font-normal text-gray-400">Watchlist</Badge>
                                         ) : null}

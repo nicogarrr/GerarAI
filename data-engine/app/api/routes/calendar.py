@@ -185,6 +185,7 @@ async def catalysts_calendar(
             "desde": start.isoformat(),
             "hasta": end.isoformat(),
             "stale_days": [],
+            "incomplete_sources": [],
             "held_count": 0,
             "watchlist_count": 0,
             "count": 0,
@@ -237,10 +238,16 @@ async def catalysts_calendar(
         [*events, *filings["events"]],
         key=lambda e: (e["date"], catalyst_service._TYPE_ORDER[e["type"]], e["ticker"]),  # noqa: SLF001
     )
+    # El estado agregado no identifica la fuente: un fallo exclusivo de SEC
+    # no implica que falten dividendos de NASDAQ. No exponer detalles del error.
+    statuses = {
+        "earnings": earnings["status"],
+        "dividends": dividends["status"],
+        "filings": filings["status"],
+    }
     return {
-        "status": catalyst_service.combine_status(
-            earnings["status"], dividends["status"], filings["status"]
-        ),
+        "status": catalyst_service.combine_status(*statuses.values()),
+        "incomplete_sources": [name for name, status in statuses.items() if status != "ok"],
         "desde": start.isoformat(),
         "hasta": end.isoformat(),
         "held_count": len(held),

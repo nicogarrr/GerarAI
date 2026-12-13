@@ -29,7 +29,8 @@ async function CalendarDescription({ calendarPromise }: { calendarPromise: Promi
 
 async function CalendarCount({ calendarPromise }: { calendarPromise: Promise<CatalystCalendar> }) {
     const calendar = await calendarPromise.catch(() => null);
-    if (!calendar) return null;
+    // Sin cobertura suficiente, una lista vacía no confirma «0 eventos».
+    if (!calendar || (calendar.status !== 'ok' && calendar.count === 0)) return null;
     const ti = await getT();
     const f = await getFormat();
     return (

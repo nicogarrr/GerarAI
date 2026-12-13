@@ -26,6 +26,8 @@ export type CatalystCalendar = {
     count: number;
     events: CatalystEvent[];
     errors: string[];
+    /** Ausente en versiones anteriores. El estado global no identifica al proveedor. */
+    incomplete_sources?: Array<'earnings' | 'dividends' | 'filings'>;
     // Días servidos desde copia guardada (>1 h, actualización pendiente o
     // fallida): la página lo declara, nunca lo disimula.
     stale_days?: string[];
