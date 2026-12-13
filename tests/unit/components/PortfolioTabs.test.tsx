@@ -106,6 +106,23 @@ describe('PortfolioTabs pestana desde la URL', () => {
         expect(screen.getByText('transactions-tab')).toBeInTheDocument();
     });
 
+    it('el resumen de mercado tardío no se intercala antes del historial de movimientos', async () => {
+        nav.params = new URLSearchParams({ tab: 'movimientos' });
+        let finish!: (result: Awaited<TabsProps['moves']>) => void;
+        await renderTabs({ moves: new Promise(resolve => { finish = resolve; }) });
+        await flushDynamic();
+        const history = screen.getByText('transactions-tab');
+        const skip = screen.getByRole('link', { name: 'Movimientos de mercado por sesión' });
+        const target = document.querySelector(skip.getAttribute('href')!);
+        expect(target).toHaveAttribute('tabindex', '-1');
+        expect(history.compareDocumentPosition(target!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        skip.focus();
+        await act(async () => { finish({ value: null, error: 'Mercado no disponible' }); });
+        expect(skip).toHaveFocus();
+        expect(screen.getByText('transactions-tab')).toBe(history);
+        expect(target).toHaveTextContent('Mercado no disponible');
+    });
+
     it('un cambio posterior del parametro de URL sincroniza la pestana', async () => {
         const { rerender } = await renderTabs();
         expect(selected()).toBe('Resumen');
