@@ -235,6 +235,9 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
 type CanvasMarker = { date: string; text: string; color: string; count: number };
 type CanvasPriceLine = { label: string; price: number; color: string; axisLabelColor?: string; narrowLabel?: string };
 
+// El contraste automático elige blanco sobre verde para algunos objetivos.
+// Tanto las líneas de precio como los pivotes usan fondos de etiqueta claros.
+const AXIS_LABEL_INK = '#101010';
 const TARGET_LINE_COLOR = '#a78bfa';
 const UPSIDE_COLOR = '#22c55e';
 const DOWNSIDE_COLOR = '#ef4444';
@@ -363,9 +366,9 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // (auditoría 375px, 29-nov-2026). La atribución la da el enlace
                     // «TradingView» propio bajo el gráfico (44×44), no el logo de la
                     // librería; la opción existe en lightweight-charts para esto.
-                    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#71717a', fontSize: 11, attributionLogo: false, panes: { separatorColor: '#27272a' } },
+                    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#a1a1aa', fontSize: 12, attributionLogo: false, panes: { separatorColor: '#27272a' } },
                     grid: { vertLines: { visible: false }, horzLines: { color: '#27272a' } },
-                    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } },
+                    rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.12, bottom: 0.08 } },
                     // minBarSpacing por defecto (0,5 px) ponía techo a lo que fitContent
                     // puede encajar: ~664 barras en 332 px. En 5A/Máx (1.256-11.569
                     // sesiones) el gráfico mostraba en silencio solo los últimos ~2 años
@@ -375,7 +378,9 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // derecha, ~una cuarta parte del ancho en 1M (~22 sesiones); el
                     // rango visible se ciñe además al tramo con datos tras
                     // fitContent (auditoría 8, hallazgo 4).
-                    timeScale: { borderVisible: false, rightOffset: 2, minBarSpacing: 0.001 },
+                    // Alinea la primera y la última fecha dentro del lienzo. Se conserva
+                    // el zoom y el desplazamiento por las barras, sin arrastrar al vacío.
+                    timeScale: { borderVisible: false, rightOffset: 2, minBarSpacing: 0.001, fixLeftEdge: true, fixRightEdge: true },
                     // Sin priceFormatter global: en lightweight-charts pisa el priceFormat de TODAS las series y
                     // el volumen salía con la moneda («99,10 US$»).
                     localization: { locale: intlLocale(latest.current.fmt.locale) },
@@ -450,9 +455,9 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
         // modo hay que retirarlas de ambas (la que no las creó no-op).
         for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
-        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ price: level.price, title: level.label, color: level.kind === 'support' ? '#2dd4bf' : level.kind === 'resistance' ? '#fb7185' : '#a78bfa', lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
+        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ axisLabelTextColor: AXIS_LABEL_INK, price: level.price, title: level.label, color: level.kind === 'support' ? '#2dd4bf' : level.kind === 'resistance' ? '#fb7185' : '#a78bfa', lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
         for (const dashed of current.dashed) { current.line.removePriceLine(dashed); current.candles.removePriceLine(dashed); }
-        current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: line.color, ...(line.axisLabelColor ? { axisLabelColor: line.axisLabelColor } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
+        current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ axisLabelTextColor: AXIS_LABEL_INK, price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: line.color, ...(line.axisLabelColor ? { axisLabelColor: line.axisLabelColor } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
         current.chart.timeScale().fitContent();
         // El eje X se ciñe al tramo con datos: sin esto la escala podía quedar
         // más ancha que los datos y la línea en una banda central con dos
