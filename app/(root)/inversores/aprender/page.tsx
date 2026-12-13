@@ -20,7 +20,7 @@ export default async function AprenderPage() {
         { href: '/inversores/conceptos', title: t('investors.learn.concepts'), text: t('investors.learn.conceptsText') },
     ];
     return (
-        <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-clip py-6" id="content" tabIndex={-1}>
+        <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-clip" id="content" tabIndex={-1}>
             <KnowledgeHubTabs />
             <header className="flex flex-col gap-1">
                 <h1 className="flex items-center gap-1 text-xl font-bold text-gray-100 sm:text-2xl">{t('investors.learn.title')}<InfoTip label={t('investors.learn.title')}><p>{t('investors.learn.description')}</p></InfoTip></h1>

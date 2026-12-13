@@ -44,7 +44,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
     const paged = selected ? paginate(selected.letters, pagina, PAGE_SIZE) : null;
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-5 overflow-x-clip py-6">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-5 overflow-x-clip">
             <header className="flex items-center justify-between gap-3">
                 <h1 className="text-xl font-semibold text-gray-100 sm:text-2xl">{t('investors.letters.title')}</h1>
                 <Link className={LINK} href="/inversores">

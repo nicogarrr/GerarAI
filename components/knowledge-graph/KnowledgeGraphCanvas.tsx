@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { useT } from '@/lib/i18n/client';
 import {
     boundsFor,
+    graphEdgeTypeLabel,
     graphNodeTypeLabel,
     buildScene,
     describeDetail,
@@ -786,7 +787,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                                                 {row.label}
                                             </button>
                                             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                                                <Badge variant="outline">{row.type}</Badge>
+                                                <Badge variant="outline">{graphEdgeTypeLabel(row.type, t)}</Badge>
                                                 <span>{row.direction === 'outgoing' ? t('knowledgeGraph.detail.directionOut') : t('knowledgeGraph.detail.directionIn')}</span>
                                                 <span>
                                                     {t('knowledgeGraph.detail.confidence')}

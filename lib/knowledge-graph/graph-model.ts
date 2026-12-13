@@ -622,3 +622,33 @@ export function graphNodeTypeLabel(type: string, t?: (key: TranslationKey) => st
   };
   return labels[normalized] ?? type.replaceAll('_', ' ');
 }
+
+/**
+ * Etiqueta visible de la relación (edge_type del backend). La tabla, las
+ * tarjetas móviles y los vecinos pintaban el identificador crudo en inglés
+ * («applies_to», «owns_stake»…): texto bruto interno en la vista principal.
+ * Mismo patrón que graphNodeTypeLabel: claves knowledgeGraph.edgeType.* con
+ * `t`, literal ES sin `t`, y un tipo nuevo se humaniza (guiones bajos →
+ * espacios) en vez de salir en snake_case. La clave persistida no cambia.
+ */
+const EDGE_TYPE_KEYS = {
+  increases: 'knowledgeGraph.edgeType.increases', authored: 'knowledgeGraph.edgeType.authored',
+  applies_to: 'knowledgeGraph.edgeType.appliesTo', about_company: 'knowledgeGraph.edgeType.aboutCompany',
+  produced_lesson: 'knowledgeGraph.edgeType.producedLesson', evidence_for: 'knowledgeGraph.edgeType.evidenceFor',
+  tracks_kpi: 'knowledgeGraph.edgeType.tracksKpi', exposed_to: 'knowledgeGraph.edgeType.exposedTo',
+  peer_of: 'knowledgeGraph.edgeType.peerOf', owns_stake: 'knowledgeGraph.edgeType.ownsStake',
+} as const satisfies Record<string, TranslationKey>;
+
+export function graphEdgeTypeLabel(type: string, t?: (key: TranslationKey) => string): string {
+  const normalized = type.toLowerCase();
+  if (t && Object.hasOwn(EDGE_TYPE_KEYS, normalized)) {
+    return t(EDGE_TYPE_KEYS[normalized as keyof typeof EDGE_TYPE_KEYS]);
+  }
+  const labels: Record<string, string> = {
+    increases: 'Aumenta', authored: 'Autor de', applies_to: 'Se aplica a',
+    about_company: 'Sobre la empresa', produced_lesson: 'Produjo la lección',
+    evidence_for: 'Evidencia para', tracks_kpi: 'Sigue el indicador',
+    exposed_to: 'Expuesta a', peer_of: 'Comparable de', owns_stake: 'Participación en',
+  };
+  return labels[normalized] ?? type.replaceAll('_', ' ');
+}

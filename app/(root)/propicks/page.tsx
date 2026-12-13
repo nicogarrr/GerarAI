@@ -75,7 +75,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
     const initialFollowedSymbols = watchlistItems.map((item) => item.symbol);
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col overflow-x-clip py-4 sm:py-6">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col overflow-x-clip">
             {/* Header */}
             <div className="mb-6 border-b border-gray-700/50 pb-5">
                 <div className="mb-2 flex items-center gap-1">

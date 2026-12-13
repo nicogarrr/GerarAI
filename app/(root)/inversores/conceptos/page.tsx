@@ -21,7 +21,7 @@ export default async function ConceptsPage({
     <main
       id="content"
       tabIndex={-1}
-      className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-8 overflow-x-clip py-6"
+      className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-8 overflow-x-clip"
     >
       <h1 className="text-3xl font-semibold text-gray-100">{t('investors.concepts.title')}</h1>
       <ul className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">

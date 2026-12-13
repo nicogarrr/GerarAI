@@ -137,5 +137,17 @@
     "risk": "Risk",
     "concept": "Concept",
     "caseStudy": "Case study"
+  },
+  "edgeType": {
+    "increases": "Increases",
+    "authored": "Author of",
+    "appliesTo": "Applies to",
+    "aboutCompany": "About the company",
+    "producedLesson": "Produced the lesson",
+    "evidenceFor": "Evidence for",
+    "tracksKpi": "Tracks the indicator",
+    "exposedTo": "Exposed to",
+    "peerOf": "Peer of",
+    "ownsStake": "Stake in"
   }
 }

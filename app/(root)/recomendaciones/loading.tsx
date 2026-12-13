@@ -20,7 +20,7 @@ export default async function RecomendacionesLoading() {
       retryLabel={ti('common.actions.retry')}
       timeoutMs={RECOMMENDATIONS_TIMEOUT_MS}
       skeleton={
-    <main className="mx-auto w-full max-w-3xl py-6" aria-busy="true">
+    <main className="mx-auto w-full max-w-3xl" aria-busy="true">
       <div className="h-7 w-48 animate-pulse rounded bg-gray-800" />
       <div className="mt-2 h-4 w-full max-w-xl animate-pulse rounded bg-gray-800" />
       <div className="mt-2 h-4 w-72 animate-pulse rounded bg-gray-800" />

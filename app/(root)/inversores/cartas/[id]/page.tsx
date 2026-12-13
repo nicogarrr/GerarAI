@@ -69,7 +69,7 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
     return (
         <div className="min-w-0">
         {/* Miga con el titulo real: sin el override la ruta muestra el id crudo. */}
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8 overflow-x-clip py-6">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8 overflow-x-clip">
             <header className="flex flex-col gap-3">
                 <Link className={LINK} href={backHref}>
                     {author ? t('investors.reader.backOf', { author }) : t('investors.reader.back')}

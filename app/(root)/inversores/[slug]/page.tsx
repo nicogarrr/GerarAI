@@ -88,7 +88,7 @@ export default async function InvestorPage({
     <main
       id="content"
       tabIndex={-1}
-      className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 overflow-x-clip py-6"
+      className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-5 overflow-x-clip"
     >
       <InvestorSelector investors={choices.investors} selected={investor.slug} />
 
