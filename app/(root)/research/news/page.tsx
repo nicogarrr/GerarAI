@@ -45,7 +45,7 @@ export default async function ResearchNewsPage({ searchParams }: PageProps) {
   const tickerContextPromise = getTickerContext();
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6">
+    <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
       <PageHeader
         back={
           <Button asChild size="sm" variant="ghost">
