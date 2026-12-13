@@ -121,8 +121,9 @@ async def chat_library(payload: LibraryQuestion, db: Session = Depends(get_db)) 
     result = await run_in_threadpool(work)
     # Eco del contexto de página resuelto en servidor (pastilla "Viendo X").
     result["context"] = page_context.echo() if page_context else None
+    status = result.get("status")
     state = {"ok": "synthesized", "sin_datos": "no_evidence", "fragmentos": "fragments"}.get(
-        result.get("status"), "unknown",
+        status if isinstance(status, str) else "", "unknown",
     )
     analysis = result.get("analysis")
     selected = len(result.get("answers") or [])
