@@ -1,3 +1,5 @@
+// Ruta relativa con extensión .ts: este módulo se importa desde tests con node --test.
+// @ts-expect-error TS5097
 import { thesisScenarioDisplay, type ValuationBasis } from './listed-share-values.ts';
 
 /**
