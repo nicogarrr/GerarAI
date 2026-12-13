@@ -3,7 +3,7 @@
  * app/(root)/layout.tsx ya pone el margen de página (pt-5 / md:py-6 y
  * px por breakpoint). 17 pantallas y 2 loadings añadían su propio py-*
  * encima en el <main>: el título saltaba ~24px al navegar entre ellas.
- * Ningún contenedor principal de (root) vuelve a poner py-*/pt-* propio;
+ * Ningún contenedor principal de (root) vuelve a poner py-* ni pt-* propios;
  * el pb-* de despeje inferior (barra móvil) sí puede variar por pantalla.
  *
  * Ejecutar: node --test scripts/margen-shell-unico-guard.test.mjs
