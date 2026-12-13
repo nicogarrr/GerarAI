@@ -118,7 +118,7 @@ class WaccInputService:
         if observation:
             risk_free_date = self._observation_date(observation.get("date"), as_of)
             risk_free = self._decimal(observation.get("value"))
-            if risk_free is not None:
+            if risk_free is not None and risk_free_date is not None:
                 risk_free /= Decimal("100")
                 document = self._source_document(
                     db,

@@ -175,7 +175,7 @@ def resolve_model_price(
     )
     market_price = db.scalar(price_query.order_by(desc(MarketPrice.date)).limit(1))
     if market_price and market_price.close and float(market_price.close) > 0:
-        major, _ = normalize_currency(quote_unit)
+        major = normalize_currency(quote_unit)[0] or "USD"
         converted = price_in_currency(
             market_price.close, quote_currency=market_price.quote_currency,
             target_currency=major, company=company,
@@ -682,15 +682,19 @@ def _multiple_screens(screens: object, scale: float) -> dict:
         screen = screens.get(kind)
         if not isinstance(screen, dict) or screen.get("status") != "ok":
             continue
-        implied = screen.get("implied_value_per_share") or {}
-        values = {
-            key: implied.get(key) * scale
-            for key in ("p25", "median", "p75")
-            if isinstance(implied.get(key), (int, float)) and implied.get(key) > 0
-        }
+        implied = screen.get("implied_value_per_share")
+        if not isinstance(implied, dict):
+            continue
+        values: dict[str, float] = {}
+        for key in ("p25", "median", "p75"):
+            raw = implied.get(key)
+            if isinstance(raw, (int, float)) and raw > 0:
+                values[key] = raw * scale
         if "median" not in values:
             continue
-        stats = screen.get("peer_stats") or {}
+        stats = screen.get("peer_stats")
+        if not isinstance(stats, dict):
+            stats = {}
         out[kind] = {
             **values,
             "label": RANGE_MULTIPLE_LABELS[kind],
@@ -810,11 +814,12 @@ def _attach_reconciliation_display(result: dict, company: Company) -> None:
     trace["valuation_units"] = None
     currency = verified_value_currency(result.get("value_currency"))
     listed = result.get("listed_share_values")
-    use_listed = isinstance(listed, dict)
+    listed_values = listed if isinstance(listed, dict) else None
+    use_listed = listed_values is not None
     basis = listed_basis(company, result.get("value_per_share_basis"), result.get("adr_ratio"), used_listed_value=use_listed)
     if not currency or not basis:
         return
-    values = {key: positive_value(listed.get(key) if use_listed else result.get(f"{key}_value"))
+    values = {key: positive_value(listed_values.get(key) if listed_values is not None else result.get(f"{key}_value"))
               for key in ("bear", "base", "bull", "expected")}
     trace["valuation_units"] = {
         "currency": currency, "share_basis": basis,
@@ -822,19 +827,32 @@ def _attach_reconciliation_display(result: dict, company: Company) -> None:
     }
     if not dcf or result.get("status") != "ok" or result.get("publishable") is not True or result.get("publication_blockers") or values["expected"] is None:
         return
-    scenarios = [values[key] for key in ("bear", "base", "bull") if values[key] is not None]
+    scenario_values = {key: value for key in ("bear", "base", "bull") if (value := values[key]) is not None}
+    scenarios = list(scenario_values.values())
     base, expected = values["base"], values["expected"]
+    if expected is None:  # ya garantizado por la guarda anterior; estrecha el tipo
+        return
     probabilities = reconciliation.get("scenario_probabilities")
     keys = ("bear", "base", "bull")
-    weights = {key: probabilities.get(key) for key in keys} if isinstance(probabilities, dict) else {}
+    raw_weights = {key: probabilities.get(key) for key in keys} if isinstance(probabilities, dict) else {}
+    weights: dict[str, float] = {}
+    if len(raw_weights) == 3 and all(
+        type(value) in (int, float) and isinstance(value, (int, float))
+        and math.isfinite(value) and 0 <= value <= 1
+        for value in raw_weights.values()
+    ):
+        weights = {
+            key: float(value)
+            for key, value in raw_weights.items()
+            if isinstance(value, (int, float))
+        }
     weighted_scenarios = None
-    if len(scenarios) == 3 and len(weights) == 3 and all(
-        type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
-        for value in weights.values()
-    ) and math.isclose(sum(weights.values()), 1.0, rel_tol=0, abs_tol=1e-9):
-        reconstructed = sum(weights[key] * values[key] for key in keys)
+    if len(scenarios) == 3 and len(weights) == 3 and math.isclose(
+        sum(weights.values()), 1.0, rel_tol=0, abs_tol=1e-9
+    ):
+        reconstructed = sum(weights[key] * scenario_values[key] for key in keys)
         if math.isclose(reconstructed, expected, rel_tol=1e-9, abs_tol=1e-9):
-            weighted_scenarios = {key: {"value": values[key], "weight": weights[key]} for key in keys}
+            weighted_scenarios = {key: {"value": values[key], "weight": raw_weights[key]} for key in keys}
     reconciliation["display"] = {
         **trace["valuation_units"],
         "official_fair_value": values["expected"],

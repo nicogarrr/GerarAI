@@ -418,6 +418,8 @@ def _thesis_input_freshness(
         if tenant_id is not None:
             stmt = stmt.where(model.tenant_id == tenant_id)
         for company_id, stamp in db.execute(stmt):
+            if company_id is None:
+                continue
             anchor = anchors.get(int(company_id))
             if stamp is not None and anchor is not None and stamp > anchor:
                 stale.add(int(company_id))
@@ -488,9 +490,9 @@ def thesis_candidates(
             func.row_number().over(
                 partition_by=(ThesisVersion.company_id, ThesisVersion.tenant_id),
                 order_by=(
-                    desc(ThesisVersion.version),
-                    desc(ThesisVersion.updated_at),
-                    desc(ThesisVersion.id),
+                    ThesisVersion.version.desc(),
+                    ThesisVersion.updated_at.desc(),
+                    ThesisVersion.id.desc(),
                 ),
             ).label("rank"),
         ).where(
@@ -804,7 +806,7 @@ def shared_final_valuation_models(
         ValuationModel.id,
         func.row_number().over(
             partition_by=ValuationModel.company_id,
-            order_by=(desc(ValuationModel.created_at), desc(ValuationModel.id)),
+            order_by=(ValuationModel.created_at.desc(), ValuationModel.id.desc()),
         ).label("rank"),
     ).where(
         ValuationModel.company_id.in_(ids),
@@ -1157,7 +1159,7 @@ def resolve_fair_value(
     )
     # Tesis vigente por antigüedad pero desplazada (inputs más nuevos o motor
     # de otra versión): el motor se recalcula en vivo para disputarle la cifra.
-    thesis_displaced = thesis_fresh and (
+    thesis_displaced = thesis is not None and thesis_fresh and (
         thesis.inputs_fresh is False or thesis.model_current is False
     )
     if not thesis_fresh or thesis_displaced:
@@ -1191,7 +1193,8 @@ def resolve_fair_value(
             elif result.get("status") in ("insufficient_data", "quema_de_caja"):
                 # El motor respondio: con los datos actuales no hay cifra (o hay
                 # veredicto de quema de caja). La razon viaja con el «Sin valor justo».
-                trace = result.get("trace") if isinstance(result.get("trace"), dict) else {}
+                raw_trace = result.get("trace")
+                trace = raw_trace if isinstance(raw_trace, dict) else {}
                 missing = tuple(
                     str(item)
                     for item in result.get("missing_inputs") or trace.get("missing_inputs") or []

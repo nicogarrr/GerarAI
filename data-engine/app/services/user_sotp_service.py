@@ -63,6 +63,8 @@ def _base_rate(db: Session, company: Company) -> dict:
     seen: set[tuple[str, int]] = set()
     rows = []
     for fact in facts:  # el más nuevo de cada (métrica, ejercicio)
+        if fact.fiscal_year is None:
+            continue
         key = (fact.metric, int(fact.fiscal_year))
         if key in seen or fact.value is None:
             continue
@@ -203,7 +205,7 @@ class UserSotpService:
             "example": (None, example_model) if example_model is not None else None,
         }
         default = None
-        if found["agents"] and found["user"]:
+        if agents_row is not None and user_row is not None and found["agents"] and found["user"]:
             a, u = agents_row, user_row
             default = "user" if (u.created_at and a.created_at and u.created_at > a.created_at) or (
                 u.id > a.id and not (u.created_at and a.created_at)) else "agents"

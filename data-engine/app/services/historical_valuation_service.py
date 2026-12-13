@@ -159,7 +159,7 @@ class HistoricalValuationService:
                 if price_row
                 else None
             )
-            if price is not None:
+            if price is not None and price_row is not None:
                 divisor = price_divisors.get(price_row.id, Decimal(1))
                 if divisor is None:
                     # Cierre anterior a un split sin datos alrededor para saber
