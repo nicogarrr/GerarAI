@@ -131,6 +131,8 @@ export const LABELS_KEY_LITERALS = [
     'labels.attributionComponents.fundamental_growth',
     'labels.attributionComponents.multiple',
     'labels.attributionComponents.dividends',
+    'labels.attributionComponents.fees',
+    'labels.attributionComponents.taxes',
     'labels.attributionComponents.buybacks',
     'labels.attributionComponents.dilution',
     'labels.attributionComponents.fx',
@@ -464,12 +466,14 @@ export function etiquetaTipoEvento(value: string, locale: 'es' | 'en' = 'es'): s
 /** Etiqueta ES de los componentes de atribucion heuristica de
  *  /portfolio/intelligence (F282). Catalogo cerrado de
  *  portfolio_intelligence_service (fundamental_growth, multiple, dividends,
- *  buybacks, dilution, fx, sizing); antes se pintaba la clave cruda en
+ *  fees, taxes, buybacks, dilution, fx, sizing); antes se pintaba la clave cruda en
  *  mayusculas («FUNDAMENTAL GROWTH»). */
 const ATRIBUCION_CODES: Record<string, string> = {
   "fundamental_growth": 'fundamental_growth',
   "multiple": 'multiple',
   "dividends": 'dividends',
+  "fees": 'fees',
+  "taxes": 'taxes',
   "buybacks": 'buybacks',
   "dilution": 'dilution',
   "fx": 'fx',
