@@ -15194,7 +15194,7 @@ export interface components {
              * Twr Method
              * @enum {string}
              */
-            twr_method: "daily_portfolio_snapshots" | "ledger_reconstruction_positions_only" | "static_current_weight_estimate";
+            twr_method: "daily_portfolio_snapshots" | "ledger_reconstruction_full_accounting" | "ledger_reconstruction_positions_only" | "static_current_weight_estimate";
             twr_period: components["schemas"]["PortfolioTwrPeriodOut"] | null;
             /** Valuation History */
             valuation_history: {
@@ -15309,6 +15309,10 @@ export interface components {
         };
         /** PortfolioReconstructionOut */
         PortfolioReconstructionOut: {
+            /** Accounting */
+            accounting?: {
+                [key: string]: unknown;
+            };
             /** Days Excluded */
             days_excluded: number;
             /** Days Valued */

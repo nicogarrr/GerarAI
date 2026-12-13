@@ -1515,6 +1515,10 @@ class PortfolioReconstructionOut(BaseModel):
     twr: float | None
     quantity_check: list[dict[str, Any]]
     price_check: dict[str, Any]
+    # Contabilidad de la reconstruccion: modo (full/positions_only),
+    # bloqueos si no es completa, flujos externos y totales de dividendos,
+    # intereses, comisiones y retenciones en divisa base.
+    accounting: dict[str, Any] = Field(default_factory=dict)
 
 
 class PortfolioPerformanceOut(BaseModel):
@@ -1524,6 +1528,7 @@ class PortfolioPerformanceOut(BaseModel):
     trace: dict[str, Any]
     twr_method: Literal[
         "daily_portfolio_snapshots",
+        "ledger_reconstruction_full_accounting",
         "ledger_reconstruction_positions_only",
         "static_current_weight_estimate",
     ]

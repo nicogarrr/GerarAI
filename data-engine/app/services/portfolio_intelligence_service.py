@@ -31,7 +31,10 @@ from app.services.async_bridge import run_from_any_context
 from app.services.benchmark_catalog import BenchmarkSpec, blend_daily_returns, parse_benchmark_spec
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
-from app.services.portfolio_reconstruction_service import PortfolioReconstructionService
+from app.services.portfolio_reconstruction_service import (
+    PortfolioReconstructionService,
+    is_external_transfer,
+)
 from app.services.portfolio_xray import portfolio_xray
 from app.services.tax_report_service import (
     cash_amount,
@@ -339,21 +342,10 @@ def _benchmark_returns(
     return blend_daily_returns(spec, returns_by_symbol), []
 
 
-#: Tipo de CashTransaction de IBKR Flex para aportaciones y retiradas externas
-#: (el importador las guarda como ``cash_misc`` con el atributo crudo ``type``).
-_EXTERNAL_TRANSFER_TOKENS = ("deposit", "withdraw")
-
-
-def _is_external_transfer(transaction: Any) -> bool:
-    """True si la fila es una aportación o retirada EXTERNA de la cuenta."""
-    action = (transaction.action or "").lower()
-    if action in {"deposit", "withdrawal"}:
-        return True
-    if action != "cash_misc":
-        return False
-    payload = transaction.raw_payload or {}
-    kind = str(payload.get("type") or payload.get("transactionType") or "").lower()
-    return any(token in kind for token in _EXTERNAL_TRANSFER_TOKENS)
+#: La clasificacion de flujo externo vive en la reconstruccion contable
+#: (``is_external_transfer``): XIRR y TWR historica deben tratar la misma
+#: fila igual, o una aportacion seria rentabilidad en una de las dos.
+_is_external_transfer = is_external_transfer
 
 
 def _external_flow(transaction: Any) -> float:
@@ -632,7 +624,11 @@ class PortfolioIntelligenceService:
                     "daily_portfolio_snapshots"
                     if snapshot_exact
                     else (
-                        "ledger_reconstruction_positions_only"
+                        (
+                            "ledger_reconstruction_full_accounting"
+                            if reconstruction.full_accounting
+                            else "ledger_reconstruction_positions_only"
+                        )
                         if use_reconstruction
                         else "static_current_weight_estimate"
                     )
@@ -705,10 +701,19 @@ class PortfolioIntelligenceService:
                 ),
                 "limitations": (
                     []
-                    if snapshot_exact
+                    if snapshot_exact or use_reconstruction
                     else [
                         "TWR uses static current weights until complete daily position and cash snapshots exist.",
                     ]
+                )
+                + (
+                    [
+                        "Historical TWR is reconstructed positions-only (no cash, margin or dividends): "
+                        + ", ".join(reconstruction.accounting.get("blockers") or ["accounting incomplete"])
+                        + "."
+                    ]
+                    if use_reconstruction and not reconstruction.full_accounting
+                    else []
                 )
                 + ["Attribution is an evidence-aware decomposition, not transaction-lot Brinson attribution."]
                 + (

@@ -510,10 +510,15 @@ class PortfolioSnapshotService:
         )
         for previous, current in zip(following, following[1:], strict=False):
             meta = current.metadata_ or {}
-            if meta.get("positions_only"):
-                # Foto reconstruida (twr_rebuild): su cadena la calcula la
-                # herramienta desde operaciones y cierres; no tiene contrato de
-                # flujos y relinkearla aquí la borraría entera.
+            if meta.get("positions_only") or current.source == "twr_rebuild":
+                # Foto reconstruida (twr_rebuild), solo-posiciones o con
+                # contabilidad completa: su cadena la calcula la herramienta
+                # desde el libro y los cierres, con su propio contrato de
+                # flujos (externos descontados, internos en el NAV); no tiene
+                # el contrato de ventana de capture() y relinkearla aquí la
+                # borraría entera. Una foto REAL posterior a una reconstruida
+                # completa sí encadena (mismo alcance NAV+caja); tras una
+                # solo-posiciones queda base nueva, como siempre.
                 continue
             # Misma regla que capture() (#2890): un día real tras una foto
             # solo-posiciones no encadena y queda como base nueva declarada.

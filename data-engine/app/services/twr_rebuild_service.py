@@ -16,11 +16,17 @@ Reglas:
 - Toda escritura exige backup previo en JSON y existe restauración con
   restore_backup(). El plan de backup/restore operativo vive en el
   docstring del script scripts/rebuild_portfolio_twr_snapshots.py.
-- Alcance declarado: SOLO posiciones (sin caja, margen ni dividendos);
-  cada foto lleva metadata["positions_only"] = True y capture() no
-  encadena un día real sobre una foto reconstruida (mezclaría
-  posiciones+caja con solo-posiciones): ese día queda bloqueado y marcado
-  como nueva base ("twr_base_after_scope_change").
+- Alcance declarado, el de la reconstruccion: con libro de cuenta la foto
+  es NAV contable completo (posiciones + caja por divisa, margen negativo
+  incluido, dividendos/comisiones/retenciones dentro del retorno y solo
+  flujos externos descontados), lleva positions/cash/total y
+  net_external_flow reales, metadata["positions_only"] = False y
+  capture() SI encadena sobre ella (mismo alcance que una foto real).
+  Sin esa evidencia la foto es SOLO posiciones (sin caja, margen ni
+  dividendos), lleva metadata["positions_only"] = True y capture() no
+  encadena un día real sobre ella (mezclaría posiciones+caja con
+  solo-posiciones): ese día queda bloqueado y marcado como nueva base
+  ("twr_base_after_scope_change").
 """
 
 from __future__ import annotations
@@ -42,13 +48,14 @@ from app.models import (
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.portfolio_reconstruction_service import (
     METHOD,
-    SCOPE,
     PortfolioReconstructionService,
 )
 from app.services.portfolio_snapshot_service import PortfolioSnapshotService
 
 REBUILD_SOURCE = "twr_rebuild"
-TOOL_VERSION = "1"
+# v2: alcance contable completo (NAV con caja/margen) cuando el libro es
+# de cuenta; v1 era siempre solo-posiciones.
+TOOL_VERSION = "2"
 
 
 def _child_rows(db: Session, snapshot_ids: list[int]) -> dict[str, list[dict[str, Any]]]:
@@ -142,7 +149,7 @@ class TwrRebuildService:
             "status": rec.status,
             "portfolio_id": portfolio.id,
             "method": METHOD,
-            "scope": SCOPE,
+            "scope": rec.scope,
             "reconstruction": rec.as_dict(),
             "writes": 0,
         }
@@ -238,37 +245,77 @@ class TwrRebuildService:
                 cumulative = (Decimal("1") + prior) * (Decimal("1") + daily_dec) - Decimal("1")
             else:
                 daily_dec = None
-            db.add(
-                PortfolioDailySnapshot(
+            full = rec.full_accounting
+            snapshot = PortfolioDailySnapshot(
                     portfolio_id=portfolio_id,
                     snapshot_date=day,
                     base_currency=PortfolioFXService().base_currency(db),
-                    positions_value_base=value,
-                    cash_value_base=Decimal("0"),
+                    positions_value_base=Decimal(str(row["positions_value_base"])),
+                    cash_value_base=(
+                        Decimal(str(row["cash_value_base"])) if full else Decimal("0")
+                    ),
                     total_value_base=value,
-                    net_external_flow_base=Decimal("0"),
+                    net_external_flow_base=(
+                        Decimal(str(row["external_flow_base"])) if full else Decimal("0")
+                    ),
                     daily_return=daily_dec,
                     cumulative_twr=cumulative if daily_dec is not None else None,
                     pricing_coverage=Decimal("1"),
                     source=REBUILD_SOURCE,
                     metadata_={
                         "method": METHOD,
-                        "scope": SCOPE,
-                        "positions_only": True,
+                        "scope": rec.scope,
+                        "positions_only": not full,
                         "tool_version": TOOL_VERSION,
                         "interval": "since_previous_valued_day",
-                        "flows": "trade_flows_embedded_in_return_at_close_fx_of_flow_date",
+                        "flows": (
+                            "external_flows_only_deducted_at_flow_date_fx_internal_"
+                            "dividends_fees_withholding_margin_in_nav"
+                            if full
+                            else "trade_flows_embedded_in_return_at_close_fx_of_flow_date"
+                        ),
+                        "accounting": base.get("accounting") or {},
                         "end_value_check": base["price_check"].get("end_value_check"),
                         "excluded_days": base["excluded_days"],
                         "disclaimer": (
-                            "Serie reconstruida solo con posiciones: sin caja, "
+                            "Serie reconstruida con contabilidad completa: NAV = "
+                            "posiciones + caja por divisa (margen negativo resta); "
+                            "dividendos, comisiones, retenciones e intereses dentro "
+                            "del retorno; solo aportaciones/retiradas externas "
+                            "descontadas. Caja inicial derivada del saldo guardado "
+                            "menos el libro."
+                            if full
+                            else "Serie reconstruida solo con posiciones: sin caja, "
                             "margen ni dividendos. No comparable con fotos de "
                             "captura real; el primer capture() posterior no "
                             "encadena sobre ella (nueva base marcada)."
                         ),
                     },
-                )
             )
+            db.add(snapshot)
+            if full:
+                # Hijos de caja por divisa: capture() compara el saldo de
+                # hoy contra el de la foto anterior para detectar deltas de
+                # caja inexplicados; sin hijos, una caja intacta pareceria
+                # un deposito fantasma y bloquearia el encadenado.
+                db.flush()
+                for cash in row.get("cash_by_currency") or []:
+                    db.add(
+                        CashDailySnapshot(
+                            portfolio_snapshot_id=snapshot.id,
+                            portfolio_id=portfolio_id,
+                            snapshot_date=day,
+                            currency=cash["currency"],
+                            balance_native=Decimal(str(cash["balance_native"])),
+                            fx_rate=(
+                                Decimal(str(cash["fx_rate"]))
+                                if cash.get("fx_rate") is not None
+                                else None
+                            ),
+                            balance_base=Decimal(str(cash["balance_base"])),
+                            source=REBUILD_SOURCE,
+                        )
+                    )
             inserted += 1
         db.flush()
         # Fotos reales posteriores al rango: la del día siguiente estaba

@@ -676,7 +676,7 @@
     "exposureAsOf": " (data as of {date})",
     "rebuildTitle": "Rebuild the performance history",
     "rebuildIntro": "The plan checks if the history can be rebuilt from trades, closing prices and exchange rates.",
-    "rebuildScope": "Positions only: no cash, margin or dividends. No return is invented.",
+    "rebuildScope": "With an account ledger (deposits/withdrawals and a cash balance): full accounting with cash, margin, dividends, fees and currencies. Without that evidence: positions only, declared. No return is invented.",
     "rebuildPlanButton": "View rebuild plan",
     "rebuildChecking": "Checking the rebuild plan…",
     "rebuildApplying": "Applying the rebuild…",

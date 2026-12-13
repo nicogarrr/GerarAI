@@ -676,7 +676,7 @@
     "exposureAsOf": " (datos hasta el {date})",
     "rebuildTitle": "Reconstruir el historial de rentabilidad",
     "rebuildIntro": "El plan comprueba si se puede reconstruir el historial con las operaciones, los cierres y los tipos de cambio.",
-    "rebuildScope": "Solo posiciones: sin caja, margen ni dividendos. No se inventa ningún retorno.",
+    "rebuildScope": "Con libro de cuenta (aportaciones/retiradas y saldo de caja): contabilidad completa con caja, margen, dividendos, comisiones y divisas. Sin esa evidencia: solo posiciones, declarado. No se inventa ningún retorno.",
     "rebuildPlanButton": "Ver plan de reconstrucción",
     "rebuildChecking": "Comprobando el plan de reconstrucción…",
     "rebuildApplying": "Aplicando la reconstrucción…",
