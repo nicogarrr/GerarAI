@@ -194,12 +194,21 @@ class PortfolioRiskMatrixService:
         excluded: list[dict[str, Any]] = []
         for position, company in rows:
             value_base = position.market_value_base
-            if (
-                value_base is None
-                and position.currency == base_currency
-                and (position.market_value_native or position.market_value) > 0
-            ):
-                value_base = position.market_value_native or position.market_value
+            # Misma valoracion que intelligence de verdad: cero nativo manda
+            # sobre market_value viejo (con `or` resucitaba euros de otra
+            # fecha) y la divisa se normaliza (GBp/100 = GBP, «eur» = EUR);
+            # la igualdad estricta dejaba esas posiciones fuera como
+            # no_valuation mientras Inteligencia si las pesaba.
+            native_value = (
+                position.market_value_native
+                if position.market_value_native is not None
+                else position.market_value
+            )
+            if value_base is None and native_value is not None and native_value > 0:
+                pos_major, pos_divisor = normalize_currency(position.currency)
+                base_major, _base_divisor = normalize_currency(base_currency)
+                if pos_major is not None and pos_major == base_major:
+                    value_base = native_value / pos_divisor
             if value_base is None or float(value_base) <= 0:
                 excluded.append(
                     {
