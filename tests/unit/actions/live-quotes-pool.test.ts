@@ -18,13 +18,13 @@ vi.mock('@/lib/cache/memoryTTL', () => ({
 vi.mock('@/lib/market/live-quotes', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/lib/market/live-quotes')>(),
     LIVE_QUOTE_GROUPS: [
-        { key: 'accion', specs: specs.slice(0, 7) },
+        { key: 'accion', specs },
         { key: 'materia', specs: specs.slice(7) },
     ],
     yahooChartRequest: (symbol: string) => ({ url: `https://fixture.invalid/${symbol}`, init: {} }),
 }));
 
-import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 
 function response(index: number): Response {
     return {
@@ -54,7 +54,7 @@ describe('live quote bounded work queue', () => {
             const index = Number(url.split('LOCAL')[1]);
             return new Promise<Response>((resolve) => pending.set(index, resolve));
         }));
-        const result = getLiveMarkets();
+        const result = getLiveMarketGroup('accion');
         await vi.advanceTimersByTimeAsync(0);
         expect([...pending.keys()]).toEqual([0, 1, 2, 3, 4, 5]);
         pending.get(1)!(response(1));
@@ -90,7 +90,7 @@ describe('live quote bounded work queue', () => {
         }));
         const started = Date.now();
         let completedAt: number | null = null;
-        const result = getLiveMarkets().then((value) => {
+        const result = getLiveMarketGroup('accion').then((value) => {
             completedAt = Date.now() - started;
             return value;
         });
@@ -100,10 +100,10 @@ describe('live quote bounded work queue', () => {
         expect(maximum).toBe(6);
         expect(active).toBe(0);
         expect(seen).toEqual(specs.map((_, index) => index));
-        expect(payload.groups.map((group) => group.key)).toEqual(['accion', 'materia']);
+        expect(payload.groups.map((group) => group.key)).toEqual(['accion']);
         expect(payload.groups.flatMap((group) => group.quotes).map((quote) => quote?.symbol)).toEqual(specs.map((spec) => spec.symbol));
         expect(payload.groups.flatMap((group) => group.quotes).map((quote) => quote?.price)).toEqual(specs.map((_, index) => index + 100));
-        expect(cacheRead).toHaveBeenCalledWith('live-markets:v2', 55);
+        expect(cacheRead).toHaveBeenCalledWith('live-markets:v3:accion', 55);
         expect(authenticate).toHaveBeenCalledOnce();
     });
 
@@ -116,7 +116,7 @@ describe('live quote bounded work queue', () => {
             if (index === 7) return { ok: true, json: async () => ({ chart: { result: [] } }) } as unknown as Response;
             return response(index);
         }));
-        const payload = await getLiveMarkets();
+        const payload = await getLiveMarketGroup('accion');
         expect(fetch).toHaveBeenCalledTimes(13);
         expect(payload.groups.flatMap((group) => group.quotes).map((quote) => quote?.symbol ?? null)).toEqual(specs.map((spec, index) => [0, 1, 6, 7].includes(index) ? null : spec.symbol));
     });
@@ -124,7 +124,7 @@ describe('live quote bounded work queue', () => {
     it('does not read the cache or start any quote request if authentication fails', async () => {
         authenticate.mockRejectedValueOnce(new Error('unauthorized'));
         vi.stubGlobal('fetch', vi.fn());
-        await expect(getLiveMarkets()).rejects.toThrow('unauthorized');
+        await expect(getLiveMarketGroup('accion')).rejects.toThrow('unauthorized');
         expect(cacheRead).not.toHaveBeenCalled();
         expect(fetch).not.toHaveBeenCalled();
     });
