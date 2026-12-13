@@ -1275,3 +1275,116 @@ export async function getPortfolioMoves(): Promise<PortfolioMovesDigest> {
     // Si el backend falla, lanza y la pagina lo degrada a aviso (lectura tolerante).
     return researchRequest<PortfolioMovesDigest>('/api/portfolio/moves', { fast: true });
 }
+
+/** Patrimonio financiero consolidado multibróker (GET /api/portfolio/wealth).
+ * Los null del backend son SIN_DATOS y se pintan como N/D, nunca como 0. */
+export type PortfolioWealth = {
+    as_of: string;
+    base_currency: string;
+    label: string;
+    disclaimer: string;
+    wealth: {
+        complete: boolean;
+        equity_base: number | null;
+        cash_assets_base: number | null;
+        margin_debt_base: number | null;
+        net_worth_base: number | null;
+        liquidity_pct: number | null;
+        positions_count: number;
+        brokers_count: number;
+        multi_broker_tickers: string[];
+        concentration: {
+            hhi: number | null;
+            effective_positions: number | null;
+            top_1_weight_pct: number | null;
+            top_5_weight_pct: number | null;
+        };
+        by_broker: { label: string; value_base: number | null; weight_pct: number | null }[];
+        by_currency: { label: string; value_base: number | null; weight_pct: number | null }[];
+        by_sector: { label: string; value_base: number | null; weight_pct: number | null }[];
+        note: string;
+    };
+    consolidated_positions: {
+        ticker: string;
+        name: string | null;
+        sector: string | null;
+        quantity: number | null;
+        value_base: number | null;
+        unrealized_base: number | null;
+        weight_pct: number | null;
+        brokers: { source: string; portfolio_name: string | null; quantity: number | null; value_base: number | null }[];
+    }[];
+    excluded_positions: { ticker: string; source: string; reason: string }[];
+    rebalance: {
+        status: string;
+        note?: string;
+        drift?: { kind: string; label: string; target_pct: number | null; current_pct: number | null; drift_pp: number | null; within_band: boolean }[];
+        trades: {
+            ticker: string; action: string; amount_base: number | null;
+            fee_base: number | null; estimated_tax_base: number | null;
+            estimated_days_to_trade: number | null; liquidity_status: string;
+            brokers: string[];
+        }[];
+        totals?: {
+            fees_base: number | null; estimated_tax_base: number | null;
+            tax_status: string; cash_after_base: number | null;
+            turnover_pct: number | null; buys_scaled_to_liquidity: boolean;
+        };
+    };
+    income_forecast: {
+        months: string[];
+        monthly_dividends_base: (number | null)[];
+        monthly_interest_base: number | null;
+        cash_without_known_rate: { currency: string; source: string; balance_base: number | null }[];
+        scenarios: Record<string, {
+            dividend_cut_pct: number | null; rate_cut_bp: number | null;
+            annual_dividends_base: number | null; annual_interest_base: number | null;
+            annual_total_base: number | null;
+        }>;
+        dividend_complete: boolean;
+        note: string;
+    };
+    decisions: {
+        status: string;
+        items: {
+            transaction_id: number; ticker: string | null; action: string;
+            trade_date: string; currency: string | null; alternative: string;
+            status: string; reason?: string;
+            difference_vs_alternative: number | null;
+            dividends_since_trade?: number | null;
+            price_stale?: boolean;
+        }[];
+        by_currency: {
+            currency: string | null; comparable: number; beat_alternative: number;
+            difference_vs_alternative: number | null; fees_paid: number | null;
+        }[];
+        sin_datos?: number;
+        note?: string;
+    };
+};
+
+export async function getPortfolioWealth(params?: {
+    feeFixedBase?: number;
+    feeBps?: number;
+    minTradeBase?: number;
+    cashReservePct?: number;
+}): Promise<PortfolioWealth> {
+    await requireAuthenticatedUser();
+    const query = new URLSearchParams();
+    const entries: [string, number | undefined][] = [
+        ['fee_fixed_base', params?.feeFixedBase],
+        ['fee_bps', params?.feeBps],
+        ['min_trade_base', params?.minTradeBase],
+        ['cash_reserve_pct', params?.cashReservePct],
+    ];
+    for (const [key, value] of entries) {
+        if (value !== undefined) {
+            if (!Number.isFinite(value) || value < 0) {
+                throw new ValidationError('Parámetro de rebalanceo no válido.');
+            }
+            query.set(key, String(value));
+        }
+    }
+    const suffix = query.size ? `?${query.toString()}` : '';
+    return researchRequest<PortfolioWealth>(`/api/portfolio/wealth${suffix}`, { fast: true });
+}
