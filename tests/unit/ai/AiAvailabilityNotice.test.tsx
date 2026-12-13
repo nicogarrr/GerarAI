@@ -17,7 +17,7 @@ describe('AI readiness before the user sends anything', () => {
     it('shows a caveat and checks only local status, never generates on mount', async () => {
         render(<Demo />);
         expect(await screen.findByText(/IA configurada/)).toBeInTheDocument();
-        expect(screen.getByText(/cuota de OpenCode Go, sin gastar cuota de modelos/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Volver a comprobar' })).toHaveAttribute('title', 'Vuelve a leer el estado sin gastar cuota.');
         expect(m.generate).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
         await waitFor(() => expect(m.generate).toHaveBeenCalledTimes(1));
@@ -26,38 +26,45 @@ describe('AI readiness before the user sends anything', () => {
     it('en pausa por cuota con fecha de renovación conocida muestra la fecha, no la espera topada a 24 h (A13-H1)', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 86400, resets_at: '2999-12-13T00:00:00Z' });
         render(<Demo />);
-        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
-        expect(screen.getByText(/Se renueva el/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        expect(screen.getByText(/La cuota se renueva el/)).toBeInTheDocument();
         expect(screen.getByText(/13 dic/)).toBeInTheDocument();
         expect(screen.queryByText(/24 horas/)).not.toBeInTheDocument();
     });
-    it('en degradado con fecha de renovación muestra la fecha aunque se pueda enviar (A15)', async () => {
+    it('en degradado: una sola línea clara con la renovación, sin repetir el respaldo (bug 13-dic-2026)', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'fallback', resets_at: '2999-12-13T00:00:00Z' });
         render(<Demo />);
-        expect(await screen.findByText(/IA limitada/)).toBeInTheDocument();
-        expect(screen.getByText(/Se renueva el/)).toBeInTheDocument();
-        expect(screen.getByText(/13 dic/)).toBeInTheDocument();
+        const state = await screen.findByTestId('ai-availability-state');
+        await waitFor(() => expect(state).toHaveTextContent(/IA limitada/));
+        // Estado + renovación en un único párrafo; la frase del respaldo y
+        // la de respuesta incompleta aparecen una sola vez cada una.
+        expect(state.querySelectorAll('p')).toHaveLength(1);
+        expect(state.textContent?.match(/respaldo/g)).toHaveLength(1);
+        expect(state.textContent?.match(/incompleta/g)).toHaveLength(1);
+        expect(state).toHaveTextContent(/La cuota se renueva el/);
+        expect(state).toHaveTextContent(/13 dic/);
+        expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
         expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled();
     });
     it('sin fecha de renovación conocida cae al fallback de espera del breaker', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null });
         render(<Demo />);
-        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
         expect(screen.getByText(/1 hora/)).toBeInTheDocument();
         expect(screen.queryByText(/Se renueva/)).not.toBeInTheDocument();
     });
-    it('«Volver a comprobar» dice que lee la cuota de Go sin gastar modelos y que el bloqueo dura hasta la renovación (A14)', async () => {
+    it('«Volver a comprobar» dice que lee el estado sin gastar cuota y la espera va en la misma línea', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
         render(<Demo />);
-        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
-        expect(screen.getByText(/cuota de OpenCode Go, sin gastar cuota de modelos/)).toBeInTheDocument();
-        expect(screen.getByText(/sin gastar cuota de modelos\)\. Espera al menos 1 hora/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Volver a comprobar' })).toHaveAttribute('title', 'Vuelve a leer el estado sin gastar cuota.');
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent('IA en pausa. Cuota agotada; no se finge respuesta. Vuelve en 1 hora.');
     });
     it('la espera del bloqueo se dice en horas o minutos, no en segundos crudos', async () => {
         // El backend devuelve segundos crudos: «espera al menos 70.682 s» (~19,6 h).
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 70682 });
         render(<Demo />);
-        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
         expect(screen.getByText(/20 horas/)).toBeInTheDocument();
         expect(screen.queryByText(/70682/)).not.toBeInTheDocument();
     });
@@ -75,34 +82,21 @@ describe('AI readiness before the user sends anything', () => {
         render(<Demo />);
         expect(await screen.findByText(copy)).toBeInTheDocument();
     });
-    it('deja constancia de la hora de la comprobación: pulsar Volver a comprobar con el mismo resultado se ve', async () => {
+    it('sin ruido de «estado comprobado»: ni al montar ni tras volver a comprobar', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
-        const now = Date.now();
-        const time = vi.spyOn(Date, 'now');
-        try {
-            time.mockReturnValue(now);
-            render(<Demo />);
-            const first = await screen.findByText(/Estado comprobado a las/);
-            const firstText = first.textContent;
-            const timestampRegion = first.closest('[role="status"]');
-            expect(timestampRegion).toHaveAttribute('aria-live', 'polite');
-            expect(timestampRegion).toHaveTextContent(/^Estado comprobado a las/);
-            const refreshButton = screen.getByRole('button', { name: 'Volver a comprobar' });
-            expect(refreshButton.closest('[role="status"]')).toBeNull();
-            expect(firstText).toMatch(/\d{2}:\d{2}:\d{2}/);
-            time.mockReturnValue(now + 65_000);
-            fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
-            await waitFor(() => expect(screen.getByText(/Estado comprobado a las/).textContent).not.toBe(firstText));
-            expect(screen.getByText(/Estado comprobado a las/).closest('[role="status"]')).toBe(timestampRegion);
-            expect(screen.getAllByText(/Estado comprobado a las/)).toHaveLength(1);
-        } finally {
-            time.mockRestore();
-        }
+        render(<Demo />);
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
+        expect(screen.queryByText(/No se pudo comprobar el estado a las/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
+        await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2));
+        expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
+        expect(screen.getByTestId('ai-availability-state').querySelectorAll('p')).toHaveLength(1);
     });
     it('does not offer retry or send while breaker is active; refresh never generates', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 60 });
         render(<Demo />);
-        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
         fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
@@ -114,7 +108,7 @@ describe('AI readiness before the user sends anything', () => {
         render(<Demo />);
         await screen.findByText(/IA configurada/);
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-        await screen.findByText(/IA está en pausa/);
+        await screen.findByText(/IA en pausa/);
         expect(m.generate).not.toHaveBeenCalled();
     });
     it('unknown status fails closed, with a status refresh rather than an AI retry', async () => {
@@ -170,17 +164,17 @@ it('retains a confirmed block after a failed refresh, after the wait, and across
     m.get.mockResolvedValue(ready);
     const blocks: AiAvailabilityBlocks = new Map();
     const { unmount } = render(<Demo blocks={blocks} />);
-    await screen.findByText(/Cuota o saldo del proveedor/);
+    await screen.findByText(/Cuota agotada; no se finge respuesta/);
     await screen.findByText(/1 s\./);
     const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
     try {
         fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
         await screen.findByText(/Se mantiene el último bloqueo confirmado/);
-        expect(screen.getByText(/No se pudo comprobar el estado a las/).closest('[role="status"]')).toBeTruthy();
+        expect(screen.queryByText(/No se pudo comprobar el estado a las/)).toBeNull();
         expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
         expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
         expect(screen.queryByText(/1 s\./)).not.toBeInTheDocument();
-        expect(screen.getByText(/Cuota o saldo del proveedor/)).toBeInTheDocument();
+        expect(screen.getByText(/Cuota agotada; no se finge respuesta/)).toBeInTheDocument();
         unmount();
         render(<Demo blocks={blocks} />);
         await screen.findByText(/Se mantiene el último bloqueo confirmado/);
@@ -202,7 +196,7 @@ describe('reanudación automática al renovarse la cuota (A16, H4 de A15)', () =
             m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 60, resets_at: resetsAt })
                 .mockResolvedValue(ready);
             render(<Demo />);
-            expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+            expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
             await act(async () => { await vi.advanceTimersByTimeAsync(63_000); });
             await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled());
@@ -219,7 +213,7 @@ describe('reanudación automática al renovarse la cuota (A16, H4 de A15)', () =
             m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 60, resets_at: resetsAt })
                 .mockResolvedValue(ready);
             render(<Demo />);
-            expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+            expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
             await act(async () => { await vi.advanceTimersByTimeAsync(63_000); });
             await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled());
             expect(m.get).toHaveBeenCalledTimes(2);
@@ -232,7 +226,7 @@ describe('reanudación automática al renovarse la cuota (A16, H4 de A15)', () =
         try {
             m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: null, resets_at: null });
             render(<Demo />);
-            expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+            expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
             await act(async () => { await vi.advanceTimersByTimeAsync(3600_000); });
             expect(m.get).toHaveBeenCalledTimes(1);
         } finally {
@@ -249,10 +243,10 @@ describe('aviso idéntico una sola vez por pantalla (duplicados 13-dic-2026)', (
     it('dos avisos con el mismo estado y motivo pintan uno; el de mayor prioridad gana', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null });
         const { unmount } = render(<><Demo /><Demo /></>);
-        await waitFor(() => expect(screen.getAllByText(/IA está en pausa/)).toHaveLength(1));
+        await waitFor(() => expect(screen.getAllByText(/IA en pausa/)).toHaveLength(1));
         unmount();
         render(<><Demo /><PriorityDemo /></>);
-        await waitFor(() => expect(screen.getAllByText(/IA está en pausa/)).toHaveLength(1));
-        expect(screen.getByTestId('priority-slot')).toHaveTextContent(/IA está en pausa/);
+        await waitFor(() => expect(screen.getAllByText(/IA en pausa/)).toHaveLength(1));
+        expect(screen.getByTestId('priority-slot')).toHaveTextContent(/IA en pausa/);
     });
 });

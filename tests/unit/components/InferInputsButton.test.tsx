@@ -111,8 +111,8 @@ describe('InferInputsButton', () => {
             reason: 'quota', retry_after_seconds: 3600, resets_at: '2999-12-13T00:00:00Z',
         });
         render(<InferInputsButton ticker="ASTS" locale="es" />);
-        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
-        expect(screen.getByText(/Se renueva el/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        expect(screen.getByText(/La cuota se renueva el/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /inferencia cerebro/i })).toBeDisabled();
         fireEvent.click(screen.getByRole('button', { name: /inferencia cerebro/i }));
         expect(inferThesisInputs).not.toHaveBeenCalled();

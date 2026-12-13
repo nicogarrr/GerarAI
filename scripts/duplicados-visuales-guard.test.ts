@@ -37,3 +37,19 @@ test('el aviso de disponibilidad de IA idéntico se pinta una sola vez por panta
     // El panel flotante del Cerebro gana sobre el aviso de la página.
     assert.match(brainPanel, /<AiAvailabilityNotice availability=\{availability\} dedupePriority=\{1\} \/>/);
 });
+
+test('el aviso del Cerebro no repite su texto dentro de la misma línea (bug 01:49)', () => {
+    const esBrain = readFileSync('lib/i18n/messages/es/brain.json', 'utf8');
+    const enBrain = readFileSync('lib/i18n/messages/en/brain.json', 'utf8');
+    // Degradado en una frase y renovación sin repetir «cuota agotada».
+    assert.match(esBrain, /"degraded": "IA limitada: se usará un respaldo y la respuesta puede quedar incompleta\."/);
+    assert.match(esBrain, /"resetsAt": "La cuota se renueva el \{date\}\."/);
+    assert.match(enBrain, /"degraded": "AI is limited: a backup will be used and the answer may be incomplete\."/);
+    assert.match(enBrain, /"resetsAt": "The quota renews on \{date\}\."/);
+    // El motivo que ya dice el estado no se concatena otra vez.
+    assert.match(notice, /const redundantReason = \(key === 'degraded' && status\?\.reason === 'fallback'\)/);
+    assert.match(notice, /\(key === 'off' && status\?\.reason === 'disabled'\)/);
+    // Sin ruido de hora de comprobación y renovación en la misma línea.
+    assert.doesNotMatch(notice, /aiAvailability\.(checkedAt|checkFailedAt)/);
+    assert.match(notice, /\{renewalCopy \? ` \$\{renewalCopy\}` : null\}<\/p>/);
+});
