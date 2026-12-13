@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from statistics import pstdev
+from typing import overload
 
 from app.services.paper_cost_service import LABEL as ASSUMPTION_LABEL
 from app.services.sharpe_inference import sharpe_inference
@@ -243,6 +244,14 @@ def _metrics(calendar: Sequence[date], equity: Sequence[float], start: int) -> d
             worst = min(worst, value / peak - 1)
         out["max_drawdown"] = worst
     return out
+
+
+@overload
+def _round(obj: dict[str, object]) -> dict[str, object]: ...
+
+
+@overload
+def _round(obj: object) -> object: ...
 
 
 def _round(obj):
