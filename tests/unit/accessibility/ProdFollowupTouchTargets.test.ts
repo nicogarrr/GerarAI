@@ -191,7 +191,7 @@ describe('production mobile follow-up touch controls', () => {
         expect(baseTokens).not.toContain('h-11');
         expect(baseTokens).not.toContain('min-h-11');
         expect(src('app/(root)/research/news/page.tsx')).toContain('<Input className="min-h-11"');
-        expect(src('app/(root)/research/sources/page.tsx')).toContain('<Input className="min-h-11"');
+        expect(src('app/(root)/research/[ticker]/page.tsx')).toContain('<Input className="min-h-11"');
         expect(src('app/(root)/portfolio/intelligence/page.tsx')).toContain('className="min-h-11 w-24"');
     });
 });
