@@ -383,6 +383,14 @@ def apply_approval_decision(
     )
     db.commit()
     db.refresh(thesis)
+    # Activacion 1.000 MAU: primera tesis publicada del usuario. Solo en la
+    # transicion real a published (re-aprobar lo ya publicado no duplica) y
+    # solo con usuario en sesion: el barrido y el poller de Telegram no
+    # llevan db.info, asi que no cuentan como activacion de nadie.
+    if decision == DECISION_APPROVE and status_before != STATUS_PUBLISHED:
+        from app.services.product_metrics import emit_product_event_once
+
+        emit_product_event_once(db, "thesis_published")
     # La tesis publicada pasa a ser conocimiento consultable (Biblioteca/RAG);
     # rechazarla o publicar otra version retira la anterior. Nunca rompe la
     # aprobacion: el sync captura y loguea sus propios fallos.

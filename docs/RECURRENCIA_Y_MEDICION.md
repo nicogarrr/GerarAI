@@ -79,11 +79,20 @@ Ingesta: `POST /api/product-metrics/events` firmado.
   de la acción, nunca la rompe): `decision_saved` al crear la entrada
   del diario, `alert_created` al crear la regla, `watchlist_item_added`
   solo en alta nueva. `app_opened` ya se emitía desde Inicio.
+- **Activación ya medible**: `portfolio_reconciled` al confirmar una
+  importación (commit genérico con filas insertadas, CSV IBKR) o una
+  sincronización IBKR (`status=imported`); reimportar sin cambios y los
+  `dry_run` no emiten. `thesis_published` en la transición real a
+  `published` dentro de `apply_approval_decision` (único punto de
+  publicación), solo con usuario en sesión: el barrido del universo y
+  el poller de Telegram no cuentan como activación de nadie.
 
 ## Lo que falta para que mida de verdad
 
-`portfolio_reconciled` al cuadrar una importación (frente importación),
-`thesis_published` al publicar (frente tesis), `account_created` al
-aprobar la cuenta, `onboarding_step_completed` desde la tarjeta de
-primeros pasos y `digest_opened` por canal al abrir el deep link.
-Hasta entonces esas cifras dirán cero, y ese cero es honesto.
+`account_created` al aprobar la cuenta (la aprueba un admin: emitirlo
+con el actor correcto exige un canal interno, no la sesión del admin),
+`onboarding_step_completed` desde la tarjeta de primeros pasos y
+`digest_opened` por canal al abrir el deep link (los enlaces aún no
+llevan canal). Hasta entonces esas cifras dirán cero, y ese cero es
+honesto. El tiempo a activación se mide desde el primer evento mientras
+no exista `account_created`.

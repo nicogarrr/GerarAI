@@ -2230,6 +2230,20 @@ def _require_ibkr_owner(db: Session):
     return settings
 
 
+def _emit_portfolio_reconciled(db: Session, method: str, result: dict) -> None:
+    """Activacion 1.000 MAU: cartera que cuadra tras importar/sincronizar.
+
+    Solo cuando la importacion confirmo de verdad (status imported o filas
+    insertadas): un dry_run, un no-configurado o una reimportacion sin
+    cambios no activan a nadie. Best-effort tras el commit del servicio.
+    """
+    if result.get("status") != "imported" and not result.get("imported_count"):
+        return
+    from app.services.product_metrics import emit_product_event_once
+
+    emit_product_event_once(db, "portfolio_reconciled", {"method": method})
+
+
 @router.post("/import/ibkr", response_model=PortfolioIbkrImportOut, response_model_exclude_unset=True)
 async def import_ibkr(db: Session = Depends(get_db)) -> dict:
     # _require_ibkr_owner y la importacion del XML son sqlalchemy/parseo
@@ -2243,7 +2257,7 @@ async def import_ibkr(db: Session = Depends(get_db)) -> dict:
         }
     xml_text = await client.fetch_latest_xml()
     try:
-        return await run_in_threadpool(
+        result = await run_in_threadpool(
             IBKRImportService().import_flex_xml,
             db,
             xml_text,
@@ -2254,25 +2268,31 @@ async def import_ibkr(db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "3600"}) from exc
     except IBKRImportError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _emit_portfolio_reconciled(db, "sync", result)
+    return result
 
 
 @router.post("/import/ibkr/xml", response_model=PortfolioIbkrXmlImportOut)
 def import_ibkr_xml(payload: IBKRXmlImportRequest, db: Session = Depends(get_db)) -> dict:
     settings = _require_ibkr_owner(db)
     try:
-        return IBKRImportService().import_flex_xml(
+        result = IBKRImportService().import_flex_xml(
             db, payload.xml, expected_account_id=settings.ibkr_flex_account_id, max_statement_age_days=5,
         )
     except IBKRImportError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _emit_portfolio_reconciled(db, "sync", result)
+    return result
 
 
 @router.post("/import/ibkr/csv", response_model=PortfolioIbkrCsvImportOut)
 def import_ibkr_csv(payload: IBKRCsvImportRequest, db: Session = Depends(get_db)) -> dict:
     try:
-        return IBKRImportService().import_ibkr_csv(db, payload.csv)
+        result = IBKRImportService().import_ibkr_csv(db, payload.csv)
     except IBKRImportError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _emit_portfolio_reconciled(db, "import", result)
+    return result
 
 
 class CsvPreviewRequest(BaseModel):
@@ -2319,6 +2339,7 @@ def commit_transaction_import(
     buy_ids = result.pop("inserted_buy_company_ids", []) or []
     trade_ids = result.pop("inserted_trade_company_ids", []) or []
     tickers = result.pop("inserted_tickers", []) or []
+    _emit_portfolio_reconciled(db, "import", result)
     if result.get("imported_count"):
         from app.services.dca_on_add import enqueue_dca_for_new_tracked
 

@@ -27,8 +27,9 @@ Definiciones exactas (dia = dia natural Europe/Madrid):
   la mas tardia de las dos primeras veces. El tiempo a activacion se
   mide en minutos desde el primer evento del actor (o account_created
   si existe) hasta ese instante: mediana, p90 y % en <=5 minutos, que
-  es el objetivo de activacion para 1.000 MAU. Sin emisores de ambos
-  eventos el panel dice cero, y ese cero es honesto.
+  es el objetivo de activacion para 1.000 MAU. Emisores: la importacion
+  que confirma (portfolio_reconciled) y la transicion a publicada con
+  usuario en sesion (thesis_published); sin ambos, el cero es honesto.
 - Primera decision: primer decision_saved; % de activados que llegan
   a ella y minutos medianos desde el primer evento.
 - Embudo onboarding: actores distintos por paso completado
@@ -150,6 +151,34 @@ def emit_product_event(db: Session, event: str, props: dict | None = None) -> No
         )
     except Exception:  # noqa: BLE001 - la medicion es secundaria
         db.rollback()
+
+
+def emit_product_event_once(
+    db: Session, event: str, props: dict | None = None
+) -> None:
+    """Como emit_product_event, pero solo la primera vez por actor.
+
+    Para los eventos de activacion: sincronizar IBKR cada dia o publicar
+    la decima tesis no debe engordar la tabla ni los conteos; la cifra
+    que importa es la primera vez. Best-effort igual que el emisor base.
+    """
+    user_id = db.info.get("user_id")
+    if not user_id:
+        return
+    try:
+        existing = (
+            db.query(ProductEvent.id)
+            .filter(
+                ProductEvent.actor_key == actor_key(str(user_id)),
+                ProductEvent.event == event,
+            )
+            .first()
+        )
+    except Exception:  # noqa: BLE001 - la medicion es secundaria
+        db.rollback()
+        return
+    if existing is None:
+        emit_product_event(db, event, props)
 
 
 def _local_day(moment: datetime) -> date:
