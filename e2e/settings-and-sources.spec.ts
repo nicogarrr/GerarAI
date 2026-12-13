@@ -22,17 +22,11 @@ test('settings LLM section exposes the provider form without leaking a key', asy
   expect(html).not.toMatch(/sk-[A-Za-z0-9]{20,}/);
 });
 
-test('sources defaults to the followed universe and keeps filters in the URL', async ({ page }) => {
+test('sources legacy route redirects to the company file documents', async ({ page }) => {
+  await page.goto('/research/sources?ticker=MSFT');
+  await expect(page).toHaveURL(/\/research\/MSFT\?view=fuentes#documentos/);
   await page.goto('/research/sources');
-  const scope = page.getByLabel('Alcance');
-  await expect(scope).toHaveValue('followed');
-  await expect(page.locator('#sources-source-type')).toBeVisible();
-  await expect(page.locator('#sources-q')).toBeVisible();
-  await scope.selectOption('all');
-  await page.locator('#sources-q').fill('10-K');
-  await page.getByRole('button', { name: 'Filtrar' }).click();
-  await expect(page).toHaveURL(/scope=all/);
-  await expect(page).toHaveURL(/q=10-K/);
+  await expect(page).toHaveURL(/\/research$/);
 });
 
 test('thesis view renders the paginated research panels', async ({ page }) => {
