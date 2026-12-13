@@ -1201,6 +1201,7 @@ class ChatSynthesisService:
         db: Session | None = None,
         enable_debate: bool | None = None,
         page: dict | None = None,
+        permanent_context: dict | None = None,
     ) -> ChatResponse:
         # «¿Qué diría Buffett de ASTS?» con la biblioteca sin ese autor: la
         # ruta de empresa tampoco puede ponerle palabras en boca; misma
@@ -1264,6 +1265,12 @@ class ChatSynthesisService:
                                     "question": question,
                                     "ticker": ticker,
                                     "current_page": page,
+                                    # Contexto permanente del turno (empresa,
+                                    # cartera, vista, última decisión): datos
+                                    # del usuario ya verificados en servidor,
+                                    # para relacionar la respuesta con su
+                                    # posición y su decisión, no para inventar.
+                                    "permanent_context": permanent_context,
                                     "allowed_source_ids": retrieval_ids,
                                     "deterministic_sections": [
                                         section.model_dump() for section in baseline.sections
