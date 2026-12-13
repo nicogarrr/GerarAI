@@ -39,8 +39,8 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, load_only
 
 from app.core.errors import redact_secrets
 from app.core.tenancy import session_tenant_id, tenant_filters
@@ -307,6 +307,27 @@ def _load_prices(db: Session, company_id: int, start: date, end: date) -> list[P
     return out
 
 
+# Columnas que este servicio lee de una version. Sin load_only, cada
+# select(ThesisVersion) hidrata thesis_markdown/executive_summary (decenas
+# de KB por fila): en produccion la lectura de «Nuestro acierto» tardaba
+# 6,7 s y la query de versiones 1,38 s (2026-12-13). Nadie aqui lee el
+# texto de la tesis; si un llamador nuevo necesita otra columna, se anade
+# aqui (un lazy-load por fila seria peor que la columna).
+_VERSION_LOAD = load_only(
+    ThesisVersion.id,
+    ThesisVersion.tenant_id,
+    ThesisVersion.company_id,
+    ThesisVersion.version,
+    ThesisVersion.status,
+    ThesisVersion.current_price,
+    ThesisVersion.base_value,
+    ThesisVersion.expected_value,
+    ThesisVersion.valuation_basis,
+    ThesisVersion.created_at,
+    ThesisVersion.updated_at,
+)
+
+
 def ineligibility_reason(version: ThesisVersion) -> str | None:
     """Motivo por el que una version NO entra en «Nuestro acierto», o None si entra.
 
@@ -329,6 +350,7 @@ def ineligibility_reason(version: ThesisVersion) -> str | None:
 def _eligible_versions(db: Session) -> list[ThesisVersion]:
     stmt = (
         select(ThesisVersion)
+        .options(_VERSION_LOAD)
         .where(ThesisVersion.status.not_in(EXCLUDED_STATUSES), *tenant_filters(db, ThesisVersion))
         .order_by(ThesisVersion.company_id, ThesisVersion.created_at, ThesisVersion.id)
     )
@@ -347,7 +369,8 @@ def missing_rows_report(db: Session, *, status: str = "published") -> dict[str, 
         db.scalars(select(ThesisRealizedReturn.thesis_version_id).where(*tenant_filters(db, ThesisRealizedReturn))).all()
     )
     versions = db.scalars(
-        select(ThesisVersion).where(ThesisVersion.status == status, *tenant_filters(db, ThesisVersion))
+        select(ThesisVersion).options(_VERSION_LOAD)
+        .where(ThesisVersion.status == status, *tenant_filters(db, ThesisVersion))
         .order_by(ThesisVersion.id)
     ).all()
     missing = [v for v in versions if v.id not in have]
@@ -640,15 +663,27 @@ def _daily_samples(rows: list[ThesisRealizedReturn]) -> dict[str, list[dict[str,
 def _first_maturity_date(
     db: Session, company_id: int | None = None, *, include_all_published: bool = False
 ) -> date | None:
+    # fair_value_of exige base/expected > 0: se filtra en SQL para no
+    # recorrer en Python todas las versiones del tenant en cada lectura.
+    # El bucle conserva la semantica exacta (p. ej. NaN) sobre las pocas
+    # candidatas que quedan.
+    has_fair_value = or_(ThesisVersion.base_value > 0, ThesisVersion.expected_value > 0)
     if include_all_published:
         stmt = (
             select(ThesisVersion)
-            .where(ThesisVersion.status == "published")
+            .options(_VERSION_LOAD)
+            .where(ThesisVersion.status == "published", has_fair_value)
             .execution_options(include_all_tenants=True)
         )
     else:
-        stmt = select(ThesisVersion).where(
-            ThesisVersion.status.not_in(EXCLUDED_STATUSES), *tenant_filters(db, ThesisVersion)
+        stmt = (
+            select(ThesisVersion)
+            .options(_VERSION_LOAD)
+            .where(
+                ThesisVersion.status.not_in(EXCLUDED_STATUSES),
+                has_fair_value,
+                *tenant_filters(db, ThesisVersion),
+            )
         )
     if company_id is not None:
         stmt = stmt.where(ThesisVersion.company_id == company_id)
