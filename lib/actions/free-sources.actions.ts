@@ -4,6 +4,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import {
     freeIndicatorsForHorizon,
     freeSourcesEnabled,
+    freeSourcesFor,
     parseFiscalAvgRate,
     parseFiscalDebt,
     parseFrankfurterEurUsd,
@@ -37,13 +38,15 @@ async function fetchJson(url: string): Promise<unknown | null> {
 export async function getFreeIndicators(horizon?: unknown): Promise<{ enabled: boolean; indicators: FreeIndicator[] }> {
     await requireAuthenticatedUser();
     if (!freeSourcesEnabled(process.env)) return { enabled: false, indicators: [] };
+    const selectedHorizon = isTradingHorizon(horizon) ? horizon : 'medio';
+    const sources = new Set(freeSourcesFor(selectedHorizon).filter((source) => source.wired).map((source) => source.id));
     const [avgRate, debt, eurUsd] = await Promise.all([
-        fetchJson(`${FISCAL}/avg_interest_rates?filter=security_desc:eq:Total%20Marketable&sort=-record_date&page[size]=1`),
-        fetchJson(`${FISCAL}/debt_to_penny?sort=-record_date&page[size]=1`),
-        fetchJson(FRANKFURTER_ECB_EURUSD),
+        sources.has('treasury-fiscal') ? fetchJson(`${FISCAL}/avg_interest_rates?filter=security_desc:eq:Total%20Marketable&sort=-record_date&page[size]=1`) : null,
+        sources.has('treasury-fiscal') ? fetchJson(`${FISCAL}/debt_to_penny?sort=-record_date&page[size]=1`) : null,
+        sources.has('frankfurter-ecb') ? fetchJson(FRANKFURTER_ECB_EURUSD) : null,
     ]);
     const indicators = [parseFiscalAvgRate(avgRate), parseFiscalDebt(debt), parseFrankfurterEurUsd(eurUsd)]
         .filter((item): item is FreeIndicator => item !== null);
     // Por plazo (R34): intradía no recibe fuentes diarias/mensuales.
-    return { enabled: true, indicators: freeIndicatorsForHorizon(indicators, isTradingHorizon(horizon) ? horizon : 'medio') };
+    return { enabled: true, indicators: freeIndicatorsForHorizon(indicators, selectedHorizon) };
 }
