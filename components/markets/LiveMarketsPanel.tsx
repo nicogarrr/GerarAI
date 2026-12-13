@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { InfoTip } from '@/components/ui/info-tip';
 import { RefreshCcw } from 'lucide-react';
 
 import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
@@ -206,7 +207,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     const group = data?.groups.find((g) => g.key === tab.key) ?? null;
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
-                            <p className="mb-2 text-xs text-gray-500">{t(tab.note)}</p>
+                            <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p></InfoTip></span>
                             {group ? (
                                 <table className="w-full text-sm">
                                     {/* Caption y cabeceras solo para lectores de pantalla: la tabla
