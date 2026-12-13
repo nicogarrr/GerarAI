@@ -1,5 +1,6 @@
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
+import { InfoTip } from '@/components/ui/info-tip';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import type { TrackedAnalysisStatus as AnalysisStatus } from '@/lib/tracked-analysis-status';
@@ -451,7 +452,7 @@ export default async function WatchlistPage({
         ) : null;
         return (
             <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="rounded-xl border border-gray-700/60 bg-surface-1 p-4 sm:p-5">
-                <h2 className="text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}</h2>
+                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}{breakdown.overvalued + breakdown.undervalued > 0 ? <InfoTip label={t('watchlist.page.overview.riskTitle')}><p>{t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote })}</p></InfoTip> : null}</h2>
                 <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-base">
                     <span className="font-semibold text-red-300">{t('watchlist.page.overview.overvalued', { count: breakdown.overvalued })}</span>
                     <span className="font-semibold text-emerald-300">{t('watchlist.page.overview.undervalued', { count: breakdown.undervalued })}</span>
@@ -466,11 +467,6 @@ export default async function WatchlistPage({
                     {segment(breakdown.undervalued, 'bg-emerald-400')}
                     {segment(breakdown.unrated, 'bg-gray-500')}
                 </div>
-                {breakdown.overvalued + breakdown.undervalued > 0 ? (
-                    <p className="mt-3 max-w-prose text-sm leading-relaxed text-gray-400">
-                        {t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote })}
-                    </p>
-                ) : null}
             </section>
         );
     };
