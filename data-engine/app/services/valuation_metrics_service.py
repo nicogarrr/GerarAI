@@ -331,9 +331,10 @@ def _upsert_metric(
     formula: str,
     trace: dict[str, Any],
 ) -> None:
+    stored_value: Decimal | None = value
     if abs(value) >= _NUMERIC_24_8_LIMIT:
         trace = {**trace, "sin_datos": "valor fuera del rango Numeric(24, 8)"}
-        value, status = None, "sin_datos"
+        stored_value, status = None, "sin_datos"
     existing = db.scalar(
         select(CalculatedMetric).where(
             CalculatedMetric.tenant_id == tenant_id,
@@ -344,7 +345,7 @@ def _upsert_metric(
         )
     )
     if existing is not None:
-        existing.value = value
+        existing.value = stored_value
         existing.status = status
         existing.calculation_trace = trace
         return
@@ -353,7 +354,7 @@ def _upsert_metric(
             tenant_id=tenant_id,
             company_id=company_id,
             metric=metric,
-            value=value,
+            value=stored_value,
             unit="decimal",
             period=as_of.isoformat(),
             fiscal_year=as_of.year,
