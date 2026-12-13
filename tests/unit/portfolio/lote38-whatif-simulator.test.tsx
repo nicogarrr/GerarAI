@@ -72,6 +72,34 @@ describe('WhatIfSimulator (lote 38)', () => {
         expect(simulate).not.toHaveBeenCalled();
     });
 
+    it('enfoca el primer error, también al reintentar, y retira el aviso al editar', () => {
+        const { qty, price, button } = renderSimulator();
+        expect(price).toHaveAccessibleName('Precio por acción (Opcional)');
+        expect(price).toHaveAccessibleDescription(/la venta reescala/);
+        fireEvent.change(qty, { target: { value: '0' } });
+        fireEvent.change(price, { target: { value: '-3' } });
+        for (let attempt = 0; attempt < 2; attempt++) {
+            button.focus();
+            fireEvent.click(button);
+            expect(qty).toHaveFocus();
+            expect(qty).toHaveAttribute('aria-invalid', 'true');
+            expect(qty).toHaveAccessibleDescription(/cantidad positiva/);
+            expect(price).not.toHaveAttribute('aria-invalid');
+        }
+        fireEvent.change(qty, { target: { value: '1' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(qty).not.toHaveAttribute('aria-invalid');
+        expect(qty).not.toHaveAttribute('aria-describedby');
+        fireEvent.click(button);
+        expect(price).toHaveFocus();
+        expect(price).toHaveAttribute('aria-invalid', 'true');
+        expect(price).toHaveAccessibleDescription(/precio positivo/);
+        fireEvent.change(price, { target: { value: '' } });
+        expect(price).toHaveAccessibleDescription(/la venta reescala/);
+        expect(price).not.toHaveAttribute('aria-invalid');
+        expect(simulate).not.toHaveBeenCalled();
+    });
+
     it('precio negativo -> error inline sin llamar al simulador', () => {
         const { qty, price, button } = renderSimulator();
         fireEvent.change(qty, { target: { value: '5' } });
@@ -133,6 +161,8 @@ describe('WhatIfSimulator (lote 38)', () => {
         fireEvent.click(button);
         await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
         expect(button).not.toBeDisabled();
+        expect(qty).not.toHaveAttribute('aria-invalid');
+        expect(qty).not.toHaveFocus();
     });
 });
 
@@ -142,6 +172,8 @@ it.each(['0x10', '1e1', '1,0000001', '10.01'])('no envía una venta de %s para d
     fireEvent.click(button);
     expect(simulate).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toBeVisible();
+    expect(qty).toHaveFocus();
+    expect(qty).toHaveAttribute('aria-invalid', 'true');
 });
 
 it('permite aportar más de lo que se tiene y no redondea un precio de más de seis decimales', async () => {

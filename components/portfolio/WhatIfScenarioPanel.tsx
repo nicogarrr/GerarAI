@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Panel } from '@/components/ui/panel';
@@ -12,6 +12,7 @@ import { useFormat, useT } from '@/lib/i18n/client';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { whatIfDecimal } from '@/lib/portfolio/what-if-decimal';
 import type { WhatIfHolding } from '@/components/portfolio/WhatIfSimulator';
+import { useWhatIfError } from './useWhatIfError';
 
 type ScenarioKind = 'currency' | 'concentration' | 'rates';
 
@@ -41,7 +42,9 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
     // Igual que el simulador de jugada: cambiar el choque marca el
     // resultado caducado en vez de dejarlo pasar por el nuevo.
     const [resultStale, setResultStale] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { error, setError, errorId, fieldProps } = useWhatIfError<'shock'>();
+    const shockHintId = useId();
+    const shockProps = fieldProps('shock', shockHintId);
     const [isRunning, setIsRunning] = useState(false);
 
     const complete = result?.coverage.complete && result.coverage.sin_datos.length === 0;
@@ -61,9 +64,10 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
             || (kind === 'currency' && (!currency || value <= -100 || value > 200))
             || (kind === 'concentration' && (value <= -100 || value >= 0))
             || (kind === 'rates' && Math.abs(value) > 10)) {
-            setError(kind === 'rates' ? ti('portfolio.whatIf.scenario.rangeRates')
+            const message = kind === 'rates' ? ti('portfolio.whatIf.scenario.rangeRates')
                 : kind === 'concentration' ? ti('portfolio.whatIf.scenario.rangeConcentration')
-                    : ti('portfolio.whatIf.scenario.rangeCurrency'));
+                    : ti('portfolio.whatIf.scenario.rangeCurrency');
+            setError({ field: 'shock', message });
             return;
         }
         setIsRunning(true);
@@ -76,7 +80,7 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
             });
             setResult(out);
         } catch {
-            setError(ti('portfolio.whatIf.scenario.failed'));
+            setError({ message: ti('portfolio.whatIf.scenario.failed') });
         } finally {
             setIsRunning(false);
         }
@@ -122,24 +126,26 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
                         </select>
                     </label>
                 )}
-                <label className="block text-sm">
-                    <span className="mb-1 block font-medium">
+                <div className="block text-sm">
+                    <label htmlFor={shockProps.id} className="mb-1 block font-medium">
                         {kind === 'rates'
                             ? ti('portfolio.whatIf.scenario.shockPp')
                             : ti('portfolio.whatIf.scenario.shockPct')}
-                    </span>
+                    </label>
                     <Input
                         type="text"
                         inputMode="decimal"
+                        {...shockProps}
+                        className="min-h-11"
                         value={shock}
                         onChange={(e) => { setShock(e.target.value); markEdited(); }}
                     />
-                    <span className="mt-1 block text-xs text-gray-400">
+                    <span id={shockHintId} className="mt-1 block text-xs text-gray-400">
                         {kind === 'currency' && ti('portfolio.whatIf.scenario.hintCurrency')}
                         {kind === 'concentration' && ti('portfolio.whatIf.scenario.hintConcentration')}
                         {kind === 'rates' && ti('portfolio.whatIf.scenario.hintRates')}
                     </span>
-                </label>
+                </div>
             </div>
             <div className="mt-4">
                 <Button onClick={handleRun} disabled={isRunning}>
@@ -147,7 +153,7 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
                 </Button>
             </div>
             {error && (
-                <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>
+                <p id={errorId} role="alert" className="mt-3 text-sm text-red-300">{error.message}</p>
             )}
 
             {result && (

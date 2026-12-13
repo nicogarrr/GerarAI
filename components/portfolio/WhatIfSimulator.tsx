@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Panel } from '@/components/ui/panel';
 import { simulatePortfolioWhatIf, type PortfolioWhatIf } from '@/lib/actions/portfolio.actions';
 import { whatIfDecimal } from '@/lib/portfolio/what-if-decimal';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { useWhatIfError } from './useWhatIfError';
 
 export type WhatIfHolding = {
     symbol: string;
@@ -33,7 +34,9 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
     // Cambiar un valor no borra el resultado (sirve para comparar), pero lo
     // marca caducado: sin esto, la cifra vieja se leía como la del valor nuevo.
     const [resultStale, setResultStale] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { error, setError, errorId, fieldProps } = useWhatIfError<'quantity' | 'price'>();
+    const priceHintId = useId();
+    const priceProps = fieldProps('price', priceHintId);
     const [isSimulating, setIsSimulating] = useState(false);
 
     const selected = holdings.find((h) => h.symbol === ticker);
@@ -49,17 +52,17 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
         setResultStale(false);
         const qty = whatIfDecimal(quantity, 6);
         if (!selected || qty === null || qty <= 0) {
-            setError(ti('portfolio.whatIf.invalidQuantity'));
+            setError({ field: 'quantity', message: ti('portfolio.whatIf.invalidQuantity') });
             return;
         }
         // Si hay varios lotes, solo el motor conoce la política de agregación.
         if (action === 'sell' && qty > selected.quantity && holdings.filter((item) => item.symbol === ticker).length === 1) {
-            setError(ti('portfolio.whatIf.tooMany', { ticker }));
+            setError({ field: 'quantity', message: ti('portfolio.whatIf.tooMany', { ticker }) });
             return;
         }
         const parsedPrice = price.trim() === '' ? null : whatIfDecimal(price, 6);
         if (price.trim() && (parsedPrice === null || parsedPrice <= 0)) {
-            setError(ti('portfolio.whatIf.invalidPrice'));
+            setError({ field: 'price', message: ti('portfolio.whatIf.invalidPrice') });
             return;
         }
         setIsSimulating(true);
@@ -72,7 +75,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
             });
             setResult(out);
         } catch {
-            setError(ti('portfolio.whatIf.failed'));
+            setError({ message: ti('portfolio.whatIf.failed') });
         } finally {
             setIsSimulating(false);
         }
@@ -80,7 +83,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
 
     if (holdings.length === 0) {
         return (
-            <Panel title={ti('portfolio.whatIf.title')}>
+            <Panel>
                 <p>{ti('portfolio.whatIf.noHoldings')}</p>
                 <Link href="/portfolio" className="mt-4 inline-flex items-center gap-2 text-sm text-teal-300 hover:text-teal-200">
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -133,7 +136,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
 
     return (
         <div className="space-y-6">
-            <Panel title={ti('portfolio.whatIf.title')}>
+            <Panel title={ti('portfolio.whatIf.openSimulator')}>
                 <p className="text-sm text-gray-300">{ti('portfolio.whatIf.subtitle')}</p>
                 <p className="mt-2 text-sm text-gray-400">{ti('portfolio.whatIf.disclaimer')}</p>
                 <p className="mt-2 text-sm font-medium text-amber-300">{ti('portfolio.whatIf.notPersisted')}</p>
@@ -168,26 +171,30 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <Input
                             type="text"
                             inputMode="decimal"
+                            {...fieldProps('quantity')}
+                            className="min-h-11"
                             value={quantity}
                             onChange={(e) => { setQuantity(e.target.value); markEdited(); }}
                             placeholder={selected ? String(selected.quantity) : ''}
                         />
                     </label>
-                    <label className="block text-sm">
-                        <span className="mb-1 block font-medium">
+                    <div className="block text-sm">
+                        <label htmlFor={priceProps.id} className="mb-1 block font-medium">
                             {ti('portfolio.whatIf.price')} ({ti('portfolio.whatIf.priceOptional')})
-                        </span>
+                        </label>
                         <Input
                             type="text"
                             inputMode="decimal"
+                            {...priceProps}
+                            className="min-h-11"
                             value={price}
                             onChange={(e) => { setPrice(e.target.value); markEdited(); }}
                             placeholder={selected?.currentPrice != null ? String(selected.currentPrice) : ''}
                         />
-                        <span className="mt-1 block text-xs text-gray-400">
+                        <span id={priceHintId} className="mt-1 block text-xs text-gray-400">
                             {action === 'sell' ? ti('portfolio.whatIf.priceHintSell') : ti('portfolio.whatIf.priceHintContribute')}
                         </span>
-                    </label>
+                    </div>
                 </div>
                 <div className="mt-4">
                     <Button onClick={handleSimulate} disabled={isSimulating}>
@@ -195,8 +202,8 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                     </Button>
                 </div>
                 {error && (
-                    <p role="alert" className="mt-3 text-sm text-red-300">
-                        {error}
+                    <p id={errorId} role="alert" className="mt-3 text-sm text-red-300">
+                        {error.message}
                     </p>
                 )}
             </Panel>

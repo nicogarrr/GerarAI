@@ -139,7 +139,7 @@ describe('escenarios: divisa base, intervalos y precisión', () => {
     });
 
     it.each([
-        ['currency', '-100'], ['currency', '201'], ['currency', '0x10'], ['currency', '1e2'],
+        ['currency', '0'], ['currency', '-100'], ['currency', '201'], ['currency', '0x10'], ['currency', '1e2'],
         ['currency', '1,12345'], ['concentration', '-100'], ['concentration', '0'],
         ['concentration', '1'], ['rates', '10.01'], ['rates', '-11'], ['rates', '0'],
     ])('no envía %s con choque %s fuera del contrato', (kind, shock) => {
@@ -150,6 +150,14 @@ describe('escenarios: divisa base, intervalos y precisión', () => {
         fireEvent.click(screen.getByRole('button'));
         expect(simulate).not.toHaveBeenCalled();
         expect(screen.getByRole('alert')).toHaveTextContent(/4 decimales/);
+        const input = screen.getByRole('textbox');
+        expect(input).toHaveFocus();
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(input).toHaveAccessibleDescription(/4 decimales/);
+        fireEvent.change(input, { target: { value: '-1' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(input).not.toHaveAttribute('aria-invalid');
+        expect(input).not.toHaveAccessibleDescription(/4 decimales/);
     });
 
     it.each([
@@ -169,5 +177,7 @@ describe('escenarios: divisa base, intervalos y precisión', () => {
         });
         expect(await screen.findByRole('alert')).toHaveTextContent(/No se pudo simular/);
         expect(screen.getByRole('button')).toBeEnabled();
+        expect(screen.getByRole('textbox')).not.toHaveAttribute('aria-invalid');
+        expect(screen.getByRole('textbox')).not.toHaveFocus();
     });
 });
