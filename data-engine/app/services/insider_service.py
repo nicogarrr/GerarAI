@@ -35,6 +35,10 @@ from app.services.tx_release import release_read_transaction
 CLUSTER_MIN_INSIDERS = 3
 CLUSTER_WINDOW_DAYS = 30
 BIG_BUY_THRESHOLD_USD = 1_000_000.0
+#: Signals are current events, not history: only buys within this window
+#: of the newest transaction in the sample can signal. Without it a quiet
+#: ticker surfaced 2021 buys as if they were news (ASTS, 2026-12-13).
+SIGNAL_RECENCY_DAYS = 365
 
 #: Timeout por fetch de filing XML (segundos). El conector usa 30 fijos;
 #: aquí creamos cliente propio acotado cuando el llamante no inyecta uno.
@@ -199,17 +203,105 @@ def _is_cfo(tx: dict) -> bool:
 
 
 def open_market_buys(transactions: list[dict]) -> list[dict]:
-    """Compras por codigo P + adquirida (mercado abierto O privadas)."""
-    return [tx for tx in transactions if form4_connector.is_open_market_buy(tx)]
+    """Compras de acciones por codigo P + adquirida (mercado abierto O privadas).
+
+    Derivative rows are not share buys: a convertible note reported with
+    code P (Vodafone/ASTS) is financing, not an insider buying stock, and
+    its amount field is principal, not shares.
+    """
+    return [
+        tx for tx in transactions
+        if form4_connector.is_open_market_buy(tx) and not tx.get("is_derivative")
+    ]
+
+
+def _sane_amount(tx: dict) -> float | None:
+    """Transaction amount, or None when the stored money is a units error."""
+    amount = _to_float(tx.get("value"))
+    price = _to_float(tx.get("price"))
+    if amount is not None and amount > 1_000_000_000_000:
+        return None
+    if price is not None and price > 2_000_000:
+        return None
+    return amount
+
+
+def _group_buys(buys: list[dict]) -> list[dict]:
+    """Aggregate tranches of one purchase: same filing, insider and date.
+
+    A Form 4 splits one decision across ownership buckets (direct, entity,
+    spouse): Cisneros/ASTS 2026-11-20 is 21,250 + 21,250 + 1,064 shares =
+    $1,025,400.80 in one filing, but no single line clears the big-buy
+    threshold, so per-line detection hid it. Amount/shares are only
+    complete when every tranche reports them.
+    """
+    groups: dict[tuple, dict] = {}
+    order: list[tuple] = []
+    for tx in buys:
+        key = (
+            str(tx.get("ticker") or "").upper(),
+            tx.get("insider_cik") or tx.get("insider"),
+            str(tx.get("date") or ""),
+            str(tx.get("accession_number") or ""),
+        )
+        group = groups.get(key)
+        if group is None:
+            group = dict(tx)
+            group["_tranches"] = 0
+            group["_shares"] = 0.0
+            group["_shares_complete"] = True
+            group["_value"] = 0.0
+            group["_value_complete"] = True
+            groups[key] = group
+            order.append(key)
+        group["_tranches"] += 1
+        shares = _to_float(tx.get("shares"))
+        if shares is None:
+            group["_shares_complete"] = False
+        else:
+            group["_shares"] += shares
+        amount = _sane_amount(tx)
+        if amount is None:
+            group["_value_complete"] = False
+        else:
+            group["_value"] += amount
+    grouped = []
+    for key in order:
+        group = groups[key]
+        tranches = group.pop("_tranches")
+        shares = group.pop("_shares") if group.pop("_shares_complete") else None
+        value = group.pop("_value") if group.pop("_value_complete") else None
+        group["tranches"] = tranches
+        group["shares"] = shares
+        group["value"] = value
+        group["price"] = (value / shares) if value is not None and shares else None
+        grouped.append(group)
+    return grouped
 
 
 def detect_signals(transactions: list[dict]) -> list[dict]:
-    """Detecta cluster_buy, c_suite_buy y big_buy sobre transacciones Form 4."""
-    buys = open_market_buys(transactions)
+    """Detecta cluster_buy, c_suite_buy y big_buy sobre transacciones Form 4.
+
+    Tranches of one filing/insider/date aggregate before thresholds, only
+    buys within SIGNAL_RECENCY_DAYS of the newest transaction in the sample
+    signal, and the result is newest first.
+    """
+    buys = _group_buys(open_market_buys(transactions))
+    dated_all = [_parse_date(tx.get("date")) for tx in transactions]
+    dated_all = [d for d in dated_all if d is not None]
+    cutoff = None
+    if dated_all:
+        from datetime import timedelta
+
+        cutoff = max(dated_all) - timedelta(days=SIGNAL_RECENCY_DAYS)
+    recent = [
+        tx for tx in buys
+        if cutoff is None or (_parse_date(tx.get("date")) or cutoff) >= cutoff
+    ]
     signals: list[dict] = []
 
-    for tx in buys:
-        amount = _to_float(tx.get("value"))
+    for tx in recent:
+        amount = _sane_amount(tx)
         if amount is not None and amount > BIG_BUY_THRESHOLD_USD:
             signals.append(
                 {
@@ -217,10 +309,12 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
                     "ticker": tx.get("ticker"),
                     "insider": tx.get("insider"),
                     "role": tx.get("role"),
+                    "officer_title": tx.get("officer_title"),
                     "date": tx.get("date"),
                     "shares": tx.get("shares"),
                     "price": tx.get("price"),
                     "value": amount,
+                    "tranches": tx.get("tranches", 1),
                     "accession_number": tx.get("accession_number"),
                     "tx_line": tx.get("tx_line"),
                     "source_url": tx.get("source_url"),
@@ -228,7 +322,9 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
                     "multi_reporter": tx.get("multi_reporter", False),
                     "detail": (
                         f"{tx.get('insider')} compra ${amount:,.0f} "
-                        f"({tx.get('shares')} acc. @ ${tx.get('price')})"
+                        f"({tx.get('shares'):,.0f} acc. @ ${tx.get('price'):,.2f})"
+                        if tx.get("shares") is not None and tx.get("price") is not None
+                        else f"{tx.get('insider')} compra ${amount:,.0f}"
                     ),
                 }
             )
@@ -245,6 +341,7 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
                     "shares": tx.get("shares"),
                     "price": tx.get("price"),
                     "value": amount,
+                    "tranches": tx.get("tranches", 1),
                     "accession_number": tx.get("accession_number"),
                     "tx_line": tx.get("tx_line"),
                     "source_url": tx.get("source_url"),
@@ -255,17 +352,18 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
             )
 
     # Cluster: por ticker, >=3 insiders distintos comprando en 30 dias.
+    # The LATEST qualifying window signals; the earliest one is history.
     by_ticker: dict[str, list[dict]] = {}
-    for tx in buys:
+    for tx in recent:
         if tx.get("ticker"):
             by_ticker.setdefault(str(tx["ticker"]).upper(), []).append(tx)
     for ticker, items in by_ticker.items():
-        dated = [( _parse_date(tx.get("date")), tx) for tx in items]
+        dated = [(_parse_date(tx.get("date")), tx) for tx in items]
         dated = [(d, tx) for d, tx in dated if d is not None]
         dated.sort(key=lambda pair: pair[0])
         if len({tx.get("insider_cik") or tx.get("insider") for _, tx in dated}) < CLUSTER_MIN_INSIDERS:
             continue
-        found = False
+        best = None
         for start in range(len(dated)):
             window = [
                 tx for d, tx in dated
@@ -273,40 +371,48 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
             ]
             insiders = {tx.get("insider_cik") or tx.get("insider") for tx in window}
             if len(insiders) >= CLUSTER_MIN_INSIDERS:
-                values = [_to_float(tx.get("value")) for tx in window]
-                missing = sum(value is None for value in values)
-                subtotal = sum(value for value in values if value is not None)
-                known_total = subtotal if missing < len(window) and math.isfinite(subtotal) else None
-                total = known_total if not missing else None
-                amount_note = (
-                    "importe total sin datos: compras sin importe verificable"
-                    if known_total is None else
-                    f"${known_total:,.0f} como mínimo; {missing} de {len(window)} compras sin importe"
-                    if missing else f"${known_total:,.0f}"
-                )
-                signals.append(
-                    {
-                        "signal": "cluster_buy",
-                        "ticker": ticker,
-                        "insiders": sorted(insiders),
-                        "insider_count": len(insiders),
-                        "window_days": CLUSTER_WINDOW_DAYS,
-                        "window_start": dated[start][0].isoformat(),
-                        "buy_count": len(window),
-                        "total_value": total,
-                        "known_total_value": known_total,
-                        "window_value_missing": missing,
-                        "detail": (
-                            f"{len(insiders)} insiders compran {ticker} "
-                            f"en {CLUSTER_WINDOW_DAYS} dias ({amount_note})"
-                        ),
-                    }
-                )
-                found = True
-                break
-        if found:
+                best = (dated[start][0], window, insiders)
+        if best is None:
             continue
+        window_start, window, insiders = best
+        values = [_sane_amount(tx) for tx in window]
+        missing = sum(value is None for value in values)
+        subtotal = sum(value for value in values if value is not None)
+        known_total = subtotal if missing < len(window) and math.isfinite(subtotal) else None
+        total = known_total if not missing else None
+        amount_note = (
+            "importe total sin datos: compras sin importe verificable"
+            if known_total is None else
+            f"${known_total:,.0f} como mínimo; {missing} de {len(window)} compras sin importe"
+            if missing else f"${known_total:,.0f}"
+        )
+        signals.append(
+            {
+                "signal": "cluster_buy",
+                "ticker": ticker,
+                "insiders": sorted(insiders),
+                "insider_count": len(insiders),
+                "window_days": CLUSTER_WINDOW_DAYS,
+                "window_start": window_start.isoformat(),
+                "date": window_start.isoformat(),
+                "buy_count": len(window),
+                "total_value": total,
+                "known_total_value": known_total,
+                "window_value_missing": missing,
+                "detail": (
+                    f"{len(insiders)} insiders compran {ticker} "
+                    f"en {CLUSTER_WINDOW_DAYS} dias ({amount_note})"
+                ),
+            }
+        )
 
+    signals.sort(
+        key=lambda s: (
+            str(s.get("date") or s.get("window_start") or ""),
+            float(s.get("value") or s.get("total_value") or 0),
+        ),
+        reverse=True,
+    )
     return signals
 
 
