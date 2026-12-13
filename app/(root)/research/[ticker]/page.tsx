@@ -464,7 +464,7 @@ async function OverviewThesisMobileCard({
   const resolved = await read;
   if (resolved.state !== 'ok') return null;
   return (
-    <div className="mt-4 xl:hidden">
+    <div className="xl:hidden">
       <Suspense fallback={<ThesisDecisionCard compact currency={currency} locale={locale} model={model} thesis={resolved.thesis} ticker={ticker} />}>
         <LiveThesisDecisionCard
           compact
@@ -2410,32 +2410,42 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               (entre logo y 3 botones) quedaban en ~110px y partían en 3-4 líneas. En
               ≥sm se alinean con la columna del ticker (logo 56px + gap 16px). */}
           <div className="-mt-1 sm:pl-[72px]">
-            <p className="text-sm text-gray-400 sm:text-base">{company.name} · {sectorIndustryLine(company.sector, company.industry, locale)}</p>
-            <p className="mt-1 inline-flex items-center gap-1 text-xs text-gray-500"><Target className="h-3.5 w-3.5" />{holdingBadge}</p>
+            {/* Identidad en una línea: nombre · sector · tenencia. La
+                tenencia en fila propia sumaba una fila antes del precio. */}
+            <p className="text-sm text-gray-400 sm:text-base">{company.name} · {sectorIndustryLine(company.sector, company.industry, locale)} <span className="inline-flex items-center gap-1 text-xs text-gray-500">· <Target aria-hidden className="h-3.5 w-3.5" />{holdingBadge}</span></p>
           </div>
         </header>
         <CompanyNavigation ticker={ticker} activeView={activeView} locale={locale} />
         <div className="mb-4 mt-2 flex flex-col gap-2 border-b border-gray-800 pb-4 sm:mb-6 sm:mt-4 sm:gap-4 sm:pb-6">
           <Suspense fallback={null}><ListingStaleBanner exchange={company.exchange} priceAsOf={headerPriceAsOfPromise} quote={headerQuotePromise} /></Suspense>
           {/* Ancla del comando GP del buscador (`ASTS GP` -> #grafico). */}
-          {/* En móvil la decisión va antes del gráfico: la cabecera de precio
-              incluye el gráfico técnico y empujaba la decisión a ~1.900 px.
-              La tarjeta completa sigue en su panel de Resumen. */}
-          {activeView === 'overview' ? (
-            <Suspense fallback={null}>
-              <OverviewThesisMobileCard
-                read={overviewThesisPromise}
-                currency={company.currency}
-                locale={locale}
-                model={snapshot.model_summary}
-                ticker={ticker}
-                fairValue={canonicalFairValuePromise}
-                quote={headerQuotePromise}
-                quoteSymbol={decisionQuoteSymbol}
-              />
-            </Suspense>
-          ) : null}
-          <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} /></div>}><HeaderQuoteBlock compact={activeView !== 'overview'} market={marketPromise} quote={headerQuotePromise} /></Suspense>
+          {/* Jerarquía de la primera pantalla (<xl): identidad → pestañas →
+              precio → decisión → OHLC/gráfico. Antes la decisión compacta
+              (3 cifras apiladas) iba ANTES del precio y lo empujaba fuera
+              del primer viewport; tras el gráfico quedaba a ~1.900 px. La
+              ranura de CompanyHeaderQuote la deja entre precio y detalle.
+              La tarjeta completa sigue en su panel de Resumen (xl). */}
+          <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} withDecision={activeView === 'overview' && Boolean(snapshot.latest_thesis)} /></div>}>
+            <HeaderQuoteBlock
+              compact={activeView !== 'overview'}
+              market={marketPromise}
+              quote={headerQuotePromise}
+              decision={activeView === 'overview' ? (
+                <Suspense fallback={null}>
+                  <OverviewThesisMobileCard
+                    read={overviewThesisPromise}
+                    currency={company.currency}
+                    locale={locale}
+                    model={snapshot.model_summary}
+                    ticker={ticker}
+                    fairValue={canonicalFairValuePromise}
+                    quote={headerQuotePromise}
+                    quoteSymbol={decisionQuoteSymbol}
+                  />
+                </Suspense>
+              ) : undefined}
+            />
+          </Suspense>
           <ChangesSinceVisit ticker={ticker} />
           {activeView === 'overview' ? <CompanyNovelties ticker={ticker} /> : null}
           {/* Analistas/historial/DCA solo en Resumen y Finanzas: en el resto
