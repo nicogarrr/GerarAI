@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 import main
 from app.core import auth as auth_module
 from app.core.database import SessionLocal, init_db
-from app.models import Company, Tenant
+from app.models import Company, ProductEvent, Tenant
 from app.schemas.api import PortfolioImportCommitOut
 from tests.auth_helpers import auth_settings, signed_request
 
@@ -104,3 +104,25 @@ def test_commit_wire_and_reimport_dedup(monkeypatch) -> None:
     assert payload2["import_batch"] == payload["import_batch"]
     assert payload2["imported_count"] == 0
     assert payload2["duplicates_skipped"] == 1
+
+    # Activacion 1.000 MAU: el primer commit emite portfolio_reconciled y
+    # la reimportacion sin cambios no duplica el evento.
+    from app.services.product_metrics import actor_key
+
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(ProductEvent)
+            .filter(
+                ProductEvent.actor_key == actor_key(user),
+                ProductEvent.event == "portfolio_reconciled",
+            )
+            .all()
+        )
+        assert len(rows) == 1
+        assert rows[0].props == {"method": "import"}
+        for row in rows:
+            db.delete(row)
+        db.commit()
+    finally:
+        db.close()
