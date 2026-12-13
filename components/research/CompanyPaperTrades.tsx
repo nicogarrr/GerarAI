@@ -9,7 +9,6 @@ import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 
 export const COMPANY_PAPER_LIMIT = 5;
-const PAPER_HREF = '/propicks?tab=paper';
 const STATUS_KEYS: Record<string, TranslationKey> = { pending: 'research.companyPaper.statusPending', open: 'research.companyPaper.statusOpen', closed: 'research.companyPaper.statusClosed' };
 
 export type CompanyPaperState = { trades: PaperTradeView[]; error?: string } | null;
@@ -46,8 +45,10 @@ export function CompanyPaperTrades({ ticker, state, locale = DEFAULT_LOCALE }: {
     const t = createTranslator(locale);
     const description = t('research.companyPaper.description');
     const title = t('research.companyPaper.title');
+    const paperHref = `/propicks?tab=paper&ticker=${encodeURIComponent(ticker.trim().toUpperCase())}`;
+    const panel = { description, title, id: 'paper-trading', tabIndex: -1, className: 'scroll-mt-24' };
     if (state === null || state.error) {
-        return <Panel description={description} id="paper-trading" title={title}>
+        return <Panel {...panel}>
             <p className="text-sm text-amber-200" role="status">
                 {t('research.companyPaper.loadError')} {t('research.companyPaper.notMeaningNone')}
             </p>
@@ -56,16 +57,16 @@ export function CompanyPaperTrades({ ticker, state, locale = DEFAULT_LOCALE }: {
     // Un backend anterior al filtro por ticker devuelve todo el libro: nunca se mezclan empresas.
     const trades = state.trades.filter((trade) => trade.ticker.toUpperCase() === ticker.toUpperCase());
     if (trades.length === 0) {
-        return <Panel description={description} id="paper-trading" title={title}>
+        return <Panel {...panel}>
             <EmptyState
-                action={<EmptyLink href={PAPER_HREF}>{t('research.companyPaper.goToPaper')}</EmptyLink>}
+                action={<EmptyLink className="sm:min-h-11" href={paperHref}>{t('research.companyPaper.goToPaper')}</EmptyLink>}
                 description={t('research.companyPaper.emptyDescription')}
                 title={t('research.companyPaper.emptyTitle')}
             />
         </Panel>;
     }
     const visible = trades.slice(0, COMPANY_PAPER_LIMIT);
-    return <Panel description={description} id="paper-trading" title={title}>
+    return <Panel {...panel}>
         <ul aria-label={t('research.companyPaper.listLabel', { ticker })} className="divide-y divide-gray-800">
             {visible.map((trade) => {
                 const created = day(trade.created_at, locale);
@@ -77,13 +78,13 @@ export function CompanyPaperTrades({ ticker, state, locale = DEFAULT_LOCALE }: {
                         <p className="text-xs text-gray-400">{STATUS_KEYS[trade.status] ? t(STATUS_KEYS[trade.status]) : t('research.companyPaper.statusUnknown')}{created ? t('research.companyPaper.createdOn', { date: created }) : ''}</p>
                     </div>
                     <p className="text-sm text-gray-300">{result(trade, t, locale)}</p>
-                    <PaperThesisLine trade={trade} />
+                    <PaperThesisLine trade={trade} locale={locale} />
                 </li>;
             })}
         </ul>
         <p className="mt-4 text-xs text-gray-400">
             {trades.length > visible.length ? t('research.companyPaper.shownOf', { shown: visible.length, total: trades.length }) : ''}
-            <Link className="text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={PAPER_HREF}>
+            <Link prefetch={false} className="inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={paperHref}>
                 {t('research.companyPaper.detailLink')}
             </Link>
         </p>
