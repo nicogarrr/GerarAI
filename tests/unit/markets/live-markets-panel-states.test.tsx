@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ getLiveMarkets: vi.fn(async (): Promise<import('@/lib/market/live-quotes').LiveMarketsResult | null> => null) }));
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: mocks.getLiveMarkets }));
+const mocks = vi.hoisted(() => ({ getLiveMarketGroup: vi.fn(async (): Promise<import('@/lib/market/live-quotes').LiveMarketsResult | null> => null) }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: mocks.getLiveMarketGroup }));
 
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
 import type { LiveMarketsResult, LiveQuote, LiveQuoteKind } from '@/lib/market/live-quotes';
@@ -31,12 +31,12 @@ const panel = (quotes: (LiveQuote | null)[], key: LiveQuoteKind = 'indice'): Liv
 
 describe('estados del panel de mercados en directo', () => {
     beforeEach(() => {
-        mocks.getLiveMarkets.mockReset();
-        mocks.getLiveMarkets.mockResolvedValue(null);
+        mocks.getLiveMarketGroup.mockReset();
+        mocks.getLiveMarketGroup.mockResolvedValue(null);
     });
 
     it('el refresco manual con exito sustituye los datos', async () => {
-        mocks.getLiveMarkets.mockResolvedValue(panel([quote('^GSPC', { price: 200 })]));
+        mocks.getLiveMarketGroup.mockResolvedValue(panel([quote('^GSPC', { price: 200 })]));
         render(<LiveMarketsPanel initial={panel([quote('^GSPC')])} />);
         expect(screen.getByText('100,00')).toBeInTheDocument();
 
@@ -57,12 +57,46 @@ describe('estados del panel de mercados en directo', () => {
         expect(screen.getByText(/la última actualización falló/)).toBeInTheDocument();
     });
 
-    it('una pestaña sin datos muestra el aviso de grupo vacio', () => {
+    it('una pestaña sin datos se pide bajo demanda y muestra el aviso de grupo vacio', async () => {
         render(<LiveMarketsPanel initial={panel([quote('^GSPC')])} />);
 
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'Acciones Europa' }));
         fireEvent.click(screen.getByRole('tab', { name: 'Acciones Europa' }));
-        expect(screen.getByText('No hay datos disponibles ahora. Se reintenta cada minuto.')).toBeInTheDocument();
+        // Solo ese grupo, una vez; el aviso llega tras el intento fallido.
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('accion');
+        expect(await screen.findByText('No hay datos disponibles ahora. Se reintenta cada minuto.')).toBeInTheDocument();
+    });
+
+    it('la caché selectiva sirve las pestañas frescas sin red al volver a ellas', async () => {
+        const fresh = { ...panel([quote('^GSPC')]), fetchedAt: Date.now() };
+        mocks.getLiveMarketGroup.mockResolvedValue({
+            fetchedAt: Date.now(),
+            groups: [{ key: 'accion', quotes: [quote('BBVA.MC', { kind: 'accion', unit: 'EUR', price: 10 })] }],
+        });
+        render(<LiveMarketsPanel initial={fresh} />);
+        expect(mocks.getLiveMarketGroup).not.toHaveBeenCalled();
+
+        await act(async () => {
+            fireEvent.mouseDown(screen.getByRole('tab', { name: 'Acciones Europa' }));
+            fireEvent.click(screen.getByRole('tab', { name: 'Acciones Europa' }));
+        });
+        expect(screen.getByText(/10,00/)).toBeInTheDocument();
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('accion');
+
+        // Volver a Índices (fresco) y otra vez a Acciones (fresco): cero red.
+        await act(async () => {
+            fireEvent.mouseDown(screen.getByRole('tab', { name: 'Índices' }));
+            fireEvent.click(screen.getByRole('tab', { name: 'Índices' }));
+        });
+        expect(screen.getByText('100,00')).toBeInTheDocument();
+        await act(async () => {
+            fireEvent.mouseDown(screen.getByRole('tab', { name: 'Acciones Europa' }));
+            fireEvent.click(screen.getByRole('tab', { name: 'Acciones Europa' }));
+        });
+        expect(screen.getByText(/10,00/)).toBeInTheDocument();
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
     });
 
     it('la fila pinta sesion, mercado, tipo, «sin hora» y N/D en el cambio', () => {

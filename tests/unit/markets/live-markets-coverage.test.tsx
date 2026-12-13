@@ -6,7 +6,7 @@ import { LocaleProvider } from '@/lib/i18n/client';
 import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
 
 const read = vi.hoisted(() => vi.fn<() => Promise<LiveMarketsResult>>());
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: read }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: read }));
 
 // Misma fecha UTC, distinto día civil en Madrid (00:05 frente a 23:55).
 const now = Date.parse('2026-07-14T22:05:00Z');

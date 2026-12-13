@@ -5,7 +5,7 @@ import esMarkets from '@/lib/i18n/messages/es/markets.json';
 import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: read }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: read }));
 
 const first = LIVE_QUOTE_GROUPS[0].specs[0];
 const quote: LiveQuote = {

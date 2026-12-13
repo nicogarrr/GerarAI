@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
-import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 import { getFreeIndicators } from '@/lib/actions/free-sources.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { horizonDefaults, type TradingHorizon } from '@/lib/profile/horizon';
@@ -71,14 +71,16 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
 }
 
 /**
- * Panel de cotizaciones diferido tras Suspense: la ronda a Yahoo (con la
+ * Panel de cotizaciones diferido tras Suspense: solo se pide el grupo de
+ * la pestaña inicial (Índices) y el resto se carga bajo demanda al abrir
+ * cada pestaña, con caché selectiva por grupo. La ronda a Yahoo (con la
  * caché SWR normalmente instantánea; en frío, segundos) llega en streaming
  * sin retener cabecera ni accesos. Si Yahoo falla ahora, el panel arranca
  * vacío y reintenta solo al minuto: el error inicial nunca deja la página
  * en blanco.
  */
 async function LiveMarketsSection() {
-    const initial = await getLiveMarkets().catch(() => null);
+    const initial = await getLiveMarketGroup('indice').catch(() => null);
     return <LiveMarketsPanel initial={initial} />;
 }
 

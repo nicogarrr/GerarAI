@@ -1,8 +1,8 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ getLiveMarkets: vi.fn(async () => null) }));
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: mocks.getLiveMarkets }));
+const mocks = vi.hoisted(() => ({ getLiveMarketGroup: vi.fn(async () => null) }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: mocks.getLiveMarketGroup }));
 
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -15,7 +15,7 @@ describe('sondeo de mercados en directo', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         setVisibility('visible');
-        mocks.getLiveMarkets.mockClear();
+        mocks.getLiveMarketGroup.mockClear();
     });
 
     afterEach(() => {
@@ -28,7 +28,9 @@ describe('sondeo de mercados en directo', () => {
         await act(async () => {
             vi.advanceTimersByTime(120_000);
         });
-        expect(mocks.getLiveMarkets).toHaveBeenCalledTimes(2);
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(2);
+        // Solo el grupo visible: las demás pestañas no se sondean.
+        expect(mocks.getLiveMarketGroup.mock.calls).toEqual([['indice'], ['indice']]);
     });
 
     it('no sondea con la pestaña oculta y refresca al volver', async () => {
@@ -37,12 +39,12 @@ describe('sondeo de mercados en directo', () => {
         await act(async () => {
             vi.advanceTimersByTime(300_000);
         });
-        expect(mocks.getLiveMarkets).not.toHaveBeenCalled();
+        expect(mocks.getLiveMarketGroup).not.toHaveBeenCalled();
 
         setVisibility('visible');
         await act(async () => {
             document.dispatchEvent(new Event('visibilitychange'));
         });
-        expect(mocks.getLiveMarkets).toHaveBeenCalledTimes(1);
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
     });
 });

@@ -4,7 +4,7 @@ import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
 import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: read }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: read }));
 
 const T0 = Date.UTC(2026, 10, 13, 15, 0, 0);
 const first = LIVE_QUOTE_GROUPS[0].specs[0];

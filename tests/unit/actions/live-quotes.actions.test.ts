@@ -22,45 +22,57 @@ vi.mock('@/lib/market/live-quotes', async (importOriginal) => ({
 const fetchMock = vi.fn<(...args: any[]) => any>();
 vi.stubGlobal('fetch', fetchMock);
 
-import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 
 beforeEach(() => {
     vi.clearAllMocks();
     cacheArgs.length = 0;
 });
 
-describe('getLiveMarkets', () => {
+describe('getLiveMarketGroup', () => {
     it('un símbolo caído llega null y no tumba los demás (N/D por fila)', async () => {
         fetchMock.mockImplementation(async (url: string) => {
             if (String(url).includes('GSPC')) return { ok: true, json: async () => ({ chart: { result: [{ meta: { regularMarketPrice: 6000 } }] } }) } as Response;
             return { ok: false } as Response; // IBEX y EURUSD caídos
         });
         parseYahooQuote.mockReturnValue({ price: 6000 });
-        const result = await getLiveMarkets();
-        const [indices, divisas] = result.groups;
-        expect(indices.quotes[0]).toEqual({ price: 6000 });
-        expect(indices.quotes[1]).toBeNull();
-        expect(divisas.quotes[0]).toBeNull();
+        const result = await getLiveMarketGroup('indices' as never);
+        // Bajo demanda: solo el grupo pedido; el otro ni se descarga.
+        expect(result.groups).toHaveLength(1);
+        expect(result.groups[0].key).toBe('indices');
+        expect(result.groups[0].quotes[0]).toEqual({ price: 6000 });
+        expect(result.groups[0].quotes[1]).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('EURUSD'))).toBe(false);
         expect(typeof result.fetchedAt).toBe('number');
     });
 
     it('fallo total lanza, no es una actualización válida', async () => {
         fetchMock.mockRejectedValue(new Error('timeout'));
-        await expect(getLiveMarkets()).rejects.toThrow('live_quotes_unavailable');
+        await expect(getLiveMarketGroup('indices' as never)).rejects.toThrow('live_quotes_unavailable');
     });
 
     it('respuesta sin meta -> parseYahooQuote recibe null y decide', async () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ chart: { result: [] } }) } as unknown as Response);
         parseYahooQuote.mockReturnValue(null);
-        await expect(getLiveMarkets()).rejects.toThrow('live_quotes_unavailable');
+        await expect(getLiveMarketGroup('indices' as never)).rejects.toThrow('live_quotes_unavailable');
         expect(parseYahooQuote).toHaveBeenCalledWith(expect.objectContaining({ symbol: '^GSPC' }), null, expect.anything());
     });
 
-    it('usa la caché compartida con TTL 55 (bajo el poll de 60 s)', async () => {
+    it('usa la caché selectiva por grupo con TTL 55 (bajo el poll de 60 s)', async () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ chart: { result: [{ meta: {} }] } }) } as unknown as Response);
         parseYahooQuote.mockReturnValue({ price: 6000 });
-        await getLiveMarkets();
-        expect(cacheArgs[0][0]).toBe('live-markets:v2');
+        await getLiveMarketGroup('indices' as never);
+        await getLiveMarketGroup('divisas' as never);
+        expect(cacheArgs[0][0]).toBe('live-markets:v3:indices');
+        expect(cacheArgs[1][0]).toBe('live-markets:v3:divisas');
         expect(cacheArgs[0][2]).toBe(55);
+        expect(cacheArgs[0][3]).toEqual({ staleSeconds: 600, refreshAheadRatio: 0.8 });
+    });
+
+    it('un grupo fuera del catálogo se rechaza sin tocar Yahoo', async () => {
+        await expect(getLiveMarketGroup('cripto' as never)).rejects.toThrow('live_quotes_unknown_group');
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(cacheArgs).toHaveLength(0);
     });
 });

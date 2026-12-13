@@ -764,6 +764,49 @@ export function hasLiveQuotes(result: LiveMarketsResult | null): result is LiveM
     return result !== null && result.groups.some((group) => group.quotes.some((quote) => quote !== null));
 }
 
+/**
+ * Caché selectiva del panel: solo los grupos (pestañas) que el usuario ha
+ * abierto. Cada entrada conserva SU fetchedAt, así la antigüedad que pinta
+ * la UI es la del grupo visible y no la de una ronda completa anterior.
+ * Un grupo nunca visitado no existe en la caché y tampoco se pide a Yahoo.
+ */
+export interface LiveGroupSnapshot {
+    fetchedAt: number;
+    quotes: (LiveQuote | null)[];
+}
+export type LiveGroupsCache = Partial<Record<LiveQuoteKind, LiveGroupSnapshot>>;
+
+/** Siembra la caché con los grupos de una foto inicial (total o de un grupo). */
+export function seedLiveGroupsCache(result: LiveMarketsResult | null): LiveGroupsCache {
+    return mergeLiveGroupsCache({}, result);
+}
+
+/**
+ * Fusiona una respuesta en la caché sin pisar lo bueno: una respuesta sin
+ * ninguna cotización (caída total) devuelve la caché intacta; con datos,
+ * solo se sustituyen los grupos que trae la respuesta y el resto conserva
+ * su foto y su fetchedAt.
+ */
+export function mergeLiveGroupsCache(prev: LiveGroupsCache, result: LiveMarketsResult | null): LiveGroupsCache {
+    if (!hasLiveQuotes(result)) return prev;
+    const next: LiveGroupsCache = { ...prev };
+    for (const group of result.groups) {
+        next[group.key] = { fetchedAt: result.fetchedAt, quotes: group.quotes };
+    }
+    return next;
+}
+
+/**
+ * Una entrada fresca no se vuelve a pedir al cambiar de pestaña ni al
+ * volver a la ventana: se sirve de la caché selectiva. Sin entrada, con
+ * hora inválida o pasada la ventana, toca pedirla bajo demanda.
+ */
+export function isLiveGroupFresh(entry: LiveGroupSnapshot | undefined, nowMs: number, windowMs: number): boolean {
+    if (!entry || !Number.isFinite(entry.fetchedAt) || entry.fetchedAt <= 0) return false;
+    const age = nowMs - entry.fetchedAt;
+    return age >= 0 && age < windowMs;
+}
+
 /** Fila del panel: la identidad del instrumento siempre presente, cotice o no. */
 export interface LiveQuoteRow {
     spec: LiveQuoteSpec;

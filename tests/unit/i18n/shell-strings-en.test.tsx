@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
     // usePathname: lo leen componentes de la cáscara al renderizar Mercados.
     usePathname: () => '/mercados',
 }));
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: async () => null }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: async () => null }));
 vi.mock('@/components/markets/LiveMarketsPanel', () => ({ LiveMarketsPanel: () => null }));
 
 import { LocaleProvider } from '@/lib/i18n/client';
