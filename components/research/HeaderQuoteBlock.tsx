@@ -1,6 +1,8 @@
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { CompanyHeaderQuote } from './CompanyHeaderQuote';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { horizonDefaults } from '@/lib/profile/horizon';
 
 /**
  * Bloque de cotizacion de la cabecera de /research/[ticker]. Espera el market
@@ -24,9 +26,14 @@ export async function HeaderQuoteBlock({
         snapshot = null;
     }
     if (!snapshot) return null;
+    // El horizonte guardado fija rango y tipo de gráfico por defecto de la
+    // ficha (intradía 1D/velas, largo 1A/línea); sin sesión o sin elección,
+    // medio (1M/línea), como hasta ahora. Nunca excluye rangos.
+    const horizon = compact ? null : await requireAuthenticatedUser().then((u) => u.tradingHorizon).catch(() => null);
+    const defaults = horizonDefaults(horizon);
     return (
         <div id="grafico" className="scroll-mt-6">
-            <CompanyHeaderQuote compact={compact} snapshot={snapshot} initialQuote={quote} />
+            <CompanyHeaderQuote compact={compact} snapshot={snapshot} initialQuote={quote} defaultRange={defaults.chartRange} defaultChartType={defaults.chartType} />
         </div>
     );
 }
