@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { safeHttpsUrl } from '@/lib/research/thesis-arguments';
 import type { PortfolioMovesDigest, PortfolioMoveItem } from '@/lib/actions/portfolio.actions';
@@ -96,7 +97,7 @@ export default function PortfolioMoves({ digest, error }: { digest: PortfolioMov
     });
     return (
         <section aria-labelledby="portfolio-moves-title" className="mb-6">
-            <h2 id="portfolio-moves-title" className="text-xl font-semibold text-gray-100">{t('portfolio.moves.title')}</h2>
+            <h2 id="portfolio-moves-title" className="flex items-center gap-1 text-xl font-semibold text-gray-100">{t('portfolio.moves.title')}<InfoTip label={t('portfolio.moves.title')}><p>{t('portfolio.moves.provenance')}</p></InfoTip></h2>
             {error ? <p role="status" className="mt-1 text-sm text-amber-300">{error}</p> : <>
                 {digest?.date ? <p className="mt-1 text-xs text-gray-400">{t('portfolio.moves.asOf', { date: f.formatMarketDate(digest.date) })}</p> : null}
                 {digest?.status === 'obsoleto' ? <p role="status" className="mt-1 text-sm text-amber-300">{t('portfolio.moves.statusStale')}</p> : null}
@@ -104,7 +105,6 @@ export default function PortfolioMoves({ digest, error }: { digest: PortfolioMov
                     <p className="mt-1 text-sm text-gray-400">{t(digest?.coverage === NO_LONG_POSITIONS ? 'portfolio.moves.emptyPositions' : 'portfolio.moves.emptyDigest')}</p>
                 ) : <>
                     <p className="mt-1 text-xs text-gray-400">{t(digest?.coverage === 'completa' ? 'portfolio.moves.coverageComplete' : digest?.coverage === 'parcial' ? 'portfolio.moves.coveragePartial' : 'portfolio.moves.coverageUnknown')}</p>
-                    <p className="mt-1 text-xs text-gray-400">{t('portfolio.moves.provenance')}</p>
                     <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
                         {sorted.map((item) => <MoveRow key={item.ticker} item={item} />)}
                     </ul>
