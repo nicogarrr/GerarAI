@@ -547,14 +547,32 @@ export function DecisionAndRealityPanel({
         <div className="mt-5 space-y-3">
           {decisions.length === 0 ? (
             <p className="text-sm text-gray-500">{ti('research.journal.empty')}</p>
-          ) : decisions.slice(0, 8).map((entry) => (
+          ) : <>{decisions.slice(0, 8).map((entry) => (
             <div className="rounded-md border border-gray-800 p-3" key={entry.id}>
               <div className="flex items-center justify-between gap-3">
                 <Badge variant="outline">{DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision}</Badge>
                 <span className="text-xs text-gray-500">{entry.decision_date}</span>
               </div>
               <p className="mt-2 text-sm text-gray-300">{entry.rationale}</p>
-              <p className="mt-2 text-xs text-gray-500">{journalVersionLabel(entry, ti)}</p>
+              {(() => {
+                // Memoria de la decisión: las condiciones que el usuario escribió
+                // al decidir («qué debe cumplirse») se guardaban y alimentaban al
+                // Cerebro, pero nunca se le devolvían en pantalla.
+                const conditions = (entry.what_must_be_true ?? []).filter((item) => typeof item === 'string' && item.trim());
+                return conditions.length ? (
+                  <div className="mt-2 rounded border border-gray-800 bg-surface-2/40 p-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{ti('research.journal.mustBeTrue')}</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-gray-300">
+                      {conditions.map((condition, index) => <li key={`${condition}-${index}`}>{condition}</li>)}
+                    </ul>
+                  </div>
+                ) : null;
+              })()}
+              <p className="mt-2 text-xs text-gray-500">
+                {journalVersionLabel(entry, ti)}
+                {entry.status === 'reviewed' ? ` · ${ti('research.journal.statusReviewed')}` : entry.status === 'open' ? ` · ${ti('research.journal.statusOpen')}` : entry.status ? ` · ${entry.status}` : ''}
+                {entry.price != null && Number.isFinite(entry.price) ? ` · ${ti('research.journal.priceAtDecision', { price: fmt.formatNumber(entry.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}
+              </p>
               {entry.transaction ? (
                 <div className="mt-2 rounded border border-teal-900/50 bg-teal-950/10 p-2 text-xs leading-5 text-gray-300">
                   <p><span className="text-teal-300">{ti('research.journal.tradeLabel')}</span> {trade(entry.transaction)}</p>
@@ -609,6 +627,8 @@ export function DecisionAndRealityPanel({
               ) : null}
             </div>
           ))}
+          {decisions.length > 8 ? <p className="text-xs text-gray-500">{ti('research.auditDetail.moreItems', { count: decisions.length - 8 })}</p> : null}
+          </>}
         </div>
       </div>
 
