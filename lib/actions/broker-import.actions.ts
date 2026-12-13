@@ -13,6 +13,9 @@ import {
     type BrokerPreviewItem,
 } from '@/lib/portfolio/broker-import';
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import type { components } from '@/lib/research/openapi.generated';
+
+type BrokerCommitResponse = components['schemas']['PortfolioImportCommitOut'];
 
 /**
  * Vista previa de un extracto de bróker: el backend detecta el formato por
@@ -54,15 +57,24 @@ export async function commitBrokerImport(
     const chunks = chunkBrokerItems(sortBrokerItems(items));
     for (let i = 0; i < chunks.length; i += 1) {
         try {
-            const result = await researchRequest<BrokerCommitResult>('/api/portfolio/import/commit', {
+            const result = await researchRequest<BrokerCommitResponse>('/api/portfolio/import/commit', {
                 method: 'POST',
                 body: jsonBody({ transactions: chunks[i], source_filename: sourceFilename }),
             });
+            // Una respuesta incompleta no confirma el lote. Al sumar, null
+            // se convertiría en cero y un campo ausente en NaN.
+            if (
+                result?.success !== true
+                || !Number.isSafeInteger(result.imported_count) || result.imported_count < 0
+                || !Number.isSafeInteger(result.duplicates_skipped) || result.duplicates_skipped < 0
+            ) {
+                throw new Error('No se pudo confirmar el resultado del lote. Revisa las operaciones antes de reintentar.');
+            }
             imported += result.imported_count;
             duplicates += result.duplicates_skipped;
         } catch (error) {
             // Atomicidad honesta: cada lote es atómico en el backend, pero el
-            // extracto entero (>2.000 patas) no. Si un lote falla, los
+            // extracto entero (>20.000 patas) no. Si un lote falla, los
             // anteriores ya están dentro: se devuelve el parcial con cifras
             // en vez de un error genérico que finge que no entró nada.
             // Reintentar es seguro: lo ya registrado se omite como duplicado.

@@ -274,6 +274,8 @@ export type ResearchThesis = {
   }> | null;
   /** Base por acción de los escenarios al generar la tesis; null/ausente = tesis anterior sin evidencia. */
   valuation_basis?: {
+    /** El sello viaja aquí. Los alias históricos se leen en extractLeanSeal. */
+    lean_seal?: unknown;
     margin_of_safety_convention?: string | null;
     /** Fecha (ISO) de la cotización que usó el modelo al generar la versión;
      *  null/ausente = sin fecha conocida: el precio se rotula sin fecha. */
@@ -285,9 +287,6 @@ export type ResearchThesis = {
     insufficient_signature?: { reason?: string | null; engine?: string | null; method?: string | null } | null;
   } | null;
   stale?: boolean;
-  /** Sello Lean opcional (solo si la prueba compiló) y supuestos rivales de expertos. */
-  lean_seal?: unknown;
-  rival_assumptions?: unknown;
   latest_data_at?: string | null;
   created_at: string;
 };
