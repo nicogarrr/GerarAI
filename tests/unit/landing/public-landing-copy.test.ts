@@ -39,10 +39,13 @@ describe('copy de acceso de la landing', () => {
         const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
         const cta = landing.indexOf("t('landing.hero.ctaMethodology')");
         const line = landing.indexOf("t('landing.hero.notBroker')");
-        const tour = landing.indexOf('landing-tour-title');
+        const mockup = landing.indexOf('<LandingMockup />');
         expect(cta).toBeGreaterThan(-1);
         expect(line).toBeGreaterThan(cta);
-        expect(line).toBeLessThan(tour);
+        expect(line).toBeLessThan(mockup);
+        expect(landing).not.toContain('landing-tour-title');
+        expect(es.hero.accessNote).toMatch(/cuenta esté lista/);
+        expect(en.hero.accessNote).toMatch(/account is ready/);
     });
 
     it('el inglés compacto conserva el CTA y la nota (paridad)', () => {
