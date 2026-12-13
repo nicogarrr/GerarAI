@@ -1147,7 +1147,10 @@ def build_inputs(
 
         summary = shared.get("portfolio_summary")
         if summary is None:
-            summary = CachedPortfolioValuationService().get_positions_summary(db)
+            # get_positions_summary no trae la lista de posiciones: held y
+            # peso quedaban siempre sin poblar. El snapshot si la trae, con
+            # value_base canonico por posicion y total en la misma divisa.
+            summary = CachedPortfolioValuationService().get_portfolio_snapshot(db)
         summary = summary or {}
         positions = summary.get("positions") or summary.get("items") or []
         total = float(summary.get("total_value") or summary.get("total") or 0) or None
@@ -1155,7 +1158,13 @@ def build_inputs(
             pos_ticker = str(pos.get("ticker") or pos.get("symbol") or "").upper()
             if pos_ticker == ticker:
                 inp.held = True
-                value = pos.get("value") or pos.get("market_value")
+                # Numerador en divisa base como el denominador: «value» es
+                # el nativo (peniques en GBp, dolares en USD) y mezclarlo
+                # con el total en base daba un peso de otra moneda. El
+                # respaldo «value» conserva el contrato compartido de lote.
+                value = pos.get("value_base")
+                if value is None:
+                    value = pos.get("value") or pos.get("market_value")
                 if value is not None and total:
                     inp.portfolio_weight_pct = float(value) / float(total) * 100.0
                 break
@@ -1309,7 +1318,7 @@ def recommend_for_companies(
         from app.services.cached_portfolio_valuation import CachedPortfolioValuationService
 
         shared["portfolio_summary"] = (
-            CachedPortfolioValuationService().get_positions_summary(db) or {}
+            CachedPortfolioValuationService().get_portfolio_snapshot(db) or {}
         )
     except Exception:  # noqa: BLE001
         logger.warning("recommendations lote: cartera no precalculada", exc_info=True)
