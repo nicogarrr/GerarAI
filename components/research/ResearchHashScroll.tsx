@@ -57,7 +57,7 @@ export function ResearchHashScroll() {
           // Un enlace antiguo (?section=…) también debe trasladar el foco:
           // si no, Tab vuelve al principio de la ficha. Si el usuario ya se
           // ha movido durante Suspense, respetamos su nueva posición.
-          if (!(target instanceof HTMLElement) || !target.matches('section[tabindex="-1"]')) return;
+          if (!(target instanceof HTMLElement) || !target.matches('section[tabindex="-1"], [id^="thesis-alert-"][tabindex="-1"]')) return;
           const active = document.activeElement;
           if (active !== document.body && (active !== origin || !(active instanceof HTMLAnchorElement))) return;
           target.focus({ preventScroll: true });
