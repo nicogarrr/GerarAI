@@ -85,10 +85,44 @@ describe('ProPicks track record display',()=>{
   mocks.load.mockResolvedValue(data([],{snapshots_count:0,avisos_pit:['Aviso.']}));render(<TrackRecordView/>);
   await screen.findByText('Aún no hay histórico');expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
  });
- it('hides the notices when a refresh fails',async()=>{
-  mocks.load.mockResolvedValueOnce(data([pick()],{avisos_pit:['Aviso A.']})).mockResolvedValueOnce({error:'No se pudo cargar el histórico de selecciones.'});render(<TrackRecordView/>);
-  await screen.findByRole('list',{name:'Límites de medición'});fireEvent.click(screen.getByRole('button',{name:'Actualizar'}));
-  expect((await screen.findByText('No se pudo cargar el histórico de selecciones.')).getAttribute('role')).toBe('alert');expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
+ it.each(['respuesta','rechazo','timeout'])('retira el histórico anterior si falla Actualizar (%s) y permite reintentar',async(failure)=>{
+  mocks.load.mockReset().mockResolvedValueOnce(data([pick({ticker:'ANTERIOR'})],{avisos_pit:['Aviso A.']}));
+  const late=failure==='timeout'?Promise.withResolvers<TrackRecordResponse>():null;
+  if(late) mocks.load.mockReturnValueOnce(late.promise);
+  else if(failure==='rechazo') mocks.load.mockRejectedValueOnce(new Error('offline'));
+  else mocks.load.mockResolvedValueOnce({error:'No se pudo cargar el histórico de selecciones.'});
+
+  render(<TrackRecordView/>);
+  fireEvent.click(await screen.findByText(/Ver tabla completa/));
+  expect(screen.getByText('ANTERIOR')).toBeVisible();
+  expect(screen.getByRole('list',{name:'Límites de medición'})).toBeVisible();
+  expect(screen.getByText(/toda la columna está pendiente/)).toBeVisible();
+  const refresh=screen.getByRole('button',{name:'Actualizar'});
+  if(late) vi.useFakeTimers();
+  try {
+   fireEvent.click(refresh);
+   if(late) await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+  } finally {
+   if(late) vi.useRealTimers();
+  }
+  expect(await screen.findByRole('alert')).toHaveTextContent(failure==='timeout'?/30 segundos/:/No se pudo cargar el histórico/);
+  expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
+  expect(screen.queryByText('ANTERIOR')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Histórico corto/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/toda la columna está pendiente/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Ver tabla completa/)).not.toBeInTheDocument();
+
+  expect(refresh).toBeEnabled();
+  mocks.load.mockResolvedValueOnce(data([],{snapshots_count:0}));
+  fireEvent.click(refresh);
+  expect(screen.queryByText('ANTERIOR')).not.toBeInTheDocument();
+  expect(await screen.findByText('Aún no hay histórico')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  if(late){
+   await act(async()=>late.resolve(data([pick({ticker:'TARDIO'})])));
+   expect(screen.queryByText('TARDIO')).not.toBeInTheDocument();
+   expect(screen.getByText('Aún no hay histórico')).toBeVisible();
+  }
  });
 
  it('sin retorno USD no empareja el retorno local con SPY',async()=>{

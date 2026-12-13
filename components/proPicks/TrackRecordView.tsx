@@ -216,14 +216,20 @@ export default function TrackRecordView() {
     const load = useCallback(async () => {
         setLoading(true);
         setError(null);
+        // Tras un fallo, la tabla, el horizonte y el rótulo anteriores no son
+        // el resultado de Actualizar. Tampoco deben reaparecer al reintentar.
+        function fail(message: string) {
+            setData(null);
+            setError(message);
+        }
         try {
             const result = await withTimeout(getTrackRecord(), TRACK_RECORD_LOAD_TIMEOUT_MS);
-            if (result === null) setError(t('propicks.trackRecord.timeout'));
-            else if ('error' in result) setError(t('propicks.trackRecord.loadError'));
+            if (result === null) fail(t('propicks.trackRecord.timeout'));
+            else if ('error' in result) fail(t('propicks.trackRecord.loadError'));
             else setData(result);
         } catch {
             // Sin catch, un rechazo dejaba loading en true para siempre.
-            setError(t('propicks.trackRecord.loadError'));
+            fail(t('propicks.trackRecord.loadError'));
         } finally {
             setLoading(false);
         }
