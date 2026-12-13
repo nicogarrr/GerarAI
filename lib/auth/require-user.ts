@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { headers } from 'next/headers';
 
 import { getAuth } from '@/lib/better-auth/auth';
+import { isTradingHorizon, type TradingHorizon } from '@/lib/profile/horizon';
 import { AppError, AuthenticationError } from '@/lib/types/errors';
 import {
   ACCOUNT_PENDING_CODE,
@@ -18,6 +19,8 @@ export type AuthenticatedUser = {
   name?: string | null;
   /** Nombre público elegido (fase 3); null en cuentas antiguas sin él. */
   username: string | null;
+  /** Horizonte guardado (intradia/corto/medio/largo); null si no eligió. */
+  tradingHorizon: TradingHorizon | null;
 };
 
 /**
@@ -63,6 +66,7 @@ const resolveSessionUser = cache(async (): Promise<AuthenticatedUser> => {
     email: user.email,
     name: user.name,
     username: typeof username === 'string' && username.length > 0 ? username : null,
+    tradingHorizon: isTradingHorizon((user as { tradingHorizon?: unknown }).tradingHorizon) ? (user as { tradingHorizon: TradingHorizon }).tradingHorizon : null,
   };
 });
 
@@ -79,7 +83,7 @@ export async function requireAuthenticatedUser(): Promise<AuthenticatedUser> {
     process.env.NODE_ENV !== 'production' &&
     process.env.APP_ENV === 'test'
   ) {
-    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst', username: 'browser_analyst' };
+    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst', username: 'browser_analyst', tradingHorizon: null };
   }
   return resolveSessionUser();
 }
