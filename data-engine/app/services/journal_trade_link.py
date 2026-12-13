@@ -31,6 +31,7 @@ from app.models import (
     ValuationOutput,
 )
 from app.schemas.api import valuation_uses_inferred_inputs
+from app.services.decision_memory import decision_memory
 from app.services.fair_value_service import listed_value
 from app.valuation.currency import normalize_currency
 
@@ -282,6 +283,11 @@ def journal_entry_payload(
         "decision": entry.decision,
         "rationale": entry.rationale,
         "what_must_be_true": entry.what_must_be_true,
+        # Memoria verificable normalizada (legado: listas vacías/sin resultado).
+        **{
+            key: decision_memory(entry)[key]
+            for key in ("risks", "invalidation_conditions", "outcome")
+        },
         "price": entry.price,
         "status": entry.status,
         "metadata": entry.metadata_,
