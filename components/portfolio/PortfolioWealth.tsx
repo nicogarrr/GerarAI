@@ -1,0 +1,313 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { useT, useFormat } from '@/lib/i18n/client';
+import {
+    getPortfolioWealth,
+    type PortfolioWealth as PortfolioWealthData,
+} from '@/lib/actions/portfolio.actions';
+
+const SCENARIO_KEYS: Record<string, string> = {
+    base: 'portfolio.wealth.scenarioBase',
+    dividendos_menos_25: 'portfolio.wealth.scenarioDiv25',
+    dividendos_menos_50: 'portfolio.wealth.scenarioDiv50',
+    dividendos_menos_50_tipos_menos_200pb: 'portfolio.wealth.scenarioDiv50Rates',
+    sin_dividendos: 'portfolio.wealth.scenarioNoDiv',
+};
+
+export default function PortfolioWealth({ initial }: { initial: PortfolioWealthData }) {
+    const ti = useT();
+    const f = useFormat();
+    const [data, setData] = useState(initial);
+    const [feeFixed, setFeeFixed] = useState('0');
+    const [feeBps, setFeeBps] = useState('0');
+    const [minTrade, setMinTrade] = useState('0');
+    const [reserve, setReserve] = useState('0');
+    const [pending, startTransition] = useTransition();
+    const [error, setError] = useState<string | null>(null);
+
+    const base = data.base_currency;
+    const money = (value: number | null | undefined, currency = base) =>
+        value === null || value === undefined ? 'N/D' : f.formatMoney(value, currency);
+    const pct = (value: number | null | undefined) =>
+        value === null || value === undefined
+            ? 'N/D'
+            : f.formatPercent(value, { digits: 1 });
+
+    const recalculate = () => {
+        startTransition(async () => {
+            try {
+                setError(null);
+                setData(await getPortfolioWealth({
+                    feeFixedBase: Number(feeFixed) || 0,
+                    feeBps: Number(feeBps) || 0,
+                    minTradeBase: Number(minTrade) || 0,
+                    cashReservePct: Number(reserve) || 0,
+                }));
+            } catch {
+                setError(ti('portfolio.wealth.loadError'));
+            }
+        });
+    };
+
+    const wealth = data.wealth;
+    const cards: [string, string][] = [
+        [ti('portfolio.wealth.netWorth'), money(wealth.net_worth_base)],
+        [ti('portfolio.wealth.equity'), money(wealth.equity_base)],
+        [ti('portfolio.wealth.cash'), money(wealth.cash_assets_base)],
+        [ti('portfolio.wealth.debt'), money(wealth.margin_debt_base)],
+        [ti('portfolio.wealth.liquidity'), pct(wealth.liquidity_pct)],
+        [ti('portfolio.wealth.top1'), pct(wealth.concentration.top_1_weight_pct)],
+        [ti('portfolio.wealth.top5'), pct(wealth.concentration.top_5_weight_pct)],
+        [
+            ti('portfolio.wealth.effective'),
+            wealth.concentration.effective_positions === null
+                ? 'N/D'
+                : f.formatNumber(wealth.concentration.effective_positions, { maximumFractionDigits: 1 }),
+        ],
+    ];
+
+    const breakdown = (title: string, rows: typeof wealth.by_broker) => (
+        <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
+            <h3 className="mb-2 text-sm font-semibold text-gray-200">{title}</h3>
+            <ul className="space-y-1 text-sm text-gray-300">
+                {rows.map((row) => (
+                    <li className="flex justify-between gap-3" key={row.label}>
+                        <span className="truncate">{row.label}</span>
+                        <span className="whitespace-nowrap">{money(row.value_base)} · {pct(row.weight_pct)}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+
+    const input = (label: string, value: string, set: (v: string) => void) => (
+        <label className="flex flex-col gap-1 text-xs text-gray-400">
+            {label}
+            <input
+                className="min-h-[44px] w-28 rounded border border-gray-700 bg-gray-900 px-2 text-sm text-gray-100"
+                inputMode="decimal"
+                min="0"
+                onChange={(event) => set(event.target.value)}
+                type="number"
+                value={value}
+            />
+        </label>
+    );
+
+    return (
+        <div className="space-y-6">
+            {!wealth.complete ? (
+                <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+                    {ti('portfolio.wealth.partial')}
+                </p>
+            ) : null}
+            {error ? (
+                <p className="rounded-lg border border-red-900/70 bg-red-950/20 p-3 text-sm text-red-200" role="alert">{error}</p>
+            ) : null}
+
+            <section aria-label={ti('portfolio.wealth.title')}>
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {cards.map(([label, value]) => (
+                        <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4" key={label}>
+                            <div className="text-xs uppercase tracking-wide text-gray-500">{label}</div>
+                            <div className="mt-1 text-lg font-semibold text-gray-100">{value}</div>
+                        </div>
+                    ))}
+                </div>
+                <p className="mt-2 text-xs text-gray-500">{wealth.note}</p>
+                {wealth.multi_broker_tickers.length ? (
+                    <p className="mt-1 text-xs text-gray-400">
+                        {ti('portfolio.wealth.multiBroker')}: {wealth.multi_broker_tickers.join(', ')}
+                    </p>
+                ) : null}
+            </section>
+
+            <section className="grid gap-3 lg:grid-cols-3">
+                {breakdown(ti('portfolio.wealth.byBroker'), wealth.by_broker)}
+                {breakdown(ti('portfolio.wealth.byCurrency'), wealth.by_currency)}
+                {breakdown(ti('portfolio.wealth.bySector'), wealth.by_sector)}
+            </section>
+
+            <section>
+                <h3 className="mb-2 text-base font-semibold text-gray-100">{ti('portfolio.wealth.consolidated')}</h3>
+                <div className="overflow-x-auto rounded-xl border border-gray-800">
+                    <table className="w-full min-w-[640px] text-left text-sm">
+                        <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
+                            <tr>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.quantity')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.value')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.weight')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.unrealized')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.sources')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {data.consolidated_positions.map((position) => (
+                                <tr className="border-t border-gray-800 text-gray-300" key={position.ticker}>
+                                    <td className="px-3 py-2 font-medium text-gray-100">{position.ticker}</td>
+                                    <td className="px-3 py-2">{position.quantity === null ? 'N/D' : f.formatNumber(position.quantity, { maximumFractionDigits: 4 })}</td>
+                                    <td className="px-3 py-2">{money(position.value_base)}</td>
+                                    <td className="px-3 py-2">{pct(position.weight_pct)}</td>
+                                    <td className="px-3 py-2">{money(position.unrealized_base)}</td>
+                                    <td className="px-3 py-2 text-xs">
+                                        {position.brokers.map((b) => `${b.source}${b.portfolio_name ? ` (${b.portfolio_name})` : ''}: ${money(b.value_base)}`).join(' · ')}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                {data.excluded_positions.length ? (
+                    <p className="mt-2 text-xs text-amber-300">
+                        {ti('portfolio.wealth.excluded')}:{' '}
+                        {data.excluded_positions.map((e) => `${e.ticker} (${e.source}, ${e.reason})`).join(', ')}
+                    </p>
+                ) : null}
+            </section>
+
+            <section>
+                <h3 className="mb-2 text-base font-semibold text-gray-100">{ti('portfolio.wealth.rebalance')}</h3>
+                <div className="mb-3 flex flex-wrap items-end gap-3">
+                    {input(ti('portfolio.wealth.feeFixed'), feeFixed, setFeeFixed)}
+                    {input(ti('portfolio.wealth.feeBps'), feeBps, setFeeBps)}
+                    {input(ti('portfolio.wealth.minTrade'), minTrade, setMinTrade)}
+                    {input(ti('portfolio.wealth.reserve'), reserve, setReserve)}
+                    <button
+                        className="min-h-[44px] rounded bg-teal-700 px-4 text-sm font-medium text-white disabled:opacity-50"
+                        disabled={pending}
+                        onClick={recalculate}
+                        type="button"
+                    >
+                        {ti('portfolio.wealth.recalculate')}
+                    </button>
+                </div>
+                {data.rebalance.status === 'sin_objetivos' ? (
+                    <p className="text-sm text-gray-400">{ti('portfolio.wealth.noTargets')}</p>
+                ) : (
+                    <>
+                        <div className="overflow-x-auto rounded-xl border border-gray-800">
+                            <table className="w-full min-w-[640px] text-left text-sm">
+                                <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
+                                    <tr>
+                                        <th className="px-3 py-2">{ti('portfolio.wealth.action')}</th>
+                                        <th className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
+                                        <th className="px-3 py-2">{ti('portfolio.wealth.amount')}</th>
+                                        <th className="px-3 py-2">{ti('portfolio.wealth.fee')}</th>
+                                        <th className="px-3 py-2">{ti('portfolio.wealth.tax')}</th>
+                                        <th className="px-3 py-2">{ti('portfolio.wealth.days')}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {data.rebalance.trades.map((trade, index) => (
+                                        <tr className="border-t border-gray-800 text-gray-300" key={`${trade.ticker}-${index}`}>
+                                            <td className="px-3 py-2">{trade.action === 'sell' ? ti('portfolio.wealth.sell') : ti('portfolio.wealth.buy')}</td>
+                                            <td className="px-3 py-2 font-medium text-gray-100">{trade.ticker}</td>
+                                            <td className="px-3 py-2">{money(trade.amount_base)}</td>
+                                            <td className="px-3 py-2">{money(trade.fee_base)}</td>
+                                            <td className="px-3 py-2">{money(trade.estimated_tax_base)}</td>
+                                            <td className="px-3 py-2">
+                                                {trade.estimated_days_to_trade === null
+                                                    ? ti('portfolio.wealth.sinDatos')
+                                                    : f.formatNumber(trade.estimated_days_to_trade, { maximumFractionDigits: 1 })}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        {data.rebalance.totals ? (
+                            <p className="mt-2 text-xs text-gray-400">
+                                {ti('portfolio.wealth.cashAfter')}: {money(data.rebalance.totals.cash_after_base)}
+                                {' · '}{ti('portfolio.wealth.turnover')}: {pct(data.rebalance.totals.turnover_pct)}
+                                {' · '}{ti('portfolio.wealth.tax')}: {money(data.rebalance.totals.estimated_tax_base)}
+                            </p>
+                        ) : null}
+                    </>
+                )}
+                {data.rebalance.note ? <p className="mt-2 text-xs text-gray-500">{data.rebalance.note}</p> : null}
+            </section>
+
+            <section>
+                <h3 className="mb-2 text-base font-semibold text-gray-100">{ti('portfolio.wealth.income')}</h3>
+                <div className="overflow-x-auto rounded-xl border border-gray-800">
+                    <table className="w-full min-w-[560px] text-left text-sm">
+                        <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
+                            <tr>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.scenario')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.dividends')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.interest')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.total')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {Object.entries(data.income_forecast.scenarios).map(([key, scenario]) => (
+                                <tr className="border-t border-gray-800 text-gray-300" key={key}>
+                                    <td className="px-3 py-2">{SCENARIO_KEYS[key] ? ti(SCENARIO_KEYS[key] as never) : key}</td>
+                                    <td className="px-3 py-2">{money(scenario.annual_dividends_base)}</td>
+                                    <td className="px-3 py-2">{money(scenario.annual_interest_base)}</td>
+                                    <td className="px-3 py-2 font-medium text-gray-100">{money(scenario.annual_total_base)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                {data.income_forecast.cash_without_known_rate.length ? (
+                    <p className="mt-2 text-xs text-amber-300">
+                        {ti('portfolio.wealth.cashNoRate')}:{' '}
+                        {data.income_forecast.cash_without_known_rate
+                            .map((c) => `${c.source} ${money(c.balance_base)}`)
+                            .join(', ')}
+                    </p>
+                ) : null}
+                <p className="mt-2 text-xs text-gray-500">{data.income_forecast.note}</p>
+            </section>
+
+            <section>
+                <h3 className="mb-2 text-base font-semibold text-gray-100">{ti('portfolio.wealth.decisions')}</h3>
+                {data.decisions.by_currency.map((bucket) => (
+                    <p className="text-sm text-gray-300" key={bucket.currency ?? 'nd'}>
+                        {bucket.beat_alternative}/{bucket.comparable} {ti('portfolio.wealth.beat')}
+                        {' · '}{money(bucket.difference_vs_alternative, bucket.currency ?? base)}
+                    </p>
+                ))}
+                <div className="mt-2 overflow-x-auto rounded-xl border border-gray-800">
+                    <table className="w-full min-w-[640px] text-left text-sm">
+                        <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
+                            <tr>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.date')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.action')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.alternative')}</th>
+                                <th className="px-3 py-2">{ti('portfolio.wealth.difference')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {data.decisions.items.slice(0, 25).map((item) => (
+                                <tr className="border-t border-gray-800 text-gray-300" key={item.transaction_id}>
+                                    <td className="px-3 py-2">{f.formatDate(item.trade_date)}</td>
+                                    <td className="px-3 py-2">{item.action === 'buy' ? ti('portfolio.wealth.buy') : ti('portfolio.wealth.sell')}</td>
+                                    <td className="px-3 py-2 font-medium text-gray-100">{item.ticker ?? 'N/D'}</td>
+                                    <td className="px-3 py-2">
+                                        {item.alternative === 'mantener_caja'
+                                            ? ti('portfolio.wealth.altCash')
+                                            : ti('portfolio.wealth.altNoSell')}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                        {item.status === 'SIN_DATOS'
+                                            ? `${ti('portfolio.wealth.sinDatos')} (${item.reason ?? ''})`
+                                            : money(item.difference_vs_alternative, item.currency ?? base)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                {data.decisions.note ? <p className="mt-2 text-xs text-gray-500">{data.decisions.note}</p> : null}
+            </section>
+
+            <p className="text-xs text-gray-500">{data.disclaimer}</p>
+        </div>
+    );
+}
