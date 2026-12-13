@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { paperTradingMessage, paperTradingReason } from '@/lib/paper-trading/messages-en';
-import { clientOrderIdAfter, type DemoStateView, type SubmitSplit } from './submit';
+import { clientOrderIdAfter, submitForConfirmation, type TicketConfirmation, type DemoStateView, type SubmitSplit } from './submit';
 import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid, type TicketField } from './ticket-feedback';
 
 function newClientOrderId(): string {
@@ -22,7 +22,7 @@ function newClientOrderId(): string {
  * (nuevas por antiguas) y fecha. No mueve efectivo; el servidor decide y
  * rechaza si no hay posición o si quedarían acciones fraccionarias.
  */
-export function SplitTicket({ submitSplit, disabled, account = null }: { submitSplit: SubmitSplit; disabled?: boolean; account?: DemoStateView | null }) {
+export function SplitTicket({ submitSplit, onConfirmation, disabled, account = null }: { submitSplit: SubmitSplit; onConfirmation?: (state: TicketConfirmation) => void; disabled?: boolean; account?: DemoStateView | null }) {
     const ti = useT();
     const locale = useLocale();
     const uid = useId();
@@ -68,7 +68,11 @@ export function SplitTicket({ submitSplit, disabled, account = null }: { submitS
         setSubmitError(null);
         setPending(true);
         try {
-            const result = await submitSplit({ symbol: sym, ratioNew: n, ratioOld: o, executedAt, clientOrderId: clientOrderId.current });
+            const result = await submitForConfirmation(submitSplit, { symbol: sym, ratioNew: n, ratioOld: o, executedAt, clientOrderId: clientOrderId.current }, onConfirmation);
+            if (!result) {
+                setSubmitError(ti('paperTrading.panel.submitUnconfirmed'));
+                return;
+            }
             if (result.ok) {
                 if (result.outcome === 'filled') {
                     setNotice(ti('paperTrading.split.filled'));

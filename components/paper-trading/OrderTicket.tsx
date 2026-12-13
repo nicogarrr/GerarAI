@@ -11,7 +11,7 @@ import { paperTradingMessage, paperTradingReason } from '@/lib/paper-trading/mes
 import { useRouter } from 'next/navigation';
 import { instrumentKey, type Currency, type OptionContract } from '@/lib/paper-trading/types';
 import { expirationState, isRealDate } from '@/lib/paper-trading/options';
-import { clientOrderIdAfter, parseEsNumber } from './submit';
+import { clientOrderIdAfter, submitForConfirmation, type TicketConfirmation, parseEsNumber } from './submit';
 import { invalidMessage, TicketFeedbackMessages, useExecutedAtLocal, type FieldInvalid, type TicketField } from './ticket-feedback';
 import type { DemoStateView, FillSubmit, SubmitFill } from './submit';
 import type { DemoOptionChainOk, DemoOptionChainResult } from '@/lib/paper-trading/option-chain-view';
@@ -60,7 +60,7 @@ function newClientOrderId(): string {
  * saldo/posición sigue siendo solo del servidor; esto es información, no
  * una barrera. Sin `account` no se muestra nada (nunca se inventa).
  */
-export function OrderTicket({ submitFill, disabled, account = null, fetchOptionChain = null }: { submitFill: SubmitFill; disabled?: boolean; account?: DemoStateView | null; fetchOptionChain?: ((underlying: string) => Promise<DemoOptionChainResult>) | null }) {
+export function OrderTicket({ submitFill, onConfirmation, disabled, account = null, fetchOptionChain = null }: { submitFill: SubmitFill; onConfirmation?: (state: TicketConfirmation) => void; disabled?: boolean; account?: DemoStateView | null; fetchOptionChain?: ((underlying: string) => Promise<DemoOptionChainResult>) | null }) {
     const ti = useT();
     const locale = useLocale();
     const f = useFormat();
@@ -283,7 +283,7 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                               adjusted: false,
                           } satisfies OptionContract,
                       };
-            const result = await submitFill({
+            const result = await submitForConfirmation(submitFill, {
                 instrument,
                 side,
                 openClose,
@@ -293,7 +293,11 @@ export function OrderTicket({ submitFill, disabled, account = null, fetchOptionC
                 fee: parsedFee,
                 executedAt: new Date(executedAtLocal).getTime(),
                 clientOrderId: clientOrderId.current,
-            });
+            }, onConfirmation);
+            if (!result) {
+                setSubmitError(ti('paperTrading.panel.submitUnconfirmed'));
+                return;
+            }
             if (result.ok) {
                 if (result.outcome === 'filled') {
                     setNotice(ti('paperTrading.ticket.filled'));

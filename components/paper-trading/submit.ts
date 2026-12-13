@@ -48,6 +48,27 @@ export type SubmitResult =
     | { ok: true; outcome: SubmitOutcome; reason: string | null; state: DemoStateView }
     | { ok: false; error: string };
 
+export type TicketConfirmation = 'pending' | 'unknown' | 'confirmed';
+
+/** Solo se captura el transporte. Sin respuesta el registro podría existir:
+ * no rotar el id ni tratar una excepción como rechazo del servidor. */
+export async function submitForConfirmation<Input>(
+    submit: (input: Input) => Promise<SubmitResult>,
+    input: Input,
+    onConfirmation?: (state: TicketConfirmation) => void,
+): Promise<SubmitResult | null> {
+    onConfirmation?.('pending');
+    let result: SubmitResult;
+    try {
+        result = await submit(input);
+    } catch {
+        onConfirmation?.('unknown');
+        return null;
+    }
+    onConfirmation?.(result.ok ? 'confirmed' : 'unknown');
+    return result;
+}
+
 /**
  * Politica de idempotencia del clientOrderId tras cada resultado:
  * - filled / rejected / duplicate-con-reason (duplicado de un RECHAZO
