@@ -12,7 +12,9 @@ edades: nunca consultas, parametros ni datos.
 from __future__ import annotations
 
 import logging
+import math
 import re
+from collections import deque
 import threading
 import time
 import traceback
@@ -133,12 +135,18 @@ class SlowRequestMiddleware:
 
     A21: ademas agrega TODAS las peticiones por plantilla de ruta
     (``scope["route"].path``, p. ej. ``/api/propicks/gems``) y vuelca un
-    resumen periodico (n, media, maximo, lentas) al log. Hasta ahora solo
-    existia el aviso >=5 s: Joyas/deep-value/unified no se podian
+    resumen periodico (n, media, p95, maximo, lentas) al log. Hasta ahora
+    solo existia el aviso >=5 s: Joyas/deep-value/unified no se podian
     cronometrar desde logs en ninguna ronda de auditoria (A18-A20,
     «NO VERIFICADO» repetido) y una ruta a 4,9 s sostenida era invisible.
+    La media sola tampoco basta: una ruta con p50 de 50 ms y p95 de 4 s
+    parece sana en media. El p95 sale de las ultimas
+    ``SAMPLES_PER_ROUTE`` muestras por ruta (memoria acotada: rutas x 200
+    floats), con el mismo nearest-rank que scripts/endpoint_latency_stats.
     La plantilla nunca lleva tickers ni ids; sin ruta casada, ``unmatched``.
     """
+
+    SAMPLES_PER_ROUTE = 200
 
     def __init__(  # noqa: ANN001
         self,
@@ -153,8 +161,8 @@ class SlowRequestMiddleware:
         self._pool_out = pool_out
         self.summary_interval_s = summary_interval_s
         self.summary_every = summary_every
-        # clave "GET /plantilla" -> [n, suma_s, max_s, lentas]
-        self._stats: dict[str, list[float]] = {}
+        # clave "GET /plantilla" -> [n, suma_s, max_s, lentas, muestras]
+        self._stats: dict[str, list] = {}
         self._stats_lock = threading.Lock()
         self._window_started = time.monotonic()
         self._window_requests = 0
@@ -166,12 +174,15 @@ class SlowRequestMiddleware:
             template = getattr(route, "path", None) or "unmatched"
             key = f"{scope.get('method', '?')} {template}"
             with self._stats_lock:
-                row = self._stats.setdefault(key, [0, 0.0, 0.0, 0])
+                row = self._stats.setdefault(
+                    key, [0, 0.0, 0.0, 0, deque(maxlen=self.SAMPLES_PER_ROUTE)]
+                )
                 row[0] += 1
                 row[1] += elapsed
                 row[2] = max(row[2], elapsed)
                 if elapsed >= self.threshold_s:
                     row[3] += 1
+                row[4].append(elapsed)
                 self._window_requests += 1
                 now = time.monotonic()
                 due = (
@@ -191,12 +202,22 @@ class SlowRequestMiddleware:
                 self._window_started = now
             summary = " | ".join(
                 f"{name} n={int(n)} avg_ms={total / n * 1000:.0f} "
+                f"p95_ms={self._p95_ms(samples)} "
                 f"max_ms={peak * 1000:.0f} slow={int(slow)}"
-                for name, (n, total, peak, slow) in rows
+                for name, (n, total, peak, slow, samples) in rows
             )
             logger.warning("latency summary window_s=%.0f %s", window_s, summary)
         except Exception:  # noqa: BLE001 - observabilidad: jamas rompe la peticion
             return
+
+    @staticmethod
+    def _p95_ms(samples) -> str:
+        """p95 nearest-rank de las muestras acotadas, en ms enteros."""
+        if not samples:
+            return "-"
+        ordered = sorted(samples)
+        rank = max(1, math.ceil(0.95 * len(ordered)))
+        return f"{ordered[rank - 1] * 1000:.0f}"
 
     def _checked_out(self) -> int | str:
         try:

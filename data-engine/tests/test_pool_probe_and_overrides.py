@@ -263,3 +263,46 @@ def test_latency_summary_unmatched_route_and_no_summary_before_due(caplog):
     with caplog.at_level(logging.WARNING, logger=pool_probe.logger.name):
         asyncio.run(run())
     assert "GET unmatched n=2" in caplog.text
+
+
+def test_latency_summary_includes_bounded_p95(caplog):
+    """Media sana + cola mala: el p95 del resumen lo hace visible."""
+    from types import SimpleNamespace
+
+    async def app(scope, receive, send):  # pragma: no cover - no se llama
+        raise AssertionError
+
+    mw = pool_probe.SlowRequestMiddleware(
+        app, threshold_s=5.0, pool_out=lambda: 0,
+        summary_interval_s=0, summary_every=20,
+    )
+    scope = {"method": "GET", "route": SimpleNamespace(path="/api/propicks/gems")}
+    with caplog.at_level(logging.WARNING, logger=pool_probe.logger.name):
+        for _ in range(18):
+            mw._record(scope, 0.05)   # 50 ms
+        mw._record(scope, 4.0)        # cola: 4 s, bajo el umbral de lenta
+        mw._record(scope, 4.0)
+    message = " ".join(r.getMessage() for r in caplog.records)
+    assert "latency summary" in message
+    assert "GET /api/propicks/gems n=20" in message
+    # nearest-rank: ceil(0.95*20)=19 -> la muestra 19 de 20 ordenadas = 4 s.
+    assert "p95_ms=4000" in message
+    assert "max_ms=4000" in message
+    assert "slow=0" in message
+
+
+def test_latency_samples_are_bounded_per_route():
+    async def app(scope, receive, send):  # pragma: no cover - no se llama
+        raise AssertionError
+
+    mw = pool_probe.SlowRequestMiddleware(
+        app, threshold_s=5.0, pool_out=lambda: 0,
+        summary_interval_s=0, summary_every=0,
+    )
+    scope = {"method": "GET", "route": None}
+    for i in range(mw.SAMPLES_PER_ROUTE + 50):
+        mw._record(scope, i / 1000)
+    row = mw._stats["GET unmatched"]
+    assert row[0] == mw.SAMPLES_PER_ROUTE + 50
+    assert len(row[4]) == mw.SAMPLES_PER_ROUTE
+    assert pool_probe.SlowRequestMiddleware._p95_ms([]) == "-"
