@@ -23,7 +23,6 @@ import {
   History,
   Home,
   Layers,
-  Library,
   Lightbulb,
   LineChart,
   Newspaper,
@@ -145,7 +144,6 @@ export const NAV_SECTIONS: NavSection[] = [
         // Hijos del antiguo subnav de Research (ver nota en Cartera).
         children: [
           { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper },
-          { href: '/research/sources', labelKey: 'nav.items.fuentes', icon: Library },
           { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: History },
         ],
       },
@@ -248,7 +246,6 @@ export const ROUTE_CATALOG: NavSection[] = [
         searchAliasKey: 'nav.items.empresas',
         children: [
           { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper, hub: '/research' },
-          { href: '/research/sources', labelKey: 'nav.items.fuentes', icon: Library, hub: '/research' },
         ],
       },
       {
@@ -308,9 +305,6 @@ export const ROUTE_CATALOG: NavSection[] = [
           // 2026-12-13); entra en el catalogo (migas y buscador) y como
           // hijo de Descubrir en el menu lateral.
           { href: '/inversores/aprender', labelKey: 'investors.nav.learn', icon: GraduationCap, hub: '/discover' },
-          // Canales vive bajo /inversores pero pertenece al hub de
-          // Biblioteca: alli mandan las pestañas de Conocimiento.
-          { href: '/inversores/canales', labelKey: 'nav.items.canales', icon: Users, hub: '/knowledge' },
         ],
       },
       // La campana de la cabecera es el acceso fijo y Alertas
@@ -430,7 +424,7 @@ export function isNavItemExact(pathname: string, href: string): boolean {
 /**
  * Hub de una ruta, derivado del ROUTE_CATALOG (una sola fuente): el hub es el
  * del href mas largo del catalogo que prefija la ruta. Asi /research/MSFT cae
- * en Research y /inversores/canales en Biblioteca sin listas paralelas que
+ * en Research sin listas paralelas que
  * sincronizar a mano. Ruta fuera del catalogo (/security, landing) -> null.
  */
 export function sectionForRoute(pathname: string): string | null {
