@@ -49,7 +49,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/metodologia', '/help', '/privacidad', '/terminos'],
+        allow: ['/', '/metodologia', '/help', '/privacidad', '/terminos', '/cookies', '/estado'],
         disallow: DISALLOWED,
       },
     ],
