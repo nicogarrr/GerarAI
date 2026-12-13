@@ -107,6 +107,17 @@ describe('ThesisGenerateButton: feedback honesto', () => {
         expect(m.router.refresh).not.toHaveBeenCalled();
     }, 20000);
 
+    it('anuncia la generación con evidencia parcial sin tratarla como un fallo del trabajo', async () => {
+        m.start.mockResolvedValue({
+            ...runningJob(), status: 'succeeded', result: { version: 9, evidence_degraded: true },
+        });
+        render(<ThesisGenerateButton ticker="TEST" />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Generar tesis' }));
+        expect(await screen.findByRole('status')).toHaveTextContent('Evidencia parcial');
+        expect(screen.getByRole('link', { name: /tesis v9/i })).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('muestra el fallo de un trabajo conocido en lenguaje claro, sin la clase cruda', async () => {
         m.latest.mockResolvedValue({ ...runningJob(), status: 'failed', error_class: 'FreeLLMUnavailable' });
         render(<ThesisGenerateButton ticker="TEST" />);

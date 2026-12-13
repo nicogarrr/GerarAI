@@ -496,3 +496,27 @@ def test_deep_narrative_failure_keeps_deterministic_narrative(db, monkeypatch):
     # La narrativa persistida es la base (sin_datos con la evidencia doblada),
     # nunca una narrativa LLM a medias.
     assert all(s.get("titulo") != "Narrativa profunda" for s in version.narrative_sections)
+
+
+@pytest.mark.parametrize("leg,partial", [
+    ("company_documents", True), ("legacy_vector", True),
+    ("knowledge_rag_v2_abstained", False), (None, False),
+])
+def test_evidence_degradation_persists_per_version_without_diagnostic_text(db, monkeypatch, leg, partial):
+    from app.api.routes.thesis import thesis_versions
+
+    _company(db)
+    service = _service(monkeypatch, VALUATION_OK)
+
+    def retrieve(_session, _company, diagnostics):
+        diagnostics.update(degraded=[leg] if leg else [], notes=["private-downstream-detail"])
+        return []
+
+    monkeypatch.setattr(module, "retrieve_thesis_context", retrieve)
+    v = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    db.expire_all()
+    [payload] = thesis_versions("POOL", page=1, page_size=25, db=db)
+    assert payload["id"] == v.id
+    assert (payload["valuation_basis"].get("evidence_degraded") is True) is partial
+    assert ("Evidencia parcial" in payload["thesis_markdown"]) is partial
+    assert "private-downstream-detail" not in repr(payload)

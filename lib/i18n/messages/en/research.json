@@ -1255,6 +1255,7 @@
     "generatedOn": "generated on {date}",
     "staleData": "New data available — consider regenerating",
     "finalPending": "Generation finished, awaiting approval. The automatic source audit and the approval to publish are separate steps; see the audit result under Sources.",
+    "evidenceDegraded": "Partial evidence: the document search could not be completed. This version may be missing sources.",
     "draftReview": "Draft in review: unaudited text",
     "provisionalTitle": "Provisional thesis",
     "provisionalBody": "Published with the available evidence. Some data is missing to complete it: the app will ask you for it and never makes it up.",

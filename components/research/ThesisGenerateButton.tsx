@@ -246,10 +246,13 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
                 </p>
             ) : null}
             {startedHere && job?.status === 'succeeded' ? (
-                <p className="text-sm text-teal-300">
+                <p role="status" className="text-sm text-teal-300">
                     {t('research.thesisGenerate.generated', { version: job.result?.version ?? '?' })}
                     {job.result?.status && Object.hasOwn(THESIS_STATUS_LABELS, job.result.status) ? ` (${t(THESIS_STATUS_LABELS[job.result.status as keyof typeof THESIS_STATUS_LABELS])})` : ''}.
                     {' '}
+                    {job.result?.evidence_degraded === true ? (
+                        <span className="text-amber-200">{t('research.memo.evidenceDegraded')}{' '}</span>
+                    ) : null}
                     <Link
                         href={`/research/${encodeURIComponent(ticker)}?view=thesis`}
                         onClick={(event) => {

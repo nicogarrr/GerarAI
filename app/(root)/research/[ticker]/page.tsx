@@ -1532,6 +1532,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             latestVersion={data.thesis?.version ?? null}
             riskNotes={[
               ...(snapshot?.model_summary && !snapshot.model_summary.publishable ? [t('research.fichaRiskPartialValuation')] : []),
+              ...(data.thesis?.valuation_basis?.evidence_degraded === true ? [t('research.memo.evidenceDegraded')] : []),
               ...((data.thesis?.missing_inputs?.length ?? 0) > 0 ? [t('research.fichaRiskMissingInputs', { count: data.thesis?.missing_inputs?.length ?? 0 })] : []),
               ...(typeof data.thesis?.red_team_score === 'number' && data.thesis.red_team_score < 40 ? [t('research.fichaRiskRedTeam', { score: data.thesis.red_team_score })] : []),
             ]}

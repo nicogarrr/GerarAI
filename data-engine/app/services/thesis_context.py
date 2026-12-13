@@ -12,10 +12,12 @@ from app.services.rag import RAGIndex
 logger = logging.getLogger(__name__)
 
 
-def retrieve_thesis_context(db: Session, company: Company) -> list[dict]:
+def retrieve_thesis_context(db: Session, company: Company, diagnostics: dict | None = None) -> list[dict]:
+    """Filas citables y, por separado, incidencias de la recuperación documental."""
     tenant_id = db.info.get("tenant_id")
-    if tenant_id is None:
+    if type(tenant_id) is not int or tenant_id <= 0:
         return []
+    company_search_failed = False
     try:
         hits = RAGIndex().search(
             f"{company.ticker} business risks financial results regulatory filings",
@@ -30,7 +32,11 @@ def retrieve_thesis_context(db: Session, company: Company) -> list[dict]:
             "RAG legacy de tesis no disponible (%s); contexto solo de biblioteca",
             type(exc).__name__,
         )
-        return []
+        # No se descarta la biblioteca por un fallo al buscar documentos de empresa.
+        hits = []
+        company_search_failed = True
+        if diagnostics is not None:
+            diagnostics.setdefault("degraded", []).append("company_documents")
     # Hidratacion en lote: una consulta para todos los chunks citados, no
     # una por hit. Los filtros de tenant/empresa son los mismos.
     chunk_ids = []
@@ -77,5 +83,7 @@ def retrieve_thesis_context(db: Session, company: Company) -> list[dict]:
             "chunk_index": chunk.chunk_index,
         })
     return contexts + retrieve_library_context(
-        db, f"{company.ticker} investment principles capital allocation business risks"
+        db, f"{company.ticker} investment principles capital allocation business risks",
+        # Con el índice caído todavía puede haber doctrina de este tenant en SQL.
+        lexical_fallback=company_search_failed, diagnostics=diagnostics,
     )

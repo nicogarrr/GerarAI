@@ -79,3 +79,15 @@ describe('ThesisMemo badges de cabecera', () => {
         expect(canShowThesisText(thesis({ status: 'draft' }), null)).toBe(false);
     });
 });
+
+
+describe('ThesisMemo: evidencia parcial', () => {
+    it.each([['es', 'Evidencia parcial'], ['en', 'Partial evidence']] as const)('explica el fallo en %s', (locale, title) => {
+        const { rerender } = render(<ThesisMemo locale={locale} thesis={thesis({
+            status: 'published', valuation_basis: { evidence_degraded: true },
+        })} />);
+        expect(screen.getByText(new RegExp(title))).toHaveAttribute('role', 'status');
+        rerender(<ThesisMemo locale={locale} thesis={thesis({ status: 'published' })} />);
+        expect(screen.queryByText(new RegExp(title))).not.toBeInTheDocument();
+    });
+});

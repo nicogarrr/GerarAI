@@ -1576,7 +1576,13 @@ class ThesisService:
         # Narrativa libre INFERIDA desde noticias reales; fallo => "Sin datos".
         # Usa solo el modelo gratuito configurado, sin scheduler.
         filing_items = ((evidence.get("sources") or {}).get("filings") or {}).get("items") or []
-        rag_context = retrieve_thesis_context(db, company)
+        retrieval: dict = {}
+        rag_context = retrieve_thesis_context(db, company, retrieval)
+        # Una abstención por relevancia no es una caída. No guardar en una
+        # tesis compartible las notas operativas ni las excepciones del índice.
+        evidence_degraded = any(
+            leg != "knowledge_rag_v2_abstained" for leg in retrieval.get("degraded", [])
+        )
         narrative_sections = prepared_narrative or sin_datos()
         # Capa de narrativa extensa: el modelo configurado (OpenCode Go en
         # main, ruta deep_thesis) REDACTA la explicacion de cifras, supuestos
@@ -1664,6 +1670,11 @@ class ThesisService:
         salvedad_tail = SALVEDAD_MEMO_ES + "\n"
         thesis_markdown = thesis_markdown[: -len(salvedad_tail)]
         thesis_markdown += "\n\n## 23. Contexto y citas documentales\n"
+        if evidence_degraded:
+            thesis_markdown += (
+                "\nEvidencia parcial: no se pudo completar la búsqueda documental. "
+                "Pueden faltar fuentes en esta versión.\n"
+            )
         for section in evidence_sections(filing_items, rag_context).values():
             thesis_markdown += f"\n### {section['titulo']}\n"
             thesis_markdown += "\n\n".join(section["parrafos"]) + "\n"
@@ -1724,6 +1735,8 @@ class ThesisService:
             }
 
         valuation_basis = {**(valuation_basis or {}), RULES_ORIGIN_KEY: rules_origin}
+        if evidence_degraded:
+            valuation_basis["evidence_degraded"] = True
         _phase("persist_thesis")
         thesis = ThesisVersion(
             company_id=company.id,
