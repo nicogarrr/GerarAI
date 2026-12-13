@@ -1455,10 +1455,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           return (
             <p role="status" className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
               {reason === 'valuable' ? t('research.valuability.review') : researchValuabilityReasonLabel(reason, t)}
-              {thesisReason ? (
+              {thesisReason && overviewThesis.state !== 'ok' ? (
                 <>
                   {' · '}
-                  <Link className="underline hover:text-amber-100" href="#tesis-actual">{t('research.fichaReadFullThesis')}</Link>
+                  <Link className="inline-flex min-h-11 items-center underline hover:text-amber-100" href="#tesis-actual">{t('research.fichaReadFullThesis')}</Link>
                 </>
               ) : null}
             </p>
@@ -2439,7 +2439,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         ) : null}
         <div className="space-y-10">
           {sections.map((section, index) => (section.id ? (
-            <section aria-label={section.title} className="scroll-mt-24 space-y-5" id={section.id} key={section.id}>
+            <section aria-label={section.title} className="scroll-mt-24 space-y-5" id={section.id} key={section.id} tabIndex={-1}>
               {section.title ? <h2 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{section.title}{section.id && SECTION_INTRO_KEYS[section.id] ? <InfoTip label={section.title}><p>{t(SECTION_INTRO_KEYS[section.id])}</p></InfoTip> : null}</h2> : null}
               {section.node}
             </section>

@@ -29,6 +29,8 @@ interface ScrollTarget {
 interface ScrollToHashDeps {
     getElementById?: (id: string) => ScrollTarget | null;
     getCurrentHash?: () => string;
+    /** Una sola vez al llegar, no en la corrección posterior de layout. */
+    onArrive?: (target: ScrollTarget) => void;
     setTimeoutFn?: (callback: () => void, ms: number) => void;
     /** Ritmo de reintento; por defecto RETRY_INTERVAL_MS. */
     intervalMs?: number;
@@ -82,6 +84,7 @@ export function scrollToHashAnchor(hash: string, deps: ScrollToHashDeps = {}): v
             const element = getElementById(hash);
             if (element) {
                 element.scrollIntoView({ block: 'start' });
+                deps.onArrive?.(element);
                 // Las secciones Suspense de arriba (gráfico, cotización)
                 // pueden resolver DESPUÉS y empujar el ancla: una segunda
                 // pasada absorbe ese layout shift si el hash sigue activo.

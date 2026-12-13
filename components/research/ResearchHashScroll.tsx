@@ -51,7 +51,17 @@ export function ResearchHashScroll() {
     const scrollToCurrentHash = () => {
       const hash = currentHashId() ?? fallback;
       if (!hash) return;
+      const origin = document.activeElement;
       scrollToHashAnchor(hash, {
+        onArrive: (target) => {
+          // Un enlace antiguo (?section=…) también debe trasladar el foco:
+          // si no, Tab vuelve al principio de la ficha. Si el usuario ya se
+          // ha movido durante Suspense, respetamos su nueva posición.
+          if (!(target instanceof HTMLElement) || !target.matches('section[tabindex="-1"]')) return;
+          const active = document.activeElement;
+          if (active !== document.body && (active !== origin || !(active instanceof HTMLAnchorElement))) return;
+          target.focus({ preventScroll: true });
+        },
         getCurrentHash: guardedHash,
         intervalMs: POLL_INTERVAL_MS,
         maxAttempts: MAX_POLLS,

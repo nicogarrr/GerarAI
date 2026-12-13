@@ -30,6 +30,25 @@ describe('scrollToHashAnchor', () => {
         return deps;
     }
 
+    it('notifica la llegada solo una vez, sin volver a enfocar al corregir el desplazamiento', () => {
+        const d = harness('#valoracion');
+        const onArrive = vi.fn();
+        scrollToHashAnchor('valoracion', { ...d, onArrive });
+        d.run(2);
+        expect(onArrive).toHaveBeenCalledTimes(1);
+        expect(onArrive).toHaveBeenCalledWith(d.el);
+        expect(d.el.scrollIntoView).toHaveBeenCalledTimes(2);
+    });
+
+    it('no notifica una llegada cancelada por otro destino', () => {
+        const d = harness('#tesis-actual');
+        const onArrive = vi.fn();
+        scrollToHashAnchor('tesis-actual', { ...d, onArrive });
+        d.setHash('#otro');
+        d.run(2);
+        expect(onArrive).not.toHaveBeenCalled();
+    });
+
     it('hash ya comprometido y elemento presente: scroll inmediato + segunda pasada contra layout shift', () => {
         const d = harness('#grafico');
         scrollToHashAnchor('grafico', d);
