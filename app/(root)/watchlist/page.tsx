@@ -825,7 +825,13 @@ export default async function WatchlistPage({
                         dos veces en el payload RSC y en el HTML (661.831 B en 44 chunks
                         medido en prod, 2026-11-14). El contenido visible en cada
                         viewport es el de antes. */}
-                    <div id="watchlist-detalles" className="surface-card scroll-mt-24 overflow-hidden rounded-xl border-gray-700/60 bg-surface-1 max-xl:border-0 xl:border">
+                    <div
+                        id="watchlist-detalles"
+                        role="group"
+                        aria-label={t('watchlist.page.overview.details')}
+                        tabIndex={-1}
+                        className="surface-card mx-1 scroll-mt-24 overflow-hidden rounded-xl border-gray-700/60 bg-surface-1 max-xl:border-0 xl:border"
+                    >
                         <Table className="block xl:table" regionLabel={t('watchlist.page.tableRegion')} regionClassName="xl:max-h-[80vh] xl:overflow-y-auto">
                             <TableCaption className="sr-only">{t('watchlist.page.tableCaption')}</TableCaption>
                             {/* Cabecera fija al hacer scroll dentro de la region en xl
@@ -1081,15 +1087,25 @@ export default async function WatchlistPage({
                 <DcaPanelStream promise={dcaPromise} ti={t} locale={locale} />
             </Suspense>
             <Suspense fallback={null}><New13fSection promise={new13fPromise} t={t} /></Suspense>
-        <section id="watchlist-analisis" className="scroll-mt-24">
-        {metricSort ? (
-            <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />
-        ) : (
-            <Suspense fallback={initialBasics ? <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} /> : null}>
-                <StocksStream promise={entriesStocksPromise} render={(stocks) => <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} />} />
-            </Suspense>
-        )}
-        </section>
+            {!unavailable && watchlistStocks.length > 0 ? (
+                <div
+                    id="watchlist-analisis"
+                    role="group"
+                    aria-label={t('watchlist.page.overview.analysis')}
+                    tabIndex={-1}
+                    className="mx-1 scroll-mt-24 rounded"
+                >
+                    {metricSort ? (
+                        <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />
+                    ) : (
+                        <Suspense fallback={initialBasics
+                            ? <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />
+                            : <p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
+                            <StocksStream promise={entriesStocksPromise} render={(stocks) => <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} />} />
+                        </Suspense>
+                    )}
+                </div>
+            ) : null}
         </main>
         </WatchlistMembership>
     );
