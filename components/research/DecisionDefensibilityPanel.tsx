@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { Panel } from '@/components/ui/panel';
-import { getFormat, getT } from '@/lib/i18n/server';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import type { TranslationKey } from '@/lib/i18n/t';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { lookupResearchLabel } from '@/lib/research/label-lookup';
@@ -9,6 +9,7 @@ import {
     summarizeDefensibility,
     type DefensibilityCatalyst,
 } from '@/lib/research/defensibility';
+import { invalidationRuleViews } from '@/lib/research/thesis-invalidation-rules';
 
 type Catalyst = DefensibilityCatalyst;
 
@@ -26,6 +27,7 @@ export type DefensibilityThesis = {
     invalidation_rules?: unknown[] | null;
     valuation_basis?: {
         valuation_publishable?: boolean | null;
+        invalidation_rules_origin?: string | null;
         insufficient_signature?: { missing_inputs?: string[] | null } | null;
         value_currency?: string | null;
     } | null;
@@ -47,19 +49,6 @@ function sourceLabel(source: string | null | undefined, t: TranslateFn): string 
     if (!source) return '—';
     const key = lookupResearchLabel(CATALYST_SOURCE_KEYS, source);
     return key ? t(key) : source;
-}
-
-function invalidationText(rule: unknown): string | null {
-    if (typeof rule === 'string') return rule;
-    if (!rule || typeof rule !== 'object') return null;
-    const item = rule as Record<string, unknown>;
-    const description = item.description ?? item.descripcion ?? item.detail;
-    if (typeof description === 'string' && description.trim()) return description;
-    const metric = item.metric ?? item.metric_key;
-    const operator = item.operator ?? item.condition;
-    const threshold = item.threshold ?? item.value;
-    const parts = [metric, operator, threshold].filter((part) => part !== null && part !== undefined);
-    return parts.length ? parts.map(String).join(' ') : null;
 }
 
 function numeric(value: number | string | null | undefined): number | null {
@@ -88,13 +77,14 @@ export async function DecisionDefensibilityPanel({
     statusLabel: string;
     modelPublishable?: boolean | null;
 }) {
-    const [t, f] = await Promise.all([getT(), getFormat()]);
+    const [t, f, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
     const catalysts = asCatalysts(thesis.catalysts);
     const publishable = thesis.valuation_basis?.valuation_publishable ?? modelPublishable ?? null;
     const { real, inferred, verdict } = summarizeDefensibility(catalysts, publishable);
-    const rules = (thesis.invalidation_rules ?? [])
-        .map(invalidationText)
-        .filter((item): item is string => Boolean(item));
+    // Todas, localizadas: cortar a 3 en silencio escondía justo el criterio
+    // que invalida la decisión (máx. 20 en backend, normalmente pocas).
+    const rules = invalidationRuleViews(thesis.invalidation_rules, locale);
+    const rulesByUser = thesis.valuation_basis?.invalidation_rules_origin === 'user';
     const missing =
         thesis.missing_inputs ??
         thesis.valuation_basis?.insufficient_signature?.missing_inputs ??
@@ -203,10 +193,18 @@ export async function DecisionDefensibilityPanel({
                 <section>
                     <h3 className="text-sm font-semibold text-gray-100">
                         {t('research.defensibility.invalidationRules')} <span className="text-gray-400">({rules.length})</span>
+                        {rulesByUser && rules.length ? (
+                            <Badge variant="outline" className="ml-2 border-teal-800/70 text-teal-200">{t('research.defensibility.rulesByUser')}</Badge>
+                        ) : null}
                     </h3>
                     {rules.length ? (
                         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-300">
-                            {rules.slice(0, 3).map((rule, index) => <li key={`${rule}-${index}`}>{rule}</li>)}
+                            {rules.map((rule, index) => (
+                                <li key={`${rule.label}-${index}`}>
+                                    <span className="tabular-nums">{rule.label}</span>
+                                    {rule.description ? <span className="block text-xs text-gray-400">{rule.description}</span> : null}
+                                </li>
+                            ))}
                         </ul>
                     ) : (
                         <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noRules')}</p>

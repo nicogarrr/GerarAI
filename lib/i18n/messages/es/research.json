@@ -1044,7 +1044,10 @@
     "sell": "Venta",
     "fairNone": "Valor justo ese día: sin valoración previa a la operación.",
     "fairValue": "Valor justo ese día: {value} ({origin})",
-    "fairMargin": " · margen {pct}"
+    "fairMargin": " · margen {pct}",
+    "statusOpen": "sin revisar",
+    "statusReviewed": "revisada",
+    "priceAtDecision": "precio al registrar {price}"
   },
   "expect": {
     "title": "Expectativa vs realidad",
@@ -3106,7 +3109,8 @@
     "note": "Una fecha inferida no es una confirmación. Si no hay fuente y fecha, la app lo dice.",
     "sourceEarningsCalendar": "calendario de resultados",
     "sourceOfficialCatalyst": "anuncio oficial",
-    "confirmed": "confirmada"
+    "confirmed": "confirmada",
+    "rulesByUser": "definidas por ti"
   },
   "transcriptsPdf": {
     "noTranscript": "Aún no hay ninguna transcripción de este ticker",

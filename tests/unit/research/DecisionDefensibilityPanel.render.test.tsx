@@ -7,6 +7,7 @@ const { settings } = vi.hoisted(() => ({ settings: { locale: 'es' as 'es' | 'en'
 
 vi.mock('@/lib/i18n/server', () => ({
     getT: async () => createTranslator(settings.locale),
+    getLocale: async () => settings.locale,
     getFormat: async () => ({
         formatDate: (value: string) => value,
         formatPrice: (value: number) => String(value),
@@ -77,6 +78,25 @@ describe('DecisionDefensibilityPanel: el veredicto se pinta con texto real, no c
         } finally {
             settings.locale = 'es';
         }
+    });
+
+    it('muestra todas las reglas de invalidación localizadas, sin corte silencioso ni clave cruda', async () => {
+        const rules = [
+            { metric: 'margen_seguridad_pct', operator: '<=', threshold: -10, description: 'Si cotiza cara, salgo' },
+            { metric: 'precio', operator: '<', threshold: 42.5 },
+            { metric: 'variacion_desde_tesis_pct', operator: '>', threshold: 30 },
+            { metric: 'metrica:roic', operator: '<', threshold: 0.08 },
+            'Pierde el contrato principal',
+        ];
+        await show({ invalidation_rules: rules, valuation_basis: { invalidation_rules_origin: 'user' } }, true);
+        expect(screen.getByText(/margen de seguridad ≤ -10,00 %/)).toBeInTheDocument();
+        expect(screen.getByText('Si cotiza cara, salgo')).toBeInTheDocument();
+        expect(screen.getByText(/precio < 42,50/)).toBeInTheDocument();
+        expect(screen.getByText(/variación desde la tesis > 30,00 %/)).toBeInTheDocument();
+        expect(screen.getByText(/roic < 0,08/)).toBeInTheDocument();
+        expect(screen.getByText('Pierde el contrato principal')).toBeInTheDocument();
+        expect(screen.getByText('definidas por ti')).toBeInTheDocument();
+        expect(screen.queryByText(/margen_seguridad_pct/)).toBeNull();
     });
 
     it('las 6 claves del veredicto existen en es y en (se leen por lookup literal)', () => {

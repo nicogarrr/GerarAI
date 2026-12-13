@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    coerceInvalidationRules, describeInvalidationRule, formatThresholdEs, invalidationMetricLabel, isPercentMetric, parseThreshold,
+    coerceInvalidationRules, describeInvalidationRule, formatThresholdEs, invalidationMetricLabel, invalidationRuleViews, isPercentMetric, parseThreshold,
 } from '@/lib/research/thesis-invalidation-rules';
 
 describe('parseThreshold', () => {
@@ -61,5 +61,32 @@ describe('coerceInvalidationRules', () => {
     it('umbral numérico NaN/ausente no pasa a regla con NaN', () => {
         const out = coerceInvalidationRules([{ metric: 'precio', operator: '<' }, { metric: 'precio', operator: '<', threshold: '' }]);
         expect(out).toEqual([]);
+    });
+});
+
+describe('invalidationRuleViews: memoria completa y localizada', () => {
+    it('describe la estructurada sin clave cruda y conserva la descripción del usuario', () => {
+        expect(invalidationRuleViews([
+            { metric: 'margen_seguridad_pct', operator: '<=', threshold: -10, description: 'Si cotiza cara, salgo' },
+            { metric: 'precio', operator: '<', threshold: 42.5 },
+        ])).toEqual([
+            { label: 'margen de seguridad ≤ -10,00 %', description: 'Si cotiza cara, salgo' },
+            { label: 'precio < 42,50', description: null },
+        ]);
+        expect(invalidationRuleViews([{ metric: 'margen_seguridad_pct', operator: '<=', threshold: -10 }], 'en'))
+            .toEqual([{ label: 'margin of safety ≤ -10.00%', description: null }]);
+    });
+    it('no pierde lo legado en texto ni inventa reglas', () => {
+        expect(invalidationRuleViews([' Pierde el contrato principal ', { descripcion: 'ROIC bajo el WACC' }, null, 7, '']))
+            .toEqual([
+                { label: 'Pierde el contrato principal', description: null },
+                { label: 'ROIC bajo el WACC', description: null },
+            ]);
+        expect(invalidationRuleViews(null)).toEqual([]);
+        expect(invalidationRuleViews('precio < 1')).toEqual([]);
+    });
+    it('descripción idéntica a la etiqueta no se duplica', () => {
+        expect(invalidationRuleViews([{ metric: 'precio', operator: '<', threshold: 1, description: 'precio < 1,00' }]))
+            .toEqual([{ label: 'precio < 1,00', description: null }]);
     });
 });
