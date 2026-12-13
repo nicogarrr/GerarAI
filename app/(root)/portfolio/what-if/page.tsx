@@ -11,7 +11,6 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
 
-import PortfolioRiskTabs from '@/components/portfolio/PortfolioRiskTabs';
 import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -49,7 +48,6 @@ export default async function PortfolioWhatIfPage() {
   }));
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
-            <PortfolioRiskTabs />
       <header className="flex flex-col gap-4 border-b border-gray-800 pb-5">
         <div>
           <Button asChild className="mb-4" size="sm" variant="ghost">
