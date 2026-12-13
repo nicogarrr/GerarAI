@@ -36,17 +36,19 @@ describe('HomeMarketStrip', () => {
         expect(screen.getByText('S&P 500')).toBeTruthy();
         expect(screen.getByText('5.500,12 ptos.')).toBeTruthy();
         expect(screen.getByText('+1,25 %')).toBeTruthy();
-        // Sesión y actualización en una línea, hora de Madrid
-        // (priceAsOf 1733000000 = 30 nov, 21:53 CET).
-        expect(screen.getByText(/Sesión del 30 nov · Actualizado 30 nov, 21:53/)).toBeTruthy();
+        // Fecha discreta junto al nombre, sin frases explicativas
+        // (priceAsOf 1733000000 = 30 nov en zona de mercado).
+        expect(screen.getByTestId('market-row-freshness')).toHaveTextContent('30 nov');
+        expect(screen.queryByText(/Sesión|Actualizado|vela diaria/)).toBeNull();
         expect(screen.queryByText('Nasdaq')).toBeNull();
     });
 
-    it('declara la fecha ausente en vez de rellenarla', async () => {
+    it('sin fecha no pinta nada en vez de rellenarla o declararla', async () => {
         mocks.result = { data: [{ ...index, priceAsOf: null }], error: null };
         render(await HomeMarketStrip());
 
-        expect(screen.getByText('Fecha N/D')).toBeTruthy();
+        expect(screen.queryByText('Fecha N/D')).toBeNull();
+        expect(screen.queryByTestId('market-row-freshness')).toBeNull();
         expect(screen.getByText('+1,25 %')).toBeTruthy();
     });
 
@@ -70,7 +72,8 @@ describe('HomeMarketStrip', () => {
         render(await HomeMarketStrip());
 
         expect(screen.getByText('Market')).toBeTruthy();
-        expect(screen.getByText(/Session Nov 30 · Updated Nov 30, 09:53 PM/)).toBeTruthy();
+        expect(screen.getByTestId('market-row-freshness')).toHaveTextContent('Nov 30');
+        expect(screen.queryByText(/Session|Updated|daily candle/)).toBeNull();
         expect(screen.getByText('Open screener')).toBeTruthy();
     });
 
