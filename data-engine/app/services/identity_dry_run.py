@@ -9,19 +9,15 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.services.isin import is_valid_isin
+
 FIELDS = ("ticker", "name", "isin", "mic", "quote_unit")
 QUOTE_UNITS = frozenset({"EUR", "GBP", "GBX", "GBp", "MXN", "USD", "CAD", "CHF", "SEK", "NOK", "DKK"})
 
-
-def _valid_isin(value: str) -> bool:
-    if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", value) is None:
-        return False
-    digits = "".join(str(ord(c) - 55) if c.isalpha() else c for c in value)
-    total = 0
-    for index, digit in enumerate(reversed(digits)):
-        n = int(digit) * (2 if index % 2 else 1)
-        total += n // 10 + n % 10
-    return total % 10 == 0
+# Canonical ISO 6166 validation lives in app.services.isin (pure module,
+# so this offline handoff stays free of database imports). The private
+# name stays: scripts/backfill_company_isin.py imports it from here.
+_valid_isin = is_valid_isin
 
 
 def _has_evidence(item: dict, field: str) -> bool:
