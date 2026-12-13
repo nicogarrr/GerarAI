@@ -14,6 +14,8 @@ import { existsSync, readFileSync } from 'node:fs';
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
 // en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
 import { requiresSession } from '../lib/auth/session-gate.ts';
+// @ts-expect-error -- idem, extensión .ts solo para node --test.
+import { legacyRedirect } from '../lib/routing/legacy-redirects.ts';
 
 describe('middleware de sesión', () => {
     it('existe en la raíz del repo', () => {
@@ -80,5 +82,34 @@ describe('middleware de sesión', () => {
         for (const priv of ['/t', '/track-record', '/taxes', '/tesis', '/research/AAPL/tesis']) {
             assert.equal(requiresSession(priv), true, `${priv} no es un enlace /t/ y debe exigir sesión`);
         }
+    });
+
+    it('las rutas históricas redirigen en el middleware, no en next.config (cabeceras de seguridad)', () => {
+        // En next.config `redirects()` respondía antes del middleware y sin
+        // HSTS/CSP (medido en producción 2026-12-13): el mapa vive en
+        // lib/routing/legacy-redirects.ts y el middleware responde 308 + CSP.
+        const expected: Record<string, string> = {
+            '/research/settings': '/settings',
+            '/movers': '/screener?vista=subidas',
+            '/stocks': '/screener',
+            '/methodology': '/metodologia',
+            '/inversores/carteras': '/inversores',
+            '/inversores/mas-compradas': '/ownership?vista=mas-compradas',
+            '/inversores/solape': '/ownership?vista=solape',
+            '/inversores/canales': '/inversores/aprender',
+            '/inversores/videos': '/inversores',
+            '/login': '/sign-in',
+            '/register': '/sign-up',
+            '/signup': '/sign-up',
+        };
+        for (const [from, to] of Object.entries(expected)) {
+            assert.equal(legacyRedirect(from), to, `${from} debe redirigir a ${to}`);
+        }
+        for (const live of ['/', '/sign-in', '/inversores', '/inversores/aprender', '/screener', '/research/AAPL']) {
+            assert.equal(legacyRedirect(live), null, `${live} es una ruta viva, no redirige`);
+        }
+        assert.match(mw, /legacyRedirect\(request\.nextUrl\.pathname\)/);
+        assert.ok(!readFileSync('next.config.ts', 'utf8').includes('async redirects()'),
+            'next.config no debe recuperar redirects(): saldrían sin cabeceras de seguridad');
     });
 });
