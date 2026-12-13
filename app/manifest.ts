@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'GerarAI — Research OS de inversión',
     short_name: 'GerarAI',
-    description: 'Tu memoria de inversor a largo plazo: tesis, alertas y cartera.',
+    description: 'Tu memoria de inversor para cualquier plazo —intradía, corto, medio o largo—: tesis, alertas y cartera.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
