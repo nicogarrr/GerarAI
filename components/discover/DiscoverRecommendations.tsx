@@ -6,9 +6,11 @@ import { reasonDisplayText } from '@/components/proPicks/monthlyRebalance';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 
 /**
- * «Recomendaciones»: el Top 20 de ProPicks dentro de Descubrir (auditoría 5
+ * «Recomendaciones»: el Top 5 de ProPicks dentro de Descubrir (auditoría 5
  * §4). Misma fuente y mismos parámetros que /propicks: la vista no toca la
- * lógica del ranking, solo la ubica donde el usuario la busca. Cada fila: el
+ * lógica del ranking, solo la ubica donde el usuario la busca. Descubrir es
+ * un hub: cinco filas y enlace a /propicks para la selección completa;
+ * veinte filas convertían la página en un scroll sin fin antes del mercado. Cada fila: el
  * primer motivo de confianza, nivel localizado y fecha del dato.
  * Si el embudo falla o no hay selección, se declara y se enlaza a /propicks:
  * nunca un skeleton atascado ni una lista inventada.
@@ -26,7 +28,7 @@ export default async function DiscoverRecommendations() {
     let shared = false;
     try {
         const result = await generateEnhancedProPicksWithRun(
-            { timePeriod: 'month', limit: 20, minScore: 70, sector: 'all', sortBy: 'score' },
+            { timePeriod: 'month', limit: 5, minScore: 70, sector: 'all', sortBy: 'score' },
             { includeSignalOverlays: false },
         );
         picks = result.picks;
@@ -34,7 +36,7 @@ export default async function DiscoverRecommendations() {
         shared = result.shared;
     } catch {
         return (
-            <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+            <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
                 <h2 id="discover-recommendations-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">
                     <span>{t('discover.ideas.unavailable')}</span>{' '}
@@ -45,8 +47,8 @@ export default async function DiscoverRecommendations() {
     }
 
     return (
-        <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
                     <h2 id="discover-recommendations-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}<InfoTip label={t('propicks.page.title')}><p>{t('discover.recommendations.scoreExplain')}</p></InfoTip></h2>
                     {picks.length > 0 ? (
@@ -74,7 +76,7 @@ export default async function DiscoverRecommendations() {
                             ? t('common.na')
                             : `${t(CONFIDENCE_KEYS[pick.confidenceLevel])} (${fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)`;
                         return (
-                            <li key={pick.symbol} className="py-3.5">
+                            <li key={pick.symbol} className="py-2.5">
                                 <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group flex items-start justify-between gap-3">
                                     <span className="flex min-w-0 items-start gap-2">
                                         <span className="min-w-0">
