@@ -70,6 +70,7 @@ from app.models import (
     WatchItem,
 )
 from app.services.date_format import format_date_en
+from app.services.decision_memory import decision_memory
 from app.services.display_es import fecha_es
 from app.services.portfolio_ledger_service import trade_price_fallbacks
 from app.services.position_value import position_base_value
@@ -802,10 +803,23 @@ def _journal_block(db: Session, tenant: int) -> ContextBlock:
         price_text = f" a {num_es(price)} {comp.currency}" if price else ""
         must = [str(x) for x in (entry.what_must_be_true or []) if str(x).strip()]
         must_text = f"; debe cumplirse: {_short(' | '.join(must), 120)}" if must else ""
+        memory = decision_memory(entry)
+        risks_text = (
+            f"; riesgos: {_short(' | '.join(memory['risks']), 120)}" if memory["risks"] else ""
+        )
+        invalid_text = (
+            f"; se invalidaría si: {_short(' | '.join(memory['invalidation_conditions']), 120)}"
+            if memory["invalidation_conditions"] else ""
+        )
+        outcome_text = (
+            f"; resultado: {memory['outcome'].get('verdict')} — "
+            f"{_short(memory['outcome'].get('note'), 120)}"
+            if memory["outcome"] else ""
+        )
         block.lines.append(
             f"- {_day(entry.decision_date)} {comp.ticker}: {_DECISION_ES.get(entry.decision, entry.decision)}{price_text} "
             f"({_ENTRY_STATUS_ES.get(entry.status, entry.status)}); "
-            f"motivo: {_short(entry.rationale, 120)}{must_text}."
+            f"motivo: {_short(entry.rationale, 120)}{must_text}{risks_text}{invalid_text}{outcome_text}."
         )
         block.sources.append(
             _source("journal_entry", entry.id, f"Diario {comp.ticker}", f"/research/{comp.ticker}/decision-lessons")
