@@ -140,7 +140,7 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     const priceLines = useMemo(() => [
         ...(fairValue ? [fairValuePriceLine(fairValue.value, fairValue.label, fairDistance, t, fmt)] : []),
         ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
-        ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#fbbf24' }] : []),
+        ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#fbbf24', narrowLabel: '', narrowLegend: true }] : []),
     ], [fairValue, fairDistance, target, targetDistance, averageCost, t, fmt]);
 
     const levels = useMemo(() => dailyPivots(bars), [bars]);
@@ -233,7 +233,7 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
 }
 
 type CanvasMarker = { date: string; text: string; color: string; count: number };
-type CanvasPriceLine = { label: string; price: number; color: string; axisLabelColor?: string; narrowLabel?: string };
+type CanvasPriceLine = { label: string; price: number; color: string; axisLabelColor?: string; narrowLabel?: string; narrowLegend?: boolean };
 
 // El contraste automático elige blanco sobre verde para algunos objetivos.
 // Tanto las líneas de precio como los pivotes usan fondos de etiqueta claros.
@@ -500,8 +500,15 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         const priceSeries = candleMode ? current.candles : current.line;
         if (bar) current.chart.setCrosshairPosition(bar.close, (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time, priceSeries);
     }, [ready, focusDate, bars, hourly, candleMode]);
+    // En móvil el título largo del coste medio cubría el marcador de la derecha.
+    // Mantén la cifra y la línea en el eje y el texto legible fuera del lienzo.
+    const legend = narrow && ready && !error && bars.length > 1 ? priceLines.find(line => line.narrowLegend) : null;
     return <div className="relative">
         <div ref={container} className="h-[380px] w-full sm:h-[480px]" role="figure" aria-label={bars.length ? t('research.chart.canvasAria', { from: fmt.formatMarketDate(bars[0].date), to: fmt.formatMarketDate(bars.at(-1)!.date) }) : t('research.chart.canvasAriaEmpty')} data-testid="technical-price-canvas" />
+        {legend ? <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-300">
+            <span aria-hidden="true" className="w-5 border-t border-dashed" style={{ borderColor: legend.color }} />
+            {legend.label} <span className="font-medium tabular-nums text-amber-300">{price(legend.price, currency, fmt)}</span>
+        </p> : null}
         {bars.length < 2 && (
             <p role="status" className="absolute inset-0 grid place-items-center bg-surface-1 text-sm text-gray-500">{t('research.chart.notEnoughData')}</p>
         )}
