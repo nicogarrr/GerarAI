@@ -5,15 +5,10 @@
   },
   "market": {
     "title": "Mercado",
-    "subtitle": "Última vela diaria; no es cotización en vivo.",
     "openScreener": "Ver screener",
     "unavailable": "No se pudieron cargar los índices ahora mismo. El resto del inicio sigue disponible.",
     "empty": "Sin datos de índices en este momento.",
-    "changeMissing": "Variación N/D",
-    "session": "Sesión del {date}",
-    "mixedSessions": "Sesión de referencia: {date}; otra sesión junto al nombre",
-    "updatedDateTime": "Actualizado {date}, {time}",
-    "dateMissing": "Fecha N/D"
+    "changeMissing": "Variación N/D"
   },
   "news": {
     "title": "Noticias destacadas",

@@ -62,7 +62,7 @@ describe('MarketIndicesGrid', () => {
         expect(container.querySelectorAll('span.text-gray-500')).toHaveLength(1);
     });
 
-    it('unidad: índice en puntos, cotización en su divisa; sin fecha, se declara', async () => {
+    it('unidad: índice en puntos, cotización en su divisa; fecha discreta por fila y sin frases explicativas', async () => {
         await grid({
             indices: [
                 index('SPX', { unit: 'index' }),
@@ -72,42 +72,48 @@ describe('MarketIndicesGrid', () => {
         });
         expect(screen.getAllByText(/ptos\./)).toHaveLength(2);
         expect(screen.getByText(/2\.500,00/)).toBeInTheDocument();
-        expect(screen.getByText('Fecha N/D')).toBeInTheDocument();
-        // Sesión y actualización, una sola línea para toda la tira
-        // (priceAsOf 1764000000 = 24 nov 2025, 17:00 en Madrid).
-        expect(screen.getAllByTestId('market-reference-session')).toHaveLength(1);
-        expect(screen.getByTestId('market-reference-session')).toHaveTextContent('Sesión del 24 nov · Actualizado 24 nov, 17:00');
+        // Sin fecha conocida no se pinta nada (ni «Fecha N/D»).
+        expect(screen.queryByText('Fecha N/D')).not.toBeInTheDocument();
+        // Cada fila con fecha lleva la suya junto al nombre
+        // (priceAsOf 1764000000 = 24 nov 2025 en zona de mercado).
+        const fechas = screen.getAllByTestId('market-row-freshness');
+        expect(fechas).toHaveLength(2);
+        fechas.forEach((el) => expect(el).toHaveTextContent('24 nov'));
+        // Ruido fuera: ni línea de sesión/actualización ni explicaciones.
+        expect(screen.queryByTestId('market-reference-session')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Sesión|Actualizado|vela diaria/)).not.toBeInTheDocument();
     });
 
-    it('una cifra con vela de otro día muestra su propia fecha y hora', async () => {
+    it('una cifra con vela de otro día muestra su fecha en ámbar y la de referencia en gris', async () => {
         await grid({
             indices: [
                 index('SPX', { priceAsOf: 1_764_000_000 }),
-                // Vela anterior (23 nov, 11:00): no hereda la fecha de sesión
-                // del 24 nov; su frescura es su propio día y hora.
                 index('VIEJO', { priceAsOf: 1_763_913_600 }),
             ],
         });
-        expect(screen.getAllByTestId('market-reference-session')).toHaveLength(1);
-        expect(screen.getByTestId('market-reference-session')).toHaveTextContent('Sesión de referencia: 24 nov; otra sesión junto al nombre');
-        // La serie vieja declara su día junto al nombre, sin hora huérfana.
-        expect(screen.getByTestId('market-row-freshness')).toHaveTextContent('23 nov');
+        const fechas = screen.getAllByTestId('market-row-freshness');
+        expect(fechas).toHaveLength(2);
+        expect(fechas[0]).toHaveTextContent('24 nov');
+        expect(fechas[0].className).toContain('text-gray-500');
+        expect(fechas[1]).toHaveTextContent('23 nov');
+        expect(fechas[1].className).toContain('text-amber-200');
+        expect(screen.queryByText(/Sesión de referencia/)).not.toBeInTheDocument();
     });
 
-    it('shows one English reference and treats an invalid timestamp as unknown', async () => {
+    it('shows each row date in English and nothing for an invalid timestamp', async () => {
         await grid({ locale: 'en', t: createTranslator('en'), indices: [index('SPX'),
             index('OLD', { priceAsOf: 1_763_913_600 }), index('UNKNOWN', { priceAsOf: Infinity })] });
-        expect(screen.getAllByTestId('market-reference-session')).toHaveLength(1);
-        expect(screen.getByTestId('market-reference-session')).toHaveTextContent(/Reference session: .*other sessions by the name/);
-        expect(screen.getByText('Date N/A')).toBeInTheDocument();
+        expect(screen.getAllByTestId('market-row-freshness')).toHaveLength(2);
+        expect(screen.queryByText('Date N/A')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Reference session|Updated/)).not.toBeInTheDocument();
     });
 
-    it('preserves the full date and clock across years without truncating the freshness row', async () => {
+    it('preserves the full date across years in each row', async () => {
         await grid({ indices: [index('NEW', { priceAsOf: Date.UTC(2026, 0, 2, 16) / 1000 }),
             index('OLD', { priceAsOf: Date.UTC(2025, 11, 31, 16) / 1000 })] });
-        expect(screen.getByTestId('market-reference-session')).toHaveTextContent('2026');
-        const old = screen.getByTestId('market-reference-session').parentElement?.querySelectorAll('[data-testid="market-row-freshness"]')[0];
-        expect(old).toHaveTextContent(/2025/);
+        const fechas = screen.getAllByTestId('market-row-freshness');
+        expect(fechas[0]).toHaveTextContent(/2026/);
+        expect(fechas[1]).toHaveTextContent(/2025/);
     });
 
     it('la cifra y la unidad van con espacio normal, siempre (sin espacio duro pegado)', async () => {
@@ -128,7 +134,7 @@ describe('MarketIndicesGrid', () => {
         for (const value of values) expect(value).not.toMatch(/[\u00a0\u202f]/);
     });
 
-    it('tira compacta: sin monoespaciada, cifra y variación juntas, una sola actualización', async () => {
+    it('tira compacta: sin monoespaciada, cifra y variación juntas, fecha por fila sin ruido', async () => {
         const { container } = await grid({
             indices: [
                 index('NDX', { price: 23587.96, changePercent: 1.09, sessionDate: '2026-12-11', priceAsOf: Date.UTC(2026, 11, 11, 21) / 1000 }),
@@ -138,10 +144,13 @@ describe('MarketIndicesGrid', () => {
         expect(container.querySelector('.font-mono')).toBeNull();
         expect(screen.getByText('23.587,96 ptos.')).toBeInTheDocument();
         expect(screen.getByText('+1,09 %')).toBeInTheDocument();
-        // BTC de otra sesión declara su día; la actualización va una vez, con
-        // fecha y hora de Madrid (19:09 UTC = 20:09 CET).
-        expect(screen.getByTestId('market-row-freshness')).toHaveTextContent('11 dic');
-        expect(screen.getByTestId('market-reference-session')).toHaveTextContent('Actualizado 12 dic, 20:09');
-        expect(screen.getAllByText(/Actualizado/)).toHaveLength(1);
+        // Cada dato con su fecha: NDX 11 dic en ámbar (otra sesión), BTC 12 dic en gris.
+        const fechas = screen.getAllByTestId('market-row-freshness');
+        expect(fechas[0]).toHaveTextContent('11 dic');
+        expect(fechas[0].className).toContain('text-amber-200');
+        expect(fechas[1]).toHaveTextContent('12 dic');
+        expect(fechas[1].className).toContain('text-gray-500');
+        expect(screen.queryByText(/Actualizado|Sesión|vela diaria/)).not.toBeInTheDocument();
     });
+
 });

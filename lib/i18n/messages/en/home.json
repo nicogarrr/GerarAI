@@ -5,15 +5,10 @@
   },
   "market": {
     "title": "Market",
-    "subtitle": "Last daily candle; not a live quote.",
     "openScreener": "Open screener",
     "unavailable": "Indices could not be loaded right now. The rest of the home page is still available.",
     "empty": "No index data at the moment.",
-    "changeMissing": "Change N/A",
-    "session": "Session {date}",
-    "mixedSessions": "Reference session: {date}; other sessions by the name",
-    "updatedDateTime": "Updated {date}, {time}",
-    "dateMissing": "Date N/A"
+    "changeMissing": "Change N/A"
   },
   "news": {
     "title": "Top news",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A11 (vivo): el flotante «Pregunta al Cerebro» es fijo abajo a la derecha
@@ -20,6 +20,7 @@ function scrollTo(y: number) {
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  delete document.body.dataset.guidedTour;
   setScrollY(0);
 });
 
@@ -75,6 +76,18 @@ describe('GlobalBrain: el flotante se aparta al bajar', () => {
     scrollTo(126);
     expect(fab).toHaveAttribute('aria-hidden', 'true');
     scrollTo(122);
+    expect(fab).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('con el tour guiado en marcha se aparta de su tarjeta y vuelve al terminar', async () => {
+    render(<GlobalBrain userId="u1" />);
+    const fab = screen.getByTestId('brain-fab');
+    await act(async () => { document.body.dataset.guidedTour = 'active'; });
+    expect(fab.className).toContain('translate-y-24');
+    expect(fab).toHaveAttribute('aria-hidden', 'true');
+    expect(within(fab).getByRole('button', { hidden: true })).toHaveAttribute('tabindex', '-1');
+    await act(async () => { delete document.body.dataset.guidedTour; });
+    expect(fab.className).toContain('opacity-100');
     expect(fab).not.toHaveAttribute('aria-hidden');
   });
 
