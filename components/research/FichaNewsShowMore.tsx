@@ -44,7 +44,7 @@ export function FichaNewsShowMore({
       className={`rounded-lg border border-gray-800 bg-surface-1 p-5${
         expanded
           ? ''
-          : ' [&>div>table>tbody>tr:nth-of-type(n+4)]:hidden md:[&>div>table>tbody>tr:nth-of-type(n+6)]:hidden'
+          : ' max-md:[&>div>table>tbody>tr:nth-of-type(n+4)]:hidden md:[&>div>table>tbody>tr:nth-of-type(n+6)]:hidden'
       }`}
       data-expanded={expanded}
     >

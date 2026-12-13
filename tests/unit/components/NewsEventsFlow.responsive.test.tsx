@@ -13,7 +13,7 @@ import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
 // El flujo pintaba DOS árboles por evento: tarjetas móvil (<ul> md:hidden) y
 // tabla escritorio (hidden md:block). Contrato (decisión de diseño,
 // 2026-11-14): UNA tabla nativa responsiva (patrón #5653…#5667): un evento =
-// una fila, con etiquetas móviles md:hidden por celda; caption, scope y la
+// una fila, con etiquetas por celda en ancho de tarjeta; caption, scope y la
 // región de scroll con teclado se conservan.
 const event=(id:number,over:Record<string,unknown>={})=>({
   id,ticker:'ASTS',date:'2026-10-24T19:00:00Z',title:`Titular ${id}`,source:`Fuente ${id}`,url:`https://x.example/${id}`,
@@ -42,6 +42,19 @@ describe('NewsEventsFlow responsivo (una fila por evento)',()=>{
   }
   expect(within(rows[1]).getAllByText('Revisar')).toHaveLength(1);
   expect(within(rows[1]).getByRole('link', { name: 'ASTS' })).toHaveAttribute('href', '/research/ASTS');
+ });
+ it('la única tabla usa el espacio real del panel, sin esconder el contexto en tablet',async()=>{
+  render(await view({events:[event(1)], hasMore:false, lane:'empresa', page:1, ticker:'ASTS', inFicha:true, portfolioTickers:[], watchlistTickers:[]}));
+  const table=screen.getByRole('table');
+  const region=table.closest('[role="region"]');
+  expect(region).toHaveAttribute('tabindex','0');
+  expect(region).toHaveClass('@container','scroll-affordance-x','overflow-x-auto');
+  expect(table).toHaveClass('block','md:@2xl:table','md:@2xl:min-w-[650px]');
+  expect(table).not.toHaveClass('md:min-w-[650px]');
+  const row=within(table).getAllByRole('row')[1];
+  expect(row).toHaveClass('block','md:@2xl:table-row');
+  expect(within(row).getByText('Estado y detalle')).toHaveClass('md:@2xl:hidden');
+  expect(within(row).getByText('Ver contexto').closest('summary')).toHaveClass('min-h-11');
  });
  it.each([['es','Fecha no verificada'],['en','Date not verified']] as const)('labels absent or unknown date provenance in %s', async (locale, unverified) => {
   preferences.locale = locale;
