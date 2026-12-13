@@ -190,8 +190,10 @@ def load_screener_ratios(
             continue
         company_major, company_divisor = normalize_currency(company.currency)
         if use_live:
+            assert live_close is not None  # use_live lo garantiza
             close = live_close
         else:
+            assert price is not None  # sin live y sin fila local ya se continuo arriba
             # Cierre cotizado en otra divisa que las cuentas (SHEL.L en GBp,
             # cuentas en USD): FX point-in-time a la divisa de la compania;
             # sin tipo, ratios nulos (nunca peniques contra EPS en USD).
@@ -215,14 +217,16 @@ def load_screener_ratios(
             continue
         if ratio:
             close = close / Decimal(str(ratio))
-        price_provenance = (
-            {"source": live.get("source") or "live", "date": live.get("as_of"), "id": None}
-            if use_live
-            else {"source": price.source, "date": price.date.isoformat(), "id": price.id}
-        )
+        if use_live:
+            assert live is not None  # use_live exige quote en vivo
+            price_provenance = {"source": live.get("source") or "live", "date": live.get("as_of"), "id": None}
+            price_cutoff = live_date
+        else:
+            assert price is not None  # ver arriba
+            price_provenance = {"source": price.source, "date": price.date.isoformat(), "id": price.id}
+            # Fecha del precio usado: un split posterior a ese precio no lo cambia.
+            price_cutoff = price.date
         currency = (company.currency or "").upper() if use_live else (company_major or "")
-        # Fecha del precio usado: un split posterior a ese precio no lo cambia.
-        price_cutoff = live_date if use_live else price.date
         years = sorted({year for year, _ in facts_for_company}, reverse=True)
         if ratio:
             price_provenance["adr_ratio"] = ratio
@@ -231,7 +235,7 @@ def load_screener_ratios(
         # Cierre guardado anterior a un split ya efectivo: base desconocida
         # (vieja o ya ajustada por el proveedor), PER y P/B N/D como la
         # valoracion (#3227). El precio en vivo es de hoy: no aplica.
-        price_basis_unknown = not use_live and split_after_price(
+        price_basis_unknown = not use_live and price is not None and split_after_price(
             splits_by_company.get(company.id, []), price.date, today
         )
         if price_basis_unknown:

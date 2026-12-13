@@ -5,6 +5,7 @@ import inspect
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from typing import overload
 
 import sqlalchemy as sa
 from sqlalchemy import distinct, func, select
@@ -140,6 +141,10 @@ def _coverage_groups(db: Session, *, table: str, source_col: str,
     """).columns(src=sa.String(), covered=sa.Integer(), stamp=sa.DateTime(timezone=True))
     return list(db.execute(statement, {"tenant": tenant}).all())
 
+@overload
+def utc(value: datetime) -> datetime: ...
+@overload
+def utc(value: None) -> None: ...
 def utc(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=UTC) if value and value.tzinfo is None else value
 
@@ -176,18 +181,18 @@ def inventory(
         raise ValueError("Tenant context required")
     now = now or datetime.now(UTC)
     pg = db.get_bind().dialect.name == "postgresql"
-    timed = pg and bool(statement_timeout_ms)
-    if timed:
-        _apply_query_timeouts(db, int(statement_timeout_ms))
+    timeout_ms = statement_timeout_ms if pg and statement_timeout_ms else None
+    if timeout_ms is not None:
+        _apply_query_timeouts(db, timeout_ms)
     total = db.scalar(select(func.count(Company.id))) or 0
     rows = []
     for label, model, source_field, max_age in LAYERS:
         source = getattr(model, source_field)
         try:
-            if timed:
+            if timeout_ms is not None:
                 # La capa anterior pudo rolar atras: esta transaccion aun no
                 # tiene el limite.
-                _apply_query_timeouts(db, int(statement_timeout_ms))
+                _apply_query_timeouts(db, timeout_ms)
             # Precios tambien por sonda: el A/B midio la sonda ~20-30x mas
             # barata que el group-by (usa ix_market_prices_source_cov +
             # ix_prices_source_upd); el group-by queda como ruta sqlite.
@@ -203,7 +208,8 @@ def inventory(
                     source.not_in(["seed", "manual", "test", "dummy", "placeholder"]),
                     model.company_id.is_not(None),
                 ).group_by(source)
-                if model is not MarketPrice:
+                if model is FinancialFact or model is Document or model is NewsEvent:
+                    # MarketPrice es global (sin tenant); el resto de capas, no.
                     statement = statement.where(model.tenant_id == tenant)
                 if model is FinancialFact:
                     statement = statement.where(model.is_reported.is_(True))
@@ -230,21 +236,21 @@ def inventory(
                              "reason": "No hay registros de fuentes externas para esta capa."})
         except Exception:  # noqa: BLE001 - no false zeros on failed reads
             db.rollback()
-            if timed:
+            if timeout_ms is not None:
                 # SET LOCAL murio con la transaccion: la siguiente capa debe
                 # volver a tener limite (reproducido: SHOW devuelve 0 tras
                 # el rollback si no se reaplica).
-                _apply_query_timeouts(db, int(statement_timeout_ms))
+                _apply_query_timeouts(db, timeout_ms)
             rows.append({"layer": label, "source": None, "covered": None, "total": total,
                          "coverage_pct": None, "last_update": None, "status": "error",
                          "max_age_days": max_age, "reason": "No se pudo leer esta capa de la base de datos."})
-    if timed:
-        _apply_query_timeouts(db, int(statement_timeout_ms))
+    if timeout_ms is not None:
+        _apply_query_timeouts(db, timeout_ms)
     try:
         states = db.scalars(select(ConnectorState).where(ConnectorState.tenant_id == tenant)).all()
         connectors = [{"source": state.connector,
-                       "last_success": utc(state.last_success_at).isoformat() if state.last_success_at else None,
-                       "last_attempt": utc(state.last_started_at).isoformat() if state.last_started_at else None,
+                       "last_success": ok_stamp.isoformat() if (ok_stamp := utc(state.last_success_at)) else None,
+                       "last_attempt": att_stamp.isoformat() if (att_stamp := utc(state.last_started_at)) else None,
                        "status": "degraded" if state.consecutive_errors else "observed" if state.last_success_at else "empty",
                        "errors": state.consecutive_errors} for state in states
                       if state.connector not in (SEC_BACKFILL_CONNECTOR, RSS_FEED_CONNECTOR,
@@ -358,29 +364,30 @@ def inventory(
             )
     except Exception:  # noqa: BLE001
         db.rollback()
-        if timed:
+        if timeout_ms is not None:
             # Mismo motivo que en las capas: SET LOCAL muere con el rollback.
-            _apply_query_timeouts(db, int(statement_timeout_ms))
+            _apply_query_timeouts(db, timeout_ms)
         connectors = []
         rows.append({"layer": "Conectores", "source": None, "covered": None, "total": total,
                      "coverage_pct": None, "last_update": None, "status": "error",
                      "max_age_days": None, "reason": "No se pudo leer el registro de conectores."})
-    if timed:
+    if timeout_ms is not None:
         # Tras el bloque de conectores (haya rollback o no), la consulta de
         # ProPick debe encontrar el limite puesto en ESTA transaccion.
-        _apply_query_timeouts(db, int(statement_timeout_ms))
+        _apply_query_timeouts(db, timeout_ms)
     try:
         run = db.scalar(select(ProPickRun).where(ProPickRun.tenant_id == tenant).order_by(ProPickRun.as_of.desc()).limit(1))
         if run:
             count = db.scalar(select(func.count(ProPickCandidate.id)).where(ProPickCandidate.tenant_id == tenant, ProPickCandidate.run_id == run.id)) or 0
             stamp = utc(run.as_of)
+            assert stamp is not None  # as_of es NOT NULL; utc solo devuelve None si entra None
             status = "degraded" if run.status not in {"completed", "ok", "success"} or (run.universe_size > 0 and count == 0) else "stale" if now - stamp > timedelta(days=7) else "observed"
             connectors.append({"source": "ProPicks · último run", "last_success": stamp.isoformat() if status == "observed" else None,
                                "last_attempt": stamp.isoformat(), "status": status, "errors": None})
     except Exception:  # noqa: BLE001
         db.rollback()
-        if timed:
-            _apply_query_timeouts(db, int(statement_timeout_ms))
+        if timeout_ms is not None:
+            _apply_query_timeouts(db, timeout_ms)
         connectors.append({"source": "ProPicks · último run", "last_success": None, "last_attempt": None, "status": "error", "errors": None})
     return {"as_of": now.isoformat(), "total_companies": total, "sources": rows, "connectors": connectors,
             "coverage_basis": "DERIVADO: empresas con al menos un registro / todas las empresas registradas. No mide completitud. Fuentes con alcance estructuralmente acotado (ESEF: emisores reviewed CNMV) llevan ademas eligible y coverage_pct_eligible con el denominador de elegibilidad real.",

@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from sqlalchemy import and_, delete, desc, func, or_, select, tuple_
 from sqlalchemy.orm import Session
@@ -422,7 +423,7 @@ _FACTS_PER_METRIC = 20
 
 # Orden de los hechos de una metrica: ejercicio mas reciente, luego el
 # ultimo guardado; el id desempata para que el resultado sea determinista.
-_FACT_ORDER = (
+_FACT_ORDER: tuple[Any, ...] = (
     FinancialFact.fiscal_year.desc().nullslast(),
     desc(FinancialFact.created_at),
     FinancialFact.id.asc(),
@@ -610,7 +611,7 @@ class MetricCalculationService:
             reason = "zero_or_invalid_denominator"
         elif denominator < 0 and metric in POSITIVE_DENOMINATOR_METRICS:
             reason = "non_positive_denominator"
-        elif metric in {"roic", "roic_adjusted"} and abs(numerator / denominator) > ROIC_MAX_RELIABLE_ABS:
+        elif numerator is not None and denominator is not None and metric in {"roic", "roic_adjusted"} and abs(numerator / denominator) > ROIC_MAX_RELIABLE_ABS:
             # Capital invertido cercano a cero (o negativo con NOPAT alto) da
             # ROIC de miles de %: no es una lectura fiable, es un artefacto del
             # denominador. Se declara «sin dato», nunca el cociente.
@@ -639,6 +640,7 @@ class MetricCalculationService:
             )
             return self._persist_if_requested(db, company, result, persist)
 
+        assert numerator is not None and denominator is not None  # reason None lo garantiza
         value = _quantize(numerator / denominator)
         # F153: margen > 100% con periodos coherentes = dato real atipico
         # (ganancia no operativa excepcional). Se publica etiquetado.
@@ -1612,7 +1614,7 @@ class MetricCalculationService:
                 ))
             tax_fact = tax_facts.get("effective_tax_rate") or tax_facts.get("income_tax_expense")
             tax_gap = _fiscal_year_gap(tax_fact, anchor) if tax_fact is not None else None
-            if tax_gap is not None and tax_gap > MAX_TAX_RATE_REPORT_AGE_YEARS:
+            if tax_fact is not None and tax_gap is not None and tax_gap > MAX_TAX_RATE_REPORT_AGE_YEARS:
                 input_warnings.append(_wacc_input_warning(
                     "tax_rate",
                     "tax_rate_report_older_than_3_years",
@@ -2156,7 +2158,7 @@ class MetricCalculationService:
 
         roic_result = self.calculate(db, company, "roic", persist=persist)
         wacc_result = self.calculate(db, company, "wacc", persist=persist)
-        if roic_result.status == "ok" and wacc_result.status == "ok":
+        if roic_result.status == "ok" and wacc_result.status == "ok" and roic_result.value is not None and wacc_result.value is not None:
             checks.append(
                 {
                     "check": "roic_gt_wacc",
@@ -2493,7 +2495,7 @@ class MetricCalculationService:
         # creacion de valor en terminos de caja, no solo contables.
         cfroi_result = self.calculate(db, company, "cfroi_approx", persist=persist)
         wacc_result = component_results[-1]
-        if cfroi_result.status == "ok" and wacc_result.status == "ok":
+        if cfroi_result.status == "ok" and wacc_result.status == "ok" and cfroi_result.value is not None and wacc_result.value is not None:
             checks.append(
                 {
                     "check": "cfroi_approx_gt_wacc",
@@ -2503,7 +2505,7 @@ class MetricCalculationService:
                     "passed": cfroi_result.value > wacc_result.value,
                 }
             )
-        elif esef_wacc is not None and cfroi_result.status == "ok":
+        elif esef_wacc is not None and cfroi_result.status == "ok" and cfroi_result.value is not None:
             wacc_value, wacc_trace = esef_wacc
             checks.append(
                 {
