@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { looksLikeTicker } from '@/lib/research/ticker-shape';
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,7 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { isNextRedirectError } from '@/lib/types/errors';
 import { PaperProposalCard } from './PaperProposalCard';
 import { PaperCalibrationView } from './PaperCalibrationView';
-import { closePaperProposal, feedPaperProposalsNow, getPaperTrading, type PaperState } from '@/lib/actions/paper-trading.actions';
+import { closePaperProposal, feedPaperProposalsNow, getCompanyPaperTrades, getPaperTrading, type PaperState } from '@/lib/actions/paper-trading.actions';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 
@@ -100,6 +102,33 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, cl
 }
 
 export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?: Locale }) {
+    const values = useSearchParams()?.getAll('ticker') ?? [];
+    if (!values.length) return <PaperBook locale={locale} />;
+
+    const t = createTranslator(locale);
+    const ticker = values[0].trim().toUpperCase();
+    const all = <Link prefetch={false} href="/propicks?tab=paper" className="inline-flex min-h-11 items-center text-sm text-teal-300 underline">
+        {t('propicks.paper.allResults')}
+    </Link>;
+    // No convertir una referencia inválida en resultados de otras empresas.
+    if (values.length !== 1 || ticker.includes('%') || !looksLikeTicker(ticker)) {
+        return <div><p role="alert">{t('propicks.paper.invalidTicker')}</p>{all}</div>;
+    }
+    return <section className="min-w-0 space-y-3">
+        <h2 className="text-xl font-semibold text-gray-100">{t('propicks.paper.companyTitle', { ticker })}</h2>
+        <div className="flex flex-wrap gap-x-5">
+            {/* La ficha puede estar cacheada con este mismo hash. En la navegación
+                cliente se duplicaba (#paper-trading#paper-trading) y se perdía el foco. */}
+            <a href={`/research/${encodeURIComponent(ticker)}?view=fuentes#paper-trading`} className="inline-flex min-h-11 items-center text-sm text-teal-300 underline">
+                {t('propicks.paper.backToCompany', { ticker })}
+            </a>
+            {all}
+        </div>
+        <PaperBook key={ticker} ticker={ticker} locale={locale} />
+    </section>;
+}
+
+function PaperBook({ locale, ticker }: { locale: Locale; ticker?: string }) {
     const t = createTranslator(locale);
     const [data, setData] = useState<PaperState | null>(null);
     const [closingId, setClosingId] = useState<number | null>(null);
@@ -116,7 +145,16 @@ export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?:
         const timeout = new Promise<null>((resolve) => {
             timer = setTimeout(() => resolve(null), PAPER_LOAD_TIMEOUT_MS);
         });
-        Promise.race([getPaperTrading(), timeout])
+        // La lista general solo contiene las 100 más recientes. Leer por empresa
+        // y volver a filtrar si responde una versión anterior del servicio.
+        const request = ticker
+            ? getCompanyPaperTrades(ticker).then(({ trades, error }) => ({
+                trades: trades.filter((trade) => trade.ticker.toUpperCase() === ticker),
+                error,
+                score: { groups: [] },
+            }))
+            : getPaperTrading();
+        Promise.race([request, timeout])
             .then((result) => {
                 if (!alive) return;
                 if (result === null) {
@@ -129,7 +167,7 @@ export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?:
             .catch(() => { if (alive) setData({ trades: [], score: { groups: [] }, error: createTranslator(locale)('propicks.paper.loadError') }); })
             .finally(() => clearTimeout(timer));
         return () => { alive = false; clearTimeout(timer); };
-    }, [locale, reloadCycle]);
+    }, [ticker, locale, reloadCycle]);
     const closeLock = useRef(false);
     const [confirmId, setConfirmId] = useState<number | null>(null);
     const [scoreStale, setScoreStale] = useState(false);
@@ -187,6 +225,13 @@ export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?:
                 </Button>
             </div>
         );
+    }
+    if (ticker) {
+        // Detalle de solo lectura: sin calibración del libro global ni acciones
+        // para generar propuestas o cerrar operaciones desde la ficha.
+        return data.trades.length
+            ? <>{data.trades.map((trade) => <PaperProposalCard key={trade.id} trade={trade} locale={locale} />)}</>
+            : <p role="status" className="text-sm text-gray-400">{t('propicks.paper.companyEmpty', { ticker })}</p>;
     }
     return <>
         <PaperTradingContent data={data} locale={locale} onClose={(id) => { if (!closeLock.current) setConfirmId(id); }} closingId={closingId} closeError={closeError} scoreStale={scoreStale} />
