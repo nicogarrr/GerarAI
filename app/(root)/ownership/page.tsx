@@ -187,7 +187,7 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
     const allLimitations = [...new Set([...limitations, ...(changes?.limitations ?? [])])];
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6 overflow-x-clip">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6 overflow-x-clip">
             <header className="flex items-center justify-between gap-3 border-b border-gray-800 pb-4">
                 <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{t('ownership.page.title')}</h1>
                 <SyncButton />
