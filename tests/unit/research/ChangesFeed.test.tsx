@@ -111,9 +111,18 @@ describe('ExpectationsList / DocumentsList', () => {
     expect(screen.getByText(/Pendientes de vencimiento \(12\)/)).toBeTruthy();
     expect(screen.getByText('2030: 12')).toBeTruthy();
   });
-  it('pagina y filtra documentos', () => {
+  it('amplía las cinco fuentes principales, pagina de diez en diez y filtra toda la lista', () => {
     const docs = Array.from({ length: 25 }, (_, i) => ({ id: i, title: i === 3 ? 'Informe 10-K especial' : `Doc ${i}`, url: null, tier: 'Oficial', tierRank: 0, type: 'sec filing', published: '2026', publishedTs: null }));
     render(<DocumentsList documents={docs} />);
+    expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(5);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Ver todos los documentos (25)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Página 1 de 3')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
     expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(10);
     // Auditorías 9/10/11: «Siguiente» no avanzaba en Documentos (46 docs,
     // página 1 de 5). La lógica cliente ya era correcta en jsdom; este test
@@ -124,7 +133,32 @@ describe('ExpectationsList / DocumentsList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(screen.getByText(/Página 3 de 3/)).toBeTruthy();
     expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(5);
-    fireEvent.change(screen.getByLabelText('Buscar documentos'), { target: { value: 'especial' } });
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+    const search = screen.getByRole('searchbox', { name: 'Buscar documentos' });
+    fireEvent.change(search, { target: { value: ' ESPECIAL ' } });
     expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(1);
+    expect(screen.getByText('Informe 10-K especial')).toBeVisible();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.getByText('Página 1 de 3')).toBeVisible();
+    expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(10);
+  });
+
+  it.each([5, 6, 10, 11])('separa el umbral de vista previa del de paginación con %i documentos', count => {
+    const docs = Array.from({ length: count }, (_, id) => ({
+      id, title: 'Doc ' + id, type: 'Informe', url: null, tier: 'Oficial', tierRank: 0, published: '2026', publishedTs: null,
+    }));
+    render(<DocumentsList documents={docs} />);
+    expect(screen.getAllByText(/^Doc /)).toHaveLength(5);
+    const toggle = screen.queryByRole('button', { name: /Ver todos los documentos/ });
+    if (count === 5) {
+      expect(toggle).toBeNull();
+    } else {
+      expect(toggle).toBeVisible();
+      fireEvent.click(toggle!);
+      expect(screen.getAllByText(/^Doc /)).toHaveLength(Math.min(10, count));
+    }
+    expect(Boolean(screen.queryByRole('searchbox'))).toBe(count > 10);
+    expect(Boolean(screen.queryByRole('navigation'))).toBe(count > 10);
   });
 });
