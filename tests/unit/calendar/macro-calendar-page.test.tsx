@@ -2,8 +2,9 @@ import { renderToReadableStream } from 'react-dom/server';
 import { t } from '@/lib/i18n/t';
 // La página es un server component traducido con getT(): lib/i18n/server lee
 // la cookie de locale y, si falta, negocia el idioma con Accept-Language.
+const request = vi.hoisted(() => ({ locale: '' }));
 vi.mock('next/headers', () => ({
-    cookies: async () => ({ get: () => undefined }),
+    cookies: async () => ({ get: () => request.locale ? { value: request.locale } : undefined }),
     headers: async () => new Headers({ 'accept-language': 'es-ES' }),
 }));
 import { render, screen, within } from '@testing-library/react';
@@ -75,6 +76,7 @@ const entry = (items: object[] = [], over: object = {}) => ({
 const excerptItem = { code: '2.02', title: 'Results', excerpts: [{ chunk_id: 'c1', text: 'Net income rose.' }] };
 
 beforeEach(() => {
+    request.locale = '';
     getMacroEvents.mockReset();
     getEightKDigest.mockReset();
     getEurostatIndicators.mockReset();
@@ -180,7 +182,7 @@ describe('página de calendario macro y 8-K', () => {
         expect(screen.getByText('Sin 8-K relevantes.')).toBeInTheDocument();
     });
 
-    it('el pie de extractos dice lo que hay: todos, algunos o ninguno', async () => {
+    it('el pie indica si hay extractos y no atribuye causas cuando falta el motivo', async () => {
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem]), entry([excerptItem])], total: 2 }));
         const first = await renderPage();
         expect(screen.getByText(/Extractos literales del 8-K, en inglés/)).toBeInTheDocument();
@@ -191,7 +193,57 @@ describe('página de calendario macro y 8-K', () => {
         second.unmount();
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([])], total: 1 }));
         await renderPage();
-        expect(screen.getByText(/Sin extractos: el texto completo/)).toBeInTheDocument();
+        expect(screen.getByText(/Sin extractos en esta página/)).toBeInTheDocument();
+    });
+
+    it.each(['es', 'en'])('cinco 8-K sin texto: cada tarjeta informa, no se repite el aviso al pie (%s)', async (locale) => {
+        request.locale = locale;
+        const es = locale === 'es';
+        const cards = Array.from({ length: 5 }, (_, i) => entry([], {
+            document_id: i, ticker: 'T' + i, status: 'insufficient_data', filed_at: '2026-03-16',
+            source_url: 'https://www.sec.gov/Archives/' + i,
+            reason: 'Sin texto completo disponible; revisa el documento oficial.',
+        }));
+        getMacroEvents.mockResolvedValue(macroOk({ sources: [{ name: 'BLS', status: 'partial' }] }));
+        getEightKDigest.mockResolvedValue(digestOk({ items: cards, total: 5 }));
+        await renderPage();
+        const section = screen.getByRole('region', { name: es ? '8-K de tus compañías' : '8-Ks of your companies' });
+        const rows = within(section).getAllByRole('listitem');
+        expect(rows).toHaveLength(5);
+        rows.forEach((row, i) => {
+            expect(row).toHaveTextContent(es ? 'Sin texto completo disponible' : 'Full text not available');
+            expect(row).toHaveTextContent(es ? '16 mar 2026' : 'Mar 16, 2026');
+            expect(within(row).getByRole('link', { name: es ? 'Documento en SEC' : 'Document on SEC' }))
+                .toHaveAttribute('href', 'https://www.sec.gov/Archives/' + i);
+        });
+        expect(section).not.toHaveTextContent(/extractos|excerpts/i);
+        expect(screen.getAllByText(es ? /calendario oficial de BLS/ : /official calendar of BLS/)).toHaveLength(1);
+    });
+
+    it.each(['es', 'en'])('un apartado declarado sin citas no es un extracto, ni se borra el motivo (%s)', async (locale) => {
+        request.locale = locale;
+        const es = locale === 'es';
+        const declared = entry([{ ...excerptItem, excerpts: [] }], {
+            status: 'insufficient_data',
+            reason: 'No se identificaron apartados legibles en el 8-K; se muestran los declarados ante la SEC.',
+        });
+        getEightKDigest.mockResolvedValue(digestOk({ items: [declared], total: 1 }));
+        const first = await renderPage();
+        expect(screen.getByText(es ? /No se identificaron apartados/ : /No readable items/)).toBeVisible();
+        expect(screen.queryByText(/extractos|excerpts/i)).toBeNull();
+        first.unmount();
+        getEightKDigest.mockResolvedValue(digestOk({ items: [declared, entry([excerptItem])], total: 2 }));
+        const mixed = await renderPage();
+        expect(screen.getByText(es ? /No se identificaron apartados/ : /No readable items/)).toBeVisible();
+        expect(screen.getByText(es ? /cuando el texto completo/ : /when the full text/)).toBeVisible();
+        expect(mixed.container.querySelectorAll('blockquote[lang="en"]')).toHaveLength(1);
+    });
+
+    it('una caída en 8-K no se presenta como un documento sin texto ni como una lista vacía', async () => {
+        getEightKDigest.mockRejectedValue(new Error('offline'));
+        await renderPage();
+        expect(screen.getByText('backend caído')).toBeVisible();
+        expect(screen.queryByText(/Sin extractos|Sin 8-K relevantes|Sin texto completo/)).toBeNull();
     });
 
     it('parámetros de página basura o fuera de rango caen a 1', async () => {

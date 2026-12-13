@@ -1,43 +1,44 @@
 /**
- * Guard: el pie de la sección 8-K del calendario macro dice lo que hay.
- *
- * Tester 6 (2026-10-19): las tarjetas decían «Sin texto completo disponible»
- * mientras el pie prometía «Extractos literales del 8-K». Contrato: el pie
- * solo promete extractos literales cuando hay alguno; con mezcla lo matiza
- * («cuando el texto completo está disponible») y sin extractos lo dice.
- * La ingesta no cambia: la decisión de producto sobre 8-K sin texto completo
- * sigue pendiente.
- *
+ * El pie del calendario 8-K solo promete extractos cuando los hay.
  * Ejecutar: node --experimental-strip-types --test scripts/macro-calendar-8k-pie-guard.test.ts
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+// @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
+import { eightKExcerptCoverage } from '../lib/calendar/eight-k-text.ts';
 
 const page = readFileSync('app/(root)/macro-calendar/page.tsx', 'utf8');
-// Las cadenas visibles viven en el diccionario i18n (carril C); la página
-// las referencia por clave. El guard verifica ambos extremos.
 const esMacro = JSON.parse(readFileSync('lib/i18n/messages/es/calendar.json', 'utf8')).macro;
+const item = { code: '2.02', title: 'Resultados', official_title: null, excerpts: [] };
+const declared = { status: 'insufficient_data' as const, reason: 'Sin texto completo.', items: [item] };
+const quoted = { status: 'ready' as const, items: [{ ...item, excerpts: [{ chunk_id: 1, text: 'Revenue' }] }] };
 
 describe('Calendario macro: el pie de 8-K refleja si hay extractos', () => {
-  it('el pie se condiciona a que existan extractos', () => {
-    assert.match(
-      page,
-      /digest\.items\.some\(\(entry\) => entry\.items\.length > 0\)/,
-      'el pie ya no puede prometer extractos cuando no los hay',
-    );
+  it('no repite la ausencia ya explicada en cada tarjeta ni añade un pie a una lista vacía', () => {
+    assert.equal(eightKExcerptCoverage([]), null);
+    assert.equal(eightKExcerptCoverage(Array(5).fill(declared)), null);
+    assert.equal(eightKExcerptCoverage([declared, { ...declared, reason: 'Sin apartados legibles.' }]), null);
   });
 
-  it('el texto íntegro solo sale cuando TODAS las tarjetas tienen extractos', () => {
-    assert.match(page, /digest\.items\.every\(\(entry\) => entry\.items\.length > 0\)/);
+  it('distingue citas reales de apartados declarados o en blanco', () => {
+    assert.equal(eightKExcerptCoverage([quoted, quoted]), 'all');
+    assert.equal(eightKExcerptCoverage([quoted, declared]), 'some');
+    assert.equal(eightKExcerptCoverage([{ ...quoted, items: [{ ...item, excerpts: [{ chunk_id: 1, text: ' ' }] }] }]), 'none');
+  });
+
+  it('mantiene un pie neutro si alguna tarjeta sin citas no explica el motivo', () => {
+    assert.equal(eightKExcerptCoverage([declared, { ...declared, reason: ' ' }]), 'none');
+    assert.equal(eightKExcerptCoverage([{ ...quoted, items: [] }]), 'none');
+    assert.match(esMacro.excerptsNone, /^Sin extractos en esta página\..*SEC/);
+  });
+
+  it('la página usa la cobertura y distingue los tres textos en el diccionario', () => {
+    assert.match(page, /eightKExcerptCoverage\(digest\.items\)/);
     assert.ok(page.includes('calendar.macro.excerptsAll'));
     assert.equal(esMacro.excerptsAll, 'Extractos literales del 8-K, en inglés. Sin cifras recalculadas.');
     assert.ok(page.includes('calendar.macro.excerptsSome'));
     assert.match(esMacro.excerptsSome, /cuando el texto completo está disponible/);
-  });
-
-  it('sin extractos el pie lo dice y remite al documento oficial', () => {
     assert.ok(page.includes('calendar.macro.excerptsNone'));
-    assert.match(esMacro.excerptsNone, /^Sin extractos: el texto completo de estos 8-K no estaba disponible/);
   });
 });

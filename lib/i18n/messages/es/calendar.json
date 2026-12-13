@@ -213,7 +213,7 @@
     "secDocument": "Documento en SEC",
     "excerptsAll": "Extractos literales del 8-K, en inglés. Sin cifras recalculadas.",
     "excerptsSome": "Extractos literales del 8-K cuando el texto completo está disponible, en inglés. Sin cifras recalculadas.",
-    "excerptsNone": "Sin extractos: el texto completo de estos 8-K no estaba disponible; cada tarjeta enlaza el documento oficial en SEC.",
+    "excerptsNone": "Sin extractos en esta página. Consulta los documentos originales en la SEC.",
     "pagerAria": "Paginación",
     "pagerPrev": "Anterior",
     "pagerNext": "Siguiente",
