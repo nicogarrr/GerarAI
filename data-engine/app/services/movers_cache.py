@@ -225,14 +225,16 @@ def get_or_compute_keyed_swr(
     version = _read_version()
     now = time.monotonic()
     spawn = False
+    serve_stale = False
+    stale_value: Any = None
+    generation = _generation
     with _lock:
         entry = _entry_by_key.get(key)
-        usable = (
+        if (
             entry is not None
             and entry["version"] == version
             and entry.get("generation") == _generation
-        )
-        if usable:
+        ):
             age = now - entry["at"]
             if age < ttl:
                 return entry["value"]
@@ -244,9 +246,8 @@ def get_or_compute_keyed_swr(
                     _refreshing.add(key)
                 generation = _generation
                 stale_value = entry["value"]
-            else:
-                usable = False
-    if usable:
+                serve_stale = True
+    if serve_stale:
         if spawn:
             threading.Thread(
                 target=_background_refresh, args=(key, refresh, version, generation), daemon=True
