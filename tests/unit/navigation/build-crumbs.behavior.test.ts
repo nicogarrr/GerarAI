@@ -29,6 +29,19 @@ describe('breadcrumb route behaviour', () => {
         expect(labels(path as string)).toEqual(expected);
     });
 
+    it('returns to Learn without rewriting the actual concept URLs', () => {
+        const list = '/inversores/conceptos';
+        const detail = list + '/circulo-de-competencia';
+        for (const path of [list, detail]) {
+            const crumbs = buildCrumbs(path);
+            expect(crumbs[1]).toEqual({ href: '/inversores/aprender', labelKey: 'nav.items.aprender' });
+            expect(crumbs.map((crumb) => crumb.href)).toEqual([
+                '/inicio', '/inversores/aprender', list, ...(path === detail ? [detail] : []),
+            ]);
+        }
+        expect(buildCrumbs('/inversores/buffett')[1].href).toBe('/inversores');
+    });
+
     it('retired investor routes anchor on Inversores, never on the library', () => {
         // /inversores/canales y /videos redirigen (next.config.ts); si alguna
         // miga se pintara, su ancla es /inversores, no Biblioteca.

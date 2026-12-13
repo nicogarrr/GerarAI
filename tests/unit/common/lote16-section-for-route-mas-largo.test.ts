@@ -1,8 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { isNavItemActive, sectionForRoute } from '@/lib/constants';
+import { flattenNavItems, isNavHubActive, isNavItemActive, NAV_SECTIONS, sectionForRoute } from '@/lib/constants';
 
 describe('lote 16: sectionForRoute elige el hub del prefijo MAS largo', () => {
+    it.each([
+        '/inversores/conceptos',
+        '/inversores/conceptos/',
+        '/inversores/conceptos/circulo-de-competencia',
+    ])('en %s solo se destaca Aprender; Descubrir sigue activo abajo', (pathname) => {
+        const active = flattenNavItems(NAV_SECTIONS).filter((item) => isNavItemActive(pathname, item.href));
+        expect(active.map((item) => item.href)).toEqual(['/inversores/aprender']);
+        expect(isNavHubActive(pathname, '/discover')).toBe(true);
+    });
+
+    it.each(['/inversores/conceptos-extra', '/inversores/buffett', '/inversores/cartas'])(
+        'no captura perfiles ni rutas parecidas: %s', (pathname) => {
+            expect(isNavItemActive(pathname, '/inversores')).toBe(true);
+            expect(isNavItemActive(pathname, '/inversores/aprender')).toBe(false);
+        },
+    );
+
     it('/inversores/canales (retirada, redirige) ancla en el hub de /inversores, no en Biblioteca', () => {
         expect(sectionForRoute('/inversores/canales')).toBe('/discover');
     });

@@ -42,6 +42,15 @@ describe('Conceptos de inversión en inglés', () => {
         expect(screen.getAllByText('Berkshire Hathaway · 1996 letter').length).toBeGreaterThan(0);
     });
 
+    it.each([['en', 'Learn'], ['es', 'Aprender']])('muestra la vuelta a Aprender en móvil (%s)', async (locale, title) => {
+        mocks.locale = locale;
+        withLocale(await ConceptsPage({ searchParams: Promise.resolve({}) }));
+        const back = screen.getByRole('link', { name: title });
+        expect(back).toHaveAttribute('href', '/inversores/aprender');
+        expect(back).toHaveClass('min-h-11', 'md:hidden');
+        expect(back).toHaveAttribute('data-prefetch', 'false');
+    });
+
     it.each(['mouseEnter', 'focus', 'touchStart'] as const)('solo precarga la ficha elegida con %s', async (event) => {
         mocks.locale = 'en';
         withLocale(await ConceptsPage({ searchParams: Promise.resolve({}) }));

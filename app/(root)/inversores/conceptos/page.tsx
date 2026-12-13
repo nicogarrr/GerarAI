@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
 import IntentLink from "@/components/layout/IntentLink";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { i18nPageTitle } from "@/lib/i18n/metadata";
@@ -23,7 +24,16 @@ export default async function ConceptsPage({
       tabIndex={-1}
       className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-8 overflow-x-clip"
     >
-      <h1 className="text-3xl font-semibold text-gray-100">{t('investors.concepts.title')}</h1>
+      <header className="flex flex-col items-start gap-1">
+        <IntentLink
+          className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300 hover:underline md:hidden"
+          href="/inversores/aprender"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          {t('nav.items.aprender')}
+        </IntentLink>
+        <h1 className="text-3xl font-semibold text-gray-100">{t('investors.concepts.title')}</h1>
+      </header>
       <ul className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         {paged.items.map((concept) => (
           <li key={concept.slug}>
