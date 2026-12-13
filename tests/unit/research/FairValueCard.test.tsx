@@ -148,7 +148,7 @@ describe('FairValueCard', () => {
         expect(card.className).toContain('p-3');
         expect(card.className).not.toContain('p-4');
         const hrefs = [...card.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-        expect(hrefs).toContain('/research/A%20B?view=valoracion');
+        expect(hrefs).toContain('/research/A%20B?view=valoracion#valoracion');
         // Supuestos a un toque: el primer enlace abre la sección de supuestos.
         expect(hrefs[0]).toBe('/research/A%20B?view=valoracion#supuestos');
     });

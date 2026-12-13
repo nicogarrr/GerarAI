@@ -220,7 +220,7 @@ export function ThesisDecisionCard({
         ticker ? (
           <Link
             className="mt-3 inline-flex min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
-            href={`/research/${encodeURIComponent(ticker)}?view=tesis`}
+            href={`/research/${encodeURIComponent(ticker)}#tesis-actual`}
           >
             {t('research.thesisDecision.open')} →
           </Link>

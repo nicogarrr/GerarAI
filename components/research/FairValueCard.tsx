@@ -182,7 +182,7 @@ export function FairValueCard({
         <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href={assumptionsHref}>
           {t('research.fairValueCard.viewAssumptions')}
         </Link>
-        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href={valuationHref}>
+        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href={`${valuationHref}#valoracion`}>
           {t('research.fairValueCard.viewValuation')}
         </Link>
       </span>

@@ -126,12 +126,12 @@ describe('ThesisDecisionCard', () => {
             expect(card.querySelectorAll('ul')).toHaveLength(2);
         });
 
-        it('enlaza a ?view=tesis con el ticker codificado', () => {
+        it('enlaza a #tesis-actual con el ticker codificado', () => {
             renderCompact('BRK.B/X y');
             const link = screen.getByRole('link');
-            expect(link).toHaveAttribute('href', '/research/BRK.B%2FX%20y?view=tesis');
+            expect(link).toHaveAttribute('href', '/research/BRK.B%2FX%20y#tesis-actual');
             renderCompact('AAPL');
-            expect(screen.getAllByRole('link')[1]).toHaveAttribute('href', '/research/AAPL?view=tesis');
+            expect(screen.getAllByRole('link')[1]).toHaveAttribute('href', '/research/AAPL#tesis-actual');
         });
 
         it('sin ticker no pinta ningún enlace', () => {
