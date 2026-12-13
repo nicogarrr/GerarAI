@@ -14,7 +14,7 @@
 
 export const PROFILE_NAME_MAX = 100;
 export const PROFILE_FIELD_MAX = 64;
-export const PROFILE_FIELDS = ['country', 'investmentGoals', 'riskTolerance', 'preferredIndustry', 'tradingHorizon'] as const;
+export const PROFILE_FIELDS = ['country', 'investmentGoals', 'riskTolerance', 'preferredIndustry', 'tradingHorizon', 'benchmarkPreference'] as const;
 
 // Caracteres de control (incluye \n, \r, \t, NUL) y separadores de línea Unicode.
 const LINE_BREAKING = /[\p{Cc}\u2028\u2029]/u;
