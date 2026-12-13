@@ -8,6 +8,7 @@ import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import { etiquetaTipoEvento } from '@/lib/labels';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { isModelCurrency } from '@/lib/research/model-valuation-currency';
+import { hasMarketSummary, hasModelPanel } from '@/lib/research/model-readiness';
 import { modelUnvaluedCauseKeys, scenarioValuationCause } from '@/lib/research/valuation-blockers';
 import { financialFormula } from '@/lib/research/financial-display';
 import { frameworkLabel, frameworkTerm } from '@/lib/research/framework-terms';
@@ -194,14 +195,14 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
   const term = (item: string) => termLabel(item, locale);
   const num = (value: number | null | undefined) => compactNumber(value, fmt);
   const pctv = (value: number | null | undefined) => percentage(value, fmt);
-  if (!model) {
+  if (!model || !hasModelPanel(model)) {
     return (
       <section className="rounded-lg border border-gray-800 bg-surface-1 p-5">
         <div className="flex items-center gap-2">
           <BrainCircuit aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{ti('research.model.title')}</h2>
         </div>
-        <p className="mt-3 text-sm text-gray-500">{ti('research.model.buildFailed')}</p>
+        <p className="mt-3 text-sm text-gray-500">{model ? ti('research.sectionLoadError', { title: ti('research.fichaSecModelo') }) : ti('research.model.buildFailed')}</p>
       </section>
     );
   }
@@ -405,14 +406,20 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
         <div className="rounded-md border border-gray-800 p-3 text-sm">
           <div className="text-xs font-semibold uppercase text-gray-500">{ti('research.model.opportunity')}</div>
           <div className="mt-2 text-sm font-semibold text-gray-200">{locale === 'en' ? model.framework.label : frameworkLabel(model.framework.label)}</div>
-          <p className="mt-2 text-gray-400">{ti('research.model.tamLine', { tam: num(model.market_opportunity.top_down.tam.value), bottom: num(model.market_opportunity.bottom_up.value) })}</p>
-          <p className="mt-2 text-gray-400">{ti('research.model.binding', { constraint: model.market_opportunity.constraints.binding_constraint ? termLabel(model.market_opportunity.constraints.binding_constraint, locale) : ti('research.model.unknownConstraint') })}</p>
-          <p className="mt-2 text-xs leading-5 text-gray-500">
-              {translate(VERDICT_LABELS, model.market_opportunity.verdict.label, ti)} ·{' '}
-              {model.market_opportunity.verdict.conclusion.startsWith('Base revenue uses') && model.market_opportunity.verdict.base_revenue_to_binding_capacity != null
-                ? ti('research.model.verdictBaseUses', { pct: fmt.formatPercent(model.market_opportunity.verdict.base_revenue_to_binding_capacity) })
-                : model.market_opportunity.verdict.conclusion}
-            </p>
+          {hasMarketSummary(model.market_opportunity) ? (
+            <>
+              <p className="mt-2 text-gray-400">{ti('research.model.tamLine', { tam: num(model.market_opportunity.top_down.tam.value), bottom: num(model.market_opportunity.bottom_up.value) })}</p>
+              <p className="mt-2 text-gray-400">{ti('research.model.binding', { constraint: model.market_opportunity.constraints.binding_constraint ? termLabel(model.market_opportunity.constraints.binding_constraint, locale) : ti('research.model.unknownConstraint') })}</p>
+              <p className="mt-2 text-xs leading-5 text-gray-500">
+                {translate(VERDICT_LABELS, model.market_opportunity.verdict.label, ti)} ·{' '}
+                {model.market_opportunity.verdict.conclusion.startsWith('Base revenue uses') && model.market_opportunity.verdict.base_revenue_to_binding_capacity != null
+                  ? ti('research.model.verdictBaseUses', { pct: fmt.formatPercent(model.market_opportunity.verdict.base_revenue_to_binding_capacity) })
+                  : model.market_opportunity.verdict.conclusion}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-gray-400">{ti('research.sectionLoadError', { title: ti('research.fichaSecOportunidad') })}</p>
+          )}
         </div>
       </div>
 

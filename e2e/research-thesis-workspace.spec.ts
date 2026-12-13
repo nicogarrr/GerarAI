@@ -180,6 +180,12 @@ db.close()
       page.getByRole("heading", { name: "Análisis narrativo" }),
     ).toBeVisible();
     await expect(page.getByText("Lo que sabemos")).toBeVisible();
+    // La versión existe, pero su snapshot {} no permite valorar el mercado.
+    // El aviso queda en su sección y la tesis sigue disponible.
+    const opportunity = page.locator("#oportunidad");
+    await expect(opportunity).toContainText("No se pudo cargar Oportunidad de mercado.");
+    await expect(opportunity.getByRole("link", { name: "Modelo a largo plazo" }))
+      .toHaveAttribute("href", "/research/E2ENAR?view=valoracion#modelo");
     await expect(
       page.getByText("E2ENAR cotiza a 10.00 USD", { exact: false }),
     ).toBeVisible();
@@ -193,14 +199,14 @@ db.close()
     });
 
     // Con versión publicada el menú "Leer / Descargar" sí existe y apunta a
-    // los endpoints por ticker (la vista dedicada, el PDF y el Markdown).
+    // los endpoints por ticker (la ficha unificada, el PDF y el Markdown).
     await expect(
       page.getByRole("link", { name: "Descargar PDF" }),
     ).toHaveAttribute("href", "/api/thesis/E2ENAR/pdf");
     await page.getByRole("button", { name: "Leer / Descargar" }).click();
     await expect(
       page.getByRole("menuitem", { name: "Leer la tesis" }),
-    ).toHaveAttribute("href", "/research/E2ENAR/tesis");
+    ).toHaveAttribute("href", "/research/E2ENAR?view=tesis");
     await expect(
       page.getByRole("menuitem", { name: "Descargar PDF" }),
     ).toHaveAttribute("href", "/api/thesis/E2ENAR/pdf");

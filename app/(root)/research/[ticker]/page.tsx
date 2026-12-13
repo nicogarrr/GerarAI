@@ -21,6 +21,7 @@ import { CompanyNavigation } from '@/components/research/CompanyNavigation';
 import LegacyChatRedirect from '@/components/research/LegacyChatRedirect';
 import { ResearchHashScroll } from '@/components/research/ResearchHashScroll';
 import { formatResearchMetric } from '@/lib/research/metric-value';
+import { hasMarketDetail } from '@/lib/research/model-readiness';
 import { financialFormula, financialPeriod, financialVersionLabel } from '@/lib/research/financial-display';
 import { changeSummaryText } from '@/lib/research/change-copy';
 import { ownershipLimitations } from '@/lib/research/ownership-display';
@@ -638,6 +639,14 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
     );
   }
   const opportunity = model.market_opportunity;
+  if (!hasMarketDetail(opportunity)) {
+    return (
+      <EmptyState
+        action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=valoracion#modelo`}>{t('research.fichaSecModelo')}</EmptyLink>}
+        title={t('research.sectionLoadError', { title: t('research.fichaSecOportunidad') })}
+      />
+    );
+  }
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
