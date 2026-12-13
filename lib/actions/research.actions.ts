@@ -128,6 +128,16 @@ type ResearchPeerComparison = {
       target_value: string | null;
       target_atypical?: string | null;
       target_vs_peer_median: string | null;
+      // Calidad del benchmark (aditivo): dispersión, percentil y
+      // alineación de ejercicios entre comparables.
+      peer_q1?: string | null;
+      peer_q3?: string | null;
+      peer_iqr?: string | null;
+      target_percentile?: number | null;
+      dispersion?: string | null;
+      peer_period_years?: number[];
+      period_spread_years?: number | null;
+      quality_warnings?: string[];
     }
   >;
   companies: Array<{
