@@ -538,7 +538,10 @@ function TodayPriority({
                 icon: BellRing,
                 label: t('home.alerts.title'),
                 text: copy.heading,
-                headline: copy.sourceHeadline,
+                // Resumen diario: la fila enseña los movimientos reales
+                // (digest_items), no solo el título con la fecha. Sin
+                // digest_items no se rellena con la frase genérica.
+                headline: copy.sourceHeadline ?? (item.alert_type === 'daily_digest' && item.digest ? copy.summary : null),
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
                 extra: inDay > 0
