@@ -197,9 +197,9 @@ async def catalysts_calendar(
         )
         earnings, dividends, filings = await asyncio.gather(
             calendar_connector.fetch_earnings_range(start, end),
-            # Dividendos y plazos 10-Q/10-K siguen siendo solo de cartera:
-            # para watchlist el brief pide resultados, no ruido.
-            calendar_connector.fetch_dividends_range(start, end) if held_us else _empty_connector(),
+            # El ex-dividendo de una empresa seguida no depende de tener
+            # otra posición US. NASDAQ cubre ambas listas, SEC solo cartera.
+            calendar_connector.fetch_dividends_range(start, end),
             # Mismo deadline que NASDAQ: van en paralelo, asi la ruta entera
             # cabe en ~8 s. Con 20 s (presupuesto propio de EDGAR) una SEC
             # caida retenia la respuesta 20 s y el cliente (15 s) la cortaba:
@@ -211,7 +211,7 @@ async def catalysts_calendar(
             if held_us
             else _empty_connector(),
         )
-    else:  # sin posiciones US no hay nada que cruzar con NASDAQ/EDGAR: no se les pregunta
+    else:  # sin posiciones ni seguimiento US no hay nada que cruzar con NASDAQ/EDGAR: no se les pregunta
         earnings = dividends = filings = {"status": "ok", "events": [], "errors": []}
     pending_actions = await run_in_threadpool(
         catalyst_service.pending_actions, db, start, end
