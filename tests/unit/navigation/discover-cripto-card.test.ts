@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { flattenNavItems } from '@/lib/constants';
 
-// /cripto ya sirve datos con fuente y hora y estaba en subnav y buscador;
+// /cripto ya sirve datos con fuente y hora y estaba en el menú y el buscador;
 // esconder solo su tarjeta de Descubrir (y describirla como promesa
 // condicionada a una licencia) contradecía la página viva.
 describe('Descubrir: tarjeta de Cripto', () => {
