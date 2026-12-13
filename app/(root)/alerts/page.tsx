@@ -26,7 +26,7 @@ export default async function AlertsPage() {
         userId = null;
     }
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-7xl flex-col gap-6 xl:max-w-[1600px]">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
             {/* Ancho de escritorio (A12): max-w-5xl dejaba ~450 px vacíos a cada
     lado a 1920 px y la lista de reglas se estiraba en vertical; mismo
     tope que /knowledge (W17) y que la ficha de research. */}
