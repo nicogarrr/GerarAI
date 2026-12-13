@@ -143,3 +143,89 @@ def test_cache_sin_llm_y_cambio_de_tasa_no_reescriben_el_informe(store, monkeypa
     assert read["stale"] is True
     assert read["headline"] == original["headline"]
     assert read["sections"] == original["sections"]
+
+
+def _qualitative():
+    from tests.test_irr_tipo_empresa import _runway_val
+
+    val = _runway_val()
+    val["fingerprint"] = "qualitative"
+    return thesis.ThesisContext("TEST", "Test SA", val, [], [], thesis.kill_switches(val, []), None, [])
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_no_pide_ni_acepta_reparto_sin_escenarios_y_preserva_la_lectura(store, monkeypatch, nested):
+    db, company, _ = store
+    requested = []
+    prose = "El negocio depende de renovar sus contratos."
+
+    async def provider(system, user, max_tokens, task):
+        sections = json.loads(user)["secciones"]
+        if task.endswith("_b"):
+            guide = next(s["guia_analitica"] for s in sections if s["clave"] == "valoracion")
+            requested.append('"probabilidades"' in system or "probabilidades elegidas" in guide)
+        reply = {"sections": {s["clave"]: prose for s in sections}}
+        (reply["sections"] if nested else reply).update(probabilidades="sesgo_bajista", probabilidades_razon="riesgo")
+        return json.dumps(reply)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(thesis, "build_context", lambda *a, **k: _qualitative())
+        initial = thesis.generate_thesis_v2(db, company, reasoner=provider)
+        cached = thesis.generate_thesis_v2(db, company, reasoner=provider)
+        assert requested == [False] and cached["status"] == "cached"
+        row = thesis._latest_row(db, company)
+        assert row.metadata_["thesis"]["probability_choice"] is None
+        assert row.metadata_["thesis"]["probability_reason"] is None
+    # Hoy el motor sí puede proyectar. El informe histórico no adopta el modelo de hoy.
+    historical = get_thesis_v2(company.ticker, db=db)["thesis"]
+    assert historical["stale"] is True
+    for report in (initial, cached, historical):
+        assert report["probability_status"] == "not_applicable"
+        assert report["probability_choice"] is report["probability_reason"] is None
+        assert report["valuation_reason"] == "sin beneficio"
+        assert all(s["text"] == prose for s in report["sections"])
+        assert report["headline"]["tir10"] is None
+
+
+@pytest.mark.parametrize("keep_tables", [False, True])
+def test_un_reparto_antiguo_inaplicable_no_se_pinta_ni_se_reescribe(store, monkeypatch, keep_tables):
+    db, company, _ = store
+    with monkeypatch.context() as patch:
+        patch.setattr(thesis, "build_context", lambda *a, **k: _qualitative())
+        _generate(db, company)
+    row = thesis._latest_row(db, company)
+    old = deepcopy(row.metadata_)
+    old["thesis"].update(probability_choice="uniforme", probability_reason="sin sesgo")
+    if not keep_tables:
+        old.pop("tables")
+    row.metadata_ = old
+    db.commit()
+    report = get_thesis_v2(company.ticker, db=db)["thesis"]
+    assert report["probability_status"] == "not_applicable"
+    assert report["probability_choice"] is report["probability_reason"] is None
+    assert all(t["title"] != "Escenarios" for s in report["sections"] for t in s["tables"])
+    assert thesis._latest_row(db, company).metadata_ == old
+
+
+def test_reparto_valido_sobrevive_al_cambio_de_metodo(store, monkeypatch):
+    db, company, _ = store
+    original = _generate(db, company)
+    monkeypatch.setattr(thesis, "build_context", lambda *a, **k: _qualitative())
+    report = get_thesis_v2(company.ticker, db=db)["thesis"]
+    assert report["stale"] and report["probability_status"] == "selected"
+    assert report["probability_choice"] == original["probability_choice"] == "sesgo_bajista"
+    assert report["headline"] == original["headline"] and report["valuation_reason"] is None
+
+
+def test_sin_eleccion_del_redactor_no_se_le_atribuye_el_reparto_por_defecto(store):
+    db, company, _ = store
+
+    async def provider(system, user, max_tokens, task):
+        sections = json.loads(user)["secciones"]
+        return json.dumps({"sections": {s["clave"]: "Importa la conversión de caja." for s in sections}})
+
+    thesis.generate_thesis_v2(db, company, reasoner=provider)
+    report = get_thesis_v2(company.ticker, db=db)["thesis"]
+    assert report["probability_status"] == "absent"
+    assert report["probability_choice"] is report["probability_reason"] is None
+    assert report["headline"]["tir10"] is not None
