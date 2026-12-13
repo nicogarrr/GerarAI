@@ -1116,12 +1116,13 @@ class TaxReportService:
             # la cubria pudo ser el anulado, asi que el coste no es fiable. No se
             # recalcula: se marca para revision manual.
             flag_cancelled_lot_sales(events, year_sales)
+            company_id = company_id_by_ticker.get(ticker)
             flag_pending_split_sales(
                 events,
                 year_sales,
-                pending_splits_by_company.get(
-                    company_id_by_ticker.get(ticker), []
-                ),
+                pending_splits_by_company.get(company_id, [])
+                if company_id is not None
+                else [],
             )
 
             # Aggregate the bucket only after the full event loop so that
