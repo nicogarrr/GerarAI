@@ -846,8 +846,10 @@ export async function updateManagementExplanation(ticker: string, promiseId: num
   revalidatePath(`/research/${ticker.toUpperCase()}/management-credibility`);
 }
 
-export async function getPortfolioIntelligence(years = 5): Promise<PortfolioIntelligence> {
-  return researchRequest(`/api/portfolio/intelligence?years=${Math.max(1, Math.min(20, years))}`);
+export async function getPortfolioIntelligence(years = 5, benchmark?: string | null): Promise<PortfolioIntelligence> {
+  const params = new URLSearchParams({ years: String(Math.max(1, Math.min(20, years))) });
+  if (benchmark) params.set('benchmark', benchmark);
+  return researchRequest(`/api/portfolio/intelligence?${params}`);
 }
 
 export type PortfolioRiskMatrix = components['schemas']['PortfolioRiskMatrixOut'];
