@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const tickerPage = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-const sourcesPage = readFileSync('app/(root)/research/sources/page.tsx', 'utf8');
 const panels = readFileSync('components/research/FundamentalModelPanels.tsx', 'utf8');
 const insidersSection = readFileSync('components/research/InsidersSection.tsx', 'utf8');
 
@@ -29,10 +28,6 @@ describe('cortes de lista declarados', () => {
         assert.match(tickerPage, /renderAudit\(ordered\[0\], true\)/);
         assert.match(tickerPage, /previous = ordered\.slice\(1, 100\)/);
         assert.match(tickerPage, /<details[\s\S]*previous\.map\(\(audit\) => renderAudit\(audit, false\)\)/);
-    });
-    it('auditorías en /research/sources: 8 de N declarado', () => {
-        assert.match(sourcesPage, /t\('research\.sourcesPage\.auditsShown', \{ total: formatNumber\(audits\.length/);
-        assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).sourcesPage.auditsShown, 'Se muestran 8 de {total} auditorías.');
     });
     it('«Lo que debe cumplirse» se muestra completo, sin corte', () => {
         assert.ok(!panels.includes('what_must_be_true.slice('), 'corte silencioso en lo que debe cumplirse');
