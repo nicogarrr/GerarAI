@@ -73,6 +73,11 @@ def test_old_complete_set_is_only_a_candidate_not_deleted(tmp_path):
 
 def test_disk_threshold_and_invalid_argument():
     assert '"${1:-85}"' in DISK.read_text()
-    for threshold, expected in (("99", 0), ("1", 1), ("abc", 2)):
+    for threshold, expected in (("99", 0), ("1", 1), ("abc", 2),
+                                ("0", 2), ("101", 2)):
         r = subprocess.run(["bash", str(DISK), threshold], capture_output=True)
         assert r.returncode == expected
+    # Ruta inexistente: error de configuracion, nunca OK silencioso.
+    r = subprocess.run(["bash", str(DISK), "85", "/no-existe-gerarai"],
+                       capture_output=True)
+    assert r.returncode == 2
