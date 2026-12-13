@@ -69,7 +69,7 @@ describe('BrainLibraryAnswer: línea de citación y enlaces', () => {
     it('sin source_url válido no hay enlace original; el fragmento siempre enlaza al lector', () => {
         render(<BrainLibraryAnswer result={result(cite({ source_url: 'javascript:alert(1)' }))} />);
         expect(screen.queryByText('Original')).toBeNull();
-        expect(screen.getByText('Ver fragmento').closest('a')!.getAttribute('href')).toBe('/knowledge?document=2');
+        expect(screen.getByText('Ver fragmento').closest('a')!.getAttribute('href')).toBe('/knowledge?document=2&chunk=1&index=0#chunk-1');
     });
 
     it('carta de fondo enlaza al lector de cartas con la página derivada del fragmento', () => {

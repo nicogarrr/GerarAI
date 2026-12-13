@@ -14,7 +14,7 @@
  */
 export const OPEN_BRAIN_PENDING_KEY = 'gerarai:open-brain:pending';
 
-export type KnowledgeBrainContext = { scope: 'letters' | 'library'; authors?: string[]; documentId?: number; documentTitle?: string; ticker?: string };
+export type KnowledgeBrainContext = { scope: 'letters' | 'library'; authors?: string[]; documentId?: number; thesisVersionId?: number; documentTitle?: string; ticker?: string };
 
 export type OpenBrainDetail = {
     knowledge?: KnowledgeBrainContext;
@@ -116,7 +116,15 @@ export function knowledgeHandoff(detail?: OpenBrainDetail | null): KnowledgeBrai
     const k = detail?.knowledge;
     if (!k || (k.scope !== 'letters' && k.scope !== 'library')) return null;
     const ticker = typeof k.ticker === 'string' && /^[A-Z0-9.\-]{1,20}$/i.test(k.ticker.trim()) ? k.ticker.trim().toUpperCase() : undefined;
-    return { scope: k.scope, ...(Number.isSafeInteger(k.documentId) && k.documentId! > 0 ? { documentId: k.documentId } : {}), ...(typeof k.documentTitle === 'string' ? { documentTitle: k.documentTitle.slice(0, 240) } : {}), ...(ticker ? { ticker } : {}), authors: Array.isArray(k.authors) ? k.authors.filter((a): a is string => typeof a === 'string' && a.length <= 200).slice(0, 200) : [] };
+    const pinned = Number.isSafeInteger(k.documentId) && k.documentId! > 0;
+    return {
+        scope: k.scope,
+        ...(pinned ? { documentId: k.documentId } : {}),
+        ...(pinned && Number.isSafeInteger(k.thesisVersionId) && k.thesisVersionId! > 0 ? { thesisVersionId: k.thesisVersionId } : {}),
+        ...(typeof k.documentTitle === 'string' ? { documentTitle: k.documentTitle.slice(0, 240) } : {}),
+        ...(ticker ? { ticker } : {}),
+        authors: Array.isArray(k.authors) ? k.authors.filter((a): a is string => typeof a === 'string' && a.length <= 200).slice(0, 200) : [],
+    };
 }
 
 /** Marcador oculto con el que una página de doctrina declara su contexto. */
@@ -128,10 +136,12 @@ export function readLibraryContext(marker: HTMLElement | null): KnowledgeBrainCo
     let authors: unknown = [];
     try { authors = JSON.parse(marker.dataset.authors ?? '[]'); } catch { /* sin filtro de autor */ }
     const id = Number(marker.dataset.documentId);
+    const thesisVersionId = Number(marker.dataset.thesisVersionId);
     return knowledgeHandoff({ knowledge: {
         scope: marker.dataset.scope === 'letters' ? 'letters' : 'library',
         authors: Array.isArray(authors) ? authors : [],
         ...(Number.isSafeInteger(id) && id > 0 ? { documentId: id } : {}),
+        ...(Number.isSafeInteger(thesisVersionId) && thesisVersionId > 0 ? { thesisVersionId } : {}),
         ...(marker.dataset.documentTitle ? { documentTitle: marker.dataset.documentTitle } : {}),
         ...(marker.dataset.ticker ? { ticker: marker.dataset.ticker } : {}),
     } });

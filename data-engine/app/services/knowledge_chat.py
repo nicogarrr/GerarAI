@@ -396,7 +396,15 @@ def _citation(chunk, document, quote: str) -> dict:
             or locator.get("accession_number")
         ),
     )
-    return {"chunk_id": chunk.id, "document_id": document.id, "title": document.title,
+    # Version ID for an automatically indexed thesis only. Never infer one from a title.
+    version_id = doc_meta.get("thesis_version_id")
+    version_ref = {"thesis_version_id": version_id} if (
+        document.document_type == "own_thesis" and doc_meta.get("auto") == "thesis"
+        and type(version_id) is int and version_id > 0
+        and type(doc_meta.get("thesis_version")) is int and doc_meta["thesis_version"] > 0
+        and doc_meta.get("ticker") and doc_meta["ticker"] == getattr(document, "ticker", None)
+    ) else {}
+    return {**version_ref, "chunk_id": chunk.id, "document_id": document.id, "title": document.title,
             "author": document.author, "page_number": page,
             "chunk_index": chunk.chunk_index, "quote": quote, "source_url": deep_link,
             "publication_date": document.publication_date.isoformat() if document.publication_date else None,

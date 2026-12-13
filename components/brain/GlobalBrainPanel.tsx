@@ -420,7 +420,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         // Si el usuario dejó de esperar, la respuesta tardía se descarta.
         const stale = () => generation !== undefined && sendGenerationRef.current !== generation;
         try {
-            const outcome = await askKnowledgeResult(userMsg, scope, docAuthor, mode, page, documentId, ticker);
+            const outcome = await askKnowledgeResult(userMsg, scope, docAuthor, mode, page, documentId, ticker,
+                ...(knowledge?.thesisVersionId ? [knowledge.thesisVersionId] as const : []));
             if (stale()) return;
             if (!outcome.ok) {
                 setMessages(prev => [...prev, { role: 'assistant', content: outcome.message }]);
@@ -721,7 +722,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             </CardHeader>
 
             {knowledge && <div className="shrink-0 flex flex-col gap-2 border-b border-slate-700 p-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2"><span>{knowledge.documentTitle ? t('brain.panel.letterPrefix', { title: knowledge.documentTitle }) : knowledge.scope === 'letters' ? t('brain.panel.letters') : t('brain.panel.library')} · {t('brain.panel.doctrineNote')}</span><button type="button" className="min-h-11 text-indigo-300" onClick={() => onClearKnowledge()}>{t('brain.panel.backToChat')}</button></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><span>{knowledge.scope === 'letters' ? (knowledge.documentTitle ? t('brain.panel.letterPrefix', { title: knowledge.documentTitle }) : t('brain.panel.letters')) : [t('brain.panel.library'), knowledge.documentTitle].filter(Boolean).join(': ')} · {t('brain.panel.doctrineNote')}</span><button type="button" className="min-h-11 text-indigo-300" onClick={() => onClearKnowledge()}>{t('brain.panel.backToChat')}</button></div>
                 <label>{t('brain.panel.libraryTickerLabel')}<input aria-label={t('brain.panel.libraryTickerLabel')} autoCapitalize="characters" className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2 text-base uppercase sm:text-sm" maxLength={32} onChange={e => setLibraryTicker(e.target.value)} placeholder={t('brain.panel.libraryTickerPlaceholder')} value={libraryTicker} /></label>
                 <details><summary className="min-h-11 cursor-pointer py-2">{t('brain.panel.authorAnalysis')}</summary>
                 {!!knowledge.authors?.length && <label>{t('brain.panel.authorLabel')}<select aria-label={t('brain.panel.authorLabel')} value={author} onChange={e => setAuthor(e.target.value)} className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2 text-base sm:text-sm"><option value="">{t('brain.panel.allAuthors')}</option>{knowledge.authors.map(a => <option key={a} value={a}>{a}</option>)}</select></label>}
