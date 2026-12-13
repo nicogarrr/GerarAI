@@ -109,6 +109,21 @@ class RAGIndex:
     # cross-encoder puntua cada pareja por separado, asi que partir no cambia
     # el resultado, solo el pico de memoria y el numero de llamadas ONNX.
     _RERANK_BATCH_SIZE = 4
+    # Colecciones ya aseguradas (existe + índices de payload) por cliente:
+    # _ensure_collection hacía 2 llamadas HTTP a Qdrant en CADA búsqueda
+    # (medido 2026-12-13 en producción: 1,73 s en 48 búsquedas del lote de
+    # /recomendaciones). La clave lleva id(client): el cliente de producción
+    # sale del pool (mismo objeto) y un cliente nuevo re-asegura. TTL corto
+    # para que una colección recreada por fuera se vuelva a asegurar.
+    _ensured: dict[tuple[int, str, bool], float] = {}
+    _ensured_lock = threading.Lock()
+    _ENSURE_TTL_SECONDS = 600.0
+    # Vectores de consulta del lote (la consulta es el ticker): embeber 48
+    # tickers costaba ~0,99 s de CPU por carga aunque el vector de un
+    # ticker no cambia entre cargas. Caché de proceso acotada por
+    # (modelo, texto); solo la usa search_many, nunca documentos.
+    _query_vector_cache: dict[tuple[str, str], list[float]] = {}
+    _QUERY_VECTOR_CACHE_MAX = 512
 
     def _embedder(self):
         return type(self).warm_fallback()
@@ -232,8 +247,15 @@ class RAGIndex:
             return None
 
     def _ensure_collection(self, client: QdrantClient) -> None:
+        import time
+
         from qdrant_client.models import Distance, VectorParams
         collection = self._collection()
+        key = (id(client), collection, self._hybrid_wanted(None))
+        with type(self)._ensured_lock:
+            fresh_until = type(self)._ensured.get(key, 0.0)
+        if fresh_until > time.monotonic():
+            return
         collections = [c.name for c in client.get_collections().collections]
         if collection not in collections:
             kwargs: dict = {}
@@ -253,6 +275,7 @@ class RAGIndex:
                 **kwargs,
             )
             self._ensure_payload_indexes(client, collection)
+            self._mark_ensured(key)
             return
         self._ensure_payload_indexes(client, collection)
         if self._hybrid_wanted(None):
@@ -264,6 +287,13 @@ class RAGIndex:
             )
             if not _hybrid.collection_has_sparse(client, collection, sparse_name):
                 _hybrid.ensure_sparse_vector(client, collection, sparse_name)
+        self._mark_ensured(key)
+
+    def _mark_ensured(self, key: tuple[int, str, bool]) -> None:
+        import time
+
+        with type(self)._ensured_lock:
+            type(self)._ensured[key] = time.monotonic() + type(self)._ENSURE_TTL_SECONDS
 
     _PAYLOAD_INDEXES = (
         ("tenant_id", "integer"),
@@ -806,6 +836,95 @@ class RAGIndex:
             if raise_on_error:
                 raise
             return []
+
+    def _cached_query_vectors(self, texts: list[str]) -> list[list[float]]:
+        """Embeddings de consulta con caché de proceso acotada (FIFO).
+
+        Solo para consultas repetidas del lote (tickers); los documentos
+        siguen embebiéndose sin caché en ``_dense_vectors``.
+        """
+        model = str(
+            self._setting("rag_dense_model", "sentence-transformers/all-MiniLM-L6-v2")
+            or "sentence-transformers/all-MiniLM-L6-v2"
+        )
+        cls = type(self)
+        with cls._ensured_lock:
+            cached = [cls._query_vector_cache.get((model, text)) for text in texts]
+        missing = [text for text, vector in zip(texts, cached) if vector is None]
+        if missing:
+            fresh = self._dense_vectors(missing)
+            with cls._ensured_lock:
+                for text, vector in zip(missing, fresh):
+                    cls._query_vector_cache[(model, text)] = vector
+                while len(cls._query_vector_cache) > cls._QUERY_VECTOR_CACHE_MAX:
+                    cls._query_vector_cache.pop(next(iter(cls._query_vector_cache)))
+            fresh_by_text = dict(zip(missing, fresh))
+            cached = [
+                vector if vector is not None else fresh_by_text[text]
+                for text, vector in zip(texts, cached)
+            ]
+        return cached
+
+    def search_many(
+        self,
+        queries: list[tuple[str, str | None]],
+        limit: int = 5,
+        tenant_id: int | None = None,
+    ) -> list[list[dict]]:
+        """Varias búsquedas densas en una sola pasada (lote de recomendaciones).
+
+        ``queries`` es [(consulta, ticker)]; devuelve una lista de hits por
+        consulta, en el mismo orden y con el mismo contrato que ``search``
+        (fail-open a [] por consulta). El camino por ticker pagaba por
+        empresa: embedding suelto + _ensure_collection (2 HTTP) +
+        query_points (medido 2026-12-13, 48 empresas: RAG 4,09 s de un lote
+        caliente de 6,12 s; query_points x48 = 2,15 s frente a 0,13 s en
+        query_batch_points). Aquí: un embedding por lote, un ensure y un
+        query_batch_points. Con híbrido o reranker activos no se inventa un
+        atajo: se delega en ``search`` consulta a consulta, semántica exacta.
+        """
+        if not queries:
+            return []
+        if tenant_id is None:
+            return [[] for _ in queries]
+        if self._hybrid_wanted(None) or self._reranker_model():
+            return [
+                self.search(query, ticker=ticker, limit=limit, tenant_id=tenant_id)
+                for query, ticker in queries
+            ]
+        try:
+            from qdrant_client.models import QueryRequest
+
+            vectors = self._cached_query_vectors([self._query_text(q) for q, _ in queries])
+            client = self.client()
+            self._ensure_collection(client)
+            requests = [
+                QueryRequest(
+                    query=vector,
+                    filter=self._query_filter(ticker, tenant_id, None, include_public=False),
+                    limit=limit,
+                    with_payload=True,
+                )
+                for vector, (_query, ticker) in zip(vectors, queries)
+            ]
+            responses = client.query_batch_points(
+                collection_name=self._collection(), requests=requests
+            )
+            return [
+                [
+                    self._row(point, point.score)
+                    for point in response.points
+                    if self._meets_min_score(point.score)
+                ]
+                for response in responses
+            ]
+        except Exception as exc:  # noqa: BLE001 - mismo fail-open que search
+            logger.warning(
+                "RAG search_many failed: %s: %s",
+                type(exc).__name__,
+                redact_secrets(str(exc)),
+            )
+            return [[] for _ in queries]
 
     def _meets_min_score(self, score) -> bool:
         """Corte opcional del score denso (``rag_min_score``, 0.0 = desactivado).
