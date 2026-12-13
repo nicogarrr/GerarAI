@@ -16,9 +16,11 @@ test('el gestor no pinta todas las reglas con alerts.map: delega en la lista pag
     assert.match(manager, /channelsNotice=\{/, 'el aviso de canales se pasa una sola vez a la lista');
 });
 
-test('la lista pagina con el componente compartido y 10 por página', () => {
+test('la lista empieza con 10 valores y permite ampliar el lote a 25 o 50', () => {
     assert.match(list, /import \{ Pagination \} from '@\/components\/ui\/pagination'/);
-    assert.match(list, /paginateItems\(entries, page, ALERTS_PAGE_SIZE\)/);
+    assert.match(list, /paginateItems\(entries, page, pageSize\)/);
+    assert.match(list, /useState<number>\(DEFAULT_PAGE_SIZE\)/);
+    assert.match(list, /PAGE_SIZES = \[DEFAULT_PAGE_SIZE, 25, 50\]/);
     assert.match(readFileSync('lib/ux/pagination.ts', 'utf8'), /DEFAULT_PAGE_SIZE = 10/);
     assert.doesNotMatch(list, /IntersectionObserver|onScroll|infinite/i, 'sin scroll infinito');
 });

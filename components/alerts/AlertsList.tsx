@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
 import { useFormat, useT } from '@/lib/i18n/client';
 import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
-import { paginateItems } from '@/lib/ux/pagination';
+import { DEFAULT_PAGE_SIZE, paginateItems } from '@/lib/ux/pagination';
 import {
     filterAlerts,
     groupAlertEntries,
@@ -55,8 +55,8 @@ const CHIP =
 const CHIP_ON = 'border-teal-500 bg-teal-500/10 text-teal-200';
 const CHIP_OFF = 'border-gray-700 text-gray-300 hover:border-gray-500';
 
-/** 50 entradas por página: con ~793 reglas, 10 por página eran 58 páginas. */
-const ALERTS_PAGE_SIZE = 50;
+/** Diez valores para leer; hasta 50 para trabajar en lote sin romper grupos. */
+const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 25, 50] as const;
 
 function groupCount(n: number, one: string, many: (n: number) => string): string {
     if (n === 0) return '';
@@ -296,6 +296,9 @@ export function AlertsList(props: Props) {
     const [filter, setFilter] = useState<AlertListFilter>('all');
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+    const listRef = useRef<HTMLUListElement>(null);
+    const focusAfterPaging = useRef(false);
     const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
     const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
     /** Reglas seleccionadas para el lote: ids, así la selección sobrevive al
@@ -315,8 +318,17 @@ export function AlertsList(props: Props) {
     const entries = useMemo<AlertListEntry[]>(() => groupAlertEntries(sortFiredFirst(visible)), [visible]);
     const visibleCount = visible.length;
     const firedCount = visible.filter(isFiredAlert).length;
-    const slice = paginateItems(entries, page, ALERTS_PAGE_SIZE);
+    const slice = useMemo(() => paginateItems(entries, page, pageSize), [entries, page, pageSize]);
     const filtered = filter !== 'all' || query.trim() !== '';
+
+    // Solo Anterior/Siguiente mueven el foco. La búsqueda y el selector de
+    // tamaño conservan su teclado aunque reinicien o reajusten la página.
+    useEffect(() => {
+        if (!focusAfterPaging.current) return;
+        focusAfterPaging.current = false;
+        listRef.current?.focus({ preventScroll: true });
+        listRef.current?.scrollIntoView?.({ block: 'start' });
+    }, [slice.page]);
 
     /** Lote solo si el gestor ofrece al menos una acción en lote. */
     const bulkEnabled = props.actions?.onBulkSnooze !== undefined || props.actions?.onBulkDelete !== undefined;
@@ -401,8 +413,9 @@ export function AlertsList(props: Props) {
 
     return (
         <div className="space-y-3">
-            <p className="text-sm font-medium text-gray-200" data-testid="alerts-summary">
-                {total} · {fired}
+            <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-gray-300" data-testid="alerts-summary">
+                <strong className="text-base font-semibold text-gray-100">{total}</strong>
+                {' · '}{fired}
             </p>
             {props.channelsNotice}
             <div role="group" aria-label={ti('alerts.view.filterAria')} className="flex flex-wrap gap-2">
@@ -412,22 +425,42 @@ export function AlertsList(props: Props) {
                 {chip('snoozed', ti('alerts.view.filterSnoozed'))}
                 {types.map((type) => chip(type, type === 'thesis_invalidation' ? ti('alerts.view.filterThesis') : props.typeLabels[type]))}
             </div>
-            <div>
-                <label htmlFor="alerts-ticker-search" className="sr-only">
-                    {ti('alerts.view.searchLabel')}
-                </label>
-                <Input
-                    id="alerts-ticker-search"
-                    type="search"
-                    value={query}
-                    placeholder={ti('alerts.view.searchPlaceholder')}
-                    autoComplete="off"
-                    className="min-h-11"
-                    onChange={(event) => {
-                        setQuery(event.target.value);
-                        setPage(1);
-                    }}
-                />
+            <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-0 flex-[1_1_10rem]">
+                    <label htmlFor="alerts-ticker-search" className="sr-only">
+                        {ti('alerts.view.searchLabel')}
+                    </label>
+                    <Input
+                        id="alerts-ticker-search"
+                        type="search"
+                        value={query}
+                        placeholder={ti('alerts.view.searchPlaceholder')}
+                        autoComplete="off"
+                        className="min-h-11"
+                        onChange={(event) => {
+                            setQuery(event.target.value);
+                            setPage(1);
+                        }}
+                    />
+                </div>
+                {entries.length > DEFAULT_PAGE_SIZE ? (
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
+                        {ti('alerts.view.pageSize')}
+                        <select
+                            className="min-h-11 min-w-16 rounded-lg border border-gray-700 bg-gray-900 px-2 text-base text-gray-100 focus-visible:outline-2 focus-visible:outline-teal-400"
+                            value={pageSize}
+                            onChange={(event) => {
+                                const next = Number(event.target.value);
+                                // Mantener a la vista el primer valor actual. No reiniciar
+                                // filtros, grupos desplegados ni selección al cambiar el corte.
+                                setPage(Math.floor((slice.from - 1) / next) + 1);
+                                setPageSize(next);
+                            }}
+                        >
+                            {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                        </select>
+                    </label>
+                ) : null}
             </div>
 
             {bulkEnabled && entries.length > 0 ? (
@@ -506,7 +539,14 @@ export function AlertsList(props: Props) {
                 </div>
             ) : (
                 <>
-                    <ul className="space-y-2" data-testid="alert-list">
+                    <ul
+                        ref={listRef}
+                        tabIndex={-1}
+                        aria-label={ti('alerts.view.paginationLabel')}
+                        aria-describedby="alerts-showing"
+                        className="scroll-mt-24 space-y-2 rounded-lg focus-visible:outline-2 focus-visible:outline-teal-400"
+                        data-testid="alert-list"
+                    >
                         {slice.items.map((entry) => {
                             if (entry.kind === 'single') {
                                 return (
@@ -584,13 +624,16 @@ export function AlertsList(props: Props) {
                             );
                         })}
                     </ul>
-                    <p className="text-xs text-gray-500" data-testid="alerts-showing">
-                        {ti('alerts.view.showing', { from: slice.from, to: slice.to, total: entries.length })}
+                    <p className="text-xs text-gray-500" id="alerts-showing" data-testid="alerts-showing" aria-live="polite" aria-atomic="true">
+                        {entries.length === 1 ? ti('alerts.view.showingOne') : ti('alerts.view.showing', { from: slice.from, to: slice.to, total: entries.length })}
                     </p>
                     <Pagination
                         page={slice.page}
                         pages={slice.pages}
-                        onPageChange={setPage}
+                        onPageChange={(next) => {
+                            focusAfterPaging.current = true;
+                            setPage(next);
+                        }}
                         label={ti('alerts.view.paginationLabel')}
                     />
                 </>
