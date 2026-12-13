@@ -133,6 +133,38 @@ def test_respuesta_gzip_real_se_descomprime(monkeypatch):
     assert out["deuda_pde_pib"].latest.period == "2026-04-01"
 
 
+def test_gzip_truncado_corrupto_y_bomba_son_error_fail_closed(monkeypatch):
+    """Defensa de descompresion: entrada truncada, firma gzip con relleno
+    corrupto, stream con datos extra y bomba por encima del techo; todo
+    acaba en BdeError, nunca en excepcion suelta ni dato a medias."""
+    monkeypatch.setenv("GERARAI_BDE_MACRO_ENABLED", "1")
+    payload = json.dumps(
+        [{"serie": "DTNPDE2010_P0000P_PS_APU", "fechaValor": "2026-04-01T08:15:00Z", "valor": 101.4}]
+    ).encode()
+    zipped = gzip.compress(payload)
+
+    # 1) stream gzip truncado a la mitad
+    client = BdeClient(opener=lambda url: zipped[: len(zipped) // 2])
+    with pytest.raises(BdeError):
+        client.latest(("deuda_pde_pib",))
+
+    # 2) firma gzip (1f 8b) pero cuerpo corrupto
+    client = BdeClient(opener=lambda url: b"\x1f\x8b" + b"no-es-gzip-de-verdad")
+    with pytest.raises(BdeError):
+        client.latest(("deuda_pde_pib",))
+
+    # 3) stream valido con basura detras
+    client = BdeClient(opener=lambda url: zipped + b"basura")
+    with pytest.raises(BdeError):
+        client.latest(("deuda_pde_pib",))
+
+    # 4) bomba: JSON diminuto valido inflado con ceros por encima del techo
+    bomba = gzip.compress(payload + b" " * (33 * 1024 * 1024))
+    client = BdeClient(opener=lambda url: bomba)
+    with pytest.raises(BdeError):
+        client.latest(("deuda_pde_pib",))
+
+
 def test_cache_y_rate_limit_respetuoso(monkeypatch):
     monkeypatch.setenv("GERARAI_BDE_MACRO_ENABLED", "1")
     payload = [
