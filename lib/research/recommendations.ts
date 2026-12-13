@@ -1,4 +1,17 @@
 /** Tipos de la respuesta de GET /api/recommendations/{ticker} (solo lectura). */
+
+/**
+ * Presupuesto de la lectura de recomendaciones (lote de hasta 60 tickers,
+ * puntuados en secuencia en el motor): 30 s sin reintento de timeout, como
+ * deep-value/radar. Con el presupuesto global (15 s + reintento) el
+ * esqueleto declaraba el error a los 15 s mientras el servidor seguía
+ * trabajando y el usuario veía un fallo que no era tal. Este mismo valor
+ * es el plazo del esqueleto de /recomendaciones (loading.tsx) y el timeout
+ * del cliente del motor (lib/research/client.ts): una sola fuente para que
+ * cliente y servidor no vuelvan a desalinearse.
+ */
+export const RECOMMENDATIONS_TIMEOUT_MS = 30_000;
+export const RECOMMENDATIONS_TIMEOUT_SECONDS = RECOMMENDATIONS_TIMEOUT_MS / 1000;
 export interface RecommendationSource {
   kind: string;
   label: string;
