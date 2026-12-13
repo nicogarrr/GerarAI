@@ -1,6 +1,9 @@
 // La página es un server component traducido con getT(): lib/i18n/server lee
-// la cookie de locale vía next/headers; sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+// la cookie de locale vía next/headers; sin cookie se usa el idioma solicitado.
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => undefined }),
+    headers: async () => new Headers({ 'accept-language': 'es-ES' }),
+}));
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -20,11 +23,11 @@ describe('/calendar: HTML del servidor válido para hidratar', () => {
         const html = renderToString(await CalendarPage({ searchParams: Promise.resolve({}) }));
         const host = document.createElement('div');
         host.innerHTML = html;
-        const description = host.querySelector('header p.mt-2');
-        expect(description).not.toBeNull();
+        const description = host.querySelector('header h1')?.parentElement?.nextElementSibling;
+        expect(description?.tagName).toBe('P');
         // Si el fallback fuese un bloque (<div>), el parser lo sacaría del <p>.
-        expect(description!.querySelector('.animate-pulse')).not.toBeNull();
-        expect(host.querySelectorAll('header p.mt-2')).toHaveLength(1);
-        expect(html).not.toMatch(/<p class="mt-2[^"]*">(?:(?!<\/p>)[\s\S])*<div/);
+        expect(description?.querySelector('span.animate-pulse')).toBeTruthy();
+        expect(host.querySelectorAll('header p > span.animate-pulse')).toHaveLength(1);
+        expect(html).not.toMatch(/<p\b[^>]*>(?:(?!<\/p>)[\s\S])*<div\b/);
     });
 });
