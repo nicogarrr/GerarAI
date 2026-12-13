@@ -13,6 +13,7 @@ import { ParticipationFilingsPanel } from '@/components/research/ParticipationFi
 import { FactTable } from '@/components/research/FactsPanels';
 import { ConsensusWarningNotice } from '@/components/research/ConsensusWarningNotice';
 import { DecisionDefensibilityPanel, type DefensibilityThesis } from '@/components/research/DecisionDefensibilityPanel';
+import { ThesisLibrarySource } from '@/components/research/ThesisLibrarySource';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
 import { LiveThesisDecisionCard } from '@/components/research/LiveThesisDecisionCard';
@@ -242,6 +243,8 @@ export const maxDuration = 60;
  * llamada (`cache: 'no-store'` no deduplica).
  */
 const readSnapshot = cache((ticker: string) => getResearchCompanySnapshot(ticker));
+// Las dos pestañas reutilizan la lectura solo dentro del render de este usuario.
+const readLibraryReadings = cache((ticker: string) => getKnowledgeDocumentsForTicker(ticker).catch(() => null));
 
 /* Los 3 pasos (Entender/Valorar/Seguir) y sus 18 modulos viven en
    lib/research/research-views.ts; test funcional: scripts/research-views-guard.test.ts. */
@@ -1581,6 +1584,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <div style={{ scrollMarginTop: '5rem' }}>
         <Panel title={t('research.fichaCurrentThesis')}>
           {data.thesis ? (
+            <Suspense fallback={null}>
+              <ThesisLibrarySource read={readLibraryReadings} ticker={ticker} thesis={data.thesis} locale={locale}
+                publishable={snapshot?.model_summary?.publishable === true} />
+            </Suspense>
+          ) : null}
+          {data.thesis ? (
             <ThesisMemo
               thesis={data.thesis}
               ticker={ticker}
@@ -2038,7 +2047,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // piden en paralelo; si la biblioteca falla, la vista sigue sin ellas.
     const [documents, libraryReadings, doctrinePrinciples] = await Promise.all([
       viewData('documents'),
-      getKnowledgeDocumentsForTicker(ticker).catch(() => null),
+      readLibraryReadings(ticker),
       // W-G7: qué dice la doctrina sobre esta empresa (principios aprobados
       // de sus documentos enlazados); si falla, el panel avisa sin tumbar
       // la vista.

@@ -7,6 +7,9 @@ import { markdownComponents } from '@/components/research/ThesisMarkdown';
 import { LibraryChat } from '../inversores/_components/LibraryChat';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { libraryReference, matchesPassage, syncedThesisId } from '@/lib/knowledge/document-reference';
+import { libraryDocumentHref } from '@/lib/knowledge/document-ticker';
 import { BookOpen, Check, FileSearch, Library, Sparkles, UploadCloud, X } from 'lucide-react';
 
 import { MutationForm } from '@/components/forms/MutationForm';
@@ -23,6 +26,7 @@ import {
   decideKnowledgePrinciple,
   extractKnowledgePrinciples,
   getKnowledgeDocumentChunks,
+  getKnowledgeDocumentChunkPage,
   getKnowledgeLibrary,
   getKnowledgeDocument,
   installKnowledgeDefaults,
@@ -63,7 +67,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const KNOWLEDGE_PAGE_SIZE = LIBRARY_PAGE_SIZE;
 
-type PageProps = { searchParams: Promise<{ document?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string }> };
+type PageProps = { searchParams: Promise<{ document?: string; thesis?: string; chunk?: string; index?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string }> };
 
 /** Pestañas de la página. El estado vive en la URL (?tab=): los disparadores
  *  son enlaces, así que la vista se puede compartir, recargar y usar sin
@@ -179,8 +183,12 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   const userId = (await requireAuthenticatedUser()).id;
   const query = await searchParams;
   const activeTab = asTab(query.tab);
-  const documentId = Number(query.document);
-  const selectedDocumentId = Number.isSafeInteger(documentId) && documentId > 0 ? documentId : null;
+  const ref = libraryReference(query);
+  if (!ref || (ref.exact && activeTab !== TABS.biblioteca)) notFound();
+  const selectedDocumentId = ref.document;
+  const retryHref = selectedDocumentId ? libraryDocumentHref(selectedDocumentId)
+    + (ref.thesis ? `&thesis=${ref.thesis}` : '')
+    + (ref.chunk ? `&chunk=${ref.chunk}&index=${ref.index}#chunk-${ref.chunk}` : '#fragmentos') : '/knowledge';
   const documentOffset = Number.isSafeInteger(Number(query.documentOffset)) && Number(query.documentOffset) >= 0 ? Number(query.documentOffset) : 0;
   const principleOffset = Number.isSafeInteger(Number(query.principleOffset)) && Number(query.principleOffset) >= 0 ? Number(query.principleOffset) : 0;
   const searchQuery = (query.q ?? '').trim().slice(0, 200);
@@ -189,6 +197,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     library = await getKnowledgeLibrary({ documentOffset, principleOffset, status: query.status, q: searchQuery });
   } catch (error) {
     if (isBackendUnavailableError(error)) {
+      if (ref.exact) return <BackendOffline feature={t('knowledge.library')} retryHref={retryHref} />;
       // Motor caído: la biblioteca guardada (con su fecha) antes que el
       // error a pantalla completa; sin copia, el error honesto de siempre.
       // El lector de un documento concreto no tiene copia: sus fragmentos
@@ -222,18 +231,28 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     try {
       selectedDocument = await getKnowledgeDocument(selectedDocumentId);
     } catch (error) {
-      if (isBackendUnavailableError(error)) return <BackendOffline feature={t('knowledge.library')} retryHref={`/knowledge?document=${selectedDocumentId}`} />;
+      if (isBackendUnavailableError(error)) return <BackendOffline feature={t('knowledge.library')} retryHref={retryHref} />;
       throw error;
     }
   }
+  if (ref.exact && (!selectedDocument || selectedDocument.id !== selectedDocumentId
+    || selectedDocument.status !== 'ready' || (ref.thesis && syncedThesisId(selectedDocument) !== ref.thesis))) notFound();
   const selectedExists = selectedDocument !== null;
   let chunks: Awaited<ReturnType<typeof getKnowledgeDocumentChunks>> = [];
   if (selectedExists) {
     try {
-      chunks = await getKnowledgeDocumentChunks(selectedDocument!.id);
+      if (ref.chunk && ref.index !== null) {
+        if (selectedDocument!.chunk_count != null && ref.index >= selectedDocument!.chunk_count) notFound();
+        const [row] = await getKnowledgeDocumentChunkPage(selectedDocument!.id, ref.index, 1);
+        if (!row || !matchesPassage(row, selectedDocument!.id, ref.chunk, ref.index)) notFound();
+        chunks = [row];
+      } else {
+        chunks = await getKnowledgeDocumentChunks(selectedDocument!.id);
+      }
     } catch (error) {
+      if (ref.exact && error instanceof Error && 'statusCode' in error && error.statusCode === 404) notFound();
       if (isBackendUnavailableError(error)) {
-        return <BackendOffline feature={t('knowledge.library')} retryHref={`/knowledge?document=${selectedDocumentId}`} />;
+        return <BackendOffline feature={t('knowledge.library')} retryHref={retryHref} />;
       }
       throw error;
     }
@@ -321,7 +340,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         title={t('knowledge.library')}
         description={t('knowledge.description')}
         actions={<div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-          <LibraryChat scope="library" label={t('knowledge.askLibrary')} />
+          {activeTab !== TABS.biblioteca || !selectedDocument ? <LibraryChat scope="library" label={t('knowledge.askLibrary')} /> : null}
           <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/research">{t('research.indexTitle')}</Link></Button>
           <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/search"><FileSearch aria-hidden="true" className="h-4 w-4" />{t('knowledge.searchAll')}</Link></Button>
         </div>}
@@ -365,6 +384,21 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       {selectedDocument ? (
         <section aria-labelledby="fragmentos-titulo" className="min-w-0 scroll-mt-24 rounded-xl border border-teal-900/50 bg-surface-1 p-4 sm:p-5" id="fragmentos">
           <div className="mb-4 flex items-center justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><p className="text-xs font-semibold uppercase text-teal-300">{t('knowledge.explorerTitle')}</p>{selectedDocument.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}</div><h2 className="text-lg font-semibold text-gray-100" id="fragmentos-titulo">{selectedDocument.title}</h2><DocumentFreshness chunkCount={selectedDocument.chunk_count} ingestedAt={selectedDocument.ingested_at} locale={locale} ragIndexedChunks={selectedDocument.rag_indexed_chunks} stale={selectedDocument.stale} staleReferenceDate={selectedDocument.stale_reference_date} t={t} /></div><Button asChild className="h-11" size="sm" variant="outline"><Link href={libraryListHref(documentOffset, searchQuery)}>{t('knowledge.backToList')}</Link></Button></div>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <span className="text-sm text-gray-300">
+              {documentTypeLabel(selectedDocument.document_type, t)}
+              {selectedDocument.publication_date ? ` · ${formatDate(selectedDocument.publication_date, undefined, undefined, locale)}` : ''}
+            </span>
+            {selectedDocument.status === 'ready' && chunks.length > 0 ? (
+              <LibraryChat key={selectedDocument.id} scope="library" documentId={selectedDocument.id}
+                documentTitle={selectedDocument.title} ticker={selectedDocument.ticker ?? undefined}
+                thesisVersionId={syncedThesisId(selectedDocument) ?? undefined} label={t('knowledge.askLibrary')} />
+            ) : null}
+            {ref.chunk ? <Link className="inline-flex min-h-11 items-center text-sm text-teal-300 underline"
+              href={`${libraryDocumentHref(selectedDocument.id)}${ref.thesis ? `&thesis=${ref.thesis}` : ''}#fragmentos`}>
+              {t('knowledge.fragments')}
+            </Link> : null}
+          </div>
           <ArchivedThesisNotice documentType={selectedDocument.document_type} t={t} />
           {/* Conexión 10a: asociar el documento a una empresa lo muestra en su ficha. Vacío = quitar. */}
           {selectedDocument.shared ? (
@@ -390,7 +424,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             </MutationForm>
           )}
           <div className="grid gap-3 md:max-h-[620px] md:overflow-y-auto md:pr-2">
-            {chunks.map((chunk) => <article className="min-w-0 rounded-lg border border-gray-700/60 bg-surface-2/50 p-4" key={chunk.id}><div className="mb-2 flex justify-between text-xs tabular-nums text-gray-500"><span>{t('knowledge.chunk', { n: formatNumber(Number(chunk.chunk_index) + 1, { maximumFractionDigits: 0 }, undefined, locale) })}</span><span>{t('knowledge.pageTokens', { page: chunk.page_number === null || chunk.page_number === undefined ? t('common.na') : formatNumber(chunk.page_number, { maximumFractionDigits: 0 }, undefined, locale), tokens: formatNumber(chunk.token_count, { maximumFractionDigits: 0 }, undefined, locale) })}</span></div><div className="min-w-0 text-sm leading-6 text-gray-300 [overflow-wrap:anywhere]"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{chunk.content}</ReactMarkdown></div></article>)}
+            {chunks.map((chunk) => <article id={`chunk-${chunk.id}`} tabIndex={-1} className="min-w-0 scroll-mt-24 rounded-lg target:border-teal-400 border border-gray-700/60 bg-surface-2/50 p-4" key={chunk.id}><div className="mb-2 flex justify-between text-xs tabular-nums text-gray-500"><span>{t('knowledge.chunk', { n: formatNumber(Number(chunk.chunk_index) + 1, { maximumFractionDigits: 0 }, undefined, locale) })}</span><span>{t('knowledge.pageTokens', { page: chunk.page_number === null || chunk.page_number === undefined ? t('common.na') : formatNumber(chunk.page_number, { maximumFractionDigits: 0 }, undefined, locale), tokens: formatNumber(chunk.token_count, { maximumFractionDigits: 0 }, undefined, locale) })}</span></div><div className="min-w-0 text-sm leading-6 text-gray-300 [overflow-wrap:anywhere]"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{chunk.content}</ReactMarkdown></div></article>)}
             {!chunks.length ? <p className="text-sm text-gray-500">{t('knowledge.noChunks')}</p> : null}
           </div>
         </section>

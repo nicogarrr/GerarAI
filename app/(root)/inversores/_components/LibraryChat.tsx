@@ -8,6 +8,7 @@ type LibraryChatProps = {
   scope?: KnowledgeBrainContext['scope'];
   authors?: string[];
   documentId?: number;
+  thesisVersionId?: number;
   documentTitle?: string;
   /** Ticker con el que se abre el chat de biblioteca (W-G7): filtra la doctrina a sus documentos. */
   ticker?: string;
@@ -27,7 +28,7 @@ type LibraryChatProps = {
  * un botón compacto que abre ese mismo Cerebro flotante. No hay un segundo
  * asistente: es el mismo panel, con la misma conversación.
  */
-export function LibraryChat({ scope = 'letters', authors = [], documentId, documentTitle, ticker, label, className = '' }: LibraryChatProps) {
+export function LibraryChat({ scope = 'letters', authors = [], documentId, thesisVersionId, documentTitle, ticker, label, className = '' }: LibraryChatProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // El botón llega en el HTML del servidor, clicable antes de hidratar: el
   // script inline del layout (lib/early-open) retiene ese clic y GlobalBrain
@@ -38,6 +39,7 @@ export function LibraryChat({ scope = 'letters', authors = [], documentId, docum
     scope,
     authors,
     ...(documentId ? { documentId } : {}),
+    ...(thesisVersionId ? { thesisVersionId } : {}),
     ...(documentTitle ? { documentTitle } : {}),
     ...(ticker?.trim() ? { ticker: ticker.trim() } : {}),
   };
@@ -49,6 +51,7 @@ export function LibraryChat({ scope = 'letters', authors = [], documentId, docum
         data-scope={scope}
         data-authors={JSON.stringify(authors)}
         data-document-id={documentId}
+        data-thesis-version-id={thesisVersionId}
         data-document-title={documentTitle}
         data-ticker={ticker?.trim() || undefined}
       />

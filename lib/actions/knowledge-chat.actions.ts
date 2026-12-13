@@ -1,6 +1,7 @@
 'use server';
 
 import type { BrainPageContext } from '@/lib/brain/page-context';
+import { syncedThesisId } from '@/lib/knowledge/document-reference';
 import type { LibraryAnalysis } from '@/lib/knowledge/analysis';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { isNextRedirectError, ValidationError } from '@/lib/types/errors';
@@ -15,16 +16,29 @@ export type LibraryAnswer = {
   answers: {
     text: string | null;
     citation: {
-      chunk_id: number; document_id: number; title: string; author: string | null;
+      chunk_id: number; document_id: number; thesis_version_id?: number; title: string; author: string | null;
       page_number: number | null; chunk_index: number; quote: string;
       source_url: string | null; publication_date: string | null; document_type: string;
     };
   }[];
 };
 
-export async function askKnowledge(question: string, scope: 'letters' | 'library', author?: string, mode: 'respuesta' | 'analisis' = 'respuesta', page?: BrainPageContext | null, documentId?: number, ticker?: string): Promise<LibraryAnswer> {
+export async function askKnowledge(question: string, scope: 'letters' | 'library', author?: string, mode: 'respuesta' | 'analisis' = 'respuesta', page?: BrainPageContext | null, documentId?: number, ticker?: string, thesisVersionId?: number): Promise<LibraryAnswer> {
   const trimmed = question.trim();
   if (trimmed.length < 3 || trimmed.length > 1200) throw new ValidationError('Escribe una pregunta de 3 a 1200 caracteres.', 'question');
+  // Re-read the scoped metadata on send: the approval may have changed while the panel was open.
+  // Never broaden a stale selection to the newest document, ticker, or full library.
+  if (documentId !== undefined && (!Number.isSafeInteger(documentId) || documentId <= 0)) {
+    throw new ValidationError('Documento no disponible.', 'documentId');
+  }
+  if (thesisVersionId !== undefined) {
+    const { getKnowledgeDocument } = await import('@/lib/actions/research-tools.actions');
+    const doc = documentId && scope === 'library' ? await getKnowledgeDocument(documentId) : null;
+    if (!doc || doc.id !== documentId || syncedThesisId(doc) !== thesisVersionId || !thesisVersionId) {
+      return { status: 'sin_datos', kind: 'doctrina', mode, retrieval: 'solo_texto', answers: [],
+        message: 'No hay fragmentos de la biblioteca para esta pregunta.' };
+    }
+  }
   // POST LLM: presupuesto explícito, no el GET rápido. Sin catch: conserva errores API/sesión.
   return researchRequest<LibraryAnswer>('/api/knowledge/chat', {
     method: 'POST', timeoutMs: mode === 'analisis' ? 90_000 : 60_000,
@@ -53,9 +67,10 @@ export async function askKnowledgeResult(
   page?: BrainPageContext | null,
   documentId?: number,
   ticker?: string,
+  thesisVersionId?: number,
 ): Promise<AskKnowledgeResult> {
   try {
-    return { ok: true, answer: await askKnowledge(question, scope, author, mode, page, documentId, ticker) };
+    return { ok: true, answer: await askKnowledge(question, scope, author, mode, page, documentId, ticker, thesisVersionId) };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     if (error instanceof ValidationError) {
