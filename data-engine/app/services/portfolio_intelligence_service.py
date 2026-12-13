@@ -1586,9 +1586,11 @@ class PortfolioIntelligenceService:
             portfolio_returns = legacy_returns  # type: ignore[assignment]
             spec, benchmark_returns, missing_components = None, None, None
             db, cutoff = legacy_db, legacy_cutoff  # type: ignore[assignment]
-        spec = spec or parse_benchmark_spec(None)
-        if benchmark_returns is None and missing_components is None and db is not None and cutoff is not None:
-            benchmark_returns, missing_components = _benchmark_returns(db, cutoff, spec)
+        resolved_spec = spec if isinstance(spec, BenchmarkSpec) else parse_benchmark_spec(None)
+        resolved_returns = benchmark_returns if isinstance(benchmark_returns, dict) else None
+        if resolved_returns is None and missing_components is None and db is not None and cutoff is not None:
+            resolved_returns, missing_components = _benchmark_returns(db, cutoff, resolved_spec)
+        spec, benchmark_returns = resolved_spec, resolved_returns
         base: dict[str, Any] = {
             "symbol": spec.display_symbol,
             "benchmark_id": spec.id,
