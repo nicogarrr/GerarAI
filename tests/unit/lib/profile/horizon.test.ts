@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { HORIZON_DEFAULTS, TRADING_HORIZONS, horizonDefaults, isTradingHorizon } from './horizon';
+import { HORIZON_DEFAULTS, TRADING_HORIZONS, horizonDefaults, isTradingHorizon } from '@/lib/profile/horizon';
 
 describe('horizonte de inversión', () => {
     it('acepta intradía, corto, medio y largo; rechaza el resto', () => {
