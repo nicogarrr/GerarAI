@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ValuationSummaryGrid, { ValuationSummaryCard } from '@/components/research/ValuationSummaryGrid';
 import { baseRateReach, baseRateText, healthMissingLabel, safetyMargin, type ValuationSummary } from '@/lib/research/valuation-summary';
 
@@ -60,7 +60,11 @@ describe('shared valuation', () => {
     const { unmount } = render(<ValuationSummaryCard item={{ ...item, reverse_dcf: { ...item.reverse_dcf, base_rate_check: check } }} quote={quote} />);
     const reach = screen.getByTestId('reverse-dcf-base-rate-reach');
     expect(reach.textContent).toMatch(/menos del 5\s?% de empresas comparables en 5 años/);
-    expect(reach.getAttribute('title')).toBe(formula);
+    // La fórmula ya no es un title hover-only: vive tras la (i).
+    expect(reach.getAttribute('title')).toBeNull();
+    expect(screen.queryByText(formula)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+    expect(screen.getByText(formula)).toBeInTheDocument();
     unmount();
     render(<ValuationSummaryCard item={{ ...item, reverse_dcf: { ...item.reverse_dcf, base_rate_check: { share: null } } }} quote={quote} />);
     expect(screen.queryByTestId('reverse-dcf-base-rate-reach')).toBeNull();
@@ -199,7 +203,10 @@ describe('shared valuation', () => {
     // La lista va codificada en un solo parámetro (sin encodeURIComponent el
     // mutante pediría '?symbols=DEMO,OTRO' en crudo).
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/valuation-summaries?symbols=DEMO%2COTRO');
-    // Con 2+ tarjetas la ayuda se pintaba 2+ veces (6+ en cartera y watchlist).
+    // Ruido fuera: la fórmula no se pinta sobre las tarjetas; tras la
+    // (i) aparece una sola vez por sección, no por tarjeta.
+    expect(screen.queryByText(/Solo misma divisa y valor publicable/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
     expect(screen.getAllByText(/Solo misma divisa y valor publicable/)).toHaveLength(1);
   });
   it('explains margin vs reverse DCF once per section, not per card', async () => {
@@ -210,6 +217,8 @@ describe('shared valuation', () => {
     // El precio del DCF inverso es el de mercado usado, no una valoración;
     // la reconciliación se pinta una sola vez por sección, como el margen,
     // y el precio reetiquetado va una vez por tarjeta (dato de cada empresa).
+    expect(screen.queryByText(/Son preguntas distintas/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
     expect(screen.getAllByText(/Son preguntas distintas/)).toHaveLength(1);
     expect(screen.getAllByText(/precio de mercado usado/)).toHaveLength(3);
   });
