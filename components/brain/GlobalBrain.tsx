@@ -213,9 +213,11 @@ function UserBrain({ userId }: GlobalBrainProps) {
             // Las respuestas de guía se guardan solo como texto: el payload
             // estructurado (secciones y citas tipadas) no viaja a sessionStorage.
             // Las acciones propuestas y la confianza sí: son pequeñas y es lo
-            // que mantiene los botones clicables al reabrir el panel.
+            // que mantiene los botones clicables al reabrir el panel. La vista
+            // consultada y los riesgos también: sin ellos la respuesta se
+            // releía sin saber de qué vista salió ni con qué riesgos.
             window.sessionStorage.setItem(brainStorageKey(userId), serializeConversation(
-                messages.map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}), ...(m.role === 'assistant' && typeof m.viewUsed === 'boolean' ? { viewUsed: m.viewUsed } : {}), ...(m.proposedActions?.length ? { proposedActions: m.proposedActions } : {}), ...(typeof m.confidence === 'number' && m.confidence > 0 ? { confidence: m.confidence } : {}) })),
+                messages.map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}), ...(m.role === 'assistant' && typeof m.viewUsed === 'boolean' ? { viewUsed: m.viewUsed } : {}), ...(m.role === 'assistant' && m.viewLabel ? { viewLabel: m.viewLabel } : {}), ...(m.role === 'assistant' && m.risks?.length ? { risks: m.risks } : {}), ...(m.proposedActions?.length ? { proposedActions: m.proposedActions } : {}), ...(typeof m.confidence === 'number' && m.confidence > 0 ? { confidence: m.confidence } : {}) })),
             ));
         } catch {
             // Cuota llena o almacenamiento bloqueado: no pasa nada, se sigue sin persistir.

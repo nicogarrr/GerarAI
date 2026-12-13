@@ -23,6 +23,43 @@ describe('restoreConversation: lo guardado vuelve o se descarta, nunca revienta'
         expect(restoreConversation(JSON.stringify([{ role: 'system', content: 'x' }]))).toBeNull();
     });
 
+    it('el contexto de la decisión (vista y riesgos) vuelve saneado y acotado', () => {
+        const restored = restoreConversation(JSON.stringify([
+            { role: 'user', content: 'pregunta', viewLabel: 'Cartera', risks: [{ kind: 'x', detail: 'no' }] },
+            {
+                role: 'assistant', content: 'respuesta', viewUsed: true,
+                viewLabel: `  AAPL · Valoración${'x'.repeat(200)}  `,
+                risks: [
+                    { kind: 'concentracion', detail: 'Peso alto en una posición' },
+                    { kind: 'concentracion', detail: 'Peso alto en una posición' },
+                    { kind: 'concentracion', detail: 'Otro riesgo del mismo tipo' },
+                    { kind: '', detail: 'sin tipo' },
+                    { kind: 'sin-detalle', detail: '   ' },
+                    'ni-objeto',
+                    ...Array.from({ length: 12 }, (_, i) => ({ kind: `k${i}`, detail: `d${i}` })),
+                ],
+            },
+        ]));
+        // El mensaje del usuario no arrastra contexto de decisión.
+        expect(restored?.[0]).toEqual({ role: 'user', content: 'pregunta' });
+        expect(restored?.[1].viewUsed).toBe(true);
+        expect(restored?.[1].viewLabel).toHaveLength(120);
+        expect(restored?.[1].viewLabel?.startsWith('AAPL · Valoración')).toBe(true);
+        // Duplicados exactos fuera, mismo tipo con otro detalle dentro, tope 10.
+        expect(restored?.[1].risks).toHaveLength(10);
+        expect(restored?.[1].risks?.slice(0, 2)).toEqual([
+            { kind: 'concentracion', detail: 'Peso alto en una posición' },
+            { kind: 'concentracion', detail: 'Otro riesgo del mismo tipo' },
+        ]);
+        // Y el recorte al guardar aplica las mismas cotas.
+        const trimmed = trimConversation([{
+            role: 'assistant', content: 'r', viewLabel: '  Cartera · Inteligencia  ',
+            risks: [{ kind: 'k', detail: 'd' }, { kind: 'k', detail: 'd' }],
+        }]);
+        expect(trimmed[0].viewLabel).toBe('Cartera · Inteligencia');
+        expect(trimmed[0].risks).toEqual([{ kind: 'k', detail: 'd' }]);
+    });
+
     it('el recorte acota a 30 mensajes y 4000 caracteres', () => {
         const many = Array.from({ length: 40 }, (_, i) => ({ role: 'user' as const, content: `m${i}` }));
         const trimmed = trimConversation(many);

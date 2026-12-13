@@ -111,6 +111,8 @@
     "removeReviewAria": "Remove the pinned review",
     "viewDataUsed": "This answer used data from the selected view.",
     "viewDataUnavailable": "Data from the selected view was not available for this answer.",
+    "viewDataUsedLabel": "This answer used data from the selected view: {label}.",
+    "viewDataUnavailableLabel": "Data from {label} was not available for this answer.",
     "companyTabs": {
       "resumen": "Overview",
       "tesis": "Thesis",

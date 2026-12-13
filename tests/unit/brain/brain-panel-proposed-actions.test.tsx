@@ -84,6 +84,33 @@ describe('GlobalBrainPanel: acciones propuestas y confianza', () => {
         expect(document.activeElement).toBe(tickerInput);
     });
 
+    it('al reabrir, la respuesta conserva su vista consultada y sus riesgos', async () => {
+        const messages = [
+            { role: 'assistant', content: 'Saludo' },
+            { role: 'user', content: '¿Qué hago con AAPL?' },
+            {
+                role: 'assistant',
+                content: 'Respuesta con contexto',
+                viewUsed: false,
+                viewLabel: 'AAPL · Valoración',
+                risks: [
+                    { kind: 'concentracion', detail: 'Peso alto en una posición' },
+                    { kind: 'concentracion', detail: 'La valoración depende de un solo escenario' },
+                ],
+            },
+        ];
+        window.sessionStorage.setItem(brainStorageKey('u1'), JSON.stringify(messages));
+        await openPanel();
+        await screen.findByText('Respuesta con contexto');
+        // La vista nombrada es la de la respuesta, no la página actual (/portfolio).
+        expect(screen.getByTestId('brain-answer-view-status')).toHaveTextContent(
+            'No se pudieron consultar los datos de AAPL · Valoración para esta respuesta.',
+        );
+        expect(screen.getByText('Riesgos de esta respuesta')).toBeInTheDocument();
+        expect(screen.getByText('Peso alto en una posición')).toBeInTheDocument();
+        expect(screen.getByText('La valoración depende de un solo escenario')).toBeInTheDocument();
+    });
+
     it('sin confianza calculada no muestra número ni sección de acciones', async () => {
         const messages = [
             { role: 'assistant', content: 'Saludo' },

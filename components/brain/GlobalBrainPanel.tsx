@@ -76,6 +76,9 @@ export interface BrainMessage {
     citations?: PortfolioChatCitation[];
     /** Confirmación del backend, vinculada solo a la respuesta que la recibió. */
     viewUsed?: boolean;
+    /** Vista que se estaba consultando al preguntar (foto al enviar): la
+        respuesta conserva su contexto aunque luego se navegue a otra página. */
+    viewLabel?: string;
     experts?: ExpertName[] | null;
     expertsTimedOut?: ExpertName[] | null;
     expertSummary?: ExpertSummary[] | null;
@@ -284,6 +287,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         : view?.kind === 'portfolio' && view.tab === 'inteligencia' ? `/portfolio/intelligence?years=${view.years}`
         : echo?.ticker && (!page?.ticker || echo.ticker !== page.ticker) ? `/research/${encodeURIComponent(echo.ticker)}`
         : page?.path ?? null;
+    // Foto de la vista para la respuesta que se envíe desde aquí: solo la
+    // página y su pestaña, nunca el eco de una respuesta anterior (la
+    // pastilla sí puede mostrarlo; la atribución de datos, no).
+    const viewSnapshot = view && page?.label ? (tabLabel ? `${page.label} · ${tabLabel}` : page.label) : null;
     const viewingText = viewing ? t('brain.panel.pageHint', { label: viewing }) : undefined;
     const viewingContent = viewing ? (
         <>
@@ -572,7 +579,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (stale()) return;
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [] }]);
+                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, viewLabel: view && typeof result.context?.view_used === 'boolean' && viewSnapshot ? viewSnapshot : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [] }]);
             } else if (result.rateLimited && result.quotaExhausted && typeof availability.recordQuotaPause === 'function') {
                 availability.recordQuotaPause(result.retryAfterSeconds, result.quotaResetsAt);
                 recover(); // El pie ya muestra la causa y la renovación: no repetirlas en una burbuja.
@@ -915,11 +922,13 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
 }
 
 /**
- * Confianza y acciones propuestas de una respuesta del chat general, junto
- * a la respuesta que las genera. La confianza solo se muestra cuando el
- * backend la calculó (> 0): sin ella no hay número, no un «0 %» inventado.
- * Cada acción con destino es un enlace real o un botón que ejecuta su
- * acción; sin destino es texto con la nota de que no hay acción directa.
+ * Contexto de la decisión de una respuesta del chat general, junto a la
+ * respuesta que lo genera: qué vista se consultó (y si sus datos se
+ * pudieron usar), confianza, riesgos y acciones propuestas. La confianza
+ * solo se muestra cuando el backend la calculó (> 0): sin ella no hay
+ * número, no un «0 %» inventado. Cada acción con destino es un enlace
+ * real o un botón que ejecuta su acción; sin destino es texto con la
+ * nota de que no hay acción directa.
  */
 function BrainAnswerMeta({ message: m, onPanelAction }: {
     message: BrainMessage;
@@ -927,15 +936,22 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
 }) {
     const t = useT();
     const locale = useLocale();
-    const confidenceValue = typeof m.confidence === 'number' && m.confidence > 0 ? m.confidence : null;
+    const confidenceValue = typeof m.confidence === 'number' && m.confidence > 0 ? Math.min(1, m.confidence) : null;
     const hasActions = (m.proposedActions?.length ?? 0) > 0;
     const risks = m.risks ?? [];
-    if (confidenceValue === null && !hasActions && risks.length === 0) return null;
+    if (m.viewUsed === undefined && confidenceValue === null && !hasActions && risks.length === 0) return null;
     const percent = confidenceValue === null
         ? null
         : new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { style: 'percent', maximumFractionDigits: 0 }).format(confidenceValue);
     return (
         <div className="mt-3 space-y-2 border-t border-gray-700/70 pt-2">
+            {m.viewUsed !== undefined ? (
+                <p className="text-sm text-slate-300" data-testid="brain-answer-view-status">
+                    {m.viewLabel
+                        ? t(m.viewUsed ? 'brain.panel.viewDataUsedLabel' : 'brain.panel.viewDataUnavailableLabel', { label: m.viewLabel })
+                        : t(m.viewUsed ? 'brain.panel.viewDataUsed' : 'brain.panel.viewDataUnavailable')}
+                </p>
+            ) : null}
             {percent ? (
                 <p className="text-sm text-slate-300">{t('brain.panel.confidence', { percent })}</p>
             ) : null}
@@ -943,8 +959,8 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
                 <div>
                     <p className="text-sm font-semibold text-amber-300">{t('brain.panel.risks')}</p>
                     <ul className="mt-1 list-disc space-y-1 pl-4">
-                        {risks.map((risk) => (
-                            <li key={risk.kind} className="text-sm text-slate-300">{risk.detail}</li>
+                        {risks.map((risk, index) => (
+                            <li key={`${risk.kind}-${index}`} className="text-sm text-slate-300">{risk.detail}</li>
                         ))}
                     </ul>
                 </div>
@@ -1055,11 +1071,6 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                     ) : m.role === 'assistant' ? (
                         <div className="max-w-none text-sm leading-6 text-slate-200">
                             <BrainAnswerMarkdown content={m.content} />
-                            {m.viewUsed !== undefined ? (
-                                <p className="my-2 text-sm text-slate-200" data-testid="brain-answer-view-status">
-                                    {t(m.viewUsed ? 'brain.panel.viewDataUsed' : 'brain.panel.viewDataUnavailable')}
-                                </p>
-                            ) : null}
                             <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} />
                         </div>
                     ) : (

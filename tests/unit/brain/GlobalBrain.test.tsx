@@ -258,8 +258,8 @@ describe('GlobalBrain: pastilla "Viendo"', () => {
     });
 
     it.each([
-        [true, 'Esta respuesta usa datos de la vista consultada.'],
-        [false, 'No se pudieron consultar los datos de la vista seleccionada para esta respuesta.'],
+        [true, 'Esta respuesta usa datos de la vista consultada: Cartera · Inteligencia.'],
+        [false, 'No se pudieron consultar los datos de Cartera · Inteligencia para esta respuesta.'],
         [undefined, null],
     ])('no atribuye lectura de datos antes del resultado (%s)', async (view_used, expected) => {
         pathname = '/portfolio/intelligence';
