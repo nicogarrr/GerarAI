@@ -19,12 +19,11 @@ test('una sola petición de contexto compartida (promesa sin await en la página
   assert.match(section, /await getResearchNews\(/);
   const feedAwait = section.indexOf('await getResearchNews(');
   assert.ok(feedAwait > -1, 'el feed se espera dentro del componente');
-  const ctxAwait = section.indexOf('const tickerContext = await tickerContextPromise');
-  assert.ok(ctxAwait > feedAwait, 'contexto y feed se resuelven en paralelo: el await del contexto va después del feed');
-  // Solo el carril «Para ti» puede esperar el contexto antes del feed (filtra
-  // por cartera/watchlist); ningún otro await temprano serializa la página.
-  const beforeFeed = section.slice(0, feedAwait).replace(/if \(lane === 'para-ti'\) \{[\s\S]*?\n  \}/, '');
-  assert.ok(!beforeFeed.includes('await tickerContextPromise'), 'fuera de «Para ti» el contexto no se espera antes del feed');
+  // Solo «Para ti» filtra por las dos listas. En los demás carriles el
+  // titular no debe esperar ni antes ni después de resolver el feed.
+  const general = section.replace(/if \(lane === 'para-ti'\) \{[\s\S]*?\n  \}/, '');
+  assert.ok(!general.includes('await tickerContextPromise'));
+  assert.match(section, /pendingContext=\{lane === 'para-ti' \? undefined : tickerContextPromise\}/);
 });
 
 test('cabecera pinta fuera de Suspense y el feed va detrás de skeleton', () => {
