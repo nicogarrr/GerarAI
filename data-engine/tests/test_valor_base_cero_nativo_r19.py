@@ -19,6 +19,9 @@ def test_sin_resurreccion_de_market_value_viejo():
         "portfolio_risk_matrix_service.py",
         "chat_service.py",
         "risk_service.py",
+        "user_context.py",
+        "materiality_service.py",
+        "brain_account_tools.py",
     ):
         source = (SERVICES / name).read_text(encoding="utf-8")
         assert "market_value_native or" not in source, name
