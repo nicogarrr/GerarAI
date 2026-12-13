@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import PortfolioMoves from '@/components/portfolio/PortfolioMoves';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -37,7 +37,15 @@ describe('PortfolioMoves', () => {
         expect(screen.getAllByText('publisher.test · GDELT · Dec 4, 2026')).toHaveLength(2);
         expect(screen.getByRole('link', { name: 'Filing coverage' })).toHaveAttribute('href', 'https://publisher.test/filing');
         expect(screen.queryByRole('link', { name: 'Unlinked headline' })).not.toBeInTheDocument();
-        expect(screen.getByText(/Related news does not establish a cause/)).toBeVisible();
+        const more = screen.getByRole('button', { name: 'More information: Market moves by session' });
+        expect(more).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(more);
+        expect(more).toHaveAttribute('aria-expanded', 'true');
+        const panel = document.getElementById(more.getAttribute('aria-controls')!);
+        expect(panel).toBeVisible();
+        expect(within(panel!).getByText(
+            'The digest covers long positions held when it was generated, not historical holdings. Changes are based on adjusted closes, not position profit or loss. Related news does not establish a cause.'
+        )).toBeVisible();
     });
 
     it('does not render fake zero prices or stale numeric fields under a gap', () => {
