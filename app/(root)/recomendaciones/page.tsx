@@ -56,7 +56,7 @@ export default async function RecomendacionesPage() {
   ];
   const disclaimer = items.length > 0 ? items[0].disclaimer : t('recommendations.page.disclaimer');
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl py-6">
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
       <h1 className="flex items-center gap-1 text-xl font-semibold text-gray-50">{t('recommendations.page.title')}<InfoTip label={t('recommendations.page.title')}>
         <p>{t('recommendations.page.description')}</p>
         <p>{t('recommendations.page.propicksNote')}{' '}<Link href="/propicks" className="font-medium text-sky-300 hover:underline">{t('nav.items.propicks')}</Link></p>
