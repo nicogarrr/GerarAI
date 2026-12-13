@@ -190,7 +190,7 @@ import { getDecisionLessons, getDriverAssumptions, getFinancialTerminal, getMana
 import { getKnowledgeDocumentsForTicker, getKnowledgePrinciplesForTicker } from '@/lib/actions/research-tools.actions';
 import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
 import { libraryDocumentHref } from '@/lib/knowledge/document-ticker';
-import { getWatchlist } from '@/lib/actions/watchlist.actions';
+import { getCompanyFollowState } from '@/lib/actions/company-follow.actions';
 import BackendOffline from '@/components/system/BackendOffline';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { findUnavailableViewFailure, viewRetryHref } from '@/lib/research/view-outage';
@@ -210,7 +210,7 @@ import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { SourceAuditDetail } from '@/components/research/SourceAuditDetail';
 import { dedupeNewsEvents, excludeShownGuideNews } from '@/lib/news-display';
 import ThesisApproveButton from '@/components/research/ThesisApproveButton';
-import FollowButton from '@/components/screener/FollowButton';
+import FollowButtonSlot from '@/components/research/FollowButtonSlot';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
 import { createFormatters, formatMarketDate, naFor } from '@/lib/format';
 import { getInsiderSummary, getOwnershipSignals } from '@/lib/actions/insider.actions';
@@ -877,9 +877,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         RESEARCH_RENDER_BUDGET_MS,
       )
     : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
-  // "Estado seguido" real del usuario. Antes esperaba al snapshot para pedirlo,
-  // y no hay NINGÚN motivo: el watchlist es del tenant, no depende del ticker.
-  const watchlistPromise = withResearchTelemetry('watchlist', () => getWatchlist()).catch(() => null);
+  // La consulta arranca pronto, pero solo el botón espera su resultado.
+  const membership = withResearchTelemetry('watchlist', () => getCompanyFollowState(ticker)).catch(() => null);
   // Las lecturas de la pestaña activa también salen aquí, antes de esperar
   // el snapshot: las secciones de abajo solo las recogen. Es la fase que más
   // tiempo añadía (la tesis son 7 llamadas) y no dependía de nada anterior.
@@ -1093,11 +1092,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // Historial de dividendos: solo se pide en las pestañas que lo pintan.
   const overviewDividendsPromise = activeView === 'overview' ? getCompanyDividends(ticker) : undefined;
 
-  // D2a: market, watchlist y workspace de la vista vuelan juntos desde arriba.
-  // Aquí ya no se encadena ninguna lectura: solo se recogen, cada una con su
-  // degradación honesta.
-  const [watchlist, viewSettled] = await ssr.measure('view', () => Promise.all([watchlistPromise, viewPromise]));
-  const watchlistUnknown = watchlist === null;
+  // Los fallos del seguimiento no bloquean la lectura de la empresa.
+  const viewSettled = await ssr.measure('view', () => viewPromise);
   // La lectura de la vista activa (una por render) que falla por caída
   // reconocida del motor (red/timeout o 5xx) degrada a BackendOffline, igual que
   // snapshot y market arriba. Cualquier otro error (4xx, auth, programación) sigue
@@ -1108,7 +1104,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     console.warn(`[research] ${ticker} · ${activeView} motor no disponible: ${unavailableView.key}=${unavailableView.reason}`);
     return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={viewRetryHref(ticker, activeView)} />;
   }
-  const isFollowed = watchlist?.some((item) => item.symbol.toUpperCase() === ticker) ?? false;
   /**
    * Dato del workspace de esta vista. Si la lectura degradó sale el estado
    * vacío HONESTO de `EMPTY_VIEW_DATA` (N/D con el motivo en el aviso), no un
@@ -2377,7 +2372,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3"><h1 className="min-w-0 truncate text-2xl font-bold sm:text-3xl">{ticker}</h1><span className="inline-flex items-center gap-2">{exchangeDisplayName(company.exchange) ? <Badge variant="outline">{exchangeDisplayName(company.exchange)}</Badge> : null}<Badge variant="outline">{company.currency}</Badge></span></div>
             </div>
             <div className="-mr-2 flex shrink-0 items-center max-sm:order-3 max-sm:basis-full max-sm:justify-end">
-              <FollowButton compact symbol={ticker} company={company.name} isFollowed={isFollowed} stateUnknown={watchlistUnknown} />
+              <FollowButtonSlot symbol={ticker} company={company.name} membership={membership} />
               {/* Ancla del comando ALERT del buscador (`ASTS ALERT` -> #alerta). */}
               <div id="alerta" className="scroll-mt-6"><QuickAlertButton compact ticker={ticker} currency={company.currency} /></div>
               <CompanyActionsMenu ticker={ticker} changeCount={recentChangeCount} />

@@ -58,7 +58,7 @@ const VERCEL = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url
 
 /** Lecturas de la API de research que la ficha puede lanzar. */
 const RESEARCH_READERS =
-  /getResearch\w+|getMoatQualityScore|getCompanyMarketSnapshot|getWatchlist\(|getProfile\(|askResearchCompanyChat/;
+  /getResearch\w+|getMoatQualityScore|getCompanyMarketSnapshot|getCompanyFollowState\(|getWatchlist\(|getProfile\(|askResearchCompanyChat/;
 
 /**
  * Cuerpo del bucle: desde la cabecera hasta la llave que cierra su bloque. Una
@@ -349,11 +349,9 @@ describe('la ficha real no serializa sus lecturas', () => {
     assert.doesNotMatch(PAGE, /splitSettleByEntry|ENTRY_WORKSPACE/, 'la logica de entrada vive en lib/research/view-entry.ts (testeada)');
     assert.match(PAGE, /key === entryWorkspaceKey \? viewSettled : await viewRestPromise/);
     assert.match(PAGE, /drainRejection\(viewRestPromise\)/);
-    // El watchlist nunca tumba la ficha, pero tampoco miente: degrada a
-    // "estado desconocido" (null, boton deshabilitado), no a una lista vacia
-    // que pintaria "Seguir" aunque el usuario ya siga el ticker.
-    assert.match(PAGE, /getWatchlist\(\)\)\.catch\(\(\) => null\)/);
-    assert.doesNotMatch(PAGE, /getWatchlist\(\)\)\.catch\(\(\) => \[\]\)/);
+    // Solo se espera el estado del botón y nunca se confunde fallo con lista vacía.
+    assert.match(PAGE, /getCompanyFollowState\(ticker\)\)\.catch\(\(\) => null\)/);
+    assert.doesNotMatch(PAGE, /getWatchlist\(/);
   });
 
   it('la ficha no lanza el chat: la pregunta vive en el Cerebro', () => {
