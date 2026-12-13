@@ -225,3 +225,45 @@ def test_fmt_date_es_accepts_iso_datetime():
     from app.services.chat_service import _fmt_date_es
 
     assert _fmt_date_es("2026-10-18T18:00:02+00:00") == "18 oct 2026"
+
+
+def test_general_keeps_private_library_passage_for_reader_only():
+    import pytest
+    from fastapi import HTTPException
+
+    from app.api.routes.knowledge import document_chunks, get_document
+    from app.models.entities import KnowledgeChunk, KnowledgeDocument
+    from app.services.library_context import retrieve_library_context
+
+    provider = StubProvider("En sus cartas, Buffett destaca la paciencia para invertir a largo plazo.")
+    question = "Según las cartas de Buffett, ¿por qué importa la paciencia para invertir?"
+    with _db() as db:
+        db.info["tenant_id"] = 1
+        db.add(KnowledgeDocument(id=21, tenant_id=1, title="Notas de lectura", author="Warren Buffett",
+                                 document_type="personal_note", status="ready"))
+        db.flush()
+        db.add_all([
+            KnowledgeChunk(id=98, tenant_id=1, knowledge_document_id=21, chunk_index=0, content="Índice."),
+            KnowledgeChunk(id=99, tenant_id=1, knowledge_document_id=21, chunk_index=1,
+                           content="La paciencia ayuda a invertir a largo plazo."),
+        ])
+        db.commit()
+        rows = retrieve_library_context(db, question, vector=False, limit=1)
+        baseline = ChatResponse(answer="", sources=[ChatService(provider)._fill_internal_url(row) for row in rows])
+        result = asyncio.run(ChatSynthesisService(provider).synthesize_general(question=question, baseline=baseline))
+        [source] = result.sources
+        assert source["url"] == "/knowledge?document=21"
+        assert source["knowledge_document_id"] == 21
+        assert source["chunk_id"] == source["id"] == 99 and source["chunk_index"] == 1
+        [request] = provider.requests
+        [prompt_row] = json.loads(request.messages[-1].content)["doctrine_context"]
+        assert set(prompt_row) == {"author", "title", "page", "text"}
+        assert get_document(21, db=db)["id"] == 21
+        [found] = document_chunks(21, limit=1, offset=source["chunk_index"], db=db)
+        assert found["id"] == 99 and found["content"] == source["text"]
+        db.info["tenant_id"] = 2
+        assert not retrieve_library_context(db, question, vector=False)
+        for read in (get_document, document_chunks):
+            with pytest.raises(HTTPException) as exc:
+                read(21, db=db)
+            assert exc.value.status_code == 404

@@ -40,6 +40,7 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
 }));
 
 import Knowledge from '@/app/(root)/knowledge/page';
+import { brainStorageKey, serializeConversation, restoreConversation } from '@/lib/brain/conversation';
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
 import { ThesisLibrarySource } from '@/components/research/ThesisLibrarySource';
 import { askKnowledgeResult } from '@/lib/actions/knowledge-chat.actions';
@@ -146,5 +147,43 @@ describe('Ficha → memoria publicada → Cerebro → pasaje', () => {
     }
     expect(api.page).toHaveBeenCalledTimes(4);
     expect(api.chunks).not.toHaveBeenCalled();
+  });
+
+  it('Cerebro general conserva el pasaje privado al reabrir, sin enviar la cita en el historial', async () => {
+    const { chatWithPortfolio } = await vi.importActual<typeof import('@/lib/actions/brain.actions')>('@/lib/actions/brain.actions');
+    const sql = {
+      type: 'knowledge_chunk', id: 99, chunk_id: 99, chunk_index: 350, knowledge_document_id: 21,
+      title: 'Notas de lectura', source_type: 'personal_note', url: '/knowledge?document=21', text: 'Solo en el lector',
+    };
+    api.request.mockResolvedValue({ answer: 'Respuesta', blocked: false, proposed_actions: [], sources: [sql, sql] });
+    await expect(chatWithPortfolio('¿Qué remarcan las notas?', 'u2')).rejects.toThrow();
+    expect(api.request).not.toHaveBeenCalled();
+    const result = await chatWithPortfolio('¿Qué remarcan las notas?', 'u1');
+    expect(api.request.mock.calls[0][0]).toBe('/api/chat');
+    expect(result.citations).toHaveLength(1);
+    const saved = serializeConversation([{ role: 'assistant', content: result.message, citations: result.citations }]);
+    expect(saved).not.toContain('Solo en el lector');
+    const history = restoreConversation(saved)!;
+    window.sessionStorage.setItem(brainStorageKey('u1'), saved);
+    const view = render(<GlobalBrain userId="u1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    const link = await screen.findByRole('link', { name: /Notas de lectura · Fragmento 351/ });
+    expect(link.getAttribute('href')).toBe('/knowledge?document=21&chunk=99&index=350#chunk-99');
+    expect(link).toHaveTextContent('Fragmento 351');
+    const query = Object.fromEntries(new URL((link as HTMLAnchorElement).href).searchParams);
+    view.unmount();
+    api.doc.mockResolvedValue({ ...doc, document_type: 'personal_note', title: sql.title, metadata: {} });
+    const read = render(await reader(query));
+    expect(api.page).toHaveBeenCalledWith(21, 350, 1);
+    expect(document.querySelector('#chunk-99')?.textContent).toContain(row.content);
+    read.unmount();
+    api.page.mockResolvedValueOnce([]);
+    await expect(reader(query)).rejects.toThrow('not-found');
+    api.doc.mockResolvedValueOnce(null);
+    await expect(reader(query)).rejects.toThrow('not-found');
+    expect(api.page).toHaveBeenCalledTimes(2);
+    expect(api.chunks).not.toHaveBeenCalled();
+    await chatWithPortfolio('¿Y el resto?', 'u1', null, history);
+    expect(JSON.parse(api.request.mock.calls[1][1].body).history).toEqual([{ role: 'assistant', content: 'Respuesta' }]);
   });
 });

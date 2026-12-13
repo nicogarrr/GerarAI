@@ -13,12 +13,19 @@ export function BrainSources({ citations, ariaLabel, entryIds }: { citations?: P
             <ul className="mt-1 space-y-2">
                 {safe.map((citation, index) => {
                     const kindLabel = citationKindLabelFor(citation, t);
+                    const passage = citation.library_passage;
+                    const href = passage
+                        ? `${citation.url}&chunk=${passage.chunk_id}&index=${passage.chunk_index}#chunk-${passage.chunk_id}`
+                        : citation.url;
+                    const destination = passage
+                        ? t('brain.library.chunkN', { n: passage.chunk_index + 1 })
+                        : citation.url?.startsWith('/knowledge?document=') ? t('brain.sources.documentOnly') : null;
                     return (
                         <li key={`${citation.locator}-${index}`} id={entryIds?.[index]} tabIndex={entryIds?.[index] ? -1 : undefined} className="min-w-0 break-words focus-visible:outline focus-visible:outline-indigo-300">
                             {entryIds?.[index] ? <span aria-hidden="true" className="mr-1">[{index + 1}]</span> : null}
-                            {citation.url ? (
-                                <a href={citation.url} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
-                                    {citation.document}
+                            {href ? (
+                                <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
+                                    {citation.document}{destination && ` · ${destination}`}
                                 </a>
                             ) : <span className="text-slate-200">{citation.document}</span>}
                             {citation.page !== null && <span className="text-slate-400">{t('brain.sources.page', { page: citation.page })}</span>}

@@ -12,6 +12,7 @@
     "conversationAria": "Fuentes de la conversación",
     "title": "Fuentes",
     "page": " · Página {page}",
+    "documentOnly": "Solo documento",
     "kind": {
       "thesisVersion": "Tesis",
       "thesisSection": "Sección de tesis",

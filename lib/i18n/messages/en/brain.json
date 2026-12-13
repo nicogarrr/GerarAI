@@ -12,6 +12,7 @@
     "conversationAria": "Sources for this conversation",
     "title": "Sources",
     "page": " · Page {page}",
+    "documentOnly": "Document only",
     "kind": {
       "thesisVersion": "Thesis",
       "thesisSection": "Thesis section",

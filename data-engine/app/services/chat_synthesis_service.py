@@ -1543,6 +1543,10 @@ class ChatSynthesisService:
             {
                 "type": "knowledge_chunk",
                 "id": source.get("id"),
+                # Coordenadas del lector, nunca del prompt. Un punto v2
+                # sin documento SQL no se convierte en un pasaje local.
+                "knowledge_document_id": source.get("knowledge_document_id"),
+                "chunk_id": source.get("chunk_id"),
                 "title": source.get("title"),
                 "author": source.get("author"),
                 "year": source.get("year"),
