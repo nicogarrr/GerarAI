@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { AutoscaleInfo, IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, SeriesMarker, Time, UTCTimestamp } from 'lightweight-charts';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
@@ -390,6 +390,10 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // Sin priceFormatter global: en lightweight-charts pisa el priceFormat de TODAS las series y
                     // el volumen salía con la moneda («99,10 US$»).
                     localization: { locale: intlLocale(latest.current.fmt.locale) },
+                    // Móvil: sin esto el arrastre vertical sobre el lienzo (380 px)
+                    // panea el gráfico y atrapa el scroll de la página; el
+                    // horizontal sigue paneando y el pinch haciendo zoom.
+                    handleScroll: { vertTouchDrag: false },
                 });
                 const formatter = (value: number) => price(value, latest.current.currency, latest.current.fmt);
                 const priceFormat = {
@@ -508,8 +512,40 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     // En móvil el título largo del coste medio cubría el marcador de la derecha.
     // Mantén la cifra y la línea en el eje y el texto legible fuera del lienzo.
     const legend = narrow && ready && !error && bars.length > 1 ? priceLines.find(line => line.narrowLegend) : null;
+    // Teclado: elegir día solo se podía con clic/toque sobre el lienzo
+    // (WCAG 2.1.1). Con foco en el gráfico, flechas mueven el día elegido
+    // (Mayús = 10 sesiones), Inicio/Fin saltan a los extremos; el panel
+    // «Qué pasó ese día» y el crosshair ya reaccionan a onSelectDay.
+    const keyboardDay = !hourly && bars.length > 1 && Boolean(onSelectDay);
+    const focusedIndex = focusDate ? bars.findIndex((bar) => bar.date.slice(0, 10) === focusDate) : -1;
+    const focusedBar = focusedIndex >= 0 ? bars[focusedIndex] : undefined;
+    const firstBar = bars[0];
+    const lastBar = bars.at(-1);
+    const canvasLabel = firstBar && lastBar
+        ? t('research.chart.canvasAriaSummary', {
+            from: fmt.formatMarketDate(firstBar.date),
+            to: fmt.formatMarketDate(lastBar.date),
+            first: price(firstBar.close, currency, fmt),
+            last: price(lastBar.close, currency, fmt),
+            change: firstBar.close ? fmt.formatPercent(((lastBar.close - firstBar.close) / firstBar.close) * 100, { fromRatio: false, digits: 1, signDisplay: 'always' }) : fmt.na,
+        })
+        : t('research.chart.canvasAriaEmpty');
+    const onCanvasKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (!keyboardDay) return;
+        const step = event.shiftKey ? 10 : 1;
+        const current = focusedIndex >= 0 ? focusedIndex : bars.length - 1;
+        const next = event.key === 'ArrowRight' ? current + step
+            : event.key === 'ArrowLeft' ? current - step
+            : event.key === 'Home' ? 0
+            : event.key === 'End' ? bars.length - 1
+            : null;
+        if (next == null) return;
+        event.preventDefault();
+        onSelectDay?.(bars[Math.min(bars.length - 1, Math.max(0, next))].date.slice(0, 10));
+    };
     return <div className="relative">
-        <div ref={container} className="h-[380px] w-full sm:h-[480px]" role="figure" aria-label={bars.length ? t('research.chart.canvasAria', { from: fmt.formatMarketDate(bars[0].date), to: fmt.formatMarketDate(bars.at(-1)!.date) }) : t('research.chart.canvasAriaEmpty')} data-testid="technical-price-canvas" />
+        <div ref={container} className="h-[380px] w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 sm:h-[480px]" role="figure" tabIndex={keyboardDay ? 0 : undefined} onKeyDown={onCanvasKeyDown} aria-label={keyboardDay ? `${canvasLabel}. ${t('research.chart.canvasKeyboardHint')}` : canvasLabel} data-testid="technical-price-canvas" />
+        {focusedBar ? <p className="sr-only" role="status">{fmt.formatMarketDate(focusedBar.date)} · {t('research.chart.dayClose', { close: price(focusedBar.close, currency, fmt) })}</p> : null}
         {legend ? <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-300">
             <span aria-hidden="true" className="w-5 border-t border-dashed" style={{ borderColor: legend.color }} />
             {legend.label} <span className="font-medium tabular-nums text-amber-300">{price(legend.price, currency, fmt)}</span>
