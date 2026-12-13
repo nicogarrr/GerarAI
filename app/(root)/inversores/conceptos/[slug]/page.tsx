@@ -31,7 +31,7 @@ export default async function ConceptPage({ params, searchParams }: Props) {
     <main
       id="content"
       tabIndex={-1}
-      className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8 overflow-x-clip py-6"
+      className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8 overflow-x-clip"
     >
       <Link
         className="text-sm text-teal-300 hover:underline"
