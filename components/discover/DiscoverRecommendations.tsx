@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 
 import { generateEnhancedProPicksWithRun, type ProPick } from '@/lib/actions/proPicks.actions';
 import { reasonDisplayText } from '@/components/proPicks/monthlyRebalance';
@@ -47,7 +48,7 @@ export default async function DiscoverRecommendations() {
         <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-recommendations-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
+                    <h2 id="discover-recommendations-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}<InfoTip label={t('propicks.page.title')}><p>{t('discover.recommendations.scoreExplain')}</p></InfoTip></h2>
                     {picks.length > 0 ? (
                         <p className="mt-1 text-sm text-gray-400">{t('propicks.content.top', { count: fmt.formatNumber(picks.length, { maximumFractionDigits: 0 }) })}</p>
                     ) : null}
@@ -62,8 +63,6 @@ export default async function DiscoverRecommendations() {
                     {t('propicks.page.sharedSelection')}
                 </p>
             ) : null}
-
-            <p className="mb-4 text-sm leading-relaxed text-gray-400">{t('discover.recommendations.scoreExplain')}</p>
 
             {picks.length === 0 ? (
                 <p className="text-sm text-gray-500">{t('discover.ideas.empty')}</p>

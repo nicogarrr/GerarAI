@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useLocale, useT } from '@/lib/i18n/client';
 import Link from 'next/link';
 import { BellRing, ArrowRight } from 'lucide-react';
@@ -64,10 +65,9 @@ export default function HomeAttention() {
         <Card className="border-teal-800/60">
             <CardHeader className="border-b border-gray-700/50 pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-x-3">
-                    <CardTitle as="h2" className="flex items-center gap-2 text-lg text-gray-100"><BellRing aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('home.attention.title')}</CardTitle>
+                    <CardTitle as="h2" className="flex items-center gap-2 text-lg text-gray-100"><BellRing aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('home.attention.title')}<InfoTip label={t('home.attention.title')}><p>{t('home.attention.subtitle')}</p></InfoTip></CardTitle>
                     <Link href="/watchlist" className="inline-flex min-h-11 items-center gap-1 text-sm text-teal-300">{t('home.attention.fullList')}<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
                 </div>
-                <p className="text-xs leading-relaxed text-gray-400">{t('home.attention.subtitle')}</p>
             </CardHeader>
             <CardContent className="space-y-3 pt-4">
                 {!data ? <p role="status" className="text-sm text-gray-400">{t('home.attention.loading')}</p> : null}
