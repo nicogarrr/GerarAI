@@ -34,6 +34,15 @@ describe('HeaderQuoteBlock', () => {
         await expect(HeaderQuoteBlock({ market, compact: false })).resolves.toBeNull();
     });
 
+    it('la decisión compacta viaja como children tras el precio y sobrevive sin market', async () => {
+        const decision = 'decision-compacta';
+        const el = (await HeaderQuoteBlock({ market: Promise.resolve(snap), compact: false, decision })) as unknown as El;
+        expect(el.props.children.props.children).toBe(decision);
+        const market = Promise.reject(new Error('finnhub caido'));
+        const degraded = (await HeaderQuoteBlock({ market, compact: false, decision })) as unknown as { props: { children: unknown } };
+        expect(degraded.props.children).toBe(decision);
+    });
+
     it('mientras el market no llega no resuelve (el Suspense de la pagina muestra el esqueleto)', async () => {
         let release!: (s: CompanyMarketSnapshot) => void;
         const market = new Promise<CompanyMarketSnapshot>((r) => { release = r; });
