@@ -203,15 +203,21 @@ def split_contribution(amount: Decimal, candidates: list[SplitCandidate]) -> dic
     total_weight = sum((weight for _, weight in effective), Decimal(0))
     amounts: list[Decimal] = []
     if total_weight > 0:
-        amounts = [
-            (amount * weight / total_weight).quantize(_CENT, rounding=ROUND_HALF_UP)
-            for _, weight in effective
-        ]
-        residual = amount - sum(amounts, Decimal(0))
-        if residual and amounts:
-            # El centimo que sobra o falta va al de mayor peso (el ultimo en empate).
-            biggest = max(range(len(effective)), key=lambda i: (effective[i][1], i))
-            amounts[biggest] += residual
+        # Restos mayores: asignar centimos enteros y repartir los que faltan
+        # de uno en uno. Redondear cada cuota y corregir una sola podia
+        # generar importes negativos. A igual resto, mayor peso y ultimo indice.
+        cents = amount / _CENT
+        quotas = [divmod(cents * weight, total_weight) for _, weight in effective]
+        amounts = [whole * _CENT for whole, _ in quotas]
+        remaining = int((amount - sum(amounts, Decimal(0))) / _CENT)
+        if remaining:
+            order = sorted(
+                range(len(quotas)),
+                key=lambda i: (quotas[i][1], effective[i][1], i),
+                reverse=True,
+            )
+            for index in order[:remaining]:
+                amounts[index] += _CENT
     else:
         amounts = [Decimal(0) for _ in effective]
 
