@@ -16,7 +16,7 @@ export default function ProPicksLoadError({ statusCode, locale = DEFAULT_LOCALE 
                 : t('propicks.loadError.generic');
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-2xl flex-col items-center gap-5 px-4 py-24 text-center">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-2xl flex-col items-center gap-5 py-24 text-center">
             <h1 className="text-2xl font-bold text-gray-100">{t('propicks.loadError.title')}</h1>
             <p role="alert" className="max-w-md text-sm leading-6 text-gray-400">{message}</p>
             <Button asChild className="min-h-11">
