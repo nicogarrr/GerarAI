@@ -203,7 +203,7 @@
   },
   "thesisModeration": {
     "title": "Moderación de comentarios",
-    "description": "Comentarios ocultos por reportes. Restaurar los deja visibles y desarma los reportes; retirar los borra para siempre.",
+    "description": "Los comentarios del foro se revisan desde el primer reporte. Restaurar o mantener visible cierra los reportes. Retirar borra el comentario para siempre.",
     "empty": "No hay comentarios ocultos.",
     "company": "Empresa #{id}",
     "restore": "Restaurar",
