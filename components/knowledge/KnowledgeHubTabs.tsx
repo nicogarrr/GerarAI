@@ -13,12 +13,11 @@ const TABS = [
   // duplican paleta ni Biblioteca) y tiene límite de error propio hacia
   // Biblioteca si el dato real falla.
   { href: '/knowledge-graph', key: 'nav.items.grafo' },
-  { href: '/inversores/canales', key: 'nav.items.canales' },
 ] as const;
 
 /**
- * Hub único de aprendizaje: la biblioteca, las cartas/conceptos, el grafo y
- * los canales comparten esta barra. Antes el aprendizaje estaba partido entre
+ * Hub único de aprendizaje: la biblioteca, las cartas/conceptos y el grafo
+ * comparten esta barra. Antes el aprendizaje estaba partido entre
  * /knowledge y /discover/inversores; las rutas siguen válidas.
  */
 export default function KnowledgeHubTabs() {
