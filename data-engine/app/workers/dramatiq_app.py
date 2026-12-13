@@ -22,7 +22,7 @@ from app.core.errors import redact_secrets
 from app.workers.bounded_broker import BoundedRedisBroker, QueueCapacityError, max_pending
 from app.workers.error_events_middleware import ErrorEventsMiddleware
 from app.workers.sec_batch import ACTOR_TIME_LIMIT_MS, SecBatch, bounded_poll
-from app.workers.task_trace import TaskTraceMiddleware
+from app.workers.task_trace import TaskTraceMiddleware, silence_unstored_result_warnings
 from app.workers.tenant_llm_middleware import TenantLLMSettingsMiddleware
 
 logger = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 broker = BoundedRedisBroker(url=settings.redis_url)
 broker.add_middleware(TaskTraceMiddleware())
+silence_unstored_result_warnings()
 broker.add_middleware(TenantLLMSettingsMiddleware())
 broker.add_middleware(CurrentMessage())
 broker.add_middleware(ErrorEventsMiddleware())
