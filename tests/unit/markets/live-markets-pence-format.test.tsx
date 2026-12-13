@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: vi.fn(async () => null) }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: vi.fn(async () => null) }));
 
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
 import type { LiveMarketsResult, LiveQuote } from '@/lib/market/live-quotes';
