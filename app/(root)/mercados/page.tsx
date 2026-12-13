@@ -47,7 +47,7 @@ export default async function MercadosPage() {
         .filter(Boolean);
     // Fuentes gratuitas sin clave tras flag (apagado por defecto): si el
     // flag está apagado o una fuente falla, no se pinta ninguna cifra.
-    const free = await getFreeIndicators().catch(() => ({ enabled: false, indicators: [] }));
+    const free = await getFreeIndicators(horizon).catch(() => ({ enabled: false, indicators: [] }));
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <PageHeader
@@ -61,7 +61,7 @@ export default async function MercadosPage() {
                     </Link>
                 ))}
             </nav>
-            {free.enabled && free.indicators.length > 0 ? (
+            {free.enabled ? (
                 <section aria-label={t('markets.horizon.freeTitle')} className="mb-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
                     <h2 className="text-sm font-semibold text-gray-200">{t('markets.horizon.freeTitle')}</h2>
                     <ul className="mt-2 space-y-1 text-sm text-gray-300">
@@ -79,6 +79,9 @@ export default async function MercadosPage() {
                             </li>
                         ))}
                     </ul>
+                    {free.indicators.length === 0 ? (
+                        <p className="mt-2 text-sm text-gray-400">{t('markets.horizon.freeNone')}</p>
+                    ) : null}
                 </section>
             ) : null}
             <LiveMarketsPanel initial={initial} />
