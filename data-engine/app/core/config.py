@@ -204,6 +204,19 @@ class Settings(BaseSettings):
     # Precalentado de caches en proceso tras arrancar (solo produccion). 0 (defecto) = apagado; activar por entorno tras medir.
     cache_prewarm_top_n: int = Field(default=0, ge=0, le=200)
     cache_prewarm_delay_seconds: float = Field(default=90.0, ge=0, le=3600)
+    # Investigación incremental (app/services/research_cache.py): si la
+    # evidencia material de un ticker no cambió y la última tesis sigue
+    # fresca, generate la reutiliza sin red ni LLM. Encendido por defecto
+    # (solo ahorra); la ventana de frescura obliga a re-recoger evidencia
+    # externa pasado el plazo. 0 horas = nunca reutilizar.
+    research_incremental_enabled: bool = True
+    research_cache_max_age_hours: float = Field(default=20.0, ge=0, le=168)
+    # Cola de precálculo: encola la investigación de cartera/watchlist
+    # antes de que se abra la ficha. Apagado por defecto porque gasta la
+    # misma generación que la revisión, solo que antes; activar por
+    # entorno tras medir cuota. Tope de tickers por tenant y corrida.
+    research_precompute_enabled: bool = False
+    research_precompute_limit: int = Field(default=25, ge=1, le=200)
     rate_limit_requests_per_minute: int = Field(default=300, ge=10, le=10000)
     # Supuesto de coste del paper trading (paper_cost_service): comision fija
     # por ejecucion EN LA DIVISA DEL TRADE y spread en bps del nocional. Son
