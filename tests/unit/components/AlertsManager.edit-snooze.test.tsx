@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
     fetchAlertsOverview: async () => {
         const alerts = await import('@/lib/actions/alerts.actions');
@@ -57,6 +58,16 @@ async function load() {
 }
 
 describe('editar una regla', () => {
+    beforeEach(() => {
+        api.getTelegramStatus.mockResolvedValue({ configured: true });
+    });
+
+    async function save(dialog: HTMLElement) {
+        const submit = within(dialog).getByRole('button', { name: 'Guardar' });
+        await waitFor(() => expect(submit).toBeEnabled());
+        fireEvent.click(submit);
+    }
+
     it('abre el formulario con los valores actuales y guarda con PATCH', async () => {
         await load();
         fireEvent.click(await menuItem(/^Editar alerta:/));
@@ -68,7 +79,7 @@ describe('editar una regla', () => {
         fireEvent.change(within(dialog).getByRole('textbox', { name: 'Precio (divisa de la cotización)' }), {
             target: { value: '175,5' },
         });
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await save(dialog);
 
         await waitFor(() => expect(api.updateAlert).toHaveBeenCalledWith('42', {
             symbol: 'AAPL',
@@ -85,7 +96,7 @@ describe('editar una regla', () => {
         fireEvent.click(await menuItem(/^Editar alerta:/));
         const dialog = await screen.findByRole('dialog');
         fireEvent.click(await within(dialog).findByRole('button', { name: 'Fijar umbral -5% respecto al precio actual' }));
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await save(dialog);
         await waitFor(() => expect(api.updateAlert).toHaveBeenCalledWith('42', {
             symbol: 'AAPL',
             type: 'price_below',
@@ -100,7 +111,7 @@ describe('editar una regla', () => {
         fireEvent.change(within(dialog).getByRole('textbox', { name: 'Precio (divisa de la cotización)' }), {
             target: { value: '0' },
         });
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await save(dialog);
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('El precio debe ser mayor que 0'));
         expect(api.updateAlert).not.toHaveBeenCalled();
@@ -121,7 +132,7 @@ describe('editar una regla', () => {
         await load();
         fireEvent.click(await menuItem(/^Editar alerta:/));
         const dialog = await screen.findByRole('dialog');
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await save(dialog);
 
         // Inline y no toast: el toast caería bajo el modal.
         expect(await within(dialog).findByText('El operador no coincide con el tipo')).toBeInTheDocument();
@@ -134,7 +145,7 @@ describe('editar una regla', () => {
         await load();
         fireEvent.click(await menuItem(/^Editar alerta:/));
         let dialog = await screen.findByRole('dialog');
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        await save(dialog);
         expect(await within(dialog).findByText('fallo del motor')).toBeInTheDocument();
 
         fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });

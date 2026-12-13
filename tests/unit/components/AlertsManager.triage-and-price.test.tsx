@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({ query: '' }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
     fetchAlertsOverview: async () => {
         const alerts = await import('@/lib/actions/alerts.actions');
@@ -184,6 +185,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     });
 
     async function openWithQuote() {
+        api.getTelegramStatus.mockResolvedValue({ configured: true });
         api.createAlertResult.mockResolvedValue({ ok: true, alert: { id: 1 } });
         render(<AlertsManager />);
         const trigger = await screen.findByRole('button', { name: 'Nueva alerta' });
@@ -192,6 +194,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         const dialog = await screen.findByRole('dialog');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Elegir AAPL' }));
         await within(dialog).findByText('Precio actual: 150 USD');
+        await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Crear alerta' })).toBeEnabled());
         return dialog;
     }
 
