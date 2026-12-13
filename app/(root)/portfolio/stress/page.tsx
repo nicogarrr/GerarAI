@@ -20,7 +20,7 @@ export default async function HistoricalStressPage({ searchParams }: { searchPar
     const { ticker: raw } = await searchParams;
     const ticker = raw?.trim().toUpperCase();
     if (ticker && !/^[A-Z0-9^][A-Z0-9.^=-]{0,19}$/.test(ticker)) {
-        return <main id="content" className="mx-auto w-full max-w-[1600px] py-6"><p>{ti('portfolio.stressPage.invalidTicker')}</p><Link href="/portfolio/stress">{ti('portfolio.stressPage.back')}</Link></main>;
+        return <main id="content" className="mx-auto w-full max-w-[1600px]"><p>{ti('portfolio.stressPage.invalidTicker')}</p><Link href="/portfolio/stress">{ti('portfolio.stressPage.back')}</Link></main>;
     }
     let report: HistoricalStressReport;
     try {
