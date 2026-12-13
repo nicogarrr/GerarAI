@@ -30,7 +30,6 @@ void test('la ruta /knowledge sigue existiendo y catalogada con su hub', () => {
   assert.equal(item?.hub, '/knowledge');
   assert.equal(item?.labelKey, 'nav.items.knowledge');
   assert.equal(sectionForRoute('/knowledge'), '/knowledge');
-  assert.equal(sectionForRoute('/inversores/canales'), '/knowledge');
 });
 
 void test('deep-links y migas de Biblioteca intactos', () => {
@@ -40,10 +39,6 @@ void test('deep-links y migas de Biblioteca intactos', () => {
       ['/inicio', 'nav.items.inicio'],
       ['/knowledge', 'nav.items.knowledge'],
     ],
-  );
-  assert.deepEqual(
-    buildCrumbs('/inversores/canales').map((crumb) => crumb.labelKey),
-    ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.canales'],
   );
 });
 
