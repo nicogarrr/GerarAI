@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { BarChart3, Loader2, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLocale, useT } from '@/lib/i18n/client';
 import type { ProPicksTab } from '@/lib/propicks/tabs';
@@ -302,9 +303,12 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     (neto -7,57 % vs SPY +7,23 %) y su advertencia de alcance.
                     El track record va despues, colapsado por defecto. */}
                 <Card className="flex min-w-0 flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
-                    <p className="max-w-xl text-sm leading-6 text-gray-400">
-                        {t('propicks.tabs.baselineNote')}
-                    </p>
+                    <span className="flex items-center gap-1 text-sm font-medium text-gray-200">
+                        {t('propicks.tabs.backtest')}
+                        <InfoTip label={t('propicks.tabs.backtest')}>
+                            <p>{t('propicks.tabs.baselineNote')}</p>
+                        </InfoTip>
+                    </span>
                     <Button
                         onClick={() => runBacktest()}
                         disabled={loading || reloadRequired || dcaRequest !== 'idle'}
