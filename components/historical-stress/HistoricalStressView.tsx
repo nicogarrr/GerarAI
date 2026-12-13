@@ -70,9 +70,11 @@ export default function HistoricalStressView({ report }: { report: HistoricalStr
     const ti = useT();
     const f = useFormat();
     const day = (value?: string | null) => (value ? f.formatMarketDate(value) : ti('portfolio.stress.noData'));
-    const [page, setPage] = useState(0);
+    const [requestedPage, setPage] = useState(0);
     const size = 5;
     const pages = Math.ceil(report.companies.length / size);
+    // El filtro puede reducir el informe sin desmontar esta vista.
+    const page = Math.min(requestedPage, Math.max(0, pages - 1));
     return <div className="space-y-6">
         {report.mode === 'portfolio' && <section aria-label={ti('portfolio.stress.portfolioLabel')}>
             <h2 className="mb-3 font-semibold text-gray-100">{ti('portfolio.stress.currentPortfolio')}</h2>
