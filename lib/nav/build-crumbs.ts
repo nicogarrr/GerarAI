@@ -84,7 +84,19 @@ export function buildCrumbs(pathname: string): Crumb[] {
 
   const crumbs: Crumb[] = [{ href: HOME_HREF, labelKey: 'nav.items.inicio' }];
 
-  if (!anchor) return crumbs;
+  if (!anchor) {
+    // Subarbol con URL hermana sin ancla de catalogo (detalle de un filtro
+    // guardado, /screeners/[id]): la miga es Inicio > etapa > destino que
+    // lo navega, derivada del subtree y del hub del catalogo. Sin esto la
+    // pantalla quedaba sin migas y sin etapa, un callejon del recorrido.
+    const owner = navSubtreeOwner(pathname);
+    if (!owner) return crumbs;
+    const hub = items.find((item) => item.href === owner.href)?.hub;
+    const hubLabelKey = hub && hub !== owner.href ? HUB_LABEL_KEYS.get(hub) : undefined;
+    if (hub && hubLabelKey) crumbs.push({ href: hub, labelKey: hubLabelKey });
+    crumbs.push({ href: owner.href, labelKey: owner.labelKey });
+    return crumbs;
+  }
 
   // Padre intermedio: el declarado por URL, salvo que el hijo pertenezca a
   // OTRO hub; entonces manda el item del hub del propio ancla (una sola
