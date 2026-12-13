@@ -36,7 +36,7 @@ describe('QuickGlancePanel: cifras y fechas con el idioma activo', () => {
         cookie.locale = 'en';
         const { container } = render(await QuickGlancePanel(props));
         const text = container.textContent ?? '';
-        expect(screen.getByText('Upside to mean: +87.2%')).toBeVisible();
+        expect(screen.getByText('Upside to mean: +87.2% vs $336.56')).toBeVisible();
         expect(text).toContain('$630.00');
         expect(text).toContain('$336.56 – $512.78');
         expect(text).toMatch(/Nov 19, 2026|19 Nov 2026/);
