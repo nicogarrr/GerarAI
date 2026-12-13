@@ -938,6 +938,7 @@ def build_inputs(
     language: str = "es",
     rag_sources: list[SourceCitation] | None = None,
     analyst: dict[str, Any] | None = None,
+    shared: dict[str, Any] | None = None,
 ) -> RecommendationInputs:
     """Reúne los datos del ticker desde los servicios existentes.
 
@@ -945,8 +946,17 @@ def build_inputs(
     o no tiene datos, ese bloque queda ausente (``SIN_DATOS``) y el resto
     sigue. No recalcula el motor de valoración (usa lo persistido) ni
     ejecuta órdenes ni persiste recomendaciones.
+
+    ``shared`` (solo lote, ver ``recommend_for_companies``): lecturas ya
+    hechas una vez para todo el lote (valor justo por lotes, resumen de
+    cartera, acciones corporativas, dividendos, niveles DCA y hits RAG).
+    Sin ``shared`` el camino de un ticker es el de siempre. Una clave
+    ausente significa «no precalculado»: se lee aquí como antes, así un
+    fallo del precalculo degrada igual que un fallo por ticker.
     """
     from sqlalchemy import desc, select
+
+    shared = shared or {}
 
     ticker = str(company.ticker).upper()
     inp = RecommendationInputs(ticker=ticker, language=language, rag_sources=list(rag_sources or []))
@@ -955,7 +965,9 @@ def build_inputs(
     try:
         from app.services.fair_value_service import resolve_fair_values
 
-        readings = resolve_fair_values(db, [company])
+        readings = shared.get("fair_values")
+        if readings is None:
+            readings = resolve_fair_values(db, [company])
         reading = readings.get(int(company.id))
         if reading is not None:
             inp.fair_value = dict(reading)
@@ -1050,10 +1062,18 @@ def build_inputs(
             hasta=until,
             earnings=earnings,
             dividends=[],
-            actions=pending_actions(db, today, until),
+            actions=(
+                shared["pending_actions"]
+                if "pending_actions" in shared
+                else pending_actions(db, today, until)
+            ),
             watchlist={ticker},
             watchlist_us={ticker},
-            records=upcoming_dividend_records(db, {ticker}, today, until),
+            records=(
+                shared["dividend_records"].get(ticker, [])
+                if "dividend_records" in shared
+                else upcoming_dividend_records(db, {ticker}, today, until)
+            ),
         )
         inp.catalysts = [dict(e) for e in events if str(e.get("ticker", "")).upper() == ticker][:10]
     except Exception:  # noqa: BLE001
@@ -1086,20 +1106,45 @@ def build_inputs(
     try:
         from app.models import InsiderTransaction
 
-        rows = db.scalars(
-            select(InsiderTransaction).where(InsiderTransaction.issuer_ticker == ticker)
-        ).all()
-        buys = sells = 0
-        for row in rows:
-            if getattr(row, "is_derivative", False):
-                continue
-            if str(getattr(row, "acquired_disposed", "") or "").upper() == "A":
-                buys += 1
-            elif str(getattr(row, "acquired_disposed", "") or "").upper() == "D":
-                sells += 1
-        if rows:
-            inp.insider_buys = buys
-            inp.insider_sells = sells
+        # Agregado en SQL: antes se hidrataban TODAS las filas Form 4 del
+        # ticker para contar A/D (sin límite ni orden). Mismo resultado:
+        # derivados fuera, A compra, D venta, y bloque presente si hay filas.
+        from sqlalchemy import case, func
+
+        total, buys, sells = db.execute(
+            select(
+                func.count(),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                InsiderTransaction.is_derivative.is_not(True)
+                                & (func.upper(InsiderTransaction.acquired_disposed) == "A"),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                InsiderTransaction.is_derivative.is_not(True)
+                                & (func.upper(InsiderTransaction.acquired_disposed) == "D"),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+            ).where(InsiderTransaction.issuer_ticker == ticker)
+        ).one()
+        if total:
+            inp.insider_buys = int(buys)
+            inp.insider_sells = int(sells)
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: insider no disponible para %s", ticker, exc_info=True)
 
@@ -1110,7 +1155,9 @@ def build_inputs(
 
         tenant = session_tenant_id(db)
         if tenant is not None:
-            levels = read_dca_levels(db, int(tenant), [ticker])
+            levels = shared.get("dca_levels")
+            if levels is None:
+                levels = read_dca_levels(db, int(tenant), [ticker])
             reading = (levels or {}).get(ticker)
             if reading is not None:
                 inp.dca_level = int(reading.level)
@@ -1123,7 +1170,10 @@ def build_inputs(
     try:
         from app.services.cached_portfolio_valuation import CachedPortfolioValuationService
 
-        summary = CachedPortfolioValuationService().get_positions_summary(db) or {}
+        summary = shared.get("portfolio_summary")
+        if summary is None:
+            summary = CachedPortfolioValuationService().get_positions_summary(db)
+        summary = summary or {}
         positions = summary.get("positions") or summary.get("items") or []
         total = float(summary.get("total_value") or summary.get("total") or 0) or None
         for pos in positions:
@@ -1145,13 +1195,14 @@ def build_inputs(
         from app.models import ResearchAlert
 
         rows = db.scalars(
-            select(ResearchAlert).where(ResearchAlert.company_id == int(company.id))
+            select(ResearchAlert).where(
+                ResearchAlert.company_id == int(company.id),
+                ResearchAlert.status.in_(("triggered", "active", "firing")),
+            )
         ).all()
         for row in rows:
-            status = str(getattr(row, "status", "") or "")
-            if status in ("triggered", "active", "firing"):
-                label = str(getattr(row, "title", "") or getattr(row, "name", "") or f"alerta {row.id}")
-                inp.entry_alerts.append(label)
+            label = str(getattr(row, "title", "") or getattr(row, "name", "") or f"alerta {row.id}")
+            inp.entry_alerts.append(label)
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: alertas no disponibles para %s", ticker, exc_info=True)
 
@@ -1166,7 +1217,10 @@ def build_inputs(
 
         tenant = session_tenant_id(db)
         if tenant is not None and _vector_chat_enabled():
-            hits = RAGIndex().search(ticker, ticker=ticker, limit=3, tenant_id=int(tenant))
+            if "rag_hits" in shared:
+                hits = shared["rag_hits"].get(ticker, [])
+            else:
+                hits = RAGIndex().search(ticker, ticker=ticker, limit=3, tenant_id=int(tenant))
             for hit in hits or []:
                 title = str(hit.get("title") or hit.get("text", "")[:120] or "")
                 if not title:
@@ -1238,3 +1292,93 @@ def build_inputs(
 def recommend_for_company(db, company, *, language: str = "es", analyst: dict[str, Any] | None = None) -> Recommendation:
     """Atajo: reúne los datos y construye la recomendación (solo lectura)."""
     return build_recommendation(build_inputs(db, company, language=language, analyst=analyst))
+
+
+def recommend_for_companies(
+    db, companies, *, language: str = "es"
+) -> dict[str, Recommendation]:
+    """Lote de recomendaciones compartiendo las lecturas comunes.
+
+    Antes la ruta por lotes llamaba a ``recommend_for_company`` en serie:
+    cada ticker repetía el resumen de cartera, las acciones corporativas
+    de toda la ventana, los dividendos, el nivel DCA, el valor justo de
+    una en una y una búsqueda RAG completa (embedding + ensure de
+    colección + query_points). Medido en producción 2026-12-13 con el
+    universo real (57 tickers, 48 empresas): lote caliente 6,12 s en
+    proceso (RAG 4,09 s, valor justo 1,34 s) y en logs 10,8-47,9 s bajo
+    carga, con reintento del cliente a los 15 s apilando otra ejecución.
+
+    Aquí cada lectura común se hace una vez (valor justo y dividendos ya
+    aceptaban lote; RAG usa ``search_many``) y ``build_inputs`` consume el
+    contexto compartido. Mismo resultado por ticker; un fallo al
+    precalcular omite la clave y cada ticker degrada como antes.
+    """
+    companies = list(companies)
+    shared: dict[str, Any] = {}
+    tickers = [str(company.ticker).upper() for company in companies]
+
+    try:
+        from app.services.fair_value_service import resolve_fair_values
+
+        shared["fair_values"] = resolve_fair_values(db, companies)
+    except Exception:  # noqa: BLE001 - por ticker degradará igual
+        logger.warning("recommendations lote: valor justo no precalculado", exc_info=True)
+
+    try:
+        from app.services.cached_portfolio_valuation import CachedPortfolioValuationService
+
+        shared["portfolio_summary"] = (
+            CachedPortfolioValuationService().get_positions_summary(db) or {}
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations lote: cartera no precalculada", exc_info=True)
+
+    try:
+        from datetime import timedelta
+
+        from app.services.catalyst_calendar_service import (
+            pending_actions,
+            upcoming_dividend_records,
+        )
+
+        today = date.today()
+        until = today + timedelta(days=90)
+        shared["pending_actions"] = pending_actions(db, today, until)
+        grouped: dict[str, list[dict]] = {}
+        for record in upcoming_dividend_records(db, set(tickers), today, until):
+            grouped.setdefault(str(record.get("ticker", "")).upper(), []).append(record)
+        shared["dividend_records"] = grouped
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations lote: catalizadores no precalculados", exc_info=True)
+
+    try:
+        from app.core.tenancy import session_tenant_id
+        from app.services.dca_level_reader import read_dca_levels
+
+        tenant = session_tenant_id(db)
+        if tenant is not None:
+            shared["dca_levels"] = read_dca_levels(db, int(tenant), tickers) or {}
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations lote: DCA no precalculado", exc_info=True)
+
+    try:
+        from app.core.tenancy import session_tenant_id
+        from app.services.rag import RAGIndex
+
+        tenant = session_tenant_id(db)
+        if tenant is not None and _vector_chat_enabled():
+            hits = RAGIndex().search_many(
+                [(ticker, ticker) for ticker in tickers],
+                limit=3,
+                tenant_id=int(tenant),
+            )
+            shared["rag_hits"] = dict(zip(tickers, hits))
+    except Exception:  # noqa: BLE001
+        logger.warning("recommendations lote: RAG no precalculado", exc_info=True)
+
+    return {
+        str(company.ticker).upper(): build_recommendation(
+            build_inputs(db, company, language=language, shared=shared)
+        )
+        for company in companies
+    }
