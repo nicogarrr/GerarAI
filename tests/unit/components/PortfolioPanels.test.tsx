@@ -24,6 +24,7 @@ describe('PortfolioScores', () => {
 describe('PortfolioTearsheet', () => {
     const base = (m: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): any => ({
         metrics: { sharpe: 1.234, max_drawdown: -0.2345, win_rate: 0.55, n_observations: 120, cumulative_return: 0.087, best_day: 0.05, worst_day: -0.06, ...m },
+        trace: { method: 'tearsheet_numpy_pandas_v1', n_snapshots: 121, n_returns: 120 },
         exposure: null, ...extra,
     });
 
@@ -43,7 +44,15 @@ describe('PortfolioTearsheet', () => {
         expect(screen.getByText('1,23')).toBeInTheDocument();
         expect(screen.getByText(/-23,45\s?%/)).toBeInTheDocument();
         expect(screen.getByText(/55,00\s?%/)).toBeInTheDocument();
-        expect(document.body.textContent).toMatch(/120 sesiones · Ret\. acumulado\s+8,70\s?%/);
+        expect(document.body.textContent).toMatch(/120 observaciones de rentabilidad · Ret\. acumulado\s+8,70\s?%/);
+    });
+
+    it.each([undefined, 29])('120 retornos no bastan sin 30 valoraciones verificadas (%s)', (snapshots) => {
+        render(<PortfolioTearsheet tearsheet={base({}, { trace: { n_snapshots: snapshots, n_returns: 120 } })} />);
+        expect(screen.getAllByText('N/D')).toHaveLength(3);
+        expect(screen.getByTestId('tearsheet-insufficient-history')).toBeVisible();
+        expect(screen.queryByText('1,23')).not.toBeInTheDocument();
+        expect(document.querySelector('svg.text-green-400')).toBeNull();
     });
 
     it('Sharpe null: N/D y sin color verde por defecto', () => {
