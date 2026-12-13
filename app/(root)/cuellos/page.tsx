@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { InfoTip } from '@/components/ui/info-tip';
 import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 
@@ -195,7 +196,7 @@ export default async function CuellosPage({ searchParams }: PageProps) {
       <MarketsHubTabs />
       <header className="border-b border-gray-700/50 pb-5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('bottlenecks.page.title')}</h1>
+          <h1 className="flex items-center gap-1 text-3xl font-bold tracking-tight text-gray-100">{t('bottlenecks.page.title')}{isShared ? <InfoTip label={t('bottlenecks.page.title')}><p>{t('bottlenecks.page.sharedHint')}</p></InfoTip> : null}</h1>
           {isShared ? (
             <Badge
               variant="outline"
@@ -209,7 +210,6 @@ export default async function CuellosPage({ searchParams }: PageProps) {
         <p className="mt-1.5 text-sm text-gray-400">
           {t('bottlenecks.page.summary', { detected: detectedCount, total: bottlenecks.signals.length })}
         </p>
-        {isShared ? <p className="mt-1 text-xs text-teal-200/80">{t('bottlenecks.page.sharedHint')}</p> : null}
       </header>
 
       <section aria-label={t('bottlenecks.page.signalsAria')}>
@@ -221,10 +221,9 @@ export default async function CuellosPage({ searchParams }: PageProps) {
       </section>
 
       <section aria-label={t('bottlenecks.page.candidates')}>
-        <h2 className="mb-3 text-xl font-semibold text-gray-100">{t('bottlenecks.page.candidates')}</h2>
+        <h2 className="mb-3 flex items-center gap-1 text-xl font-semibold text-gray-100">{t('bottlenecks.page.candidates')}<InfoTip label={t('bottlenecks.page.candidates')}><p>{t('bottlenecks.page.candidatesHint')}</p></InfoTip></h2>
         <MutationForm action={runBottleneckDiscovery} showSuccessInline className="mb-3">
           <Button type="submit" variant="outline">{t('bottlenecks.page.searchCandidates')}</Button>
-          <p className="mt-2 text-sm text-gray-400">{t('bottlenecks.page.candidatesHint')}</p>
         </MutationForm>
         {discoveries.items.length === 0 && discoveries.total === 0 ? (
           <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
