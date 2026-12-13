@@ -20,6 +20,7 @@ Medido 2026-12-08 contra el dataset en vivo:
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 from datetime import date
@@ -61,10 +62,14 @@ def _numero(row: dict[str, Any], key: str) -> int | None:
     raw = row.get(key)
     if raw is None:
         return None
-    try:
-        return int(raw)
-    except (TypeError, ValueError) as exc:
-        raise CotCftcError(f"{key} no es un entero: {raw!r}") from exc
+    if type(raw) is int and raw >= 0:
+        return raw
+    if isinstance(raw, str) and re.fullmatch(r"[0-9]+", raw):
+        try:
+            return int(raw)
+        except ValueError:
+            pass
+    raise CotCftcError(f"{key} no es un entero no negativo")
 
 
 def parse_records(payload: Any) -> list[CotRecord]:
