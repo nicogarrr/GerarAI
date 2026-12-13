@@ -205,6 +205,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
     'useEffect loads independent attention sources; useState controls retries and bounded pagination',
   'app/(root)/inversores/_components/LibraryChat.tsx':
     'onClick del botón compacto abre el Cerebro flotante (openBrain) con el contexto de la biblioteca; se importa desde páginas server',
+  'components/research/VersionEvidenceJump.tsx':
+    'onClick abre los detalles de la versión elegida y devuelve el foco sin perder la página del historial.',
   'components/research/DecisionJournalEntryLink.tsx':
     'Client boundary for onClick and browser hash scrolling via scrollToHashAnchor; imported from server CompanyNavigation.',
   'components/research/ResearchHashScroll.tsx':
