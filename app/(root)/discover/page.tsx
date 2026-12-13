@@ -5,9 +5,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { flattenNavItems } from '@/lib/constants';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
-import { Skeleton } from '@/components/ui/skeleton';
-import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
-import { TimedFallback } from '@/components/ui/degraded-state';
+import { DiscoverPending } from '@/components/discover/DiscoverPending';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
 import DiscoverRecommendations from '@/components/discover/DiscoverRecommendations';
@@ -41,18 +39,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return i18nPageTitle('discover.metaTitle');
 }
 
-function BlockSkeleton() {
-  return (
-    <div aria-hidden="true" className="rounded-xl border border-gray-700/60 bg-surface-1 p-4 sm:p-5">
-      <Skeleton className="h-5 w-40 max-w-full" />
-      <Skeleton className="mt-2 h-3 w-72 max-w-full" />
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton className="h-20 w-full" key={i} />)}
-      </div>
-    </div>
-  );
-}
-
 export default async function Discover() {
   const t = await getT();
   // Ancho de escritorio (W17): en main el tope era max-w-6xl (1152 px) y
@@ -66,40 +52,13 @@ export default async function Discover() {
       </header>
 
       <div className="mb-8 flex flex-col gap-4">
-        <Suspense
-          fallback={
-            <TimedFallback
-              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
-              retryLabel={t('common.actions.retry')}
-              skeleton={<BlockSkeleton />}
-              title={t('ui.system.timedOutTitle')}
-            />
-          }
-        >
+        <Suspense fallback={<DiscoverPending t={t} title={t('propicks.page.title')} />}>
           <DiscoverRecommendations />
         </Suspense>
-        <Suspense
-          fallback={
-            <TimedFallback
-              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
-              retryLabel={t('common.actions.retry')}
-              skeleton={<BlockSkeleton />}
-              title={t('ui.system.timedOutTitle')}
-            />
-          }
-        >
+        <Suspense fallback={<DiscoverPending t={t} title={t('discover.market.title')} />}>
           <DiscoverMarketBlock />
         </Suspense>
-        <Suspense
-          fallback={
-            <TimedFallback
-              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
-              retryLabel={t('common.actions.retry')}
-              skeleton={<BlockSkeleton />}
-              title={t('ui.system.timedOutTitle')}
-            />
-          }
-        >
+        <Suspense fallback={<DiscoverPending t={t} title={t('discover.ideas.title')} />}>
           <DiscoverIdeasBlock />
         </Suspense>
       </div>

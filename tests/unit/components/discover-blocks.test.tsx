@@ -1,4 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { PassThrough } from 'node:stream';
+import { Suspense } from 'react';
+import { renderToPipeableStream } from 'react-dom/server.node';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -12,10 +15,11 @@ const mocks = vi.hoisted(() => ({
     propicksThrows: false,
 }));
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
 vi.mock('@/lib/actions/market.actions', () => ({
-    getMarketIndicesResult: async () => mocks.indices,
-    getMarketMoversResult: async () => mocks.movers,
+    getMarketIndicesResult: vi.fn(async () => mocks.indices),
+    getMarketMoversResult: vi.fn(async () => mocks.movers),
 }));
 vi.mock('@/lib/actions/propicks-unified.actions', () => ({ getUnifiedProPicks: async () => mocks.unified }));
 vi.mock('@/lib/actions/proPicks.actions', () => ({
@@ -31,6 +35,8 @@ vi.mock('@/lib/actions/catalysts.actions', () => ({
     },
 }));
 
+import { DEGRADED_TIMEOUT_MS } from '@/lib/ui/degraded-timeout';
+import { getMarketIndicesResult, getMarketMoversResult } from '@/lib/actions/market.actions';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
@@ -179,9 +185,75 @@ beforeEach(() => {
     mocks.propicksThrows = false;
 });
 
+async function renderMarket() {
+    await act(async () => { render(await DiscoverMarketBlock()); });
+}
+
 describe('DiscoverMarketBlock', () => {
+    it.each([
+        { locale: 'es', slow: 'indices', first: 'href="/research/ACME"', last: 'S&amp;P 500' },
+        { locale: 'en', slow: 'movers', first: 'S&amp;P 500', last: 'href="/research/ACME"' },
+    ] as const)('sirve el dato listo aunque $slow siga pendiente ($locale)', async ({ locale, slow, first, last }) => {
+        mocks.locale = locale;
+        let release!: () => void;
+        vi.mocked(getMarketIndicesResult).mockClear();
+        vi.mocked(getMarketMoversResult).mockClear();
+        const result = mocks[slow];
+        mocks[slow] = new Promise(resolve => { release = () => resolve(result); });
+        const messages = locale === 'es' ? esDiscover.market : enDiscover.market;
+        const output = new PassThrough();
+        let html = '';
+        output.setEncoding('utf8');
+        output.on('data', chunk => { html += chunk; });
+        const stream = renderToPipeableStream(
+            <main><Suspense fallback={null}><DiscoverMarketBlock /></Suspense></main>,
+            { onShellReady: () => { stream.pipe(output); } },
+        );
+        try {
+            await vi.waitFor(() => expect(html).toContain(first));
+            expect(html).not.toContain(last);
+            expect(html).toContain('href="/screener"');
+            expect(html).toContain('aria-busy="true"');
+            expect(html).not.toContain(messages.moversEmpty);
+            expect(html).not.toContain(messages.indicesEmpty);
+            expect(html).not.toContain(messages.moversUnavailable);
+            expect(html).not.toContain(messages.indicesUnavailable);
+            release();
+            await vi.waitFor(() => expect(html).toContain(last));
+            expect(getMarketIndicesResult).toHaveBeenCalledTimes(1);
+            expect(getMarketMoversResult).toHaveBeenCalledExactlyOnceWith(5);
+        } finally {
+            release();
+            stream.abort();
+            output.destroy();
+        }
+    });
+
+    it('el plazo y la recuperación afectan solo a la lectura pendiente', async () => {
+        vi.useFakeTimers();
+        let release!: () => void;
+        mocks.indices = new Promise(resolve => { release = () => resolve(indicators()); });
+        try {
+            await renderMarket();
+            const ticker = screen.getByRole('link', { name: 'ACME' });
+            ticker.focus();
+            expect(screen.getByRole('status')).toHaveTextContent('Índices');
+            await act(async () => { await vi.advanceTimersByTimeAsync(DEGRADED_TIMEOUT_MS); });
+            expect(screen.getByRole('alert')).toHaveTextContent('Índices');
+            expect(screen.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+            expect(ticker).toHaveFocus();
+            await act(async () => { release(); });
+            expect(screen.queryByRole('alert')).toBeNull();
+            expect(screen.getByText('S&P 500')).toBeVisible();
+            expect(ticker).toHaveFocus();
+        } finally {
+            release();
+            vi.useRealTimers();
+        }
+    });
+
     it('pinta índices y movers de la última sesión', async () => {
-        render(await DiscoverMarketBlock());
+        await renderMarket();
 
         expect(screen.getByText(esDiscover.market.title)).toBeTruthy();
         expect(screen.getByText('S&P 500')).toBeTruthy();
@@ -192,7 +264,7 @@ describe('DiscoverMarketBlock', () => {
 
     it('un fallo de índices no oculta los movers', async () => {
         mocks.indices = indicators([], new Error('sin índices'));
-        render(await DiscoverMarketBlock());
+        await renderMarket();
 
         expect(screen.getByText(esDiscover.market.indicesUnavailable)).toBeTruthy();
         expect(screen.getByText('ACME')).toBeTruthy();
@@ -201,7 +273,7 @@ describe('DiscoverMarketBlock', () => {
 
     it('un fallo de movers no oculta los índices', async () => {
         mocks.movers = { data: null, error: new Error('sin movers') };
-        render(await DiscoverMarketBlock());
+        await renderMarket();
 
         expect(screen.getByText('S&P 500')).toBeTruthy();
         expect(screen.getAllByText(esDiscover.market.moversUnavailable).length).toBeGreaterThan(0);
@@ -209,21 +281,21 @@ describe('DiscoverMarketBlock', () => {
     });
 
     it('con índices y movers cargados no hay enlace de reintentar', async () => {
-        render(await DiscoverMarketBlock());
+        await renderMarket();
 
         expect(screen.queryByRole('link', { name: esDiscover.market.retry })).toBeNull();
     });
 
     it('sin movimientos comparables lo declara en ambas listas', async () => {
         mocks.movers = movers([], []);
-        render(await DiscoverMarketBlock());
+        await renderMarket();
 
         expect(screen.getAllByText(esDiscover.market.moversEmpty)).toHaveLength(2);
     });
 
     it('datos de movers sin las listas se tratan como vacíos, nunca como fallo', async () => {
         mocks.movers = { data: { as_of: '2026-11-28', universe: 100, most_active: [] }, error: null };
-        render(await DiscoverMarketBlock());
+        await renderMarket();
 
         expect(screen.getAllByText(esDiscover.market.moversEmpty)).toHaveLength(2);
         expect(screen.queryByText(esDiscover.market.moversUnavailable)).toBeNull();
@@ -238,7 +310,7 @@ describe('DiscoverMarketBlock', () => {
             { ...mover, ticker: 'CASI0', name: null, change_pct: 0.004 },
             { ...mover, ticker: 'CASI1', name: null, change_pct: 0.006 },
         ], []);
-        render(await DiscoverMarketBlock());
+        await renderMarket();
 
         const na = screen.getByText('N/D');
         expect(na.className.split(/\s+/)).toContain('text-gray-500');
@@ -613,7 +685,7 @@ describe('paridad es/en de los bloques de Discover', () => {
     it('los bloques de Discover se traducen al inglés', async () => {
         mocks.locale = 'en';
         mocks.calendar = calendar([event('ACME', 'earnings', 'ACME results')]);
-        render(await DiscoverMarketBlock());
+        await renderMarket();
         expect(screen.getByText(enDiscover.market.title)).toBeTruthy();
 
         render(await DiscoverIdeasBlock());

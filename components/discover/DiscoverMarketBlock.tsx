@@ -1,9 +1,11 @@
+import { Suspense, use } from 'react';
 import Link from 'next/link';
 
 import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
 import { getMarketIndicesResult, getMarketMoversResult, type MarketMover } from '@/lib/actions/market.actions';
 import { changeToneClass } from '@/lib/format';
-import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { DiscoverPending } from './DiscoverPending';
+import { getFormat, getT } from '@/lib/i18n/server';
 
 function MoverList({
     rows,
@@ -40,42 +42,42 @@ function MoverList({
     );
 }
 
-/**
- * «Hoy en el mercado»: índices y movimientos de la última sesión. Cada lectura
- * degrada por separado (un fallo de movers no oculta los índices y viceversa).
- */
-export default async function DiscoverMarketBlock() {
-    const [t, fmt, locale, indicesResult, moversResult] = await Promise.all([
-        getT(),
-        getFormat(),
-        getLocale(),
-        getMarketIndicesResult(),
-        getMarketMoversResult(5),
-    ]);
+type MarketLabels = {
+    t: Awaited<ReturnType<typeof getT>>;
+    fmt: Awaited<ReturnType<typeof getFormat>>;
+};
 
-    const movers = moversResult.data;
+function MarketRetry({ t }: Pick<MarketLabels, 't'>) {
     return (
-        <section aria-labelledby="discover-market-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <div className="min-w-0">
-                    <h2 id="discover-market-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('discover.market.title')}</h2>
-                    <p className="mt-1 text-sm text-gray-400">{t('discover.market.subtitle')}</p>
-                </div>
-                <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/screener">
-                    {t('discover.market.open')}
-                </Link>
-            </div>
+        <p className="mt-3 text-sm">
+            <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.market.retry')}</a>
+        </p>
+    );
+}
 
+function Indices({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof getMarketIndicesResult> }) {
+    const indicesResult = use(reading);
+    return (
+        <>
             <MarketIndicesGrid
                 emptyLabel={t('discover.market.indicesEmpty')}
                 error={indicesResult.error}
                 fmt={fmt}
                 indices={indicesResult.data}
-                locale={locale}
+                locale={fmt.locale}
                 t={t}
                 unavailableLabel={t('discover.market.indicesUnavailable')}
             />
+            {indicesResult.error ? <MarketRetry t={t} /> : null}
+        </>
+    );
+}
 
+function Movers({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof getMarketMoversResult> }) {
+    const moversResult = use(reading);
+    const movers = moversResult.data;
+    return (
+        <>
             <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/40 p-3.5">
                     <h3 className="text-base font-semibold text-gray-200">{t('discover.market.gainers')}</h3>
@@ -94,11 +96,35 @@ export default async function DiscoverMarketBlock() {
                     )}
                 </div>
             </div>
-            {indicesResult.error || moversResult.error ? (
-                <p className="mt-3 text-sm">
-                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.market.retry')}</a>
-                </p>
-            ) : null}
+            {moversResult.error ? <MarketRetry t={t} /> : null}
+        </>
+    );
+}
+
+// Las dos lecturas arrancan una sola vez. Ni los enlaces ni los primeros datos
+// listos dependen del plazo de la otra fuente.
+export default async function DiscoverMarketBlock() {
+    const indices = getMarketIndicesResult();
+    const movers = getMarketMoversResult(5);
+    const [t, fmt] = await Promise.all([getT(), getFormat()]);
+    return (
+        <section aria-labelledby="discover-market-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="min-w-0">
+                    <h2 id="discover-market-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('discover.market.title')}</h2>
+                    <p className="mt-1 text-sm text-gray-400">{t('discover.market.subtitle')}</p>
+                </div>
+                <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/screener">
+                    {t('discover.market.open')}
+                </Link>
+            </div>
+
+            <Suspense fallback={<DiscoverPending inline t={t} title={t('markets.live.tabs.indice')} />}>
+                <Indices t={t} fmt={fmt} reading={indices} />
+            </Suspense>
+            <Suspense fallback={<DiscoverPending inline t={t} title={`${t('discover.market.gainers')} · ${t('discover.market.losers')}`} />}>
+                <Movers t={t} fmt={fmt} reading={movers} />
+            </Suspense>
         </section>
     );
 }
