@@ -71,6 +71,7 @@ export default async function DividendCalendarPage({
       <PageHeader
         kicker={ti('calendar.dividends.kicker')}
         title={ti('calendar.dividends.headerTitle')}
+        descriptionMode="inline"
         description={ti('calendar.dividends.headerDescription', {
           desde: f.formatMarketDate(calendar.desde),
           hasta: f.formatMarketDate(calendar.hasta),
