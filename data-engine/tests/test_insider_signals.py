@@ -483,10 +483,10 @@ def test_sec_user_agent_respects_custom_browser_ua(monkeypatch):
     assert form4_connector.resolve_user_agent().startswith("Mozilla/5.0 (X11; Linux)")
 
 
-def test_two_buys_same_insider_date_form_file_have_distinct_identity():
-    """Dos lotes codigo P del mismo insider en la misma fecha, formulario y
-    fichero: la identidad por transaccion (accession + linea) los distingue;
-    una clave compartida hacia que React reutilizara la fila equivocada."""
+def test_two_buys_same_insider_date_form_file_aggregate_into_one_signal():
+    """Dos lotes codigo P del mismo insider en la misma fecha y fichero son
+    UNA compra desglosada (directo/entidad/cónyuge): una sola señal con el
+    importe agregado, no dos filas que se pisan (Cisneros/ASTS 2026-11-20)."""
     first = _buy("DOE JANE", "0001111111", "Chief Executive Officer", 10, value=100_000.0, shares=400.0)
     second = _buy("DOE JANE", "0001111111", "Chief Executive Officer", 10, value=250_000.0, shares=1_000.0)
     for tx in (first, second):
@@ -495,11 +495,11 @@ def test_two_buys_same_insider_date_form_file_have_distinct_identity():
     second["tx_line"] = 1
 
     signals = [s for s in insider_service.detect_signals([first, second]) if s["signal"] == "c_suite_buy"]
-    assert len(signals) == 2
-    identities = {(s["accession_number"], s["tx_line"]) for s in signals}
-    assert identities == {("0001234567-24-000042", 0), ("0001234567-24-000042", 1)}
-    # Campos de ejecucion presentes para respuestas que distingan por lote.
-    assert all("shares" in s and "price" in s for s in signals)
+    assert len(signals) == 1
+    assert signals[0]["value"] == 350_000.0
+    assert signals[0]["shares"] == 1_400.0
+    assert signals[0]["tranches"] == 2
+    assert signals[0]["accession_number"] == "0001234567-24-000042"
 
 
 def test_signals_propagate_execution_identity_fields():
