@@ -69,7 +69,21 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // subir o al llegar arriba: el contenido deja de quedar detrás del
     // botón sin renunciar al acceso rápido al Cerebro.
     const [fabHidden, setFabHidden] = useState(false);
+    // Tour guiado en marcha: su tarjeta vive en esta misma esquina y el
+    // flotante la tapaba (captura de Nicolás 2026-12-13). GuidedTour marca
+    // <body data-guided-tour="active"> y aquí el botón se aparta hasta que
+    // el tour termina; el paso Cerebro abre el panel por evento, así que
+    // no necesita el flotante visible.
+    const [tourActive, setTourActive] = useState(false);
     const fabButtonRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        const sync = () => setTourActive(document.body.dataset.guidedTour === 'active');
+        sync();
+        const observer = new MutationObserver(sync);
+        observer.observe(document.body, { attributes: true, attributeFilter: ['data-guided-tour'] });
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         const topThreshold = 120;
@@ -223,6 +237,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
     }
 
     const hint = knowledge ? t('brain.hintLibrary') : t('brain.hintBrain');
+    const fabAway = fabHidden || tourActive;
 
     // Burbuja fija: solo escritorio (hidden + md:flex); en móvil el Cerebro
     // vive en la cabecera (HeaderBrainButton) y la BottomNav no lo incrusta.
@@ -235,8 +250,8 @@ function UserBrain({ userId }: GlobalBrainProps) {
     return (
         <div
             data-testid="brain-fab"
-            aria-hidden={fabHidden || undefined}
-            className={`group pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-50 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
+            aria-hidden={fabAway || undefined}
+            className={`group pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-50 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabAway ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
         >
             <span
                 aria-hidden="true"
@@ -254,8 +269,8 @@ function UserBrain({ userId }: GlobalBrainProps) {
                 onFocus={() => void loadBrainPanel()}
                 aria-label={t('brain.openAria')}
                 title={hint}
-                tabIndex={fabHidden ? -1 : undefined}
-                className={`h-12 w-12 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabHidden ? 'pointer-events-none' : 'pointer-events-auto'}`}
+                tabIndex={fabAway ? -1 : undefined}
+                className={`h-12 w-12 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabAway ? 'pointer-events-none' : 'pointer-events-auto'}`}
             >
                 <BrainGlassesIcon className={`h-12 w-12 shrink-0 object-contain ${showHint ? 'brain-breathe' : ''}`} />
             </Button>
