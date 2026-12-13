@@ -292,3 +292,59 @@ def test_decision_idempotente_y_no_cambiable_con_la_misma_evidencia(db):
     with pytest.raises(ValueError, match="ya decidido"):
         decide_watch_event(db, event.id, decision="descartar", actor="nico")
     assert len(list(db.scalars(select(DecisionJournalEntry)).all())) == 1
+
+
+def test_hito_metrica_de_invalidacion_casa_solo_con_evidencia_suya(db):
+    # Regresion r31: KIND_TERMS no tiene "metrica", asi que el hito de
+    # invalidacion (materialidad 7) no podia casar nunca con evidencia.
+    company = _company(db, ticker="DEUD")
+    thesis = _published_thesis(db, company, [], version=1)
+    thesis.invalidation_criteria = [
+        "Deuda neta sobre EBITDA por encima de tres veces invalida la tesis."
+    ]
+    db.commit()
+    items = derive_watch_items(db, thesis, force=True)
+    assert [item.kind for item in items] == ["metrica"]
+
+    # Evidencia ajena con relacion pero sin solape: ningun evento.
+    assert evaluate_watch_evidence(
+        db, company,
+        text="El lanzamiento del cohete fue cancelado por la agencia espacial ayer.",
+        source_url="https://example.com/ajena", force=True,
+    ) == []
+
+    # Evidencia de la propia metrica: evento con cita exacta.
+    events = evaluate_watch_evidence(
+        db, company,
+        text="La deuda neta y el EBITDA quedaron confirmado en el informe trimestral.",
+        source_url="https://example.com/deuda", force=True,
+    )
+    assert len(events) == 1
+    assert events[0].relation == "confirma"
+    assert "deuda neta" in events[0].quote.lower()
+
+
+def test_hito_otro_no_casa_con_evidencia_ajena(db):
+    # Regresion r31: un catalizador "otro" casaba con cualquier frase con
+    # relacion, incluso con cero solape con lo declarado.
+    company = _company(db, ticker="RESU")
+    thesis = _published_thesis(db, company, [], version=1)
+    thesis.catalysts = [{"title": "Resultados del segundo trimestre fiscal"}]
+    db.commit()
+    items = derive_watch_items(db, thesis, force=True)
+    assert [item.kind for item in items] == ["otro"]
+
+    assert evaluate_watch_evidence(
+        db, company,
+        text="El lanzamiento del cohete fue cancelado por la agencia espacial ayer.",
+        source_url="https://example.com/ajena", force=True,
+    ) == []
+    assert list(db.scalars(select(ThesisWatchEvent)).all()) == []
+
+    events = evaluate_watch_evidence(
+        db, company,
+        text="La publicacion de resultados del segundo trimestre se retrasa hasta agosto.",
+        source_url="https://example.com/resultados", force=True,
+    )
+    assert len(events) == 1
+    assert events[0].relation == "retrasa"
