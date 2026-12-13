@@ -22,13 +22,11 @@ test('la barra inferior móvil navega solo con IntentLink', () => {
     assert.match(bottom, /<IntentLink[\s\S]*?href=\{item\.href\}/);
 });
 
-test('el subnav de seccion precarga con intencion, no espera al clic', () => {
-    // Fluidez 2026-12-12: SectionNav era el unico nav con prefetch={false}
-    // permanente: cada cambio de pestana pagaba el SSR entero tras el clic.
-    // IntentLink calienta el destino en hover/foco/toque sin prefetchear
-    // todas las pestanas al montar (el amplificador de 32 renders).
-    const section = readFileSync('components/layout/SectionNav.tsx', 'utf8');
-    assert.doesNotMatch(section, /from 'next\/link'/);
-    assert.doesNotMatch(section, /prefetch=\{false\}/);
-    assert.match(section, /<IntentLink[\s\S]*?href=\{item\.href\}/);
+test('el menú lateral y el cajón precargan ramas e hijos solo con intención', () => {
+    for (const file of ['components/layout/Sidebar.tsx', 'components/NavItems.tsx']) {
+        const nav = readFileSync(file, 'utf8');
+        assert.doesNotMatch(nav, /from ['"]next\/link['"]|<Link\b|prefetch=\{false\}/, file);
+        assert.match(nav, /<IntentLink\b[^>]*href=\{item\.href\}/, file);
+        assert.match(nav, /<IntentLink\b[^>]*href=\{child\.href\}/, file);
+    }
 });

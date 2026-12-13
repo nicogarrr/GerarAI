@@ -6,6 +6,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+// @ts-expect-error TS5097: extensión explícita para node --experimental-strip-types.
+import { flattenNavItems, NAV_SECTIONS, ROUTE_CATALOG, showsNavSectionTitle } from '../lib/constants.ts';
 
 const constants = readFileSync('lib/constants.ts', 'utf8');
 const sidebar = readFileSync('components/layout/Sidebar.tsx', 'utf8');
@@ -13,40 +15,24 @@ const navEs = JSON.parse(readFileSync('lib/i18n/messages/es/nav.json', 'utf8'));
 const breadcrumbs = readFileSync('components/layout/Breadcrumbs.tsx', 'utf8');
 
 test('cada destino del sidebar aparece una sola vez (árbol + pie)', () => {
-    // /plan y /help tenían entrada en NAV_SECTIONS Y en el pie del sidebar.
-    assert.ok(!sidebar.includes('FooterLink href="/plan"'), '/plan duplicado en el pie del sidebar');
-    assert.ok(!sidebar.includes('FooterLink href="/help"'), '/help duplicado en el pie del sidebar');
-    // /security no está en el árbol: su pie se mantiene.
-    assert.ok(!sidebar.includes('FooterLink href="/security"'));
-    // #7523: el menu del avatar se carga diferido en UserDropdownMenu.tsx.
-    assert.ok(readFileSync("components/UserDropdownMenu.tsx", "utf8").includes('router.push("/security")'));
-    // /export, /settings y /security entran en el catálogo (migas y buscador),
-    // pero no en NAV_SECTIONS, que es lo que pinta el sidebar.
-    const sidebarTree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));
-    assert.ok(!sidebarTree.includes("href: '/export'"), '/export no debe entrar en el menú lateral');
-    // En el árbol completo (NAV_SECTIONS + ROUTE_CATALOG), cada href una vez,
-    // salvo los destinos que viven en el menú lateral Y en el catálogo (como
-    // /recomendaciones desde #7766): /plan, /screener e /insider entraron en
-    // NAV_SECTIONS en A12-vivo para dejar de ser rutas huérfanas y siguen en
-    // ROUTE_CATALOG para migas, buscador y subnav.
-    const tree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export function flattenNavItems'));
-    for (const href of ['/help']) {
-        const occurrences = tree.split(`href: '${href}'`).length - 1;
-        assert.equal(occurrences, 1, `${href} debe aparecer exactamente una vez en el árbol`);
+    const menu = flattenNavItems(NAV_SECTIONS).map((item) => item.href);
+    const footer = [...sidebar.matchAll(/<IntentLink\b[^>]*href="([^"]+)"/g)].map((match) => match[1]);
+    const destinations = [...menu, ...footer];
+    assert.equal(new Set(destinations).size, destinations.length, 'destino duplicado en el menú o pie');
+    assert.deepEqual(footer, ['/help']);
+    for (const href of ['/plan', '/screener', '/insider']) assert.ok(menu.includes(href), href);
+    for (const href of ['/security', '/settings', '/export']) {
+        assert.ok(!destinations.includes(href), href);
     }
-    for (const href of ['/plan', '/screener', '/insider']) {
-        assert.ok(sidebarTree.includes(`href: '${href}'`), `${href} debe entrar en el menú lateral (A12-vivo, rutas huérfanas)`);
-    }
+    assert.ok(readFileSync('components/UserDropdownMenu.tsx', 'utf8').includes('router.push("/security")'));
 });
 
 test('la sección del plan tiene un solo destino: sin título duplicado', () => {
     assert.equal(navEs.sections.miPlan, 'Mi plan');
-    // «Mi plan» con un solo item no muestra título (showsNavSectionTitle) y
-    // el nav deja de leer «Mi plan / Plan» seguidos.
-    const section = /titleKey: 'nav.sections.miPlan',\s*\n\s*items: \[([\s\S]*?)\],\s*\n\s*\}/.exec(constants);
+    const section = ROUTE_CATALOG.find((section) => section.titleKey === 'nav.sections.miPlan');
     assert.ok(section, 'sección Mi plan no encontrada');
-    assert.equal((section[1].match(/href:/g) ?? []).length, 1);
-    assert.match(constants, /export function showsNavSectionTitle[\s\S]*?section\.items\.length > 1/);
+    assert.deepEqual(section.items.map((item) => item.href), ['/plan']);
+    assert.equal(showsNavSectionTitle(section), false);
 });
 
 test('/research/workflows eliminado (pagina sin uso)', () => {
@@ -62,7 +48,7 @@ test('«Vista de mercado» pasa a «Mercado»', () => {
 
 test('el árbol del sidebar encoge con min-h-0: el pie queda alcanzable', () => {
     // Sin min-h-0 en un flex-col, el nav no encoge por debajo de su
-    // contenido: el aside supera h-dvh y el pie (Seguridad) cae bajo el
+    // contenido: el aside supera h-dvh y el pie (Ayuda) cae bajo el
     // fold sin scroll interno en viewports bajos.
     const sidebar = readFileSync('components/layout/Sidebar.tsx', 'utf8');
     assert.match(sidebar, /min-h-0 flex-1 overflow-y-auto/);
@@ -87,11 +73,8 @@ test('el alto del aside descuenta la zona pegajosa (h-dvh a secas destierra el p
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const catalogBlock = constants.slice(
-    constants.indexOf('export const ROUTE_CATALOG'),
-    constants.indexOf('export const MOBILE_TAB_ITEMS'),
-);
-const catalogHrefs = [...catalogBlock.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
+const catalog = flattenNavItems();
+const catalogHrefs = catalog.map((item) => item.href);
 
 function listRoutes(dir: string, base: string): string[] {
     const routes: string[] = [];
@@ -112,12 +95,9 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/search': 'página-herramienta del buscador global, se abre desde el header',
     // /inversores/mas-compradas y /inversores/solape ya no existen: son
     // vistas de /ownership (decision de Nico, WhatsApp 2026-10-20 00:59).
-    // Subpáginas del módulo Inversores: las cubre su HubNav propio
-    // (app/(root)/inversores/layout.tsx) y las migas las nombran vía
-    // SUBROUTE_LABELS/humanizeSlug.
-    '/inversores/aprender': 'subnav propio de Inversores (HubNav); índice de Aprender (Opción A, decisión de Nico 2026-10-20)',
-    '/inversores/cartas': 'subnav propio de Inversores (HubNav)',
-    '/inversores/conceptos': 'subnav propio de Inversores (HubNav)',
+    '/inversores/cartas': 'archivo por autor; las cartas individuales enlazan el archivo o la ficha del inversor',
+    '/inversores/conceptos': 'se accede desde Aprender; las migas y el menú conservan ese contexto',
+    '/research/sources': 'redirect de compatibilidad a la ficha (Datos y fuentes) o al índice de empresas',
     '/politicos': 'redirect de compatibilidad a /insider#politicos (la lista es una sección de Insiders; Nico 2026-11-08: sin pestañas nuevas)',
     // El asistente de research se unificó en el Cerebro: la ruta queda solo
     // como redirect que lo abre (handoff sessionStorage + evento open-brain).
@@ -149,14 +129,17 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/deals': 'tras el flag PUBLIC_DEALS_ENABLED (apagado por defecto, la pagina declara seccion no activada): catalogarla la anunciaria en buscador/migas antes de activarla; catalogar al encender el flag',
 };
 
-const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge', '/alerts']); // /alerts es su propio hub (subnavHide: sin subnav, seccion propia)
+const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge', '/alerts']);
 
 test('toda ruta estática de app/(root) está en el ROUTE_CATALOG o excepción documentada', () => {
     const routes = listRoutes('app/(root)', '')
         .filter((route) => !route.includes('[')) // dinámicas: las cubre el ancla por prefijo
         .filter((route) => route !== '/');
-    const catalog = new Set(catalogHrefs);
-    const missing = routes.filter((route) => !catalog.has(route) && !(route in CATALOG_EXCEPTIONS));
+    for (const route of Object.keys(CATALOG_EXCEPTIONS)) {
+        assert.ok(routes.includes(route), 'excepción sin ruta: ' + route);
+        assert.ok(!catalogHrefs.includes(route), 'excepción ya catalogada: ' + route);
+    }
+    const missing = routes.filter((route) => !catalogHrefs.includes(route) && !(route in CATALOG_EXCEPTIONS));
     assert.deepEqual(missing, [], `rutas sin catalogar ni excepción: ${missing.join(', ')}`);
 });
 
@@ -175,13 +158,9 @@ test('ningún href se repite en el ROUTE_CATALOG', () => {
     assert.deepEqual(dupes, []);
 });
 
-test('cada item del catálogo declara su hub y es uno de los 6 hubs o null', () => {
-    const itemCount = (catalogBlock.match(/href: '/g) ?? []).length;
-    const hubDecls = [...catalogBlock.matchAll(/hub: (null|'[^']+')/g)].map((m) => m[1]);
-    assert.equal(hubDecls.length, itemCount, 'cada item declara hub exactamente una vez');
-    for (const hub of hubDecls) {
-        if (hub === 'null') continue;
-        assert.ok(HUBS.has(hub.replaceAll("'", '')), `hub desconocido: ${hub}`);
+test('cada item del catálogo declara un hub conocido o null', () => {
+    for (const item of catalog) {
+        assert.ok(item.hub === null || (item.hub !== undefined && HUBS.has(item.hub)), item.href);
     }
 });
 
@@ -194,33 +173,19 @@ test('sectionForRoute se deriva del catálogo: sin listas de rutas paralelas', (
     assert.ok(!fn.includes("'/"), 'sectionForRoute no debe listar rutas a mano');
 });
 
-test('SectionNav se deriva del catálogo y cede en el hub fusionado Inversores/Señales', () => {
-    const nav = readFileSync('components/layout/SectionNav.tsx', 'utf8');
-    assert.match(nav, /flattenNavItems/);
-    // Decision de Nico (WhatsApp 2026-10-20 00:59): /inversores, /insider y
-    // /ownership comparten el HubNav del hub fusionado (4 pestañas), asi que
-    // SectionNav se excluye ahi por ruta. Revierte la mitad de #1924 (doble
-    // barra): una sola barra, la del hub.
-    const literals = [...nav.matchAll(/'(\/[^']*)'/g)].map((m) => m[1]).filter((l) => l.startsWith('/'));
-    // Calendarios (/calendar, /macro-calendar, /corporate-actions) tambien se
-    // excluyen: CalendarTabs es su unica barra, con «Cartera» de primera pestaña
-    // (opcion B, WhatsApp 2026-10-28 08:46).
-    assert.deepEqual([...new Set(literals)].sort(), [
-        '/calendar',
-        '/corporate-actions',
-        '/discover',
-        '/insider',
-        '/insider/',
-        '/inversores',
-        '/inversores/',
-        '/macro-calendar',
-        '/ownership',
-        '/ownership/',
-    ]);
-    // El HubNav compartido SI incluye 13F e Insiders: es la barra del hub fusionado.
-    const hub = readFileSync('app/(root)/inversores/_components/HubNav.tsx', 'utf8');
-    assert.ok(hub.includes('"/ownership"') && hub.includes('"/insider"'));
-    assert.ok(!hub.includes('lime-'));
+test('lateral y cajón comparten el árbol completo, sin segunda barra ni destinos huérfanos', () => {
+    for (const nav of [sidebar, readFileSync('components/NavItems.tsx', 'utf8')]) {
+        assert.match(nav, /NAV_SECTIONS\.map\(/);
+        assert.match(nav, /item\.children\.map\(/);
+        assert.match(nav, /aria-current=\{ariaCurrent\(childActive,/);
+    }
+    assert.doesNotMatch(readFileSync('app/(root)/layout.tsx', 'utf8'), /<(SectionNav|HubNav)\b/);
+    const menu = flattenNavItems(NAV_SECTIONS).map((item) => item.href);
+    assert.deepEqual(menu.filter((href) => !catalogHrefs.includes(href)), []);
+    for (const href of ['/inversores', '/ownership', '/insider', '/inversores/aprender',
+        '/calendar', '/corporate-actions', '/macro-calendar']) {
+        assert.equal(menu.filter((target) => target === href).length, 1, href);
+    }
 });
 
 test('/discover se deriva del catálogo: sin lista de tarjetas paralela', () => {

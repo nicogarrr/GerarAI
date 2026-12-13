@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-const page=readFileSync("app/(root)/research/page.tsx","utf8");
-const nav=readFileSync("components/layout/SectionNav.tsx","utf8");
-const constants=readFileSync("lib/constants.ts","utf8");
-test("research tools have one contextual navigation, not an obsolete sidebar footer",()=>{
- assert.doesNotMatch(page,/dentro del grupo Research|title="Herramientas de research"|const TOOLS =|title="Contexto de cartera"/);
- // El subnav se DERIVA del ROUTE_CATALOG (campo hub): aqui ya no puede vivir
- // una tupla hardcodeada que se desincronice del resto de la navegacion.
- assert.doesNotMatch(nav,/\[.\/research\/workflows.,.Workflows.\]/);
- assert.doesNotMatch(constants,/\/research\/workflows/);
- // Contrato del e2e research-tools-consolidation: la raiz de Research se
- // anuncia «Empresas» en el subnav (subnavLabel) sin renombrar la miga.
- assert.match(constants,/subnavLabelKey: 'nav.items.empresas'/);
- assert.equal(JSON.parse(readFileSync("lib/i18n/messages/es/nav.json","utf8")).items.empresas,"Empresas");
- assert.match(nav,/t\(item\.subnavLabelKey\?\?item\.labelKey\)/);
+// @ts-expect-error TS5097: extensión explícita para node --experimental-strip-types.
+import { flattenNavItems, NAV_SECTIONS } from '../lib/constants.ts';
+
+test("research uses the shared menu and is searchable as Empresas", () => {
+    const page = readFileSync("app/(root)/research/page.tsx", "utf8");
+    assert.doesNotMatch(page, /dentro del grupo Research|title="Herramientas de research"|const TOOLS =|title="Contexto de cartera"/);
+    const menu = flattenNavItems(NAV_SECTIONS);
+    const catalog = flattenNavItems();
+    assert.ok(![...menu, ...catalog].some((item) => item.href === "/research/workflows"));
+    const research = catalog.find((item) => item.href === "/research");
+    assert.equal(research?.labelKey, "nav.research");
+    assert.equal(research?.searchAliasKey, "nav.items.empresas");
+    assert.equal(JSON.parse(readFileSync("lib/i18n/messages/es/nav.json", "utf8")).items.empresas, "Empresas");
+    const search = readFileSync("components/SearchCommandDialog.tsx", "utf8");
+    assert.match(search, /item\.searchAliasKey\s*\?\s*t\(item\.searchAliasKey\)/);
 });

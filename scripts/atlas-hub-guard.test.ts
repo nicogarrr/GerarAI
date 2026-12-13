@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+// @ts-expect-error TS5097: extensión explícita para node --experimental-strip-types.
+import { flattenNavItems, isNavItemActive, NAV_SECTIONS } from '../lib/constants.ts';
 
 const temp = mkdtempSync(`${tmpdir()}/atlas-test-`);
 for (const name of ["letters", "investor-letters"]) {
@@ -120,17 +122,16 @@ test("all managers use source-labelled portfolios; no 13F filter or top-ten trun
   ])
     assert.ok(portfolio.includes(text), text);
 });
-test("hub exposes each section with selected state and real page navigation", () => {
-  const nav = read("app/(root)/inversores/_components/HubNav.tsx");
-  // Barra final del hub fusionado (decisión de Nico, WhatsApp 2026-10-20
-  // 00:59 y 01:15): 4 destinos. Carteras queda dentro de Inversores (PR 1);
-  // Cartas y Conceptos cuelgan de Aprender (PR 3 los fusiona).
-  for (const name of [
-    "Inversores",
-    "13F",
-    "Insiders",
-    "Aprender",
-    "aria-current",
-  ])
-    assert.ok(nav.includes(name));
+test("the shared menu exposes each investor page with a single active destination", () => {
+  const menu = flattenNavItems(NAV_SECTIONS);
+  for (const [href, labelKey] of [
+    ["/inversores", "nav.items.inversores"],
+    ["/ownership", "nav.items.ownership"],
+    ["/insider", "nav.items.insider"],
+    ["/inversores/aprender", "nav.items.aprender"],
+  ]) {
+    assert.ok(existsSync("app/(root)" + href + "/page.tsx"), href);
+    const active = menu.filter((item) => isNavItemActive(href, item.href));
+    assert.deepEqual(active.map((item) => [item.href, item.labelKey]), [[href, labelKey]]);
+  }
 });
