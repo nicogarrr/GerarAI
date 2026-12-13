@@ -300,6 +300,14 @@ def insider_filings(
                             "rule_10b5_1": bool(tx.rule_10b5_1),
                             "shares": tx.shares,
                             **transaction_money(tx, tx.form or filing.form),
+                            # Unidades de deuda derivada: principal agregado,
+                            # precio de conversion y subyacente (Form 4 Tabla II).
+                            "conversion_price": (tx.data_quality or {}).get("conversion_price")
+                            if isinstance(tx.data_quality, dict) else None,
+                            "underlying_shares": (tx.data_quality or {}).get("underlying_shares")
+                            if isinstance(tx.data_quality, dict) else None,
+                            "underlying_title": (tx.data_quality or {}).get("underlying_title")
+                            if isinstance(tx.data_quality, dict) else None,
                             # Como insider_feed: USD solo en Form 4; PDMR sin
                             # divisa queda None (nunca se asume).
                             "currency": ((tx.data_quality or {}).get("currency")
