@@ -311,7 +311,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   // mantiene; a partir de xl el tope es 1600 px, el mismo que `.container`
   // y que el esqueleto de la ficha de research.
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip md:pr-20 xl:max-w-[1600px]">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6 overflow-x-clip md:pr-20">
       {!searchQuery && !query.status && !library.principlesError ? <KnowledgeCacheWriter snapshot={cachedSnapshot} userId={userId} /> : null}
       <KnowledgeHubTabs />
       <ExtractionRefresh active={activeJobs.length > 0} />
