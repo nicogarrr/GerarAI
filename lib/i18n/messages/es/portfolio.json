@@ -906,6 +906,8 @@
     "attrNd_fundamental_growth": "sin BPA anual en el horizonte",
     "attrNd_multiple": "depende de componentes sin dato",
     "attrNd_dividends": "sin dividendos en el registro de transacciones",
+    "attrNd_fees": "sin operaciones en el registro de transacciones",
+    "attrNd_taxes": "sin dividendos ni retenciones en el registro",
     "attrNd_buybacks": "sin cifras de acciones en el horizonte",
     "attrNd_dilution": "sin cifras de acciones en el horizonte",
     "attrNd_fx": "sin tipo de cambio",
