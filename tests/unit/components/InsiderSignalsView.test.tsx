@@ -22,6 +22,8 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
     ),
 }));
 
+import { createFormatters } from '@/lib/format';
+import { LocaleProvider } from '@/lib/i18n/client';
 import enInsider from '@/lib/i18n/messages/en/insider.json';
 import esInsider from '@/lib/i18n/messages/es/insider.json';
 import InsiderSignalsView from '@/components/insider/InsiderSignalsView';
@@ -186,12 +188,65 @@ describe('InsiderSignalsView: nombre accesible del formulario de búsqueda', () 
             transactions: [{
                 insider: 'Vodafone Ventures Ltd', role: '10% owner', code: 'P', is_derivative: true,
                 security_title: '5.5% Convertible Note due 2034', shares: 25000000, price: null,
-                value: 25000000, aggregate_principal: true, conversion_price: 5.75, underlying_shares: 4347826,
+                value: 25000000, currency: 'USD', aggregate_principal: true, conversion_price: 5.75, underlying_shares: 4347826,
             }],
         } as Partial<InsiderFilingEntry>)];
         render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({ signals: [] })} initialFilings={filings(list)} />);
         expect(screen.getByText(/25\.000\.000\sUS\$ de principal · conversión a 5,75\sUS\$ · 4\.347\.826 acc\. subyacentes/)).toBeInTheDocument();
         expect(screen.queryByText(/625/)).not.toBeInTheDocument();
+    });
+
+    it.each(['es', 'en'] as const)('respeta la moneda de cada operación y distingue precio, principal y conversión (%s)', (locale) => {
+        const f = createFormatters(locale);
+        const transactions = [
+            { insider: 'Convertible', currency: 'EUR', aggregate_principal: true, value: 25000000, conversion_price: 5.75 },
+            { insider: 'Ordinaria', currency: 'CAD', price: 23.54, value: 2354, shares: 100 },
+        ];
+        render(
+            <LocaleProvider locale={locale}>
+                <InsiderSignalsView initialTicker="ASTS" initialResult={signals({ signals: [] })} initialFilings={filings([filing(1, { transactions })])} />
+            </LocaleProvider>,
+        );
+        const debt = screen.getByText('Convertible').closest('li')!;
+        expect(debt.textContent).toContain(f.formatPrice(25000000, 'EUR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }));
+        expect(debt.textContent).toContain(f.formatPrice(5.75, 'EUR'));
+        const share = screen.getByText('Ordinaria').closest('li')!;
+        expect(share.textContent).toContain(f.formatPrice(23.54, 'CAD'));
+        expect(share.textContent).toContain(f.formatPrice(2354, 'CAD', { minimumFractionDigits: 0, maximumFractionDigits: 0 }));
+    });
+
+    it.each(['es', 'en'] as const)('divisa ausente o inválida: conserva las cifras sin símbolo y avisa una sola vez por fila (%s)', (locale) => {
+        const f = createFormatters(locale);
+        const transactions = [
+            { insider: 'Sin unidad', price: 4.25, value: 425, shares: 100 },
+            { insider: 'Código inválido', currency: '???', aggregate_principal: true, value: 25000, conversion_price: 4.25 },
+            { insider: 'Sin importes', currency: null, shares: 100 },
+        ];
+        render(
+            <LocaleProvider locale={locale}>
+                <InsiderSignalsView initialTicker="ASTS" initialResult={signals({ signals: [] })} initialFilings={filings([filing(1, { transactions })])} />
+            </LocaleProvider>,
+        );
+        const message = (locale === 'es' ? esInsider : enInsider).feed.currencyMissing;
+        expect(screen.getAllByText(message)).toHaveLength(2);
+        for (const insider of ['Sin unidad', 'Código inválido']) {
+            const row = screen.getByText(insider).closest('li')!;
+            expect(row).toHaveTextContent(message);
+            expect(row.textContent).toContain(f.formatNumber(4.25));
+            expect(row.textContent).not.toMatch(/[$€£]|USD|\?\?\?/);
+        }
+    });
+
+    it('una nota PDMR sin verificar no filtra ni principal ni conversión, aunque conserve subyacentes', () => {
+        const transactions = [{
+            insider: 'UK Director', aggregate_principal: true, currency: 'GBP', shares: 987650,
+            value: 987650, conversion_price: 98.76, underlying_shares: 10000,
+        }];
+        render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({ signals: [] })} initialFilings={filings([filing(1, { form: 'PDMR', transactions })])} />);
+        const row = screen.getByText('UK Director').closest('li')!;
+        expect(row).toHaveTextContent(esInsider.feed.monetaryUnverified);
+        expect(row).toHaveTextContent('10.000 acc. subyacentes');
+        expect(row.textContent).not.toMatch(/987|98,76|principal|conversión|[$£]/i);
     });
 
     it('señales sin fecha de lectura no inventan fecha', () => {
