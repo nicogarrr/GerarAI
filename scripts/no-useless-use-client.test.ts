@@ -77,6 +77,14 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/analytics/AnalyticsBeacon.tsx': 'usePathname/useEffect + navigator.sendBeacon: registra la navegación respetando las preferencias del navegador.',
+  'components/analytics/AnalyticsOptOut.tsx': 'useState/useEffect + onClick: lee y cambia la preferencia de analítica en localStorage.',
+  'components/research/FollowButtonSlot.tsx': 'useState + onClick: reintenta comprobar el seguimiento sin modificarlo.',
+  'components/research/RecommendationsRanking.tsx': 'useSearchParams/useEffect + onClick: pagina el ranking, conserva la URL y mueve el foco.',
+  'components/settings/HorizonForm.tsx': 'useState + onClick: selecciona el horizonte de inversión y muestra el guardado pendiente.',
+  'components/support/FeedbackForm.tsx': 'usePathname/useState + onChange/onSubmit: edición y envío del formulario de comentarios.',
+  'components/support/ServiceStatus.tsx': 'useEffect/useState: consulta el estado del servicio al montar y muestra el resultado.',
+  'components/ui/info-tip.tsx': 'useState/useEffect + document: abre, fija y cierra la ayuda al pulsar fuera.',
   // Altas A24 (2026-12-12): directivas de la ronda 13 sin listar; cada motivo
   // es la senal real verificada en el fichero.
   'app/(root)/inversores/conceptos/OptionsLab.tsx': 'useState/useMemo + handlers: laboratorio interactivo de opciones (strike/prima/spot manipulables).',
@@ -268,7 +276,6 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/watchlist/DcaLevelBadge.tsx': 'useState, useRef, jsx-onClick, jsx-onPointerDown, jsx-onOpenChange (el toque abre el detalle del nivel DCA en el móvil)',
   'components/watchlist/New13fSummary.tsx': 'useT, useFormat (textos y formatos por locale en el resumen 13F de la watchlist)',
   'components/proPicks/DcaBacktestPanel.tsx': 'useState, useTransition, jsx-onSubmit, jsx-onChange',
-  'app/(root)/inversores/_components/HubNav.tsx': 'usePathname',
   'app/(root)/inversores/_components/PaginationNav.tsx': 'useT',
   'app/(root)/inversores/_components/IngestLettersButton.tsx': 'useState, jsx-onClick',
   'app/(root)/inversores/_components/SyncPortfoliosButton.tsx': 'useState, jsx-onClick',
@@ -323,7 +330,6 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/layout/Breadcrumbs.tsx': 'usePathname',
   'components/layout/IntentLink.tsx': 'useState, jsx-onClick',
   'components/layout/LinkPendingIndicator.tsx': 'useLinkStatus (indicador discreto de transición RSC en Link)',
-  'components/layout/SectionNav.tsx': 'usePathname',
   'components/layout/Sidebar.tsx': 'usePathname, useState, browser:document, jsx-onClick',
   // pestañas, sondeo cada minuto y botón de refresco manual del panel /mercados.
   'components/markets/LiveMarketsPanel.tsx': 'useState, useEffect, useCallback, jsx-onClick',
@@ -404,7 +410,6 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/screener/SectorSelect.tsx': 'useRouter y jsx-onChange: navegar al sector elegido sin perder scroll',
   'components/screener/FollowButton.tsx': 'useState, jsx-onClick, libreria cliente: sonner',
   'components/screeners/FilterFields.tsx': 'useState, jsx-onChange',
-  'components/screeners/ScreenBreadcrumbName.tsx': 'useEffect, browser:window',
   'components/screeners/SubmitButton.tsx': 'useFormStatus',
   'components/security/TwoFactorSettings.tsx': 'useState, browser:navigator, jsx-onSubmit, jsx-onClick, libreria cliente: sonner, libreria cliente: react-hook-form, dynamic (QR qrcode.react diferido: solo se usa al activar 2FA)',
   'components/security/PrivacySettings.tsx': 'useState, useRouter, jsx-onSubmit, jsx-onClick, libreria cliente: sonner',
