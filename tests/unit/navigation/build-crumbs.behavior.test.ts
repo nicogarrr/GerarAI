@@ -42,6 +42,16 @@ describe('breadcrumb route behaviour', () => {
         expect(buildCrumbs('/inversores/buffett')[1].href).toBe('/inversores');
     });
 
+    it('saved-screen detail (sister URL) crumbs through its stage and destination', () => {
+        // /screeners/[id] no tiene ancla de catalogo: sin el subtree de
+        // Explorar acciones quedaba sin migas (solo Inicio, fila oculta).
+        expect(buildCrumbs('/screeners/5')).toEqual([
+            home,
+            { href: '/discover', labelKey: 'nav.items.discover' },
+            { href: '/screener', labelKey: 'nav.screener' },
+        ]);
+    });
+
     it('retired investor routes anchor on Inversores, never on the library', () => {
         // /inversores/canales y /videos redirigen (next.config.ts); si alguna
         // miga se pintara, su ancla es /inversores, no Biblioteca.
