@@ -19,6 +19,18 @@ describe('horizonte de inversión', () => {
         expect(HORIZON_DEFAULTS.largo.primaryModules).toContain('dca');
     });
 
+    it('el horizonte gobierna ficha, alertas y paper sin fingir tiempo real', () => {
+        expect(HORIZON_DEFAULTS.intradia.chartType).toBe('candles');
+        expect(HORIZON_DEFAULTS.largo.chartType).toBe('line');
+        expect(HORIZON_DEFAULTS.intradia.alertType).toBe('price_change');
+        expect(HORIZON_DEFAULTS.medio.alertType).toBe('price_above');
+        // Suelo de 60 s en paper para todos: intradía no multiplica llamadas.
+        for (const h of TRADING_HORIZONS) expect(HORIZON_DEFAULTS[h].paperRefreshSeconds).toBeGreaterThanOrEqual(60);
+        expect(HORIZON_DEFAULTS.largo.paperRefreshSeconds).toBeGreaterThan(HORIZON_DEFAULTS.intradia.paperRefreshSeconds);
+        expect(HORIZON_DEFAULTS.intradia.reviewMinutes).toBe(15);
+        expect(HORIZON_DEFAULTS.largo.reviewMinutes).toBeNull();
+    });
+
     it('sin horizonte guardado cae a medio, sin fingir un perfil', () => {
         expect(horizonDefaults(undefined)).toBe(HORIZON_DEFAULTS.medio);
         expect(horizonDefaults('intradia')).toBe(HORIZON_DEFAULTS.intradia);
