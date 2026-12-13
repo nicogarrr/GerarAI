@@ -1,9 +1,11 @@
 import type { ResearchClaimEvidence } from '@/lib/actions/research.actions';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
+import type { TranslationKey } from '@/lib/i18n/t';
 import { formatDate, naFor } from '@/lib/format';
 import { VersionEvidenceJump } from '@/components/research/VersionEvidenceJump';
 import { etiquetaTierFuente } from '@/lib/labels';
+import { auditClaimEvidence, traceEvidence, type TraceField } from '@/lib/research/evidence-audit';
 
 const MAX_ITEMS = 5;
 
@@ -122,9 +124,13 @@ function Source({ item, locale, t }: Omit<Props, 'evidence'> & { item: ResearchC
         <p><span className="text-gray-400">{t('research.claimProof.summary')}: </span><span>{item.summary}</span></p>
       ) : null}
       <p className="text-xs text-gray-400">
-        {t('research.claimProof.document')} <span>{item.document_id != null ? `#${item.document_id}` : naFor(locale)}</span>
+        {t('research.claimProof.document')} <span>{item.document_title?.trim() || (item.document_id != null ? `#${item.document_id}` : naFor(locale))}</span>
         {item.document_chunk_id != null ? <> · {t('research.claimProof.chunk', { id: item.document_chunk_id })}</> : null}
+        {item.document_published_at ? <> · {t('research.claimProof.documentDate', { date: formatDate(item.document_published_at, undefined, undefined, locale) })}</> : null}
+        {item.period?.trim() ? <> · {t('research.claimProof.period', { period: item.period.trim() })}</> : null}
+        {item.currency?.trim() ? <> · {item.currency.trim().toUpperCase()}</> : null}
       </p>
+      <TraceMissing item={item} t={t} />
       {url ? (
         <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4" href={url}
           rel="noopener noreferrer" target="_blank">{url}</a>
@@ -133,14 +139,37 @@ function Source({ item, locale, t }: Omit<Props, 'evidence'> & { item: ResearchC
   );
 }
 
+const TRACE_LABELS: Record<TraceField, TranslationKey> = {
+  documento: 'research.claimProof.traceDocumento',
+  fecha_documento: 'research.claimProof.traceFechaDocumento',
+  periodo: 'research.claimProof.tracePeriodo',
+  divisa: 'research.claimProof.traceDivisa',
+  fuente: 'research.claimProof.traceFuente',
+  cita: 'research.claimProof.traceCita',
+};
+
+/** Fail-closed: lo no registrado se declara; no se infiere de la cita. */
+function TraceMissing({ item, t }: { item: ResearchClaimEvidence; t: TranslateFn }) {
+  const { missing } = traceEvidence(item);
+  if (!missing.length) return null;
+  const fields = missing.map((field) => t(TRACE_LABELS[field])).join(', ');
+  return <p className="text-xs text-amber-300/80">{t('research.claimProof.traceMissing', { fields })}</p>;
+}
+
 export function ClaimEvidenceList({ evidence, locale, t }: Props) {
   if (!evidence.length) return null;
   const ordered = [...evidence].sort((a, b) => priority(a) - priority(b));
+  const audit = auditClaimEvidence(evidence);
   return (
     <details className="mt-3 rounded-lg border border-gray-800 p-3">
       <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-gray-300">
         <span>{evidence.length === 1 ? t('research.claimProof.one') : t('research.fichaEvidenceCount', { count: evidence.length })}</span>
         <AgainstCount evidence={evidence} t={t} />
+        {audit.verdict === 'contradicha' || audit.verdict === 'contestada' ? (
+          <span className="ml-2 text-amber-300">
+            {t(audit.verdict === 'contradicha' ? 'research.claimProof.verdictContradicha' : 'research.claimProof.verdictContestada')}
+          </span>
+        ) : null}
       </summary>
       <ul className="mt-2">
         {ordered.slice(0, MAX_ITEMS).map(item => (

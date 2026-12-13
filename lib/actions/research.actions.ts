@@ -352,6 +352,12 @@ export type ResearchClaimEvidence = {
   source_tier: string;
   confidence: string;
   created_at: string;
+  // Trazabilidad por afirmación (opcionales hasta que el backend los pueble;
+  // su ausencia se declara en la UI, nunca se infiere de la cita).
+  document_title?: string | null;
+  document_published_at?: string | null;
+  period?: string | null;
+  currency?: string | null;
 };
 
 type ResearchClaim = {
