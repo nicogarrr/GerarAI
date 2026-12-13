@@ -11,7 +11,7 @@ describe('mobile empty news',()=>{
   // Tabla responsiva única (2026-11-14): el vacío vive en la fila única, una vez.
   expect(screen.getAllByText('Sin eventos de noticias todavía.')).toHaveLength(1);
   expect(screen.getAllByText('Este carril todavía no tiene noticias disponibles.')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: 'Importa una fuente o analiza una noticia manual' })).toHaveAttribute('href','/research/sources');
+  expect(screen.getByRole('link', { name: 'Importa una fuente o analiza una noticia manual' })).toHaveAttribute('href','/knowledge?tab=subir');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
  });
 });
