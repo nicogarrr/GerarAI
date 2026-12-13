@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Panel } from '@/components/ui/panel';
 import { simulatePortfolioWhatIf, type PortfolioWhatIf } from '@/lib/actions/portfolio.actions';
+import { whatIfDecimal } from '@/lib/portfolio/what-if-decimal';
 import { useFormat, useT } from '@/lib/i18n/client';
 
 export type WhatIfHolding = {
@@ -37,18 +38,28 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
 
     const selected = holdings.find((h) => h.symbol === ticker);
 
+    function markEdited() {
+        setError(null);
+        setResultStale(true);
+    }
+
     async function handleSimulate() {
         setError(null);
         setResult(null);
         setResultStale(false);
-        const qty = Number(quantity.replace(',', '.'));
-        if (!ticker || !Number.isFinite(qty) || qty <= 0) {
-            setError(ti('portfolio.whatIf.failed'));
+        const qty = whatIfDecimal(quantity, 6);
+        if (!selected || qty === null || qty <= 0) {
+            setError(ti('portfolio.whatIf.invalidQuantity'));
             return;
         }
-        const parsedPrice = price.trim() === '' ? null : Number(price.replace(',', '.'));
-        if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice <= 0)) {
-            setError(ti('portfolio.whatIf.failed'));
+        // Si hay varios lotes, solo el motor conoce la política de agregación.
+        if (action === 'sell' && qty > selected.quantity && holdings.filter((item) => item.symbol === ticker).length === 1) {
+            setError(ti('portfolio.whatIf.tooMany', { ticker }));
+            return;
+        }
+        const parsedPrice = price.trim() === '' ? null : whatIfDecimal(price, 6);
+        if (price.trim() && (parsedPrice === null || parsedPrice <= 0)) {
+            setError(ti('portfolio.whatIf.invalidPrice'));
             return;
         }
         setIsSimulating(true);
@@ -131,7 +142,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>
                         <select
                             value={ticker}
-                            onChange={(e) => { setTicker(e.target.value); setResultStale(true); }}
+                            onChange={(e) => { setTicker(e.target.value); markEdited(); }}
                             className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             {holdings.map((h) => (
@@ -145,7 +156,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.action')}</span>
                         <select
                             value={action}
-                            onChange={(e) => { setAction(e.target.value as 'sell' | 'contribute'); setResultStale(true); }}
+                            onChange={(e) => { setAction(e.target.value as 'sell' | 'contribute'); markEdited(); }}
                             className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             <option value="sell">{ti('portfolio.whatIf.sell')}</option>
@@ -158,7 +169,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                             type="text"
                             inputMode="decimal"
                             value={quantity}
-                            onChange={(e) => { setQuantity(e.target.value); setResultStale(true); }}
+                            onChange={(e) => { setQuantity(e.target.value); markEdited(); }}
                             placeholder={selected ? String(selected.quantity) : ''}
                         />
                     </label>
@@ -170,7 +181,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                             type="text"
                             inputMode="decimal"
                             value={price}
-                            onChange={(e) => { setPrice(e.target.value); setResultStale(true); }}
+                            onChange={(e) => { setPrice(e.target.value); markEdited(); }}
                             placeholder={selected?.currentPrice != null ? String(selected.currentPrice) : ''}
                         />
                         <span className="mt-1 block text-xs text-gray-400">
