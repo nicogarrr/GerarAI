@@ -341,5 +341,18 @@
     "saved": "Nombre guardado.",
     "cooldown": "Solo puedes cambiarlo una vez cada 30 días. Próximo cambio: {date}.",
     "cooldownShort": "Solo puedes cambiar tu nombre de usuario una vez cada 30 días."
+  },
+  "horizon": {
+    "title": "Tu horizonte",
+    "description": "Intradía, corto, medio o largo plazo. Ajusta los valores por defecto; no oculta ningún módulo.",
+    "options": {
+      "intradia": "Intradía",
+      "corto": "Corto plazo",
+      "medio": "Medio plazo",
+      "largo": "Largo plazo"
+    },
+    "note": "Los datos de mercado pueden llegar con retraso según la fuente; cada precio muestra su hora.",
+    "saved": "Horizonte guardado.",
+    "invalid": "Horizonte no válido."
   }
 }

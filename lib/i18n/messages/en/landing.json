@@ -96,8 +96,8 @@
     },
     "access": {
       "kicker": "Access",
-      "title": "If you invest for the long term, this is for you",
-      "body": "GerarAI is built for investors who want to understand what they own, not for intraday trading.",
+      "title": "Whatever your horizon, this is for you",
+      "body": "Intraday, short, medium or long term: GerarAI adapts to your profile with candles and alerts for the day to day, theses and valuation for the long run, and the same sourced evidence for everyone. Market data may be delayed depending on the source; the app shows the timestamp of every price and never sells it as real time when it is not.",
       "methodology": "See what is inside",
       "note": "The access page shows whether sign-up is open or requires a request."
     }
@@ -349,7 +349,7 @@
       "title": "Limits you should know",
       "delay": {
         "title": "Delayed data",
-        "text": "Market data arrives with a slight delay in most markets. Good enough for analysis, not for intraday trading."
+        "text": "Market data arrives with whatever delay each source declares; the app shows the timestamp of every price. It serves intraday, short, medium and long term, without faking real time when the source does not provide it."
       },
       "coverage": {
         "title": "Partial coverage",

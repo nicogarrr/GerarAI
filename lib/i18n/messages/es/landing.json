@@ -96,8 +96,8 @@
     },
     "access": {
       "kicker": "Acceso",
-      "title": "Si inviertes a medio plazo, esto es para ti",
-      "body": "GerarAI está pensado para inversores que quieren entender qué poseen, no para trading intradía.",
+      "title": "Sea cual sea tu plazo, esto es para ti",
+      "body": "Intradía, corto, medio o largo plazo: GerarAI se adapta a tu perfil con velas y alertas para el día a día, tesis y valoración para el largo, y la misma evidencia con fuente para todos. Los datos de mercado pueden llegar con retraso según la fuente; la app declara la hora de cada precio y nunca lo vende como tiempo real si no lo es.",
       "methodology": "Ver qué hay dentro",
       "note": "La pantalla de acceso indica si el alta está abierta o requiere solicitud."
     }
@@ -349,7 +349,7 @@
       "title": "Límites que debes conocer",
       "delay": {
         "title": "Datos con retraso",
-        "text": "Los datos de mercado llegan con ligero retraso en la mayoría de mercados. Suficiente para análisis, no para trading intradía."
+        "text": "Los datos de mercado llegan con el retraso que declare cada fuente; la app muestra la hora de cada precio. Sirve para intradía, corto, medio y largo plazo, sin fingir tiempo real cuando la fuente no lo da."
       },
       "coverage": {
         "title": "Cobertura parcial",
