@@ -12,7 +12,7 @@ import pytest
 
 from app.core.config import Settings
 from app.core.database import SessionLocal, init_db
-from app.models import Company, ThesisSection, ThesisVersion
+from app.models import Company, ProductEvent, ThesisSection, ThesisVersion
 from app.services import thesis_approval_service as approval
 
 
@@ -328,6 +328,41 @@ def test_apply_approve_publishes_and_reject_requests_changes(db_thesis):
     assert thesis.status == "changes_requested"
     db.refresh(section)
     assert section.status == "changes_requested"
+
+
+def test_approve_emite_thesis_published_una_sola_vez(db_thesis):
+    # Activacion 1.000 MAU: solo la transicion real a published y solo con
+    # usuario en sesion; re-aprobar no duplica y rechazar no emite.
+    from app.services.product_metrics import actor_key
+
+    db, thesis_id, _ = db_thesis
+    user = f"activacion-{uuid4().hex[:8]}"
+    db.info["user_id"] = user
+    try:
+        approval.apply_approval_decision(db, thesis_id, "approve")
+        approval.apply_approval_decision(db, thesis_id, "approve")
+        rows = (
+            db.query(ProductEvent)
+            .filter(
+                ProductEvent.actor_key == actor_key(user),
+                ProductEvent.event == "thesis_published",
+            )
+            .all()
+        )
+        assert len(rows) == 1
+        approval.apply_approval_decision(db, thesis_id, "reject")
+        assert (
+            db.query(ProductEvent)
+            .filter(ProductEvent.actor_key == actor_key(user))
+            .count()
+            == 1
+        )
+    finally:
+        db.query(ProductEvent).filter(
+            ProductEvent.actor_key == actor_key(user)
+        ).delete()
+        db.commit()
+        db.info.pop("user_id", None)
 
 
 def test_apply_unknown_decision_or_thesis_raises(db_thesis):
