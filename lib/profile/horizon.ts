@@ -19,6 +19,14 @@ export interface HorizonDefaults {
     reviewMinutes: number | null;
     /** Módulos que este perfil usa primero (orden de relevancia, no exclusión). */
     primaryModules: readonly string[];
+    /** Tipo de gráfico por defecto en la ficha. */
+    chartType: 'line' | 'candles';
+    /** Tipo de alerta preseleccionado al crear una (el usuario puede cambiarlo). */
+    alertType: 'price_above' | 'price_change';
+    /** Cadencia de auto-refresco de la valoración paper, en segundos.
+     *  Suelo de 60 s: la cuota del proveedor no está verificada y el
+     *  intradía no debe multiplicar llamadas; el largo plazo espacia. */
+    paperRefreshSeconds: number;
 }
 
 export const HORIZON_DEFAULTS: Record<TradingHorizon, HorizonDefaults> = {
@@ -26,21 +34,25 @@ export const HORIZON_DEFAULTS: Record<TradingHorizon, HorizonDefaults> = {
         chartRange: '1D',
         reviewMinutes: 15,
         primaryModules: ['mercados', 'alerts', 'paper-trading', 'risk', 'watchlist'],
+        chartType: 'candles', alertType: 'price_change', paperRefreshSeconds: 60,
     },
     corto: {
         chartRange: '5D',
         reviewMinutes: 240,
         primaryModules: ['watchlist', 'alerts', 'screener', 'paper-trading', 'risk'],
+        chartType: 'candles', alertType: 'price_change', paperRefreshSeconds: 60,
     },
     medio: {
         chartRange: '1M',
         reviewMinutes: null,
         primaryModules: ['research', 'portfolio', 'alerts', 'propicks', 'plan'],
+        chartType: 'line', alertType: 'price_above', paperRefreshSeconds: 300,
     },
     largo: {
         chartRange: '1A',
         reviewMinutes: null,
         primaryModules: ['research', 'portfolio', 'dca', 'plan', 'taxes'],
+        chartType: 'line', alertType: 'price_above', paperRefreshSeconds: 900,
     },
 };
 
