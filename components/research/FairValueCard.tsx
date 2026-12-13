@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import FairValueWarnings from '@/components/research/FairValueWarnings';
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import { createFormatters, isValidCurrencyCode } from '@/lib/format';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import type { CanonicalFairValue } from '@/lib/research/fair-value';
@@ -10,7 +11,6 @@ import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
-import { InfoTip } from '@/components/ui/info-tip';
 
 /**
  * La ÚNICA tarjeta de «Valor justo» de la ficha. Lee la precedencia canónica
@@ -109,18 +109,7 @@ export function FairValueCard({
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1">
-          <h2 className="text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}</h2>
-          {/* Ruido fuera (Nicolás 2026-12-13): precedencia, base y nota de
-              valor esperado tras la (i). «Estimado/inferido» se queda
-              visible una sola vez junto a la cifra: es lo que decide y
-              nunca se rotula oficial. */}
-          <InfoTip label={t('research.fairValueCard.title')}>
-            {hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}
-            {hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}
-            <p>{t('research.fairValueCard.precedence', { text: precedence })}</p>
-          </InfoTip>
-        </span>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
         <Badge variant={hasValue && reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge>
       </div>
 
