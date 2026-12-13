@@ -44,3 +44,23 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         });
     });
 }
+
+test('al elegir una ficha se cierran el buscador y el menú, incluso con un ancla en la misma ruta', async ({ page }) => {
+    test.skip(process.env.E2E_UI_RUN !== '1', 'Set E2E_UI_RUN=1 to run browser tests.');
+    await page.goto('/alerts');
+    const drawer = page.locator('dialog#mobile-nav-drawer');
+    for (const command of ['MSFT DES', 'MSFT GP']) {
+        await waitForHydration(page);
+        await page.getByRole('button', { name: 'Abrir menú de navegación', exact: true }).tap();
+        await drawer.getByTestId('search-command-trigger').tap();
+        const input = drawer.getByRole('combobox');
+        await input.fill(command);
+        const option = drawer.getByRole('option', { name: new RegExp(command) });
+        await expect(option).toBeVisible();
+        if (command === 'MSFT DES') await option.tap();
+        else await input.press('Enter');
+        await expect(page).toHaveURL(command === 'MSFT DES' ? /\/research\/MSFT$/ : /\/research\/MSFT#grafico$/, { timeout: 30_000 });
+        await expect(drawer).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'MSFT', level: 1 })).toBeVisible();
+    }
+});

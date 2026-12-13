@@ -44,7 +44,7 @@ const preloadSearch = () => {
     warmSearchData();
 };
 
-export default function SearchCommand({ renderAs = 'button', label, initialStocks }: SearchCommandProps) {
+export default function SearchCommand({ renderAs = 'button', label, initialStocks, onNavigate }: SearchCommandProps) {
     const t = useT();
     const resolvedLabel = label ?? t('ui.search.addStock');
     // Guard de hidratación sin efecto: false en SSR y en el primer render
@@ -185,7 +185,7 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
                 diálogo (cerrado) para que Radix complete animación y
                 devolución de foco. */}
             {ownerId === instanceId && (
-                <SearchCommandDialog open={isDialogOpen} initialStocks={initialStocks} getFocusTarget={getFocusTarget} />
+                <SearchCommandDialog open={isDialogOpen} initialStocks={initialStocks} getFocusTarget={getFocusTarget} onNavigate={onNavigate} />
             )}
         </>
     )
