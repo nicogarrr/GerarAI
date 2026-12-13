@@ -4,6 +4,7 @@ import type {
 } from '@/lib/actions/portfolio.actions';
 import Link from 'next/link';
 import { Panel } from '@/components/ui/panel';
+import { InfoTip } from '@/components/ui/info-tip';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import { createFormatters, type Formatters } from '@/lib/format';
 import { t } from '@/lib/i18n/t';
@@ -147,9 +148,6 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
   const scenarioOrder = ['bear', 'base', 'bull'] as const;
   return (
     <div className="space-y-6">
-      <p className="text-xs text-gray-500">
-        {ti('portfolio.forecast.intro')}
-      </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {scenarioOrder.map((key) => {
           const scenario = portfolio.scenarios?.[key];
@@ -172,14 +170,9 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
           );
         })}
         <div className="rounded-lg border border-teal-900/60 bg-teal-950/20 p-4">
-          <p className="text-xs uppercase tracking-wide text-teal-300">{ti('portfolio.forecast.expectedTitle')}</p>
+          <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-teal-300">{ti('portfolio.forecast.expectedTitle')}<InfoTip label={ti('portfolio.forecast.expectedTitle')}><p>{ti('portfolio.forecast.intro')}</p><p>{portfolio.expected_cagr !== null ? ti('portfolio.forecast.expectedNoteFull') : ti('portfolio.forecast.expectedNotePartial')}</p></InfoTip></p>
           <p className="mt-1 text-2xl font-semibold text-teal-100">
             {signedPct(portfolio.expected_cagr, 1, ti, f)}
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            {portfolio.expected_cagr !== null
-              ? ti('portfolio.forecast.expectedNoteFull')
-              : ti('portfolio.forecast.expectedNotePartial')}
           </p>
         </div>
       </div>
