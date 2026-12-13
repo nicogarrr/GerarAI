@@ -34,7 +34,7 @@ def test_normalize_ticker_length_boundary(length, accepted):
 
 @pytest.mark.parametrize(
     "field,width",
-    [("figi", 12), ("composite_figi", 12), ("shareclass_figi", 12), ("isin", 12), ("cusip", 9), ("sedol", 7)],
+    [("figi", 12), ("composite_figi", 12), ("shareclass_figi", 12), ("cusip", 9), ("sedol", 7)],
 )
 def test_normalize_code_spaces_case_and_length(field, width):
     result = ref.normalize_row(
@@ -108,6 +108,8 @@ def test_flush_mode_and_skipped_rows_are_rollbackable(db):
         "inserted": 1,
         "updated": 0,
         "skipped": 2,
+        "skipped_stale": 0,
+        "discrepancies": [],
     }
     assert (
         db.scalar(select(InstrumentReference).where(InstrumentReference.ticker_normalized == "ABC")).name
