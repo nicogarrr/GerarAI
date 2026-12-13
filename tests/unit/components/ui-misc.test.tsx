@@ -34,6 +34,12 @@ describe('PageHeader', () => {
         expect(screen.getByRole('button', { name: 'Volver' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Exportar' })).toBeInTheDocument();
     });
+    it('la descripción es explicación: tras la (i), no en la vista principal', () => {
+        render(<PageHeader title="Apple" description="Análisis profundo" />);
+        expect(screen.queryByText('Análisis profundo')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Apple' }));
+        expect(screen.getByText('Análisis profundo')).toBeInTheDocument();
+    });
     it('sin accesorios solo pinta el título', () => {
         render(<PageHeader title="Cartera" />);
         expect(screen.getByRole('heading', { level: 1, name: 'Cartera' })).toBeInTheDocument();
@@ -153,6 +159,19 @@ describe('Panel', () => {
         render(<Panel title="Resumen"><p>Cuerpo del panel</p></Panel>);
         expect(screen.getByText('Resumen')).toBeInTheDocument();
         expect(screen.getByText('Cuerpo del panel')).toBeInTheDocument();
+    });
+    it('la descripción explicativa va tras la (i) del título', () => {
+        render(<Panel title="Resumen" description="Cómo se calcula"><p>Cuerpo</p></Panel>);
+        expect(screen.queryByText('Cómo se calcula')).not.toBeInTheDocument();
+        const trigger = screen.getByRole('button', { name: 'Más información: Resumen' });
+        expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(trigger);
+        expect(screen.getByText('Cómo se calcula')).toBeInTheDocument();
+        expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    });
+    it('descriptionMode inline conserva el estado vivo visible', () => {
+        render(<Panel title="Resumen" descriptionMode="inline" description="Datos a 12 dic"><p>Cuerpo</p></Panel>);
+        expect(screen.getByText('Datos a 12 dic')).toBeInTheDocument();
     });
 });
 
