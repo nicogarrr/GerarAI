@@ -181,37 +181,36 @@ function useNoticeSlot(identity: string, priority: number): boolean {
 export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { availability: ReturnType<typeof useAiAvailability>; dedupePriority?: number }) {
     const t = useT();
     const locale = useLocale();
-    const { status, checking, failed, refresh, completedCheck } = availability;
+    const { status, checking, failed, refresh } = availability;
     const labels = {
         checking: 'brain.aiAvailability.checking', unknown: 'brain.aiAvailability.unknown',
         off: 'brain.aiAvailability.off', paused: 'brain.aiAvailability.paused',
         degraded: 'brain.aiAvailability.degraded', unverified: 'brain.aiAvailability.unverified',
     } as const;
     const key = checking ? 'checking' : status?.state ?? 'unknown';
-    const reasonKey = !checking && status ? aiAvailabilityReasonKey(status) : null;
+    // Una sola línea clara (bug 13-dic-2026 01:49): el texto de estado ya
+    // dice lo mismo que el motivo en degradado («se usará un respaldo… la
+    // respuesta puede quedar incompleta») y en desactivada, así que ahí el
+    // motivo no se repite. El motivo sigue existiendo para el título del
+    // botón de envío del panel, donde va solo.
+    const redundantReason = (key === 'degraded' && status?.reason === 'fallback')
+        || (key === 'off' && status?.reason === 'disabled');
+    const reasonKey = !checking && status && !redundantReason ? aiAvailabilityReasonKey(status) : null;
     const noticeVisible = useNoticeSlot(`${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${failed ? 'failed' : ''}`, dedupePriority);
-    // Constancia de la última comprobación: si el resultado no cambia, la
-    // hora es la única diferencia visible tras pulsar «Volver a comprobar».
-    // La región de la hora permanece montada y solo cambia al completar una
-    // lectura. No vuelve a anunciar el motivo del bloqueo si solo cambia la hora.
-    const checkedAtText = completedCheck != null
-        ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(completedCheck.at))
-        : null;
+    // La renovación de cuota (o la espera) va en la misma línea que el
+    // estado, sin línea de «estado comprobado a las…»: ruido que no decide.
+    const renewalCopy = !checking && !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
+        ? aiResetsAtCopy(t, locale, status.resets_at) ?? (status.retry_after_seconds ? aiWaitCopy(t, status.retry_after_seconds) : null)
+        : !checking && !failed && status?.state === 'paused' && status.retry_after_seconds
+            ? aiWaitCopy(t, status.retry_after_seconds)
+            : null;
     if (!noticeVisible) return null;
     return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2.5 text-sm leading-6 text-amber-100">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
-            <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}</p>
+            <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}{renewalCopy ? ` ${renewalCopy}` : null}</p>
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
         </div>
         {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}
-        {!checking && !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
-            ? <p>{aiResetsAtCopy(t, locale, status.resets_at) ?? (status.retry_after_seconds ? aiWaitCopy(t, status.retry_after_seconds) : null)}</p>
-            : !checking && !failed && status?.state === 'paused' && status.retry_after_seconds
-                ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p>
-                : null}
-        <div role="status" aria-live="polite" aria-atomic="true" className="text-amber-100/70">
-            {checkedAtText ? <p>{t(completedCheck?.result === 'unreachable' ? 'brain.aiAvailability.checkFailedAt' : 'brain.aiAvailability.checkedAt', { time: checkedAtText })}</p> : null}
-        </div>
         <button type="button" disabled={checking} title={t('brain.aiAvailability.localOnly')} className="relative mt-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 sm:min-h-9" onClick={() => { void refresh(); }}>{t('brain.aiAvailability.refresh')}</button>
     </div>;
 }
