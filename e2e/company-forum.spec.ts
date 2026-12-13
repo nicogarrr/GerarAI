@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test";
+
+test.skip(process.env.E2E_UI_RUN !== "1", "Solo en la suite local de interfaz con cuentas de prueba.");
+test.use({ locale: "es-ES" });
+
+test("foro desde la ficha: comentar, responder, aislar por empresa y retirar una cita", async ({ page, baseURL }) => {
+  test.skip(!baseURL || !["127.0.0.1", "localhost"].includes(new URL(baseURL).hostname), "Solo datos locales.");
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/research/NVDA");
+  const link = page.getByRole("link", { name: "Foro", exact: true });
+  await expect(link).toBeVisible();
+  await expect(link).toBeInViewport();
+  await link.click();
+  await expect(page).toHaveURL(/\/research\/NVDA\/foro$/);
+  await expect(page.getByRole("heading", { name: "Foro de NVDA", level: 1 })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]').last()).toHaveAttribute("content", /noindex/);
+  const input = page.getByRole("textbox", { name: "Comentario sobre NVDA" });
+  await expect(input).toBeVisible();
+  await expect(page.getByText(/Publicas como @browser_analyst/)).toBeVisible();
+  await input.fill("¿Qué riesgos destacarías en el informe anual?");
+  await page.getByRole("button", { name: "Publicar", exact: true }).click();
+  const question = page.getByRole("article").filter({ hasText: "¿Qué riesgos destacarías" }).first();
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Responder", exact: true }).click();
+  await expect(input).toBeFocused();
+  await input.fill("Revisaría la concentración de clientes.");
+  await page.getByRole("button", { name: "Publicar respuesta" }).click();
+  const reply = page.getByRole("article").filter({ hasText: "Revisaría la concentración" }).first();
+  await expect(reply.locator("blockquote")).toContainText("¿Qué riesgos destacarías");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await page.setViewportSize({ width: 1366, height: 920 });
+  await page.getByRole("button", { name: "Respuestas (1)" }).first().click();
+  await expect(page.getByRole("heading", { name: "Respuestas" })).toBeVisible();
+  await expect(reply).toBeVisible();
+  await page.getByRole("button", { name: "Todo el foro de NVDA" }).click();
+  await expect(page.getByRole("heading", { name: "Más recientes" })).toBeVisible();
+  await page.goto("/research/MSFT/foro");
+  await expect(page.getByRole("textbox", { name: "Comentario sobre MSFT" })).toBeVisible();
+  await expect(page.getByText(/Revisaría la concentración/)).toHaveCount(0);
+  await page.goto("/research/NVDA/foro");
+  const root = page.getByRole("article").filter({ has: page.getByText("¿Qué riesgos destacarías en el informe anual?", { exact: true }).and(page.locator("p")) }).first();
+  await root.getByRole("button", { name: "Borrar", exact: true }).click();
+  await root.getByRole("button", { name: "Sí, borrar" }).click();
+  await expect(reply.locator("blockquote")).toContainText("ya no está disponible");
+  await reply.getByRole("button", { name: "Borrar", exact: true }).click();
+  await reply.getByRole("button", { name: "Sí, borrar" }).click();
+  await expect(reply).toHaveCount(0);
+});
