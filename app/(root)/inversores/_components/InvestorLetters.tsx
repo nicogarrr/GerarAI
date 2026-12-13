@@ -51,14 +51,14 @@ export async function InvestorLetters({
               key={letter.id}
             >
               <Link
-                className="text-sm text-gray-200 hover:text-teal-300"
+                className="inline-flex min-h-11 min-w-0 items-center break-words text-sm text-gray-200 hover:text-teal-300"
                 href={`/inversores/cartas/${letter.id}?inversor=${encodeURIComponent(slug)}`}
               >
                 {letter.title}
               </Link>
               <span className="text-xs text-gray-500">
                 {letter.publication_date ?? na}
-                {letter.source_url ? <a className="ml-3 text-teal-300" href={letter.source_url} target="_blank" rel="noreferrer">{t('investors.investorLetters.originalSource')}</a> : <span> · {t('investors.investorLetters.sourceNa')}</span>}
+                {letter.source_url ? <a className="ml-3 inline-flex min-h-11 items-center text-teal-300" href={letter.source_url} target="_blank" rel="noreferrer">{t('investors.investorLetters.originalSource')}</a> : <span> · {t('investors.investorLetters.sourceNa')}</span>}
               </span>
             </li>
           ))}

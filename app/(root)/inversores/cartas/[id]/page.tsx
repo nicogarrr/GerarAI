@@ -10,7 +10,7 @@ import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
 import { LibraryChat } from '../../_components/LibraryChat';
 import { Pagination } from '../../_components/Pagination';
-import { investorLetters } from '../investor-letters';
+import { investorLetters, isLetterInvestor } from '../investor-letters';
 import { authorKey, groupLetters, letterNeighbors, titleYear, type LetterNeighbors } from '../letters';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PAGE_SIZE = 8;
-const LINK = 'text-sm text-teal-300 hover:underline';
+const LINK = 'inline-flex min-h-11 items-center self-start text-sm text-teal-300 hover:underline';
+
+function readerHref(id: number, investor: string | null, page = 1): string {
+    const query = new URLSearchParams();
+    if (investor) query.set('inversor', investor);
+    if (page > 1) query.set('pagina', String(page));
+    return `/inversores/cartas/${id}${query.size ? `?${query}` : ''}`;
+}
 
 type PageProps = {
     params: Promise<{ id: string }>;
@@ -35,20 +42,25 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
     const letterId = /^\d+$/.test(id) ? Number(id) : null;
     if (!letterId) notFound();
 
-    let letter: Awaited<ReturnType<typeof getKnowledgeDocument>>;
+    let letter: Awaited<ReturnType<typeof getKnowledgeDocument>> = null;
     let chunks: Awaited<ReturnType<typeof getKnowledgeDocumentChunkPage>> = [];
-    let page = 1;
+    const parsed = Number.parseInt(pagina ?? '1', 10);
+    let page = Number.isSafeInteger(parsed) ? Math.max(1, parsed) : 1;
+    let verifiedInvestor: string | null = null;
     let totalPages = 1;
     try {
         letter = await getKnowledgeDocument(letterId);
         if (!letter || letter.document_type !== 'fund_letter') notFound();
         totalPages = Math.max(1, Math.ceil(letter.chunk_count / PAGE_SIZE));
-        const parsed = Number.parseInt(pagina ?? '1', 10);
-        page = Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), totalPages) : 1;
+        verifiedInvestor = inversor && investorLetters(inversor, [letter]).length > 0 ? inversor : null;
+        page = Math.min(page, totalPages);
         if (letter.chunk_count > 0) chunks = await getKnowledgeDocumentChunkPage(letterId, (page - 1) * PAGE_SIZE, PAGE_SIZE);
     } catch (error) {
         if (isBackendUnavailableError(error)) {
-            return <BackendOffline feature={t('investors.reader.offline')} retryHref={`/inversores/cartas/${letterId}`} />;
+            // Si aún no se pudo leer, es solo una pista para reintentar:
+            // la vuelta a la ficha siempre requiere comprobar la autoría.
+            const hint = !letter && isLetterInvestor(inversor) ? inversor : verifiedInvestor;
+            return <BackendOffline feature={t('investors.reader.offline')} retryHref={readerHref(letterId, hint, page)} />;
         }
         throw error;
     }
@@ -59,11 +71,13 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
     // autor. Es un extra: si falla la lista de cartas, la carta se lee igual.
     let neighbors: LetterNeighbors = { older: null, newer: null };
     try {
-        neighbors = letterNeighbors(groupLetters(await getKnowledgeLetters()), letterId);
+        const candidates = await getKnowledgeLetters();
+        const related = verifiedInvestor ? investorLetters(verifiedInvestor, candidates) : candidates;
+        neighbors = letterNeighbors(groupLetters(related), letterId);
     } catch {
         neighbors = { older: null, newer: null };
     }
-    const verifiedInvestor = inversor && investorLetters(inversor, [letter]).length > 0 ? inversor : null;
+
     const backHref = verifiedInvestor ? `/inversores/${encodeURIComponent(verifiedInvestor)}?vista=cartas` : author ? `/inversores/cartas?autor=${authorKey(author) || 'sin-autor'}` : '/inversores/cartas?autor=sin-autor';
 
     return (
@@ -115,13 +129,13 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
             {neighbors.older || neighbors.newer ? (
                 <nav aria-label={author ? t('investors.reader.moreOf', { author }) : t('investors.reader.more')} className="grid gap-3 border-t border-gray-800 pt-4 sm:grid-cols-2">
                     {neighbors.older ? (
-                        <Link className="flex min-h-11 flex-col justify-center rounded-lg border border-gray-800 px-4 py-3 hover:border-teal-400/40" href={`/inversores/cartas/${neighbors.older.id}`}>
+                        <Link className="flex min-h-11 flex-col justify-center rounded-lg border border-gray-800 px-4 py-3 hover:border-teal-400/40" href={readerHref(neighbors.older.id, verifiedInvestor)}>
                             <span className="text-xs text-gray-500">{t('investors.reader.older')}</span>
                             <span className="text-sm text-gray-200">{neighbors.older.title}</span>
                         </Link>
                     ) : <span className="hidden sm:block" />}
                     {neighbors.newer ? (
-                        <Link className="flex min-h-11 flex-col justify-center rounded-lg border border-gray-800 px-4 py-3 text-right hover:border-teal-400/40" href={`/inversores/cartas/${neighbors.newer.id}`}>
+                        <Link className="flex min-h-11 flex-col justify-center rounded-lg border border-gray-800 px-4 py-3 text-right hover:border-teal-400/40" href={readerHref(neighbors.newer.id, verifiedInvestor)}>
                             <span className="text-xs text-gray-500">{t('investors.reader.newer')}</span>
                             <span className="text-sm text-gray-200">{neighbors.newer.title}</span>
                         </Link>
