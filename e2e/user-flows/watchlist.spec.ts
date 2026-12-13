@@ -117,6 +117,19 @@ for (const vp of VIEWPORTS) {
       expect(await firstLinks()).toEqual(["VOD.L", "MC.PA", "AAPL"]);
       await expectHealthyPage(page, "watchlist ordenada");
 
+      // Ir a las fichas sin recorrer las cabeceras, conservando el orden solicitado.
+      await page.locator('a.skip-link[href="#content"]').press("Enter");
+      await page.keyboard.press("Tab");
+      const skip = page.getByRole("link", { name: "Saltar a las fichas", exact: true });
+      await expect(skip).toBeFocused();
+      await expect(skip).toBeInViewport();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#watchlist-fichas")).toBeFocused();
+      await page.keyboard.press("Tab");
+      const firstLink = rows.first().locator("a[href='/research/VOD.L']").first();
+      await expect(firstLink).toBeFocused();
+      await expect(firstLink).toBeInViewport();
+
       // Una segunda pestaña se queda con la lista vieja.
       const stale = await page.context().newPage();
       await visit(stale, "/watchlist?sort=symbol&dir=desc");

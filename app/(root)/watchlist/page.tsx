@@ -711,6 +711,9 @@ export default async function WatchlistPage({
     return (
         <WatchlistMembership key={watchlistItems.map((item) => item.symbol).sort().join('|')}>
         <main id="content" tabIndex={-1} className="watchlist-print mx-auto flex w-full max-w-[1600px] min-w-0 flex-col space-y-6 overflow-x-clip">
+            {!unavailable && watchlistStocks.length > 0 ? (
+                <a className="skip-link" href="#watchlist-fichas">{t('watchlist.page.overview.skipToCompanies')}</a>
+            ) : null}
             {/* @container: la altura de la reserva se decide por ancho
                 disponible (el sidebar resta 240/64px desde md), no por ventana. */}
             <div className="@container flex min-w-0 flex-wrap items-center justify-between gap-3">
@@ -872,7 +875,13 @@ export default async function WatchlistPage({
 
                                 </TableRow>
                             </TableHeader>
-                            <TableBody className="block space-y-4 xl:table-row-group xl:space-y-0">
+                            {/* El cuerpo permanece montado al sustituir las filas por streaming. */}
+                            <TableBody
+                                id="watchlist-fichas"
+                                tabIndex={-1}
+                                aria-label={t('watchlist.page.overview.listTitle')}
+                                className="block scroll-mt-24 space-y-4 rounded-xl focus-visible:-outline-offset-2 xl:table-row-group xl:space-y-0 xl:rounded-none"
+                            >
                                 {displayStocks.map((baseStock, index) => streamEntry(baseStock, index, (stock) => (
                                     <WatchlistEntry as="tr" symbol={stock.symbol} key={stock.symbol} className="grid grid-cols-2 gap-x-4 gap-y-3 max-xl:[&>td]:p-0 rounded-xl border border-gray-700/60 bg-gray-900/60 p-4 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0 xl:transition-colors xl:hover:bg-gray-800/30">
                                         <TableCell className="col-span-2 block min-w-0 xl:col-span-1 xl:table-cell">

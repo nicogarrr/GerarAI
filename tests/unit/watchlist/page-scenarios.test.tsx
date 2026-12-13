@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   profile: vi.fn(),
   dca: vi.fn(),
 }));
+vi.mock('@/lib/actions/watchlist-new-13f.actions', () => ({ getWatchlistNew13f: async () => ({ items: [], unavailable: false }) }));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: m.dated }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/i18n/server', () => ({
@@ -125,11 +126,23 @@ describe('/watchlist escenarios', () => {
     expect(await generateMetadata()).toMatchObject({ title: 'watchlist.page.overview.listTitle' });
   });
 
-  it('lista vacía y lista no disponible devuelven página', async () => {
-    m.state.mockResolvedValue({ items: [], unavailable: false });
-    expect(order(await render())).toEqual([]);
-    m.state.mockResolvedValue({ items: [], unavailable: true });
-    expect(order(await render())).toEqual([]);
+  it.each([false, true])('sin filas no hay salto a fichas (unavailable: %s)', async (unavailable) => {
+    m.state.mockResolvedValue({ items: [], unavailable });
+    const page = await render();
+    expect(order(page)).toEqual([]);
+    expect(attrValues(page, 'href')).not.toContain('#watchlist-fichas');
+    expect(attrValues(page, 'id')).not.toContain('watchlist-fichas');
+  });
+
+  it('el primer enlace salta a las fichas, sin duplicarlas ni quitar la ordenación', async () => {
+    m.state.mockResolvedValue({ items: ['AAA', 'BBB'].map(item), unavailable: false });
+    const page = await render({ sort: 'symbol', dir: 'desc' });
+    const links = attrValues(page, 'href');
+    expect(links[0]).toBe('#watchlist-fichas');
+    expect(links.filter((href) => href === '#watchlist-fichas')).toHaveLength(1);
+    expect(attrValues(page, 'id').filter((id) => id === 'watchlist-fichas')).toHaveLength(1);
+    expect(links).toContain('/watchlist?sort=symbol&dir=asc');
+    expect(order(page)).toEqual(['BBB', 'AAA']);
   });
 
   it('fallo de backend: la fila caída declara «sin datos» (nunca 0 ni precio viejo como fresco) y la lista no disponible avisa', async () => {
