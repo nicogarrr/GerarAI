@@ -17,11 +17,23 @@ describe('Sidebar (navegación de escritorio)', () => {
         document.cookie = 'cavaai-sidebar-collapsed=;path=/;max-age=0';
     });
 
-    it('los 11 destinos primarios salen con su href', () => {
+    it('los destinos primarios y sus hijos salen con su href, sin Biblioteca', () => {
         render(<Sidebar collapsed={false} />);
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-        expect(hrefs).toEqual(['/inicio', '/portfolio', '/plan', '/research', '/recomendaciones', '/propicks', '/discover', '/screener', '/insider', '/watchlist', '/knowledge']);
+        // 11 primarios; los hijos son los destinos del antiguo menú
+        // superior (eliminado 2026-12-13), indentados bajo su hub.
+        // Biblioteca (/knowledge) fuera por decisión de Nicolás (2026-12-12).
+        expect(hrefs).toEqual([
+            '/inicio', '/portfolio', '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
+            '/corporate-actions', '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
+            '/plan', '/alerts',
+            '/research', '/research/news', '/research/sources', '/track-record',
+            '/recomendaciones', '/propicks', '/screener',
+            '/discover', '/mercados', '/inversores', '/ownership', '/inversores/aprender',
+            '/propicks/estrategias', '/dca', '/temas', '/cuellos', '/macro-calendar', '/cripto',
+            '/insider', '/watchlist',
+        ]);
     });
 
     it('Ayuda vive al pie del lateral, fuera del menú principal (A14)', () => {
