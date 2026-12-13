@@ -28,7 +28,8 @@ void test('los enlaces viejos redirigen a destinos vivos', () => {
 void test('ningún menú ni tarjeta enlaza a las rutas retiradas', () => {
     for (const path of [
         'app/(root)/inversores/aprender/page.tsx',
-        'app/(root)/inversores/_components/HubNav.tsx',
+        'components/NavItems.tsx',
+        'components/layout/Sidebar.tsx',
         'components/knowledge/KnowledgeHubTabs.tsx',
         'lib/constants.ts',
     ]) {

@@ -35,10 +35,11 @@ test('la página de Más compradas usa newLabel dentro de la plantilla (sin llav
     assert.ok(!/\{item\.new_count === 1/.test(bought));
 });
 
-test('los enlaces de la cabecera van en una fila', () => {
-    // Barra final de 4 destinos en UNA fila (decisión de Nico, WhatsApp
-    // 2026-10-20 00:59 y 01:15): sin wrap, scroll horizontal si no cabe.
-    assert.match(read('app/(root)/inversores/_components/HubNav.tsx'), /flex max-w-5xl flex-nowrap gap-2 overflow-x-auto/);
+test('Aprender usa la barra de Biblioteca con enlaces en una sola fila', () => {
+    assert.match(read('app/(root)/inversores/aprender/page.tsx'), /<KnowledgeHubTabs\b/);
+    const tabs = read('components/knowledge/KnowledgeHubTabs.tsx');
+    assert.match(tabs, /flex-nowrap[^"]*overflow-x-auto/);
+    assert.match(tabs, /aria-current=\{active \? 'page' : undefined\}/);
 });
 
 test('rejilla, carteras y ficha paginan dentro de la pagina, sin scroll infinito', () => {

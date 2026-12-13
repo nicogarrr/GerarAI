@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+// @ts-expect-error TS5097: extensión explícita para node --experimental-strip-types.
+import { NAV_SECTIONS, flattenNavItems } from '../lib/constants.ts';
 import {
   coverageLabel,
   isHot,
@@ -118,11 +120,10 @@ describe('página /temas', () => {
 
   it('es dinámica (dato de mercado) y está en el menú de Descubrir y en robots', () => {
     assert.ok(page.includes("export const dynamic = 'force-dynamic'"));
-    // Menú de Descubrir y subnav se derivan del ROUTE_CATALOG (17-oct): la
-    // presencia de /temas alli cubre ambos.
-    assert.ok(source('lib/constants.ts').includes("{ href: '/temas', labelKey: 'nav.items.temas'"));
+    const discover = NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.href === '/discover');
+    assert.equal(discover?.children?.find((item) => item.href === '/temas')?.labelKey, 'nav.items.temas');
+    assert.equal(flattenNavItems().find((item) => item.href === '/temas')?.hub, '/discover');
     assert.equal(JSON.parse(source('lib/i18n/messages/es/nav.json')).items.temas, 'Temas');
-    assert.ok(source('components/layout/SectionNav.tsx').includes('flattenNavItems'));
     assert.ok(source('app/(root)/discover/page.tsx').includes('flattenNavItems'));
     assert.ok(source('app/robots.ts').includes("'/temas'"));
   });
