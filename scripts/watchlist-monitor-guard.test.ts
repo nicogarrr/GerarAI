@@ -34,10 +34,16 @@ test('el recuento sobre/infravaloradas usa el valor justo ÚNICO con su proceden
     // El monitor no calcula su propio valor justo: lee el servicio compartido.
     assert.match(route, /resolve_fair_values\(db, companies\)/);
     assert.match(route, /"fair_value_source": reading\["source"\]/);
-    assert.match(page, /t\('watchlist\.page\.fairValue\.summary', \{ source: fairValueSourceNote,/);
-    const fv = JSON.parse(readFileSync('lib/i18n/messages/es/watchlist.json', 'utf8')).page.fairValue;
-    assert.match(fv.summary, /^Según el valor justo \(\{source\}\)/);
-    assert.match(fv.byThesis, /con tesis publicada/);
+    // La procedencia cuenta los valores publicables de toda la lista,
+    // no el subconjunto con puesto relativo del encabezado.
+    assert.match(page, /t\('watchlist\.page\.fairValue\.byThesis', \{ count: breakdown\.byThesis \}\)/);
+    assert.match(page, /t\('watchlist\.page\.fairValue\.byEngine', \{ count: breakdown\.byEngine \}\)/);
+    assert.match(page, /t\('watchlist\.page\.overview\.sourceNote', \{ labels: breakdown\.labels\.join\(' \/ '\), source: sourceNote \}\)/);
+    const wl = JSON.parse(readFileSync('lib/i18n/messages/es/watchlist.json', 'utf8')).page;
+    assert.match(wl.overview.sourceNote, /^Valor justo publicable \(\{labels\}\): \{source\}/);
+    assert.match(wl.fairValue.byThesis, /\{count\} con tesis publicada/);
+    assert.match(wl.fairValue.byEngine, /\{count\} con el motor de valoración/);
+    assert.doesNotMatch(wl.fairValue.summary, /\{source\}/);
 });
 
 test('inicio y screener leen el mismo valor justo único, con etiqueta', () => {

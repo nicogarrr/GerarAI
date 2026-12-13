@@ -105,6 +105,12 @@ describe('vista de seguimiento: cabecera, accesos y barra de valoración', () =>
         expect(json).toContain('watchlist.page.overview.overvalued:{\\"count\\":1}');
         expect(json).toContain('watchlist.page.overview.undervalued:{\\"count\\":1}');
         expect(json).toContain('watchlist.page.overview.unrated:{\\"count\\":1}');
-        expect(json).toContain('OFICIAL / INFERIDO');
+        // Solo una procedencia de cada clase; el valor orientativo no
+        // debe contar como segunda valoración del motor.
+        const source = JSON.stringify({
+            labels: 'OFICIAL / INFERIDO',
+            source: 'watchlist.page.fairValue.byThesis:{"count":1}, watchlist.page.fairValue.byEngine:{"count":1}',
+        });
+        expect(json).toContain(JSON.stringify(`watchlist.page.overview.sourceNote:${source}`));
     });
 });

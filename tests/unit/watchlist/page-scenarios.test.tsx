@@ -242,8 +242,8 @@ describe('/watchlist escenarios', () => {
     expect(visible).not.toContain('· Finnhub');
     // La procedencia sigue en el title de la celda del PER (TTM y FY).
     const titles = painted.flatMap((r) => attrValues(r, 'title'));
-    expect(titles).toContain('Finnhub TTM');
-    expect(titles).toContain('Finnhub FY');
+    expect(titles).toContain('watchlist.page.peTtm · Finnhub TTM');
+    expect(titles).toContain('watchlist.page.peFy · Finnhub FY');
     // N/D sin cobertura: el title explica por que no hay metricas.
     expect(titles).toContain('watchlist.page.noMetricsTitle');
   });
