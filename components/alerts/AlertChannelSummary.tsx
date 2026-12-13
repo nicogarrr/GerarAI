@@ -13,7 +13,8 @@ import { useT } from '@/lib/i18n/client';
  * correo con SMTP, push con dispositivos, opt-in de «Alertas de precio») se
  * enseña aquí, en vez de dejar que el usuario asuma que le llegará por el
  * canal que imagina. Sin canal externo activo, el alta se bloquea con el
- * motivo y el enlace al panel; la edición solo informa, nunca bloquea.
+ * motivo y el enlace al panel. Si no se conoce el estado, tanto el alta como
+ * la edición de precio ofrecen volver a comprobarlo antes de guardar.
  */
 export function AlertChannelSummary({
     summary,
@@ -21,12 +22,14 @@ export function AlertChannelSummary({
     alertType,
     blocking,
     onGoToChannels,
+    onRetryChannels,
 }: {
     summary: AlertChannelSummary | null;
     loadError: boolean;
     alertType: AlertType;
     blocking: boolean;
     onGoToChannels: () => void;
+    onRetryChannels: () => void;
 }) {
     const ti = useT();
     const isPriceType =
@@ -46,8 +49,11 @@ export function AlertChannelSummary({
             <div className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
                 <p className="mt-1 text-xs text-amber-200" role="alert">
-                    {ti('alerts.form.channelsError')}
+                    {ti('alerts.form.channelsUnavailable')}
                 </p>
+                <Button type="button" variant="outline" className="mt-2 min-h-11" onClick={onRetryChannels}>
+                    {ti('alerts.form.retryChannels')}
+                </Button>
             </div>
         );
     }
