@@ -190,7 +190,7 @@ describe('InsiderSignalsView: nombre accesible del formulario de búsqueda', () 
             }],
         } as Partial<InsiderFilingEntry>)];
         render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({ signals: [] })} initialFilings={filings(list)} />);
-        expect(screen.getByText(/25\.000\.000 US\$ de principal · conversión a 5,75 US\$ · 4\.347\.826 acc\. subyacentes/)).toBeInTheDocument();
+        expect(screen.getByText(/25\.000\.000\sUS\$ de principal · conversión a 5,75\sUS\$ · 4\.347\.826 acc\. subyacentes/)).toBeInTheDocument();
         expect(screen.queryByText(/625/)).not.toBeInTheDocument();
     });
 

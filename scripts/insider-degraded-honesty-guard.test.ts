@@ -73,7 +73,10 @@ test('partial sin señales: legibles de escaneados, nunca «analizados» inflado
 });
 
 test('partial muestra las señales con aviso de cobertura incompleta', () => {
-    assert.match(view, /initialResult\.status === 'partial' \?/);
+    // Partial EN VIVO avisa; partial persistido es la lectura normal (sin
+    // aviso de «muestra», Nicolás 2026-12-13).
+    assert.match(view, /initialResult\.status === 'partial' && initialResult\.source !== 'persisted' \?/);
+    assert.doesNotMatch(view, /savedSignalsSample/);
     assert.match(view, /insider\.partialReadIncomplete/);
     assert.match(esInsider.partialReadIncomplete, /lectura incompleta/);
     assert.match(esInsider.partialReadIncomplete, /cubren solo los filings legibles/);

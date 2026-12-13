@@ -263,7 +263,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                                             {tx.aggregate_principal ? (
                                                         <span className="tabular-nums text-gray-300">
                                                             {ti('insider.principal', { value: moneyText(f, tx.value) })}
-                                                            {tx.conversion_price ? ` · ${ti('insider.conversion', { price: moneyText(f, tx.conversion_price) })}` : ''}
+                                                            {tx.conversion_price ? ` · ${ti('insider.conversion', { price: f.formatPrice(tx.conversion_price, 'USD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}
                                                             {tx.underlying_shares ? ` · ${ti('insider.underlying', { n: f.formatNumber(tx.underlying_shares, { maximumFractionDigits: 0 }) })}` : ''}
                                                         </span>
                                                     ) : (
