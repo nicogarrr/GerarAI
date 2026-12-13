@@ -11,11 +11,6 @@
     "closeMenu": "Close navigation menu",
     "mobileAria": "Mobile navigation"
   },
-  "sectionNav": {
-    "sections": "Sections",
-    "ariaLabel": "Section tools",
-    "scrollHint": "Scroll to see more sections"
-  },
   "breadcrumbs": {
     "aria": "Breadcrumb"
   },
