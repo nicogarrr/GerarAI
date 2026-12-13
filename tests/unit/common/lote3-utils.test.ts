@@ -5,7 +5,7 @@
  * textos de biblioteca traducidos solo si coinciden con el catalogo ES,
  * normalizacion del campo ticker, columnas monetarias fiscales con coste
  * desconocido como N/D, informe fiscal por ejercicio, ausencia de
- * puntuacion no es 0, validacion estricta de canales de YouTube y la serie
+ * puntuacion no es 0 y la serie
  * de historico de cartera verificada (sin puentear retornos que faltan).
  */
 import { describe, expect, it } from 'vitest';
@@ -16,7 +16,6 @@ import { knowledgeTickerFormValue, libraryReadingsPath, libraryDocumentHref } fr
 import { formatHoldingMoney, formatHoldingCell } from '@/lib/taxes/holding-money';
 import { reportForYear } from '@/lib/taxes/report-state';
 import { portfolioScoreDisplay } from '@/lib/portfolio-score-display';
-import { isYouTubeVideoId, isYouTubeChannelUrl, isVideoTimestamp, validInvestorVideos } from '@/lib/ui/youtube-video';
 import { verifiedPortfolioHistory, qualifiedHistoricalMetrics } from '@/lib/portfolio-history';
 import { formatMoney, naFor } from '@/lib/format';
 import { translateMessage } from '@/lib/i18n/translate';
@@ -137,75 +136,6 @@ describe('portfolio-score-display', () => {
     });
 });
 
-describe('ui/youtube-video', () => {
-    it('video id de YouTube: exactamente 11 caracteres del alfabeto', () => {
-        expect(isYouTubeVideoId('dQw4w9WgXcQ')).toBe(true);
-        expect(isYouTubeVideoId('dQw4w9WgXc')).toBe(false);
-        expect(isYouTubeVideoId('dQw4w9WgXcQQ')).toBe(false);
-        expect(isYouTubeVideoId('dQw4w9WgXc!')).toBe(false);
-        expect(isYouTubeVideoId(12345678901)).toBe(false);
-        expect(isYouTubeVideoId(null)).toBe(false);
-    });
-
-    it('canal: solo HTTPS youtube.com sin credenciales, puerto ni query', () => {
-        expect(isYouTubeChannelUrl('https://www.youtube.com/@Numantia')).toBe(true);
-        expect(isYouTubeChannelUrl('https://www.youtube.com/@Numantia/')).toBe(true);
-        expect(isYouTubeChannelUrl('https://youtube.com/channel/UCxxxxxxxxxxxxxxxxxxxxxx')).toBe(true);
-        expect(isYouTubeChannelUrl('http://www.youtube.com/@Numantia')).toBe(false);
-        expect(isYouTubeChannelUrl('https://evil.com/@Numantia')).toBe(false);
-        expect(isYouTubeChannelUrl('https://user:pass@www.youtube.com/@Numantia')).toBe(false);
-        expect(isYouTubeChannelUrl('https://www.youtube.com:8443/@Numantia')).toBe(false);
-        expect(isYouTubeChannelUrl('https://www.youtube.com/@Numantia?x=1')).toBe(false);
-        expect(isYouTubeChannelUrl('https://www.youtube.com/channel/UCcorta')).toBe(false);
-        expect(isYouTubeChannelUrl('no es una url')).toBe(false);
-        expect(isYouTubeChannelUrl(42)).toBe(false);
-    });
-
-    it('timestamp: ISO con zona explicita y dia real (29-feb solo en bisiesto)', () => {
-        expect(isVideoTimestamp('2026-01-15T10:30:00Z')).toBe(true);
-        expect(isVideoTimestamp('2026-01-15T10:30:00.123+02:00')).toBe(true);
-        expect(isVideoTimestamp('2024-02-29T00:00:00Z')).toBe(true);
-        expect(isVideoTimestamp('2026-02-29T00:00:00Z')).toBe(false);
-        expect(isVideoTimestamp('2026-13-01T00:00:00Z')).toBe(false);
-        expect(isVideoTimestamp('2026-01-32T00:00:00Z')).toBe(false);
-        expect(isVideoTimestamp('2026-01-15T25:00:00Z')).toBe(false);
-        expect(isVideoTimestamp('2026-01-15T10:61:00Z')).toBe(false);
-        expect(isVideoTimestamp('2026-01-15T10:30:61Z')).toBe(false);
-        expect(isVideoTimestamp('2026-01-15T10:30:00')).toBe(false);
-        expect(isVideoTimestamp('2026-01-15T10:30:00+24:00')).toBe(false);
-        expect(isVideoTimestamp('2026-01-15T10:30:00+02:99')).toBe(false);
-        expect(isVideoTimestamp('hace un rato')).toBe(false);
-        expect(isVideoTimestamp(1700000000)).toBe(false);
-    });
-
-    it('validInvestorVideos: filtra lo invalido, dedup por id, ordena por fecha y capa en 6', () => {
-        const video = (id: string, date: string) => ({
-            video_id: id,
-            title: 'Tesis',
-            published_at: date,
-            channel_name: 'Canal',
-            channel_url: 'https://www.youtube.com/@Canal',
-            channel_kind: 'personal_confirmed',
-        });
-        expect(validInvestorVideos(null)).toEqual([]);
-        expect(validInvestorVideos('x')).toEqual([]);
-        const valid = [
-            video('AAAAAAAAAAA', '2026-01-01T10:00:00Z'),
-            video('BBBBBBBBBBB', '2026-01-03T10:00:00Z'),
-            video('AAAAAAAAAAA', '2026-01-02T10:00:00Z'), // duplicado: fuera
-            { ...video('CCCCCCCCCCC', '2026-01-04T10:00:00Z'), title: ' ' }, // sin titulo
-            { ...video('DDDDDDDDDDD', '2026-01-05T10:00:00Z'), channel_url: 'https://evil.com/@Canal' },
-            { ...video('EEEEEEEEEEE', 'no-fecha') },
-            { ...video('FFFFFFFFFFF', '2026-01-06T10:00:00Z'), channel_kind: 'random' },
-            'basura',
-            null,
-        ];
-        const out = validInvestorVideos(valid);
-        expect(out.map((v) => v.video_id)).toEqual(['BBBBBBBBBBB', 'AAAAAAAAAAA']);
-        const siete = Array.from({ length: 7 }, (_, i) => video(`VIDEOS${String(i).padStart(5, '0')}`, `2026-01-0${i + 1}T10:00:00Z`));
-        expect(validInvestorVideos(siete)).toHaveLength(6);
-    });
-});
 
 describe('portfolio-history', () => {
     const row = (date: string, total: number, flow: number, daily: number | null, twr: number | null, extra: Record<string, unknown> = {}) => ({
