@@ -1,3 +1,4 @@
+import { horizonDefaults } from '@/lib/profile/horizon';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -152,5 +153,44 @@ describe('valuation summary: error de refresco manual', () => {
         await ui.tab('Positions');
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update quotes' })); });
         expect(screen.getByRole('alert').textContent).toContain('Could not update quotes: network or server failure');
+    });
+});
+
+describe.each(['es', 'en'] as const)('valuation refresh interval (%s)', locale => {
+    const openPositions = async (refreshSeconds: number, refreshValuation?: ManualDemoPanelProps['refreshValuation']) => {
+        render(
+            <LocaleProvider locale={locale}>
+                <ManualDemoPanel account={account} ledger={[]} submitFill={vi.fn()} submitFx={vi.fn()}
+                    valuation={valuation} refreshValuation={refreshValuation} refreshSeconds={refreshSeconds} />
+            </LocaleProvider>,
+        );
+        await act(async () => {
+            fireEvent.mouseDown(screen.getByRole('tab', { name: locale === 'es' ? 'Posiciones' : 'Positions' }), { button: 0 });
+            await vi.dynamicImportSettled();
+        });
+    };
+    it.each([['intradia', 1], ['corto', 1], ['medio', 5], ['largo', 15], ['floor', 1]] as const)(
+        'matches the visible cadence to the first refresh and backoff for %s', async (horizon, minutes) => {
+            const refresh = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(success());
+            const seconds = horizon === 'floor' ? 5 : horizonDefaults(horizon).paperRefreshSeconds;
+            await openPositions(seconds, refresh);
+            const cadence = locale === 'es' ? `aproximadamente cada ${minutes} min` : `roughly every ${minutes} min`;
+            expect(screen.getByText(cadence, { exact: false })).toBeVisible();
+            const interval = minutes * 60_000;
+            await tick(interval - 1);
+            expect(refresh).not.toHaveBeenCalled();
+            await tick(1);
+            expect(refresh).toHaveBeenCalledOnce();
+            await tick(interval);
+            expect(refresh).toHaveBeenCalledOnce();
+            await tick(interval);
+            expect(refresh).toHaveBeenCalledTimes(2);
+            await tick(interval);
+            expect(refresh).toHaveBeenCalledTimes(3);
+        },
+    );
+    it('never advertises automatic or manual refresh without the action', async () => {
+        await openPositions(300);
+        expect(screen.queryByText(/aproximadamente cada|roughly every|con el botón|with the button/i)).toBeNull();
     });
 });

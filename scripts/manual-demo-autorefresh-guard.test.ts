@@ -18,9 +18,12 @@ describe('auto-refresco de la valoración demo', () => {
         assert.match(panel, /await refreshValuation\(\)/);
     });
 
-    it('cadencia base de 60 s sin afirmar cuota de proveedor verificada', () => {
+    it('respeta el horizonte y el suelo de 60 s sin afirmar cuota verificada', () => {
         assert.match(panel, /VALUATION_REFRESH_MS = 60_000/);
-        assert.match(panel, /window\.setInterval\(tick, VALUATION_REFRESH_MS\)/);
+        assert.match(panel, /const refreshIntervalMs = Math\.max\(VALUATION_REFRESH_MS, refreshSeconds \* 1000\)/);
+        assert.match(panel, /window\.setInterval\(tick, refreshIntervalMs\)/);
+        const page = readFileSync('app/(root)/paper-trading/page.tsx', 'utf8');
+        assert.match(page, /refreshSeconds=\{horizonDefaults\(horizon\)\.paperRefreshSeconds\}/);
         // Finnhub ≠ Yahoo de Mercados: la cuota del plan no se da por verificada.
         assert.match(panel, /la cuota del plan Finnhub NO está verificada/);
     });
@@ -53,9 +56,9 @@ describe('auto-refresco de la valoración demo', () => {
     it('puertas de sostenibilidad: visible, con posiciones, backoff exponencial ante fallos', () => {
         assert.match(panel, /document\.visibilityState !== 'visible' \|\| !due\(\)\) return/);
         assert.match(panel, /if \(!refreshValuation \|\| !hasPositions\) return/);
-        // Backoff 60s×2^fallos con tope; reset en éxito real.
+        // Backoff intervalo×2^fallos con tope; reset en éxito real.
         assert.match(panel, /MAX_REFRESH_BACKOFF_MS = 16 \* 60_000/);
-        assert.match(panel, /VALUATION_REFRESH_MS \* 2 \*\* lock\.failures/);
+        assert.match(panel, /Math\.min\(refreshIntervalMs \* 2 \*\* lock\.failures, MAX_REFRESH_BACKOFF_MS\)/);
         assert.match(panel, /lock\.failures \+= 1/);
         // Fallos transitorios con respuesta ok (filas N/D): listado US caído
         // (su fetch no se cachea server-side) o TODAS las cotizaciones
@@ -89,12 +92,14 @@ describe('auto-refresco de la valoración demo', () => {
         // i18n: el copy vive en el diccionario; el panel referencia la clave.
         assert.match(panel, /paperTrading\.valuation\.note/);
         const dict = JSON.parse(readFileSync('lib/i18n/messages/es/paperTrading.json', 'utf8'));
-        assert.match(dict.valuation.note, /Se actualiza aproximadamente cada minuto mientras esta pestaña está visible/);
-        assert.match(dict.valuation.note, /si el proveedor falla, espera más a propósito/);
-        assert.doesNotMatch(dict.valuation.note, /Se actualiza cada minuto mientras/);
+        assert.match(panel, /refreshIntervalMs=\{refreshValuation && hasPositions \? refreshIntervalMs : null\}/);
+        assert.match(panel, /paperTrading\.valuation\.refreshHint', \{ minutes: f\.formatNumber\(refreshIntervalMs \/ 60_000\)/);
+        assert.match(dict.valuation.refreshHint, /aproximadamente cada \{minutes\} min con la pestaña visible/);
+        assert.match(dict.valuation.refreshHint, /Si el proveedor falla, el siguiente intento puede tardar más/);
+        assert.doesNotMatch(dict.valuation.note, /cada minuto/);
         // El botón y los estados sin valoración tampoco prometen plazo ni
         // inmediatez («al momento», «en el próximo minuto», «ahora»).
-        assert.match(dict.valuation.note, /También puedes solicitar una actualización con el botón/);
+        assert.match(dict.valuation.refreshHint, /También puedes solicitar una actualización con el botón/);
         assert.match(dict.valuation.stale, /Se reconsultan solas con la pestaña visible, o puedes pedirlo con el botón/);
         assert.match(dict.valuation.unavailable, /Se consultan solas con la pestaña visible, o puedes pedirlo con el botón/);
         assert.doesNotMatch(panel, /el botón la refresca al momento/);
