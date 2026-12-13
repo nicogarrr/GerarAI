@@ -93,7 +93,7 @@ class FinnhubClient:
 
     def _api_key(self) -> str:
         """Clave efectiva: la explicita (tenant) o la global de ajustes."""
-        return self._api_key_override or self.settings.finnhub_api_key
+        return self._api_key_override or self.settings.finnhub_api_key or ""
 
     def configured(self) -> bool:
         return bool(self._api_key())
