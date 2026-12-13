@@ -297,8 +297,9 @@ export default function ImportBrokerButton() {
                                         {ti('portfolio.importBroker.statementCashTitle')}
                                     </h3>
                                     <ul className="mt-2 space-y-1 text-sm tabular-nums text-gray-300">
-                                        {summary.statementCash.map((cash) => (
-                                            <li key={cash.currency} className="flex justify-between gap-3">
+                                        {summary.statementCash.map((cash, index) => (
+                                            // Norma 43 puede traer varias cuentas en la misma divisa.
+                                            <li key={`${cash.currency}|${cash.asOf ?? ''}|${index}`} className="flex justify-between gap-3">
                                                 <span>
                                                     {cash.currency}
                                                     {cash.asOf && (
