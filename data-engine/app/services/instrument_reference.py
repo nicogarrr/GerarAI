@@ -9,17 +9,38 @@ sigue con el fallback de sufijos exacto igual que hoy.
 
 Honestidad: un instrumento desconocido sigue siendo desconocido (None /
 lista vacia) con motivo explicito; ningun campo se inventa. Los campos que
-FinanceDatabase no trae se guardan como NULL, nunca como "Unknown".
+FinanceDatabase no trae se guardan como NULL, nunca como "Unknown". El ISIN
+solo se guarda si es canonico ISO 6166 (``app.services.isin``); un ISIN
+truncado o con el digito de control cambiado es desconocido, no identidad.
+
+Calidad entre proveedores: una identidad ya conocida (ISIN/FIGI/CUSIP/
+SEDOL) nunca se sobrescribe en silencio cuando otro proveedor discrepa, y
+un snapshot con ``as_of`` mas antiguo nunca pisa uno mas nuevo. Ambas
+cosas se devuelven como discrepancias con procedencia (fuente y fecha de
+cada lado) para revision; el dato canonico guardado no se toca.
 """
 
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.entities import InstrumentReference
+from app.services.isin import canonical_isin
+
+# Campos de identidad: si dos proveedores discrepan, manda revision, no
+# la ultima ingesta. El resto (nombre, sector...) si se actualiza.
+IDENTITY_FIELDS: tuple[str, ...] = (
+    "isin",
+    "figi",
+    "composite_figi",
+    "shareclass_figi",
+    "cusip",
+    "sedol",
+)
 
 
 def normalize_ticker(ticker: str) -> str:
@@ -46,8 +67,10 @@ def normalize_row(raw: dict, *, as_of: date, source: str = "financedatabase") ->
     """Normaliza una fila cruda de FinanceDatabase a columnas del modelo.
 
     Devuelve None si no hay simbolo utilizable (fila inservible, se salta
-    con motivo, nunca se inventa un ticker). Los FIGI/ISIN/CUSIP se
-    normalizan a upper sin espacios; vacios -> None.
+    con motivo, nunca se inventa un ticker). Los FIGI/CUSIP se normalizan
+    a upper sin espacios; vacios -> None. El ISIN ademas debe ser canonico
+    ISO 6166: si el proveedor trae uno truncado o con checksum invalido,
+    la fila sigue valiendo por ticker pero el ISIN queda None.
     """
     symbol = normalize_text(raw.get("symbol") or raw.get("ticker"))
     if not symbol:
@@ -70,7 +93,7 @@ def normalize_row(raw: dict, *, as_of: date, source: str = "financedatabase") ->
         "figi": _code("figi", 12),
         "composite_figi": _code("composite_figi", 12),
         "shareclass_figi": _code("shareclass_figi", 12),
-        "isin": _code("isin", 12),
+        "isin": canonical_isin(normalize_text(raw.get("isin"))),
         "cusip": _code("cusip", 9),
         "sedol": _code("sedol", 7),
         "name": normalize_text(raw.get("name")),
@@ -142,6 +165,28 @@ def get_by_figi(db: Session, figi: str) -> list[InstrumentReference]:
         return []
 
 
+def get_by_isin(db: Session, isin: str) -> list[InstrumentReference]:
+    """Todas las filas con ese ISIN canonico (listados de la misma seguridad).
+
+    Un ISIN no canonico (truncado, checksum invalido) no consulta la BD:
+    no puede identificar nada y devolver filas por parecido seria inventar
+    identidad. Sin filas -> [] (desconocido honesto).
+    """
+    canonical = canonical_isin(isin)
+    if canonical is None:
+        return []
+    try:
+        return list(
+            db.scalars(
+                select(InstrumentReference).where(
+                    InstrumentReference.isin == canonical
+                )
+            ).all()
+        )
+    except Exception:
+        return []
+
+
 def figi_sibling_tickers(db: Session, row: InstrumentReference):
     """Generador de tickers que comparten figi o composite_figi con ``row``.
 
@@ -187,18 +232,63 @@ def sibling_tickers(db: Session, ticker: str) -> list[str]:
     return sorted(candidates)
 
 
+def _discrepancy(
+    ticker: str,
+    kind: str,
+    field: str,
+    existing: InstrumentReference | None,
+    incoming_value: Any,
+    payload: dict,
+) -> dict[str, Any]:
+    """Discrepancia auditable: que discrepa, con fuente y fecha de cada lado."""
+    incoming_as_of = payload.get("as_of")
+    return {
+        "ticker": ticker,
+        "kind": kind,
+        "field": field,
+        "existing": getattr(existing, field, None) if existing is not None else None,
+        "incoming": incoming_value,
+        "existing_source": existing.source if existing is not None else None,
+        "incoming_source": payload.get("source"),
+        "existing_as_of": (
+            existing.as_of.isoformat()
+            if existing is not None and existing.as_of is not None
+            else None
+        ),
+        "incoming_as_of": (
+            incoming_as_of.isoformat()
+            if isinstance(incoming_as_of, date)
+            else incoming_as_of
+        ),
+    }
+
+
 def upsert_rows(
     db: Session, rows: list[dict], *, commit: bool = True
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Inserta/actualiza filas ya normalizadas. Idempotente por ticker.
 
-    Devuelve {"inserted": N, "updated": M, "skipped": K}. Nunca inventa:
-    las filas sin ticker_normalized se cuentan como skipped.
+    Devuelve {"inserted", "updated", "skipped", "skipped_stale",
+    "discrepancies"}. Nunca inventa: las filas sin ticker_normalized se
+    cuentan como skipped. Reglas de calidad entre proveedores:
+
+    - ISIN entrante no canonico: no se guarda (queda el conocido o NULL)
+      y se reporta como discrepancia ``isin_no_canonico``.
+    - Identidad conocida que otro proveedor contradice: se conserva la
+      guardada y se reporta ``identidad_discrepante`` con la procedencia
+      de ambos lados; el resto de campos si se actualiza.
+    - Snapshot con ``as_of`` anterior al guardado: no pisa nada (ni
+      nombre ni sector), se cuenta en ``skipped_stale`` y se reporta
+      ``snapshot_antiguo``. Sin ``as_of`` entrante no hay antiguedad que
+      comparar y se aplica la regla historica.
     """
     inserted = 0
     updated = 0
     skipped = 0
-    for payload in rows:
+    skipped_stale = 0
+    discrepancies: list[dict[str, Any]] = []
+    for raw_payload in rows:
+        payload = dict(raw_payload)
         ticker = payload.get("ticker_normalized")
         if not ticker:
             skipped += 1
@@ -208,26 +298,81 @@ def upsert_rows(
                 InstrumentReference.ticker_normalized == ticker
             )
         )
+        if payload.get("isin") is not None:
+            canonical = canonical_isin(payload["isin"])
+            if canonical is None:
+                discrepancies.append(
+                    _discrepancy(
+                        ticker, "isin_no_canonico", "isin", existing,
+                        payload["isin"], payload,
+                    )
+                )
+            payload["isin"] = canonical
         if existing is None:
             db.add(InstrumentReference(**payload))
             inserted += 1
-        else:
-            changed = False
-            for key, value in payload.items():
-                if key == "ticker_normalized":
-                    continue
-                # Una ausencia en la fuente nunca borra un dato ya conocido:
-                # que esta ingesta no traiga FIGI/ISIN/sector no significa que
-                # el instrumento lo haya perdido.
-                if value is None:
-                    continue
-                if getattr(existing, key) != value:
-                    setattr(existing, key, value)
-                    changed = True
-            if changed:
-                updated += 1
+            continue
+        incoming_as_of = payload.get("as_of")
+        if (
+            isinstance(incoming_as_of, date)
+            and existing.as_of is not None
+            and incoming_as_of < existing.as_of
+        ):
+            skipped_stale += 1
+            discrepancies.append(
+                _discrepancy(
+                    ticker, "snapshot_antiguo", "as_of", existing,
+                    incoming_as_of.isoformat(), payload,
+                )
+            )
+            continue
+        # Pre-deteccion: con discrepancia de identidad, la procedencia
+        # guardada (source/as_of) sigue siendo la de la identidad canonica,
+        # no la del proveedor que discrepa, aunque otros campos se actualicen.
+        identity_discrepancy = any(
+            payload.get(field) is not None
+            and getattr(existing, field) is not None
+            and getattr(existing, field) != payload[field]
+            for field in IDENTITY_FIELDS
+        )
+        changed = False
+        for key, value in payload.items():
+            if key == "ticker_normalized":
+                continue
+            if identity_discrepancy and key in {"source", "as_of"}:
+                continue
+            # Una ausencia en la fuente nunca borra un dato ya conocido:
+            # que esta ingesta no traiga FIGI/ISIN/sector no significa que
+            # el instrumento lo haya perdido.
+            if value is None:
+                continue
+            current = getattr(existing, key)
+            if current == value:
+                continue
+            if key in IDENTITY_FIELDS and current is not None:
+                # Discrepancia de identidad entre proveedores: la cifra
+                # canonica guardada no se sustituye en silencio. Un cambio
+                # legitimo (corporate action) entra por revision, no por
+                # ser la ultima ingesta en llegar.
+                discrepancies.append(
+                    _discrepancy(
+                        ticker, "identidad_discrepante", key, existing,
+                        value, payload,
+                    )
+                )
+                continue
+            setattr(existing, key, value)
+            changed = True
+        if changed:
+            updated += 1
     if commit:
         db.commit()
     else:
         db.flush()
-    return {"inserted": inserted, "updated": updated, "skipped": skipped}
+    return {
+        "inserted": inserted,
+        "updated": updated,
+        "skipped": skipped,
+        "skipped_stale": skipped_stale,
+        "discrepancies": discrepancies,
+    }
