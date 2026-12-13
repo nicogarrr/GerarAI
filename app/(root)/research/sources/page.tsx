@@ -122,7 +122,7 @@ export default async function ResearchSourcesPage({
   const { documents, audits, documentsTotal, pageInfo } = sources;
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6">
+    <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
       <header className="flex flex-col items-start justify-between gap-3 border-b border-gray-800 pb-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <Button asChild className="min-w-11" size="sm" variant="ghost">
