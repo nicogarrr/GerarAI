@@ -1,0 +1,265 @@
+"""Patrimonio consolidado multibróker, rebalanceo, ingresos y decisiones."""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.models.entities import (
+    Base,
+    CashBalance,
+    Company,
+    CorporateAction,
+    DividendRecord,
+    InvestmentPlan,
+    MarketPrice,
+    Portfolio,
+    Position,
+    Transaction,
+)
+from app.services.portfolio_wealth_service import (
+    PortfolioWealthService,
+    RebalanceParams,
+    normalize_interest_rate,
+)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+
+
+def _company(db, ticker, sector="Tech"):
+    company = Company(
+        ticker=ticker, name=ticker, exchange="NASDAQ", currency="EUR",
+        sector=sector, industry=sector, company_type="holding",
+        valuation_model="unassigned", domicile_country="ES",
+        special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(company)
+    db.commit()
+    return company
+
+
+def _portfolio(db, name):
+    portfolio = Portfolio(name=name, base_currency="EUR", is_default=name == "Main")
+    db.add(portfolio)
+    db.commit()
+    return portfolio
+
+
+def _position(db, portfolio, company, *, qty, value, cost, source):
+    position = Position(
+        portfolio_id=portfolio.id, company_id=company.id,
+        quantity=Decimal(qty), average_cost=Decimal("10"),
+        market_price=Decimal("10"), market_value=Decimal(value),
+        market_value_native=Decimal(value), market_value_base=Decimal(value),
+        cost_basis_base=Decimal(cost) if cost is not None else None,
+        currency="EUR", base_currency="EUR", source=source,
+        as_of=date.today(),
+    )
+    db.add(position)
+    db.commit()
+    return position
+
+
+def _seed_two_brokers(db):
+    main = _portfolio(db, "Main")
+    other = _portfolio(db, "Secundaria")
+    aaa = _company(db, "AAA")
+    bbb = _company(db, "BBB", sector="Salud")
+    # AAA repartida entre dos brókers: 600 + 400 = 1000, coste 800.
+    _position(db, main, aaa, qty="60", value="600", cost="480", source="ibkr")
+    _position(db, other, aaa, qty="40", value="400", cost="320", source="degiro")
+    _position(db, main, bbb, qty="50", value="500", cost="600", source="ibkr")
+    db.add(CashBalance(currency="EUR", balance=Decimal("500"),
+                       settled_cash=Decimal("500"),
+                       interest_rate=Decimal("0.04"), source="ibkr",
+                       as_of=date.today()))
+    db.commit()
+    return aaa, bbb
+
+
+def test_consolidates_same_ticker_across_brokers_and_net_worth(db):
+    _seed_two_brokers(db)
+    out = PortfolioWealthService().build(db)
+    wealth = out["wealth"]
+    assert wealth["equity_base"] == 1500.0
+    assert wealth["cash_assets_base"] == 500.0
+    assert wealth["net_worth_base"] == 2000.0
+    assert wealth["complete"] is True
+    assert wealth["multi_broker_tickers"] == ["AAA"]
+    assert wealth["other_assets"] == "SIN_DATOS"
+    aaa = out["consolidated_positions"][0]
+    assert aaa["ticker"] == "AAA"
+    assert aaa["quantity"] == 100.0
+    assert aaa["value_base"] == 1000.0
+    assert aaa["unrealized_base"] == 200.0
+    assert {b["source"] for b in aaa["brokers"]} == {"ibkr", "degiro"}
+    by_broker = {b["label"]: b["value_base"] for b in wealth["by_broker"]}
+    assert by_broker == {"ibkr": 1600.0, "degiro": 400.0}
+    assert wealth["concentration"]["top_1_weight_pct"] == pytest.approx(50.0)
+
+
+def test_excluded_position_makes_total_partial_not_zero(db):
+    main = _portfolio(db, "Main")
+    usd = _company(db, "USDX")
+    position = _position(db, main, usd, qty="10", value="100", cost="90", source="ibkr")
+    position.currency = "USD"
+    position.market_value_base = None
+    position.cost_basis_base = None
+    db.commit()
+    out = PortfolioWealthService().build(db)
+    assert out["wealth"]["complete"] is False
+    assert out["excluded_positions"][0]["ticker"] == "USDX"
+    assert out["label"] == "INFERIDO"
+
+
+def test_rebalance_without_targets_invents_nothing(db):
+    _seed_two_brokers(db)
+    out = PortfolioWealthService().build(db)
+    assert out["rebalance"]["status"] == "sin_objetivos"
+    assert out["rebalance"]["trades"] == []
+
+
+def test_rebalance_sells_overweight_buys_underweight_with_fees_tax_liquidity(db):
+    aaa, bbb = _seed_two_brokers(db)
+    # Patrimonio 2000. Objetivo AAA 25 % (500: vender 500), BBB 50 % (1000:
+    # comprar 500). Reserva caja 10 % = 200; caja 500 + venta neta financia.
+    db.add(InvestmentPlan(
+        monthly_contribution=Decimal("100"),
+        monthly_contribution_currency="EUR",
+        start_date=date.today(), horizon_years=10, status="active",
+        target_allocations=[
+            {"kind": "ticker", "label": "AAA", "target_pct": 25, "band_pct": 5},
+            {"kind": "ticker", "label": "BBB", "target_pct": 50, "band_pct": 5},
+        ],
+    ))
+    for company, volume in ((aaa, 1000), (bbb, 10)):
+        db.add(MarketPrice(company_id=company.id, date=date.today(),
+                           close=Decimal("10"), volume=volume,
+                           quote_currency="EUR", source="test"))
+    db.commit()
+    out = PortfolioWealthService().build(
+        db,
+        params=RebalanceParams(
+            fee_fixed_base=Decimal("1"), fee_bps=Decimal("10"),
+            min_trade_base=Decimal("50"), cash_reserve_pct=Decimal("10"),
+        ),
+    )
+    rebalance = out["rebalance"]
+    assert rebalance["status"] == "ok"
+    trades = {t["ticker"]: t for t in rebalance["trades"]}
+    assert trades["AAA"]["action"] == "sell"
+    assert trades["AAA"]["amount_base"] == 500.0
+    # Ganancia latente AAA: 200/1000 = 20 % de 500 = 100; IRPF ahorro 19 %.
+    assert trades["AAA"]["estimated_tax_base"] == pytest.approx(19.0)
+    assert trades["AAA"]["fee_base"] == pytest.approx(1.5)
+    assert trades["BBB"]["action"] == "buy"
+    assert trades["BBB"]["amount_base"] == 500.0
+    # BBB: 50 acciones a 10 €; volumen 10/día al 10 % = 50 días.
+    assert trades["BBB"]["estimated_days_to_trade"] == pytest.approx(50.0)
+    assert rebalance["totals"]["cash_after_base"] == pytest.approx(500 - 1.5 - 19 - 501.5 + 500)
+    assert rebalance["objective"]["horizon_years"] == 10
+
+
+def test_rebalance_sector_sell_prefers_lowest_gain(db):
+    main = _portfolio(db, "Main")
+    winner = _company(db, "WIN")
+    loser = _company(db, "LOS")
+    _position(db, main, winner, qty="10", value="1000", cost="100", source="ibkr")
+    _position(db, main, loser, qty="10", value="1000", cost="1500", source="ibkr")
+    db.add(InvestmentPlan(
+        monthly_contribution=Decimal("0"), start_date=date.today(),
+        horizon_years=5, status="active",
+        target_allocations=[
+            {"kind": "sector", "label": "Tech", "target_pct": 50, "band_pct": 0},
+        ],
+    ))
+    db.commit()
+    out = PortfolioWealthService().build(db)
+    trades = out["rebalance"]["trades"]
+    # Patrimonio 2000, sector objetivo 1000: vender 1000, todo de LOS.
+    assert [(t["ticker"], t["amount_base"]) for t in trades] == [("LOS", 1000.0)]
+    assert trades[0]["estimated_tax_base"] == 0.0
+
+
+def test_income_forecast_dividends_interest_and_cuts(db):
+    aaa, _bbb = _seed_two_brokers(db)
+    db.add(DividendRecord(
+        company_id=aaa.id, ex_date=date.today() - timedelta(days=30),
+        amount=Decimal("1"), currency="EUR", source="test",
+    ))
+    db.add(CashBalance(currency="EUR", balance=Decimal("1000"),
+                       settled_cash=Decimal("1000"),
+                       interest_rate=Decimal("0"), source="manual",
+                       as_of=date.today()))
+    db.commit()
+    out = PortfolioWealthService().build(db)
+    income = out["income_forecast"]
+    # 100 acciones AAA x 1 € = 100 € dividendos; interés 500 x 4 % = 20 €.
+    assert income["scenarios"]["base"]["annual_dividends_base"] == pytest.approx(100.0)
+    assert income["scenarios"]["base"]["annual_interest_base"] == pytest.approx(20.0)
+    assert income["scenarios"]["dividendos_menos_50"]["annual_total_base"] == pytest.approx(70.0)
+    assert income["scenarios"]["sin_dividendos"]["annual_total_base"] == pytest.approx(20.0)
+    # Tipos -200 pb: 4 % -> 2 % sobre 500 = 10 €.
+    cut = income["scenarios"]["dividendos_menos_50_tipos_menos_200pb"]
+    assert cut["annual_interest_base"] == pytest.approx(10.0)
+    # La caja manual sin tipo no inventa interés: sale listada.
+    assert income["cash_without_known_rate"][0]["source"] == "manual"
+
+
+def test_interest_rate_normalization_percent_vs_fraction():
+    assert normalize_interest_rate(Decimal("4.83")) == Decimal("0.0483")
+    assert normalize_interest_rate(Decimal("0.015")) == Decimal("0.015")
+    assert normalize_interest_rate(Decimal("0")) is None
+    assert normalize_interest_rate(None) is None
+
+
+def test_decisions_vs_alternatives_buy_sell_and_sin_datos(db):
+    aaa, bbb = _seed_two_brokers(db)
+    trade_day = date.today() - timedelta(days=90)
+    db.add_all([
+        # Compra AAA 10 @ 8 (comisión 1): hoy 10 @ 10 + dividendo 1/acción
+        # posterior = 110 vs caja 81 -> +29.
+        Transaction(company_id=aaa.id, trade_date=trade_day, action="buy",
+                    quantity=Decimal("10"), price=Decimal("8"),
+                    fees=Decimal("1"), currency="EUR"),
+        # Venta BBB 10 @ 12 (comisión 1): caja 119 vs no vender 10 @ 9 = 90
+        # -> +29.
+        Transaction(company_id=bbb.id, trade_date=trade_day, action="sell",
+                    quantity=Decimal("10"), price=Decimal("12"),
+                    fees=Decimal("1"), currency="EUR"),
+    ])
+    db.add_all([
+        MarketPrice(company_id=aaa.id, date=date.today(), close=Decimal("10"),
+                    quote_currency="EUR", source="test"),
+        MarketPrice(company_id=bbb.id, date=date.today(), close=Decimal("9"),
+                    quote_currency="EUR", source="test"),
+        DividendRecord(company_id=aaa.id, ex_date=trade_day + timedelta(days=10),
+                       amount=Decimal("1"), currency="EUR", source="test"),
+    ])
+    db.commit()
+    out = PortfolioWealthService().build(db)
+    decisions = out["decisions"]
+    by_ticker = {i["ticker"]: i for i in decisions["items"]}
+    assert by_ticker["AAA"]["difference_vs_alternative"] == pytest.approx(29.0)
+    assert by_ticker["AAA"]["alternative"] == "mantener_caja"
+    assert by_ticker["BBB"]["difference_vs_alternative"] == pytest.approx(29.0)
+    assert by_ticker["BBB"]["alternative"] == "no_vender"
+    assert decisions["by_currency"][0]["beat_alternative"] == 2
+
+    # Un split posterior rompe la comparabilidad: SIN_DATOS, no cifra.
+    db.add(CorporateAction(company_id=aaa.id, action_type="split",
+                           effective_date=trade_day + timedelta(days=5),
+                           ratio=Decimal("2"), source="test"))
+    db.commit()
+    out = PortfolioWealthService().build(db)
+    aaa_item = next(i for i in out["decisions"]["items"] if i["ticker"] == "AAA")
+    assert aaa_item["status"] == "SIN_DATOS"
+    assert aaa_item["difference_vs_alternative"] is None
