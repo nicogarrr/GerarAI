@@ -201,8 +201,7 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                     <p className="mt-3 text-sm text-gray-500">{t('insider.feed.emptyPeriod')}</p>
                 ) : (
                     <>
-                        <div className="mt-3 overflow-x-auto">
-                            <Table className="block md:table md:min-w-[720px]">
+                        <Table className="block md:table md:min-w-[720px]" regionLabel={t('insider.feed.operationsTitle')} regionClassName="mt-3">
                                 <TableHeader className="hidden md:table-header-group">
                                     <TableRow className="border-gray-900 hover:bg-transparent">
                                         <TableHead className="py-1 pr-3 text-xs font-medium uppercase text-gray-500">{t('insider.feed.colTicker')}</TableHead>
@@ -288,8 +287,7 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                                         );
                                     })}
                                 </TableBody>
-                            </Table>
-                        </div>
+                        </Table>
                     </>
                 )}
             </section>
