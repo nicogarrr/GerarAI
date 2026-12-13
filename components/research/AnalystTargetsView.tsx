@@ -80,7 +80,7 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
                             </li>
                         ))}
                     </ul>
-                    <div className="mt-1 hidden overflow-x-auto sm:block">
+                    <div className="scroll-affordance-x mt-1 hidden overflow-x-auto sm:block" role="region" aria-label={t('research.analystTargets.caption')} tabIndex={0}>
                         <table className="w-full min-w-[34rem] text-left text-sm">
                             <caption className="sr-only">{t('research.analystTargets.caption')}</caption>
                             <thead className="text-xs text-gray-500">
