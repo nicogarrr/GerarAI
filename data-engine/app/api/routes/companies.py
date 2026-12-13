@@ -1397,7 +1397,7 @@ async def refresh_company_splits(ticker: str, db: Session = Depends(get_db)) -> 
             SplitIngestionService().sync_company(db, ticker=ticker)
         )
 
-    return await run_in_threadpool(_refresh)
+    return CompanySplitsRefreshOut.model_validate(await run_in_threadpool(_refresh))
 
 
 @router.get("/{ticker}/metrics/calculated", response_model=CalculatedMetricsResponse)
