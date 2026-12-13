@@ -19,8 +19,15 @@ describe('Paper trading read-only loading and local mocked feed', () => {
         expect(screen.getByRole('status')).toHaveTextContent('Cargando cartera simulada');
         await act(async () => finish(empty()));
         expect(screen.getByRole('heading', { name: 'Resultados simulados de la IA' })).toBeVisible();
-        expect(screen.getByRole('link', { name: 'Ir a mi cuenta demo' })).toHaveAttribute('href', '/paper-trading');
-        expect(screen.getByText(/no de tus operaciones manuales/)).toBeVisible();
+        const demo = screen.getByRole('link', { name: 'Ir a mi cuenta demo' });
+        expect(demo).toBeVisible();
+        expect(demo).toHaveAttribute('href', '/paper-trading');
+        const intro = 'Seguimiento de propuestas simuladas del modelo, no de tus operaciones manuales.';
+        expect(screen.queryByText(intro)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Resultados simulados de la IA' }));
+        expect(screen.getByText(intro)).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Ir a mi cuenta demo' })).toBe(demo);
+        expect(mocks.close).not.toHaveBeenCalled();
         expect(mocks.load).toHaveBeenCalledOnce();
         expect(mocks.feed).not.toHaveBeenCalled();
     });
