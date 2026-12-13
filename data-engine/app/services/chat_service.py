@@ -3548,18 +3548,14 @@ class ChatService:
         if len(bases) > 1:
             return None
 
-        base = next(iter(bases))
-
         def _value(pos: Position) -> float:
-            # Solo valor en moneda base: o el convertido, o el nativo cuando la
-            # posicion ya esta en la base. Un nativo en otra divisa sin
-            # convertir NO se suma (mezclaria divisas): cuenta como sin valor.
-            if pos.market_value_base is not None:
-                return float(pos.market_value_base)
-            if (pos.currency or base) == base:
-                # nosemgrep: gerarai-money-none-to-zero -- columna NOT NULL (default 0): el `or 0` no convierte ningun None real
-                return float(pos.market_value or 0)
-            return 0.0
+            # Solo valor en moneda base, con la regla canonica compartida
+            # (position_base_value): un nativo en otra divisa sin convertir
+            # NO se suma, el cero nativo manda sobre market_value viejo y
+            # una valoracion suspendida cuenta como sin valor, igual que
+            # en el resto de superficies del Cerebro y de Cartera.
+            raw = position_base_value(pos)
+            return float(raw) if raw is not None else 0.0
 
         valued = [(pos, comp, _value(pos)) for pos, comp in rows if _value(pos) > 0]
         unvalued = [comp.ticker for pos, comp in rows if _value(pos) <= 0]
