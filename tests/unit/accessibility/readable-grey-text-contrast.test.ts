@@ -12,7 +12,7 @@ import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib
 import { contrastRatio } from './contrast-helpers';
 import { checkLegible, explicitBaseColor, explicitSizePx, themeTokens } from './legible-text-guard';
 
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: vi.fn() }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: vi.fn() }));
 
 // Texto de lectura en temas, cuellos, macro-calendar, LiveMarketsPanel,
 // SignInForm y ManualDemoPanel, y ticks de ShareCapitalChart. Auditoría de
