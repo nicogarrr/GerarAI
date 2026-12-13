@@ -107,7 +107,8 @@ export default async function TaxesPage({ searchParams }: PageProps) {
         (holdingsError && isBackendUnavailableError(holdingsError)) ||
         (reportError && isBackendUnavailableError(reportError))
     ) {
-        return <BackendOffline feature={t('taxes.meta.backendFeature')} retryHref={`/taxes?year=${fiscalYear}`} />;
+        const tab = initialTab === 'resumen' ? '' : `&tab=${initialTab}`;
+        return <BackendOffline feature={t('taxes.meta.backendFeature')} retryHref={`/taxes?year=${fiscalYear}${tab}`} />;
     }
     if (holdingsError && !isNotGeneratedYet(holdingsError)) throw holdingsError;
     if (reportError && !isNotGeneratedYet(reportError)) throw reportError;
