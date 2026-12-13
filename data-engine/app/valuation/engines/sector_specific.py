@@ -19,13 +19,20 @@ Supuestos por motor (todos con inputs 100% de FinancialFact, sin bootstrap):
 - BankValuationEngine: modelo de price-to-book justificado ``P/B = (ROE - g) /
   (CoE - g)`` con P/B acotado a [0.25, 3.0]. Supuestos: ``book_per_share`` =
   tangible book / acciones diluidas del mismo ejercicio; ``g`` = crecimiento del
-  book value **declarado** (financial_facts del ancla; si falta, el motor se
-  niega, porque un ``g = 0`` inventado mueve el P/B hasta un 36%); escenarios
-  bear/base/bull mueven ROE ±(2.5-3pp), CoE ∓(1-1.5pp) y g ∓1pp/+0.5pp.
-  Sensibilidad: tabla de 3 filas variando CoE (-1pp / base / +1.5pp).
+  tangible book **declarado** o, si falta, derivado del tangible book del
+  ejercicio anterior (igual que el ROTE: beneficio del ejercicio / tangible
+  book medio), siempre etiquetado «calculado» y solo con ancla anual; sin
+  ninguna de las dos vías el motor se niega, porque un ``g = 0`` inventado
+  mueve el P/B hasta un 36%. Guardas de cordura: tangible book y acciones
+  positivos y finitos, ROTE en [-100 %, 100 %], CoE en (0, 30 %] y ``g`` en
+  [-25 %, CoE): fuera de ahí (p. ej. tasas guardadas en %: 14 en vez de 0,14)
+  no se publica un P/B de aspecto plausible construido sobre otra escala.
+  Escenarios bear/base/bull mueven ROE ±(2.5-3pp), CoE ∓(1-1.5pp) y
+  g ∓1pp/+0.5pp. Sensibilidad: tabla de 3 filas variando CoE
+  (-1pp / base / +1.5pp).
 - InsurerValuationEngine: mismo P/B justificado multiplicado por un factor de
   calidad de suscripción ``clamp(1 + (1 - combined_ratio) * 2, 0.75, 1.25)``,
-  con las mismas reglas de anclaje y de ``g`` declarado. Supuestos: ROE, CoE y
+  con las mismas reglas de anclaje y de ``g`` declarado o derivado. Supuestos: ROE, CoE y
   combined ratio de facts; escenarios mueven ROE ±(2-2.5pp), CoE ∓(1-1.5pp) y
   combined ratio ±(2.5-3pp). Sensibilidad: tabla de 3 filas variando CoE.
 - ReitValuationEngine: NAV directo ``(NOI / cap_rate - net_debt) / acciones``.
@@ -42,6 +49,7 @@ cada motor (spread ROE-CoE en bancos, 1-combined_ratio en aseguradoras,
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 
 from sqlalchemy import desc, select
@@ -429,11 +437,13 @@ def estimated_input_items(context: ValuationContext, values: dict[str, SourcedVa
     return items
 
 
-# --- Aseguradoras: ROE y crecimiento del libro derivados de los hechos -------
+# --- Bancos/aseguradoras: ROE y crecimiento del libro derivados -------------
 # Mismo calculo que midio el backtest del motor actual (metodo-1,
 # RESULT_RINS.md, «motor actual (1 ejercicio)»): ROE = beneficio / libro medio
 # del ejercicio y crecimiento = libro / libro del ejercicio anterior - 1. NO es
-# la regla de ventana de 5 anos (R-INS), que no paso el holdout.
+# la regla de ventana de 5 anos (R-INS), que no paso el holdout. En bancos el
+# libro es el tangible y el ROE derivado es el ROTE; la aritmetica es la misma
+# y el valor viaja etiquetado «calculado», nunca como publicado.
 
 
 def _prior_year_book(
@@ -460,11 +470,28 @@ def _prior_year_book(
     return rows[0] if rows else None
 
 
-def derived_insurer_inputs(
+def _anchor_is_annual(anchor: PeriodAnchor) -> bool:
+    """True si el ancla es un ejercicio completo, no un trimestre ni un TTM.
+
+    Derivar con ancla trimestral mezcla escalas: el beneficio de un trimestre
+    sobre el libro medio no es un ROE anual (falta el x4 y su estacionalidad)
+    y el libro de Q3 contra el cierre del año anterior no es el crecimiento
+    anual que el modelo perpetúa como ``g``.
+    """
+    quarter = (anchor.fiscal_quarter or "").strip().upper()
+    if quarter not in {"", "FY", "ANNUAL"}:
+        return False
+    period = (anchor.period or "").upper()
+    return "TTM" not in period and not any(token in period for token in ("Q1", "Q2", "Q3", "Q4"))
+
+
+def derived_book_inputs(
     context: ValuationContext,
     resolved: ResolvedInputs,
     *,
+    book_key: str,
     book_metrics: tuple[str, ...],
+    book_label: str = "libro",
 ) -> tuple[dict[str, SourcedValue], dict[str, str]]:
     """ROE y crecimiento del libro calculados con hechos del mismo ejercicio.
 
@@ -472,16 +499,22 @@ def derived_insurer_inputs(
     (que viaja al trace: nunca se pierde en silencio).
     """
     values = resolved.values
-    book = values.get("book_value")
+    book = values.get(book_key)
     income = values.get("net_income")
     anchor = resolved.anchor
     derived: dict[str, SourcedValue] = {}
     reasons: dict[str, str] = {}
     if book is None or anchor is None:
         return derived, {"roe": "sin libro del ejercicio", "book_value_growth": "sin libro del ejercicio"}
+    if not _anchor_is_annual(anchor):
+        reason = f"ancla no anual ({anchor.period}): no se deriva ROE ni crecimiento anual"
+        return derived, {"roe": reason, "book_value_growth": reason}
+    if not math.isfinite(book.value):
+        reason = "libro del ejercicio no finito"
+        return derived, {"roe": reason, "book_value_growth": reason}
     prior = _prior_year_book(context, anchor, book_metrics)
     prior_value = float(prior.value) if prior is not None else None
-    if prior is None or prior_value is None or prior_value <= 0:
+    if prior is None or prior_value is None or not math.isfinite(prior_value) or prior_value <= 0:
         reason = f"sin libro del ejercicio {anchor.fiscal_year - 1 if anchor.fiscal_year else 'anterior'}"
         return derived, {"roe": reason, "book_value_growth": reason}
     sources = [
@@ -496,12 +529,12 @@ def derived_insurer_inputs(
         source_type="derived_from_facts", is_reported=False,
         estimate={
             "metric": "book_value_growth", "value": growth, "period": book.period, "status": "calculado",
-            "method": f"libro {book.period[:10]} / libro {prior.period[:10]} − 1 = {growth:.2%}",
+            "method": f"{book_label} {book.period[:10]} / {book_label} {prior.period[:10]} − 1 = {growth:.2%}",
             "note": "calculado con el patrimonio publicado de dos ejercicios; no lo publica la empresa",
             "sources": sources,
         },
     )
-    if income is None:
+    if income is None or not math.isfinite(income.value):
         reasons["roe"] = "sin beneficio del ejercicio del libro"
     else:
         average = (book.value + prior_value) / 2
@@ -514,7 +547,7 @@ def derived_insurer_inputs(
                 source_type="derived_from_facts", is_reported=False,
                 estimate={
                     "metric": "roe", "value": roe, "period": income.period, "status": "calculado",
-                    "method": f"beneficio {income.value:,.0f} / libro medio {average:,.0f} = {roe:.2%}",
+                    "method": f"beneficio {income.value:,.0f} / {book_label} medio {average:,.0f} = {roe:.2%}",
                     "note": "calculado con el beneficio y el patrimonio publicados; no lo publica la empresa",
                     "sources": [
                         {"source": f"net_income ({income.source_type})", "value": income.value,
@@ -524,6 +557,28 @@ def derived_insurer_inputs(
                 },
             )
     return derived, reasons
+
+
+def derived_insurer_inputs(
+    context: ValuationContext,
+    resolved: ResolvedInputs,
+    *,
+    book_metrics: tuple[str, ...],
+) -> tuple[dict[str, SourcedValue], dict[str, str]]:
+    return derived_book_inputs(context, resolved, book_key="book_value", book_metrics=book_metrics)
+
+
+def derived_bank_inputs(
+    context: ValuationContext,
+    resolved: ResolvedInputs,
+    *,
+    book_metrics: tuple[str, ...],
+) -> tuple[dict[str, SourcedValue], dict[str, str]]:
+    """ROTE y crecimiento del tangible book derivados (misma aritmética que aseguradoras)."""
+    return derived_book_inputs(
+        context, resolved, book_key="tangible_book_value", book_metrics=book_metrics,
+        book_label="libro tangible",
+    )
 
 
 def _probabilities(values: list[SourcedValue], directional_quality: float = 0.0) -> dict[str, float]:
@@ -788,16 +843,46 @@ def _result(
     return result
 
 
+# Guardas de cordura del motor bancario. Las tasas del contrato son fracciones
+# (14 % = 0,14): un ROTE guardado en % (14) con CoE en % (10) y g en % (3)
+# supera la guarda CoE > g y publica un P/B 1,57 de aspecto plausible sobre
+# otra escala. Rangos con precedente en el repo: ROTE [-1, 1] como
+# declared_input_service.INPUT_BOUNDS, CoE <= 0,30 como el CAPM de arriba y
+# suelo de crecimiento -0,25 como normalized_fcf/reverse_dcf.
+BANK_ROE_RANGE = (-1.0, 1.0)
+BANK_COE_MAX = 0.30
+BANK_GROWTH_FLOOR = -0.25
+
+
+def _bank_guard_failures(
+    *, tangible_book: float, shares: float, roe: float, cost_equity: float, growth: float
+) -> list[str]:
+    """Entradas bancarias que el P/B justificado no puede admitir, nombradas."""
+    failures: list[str] = []
+    if not math.isfinite(tangible_book) or tangible_book <= 0:
+        failures.append("positive_tangible_book_value")
+    if not math.isfinite(shares) or shares <= 0:
+        failures.append("positive_shares_diluted")
+    if not math.isfinite(roe) or not BANK_ROE_RANGE[0] <= roe <= BANK_ROE_RANGE[1]:
+        failures.append("roe_within_minus_100_to_100_percent")
+    if not math.isfinite(cost_equity) or not 0.0 < cost_equity <= BANK_COE_MAX:
+        failures.append("cost_of_equity_within_0_to_30_percent")
+    if not math.isfinite(growth) or growth < BANK_GROWTH_FLOOR:
+        failures.append("book_value_growth_above_minus_25_percent")
+    return failures
+
+
 class BankValuationEngine(ValuationEngine):
     """Bancos: P/B justificado sobre tangible book value.
 
     Supuestos: ``P/B = (ROE - g) / (CoE - g)`` acotado a [0.25, 3.0], con
     tangible book, acciones, ROTE/ROE y crecimiento del book del **mismo
-    ejercicio** que el balance (ancla temporal) y ``g`` declarado: sin growth
-    de facts el motor se niega, porque un ``g = 0`` supuesto cambia el P/B de
-    forma material (con ROE 14% y CoE 10%, 1,40 con g=0 frente a 1,80 con
-    g=5%, y el múltiplo se dispara más cuanto más cerca del CoE esté el growth
-    real).
+    ejercicio** que el balance (ancla temporal) y ``g`` declarado o derivado
+    del tangible book de dos ejercicios (etiquetado «calculado», ancla anual):
+    sin ninguna de las dos vías el motor se niega, porque un ``g = 0`` supuesto
+    cambia el P/B de forma material (con ROE 14% y CoE 10%, 1,40 con g=0
+    frente a 1,80 con g=5%, y el múltiplo se dispara más cuanto más cerca del
+    CoE esté el growth real).
     Escenarios bear/base/bull: ROE ∓3pp/+2.5pp, CoE ±1.5pp/∓1pp, g ∓1pp/+0.5pp.
     Sensibilidad: tabla CoE (-100bp / base / +150bp) a ROE y g base.
     """
@@ -817,10 +902,26 @@ class BankValuationEngine(ValuationEngine):
                 "roe": ("return_on_tangible_equity", "roe"),
                 "cost_of_equity": ("cost_of_equity",),
                 "book_value_growth": ("book_value_growth", "tangible_book_growth"),
+                "net_income": ("net_income",),
             },
             market_rates=("cost_of_equity",),
         )
-        sourced = resolved.values
+        sourced = dict(resolved.values)
+        # El beneficio solo sirve para derivar el ROTE: no es un input del P/B.
+        sourced.pop("net_income", None)
+        derivation_gaps: dict[str, str] = {}
+        if sourced.get("roe") is None or sourced.get("book_value_growth") is None:
+            # Como en aseguradoras: muchos bancos no reportan ROTE ni el
+            # crecimiento del tangible book como tags, pero sí beneficio y
+            # tangible book de dos ejercicios. Derivarlos (etiquetados
+            # «calculado») es un dato; pedirlos ya calculados era un
+            # «insufficient» evitable. Lo publicado manda sobre lo derivado.
+            derived, derivation_gaps = derived_bank_inputs(
+                context, resolved, book_metrics=("tangible_book_value", "tangible_common_equity")
+            )
+            for key, value in derived.items():
+                if sourced.get(key) is None:
+                    sourced[key] = value
         if sourced.get("cost_of_equity") is None:
             sourced["cost_of_equity"] = capm_cost_of_equity(context)
         missing = [key for key, value in sourced.items() if value is None]
@@ -838,7 +939,10 @@ class BankValuationEngine(ValuationEngine):
                     "year counts as missing instead of being crossed into the book value."
                 ),
                 snapshot=context.snapshot,
-                extra_trace=resolved.as_trace(),
+                extra_trace={
+                    **resolved.as_trace(),
+                    **({"derivation_gaps": derivation_gaps} if derivation_gaps else {}),
+                },
             )
         tangible_book = sourced["tangible_book_value"]
         shares = sourced["shares_diluted"]
@@ -847,16 +951,39 @@ class BankValuationEngine(ValuationEngine):
         growth = sourced["book_value_growth"]
         assert tangible_book and shares and roe and cost_equity and growth
         growth_value = growth.value
-        if cost_equity.value <= growth_value or shares.value <= 0:
+        guard_failures = _bank_guard_failures(
+            tangible_book=tangible_book.value, shares=shares.value, roe=roe.value,
+            cost_equity=cost_equity.value, growth=growth_value,
+        )
+        if math.isfinite(cost_equity.value) and math.isfinite(growth_value) and cost_equity.value <= growth_value:
+            guard_failures.append("cost_of_equity_above_book_value_growth")
+        if guard_failures:
             return insufficient_result(
                 ticker=context.company.ticker,
                 model_type=context.company.valuation_model,
                 engine_key=self.key,
                 current_price=context.current_price,
-                missing_inputs=["cost_of_equity_above_book_value_growth"],
-                reason="A justified price-to-book model requires cost of equity above sustainable growth.",
+                missing_inputs=guard_failures,
+                reason=(
+                    "Bank price-to-book inputs are economically inconsistent or outside the "
+                    "model's sanity ranges (positive tangible book and shares, ROTE within "
+                    "[-100%, 100%], cost of equity within (0, 30%], book growth at or above "
+                    "-25% and below the cost of equity); rates are fractions, not percents."
+                ),
                 snapshot=context.snapshot,
-                extra_trace=resolved.as_trace(),
+                extra_trace={
+                    **resolved.as_trace(),
+                    **({"derivation_gaps": derivation_gaps} if derivation_gaps else {}),
+                    "guard_failures": guard_failures,
+                    "inputs": {
+                        "tangible_book_value": tangible_book.value,
+                        "shares_diluted": shares.value,
+                        "roe": roe.value,
+                        "book_value_growth": growth_value,
+                        "cost_of_equity": cost_equity.value,
+                    },
+                    "estimated_inputs": estimated_input_items(context, sourced),
+                },
             )
         book_per_share = tangible_book.value / shares.value
         specs = {
@@ -893,11 +1020,19 @@ class BankValuationEngine(ValuationEngine):
             assumptions={
                 "book_per_share": book_per_share,
                 "scenario_roe_cost_growth": specs,
-                "growth_source": "financial_facts",
+                "growth_source": (
+                    "derived_from_facts" if growth.source_type == "derived_from_facts" else "financial_facts"
+                ),
+                "roe_source": (
+                    "derived_from_facts" if roe.source_type == "derived_from_facts" else "financial_facts"
+                ),
                 "pb_caps_applied": pb_caps,
             },
             sensitivity=sensitivity,
-            period_anchor=resolved.as_trace(),
+            period_anchor={
+                **resolved.as_trace(),
+                **({"derivation_gaps": derivation_gaps} if derivation_gaps else {}),
+            },
             estimated_inputs=estimated_input_items(context, sourced),
             warnings=_cap_warnings(pb_caps),
         )
