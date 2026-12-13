@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import FXRate, Portfolio
-from app.valuation.currency import normalize_currency
+from app.valuation.currency import is_currency_code, normalize_currency
 
 # Divisa de la declaracion (IRPF, Modelo 720): euros al tipo BCE de cada fecha,
 # sea cual sea la divisa base de la cartera.
@@ -374,10 +374,11 @@ class PortfolioFXService:
         rate_date: date,
         source: str,
     ) -> FXRate:
+        # Validar ANTES de upper(): el tipo por penique (GBp) no es el de la libra.
+        if not all(is_currency_code(code, allow_subunits=False) for code in (base_currency, quote_currency)):
+            raise ValueError("FX currencies must use three-letter ISO codes")
         base = base_currency.strip().upper()
         quote = quote_currency.strip().upper()
-        if len(base) != 3 or len(quote) != 3 or not base.isalpha() or not quote.isalpha():
-            raise ValueError("FX currencies must use three-letter ISO codes")
         if base == quote and rate != Decimal("1"):
             raise ValueError("Same-currency FX rate must equal 1")
         if rate <= 0:

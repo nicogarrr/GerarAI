@@ -46,6 +46,8 @@ from app.services.dividend_projection_service import DividendProjectionService
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.portfolio_scenario import ScenarioError, ScenarioPosition, build_scenario
+from app.services.position_value import position_base_value
+from app.valuation.currency import canonical_currency_code
 
 MAX_MODIFICATIONS_PER_SIMULATION = 2
 _CACHE_TTL_SECONDS = 120
@@ -183,7 +185,7 @@ def _cash_by_currency(db: Session) -> dict[str, Decimal]:
     """Efectivo agregado por divisa tal cual (GBp no es GBP)."""
     out: dict[str, Decimal] = {}
     for cash in db.scalars(select(CashBalance).where(*tenant_filters(db, CashBalance))):
-        key = (cash.currency or "").strip().upper()
+        key = canonical_currency_code(cash.currency)
         if key:
             out[key] = out.get(key, Decimal("0")) + Decimal(str(cash.balance))
     return {code: balance for code, balance in out.items() if balance}
@@ -249,21 +251,26 @@ class PortfolioWhatIfService:
             ).all()
         ]
         tenant_scope = str(db.info.get("tenant_id") or "")
-        cash_balances = _cash_by_currency(db)
+        fx = PortfolioFXService()
+        base_currency = fx.base_currency(db)
+        today = local_today()
+        # Una corrección FX cambia la caja en base sin tocar el saldo nativo.
+        # Resolverla una sola vez: la clave y la simulación usan la misma foto.
+        cash_now, cash_sin_datos, cash_balances = _cash_base(db, fx, base_currency, today)
         from app.core.config import get_settings as _get_settings
 
         fingerprint = _fingerprint(mods, rows, tenant_scope=tenant_scope) + ":" + ",".join(
             f"{code}={balance}" for code, balance in sorted(cash_balances.items())
-        ) + f":aggdup={int(_get_settings().whatif_aggregate_duplicate_positions_enabled)}"
+        ) + (
+            f":base={base_currency}:{today}:cash={cash_now}:{','.join(cash_sin_datos)}"
+            f":aggdup={int(_get_settings().whatif_aggregate_duplicate_positions_enabled)}"
+        )
         cached = _cache.get(fingerprint)
         if cached is not None and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
             result = dict(cached[1])
             result["cached"] = True
             return result
 
-        fx = PortfolioFXService()
-        base_currency = fx.base_currency(db)
-        today = local_today()
         # Cableado total equipo 2 (tras flag apagado): Position no tiene
         # unicidad (portfolio, company) y el resumen de cartera suma TODAS
         # las filas del tenant. Sin agregar, by_ticker/sim_quantities/
@@ -343,7 +350,7 @@ class PortfolioWhatIfService:
                         )
                     synthetic_pos = SimpleNamespace(
                         id=-int(company_row.id),
-                        currency=(company_row.currency or base_currency).upper(),
+                        currency=canonical_currency_code(company_row.currency or base_currency),
                         market_value_base=None,
                     )
                     by_ticker[key] = (synthetic_pos, company_row)
@@ -439,7 +446,6 @@ class PortfolioWhatIfService:
             )
             for position, company in rows
         }
-        cash_now, cash_sin_datos, _balances = _cash_base(db, fx, base_currency, today)
         current = build_snapshot(
             current_quantities, current_values, rows,
             cash_value=cash_now, cash_sin_datos=cash_sin_datos,
@@ -595,12 +601,8 @@ class PortfolioWhatIfService:
                 [
                     ScenarioPosition(
                         ticker=company.ticker,
-                        currency=(position.currency or base_currency).upper(),
-                        value_base=(
-                            Decimal(str(position.market_value_base))
-                            if position.market_value_base is not None
-                            else None
-                        ),
+                        currency=position.currency or base_currency,
+                        value_base=position_base_value(position, base_currency),
                     )
                     for position, company in rows
                 ] + cash_positions,
