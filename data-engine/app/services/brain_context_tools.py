@@ -26,6 +26,7 @@ from app.models import (
     ResearchAlert,
 )
 from app.schemas import ChatResponse
+from app.services.decision_memory import decision_memory
 from app.services.display_es import fecha_es
 
 _ORDER_RE = re.compile(r"(?i)\b(?:compra|comprar|vende|vender|ejecuta|buy|sell)\b")
@@ -533,6 +534,7 @@ def journal_answer(db: Session, tenant: int, company: Company | None = None) -> 
         if len(rationale) > 140:
             rationale = rationale[:137].rstrip() + "…"
         must = [item for item in (entry.what_must_be_true or []) if str(item).strip()]
+        memory = decision_memory(entry)
         if english:
             price = f" at {float(entry.price):,.2f}" if entry.price is not None else ""
             line = (f"- {comp.ticker}, {_date_en(entry.decision_date)}: {entry.decision.lower()}{price} "
@@ -541,6 +543,12 @@ def journal_answer(db: Session, tenant: int, company: Company | None = None) -> 
                 line += f" Reason: {rationale}"
             if must:
                 line += f" Must hold true: {len(must)} condition{'' if len(must) == 1 else 's'}."
+            if memory["risks"]:
+                line += f" Risks recorded: {' | '.join(memory['risks'][:3])}."
+            if memory["invalidation_conditions"]:
+                line += f" Invalidated if: {' | '.join(memory['invalidation_conditions'][:3])}."
+            if memory["outcome"]:
+                line += f" Outcome: {memory['outcome'].get('verdict')} — {memory['outcome'].get('note', '')}"
         else:
             decision = _DECISION_ES.get(entry.decision.lower(), entry.decision)
             price = f" a {float(entry.price):.2f}".replace(".", ",") if entry.price is not None else ""
@@ -550,6 +558,16 @@ def journal_answer(db: Session, tenant: int, company: Company | None = None) -> 
                 line += f" Motivo: {rationale}"
             if must:
                 line += f" Debe cumplirse: {len(must)} {'condición' if len(must) == 1 else 'condiciones'}."
+            if memory["risks"]:
+                line += f" Riesgos registrados: {' | '.join(memory['risks'][:3])}."
+            if memory["invalidation_conditions"]:
+                line += f" Se invalidaría si: {' | '.join(memory['invalidation_conditions'][:3])}."
+            if memory["outcome"]:
+                verdict_es = {
+                    "confirmed": "confirmada", "refuted": "refutada",
+                    "mixed": "mixta", "inconclusive": "no concluyente",
+                }.get(str(memory["outcome"].get("verdict")), str(memory["outcome"].get("verdict")))
+                line += f" Resultado: {verdict_es} — {memory['outcome'].get('note', '')}"
         lines.append(line)
         sources.append(_source(
             "decision_journal_entry", entry.id,
