@@ -60,12 +60,14 @@ declare global {
     };
 
     type SearchCommandProps = {
+        onNavigate?: () => void;
         renderAs?: 'button' | 'text' | 'icon';
         label?: string;
         initialStocks?: StockWithWatchlistStatus[];
     };
 
     type SearchCommandDialogProps = {
+        onNavigate?: () => void;
         open: boolean;
         initialStocks?: StockWithWatchlistStatus[];
         /** Elemento al que devolver el foco al cerrar la paleta. */

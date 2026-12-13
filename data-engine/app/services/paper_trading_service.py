@@ -271,13 +271,19 @@ def refresh_trades(db: Session, fetch_quote=None, *, only_id: int | None = None)
             else:
                 from app.services.paper_corporate_actions_service import (
                     PENDING_SPLIT_WARNING,
-                    sync_corporate_actions,
                     sync_dividends,
+                    sync_splits_for_quote,
                 )
                 now = datetime.now(UTC)
                 row.updated_at = now
-                sync_corporate_actions(db, row)  # niveles ajustados ANTES del fill
+                _, split_cutoff = sync_splits_for_quote(db, row, as_of=now.date())
                 blocked = row.status == "pending" and row.corporate_action_warning == PENDING_SPLIT_WARNING
+                if split_cutoff is not None:
+                    # También en refrescos sucesivos: una cotización de ayer
+                    # puede tener menos de 24 h pero seguir en la escala vieja.
+                    stamp = quotes[ticker].get("live_t")
+                    since = datetime.combine(split_cutoff, datetime.min.time(), UTC)
+                    blocked = not isinstance(stamp, (int, float)) or stamp < since.timestamp()
                 if not blocked and apply_quote(row, quotes[ticker], now, costs=costs):
                     changed += 1
                 else:

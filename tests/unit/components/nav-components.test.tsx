@@ -50,7 +50,6 @@ describe('NavItems', () => {
             ['Simulador What-If', '/portfolio/what-if'],
             ['Mi cuenta demo', '/paper-trading'],
             ['Noticias', '/research/news'],
-            ['Fuentes', '/research/sources'],
             ['Cómo acertamos', '/track-record'],
             ['Panorama de mercado', '/mercados'],
             ['Inversores', '/inversores'],
@@ -66,6 +65,7 @@ describe('NavItems', () => {
             expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
         }
         expect(screen.queryByRole('link', { name: 'Biblioteca' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Fuentes' })).not.toBeInTheDocument();
     });
     it('en una página hija solo se marca el hijo; el hub queda como rama sin aria-current', () => {
         mocks.pathname.mockReturnValue('/mercados');

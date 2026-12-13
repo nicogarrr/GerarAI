@@ -26,7 +26,7 @@ import { fetchPrioritySymbols } from "@/lib/search/priority-symbols-fetch";
  * SearchCommand.tsx (eager); este chunk (~42 KB gzip) sale del bundle
  * inicial de TODAS las páginas autenticadas.
  */
-export default function SearchCommandDialog({ open, initialStocks, getFocusTarget }: SearchCommandDialogProps) {
+export default function SearchCommandDialog({ open, initialStocks, getFocusTarget, onNavigate }: SearchCommandDialogProps) {
     const t = useT();
     const locale = useLocale();
     const router = useRouter()
@@ -167,7 +167,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
 
             // Solo actualizar si el request no fue cancelado. Un fallo del
             // proveedor NO es "sin resultados" (F215): se señala el error y
-            // se conservan los resultados anteriores.
+            // se conservan los resultados de esta misma consulta.
             if (!controller.signal.aborted) {
                 if (result.status === 'error') {
                     setSearchError(true);
@@ -253,13 +253,16 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const go = useCallback((href: string) => {
         closeSearchCommand();
         setSearchTerm("");
+        // Al elegir un destino se cierra también el menú que contiene la
+        // paleta. Escape solo cierra la paleta y vuelve al menú.
+        onNavigate?.();
         router.push(href);
         // El App Router no desplaza al ancla en navegaciones a la MISMA ruta
         // (bug 22-oct-2026: «MSFT GP» fijaba #grafico sin mover la vista);
         // scroll propio con reintentos cortos (lib/search/scroll-to-hash).
         const hash = hashFromHref(href);
         if (hash) scrollToHashAnchor(hash);
-    }, [router]);
+    }, [router, onNavigate]);
 
     // Navegación de un solo disparo por apertura:
     // cmdk solo dispara onSelect en `click`, y en navegador real ese clic
@@ -410,7 +413,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     return (
             <CommandDialog
                 open={open}
-                commandProps={{shouldFilter:false, value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol && !loading ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
+                commandProps={{shouldFilter:false, value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
                 onOpenChange={(nextOpen) => { if (!nextOpen) closeSearchCommand(); }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
@@ -430,7 +433,10 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             setSearchError(false);
                             setSelectedValue("");
                             setLoading(Boolean(value.trim()));
-                            if (!value.trim()) setStocks([]);
+                            // Una consulta distinta invalida también las filas YA pintadas:
+                            // ni Enter ni un toque deben abrir el ticker anterior durante
+                            // el debounce o si falla el proveedor.
+                            if (value.trim().toUpperCase() !== typedSymbol) setStocks([]);
                         }}
                         onKeyDown={(event) => {
                             // Con un comando exacto tecleado («ASTS FA»)

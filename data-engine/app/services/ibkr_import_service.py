@@ -32,9 +32,9 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import tenant_filters
 from app.models import CashBalance, Company, FxConversion, IbkrRawRow, Position, Transaction
 from app.services.number_parsing import parse_localized_number
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import PortfolioLedgerService
-from app.valuation.currency import MINOR_UNITS, SUFFIX_QUOTE_UNIT
+from app.valuation.currency import MINOR_UNITS, SUFFIX_QUOTE_UNIT, canonical_currency_code
 
 
 class IBKRImportError(ValueError):
@@ -1325,8 +1325,9 @@ def _csv_default_currency(symbol: str, listing_currency: str | None = None) -> s
     (fingerprint) no cambia, así que reimportar un CSV antiguo no duplica.
     Si la fila se resolvió por ISIN, manda la divisa del listado verificado.
     """
-    if listing_currency and listing_currency.upper() not in MINOR_UNITS:
-        return listing_currency.upper()
+    listed = canonical_currency_code(listing_currency)
+    if listed and listed not in MINOR_UNITS:
+        return listed
     if "." not in symbol:
         return "USD"
     unit = SUFFIX_QUOTE_UNIT.get("." + symbol.rsplit(".", 1)[1].upper())
@@ -2497,7 +2498,7 @@ class IBKRImportService:
         def _warm_add(currency: str | None, day: date | None) -> None:
             if not currency or day is None:
                 return
-            code = currency.strip().upper()
+            code = canonical_currency_code(currency)
             if not code or code == "EUR":
                 return
             warm.setdefault(code, set()).add(day)
@@ -2515,7 +2516,7 @@ class IBKRImportService:
             warm_tickers.add(warm_listing.ticker if warm_listing is not None else warm_symbol)
             warm_text = _raw("date")
             _warm_add(
-                _raw("currency").upper()
+                _raw("currency")
                 or _csv_default_currency(
                     warm_symbol, warm_listing.currency if warm_listing is not None else None
                 ),
@@ -2623,11 +2624,14 @@ class IBKRImportService:
             # Provider IDs share identity with Flex XML. Without one, use the
             # canonical economic row plus occurrence count, preserving two
             # identical fills in one file while making replay/reordering safe.
+            row_currency = canonical_currency_code(_cell("currency"))
+            # Solo la huella conserva las mayúsculas históricas. Cambiarla
+            # duplicaría compras ya importadas como GBP en vez de GBp.
             values = [symbol, action, str(abs(_num(_cell("quantity")).normalize())),
                       str(_num(_cell("price")).normalize()),
                       _day(_cell("date")).isoformat(),
                       str(abs(_num(_cell("fees")).normalize())) if _cell("fees") else "0",
-                      _cell("currency").upper() or "USD"]
+                      row_currency.upper() or "USD"]
             fingerprint = hashlib.sha256(json.dumps(values).encode()).hexdigest()
             occurrences[fingerprint] += 1
             has_rows_without_id |= not bool(_cell("external_id"))
@@ -2636,12 +2640,21 @@ class IBKRImportService:
                 rows_skipped += 1
                 row_errors.append(f"Fila {line_number} del CSV: identificador de operación demasiado largo.")
                 continue
-            if db.scalar(
-                select(Transaction.id).where(
+            stored_currency = db.scalar(
+                select(Transaction.currency).where(
                     Transaction.external_id == external_id,
                     *tenant_filters(db, Transaction),
                 )
-            ) is not None:
+            )
+            if stored_currency is not None:
+                if row_currency and currency_key(row_currency) != currency_key(stored_currency):
+                    rows_skipped += 1
+                    row_errors.append(
+                        f"Fila {line_number} del CSV ({symbol}): la operación ya figura en "
+                        f"{stored_currency}, pero el fichero indica {row_currency}. "
+                        "No se duplica ni se modifica. Revisa la unidad de la operación guardada."
+                    )
+                    continue
                 duplicate_trades += 1
                 continue
             if not _cell("external_id"):
@@ -2702,8 +2715,7 @@ class IBKRImportService:
             try:
                 with db.begin_nested():
                     if listing is not None:
-                        row_currency = _cell("currency").upper()
-                        if row_currency and row_currency != listing.currency:
+                        if row_currency and currency_key(row_currency) != currency_key(listing.currency):
                             raise IBKRImportError("la divisa contradice el listado verificado por ISIN")
                         self._reconcile_reviewed_listing(
                             ledger.ensure_company(db, listing.ticker, listing.name), listing
@@ -2716,7 +2728,7 @@ class IBKRImportService:
                         price=_num(_cell("price")),
                         trade_date=_day(_cell("date")),
                         fees=abs(_num(_cell("fees"))) if _cell("fees") else Decimal("0"),
-                        currency=_cell("currency").upper() or _csv_default_currency(
+                        currency=row_currency or _csv_default_currency(
                             symbol, listing.currency if listing is not None else None
                         ),
                     )

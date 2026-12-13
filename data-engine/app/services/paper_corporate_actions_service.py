@@ -110,37 +110,48 @@ def _applied_ids(row: PaperTrade) -> set[int]:
 
 def sync_corporate_actions(db: Session, row: PaperTrade) -> bool:
     """Aplica/marca los splits declarados posteriores a la entrada o propuesta."""
+    changed, _ = sync_splits_for_quote(db, row, as_of=datetime.now(UTC).date())
+    return changed
+
+
+def sync_splits_for_quote(
+    db: Session, row: PaperTrade, *, as_of: date,
+) -> tuple[bool, date | None]:
+    """Ajusta niveles y devuelve el último día de cambio de escala, aun si ya se aplicó."""
     company = _company(db, row.ticker)
     if company is None:
-        return False
+        return False, None
     anchor = row.entry_at or row.created_at
+    through = min(as_of, _day(row.exit_at)) if row.exit_at is not None else as_of
     actions = db.scalars(
         select(CorporateAction)
         .where(
             CorporateAction.company_id == company.id,
             CorporateAction.action_type.in_(SPLIT_TYPES),
             CorporateAction.effective_date > _day(anchor),
+            CorporateAction.effective_date <= through,
             *tenant_filters(db, CorporateAction),
         )
         .order_by(CorporateAction.effective_date, CorporateAction.id)
     ).all()
     if not actions:
-        return False
+        return False, None
     done = _applied_ids(row)
     pending = [a for a in actions if a.id not in done]
-    if not pending:
-        return False
     if row.status == "closed":
         # En (entrada, salida] o ingerido tarde: nunca se reescribe el cierre.
-        if not row.corporate_action_warning:
+        if pending and not row.corporate_action_warning:
             row.corporate_action_warning = CLOSED_SPLIT_WARNING
             row.last_corporate_action = _note(pending[-1])
-            return True
-        return False
+            return True, None
+        return False, None
     if row.status == "pending":
+        if not pending:
+            return False, None
         row.corporate_action_warning = PENDING_SPLIT_WARNING
         row.last_corporate_action = _note(pending[-1])
-        return True
+        return True, None
+    changed = False
     for action in pending:
         ratio = Decimal(action.ratio)
         if not ratio.is_finite() or ratio <= 0:
@@ -151,10 +162,20 @@ def sync_corporate_actions(db: Session, row: PaperTrade) -> bool:
             if value is not None:
                 setattr(row, field, (value / ratio).quantize(_QUANTUM, rounding=ROUND_HALF_UP))
         done.add(action.id)
+        changed = True
         row.split_adjustments = (row.split_adjustments or 0) + 1
         row.last_corporate_action = _note(action)
-    row.applied_split_ids = ",".join(str(i) for i in sorted(done))
-    return True
+    if changed:
+        row.applied_split_ids = ",".join(str(i) for i in sorted(done))
+    # La marca anterior no es un precio observado en la nueva escala. No
+    # simular una cotización ajustada: esperar a una marca real posterior.
+    cutoff = max((a.effective_date for a in actions if a.id in done), default=None)
+    if cutoff is not None and row.mark_at is not None and _day(row.mark_at) < cutoff:
+        row.mark_at = None
+        row.mark_price = None
+        row.price_source = None
+        changed = True
+    return changed, cutoff
 
 
 def _note(action: CorporateAction) -> str:

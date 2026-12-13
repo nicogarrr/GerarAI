@@ -92,7 +92,7 @@
   "fichaAnalystTargetsTitle": "Precios objetivo de analistas",
   "fichaAnalystHistoryTitle": "Historial de analistas",
   "fichaDcaSignalsTitle": "Señales DCA: histórico",
-  "fichaAddSource": "Añadir fuente (subir archivo o importar URL)",
+  "fichaAddSource": "Añadir fuente: archivo, URL o texto",
   "fichaUploadPrimarySource": "Sube una fuente primaria",
   "fichaDocUploaded": "Documento subido",
   "fichaDocTitlePh": "Título del documento",

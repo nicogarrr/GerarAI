@@ -123,10 +123,6 @@ const nextConfig: NextConfig = {
             // query se descarta) aterrizan en destinos vivos, no en 404.
             { source: '/inversores/canales', destination: '/inversores/aprender', permanent: true },
             { source: '/inversores/videos', destination: '/inversores', permanent: true },
-            // /research/sources duplicaba el inventario e importacion de
-            // documentos que ya viven en la pestana Fuentes de cada ficha
-            // (Nico, 2026-12-13: innecesaria). Enlaces viejos a Research.
-            { source: '/research/sources', destination: '/research', permanent: true },
         ];
     },
     async headers() {

@@ -1096,10 +1096,11 @@ def analyst_estimates(db: Session, company: Company, today: date) -> tuple[list[
     return out, sorted(targets.values(), key=lambda x: x["target"])
 
 
-def build_context(db: Session, company: Company, *, today: date, tenant_id: int | None = None) -> ThesisContext:
+def build_context(db: Session, company: Company, *, today: date, tenant_id: int | None = None,
+                  probability_choice: str | None = None) -> ThesisContext:
     from app.services.shareholder_irr_service import value_company
 
-    val = value_company(db, company, today=today)
+    val = value_company(db, company, today=today, probability_choice=probability_choice)
     val.setdefault("as_of", today.isoformat())
     name = display_name(company.name or company.ticker)
     if val.get("status") not in ("ok", "not_meaningful"):
@@ -1987,7 +1988,10 @@ class ThesisResult:
 def thesis_fingerprint(ctx: ThesisContext) -> str:
     parts: dict[str, Any] = {"v": THESIS_V2_VERSION, "val": ctx.valuation.get("fingerprint"),
                              "markers": sorted(thesis_markers(ctx)), "optional": sorted(ctx.optional),
-                             "passages": [hashlib.sha256((p["text"] or "").encode()).hexdigest()[:12] for p in ctx.passages]}
+                             # Una rectificación de la fuente también invalida la caché, aunque no cambie la cita.
+                             "passages": [{k: p.get(k) for k in ("group", "document", "url", "date", "text")}
+                                          for p in ctx.passages],
+                             "discount_rate": ctx.valuation.get("discount_rate")}
     if ctx.experts:  # el trabajo nuevo del equipo rehace la tesis (sin equipo, la huella no cambia)
         parts["experts"] = block_fingerprint(ctx.experts)
     for key, val in (
@@ -2815,7 +2819,10 @@ def generate_thesis_v2(db: Session, company: Company, *, reasoner: Reasoner | No
         "missing": res.missing, "stopped": res.stopped,
     }
     markers = {**res.figure_markers, **markers}
-    if res.sections and not (res.status == "cached" and row is not None):
+    if res.status == "cached" and row is not None:
+        # Reutilizar el cálculo original también al devolver un acierto de caché.
+        return present(ctx, doc, markers, saved=row.metadata_ or {}, stale=False)
+    if res.sections:
         if row is not None:
             row.superseded_at = datetime.now(UTC)
         weighted = (ctx.valuation.get("weighted") or {}).get("10")
@@ -2827,52 +2834,67 @@ def generate_thesis_v2(db: Session, company: Company, *, reasoner: Reasoner | No
                        # lo que se pinta junto al texto, congelado con él: si la valoración cambia, la tesis
                        # guardada se sirve entera con sus cifras, no texto viejo con tablas de hoy
                        "tables": tables(ctx), "valuation_as_of": ctx.valuation.get("as_of"),
+                       "sources": _source_titles(ctx), "section_layout": _section_layout(ctx),
                        "warnings": list(ctx.valuation.get("warnings") or [])},
         ))
         db.commit()
     return present(ctx, doc, markers)
 
 
+def _source_titles(ctx: ThesisContext) -> list[str]:
+    return sorted({p["document"] for p in ctx.passages if p.get("document")})
+
+
+def _section_layout(ctx: ThesisContext) -> list[tuple[str, str, tuple[str, ...]]]:
+    return [(k, _title(k, title, ctx), tn) for k, title, _, tn in active_sections(ctx)]
+
+
 def present(ctx: ThesisContext, doc: Mapping[str, Any], markers: Mapping[str, str], *,
-            saved: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """``saved``: la fila guardada de una tesis cuya valoración ya cambió (stale). Entonces todo lo que
-    se pinta (texto, tablas, fecha, avisos) sale de lo guardado; si la fila es anterior a guardar las
-    tablas, las de hoy se marcan como tales en vez de mezclarse en silencio con el texto viejo."""
-    markers = {**dict(doc.get("figure_markers") or {}), **markers}
+            saved: Mapping[str, Any] | None = None, stale: bool = True) -> dict[str, Any]:
+    """La vigencia y la procedencia son independientes. Una instantánea vigente
+    también conserva las cifras del reparto elegido, no las del reparto por defecto."""
+    snapshot = saved or {}
+    markers = {**dict(doc.get("figure_markers") or {}), **(snapshot.get("markers") or markers)}
     rendered = render(doc.get("sections") or {}, markers)
-    warnings = list(ctx.valuation.get("warnings") or [])
-    tabs = tables(ctx)
-    as_of = ctx.valuation.get("as_of")
-    if saved is not None:
-        if saved.get("tables"):
-            tabs = {**tabs, **dict(saved["tables"])}
-            as_of = saved.get("valuation_as_of") or as_of
-            warnings = list(saved.get("warnings") or [])
+    layout = snapshot.get("section_layout") or _section_layout(ctx)
+    if snapshot.get("tables"):
+        tabs = dict(snapshot["tables"])
+        if not stale:  # Único anexo vivo, no forma parte del cálculo ni de la huella.
+            tabs["catalizadores"] = catalyst_table(ctx.catalysts)
+        as_of = snapshot.get("valuation_as_of")
+        warnings = list(snapshot.get("warnings") or [])
+    else:
+        tabs = tables(ctx)
+        as_of = ctx.valuation.get("as_of")
+        warnings = list(ctx.valuation.get("warnings") or [])
+    if saved is not None and stale:
         warnings.insert(0, "tesis desactualizada: el texto" + (" y las tablas son" if saved.get("tables") else " es")
                         + " del cálculo guardado" + (f" a {saved['valuation_as_of']}" if saved.get("valuation_as_of") else "")
                         + ("" if saved.get("tables") else "; las tablas son las de hoy y pueden no cuadrar con el texto")
                         + "; hay que regenerarla")
+    if saved is not None and "sources" not in saved:
+        warnings.append("Esta versión no guardó el listado de fuentes documentales. No se le atribuyen las de hoy.")
     line = guard_warning(doc.get("guard"))
     if line and line not in warnings:
         warnings.append(line)
     missing = {k: str(v) for k, v in dict(doc.get("missing") or {}).items() if not rendered.get(k)}
-    for line in missing_warnings(missing, len(active_sections(ctx)), doc.get("stopped")):
+    for line in missing_warnings(missing, len(layout), doc.get("stopped")):
         if line not in warnings:
             warnings.append(line)
     return {
-        "status": doc.get("status"), "ticker": ctx.ticker, "company": ctx.company, "version": THESIS_V2_VERSION,
+        "status": doc.get("status"), "ticker": ctx.ticker, "company": ctx.company, "version": doc.get("version") or THESIS_V2_VERSION,
         "as_of": as_of, "fingerprint": doc.get("fingerprint"),
         "probability_choice": doc.get("probability_choice"), "probability_reason": doc.get("probability_reason"),
-        "sections": [{"key": k, "title": _title(k, title, ctx),
+        "sections": [{"key": k, "title": title,
                       "text": rendered.get(k) or (f"N/D ({missing[k]})" if k in missing else ""),
                       "tables": [tabs[n] for n in tn if n in tabs and (n not in ("expertos", "catalizadores") or tabs[n]["rows"])]}
-                     for k, title, _, tn in active_sections(ctx)],
+                     for k, title, tn in layout],
         "headline": {"price": markers.get("punto.precio"), "tir5": markers.get("pond.tir5"),
                      "tir10": markers.get("pond.tir10"), "base_tir10": markers.get("esc.base.tir10"),
                      "multiple": markers.get("punto.multiplo"), "peers_median": markers.get("comparables.mediana"),
                      "cost_of_equity": markers.get("tasa.coste_capital")},
         "warnings": warnings,
-        "sources": sorted({p["document"] for p in ctx.passages if p.get("document")}),
+        "sources": _source_titles(ctx) if saved is None else list(saved.get("sources") or []),
         "llm_calls": doc.get("llm_calls"),
         **({"stopped": doc["stopped"]} if doc.get("stopped") else {}),
     }
@@ -2899,18 +2921,24 @@ def _title(key: str, title: str, ctx: ThesisContext) -> str:
 
 
 def read_thesis_v2(db: Session, company: Company, *, today: date | None = None) -> dict[str, Any] | None:
-    """La última tesis guardada, con las cifras del cálculo de hoy si la huella de la valoración no cambió,
-    y con las cifras guardadas junto al texto si cambió (el texto se escribió para esas)."""
+    """Reabrir no recalcula el documento. El contexto actual sirve para detectar cambios."""
     row = _latest_row(db, company)
     if row is None:
         return None
     meta = row.metadata_ or {}
-    ctx = build_context(db, company, today=today or date.today())
+    doc = meta.get("thesis") or {}
+    # Compatibilidad con versiones anteriores a guardar tablas: reconstruirlas
+    # con el reparto de la tesis, que la huella de valoración no distingue.
+    choice = doc.get("probability_choice") if not meta.get("tables") else None
+    ctx = build_context(db, company, today=today or date.today(),
+                        probability_choice=choice if isinstance(choice, str) else None)
     if ctx.valuation.get("status") not in ("ok", "not_meaningful"):
         return None
     same = meta.get("valuation_fingerprint") == ctx.valuation.get("fingerprint")
-    markers = thesis_markers(ctx) if same else dict(meta.get("markers") or {})
-    out = present(ctx, meta.get("thesis") or {}, markers, saved=None if same else meta)
+    if same and "sources" in meta:
+        same = doc.get("fingerprint") == thesis_fingerprint(ctx)
+    markers = meta.get("markers") or (thesis_markers(ctx) if same else {})
+    out = present(ctx, doc, markers, saved=meta, stale=not same)
     out["stale"] = not same
     return out
 

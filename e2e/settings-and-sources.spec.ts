@@ -22,12 +22,37 @@ test('settings LLM section exposes the provider form without leaking a key', asy
   expect(html).not.toMatch(/sk-[A-Za-z0-9]{20,}/);
 });
 
-test('sources legacy route redirects to the company file documents', async ({ page }) => {
-  await page.goto('/research/sources?ticker=MSFT');
-  await expect(page).toHaveURL(/\/research\/MSFT\?view=fuentes#documentos/);
-  await page.goto('/research/sources');
-  await expect(page).toHaveURL(/\/research$/);
-});
+for (const width of [375, 1280]) {
+  test.describe(`fuentes de empresa a ${width}px`, () => {
+    test.use({ locale: 'es-ES', viewport: { width, height: 812 }, hasTouch: width < 768, isMobile: width < 768 });
+
+    test('los marcadores antiguos conservan la empresa y las rutas sin ticker vuelven al índice', async ({ page }) => {
+      await page.goto('/research/sources?ticker=msft');
+      await expect(page).toHaveURL(/\/research\/MSFT\?view=fuentes#documentos$/);
+      await expect(page.locator('#documentos')).toBeVisible();
+      for (const suffix of ['', '?ticker=A%20B']) {
+        await page.goto('/research/sources' + suffix);
+        await expect(page).toHaveURL(/\/research$/);
+        await expect(page.locator('main h1').first()).toBeVisible();
+      }
+    });
+
+    test('la ficha ofrece archivo, URL y texto sin salir de la empresa', async ({ page }) => {
+      await page.goto('/research/MSFT');
+      const tab = page.getByTestId('company-navigation').getByRole('link', { name: 'Datos y fuentes' });
+      if (width < 768) await tab.tap();
+      else await tab.click();
+      await expect(page).toHaveURL(/\/research\/MSFT\?view=fuentes/);
+      const add = page.getByTestId('add-source');
+      await add.locator('summary').click();
+      for (const name of ['Subir una fuente primaria', 'Importar documento desde una URL', 'Importar fuente pegando texto']) {
+        const form = add.getByRole('form', { name, exact: true });
+        await expect(form).toBeVisible();
+        await expect(form.locator('input[name=ticker]')).toHaveValue('MSFT');
+      }
+    });
+  });
+}
 
 test('thesis view renders the paginated research panels', async ({ page }) => {
   await page.goto('/research/MSFT?view=thesis');

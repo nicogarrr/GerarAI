@@ -52,7 +52,7 @@
   "fichaAnalystTargetsTitle": "Analyst price targets",
   "fichaAnalystHistoryTitle": "Analyst track record",
   "fichaDcaSignalsTitle": "DCA signals: history",
-  "fichaAddSource": "Add source (upload file or import URL)",
+  "fichaAddSource": "Add source: file, URL or text",
   "fichaUploadPrimarySource": "Upload a primary source",
   "fichaDocUploaded": "Document uploaded",
   "fichaDocTitlePh": "Document title",

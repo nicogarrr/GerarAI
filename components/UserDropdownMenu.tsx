@@ -47,7 +47,7 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                     quedaba "…borrable , menú de usuario" (espacio antes de la
                     coma). En móvil el nombre se oculta a la vista pero no al
                     lector… salvo que ahora el lector usa el span interpolado. */}
-                <Button className="flex h-9 max-sm:min-h-11 items-center gap-2 rounded-lg border border-transparent bg-transparent px-2 text-gray-300 shadow-none hover:border-gray-700/70 hover:bg-surface-2/80">
+                <Button className="flex h-9 max-sm:min-h-11 max-sm:w-11 max-sm:has-[>svg]:px-0 items-center gap-2 rounded-lg border border-transparent bg-transparent px-2 text-gray-300 shadow-none hover:border-gray-700/70 hover:bg-surface-2/80">
                     <Avatar aria-hidden="true" className="h-7 w-7 ring-1 ring-teal-400/30">
                         <AvatarFallback className="bg-teal-500 text-gray-900 text-xs font-bold">
                             {user.name[0]}
