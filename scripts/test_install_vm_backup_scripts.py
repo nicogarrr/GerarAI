@@ -43,6 +43,10 @@ class InstallVmBackupScriptsTest(unittest.TestCase):
             self.assertTrue((Path(tmp) / "cavaai-pgbackup.sh").is_file())
             self.assertTrue((Path(tmp) / "lib" / "check-backup-freshness.sh").is_file())
             self.assertTrue((Path(tmp) / "lib" / "qdrant-snapshot.sh").is_file())
+            for name in ("check-disk-space.sh", "check-scheduler-heartbeat.sh",
+                         "prune-old-deploy-images.sh",
+                         "prune-old-deploy-containers.sh"):
+                self.assertTrue((Path(tmp) / "lib" / name).is_file(), name)
             check = self.run_script("--check", tmp)
             self.assertEqual(check.returncode, 0, check.stdout)
             again = self.run_script("--install", tmp)
