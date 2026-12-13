@@ -14,16 +14,30 @@ import { E2E_UI_BACKEND_URL } from "../fixtures/e2e-env";
  * visibles. Un hallazgo hace fallar el test con la lista completa.
  */
 
+// Sin cookie, el servidor negocia el idioma con Accept-Language. Las
+// aserciones ES no deben depender del idioma del navegador del runner.
 export const VIEWPORTS = [
-  { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
+  { name: "desktop", use: { locale: "es-ES", viewport: { width: 1280, height: 800 } } },
   {
     name: "mobile",
-    use: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true },
+    use: { locale: "es-ES", viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true },
   },
 ] as const;
 
 // Fuera del job bloqueante «Browser E2E» (que corre todo e2e/): esta suite
 // solo corre con E2E_USER_FLOWS=1, en su job propio no bloqueante.
+export async function stubWatchlistLogos(page: Page) {
+  // Los logotipos de terceros no forman parte del contrato de seguimiento.
+  // Servir el recurso sin red, sin ignorar errores de la API de la app.
+  await page.context().route("https://financialmodelingprep.com/image-stock/*.png", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="13" fill="teal"/></svg>',
+    }),
+  );
+}
+
 export const runUiE2E = process.env.E2E_UI_RUN === "1" && process.env.E2E_USER_FLOWS === "1";
 
 /** Ruido de entorno que no es un fallo de la app (documentado caso a caso). */

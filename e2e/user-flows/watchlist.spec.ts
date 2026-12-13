@@ -1,4 +1,4 @@
-import { backendCall, expect, expectHealthyPage, runUiE2E, test, VIEWPORTS, visit } from "./support";
+import { backendCall, expect, expectHealthyPage, runUiE2E, stubWatchlistLogos, test, VIEWPORTS, visit } from "./support";
 import type { Page } from "@playwright/test";
 
 // Un ticker US, uno de Londres (cotiza en peniques, GBp) y uno de París.
@@ -21,6 +21,17 @@ function rowsFor(page: Page) {
     .filter({ has: page.locator("button[aria-label^='Quitar '][aria-label$=' de la watchlist']") });
 }
 
+async function removeVodafone(page: Page) {
+  // El menú y la confirmación son comunes a las dos anchuras.
+  const row = rowsFor(page).filter({ has: page.locator("a[href='/research/VOD.L']") });
+  await row.locator("summary").click();
+  await row.getByRole("button", { name: "Quitar VOD.L de la watchlist" }).click();
+  const confirm = page.getByRole("dialog", { name: "¿Quitar VOD.L de la watchlist?" });
+  await confirm.getByRole("button", { name: "Quitar de la watchlist", exact: true }).click();
+  await expect(page.getByText("VOD.L eliminado de la watchlist")).toBeVisible({ timeout: 20_000 });
+  await expect(rowsFor(page)).toHaveCount(2, { timeout: 20_000 });
+}
+
 async function addBySymbol(page: Page, symbol: string, via: "button" | "enter" = "button") {
   await page.getByRole("button", { name: "Añadir empresa" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Añadir a la watchlist" });
@@ -28,9 +39,14 @@ async function addBySymbol(page: Page, symbol: string, via: "button" | "enter" =
   const combobox = dialog.getByRole("combobox", { name: "Buscar acciones para añadir a la watchlist" });
   await combobox.fill(symbol);
   if (via === "enter") {
-    // Sin sugerencias (buscador sin proveedor), Enter añade lo escrito por su
-    // símbolo, igual que el buscador global abre la ficha (antes no hacía nada).
-    await expect(dialog.getByText(`Sin resultados para «${symbol}».`)).toBeVisible({ timeout: 20_000 });
+    // La primera visita puede no tener sugerencias; en otra ejecución el
+    // catálogo local ya conoce MC.PA. Esperar al resultado de ESTA búsqueda
+    // y no elegir por accidente otra acción si cambia el orden.
+    // El listbox vive en su propio portal, fuera del diálogo de alta.
+    const empty = page.getByText(`Sin resultados para «${symbol}».`, { exact: true });
+    const first = page.getByRole("listbox", { name: "Empresas" }).getByRole("option").first()
+      .and(page.getByRole("option", { name: new RegExp(`^${symbol.replace(".", "\\.")}\\b`) }));
+    await expect(empty.or(first)).toBeVisible({ timeout: 20_000 });
     await combobox.press("Enter");
   } else {
   // Este caso prueba alta manual: salir del buscador cancela su debounce
@@ -53,10 +69,12 @@ for (const vp of VIEWPORTS) {
     test.use(vp.use);
     test.describe.configure({ mode: "serial" });
 
-    test("vacía → añadir US/.L/.PA → ordenar → quitar, incluida una fila ya quitada", async ({ page }) => {
+    test("vacía → añadir US/.L/.PA → ordenar → quitar, incluida una fila ya quitada", { tag: `@watchlist-es-${vp.name}` }, async ({ page }) => {
+      await stubWatchlistLogos(page);
       await resetWatchlist();
       await visit(page, "/watchlist");
-      await expect(page.getByRole("heading", { name: "Watchlist", level: 1 })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("lang", "es");
+      await expect(page.getByRole("heading", { name: "Mi lista de seguimiento", level: 1, exact: true })).toBeVisible();
       await expect(page.getByText("Tu watchlist está vacía")).toBeVisible();
       await expectHealthyPage(page, "watchlist vacía");
 
@@ -93,22 +111,12 @@ for (const vp of VIEWPORTS) {
       await visit(stale, "/watchlist?sort=symbol&dir=desc");
 
       // Quitar VOD.L en la primera pestaña.
-      const mobile = (page.viewportSize()?.width ?? 1280) < 768;
-      const vodRow = rows.filter({ has: page.locator("a[href='/research/VOD.L']") }).first();
-      if (!mobile) await vodRow.locator("summary").click().catch(() => undefined);
-      await vodRow.getByRole("button", { name: "Quitar VOD.L de la watchlist" }).click();
-      await expect(page.getByText("VOD.L eliminado de la watchlist")).toBeVisible({ timeout: 20_000 });
-      await expect(rows).toHaveCount(2, { timeout: 20_000 });
+      await removeVodafone(page);
 
       // Quitarlo otra vez desde la pestaña vieja: ya no está, así que el
       // resultado tiene que ser "fuera de la watchlist", no un error.
-      const staleRows = rowsFor(stale);
-      const staleVod = staleRows.filter({ has: stale.locator("a[href='/research/VOD.L']") }).first();
-      if (!mobile) await staleVod.locator("summary").click().catch(() => undefined);
-      await staleVod.getByRole("button", { name: "Quitar VOD.L de la watchlist" }).click();
-      await expect(stale.getByText("VOD.L eliminado de la watchlist")).toBeVisible({ timeout: 20_000 });
+      await removeVodafone(stale);
       await expect(stale.getByText(/No se pudo eliminar/)).toHaveCount(0);
-      await expect(staleRows).toHaveCount(2, { timeout: 20_000 });
       await stale.close();
 
       await expectHealthyPage(page, "tras quitar");
