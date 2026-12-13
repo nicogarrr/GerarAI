@@ -138,6 +138,7 @@ describe('lista compacta de alertas', () => {
     });
 
     it('el aviso de canales sale una sola vez, no por tarjeta', async () => {
+        api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
         expect(screen.getAllByTestId('alerts-channels-once')).toHaveLength(1);
         expect(screen.getAllByRole('link', { name: /Telegram sin configurar/ })).toHaveLength(1);

@@ -183,10 +183,31 @@ describe('alerts manager load and mutation contracts', () => {
         expect(api.deleteAlert).toHaveBeenCalledTimes(2);
     });
 
-    it.each([true, false])('reports the returned Telegram configuration without guessing (%s)', async (configured) => {
-        api.getTelegramStatus.mockResolvedValueOnce({ configured });
+    it('links to a configured Telegram channel once, without a warning', async () => {
+        api.getTelegramStatus.mockResolvedValueOnce({ configured: true });
         await load();
-        expect(screen.getByRole('note')).toHaveTextContent(configured ? 'Canal Telegram configurado' : 'Telegram no está configurado');
+        expect(screen.getByRole('link', { name: 'Telegram configurado en el servidor' })).toHaveAttribute('href', '/settings/conexiones');
+        expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    });
+
+    it('still warns when Telegram is known to be unavailable', async () => {
+        api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
+        await load();
+        expect(screen.getByRole('note')).toHaveTextContent('Telegram no está configurado. No se enviarán avisos por Telegram.');
+    });
+
+    it('does not turn a missing status into a claim that Telegram is off', async () => {
+        api.getTelegramStatus.mockResolvedValueOnce(null);
+        await load();
+        expect(screen.getByRole('link', { name: /Telegram: Sin comprobar/ })).toHaveAttribute('href', '/settings/conexiones');
+        expect(screen.queryByText('Telegram sin configurar')).not.toBeInTheDocument();
+    });
+
+    it('retains the configured channel note for an empty list', async () => {
+        api.getTelegramStatus.mockResolvedValueOnce({ configured: true });
+        api.getUserAlertsResult.mockResolvedValueOnce({ ok: true, alerts: [] });
+        render(<AlertsManager />);
+        expect(await screen.findByRole('note')).toHaveTextContent('Canal Telegram configurado en el servidor');
     });
 
     it('shows stale rule evaluation and saved trigger times, not a fresh successful comparison', async () => {

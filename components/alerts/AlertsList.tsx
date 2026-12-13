@@ -51,7 +51,7 @@ type Props = {
 };
 
 const CHIP =
-    'inline-flex min-h-11 items-center rounded-full border px-4 text-sm transition-colors';
+    'inline-flex min-h-11 items-center rounded-full border px-3 text-sm transition-colors sm:px-4';
 const CHIP_ON = 'border-teal-500 bg-teal-500/10 text-teal-200';
 const CHIP_OFF = 'border-gray-700 text-gray-300 hover:border-gray-500';
 
@@ -413,7 +413,7 @@ export function AlertsList(props: Props) {
 
     return (
         <div className="space-y-3">
-            <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-gray-300" data-testid="alerts-summary">
+            <p className="flex flex-wrap items-baseline gap-x-1 text-sm tabular-nums text-gray-300" data-testid="alerts-summary">
                 <strong className="text-base font-semibold text-gray-100">{total}</strong>
                 {' · '}{fired}
             </p>

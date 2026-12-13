@@ -394,6 +394,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const deliverySettled = channelResult?.check === channelCheck;
     const channelsData = deliverySettled ? channelResult.data : null;
     const channelsChecked = (deliverySettled && overviewSettled) || expiredChannelCheck === channelCheck;
+    const telegramLabel = !telegram
+        ? `${etiquetaCanal('telegram', ti)}: ${ti('alerts.form.channelUnknown')}`
+        : telegram.configured ? ti('alerts.channels.telegramConfigured') : ti('alerts.channels.telegramMissing');
     const channelsLoadError = channelsChecked && (channelsData === null || telegram === null);
     // Relee únicamente el estado de canales, sin perder el formulario,
     // reenviar una mutación ni aceptar la respuesta de una apertura anterior.
@@ -1050,10 +1053,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
 
     return (
         <>
-        <Card className="p-4 sm:p-6">
-            <div className="flex items-center justify-between gap-2 mb-4">
+        <Card className="p-3 sm:p-6">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
                 <div className="flex items-center gap-3">
-                    <Bell aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-400" />
+                    <Bell aria-hidden="true" className="hidden size-5 shrink-0 text-teal-400 min-[375px]:block" />
                     <h2 className="text-base font-semibold text-gray-100">{ti('alerts.manager.title')}</h2>
                 </div>
                 <Dialog open={!showingCache && open} onOpenChange={(next) => {
@@ -1252,13 +1255,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 </div>
             ) : null}
 
-            {telegram ? (
-                <div className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3" role="note">
-                    <p className="flex items-center gap-2 text-sm text-amber-200">
-                        <Send aria-hidden="true" className="h-4 w-4" />
-                        {telegram.configured ? ti('alerts.telegram.configured') : ti('alerts.telegram.notConfigured')}
-                    </p>
-                </div>
+            {/* La lista ya enlaza el estado de Telegram. Solo destacar una
+                interrupción real; en la vista vacía no hay resumen de canales. */}
+            {telegram && (!telegram.configured || alerts.length === 0) ? (
+                <p role="note" className={`mb-4 flex items-center gap-2 rounded-lg border p-3 text-sm ${telegram.configured
+                    ? 'border-gray-700/60 text-gray-300'
+                    : 'border-amber-900/60 bg-amber-950/20 text-amber-200'}`}>
+                    <Send aria-hidden="true" className="size-4 shrink-0" />
+                    {telegram.configured ? ti('alerts.telegram.configured') : ti('alerts.telegram.notConfigured')}
+                </p>
             ) : null}
 
             {!loading && cachedAt ? (
@@ -1447,15 +1452,13 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         }}
                         busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
                         channelsNotice={showingCache ? null :
-                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400" data-testid="alerts-channels-once">
+                            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
                                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                                     {ti('alerts.channels.emailPush')}
                                 </Link>
                                 <Link href="/settings/conexiones" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                    {telegram?.configured
-                                        ? ti('alerts.channels.telegramConfigured')
-                                        : ti('alerts.channels.telegramMissing')}
+                                    {telegramLabel}
                                 </Link>
                             </p>
                         }
