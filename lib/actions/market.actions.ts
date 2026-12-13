@@ -66,6 +66,15 @@ export async function getMarketMoversResult(limit = 10): Promise<MarketMoversRes
       `market:movers:${limit}`,
       () => researchRequest<MarketMovers>(`/api/market/movers?limit=${limit}`),
       45,
+      {
+        // Precálculo + SWR: el ranking es de la última sesión común (su
+        // session_date/as_of viajan en el payload); tras caducar se sirve
+        // el anterior al instante mientras se recalcula, sin bloquear el
+        // dashboard/screener con la consulta completa del universo.
+        staleSeconds: 600,
+        refreshAheadRatio: 0.8,
+        validate: (data) => Boolean(data && Array.isArray(data.gainers) && Array.isArray(data.losers) && Array.isArray(data.most_active)),
+      },
     );
     if (!payload || !Array.isArray(payload.gainers) || !Array.isArray(payload.losers) || !Array.isArray(payload.most_active)) {
       throw new Error('Respuesta de movimientos no válida');
@@ -97,6 +106,14 @@ export async function getMarketIndicesResult(): Promise<MarketIndicesResult> {
       'market:indices',
       () => researchRequest<{ indices: MarketIndex[] }>('/api/market/indices'),
       45,
+      {
+        // Precálculo + SWR (cada fila lleva su priceAsOf/sessionDate): el
+        // render tras caducar no espera al backend, sirve la foto anterior
+        // y recalcula en segundo plano.
+        staleSeconds: 300,
+        refreshAheadRatio: 0.8,
+        validate: (data) => Boolean(data && Array.isArray(data.indices)),
+      },
     );
     // F152: normaliza la unidad en la frontera - las respuestas legacy sin
     // `unit` (caché antigua) se resuelven por símbolo conocido, no por «USD
