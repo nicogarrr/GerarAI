@@ -127,11 +127,18 @@ describe('/screener: prerender y cobertura de ramas', () => {
       rowOf('NADA', { changePercent: null }),
     ]));
     const html = await renderHtml();
-    // El espacio antes de % es NBSP en es-ES: \s* lo cubre.
-    expect(html).toMatch(/font-mono text-gray-500">0,00\s*%/);
-    expect(html).toMatch(/font-mono text-good">\+0,01\s*%/);
-    expect(html).toMatch(/font-mono text-bad">-0,01\s*%/);
-    expect(html).toMatch(/font-mono text-gray-500">N\/D/);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    for (const [ticker, tone, expected] of [
+      ['PLANO', 'text-gray-500', /^0,00\s*%$/],
+      ['SUBE', 'text-good', /^\+0,01\s*%$/],
+      ['BAJA', 'text-bad', /^-0,01\s*%$/],
+      ['NADA', 'text-gray-500', /^N\/D$/],
+    ] as const) {
+      const row = doc.querySelector('tbody a[href="/research/' + ticker + '"]')?.closest('tr');
+      const value = row?.querySelector('[data-col="change"] span:last-child');
+      expect(value?.classList.contains(tone), ticker).toBe(true);
+      expect(value?.textContent, ticker).toMatch(expected);
+    }
   });
 
   it('backend caído (error propio): aviso ámbar en línea, índices unavailable y motor caído', async () => {
@@ -154,14 +161,14 @@ describe('/screener: prerender y cobertura de ramas', () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
     const html = await renderHtml({ sector: 'Energy' });
     expect(html).not.toContain('Reintentar');
-    expect(html).toContain('/screeners');
+    expect(html).toContain('href="/screener?tab=filtros"');
   });
 
   it('sector desconocido cae al valor por defecto (Information Technology)', async () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
     const html = await renderHtml({ sector: 'SectorInventado' });
     expect(mocks.getScreenerStocksRealWithStatus).toHaveBeenCalledWith({ sector: 'Information Technology', limit: 25 });
-    expect(html).toContain('/screeners');
+    expect(html).toContain('href="/screener?tab=filtros"');
   });
 
   it('vista bajadas: línea de sesión con un solo excluido (singular) y sin excluded_illiquid', async () => {
@@ -225,8 +232,8 @@ describe('/screener: prerender y cobertura de ramas', () => {
   it('CTA al screener completo (es): copy neutral, sin cifras fijas ni promesas no verificadas', async () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
     const html = await renderHtml();
-    expect(html).toContain('Esta vista rápida muestra solo una selección de grandes valores');
-    expect(html).toContain('/screeners');
+    expect(html).toContain('Vista rápida: solo grandes valores. El screener completo evalúa todo el mercado.');
+    expect(html).toContain('href="/screener?tab=filtros"');
     // Sin cifras sin fuente ni «filtros guardados y avisos» (no verificados).
     expect(html).not.toContain('35 grandes valores');
     expect(html).not.toContain('2.138');
@@ -237,8 +244,8 @@ describe('/screener: prerender y cobertura de ramas', () => {
     mocks.locale = 'en';
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
     const html = await renderHtml();
-    expect(html).toContain('This quick view shows only a selection of large caps');
-    expect(html).toContain('/screeners');
+    expect(html).toContain('Quick view: large caps only. The full screener evaluates the whole market.');
+    expect(html).toContain('href="/screener?tab=filtros"');
     expect(html).not.toContain('35 US large caps');
     expect(html).not.toContain('2,138');
     expect(html).not.toContain('saved filters and alerts');
