@@ -496,8 +496,6 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
     'browser:HTMLElement, createContext, useRef, useEffect, useState, browser:window, jsx-onPointerDown, jsx-onClick, jsx-onFocus, jsx-spread, jsx-onLess, jsx-onClear, useContext, useLayoutEffect, browser:document, jsx-onPointerEnter, jsx-onPointerLeave, jsx-onBlur, browser:requestAnimationFrame, browser:cancelAnimationFrame, importa cliente: components/liquid-glass/glass-button.tsx, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
   'components/brain/HeaderBrainButton.tsx': 'jsx-onClick, importa cliente: lib/i18n/client.tsx',
   'components/knowledge/KnowledgeHubTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
-  'components/market/MarketsHubTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
-  'components/portfolio/PortfolioRiskTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
   'components/portfolio/WhatIfSimulator.tsx':
     'useState, jsx-onChange, jsx-onClick, importa cliente: components/ui/panel.tsx, importa cliente: lib/i18n/client.tsx',
   'components/screener/ScreenerTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
