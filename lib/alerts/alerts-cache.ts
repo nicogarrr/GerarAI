@@ -65,6 +65,15 @@ function isTriggered(value: unknown): value is TriggeredAlertDelivery {
     if (!isOptionalString(value.sourceUrl) || !isOptionalString(value.companyName)) return false;
     if (!isOptionalString(value.eventDate) || !isOptionalString(value.eventDateSource)) return false;
     if (!isOptionalString(value.eventForm) || !isOptionalString(value.eventHeadline)) return false;
+    if (value.digest !== undefined && value.digest !== null) {
+        if (!isRecord(value.digest) || !Array.isArray(value.digest.items)) return false;
+        if (!isOptionalString(value.digest.asOf) || !isOptionalString(value.digest.coverage)) return false;
+        for (const item of value.digest.items) {
+            if (!isRecord(item) || typeof item.ticker !== 'string') return false;
+            if (!(item.pct === null || isFiniteNumber(item.pct))) return false;
+            if (!isOptionalString(item.status)) return false;
+        }
+    }
     return true;
 }
 
