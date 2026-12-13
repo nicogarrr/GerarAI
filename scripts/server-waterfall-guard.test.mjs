@@ -26,13 +26,16 @@ function assertWatchlistParallelStreaming(watchlist) {
     const first = Math.min(datedStart, monitorStart);
     const second = Math.max(datedStart, monitorStart);
     assert.doesNotMatch(watchlist.slice(first, second), /await\s/, 'no puede haber un await entre el lanzamiento de dated changes y el de monitor');
-    const basicsStart = watchlist.indexOf("await ssr.measure('basics', () => getResearchCompaniesBasics(");
-    assert.ok(basicsStart === -1 || (datedStart < basicsStart && monitorStart < basicsStart), 'dated changes y monitor deben lanzarse antes del await del batch de basics');
+    const basicsStart = watchlist.indexOf("const batchedBasics = ssr.measure('basics', () => getResearchCompaniesBasics(");
+    assert.ok(datedStart < basicsStart && monitorStart < basicsStart && basicsStart < join, 'los tres lanzamientos deben preceder a la espera acotada');
+    assert.doesNotMatch(watchlist.slice(second, basicsStart), /await\s/);
     // Default/symbol order streams monitor decorations. Every explicit metric
     // sort (including earnings) still joins the same already-started monitor.
     assert.match(watchlist, /const metricSort = sort !== 'added' && sort !== 'symbol';/);
     assert.match(watchlist, /case 'earnings': return stock\.monitor\?\.next_earnings_date \?\? null;/);
-    assert.match(watchlist, /await ssr\.measure\('dated-monitor-basics', \(\) => Promise\.all\(\[metricSort \? datedChangesPromise : Promise\.resolve\(\{\} as DatedMap\), metricSort \? monitorPromise : Promise\.resolve\(\{ items: \{\}, earningsStatus: 'pending' \} as MonitorData\), Promise\.all\(basicsPromises\)\]\)\)/);
+    assert.match(watchlist, /const allBasics = Promise\.all\(basicsPromises\);/);
+    assert.match(watchlist, /await ssr\.measure\('dated-monitor-basics', \(\) => Promise\.all\(\[\s*metricSort \? datedChangesPromise : Promise\.resolve\(\{\} as DatedMap\),\s*metricSort \? monitorPromise : Promise\.resolve\(\{ items: \{\}, earningsStatus: 'pending' \} as MonitorData\),\s*metricSort \? allBasics : withinBudget\(allBasics, BASICS_PAINT_BUDGET_MS\)\.then\(result => result\.value\),\s*\]\)\)/);
+    assert.match(watchlist, /<BasicsRowStream promise=\{basicsPromises\[index\]\} render=\{row\}/);
     assert.match(watchlist, /<MonitorStockStream promise=\{monitorPromise\} render=\{render\}/);
 }
 
@@ -45,6 +48,9 @@ test('waterfall guard rejects monitor and sorting regressions', () => {
         watchlist.replace('const monitorPromise = getWatchlistMonitor(', 'const monitorPromise = await getWatchlistMonitor('),
         watchlist.replace('const monitorPromise = getWatchlistMonitor(', 'await Promise.resolve(); const monitorPromise = getWatchlistMonitor('),
         watchlist.replace('metricSort ? monitorPromise :', 'false ? monitorPromise :'),
+        watchlist.replace('const batchedBasics = ssr.measure(', 'const batchedBasics = await ssr.measure('),
+        watchlist.replace('metricSort ? allBasics :', 'true ? allBasics :'),
+        watchlist.replace('promise={basicsPromises[index]}', 'promise={basicsPromises[0]}'),
         watchlist.replace("sort !== 'added' && sort !== 'symbol'", "sort !== 'added' && sort !== 'symbol' && sort !== 'earnings'"),
         watchlist.replace('promise={monitorPromise}', 'promise={Promise.resolve({items:{}})}'),
         watchlist.replace("case 'earnings': return stock.monitor?.next_earnings_date ?? null;", "case 'earnings': return null;"),

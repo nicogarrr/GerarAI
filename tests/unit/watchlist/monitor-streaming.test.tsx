@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // /watchlist no debe esperar a getDcaSignals (7,9 s medidos en prod por
 // rendimiento movil, 2026-11-14) para devolver el documento: el panel DCA y
@@ -10,6 +10,9 @@ const m = vi.hoisted(() => ({
   dca: vi.fn(),
   monitor: vi.fn(),
   basics: vi.fn(),
+  single: vi.fn(),
+  entry: vi.fn(),
+  state: vi.fn(),
 }));
 vi.mock('@/lib/actions/watchlist-new-13f.actions',()=>({getWatchlistNew13f:async()=>({items:[],unavailable:false})}));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: m.dated }));
@@ -23,14 +26,14 @@ vi.mock('@/lib/i18n/server', () => ({
   }),
 }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({
-  getWatchlistState: async () => ({ items: [{ symbol: 'AAPL', addedAt: new Date(0), analysis: null }], unavailable: false }),
+  getWatchlistState: m.state,
   getWatchlistThesisCoverage: async () => ({ coverage: null, unavailable: true }),
-  getWatchlistEntryData: async (symbol: string) => ({ symbol, name: 'Apple', exchange: 'NASDAQ', currency: 'USD', price: 100, change: 1, changePercent: 1, marketCap: 1, peRatio: 10, priceKind: 'live', priceAsOf: null, quoteSymbol: null }),
+  getWatchlistEntryData: m.entry,
   getWatchlistMonitor: m.monitor,
 }));
 vi.mock('@/lib/actions/market-workspace.actions', () => ({
   getResearchCompaniesBasics: m.basics,
-  getResearchCompanyBasics: async () => null,
+  getResearchCompanyBasics: m.single,
 }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({ getProfile: async () => null }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioFxContext: async () => ({ fxRates: {}, baseCurrency: 'EUR' }) }));
@@ -60,10 +63,19 @@ async function renderPage() {
 }
 
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.state.mockResolvedValue({ items: [{ symbol: 'AAPL', addedAt: new Date(0), analysis: null }], unavailable: false });
+  m.single.mockResolvedValue(null);
+  m.basics.mockResolvedValue({ AAPL: { name: 'Apple', exchange: 'NASDAQ', currency: 'USD' } });
+  m.entry.mockImplementation(async (symbol: string) => ({ symbol, name: 'Apple', exchange: 'NASDAQ', currency: 'USD', price: 100, change: 1, changePercent: 1, marketCap: 1, peRatio: 10, priceKind: 'live', priceAsOf: null, quoteSymbol: null }));
+  m.dated.mockResolvedValue({});
+  m.dca.mockResolvedValue({ data: null, unavailable: false });
+  m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'ok' });
+});
+
 describe('monitor latency is not document latency',()=>{
  it('returns header and initial rows while monitor remains unresolved',async()=>{
-  m.basics.mockResolvedValue({ AAPL: { name: 'Apple', exchange: 'NASDAQ', currency: 'USD' } });
-  m.dated.mockResolvedValue({});m.dca.mockResolvedValue({data:null,unavailable:false});
   m.monitor.mockReturnValue(new Promise(()=>{}));
   const started=performance.now();
   const result=await Promise.race([renderPage(),new Promise(resolve=>setTimeout(()=>resolve('blocked'),2500))]);
@@ -99,14 +111,78 @@ describe('monitor latency is not document latency',()=>{
   const page=await pending;
   expect(find(page,'MonitorStockStream')).toHaveLength(0);
  });
- it('does not claim basics are streamed: unresolved master still blocks',async()=>{
-  let release!: (value: unknown)=>void;
-  m.monitor.mockResolvedValue({items:{},earningsStatus:'ok'});
-  m.basics.mockReturnValue(new Promise(resolve=>{release=resolve}));
-  let returned=false;
-  const pending=renderPage().then(value=>{returned=true;return value});
-  await new Promise(resolve=>setTimeout(resolve,20));expect(returned).toBe(false);
-  release({});await pending;
- });
+});
 
+describe('primer enlace de Seguimiento', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const visible = (el: unknown): string => {
+    if (typeof el === 'string') return el;
+    if (Array.isArray(el)) return el.map(visible).join(' ');
+    const props = (el as El | undefined)?.props;
+    return props ? [props.href, visible(props.children), visible(props.fallback)].join(' ') : '';
+  };
+  const resolveStream = (el: El) => (el.type as (props: unknown) => Promise<unknown>)(el.props);
+
+  it.each(['added', 'symbol'])('permite abrir la ficha por %s sin esperar al lote ni inventar precios', async sort => {
+    const batch = Promise.withResolvers<unknown>();
+    m.basics.mockReturnValue(batch.promise);
+    const page = WatchlistPage({ searchParams: Promise.resolve({ sort }) });
+    await vi.advanceTimersByTimeAsync(150);
+    const shell = await Promise.race([page, Promise.resolve(null)]);
+    const [row] = find(shell, 'WatchlistEntry');
+    expect(visible(row)).toContain('/research/AAPL');
+    expect(visible(row)).toContain('common.states.loading');
+    expect(visible(row)).not.toContain('watchlist.page.noData');
+    expect(find(row, 'WatchlistBuyAction')).toHaveLength(0);
+    expect(m.entry).not.toHaveBeenCalled();
+    expect(m.single).not.toHaveBeenCalled();
+
+    // Un lote más lento que los 3 s de la fila no consume su presupuesto.
+    await vi.advanceTimersByTimeAsync(3100);
+    const master = { name: 'Apple', currency: 'USD', exchange: 'NASDAQ' };
+    batch.resolve({ AAPL: master });
+    const details = await resolveStream(find(shell, 'BasicsRowStream')[0]);
+    const quoted = await resolveStream(find(details, 'EntryRowStream')[0]);
+    expect(m.entry).toHaveBeenCalledExactlyOnceWith('AAPL', master);
+    expect(visible(quoted)).toContain('$100');
+    expect(m.basics).toHaveBeenCalledTimes(1);
+    expect(m.single).not.toHaveBeenCalled();
+  });
+
+  it('una lectura individual lenta no retiene las demás ni cambia su divisa', async () => {
+    const slow = Promise.withResolvers<unknown>();
+    const master = { name: 'Empresa parisina', currency: 'EUR', exchange: 'XPAR' };
+    m.state.mockResolvedValue({ items: ['SLOW', 'FAST'].map(symbol => ({ symbol, addedAt: new Date(0), analysis: null })), unavailable: false });
+    m.basics.mockResolvedValue(null);
+    m.single.mockImplementation(async (symbol: string) => symbol === 'SLOW' ? slow.promise : master);
+    m.entry.mockResolvedValue(null);
+    const page = renderPage();
+    await vi.advanceTimersByTimeAsync(150);
+    const shell = await Promise.race([page, Promise.resolve(null)]);
+    const rows = find(shell, 'BasicsRowStream');
+    expect(rows).toHaveLength(2);
+    const fast = await resolveStream(rows[1]);
+    expect(visible(fast)).toContain(master.name);
+    expect(m.entry).toHaveBeenCalledExactlyOnceWith('FAST', master);
+    slow.resolve(null);
+    await resolveStream(rows[0]);
+    const [summary] = find(shell, 'StocksStream');
+    const stocks = await summary.props?.promise;
+    expect(stocks).toMatchObject([{ symbol: 'SLOW' }, { symbol: 'FAST', currency: 'EUR', price: null }]);
+    expect(m.single).toHaveBeenCalledTimes(2);
+  });
+
+  it('una ordenación por métrica sigue esperando al maestro', async () => {
+    const batch = Promise.withResolvers<unknown>();
+    m.basics.mockReturnValue(batch.promise);
+    const page = WatchlistPage({ searchParams: Promise.resolve({ sort: 'price' }) });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(await Promise.race([page, Promise.resolve(null)])).toBeNull();
+    batch.resolve({ AAPL: { name: 'Apple', currency: 'USD' } });
+    const result = await page;
+    expect(find(result, 'BasicsRowStream')).toHaveLength(0);
+    expect(find(result, 'WatchlistEntry')).toHaveLength(1);
+  });
 });

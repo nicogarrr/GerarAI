@@ -28,7 +28,7 @@ import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
 import { contextualTags, valuationBreakdown } from '@/lib/watchlist/list-overview';
 import { sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
-import { WATCHLIST_ROW_BUDGET_MS } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
 import { MARKET_CAP_GAP_REASONS, marketCapGapReason, type MarketCapGapReason } from '@/lib/watchlist/market-cap-gap';
 import { emptyWatchlistEntry } from '@/lib/watchlist/entry-fallback';
 import New13fSection from '@/components/watchlist/New13fSection';
@@ -119,6 +119,15 @@ async function DcaBadgeStream({ promise, symbol }: { promise: Promise<DcaSignals
     return <DcaLevelBadge item={dcaBySymbol.get(symbol)} signalMonths={dca.data?.signal_months ?? null} compact />;
 }
 
+/** La ficha ya es navegable con el símbolo. No mostrar cifras, acciones
+    ni «sin datos» hasta conocer la bolsa y la divisa del listado real. */
+async function BasicsRowStream({ promise, render }: {
+    promise: Promise<ResearchCompanyBasics | null>;
+    render: (basics: ResearchCompanyBasics | null) => ReactNode;
+}) {
+    return <>{render(await promise)}</>;
+}
+
 type SettledEntry = { ok: true; value: WatchlistEntryData | null } | { ok: false };
 
 /** Fila con sus datos de entrada (cotización viva, cap, PER) por streaming:
@@ -175,6 +184,9 @@ async function DatedValuationGrid({ stocks, promise }: { stocks: WatchlistEntryD
 // Página corta (móvil primero): 12 filas por página. Con 20 la lista se
 // hacía larga en pantallas pequeñas y cada carga cotizaba más símbolos.
 const PAGE_SIZE = 12;
+// Gracia de presentación, no un timeout de datos. Evita un segundo
+// esqueleto en caché caliente; en frío cada símbolo continúa en vuelo.
+const BASICS_PAINT_BUDGET_MS = 100;
 
 export default async function WatchlistPage({
     searchParams,
@@ -257,14 +269,16 @@ export default async function WatchlistPage({
     // símbolo y carga (20+ round trips; oleada de 16 medida en prod a ~0,9 s,
     // 2026-10-30). Si el backend aún no sirve el agregado (despliegue
     // escalonado front/back) se mantiene la oleada por símbolo.
-    const batchedBasics = await ssr.measure('basics', () => getResearchCompaniesBasics(pageSymbols));
-    const basicsPromises = pageItems.map((item) => {
+    const batchedBasics = ssr.measure('basics', () => getResearchCompaniesBasics(pageSymbols));
+    const basicsPromises = pageItems.map(async (item) => {
         const symbol = item.symbol.trim().toUpperCase();
-        return batchedBasics
-            ? Promise.resolve(batchedBasics[symbol] ?? null)
-            : getResearchCompanyBasics(symbol);
+        const batch = await batchedBasics;
+        return batch ? batch[symbol] ?? null : getResearchCompanyBasics(symbol);
     });
-    const entryPromises = pageItems.map((item, index) => {
+    const entryPromises = pageItems.map(async (item, index) => {
+        // Como antes: el lote queda fuera del presupuesto de cotización;
+        // la lectura individual de respaldo sí cuenta dentro de los 3 s.
+        await batchedBasics;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const basicsPromise = basicsPromises[index];
         return Promise.race([
@@ -310,10 +324,15 @@ export default async function WatchlistPage({
     const notFoundBySymbol = new Map<string, Promise<boolean>>(
         pageItems.map((item, index) => [item.symbol.trim().toUpperCase(), notFoundPromises[index]]),
     );
-    // Default/symbol order streams monitor-only decorations. Explicit metric
-    // order keeps the previous wait, especially earnings ordering. Basics remain
-    // a document dependency; this does not claim to remove their latency.
-    const [datedChanges, monitorData, basicsList] = await ssr.measure('dated-monitor-basics', () => Promise.all([metricSort ? datedChangesPromise : Promise.resolve({} as DatedMap), metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending' } as MonitorData), Promise.all(basicsPromises)]));
+    // Por alta o símbolo el orden ya se conoce. Con orden por métrica
+    // hacen falta todos los datos antes de ordenar y paginar.
+    const allBasics = Promise.all(basicsPromises);
+    const [datedChanges, monitorData, initialBasics] = await ssr.measure('dated-monitor-basics', () => Promise.all([
+        metricSort ? datedChangesPromise : Promise.resolve({} as DatedMap),
+        metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending' } as MonitorData),
+        metricSort ? allBasics : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
+    ]));
+    const basicsList = initialBasics ?? [];
 
     // Construye la fila con la entrada ya resuelta. Precio y divisa del
     // LISTADO REAL (master), nunca del ticker desnudo: Finnhub free lo
@@ -357,7 +376,7 @@ export default async function WatchlistPage({
     // cap por streaming (sin orden por métrica). Con orden por métrica se
     // espera por completo antes de ordenar, como antes.
     const entriesStocksPromise: Promise<WatchlistStock[]> = Promise.all(
-        entryPromises.map((promise, index) => promise.then((settled) => buildStock(pageItems[index], basicsList[index] ?? null, settled, {}))),
+        entryPromises.map(async (promise, index) => buildStock(pageItems[index], await basicsPromises[index], await promise, {})),
     );
     const watchlistStocks: WatchlistStock[] = metricSort
         ? await ssr.measure('entries', () => Promise.all(entryPromises.map((promise, index) => promise.then((settled) => buildStock(pageItems[index], basicsList[index] ?? null, settled, datedChanges)))))
@@ -599,21 +618,44 @@ export default async function WatchlistPage({
             </Suspense>
         );
 
-    // Sin orden por métrica la cotización viva de cada fila llega por streaming:
-    // el documento pinta la fila con los basics del master (nombre, bolsa,
-    // divisa, monitor) y la fila se repinta cuando la cadena resuelve
-    // (presupuesto 3 s; LCP 10 s medido en prod, 2026-11-14). Fallback = fila
-    // con basics; el estado final es idéntico al de antes. Con orden por
-    // métrica ya se esperó todo antes de ordenar: render directo.
-    const streamEntry = (baseStock: WatchlistStock, index: number, render: (stock: WatchlistStock) => ReactNode): ReactNode =>
-        metricSort ? dated(baseStock, render) : (
-            <Suspense key={baseStock.symbol} fallback={dated(baseStock, render)}>
+    // La fila mantiene el enlace y la reserva para las nueve métricas.
+    // WatchlistEntry conserva el foco del enlace al sustituirla.
+    const pendingRow = (symbol: string) => (
+        <WatchlistEntry as="tr" symbol={symbol} className="grid grid-cols-2 gap-x-4 gap-y-3 max-xl:[&>td]:p-0 rounded-xl border border-gray-700/60 bg-gray-900/60 p-4 xl:table-row xl:h-30 xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0">
+            <TableCell className="col-span-2 block min-w-0 max-xl:min-h-28 xl:col-span-1 xl:table-cell">
+                <div className="flex min-w-0 items-center gap-3">
+                    <span aria-hidden="true" className="size-11 shrink-0 rounded-lg bg-gray-800 xl:size-10" />
+                    <div className="min-w-0">
+                        <Link prefetch={false} href={`/research/${symbol}`} className="flex min-h-11 items-center truncate text-lg font-bold text-gray-100 hover:text-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 xl:text-base">{symbol}</Link>
+                        <span className="text-sm text-gray-400" aria-busy="true">{t('common.states.loading')}</span>
+                    </div>
+                </div>
+            </TableCell>
+            {Array.from({ length: 9 }, (_, i) => (
+                <TableCell key={i} aria-busy="true" className="block h-14 xl:table-cell">
+                    <span aria-hidden="true" className="block h-4 w-2/3 rounded bg-gray-800 xl:ml-auto" />
+                </TableCell>
+            ))}
+        </WatchlistEntry>
+    );
+
+    const streamEntry = (baseStock: WatchlistStock, index: number, render: (stock: WatchlistStock) => ReactNode): ReactNode => {
+        if (metricSort) return dated(baseStock, render);
+        const row = (basics: ResearchCompanyBasics | null) => (
+            <Suspense key={baseStock.symbol} fallback={dated(initialStock(pageItems[index], basics), render)}>
                 <EntryRowStream
                     promise={entryPromises[index]}
-                    render={(settled) => dated(buildStock(pageItems[index], basicsList[index] ?? null, settled, {}), render)}
+                    render={(settled) => dated(buildStock(pageItems[index], basics, settled, {}), render)}
                 />
             </Suspense>
         );
+        if (initialBasics) return row(initialBasics[index]);
+        return (
+            <Suspense key={baseStock.symbol} fallback={pendingRow(baseStock.symbol)}>
+                <BasicsRowStream promise={basicsPromises[index]} render={row} />
+            </Suspense>
+        );
+    };
 
     // Badge «No encontrado»/«sin datos» por streaming: el documento no espera
     // al perfil del proveedor (cadena de 3 s en frío tras los basics); el
@@ -1043,7 +1085,7 @@ export default async function WatchlistPage({
         {metricSort ? (
             <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />
         ) : (
-            <Suspense fallback={<ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />}>
+            <Suspense fallback={initialBasics ? <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} /> : null}>
                 <StocksStream promise={entriesStocksPromise} render={(stocks) => <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} />} />
             </Suspense>
         )}
