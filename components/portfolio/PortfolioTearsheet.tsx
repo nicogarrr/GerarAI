@@ -58,7 +58,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
                     <p className="text-sm text-gray-400">
                         {ti('portfolio.tearsheetExtra.noData')}
                     </p>
-                    {userId ? <TwrRebuildSection userId={userId} /> : null}
+                    {userId && tearsheet?.status !== 'no_portfolio' ? <TwrRebuildSection userId={userId} /> : null}
                 </CardContent>
             </Card>
         );
@@ -80,12 +80,36 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
         { label: ti('portfolio.tearsheet.winRate'), value: enoughHistory ? formatRatioPercent(metrics.win_rate) : insufficient, icon: Target, color: enoughHistory ? 'text-blue-400' : 'text-gray-500', muted: !enoughHistory },
     ];
 
+    // El tramo continuo de retornos puede terminar antes de la última
+    // valoración (p. ej., por una sesión sin retorno). No prolongarlo con
+    // la fecha de posiciones ni repetir la fecha cuando coinciden.
+    const qualification = tearsheet.qualification;
+    const end = qualification?.end_date;
+    const period = !end ? '' : qualification?.continuous === false && qualification.start_date
+        ? ti('portfolio.tearsheetExtra.gapPeriod', { start: f.formatDate(qualification.start_date), end: f.formatDate(end) })
+        : ti('portfolio.tearsheetExtra.returnsAsOf', { date: f.formatDate(end) });
+    const summary = (
+        <p className={enoughHistory ? 'mt-3 break-words text-xs text-gray-500' : 'mb-3 break-words text-sm text-gray-300'}>
+            {ti('portfolio.tearsheetExtra.summaryLine', {
+                observations: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.returnOne') : ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations }),
+                cumReturn: formatRatioPercent(metrics.cumulative_return),
+                best: formatRatioPercent(metrics.best_day, 2, 'always'),
+                worst: formatRatioPercent(metrics.worst_day, 2, 'always'),
+            })}
+            {period}
+            {tearsheet.exposure ? ti('portfolio.tearsheetExtra.exposurePositions', { positions: tearsheet.exposure.n_positions === 1 ? ti('portfolio.tearsheetExtra.positionOne') : ti('portfolio.tearsheetExtra.positionMany', { n: tearsheet.exposure.n_positions }) }) : ''}
+            {tearsheet.exposure && tearsheet.exposure.snapshot_date !== end
+                ? ti('portfolio.tearsheetExtra.exposureAsOf', { date: f.formatDate(tearsheet.exposure.snapshot_date) }) : ''}
+        </p>
+    );
+
     return (
         <Card>
             <CardHeader className="pb-2">
                 <CardTitle className="text-lg text-gray-100">{ti('portfolio.tearsheetExtra.title')}</CardTitle>
             </CardHeader>
             <CardContent>
+                {enoughHistory ? null : summary}
                 {/* A 390px el valor real "-100,00 %" no cabe con text-2xl en
                     tres columnas (medido 17-nov-2026 en dev: "-13,46 %" y
                     "56,47 %" se tocaban). Escala gradual como PortfolioSummary
@@ -109,19 +133,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
                         {userId ? <TwrRebuildSection userId={userId} /> : null}
                     </>
                 )}
-                {/* La línea de sesiones/fechas es larga y se cortaba a la
-                    derecha («datos hasta el 1…», auditoría 7 §4): que parta
-                    por palabras en vez de depender del ancho del contenedor. */}
-                <p className="mt-3 break-words text-xs text-gray-500">
-                    {ti('portfolio.tearsheetExtra.summaryLine', {
-                        observations: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.returnOne') : ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations }),
-                        cumReturn: formatRatioPercent(metrics.cumulative_return),
-                        best: formatRatioPercent(metrics.best_day, 2, 'always'),
-                        worst: formatRatioPercent(metrics.worst_day, 2, 'always'),
-                    })}
-                    {tearsheet.exposure ? ti('portfolio.tearsheetExtra.exposurePositions', { positions: tearsheet.exposure.n_positions === 1 ? ti('portfolio.tearsheetExtra.positionOne') : ti('portfolio.tearsheetExtra.positionMany', { n: tearsheet.exposure.n_positions }) }) : ''}
-                    {tearsheet.exposure ? ti('portfolio.tearsheetExtra.exposureAsOf', { date: f.formatDate(tearsheet.exposure.snapshot_date) }) : ''}
-                </p>
+                {enoughHistory ? summary : null}
             </CardContent>
         </Card>
     );
