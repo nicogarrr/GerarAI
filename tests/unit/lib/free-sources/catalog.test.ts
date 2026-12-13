@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FREE_SOURCES, freeSourcesEnabled, freeSourcesFor, parseFiscalAvgRate, parseFiscalDebt, parseFrankfurterEurUsd } from '@/lib/free-sources/catalog';
+import { FREE_SOURCES, freeIndicatorsForHorizon, freeSourcesEnabled, freeSourcesFor, parseFiscalAvgRate, parseFiscalDebt, parseFrankfurterEurUsd } from '@/lib/free-sources/catalog';
 
 describe('fuentes gratuitas por horizonte', () => {
     it('cada plazo tiene fuentes sin clave y ninguna promete tiempo real', () => {
@@ -13,6 +13,17 @@ describe('fuentes gratuitas por horizonte', () => {
         }
         expect(freeSourcesFor('largo').map((s) => s.id)).toContain('treasury-fiscal');
         expect(freeSourcesFor('intradia').map((s) => s.id)).toContain('kraken-coinbase');
+    });
+
+    it('filtra indicadores por plazo: intradía no recibe fuentes diarias/mensuales', () => {
+        const indicators = [
+            parseFiscalDebt({ data: [{ tot_pub_debt_out_amt: '38000000000000', record_date: '2026-12-11' }] })!,
+            parseFrankfurterEurUsd({ date: '2026-12-12', rate: 1.16 })!,
+        ];
+        expect(freeIndicatorsForHorizon(indicators, 'intradia')).toEqual([]);
+        expect(freeIndicatorsForHorizon(indicators, 'corto').map((i) => i.id)).toEqual(['ecb-eurusd']);
+        expect(freeIndicatorsForHorizon(indicators, 'medio')).toHaveLength(2);
+        expect(freeIndicatorsForHorizon(indicators, 'largo')).toHaveLength(2);
     });
 
     it('el flag nace apagado', () => {
