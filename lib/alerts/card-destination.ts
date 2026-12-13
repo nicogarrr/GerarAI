@@ -28,7 +28,13 @@ export function alertCardDestination(item: {
     id?: number | null;
     ticker?: string | null;
     sourceUrl?: string | null;
+    alert_type?: string | null;
 }): AlertCardDestination | null {
+    // El resumen diario no tiene ticker ni documento fuente: su detalle
+    // real es el digest de movimientos de la cartera, no /alerts.
+    if (item.alert_type === 'daily_digest') {
+        return { href: '/portfolio?tab=movimientos#portfolio-market-moves', external: false };
+    }
     if (item.ticker) {
         // Mismo destino que el CTA visible: la tarjeta decidible del aviso.
         return { href: alertThesisHref(item.ticker, item.id), external: false };
