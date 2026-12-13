@@ -153,6 +153,37 @@ def test_rounding_residual_goes_to_largest():
     assert sorted(row["amount"] for row in result["allocations"]) == [33.33, 33.33, 33.34]
 
 
+def test_half_cent_ties_do_not_create_negative_allocations_or_inflate_summary(db):
+    from app.api.routes.plan import contribution_split
+
+    _plan(
+        db,
+        [{"kind": "ticker", "label": t, "target_pct": 25, "band_pct": 5} for t in "ABCD"],
+        amount="0.02",
+    )
+    result = contribution_split(db)
+    assert result["status"] == "ok"
+    assert result["currency"] == "EUR"
+    assert result["unallocated"] == 0
+    assert sorted(row["amount"] for row in result["allocations"]) == [0, 0, 0.01, 0.01]
+    assert result["summary"].count("0,01 EUR") == 2
+
+
+def test_equal_weights_differ_by_at_most_one_cent_and_trim_receives_nothing():
+    candidates = [_cand(f"T{i}", "1", 1) for i in range(15)] + [_cand("TRIM", "25", -1)]
+    result = split_contribution(Decimal("1000"), candidates)
+    amounts = [row["amount"] for row in result["allocations"]]
+    assert amounts[-1] == 0
+    assert sorted(amounts[:-1]) == [66.66] * 5 + [66.67] * 10
+    assert result["unallocated"] == 0
+
+
+def test_last_cent_goes_to_the_largest_fraction_not_the_largest_weight():
+    candidates = [_cand(t, w, 1) for t, w in (("A", "56"), ("B", "36"), ("C", "8"))]
+    result = split_contribution(Decimal("0.04"), candidates)
+    assert [row["amount"] for row in result["allocations"]] == [0.02, 0.02, 0.0]
+
+
 def test_no_plan(db):
     assert build_contribution_split(db) == {"plan_exists": False}
 
