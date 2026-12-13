@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { InfoTip } from '@/components/ui/info-tip';
 
 import {
     getCriptoInforme,
@@ -45,8 +46,7 @@ export default async function CriptoPage() {
     if (informeRes.status === 'fulfilled') informe = informeRes.value;
     return (
         <main className="mx-auto w-full max-w-3xl px-4 py-6">
-            <h1 className="text-2xl font-semibold text-gray-100">{t('markets.cripto.title')}</h1>
-            <p className="mt-2 text-sm text-gray-400">{t('markets.cripto.intro')}</p>
+            <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('markets.cripto.title')}<InfoTip label={t('markets.cripto.title')}><p>{t('markets.cripto.intro')}</p></InfoTip></h1>
             <div className="mt-6 flex flex-col gap-8">
                 <FearGreedSection
                     data={sentiment}

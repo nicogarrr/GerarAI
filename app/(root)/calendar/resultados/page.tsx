@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Suspense } from 'react';
 import BackendOffline from '@/components/system/BackendOffline';
 import ResearchRateLimited from '@/components/research/ResearchRateLimited';
@@ -79,8 +80,7 @@ export default async function FollowedEarningsPage() {
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-2xl flex-col gap-6">
             <header>
-                <h1 className="text-2xl font-bold text-gray-100">{ti('calendar.earnings.pageTitle')}</h1>
-                <p className="text-sm text-gray-400">{ti('calendar.earnings.pageSubtitle')}</p>
+                <h1 className="flex items-center gap-1 text-2xl font-bold text-gray-100">{ti('calendar.earnings.pageTitle')}<InfoTip label={ti('calendar.earnings.pageTitle')}><p>{ti('calendar.earnings.pageSubtitle')}</p></InfoTip></h1>
             </header>
 
             {calendar.followed_count === 0 ? (

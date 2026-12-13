@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { InfoTip } from '@/components/ui/info-tip';
 
 import { ThesisModerationQueue } from '@/components/research/ThesisModerationQueue';
 import { getCommentReviewQueue } from '@/lib/actions/thesis-community.actions';
@@ -24,8 +25,7 @@ export default async function ModerationPage() {
   const queue = await getCommentReviewQueue();
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-6">
-      <h1 className="text-xl font-semibold text-gray-50">{t('ui.thesisModeration.title')}</h1>
-      <p className="mt-1 text-sm text-gray-400">{t('ui.thesisModeration.description')}</p>
+      <h1 className="flex items-center gap-1 text-xl font-semibold text-gray-50">{t('ui.thesisModeration.title')}<InfoTip label={t('ui.thesisModeration.title')}><p>{t('ui.thesisModeration.description')}</p></InfoTip></h1>
       <div className="mt-4">
         {queue.ok ? (
           <ThesisModerationQueue items={queue.data} />

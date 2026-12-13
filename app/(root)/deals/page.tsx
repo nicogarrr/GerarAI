@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { InfoTip } from '@/components/ui/info-tip';
 
 import { DealsList } from '@/components/deals/DealsList';
 import { getPublicDeals } from '@/lib/actions/public-deals.actions';
@@ -22,8 +23,7 @@ export default async function DealsPage() {
     const result = await getPublicDeals().catch(() => ({ status: 'disabled' as const, deals: [] as [] }));
     return (
         <main className="mx-auto w-full max-w-3xl px-4 py-6">
-            <h1 className="text-2xl font-semibold text-gray-100">{t('discover.deals.title')}</h1>
-            <p className="mt-2 text-sm text-gray-400">{t('discover.deals.intro')}</p>
+            <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('discover.deals.title')}<InfoTip label={t('discover.deals.title')}><p>{t('discover.deals.intro')}</p></InfoTip></h1>
             <div className="mt-6">
                 {result.status !== 'ok' ? (
                     <p role="status" className="text-sm text-gray-300">{t('discover.deals.disabled')}</p>

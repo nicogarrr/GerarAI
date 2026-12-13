@@ -1,4 +1,5 @@
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
+import { InfoTip } from '@/components/ui/info-tip';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BookOpen, Filter, Search as SearchIcon } from 'lucide-react';
@@ -92,8 +93,7 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
       <header className="flex flex-col gap-4 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-semibold uppercase text-teal-300">{t('search.kicker')}</p>
-          <h1 className="mt-1 text-3xl font-bold text-gray-100">{t('search.title')}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">{t('search.subtitle')}</p>
+          <h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{t('search.title')}<InfoTip label={t('search.title')}><p>{t('search.subtitle')}</p></InfoTip></h1>
         </div>
         <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/knowledge"><BookOpen aria-hidden="true" className="h-4 w-4" />{t('search.libraryLink')}</Link></Button>
       </header>
