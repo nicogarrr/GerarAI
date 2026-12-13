@@ -88,10 +88,13 @@ def _runway_val():
           "earnings_label": ""}
     rw = {"year": "2025", "cash": 300.0, "debt": 50.0, "operating_cash_flow": -140.0, "capex": 10.0, "free_cash_flow": -150.0,
           "burn": 150.0, "months": 24.0, "dilution_cagr": 0.15, "ev_to_cash": 2.5, "ev_to_revenue": 37.5,
-          "formulas": {"consumo": "c", "meses": "m", "dilucion": "d"}, "sources": {}}
+          "formulas": {"consumo": "c", "meses": "m", "dilucion": "d"},
+          "sources": {"ocf": {**_c(-140), "document": "FY25"}, "capex": {**_c(10), "document": "FY25"}}}
     return {"status": "not_meaningful", "reason": "sin beneficio", "starting_point": sp, "runway": rw,
             "method": {"chosen": "caja_runway", "kind": "pre_revenue", "kind_reason": "quema caja",
-                       "kind_method": "caja", "discarded": {}}, "citations": {}, "warnings": []}
+                       "kind_method": "caja", "discarded": {}}, "warnings": [],
+            "citations": {"cash_and_equivalents": {**_c(300), "document": "FY25"},
+                          "total_debt": {**_c(50), "document": "FY25"}}}
 
 
 def test_preingresos_tienen_tabla_de_caja_y_umbrales():

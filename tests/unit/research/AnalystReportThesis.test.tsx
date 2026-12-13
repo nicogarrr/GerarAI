@@ -27,10 +27,10 @@ describe('AnalystReportThesis', () => {
     ['en', 'Pending verification'],
   ] as const)('localiza solo el indicativo de cifra retirada (%s)', (locale, label) => {
     const ts: typeof t = (key, vars) => translateMessage(locale, key, vars);
-    const text = '90 %, [cifra no verificada]. 60,00 €.';
+    const text = '90 %, [cifra no verificada]. 60,00 €. [cifra no verificada].';
     const sections = [{ ...thesis.sections[0], text }];
     render(<AnalystReportThesis thesis={{ ...thesis, status: 'stripped', sections }} t={ts} />);
-    expect(screen.getByText('90 %, [' + label + ']. 60,00 €.')).toBeTruthy();
+    expect(screen.getByText('90 %, [' + label + ']. 60,00 €. [' + label + '].')).toBeTruthy();
     expect(screen.getByText(thesis.warnings[0])).toBeTruthy();
     expect(sections[0].text).toBe(text);
   });
@@ -53,6 +53,27 @@ describe('AnalystReportThesis', () => {
   it('sin tesis no pinta nada', () => {
     const { container } = render(<AnalystReportThesis thesis={null} t={t} />);
     expect(container.innerHTML).toBe('');
+  });
+
+  it.each([
+    ['es', '0 meses', 'sin consumo', 'No evaluable', 'Aportar evidencia', 'Umbral alcanzado', 'Falta el capex del ejercicio'],
+    ['en', '0 months', 'No cash burn', 'Not evaluable', 'Add evidence', 'Threshold triggered', 'Missing annual capital expenditure'],
+  ] as const)('distingue caja agotada, consumo nulo y falta de evidencia (%s)', (locale, zero, free, missing, action, alarm, why) => {
+    const ts: typeof t = (key, vars) => translateMessage(locale, key, vars);
+    const table = {
+      title: 'Qué vigilar: kill switches',
+      head: ['Métrica', 'Umbral', 'Hoy', 'Estado', 'Acción', 'Por qué'],
+      rows: [
+        ['Riesgo', '< 12 meses', '0 meses', 'saltado', '—', '—'],
+        ['Otro', '< 12 meses', 'sin consumo', 'No aplica', '—', '—'],
+        ['Periodo anterior', '< 12 meses', 'N/D', 'No evaluable', 'Aportar evidencia', 'sin capex'],
+      ],
+    };
+    const sections = [{ ...thesis.sections[0], key: 'que_vigilar', tables: [table] }];
+    render(<AnalystReportThesis thesis={{ ...thesis, sections }} t={ts} />);
+    const cells = within(screen.getByRole('table'));
+    for (const text of [zero, free, missing, action, alarm, why]) expect(cells.getByText(text)).toBeTruthy();
+    expect(table.rows[2][3]).toBe('No evaluable');
   });
 
   it('helpers puros', () => {
