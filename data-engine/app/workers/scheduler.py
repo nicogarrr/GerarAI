@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import logging
 import os
 import random
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
-from apscheduler.events import EVENT_JOB_EXECUTED
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, EVENT_JOB_MISSED
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.schedulers.blocking import BlockingScheduler
 
@@ -91,12 +92,28 @@ from app.workers.dramatiq_app import (
 )
 from app.workers.thesis_track_record_actors import refresh_thesis_track_record
 
+logger = logging.getLogger(__name__)
+
 JOB_DEFAULTS = {
     "replace_existing": True,
     "max_instances": 1,
     "coalesce": True,
     "misfire_grace_time": 900,
 }
+
+# Un job semanal/mensual perdido no se recupera solo: el jobstore es en
+# memoria, asi que si el scheduler esta parado (deploy, VM, cuelgue) a la
+# hora del domingo, al arrancar APScheduler calcula el SIGUIENTE domingo
+# y esa semana se pierde entera (splits/class-shares/insider weekly).
+# Dos defensas: (1) misfire_grace_time largo para que un executor
+# saturado o una pausa breve no descarte la corrida; (2) catch-up al
+# arrancar: si la ultima ocurrencia programada cayo dentro de la ventana
+# y no consta latido posterior (scheduler_heartbeat), se adelanta una
+# corrida escalonada. Los actores semanales son idempotentes/coalescidos,
+# asi que el peor caso es una corrida duplicada, no datos corruptos.
+WEEKLY_MISFIRE_GRACE_SECONDS = 48 * 3600
+MONTHLY_MISFIRE_GRACE_SECONDS = 7 * 86400
+_WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 
 
 # Un job por intervalo corto (<= 1 h) dispara una vez poco despues de arrancar el
@@ -153,17 +170,132 @@ def _default_jitter(trigger: str, trigger_args: dict) -> int:
     return 300
 
 
+def _cron_period_seconds(trigger_args: dict) -> int | None:
+    """Cadencia de un cron semanal/mensual simple, o None si no aplica.
+
+    Solo formas simples y derivables sin ambiguedad: day_of_week de un
+    solo dia (semanal) o day numerico (mensual), con hour/minute enteros.
+    Rangos (mon-fri), listas y horas compuestas quedan fuera a proposito.
+    """
+    if not isinstance(trigger_args.get("hour"), int):
+        return None
+    if not isinstance(trigger_args.get("minute", 0), int):
+        return None
+    dow = trigger_args.get("day_of_week")
+    if isinstance(dow, str) and dow in _WEEKDAYS:
+        return 7 * 86400
+    if isinstance(trigger_args.get("day"), int) and "day_of_week" not in trigger_args:
+        return 30 * 86400
+    return None
+
+
+def _last_cron_occurrence(trigger_args: dict, now: datetime) -> datetime | None:
+    """Ultima ocurrencia programada <= now de un cron semanal/mensual."""
+    period = _cron_period_seconds(trigger_args)
+    if period is None:
+        return None
+    tz_name = trigger_args.get("timezone")
+    if tz_name is None:
+        tz = UTC
+    elif isinstance(tz_name, str):
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(tz_name)
+    else:
+        return None
+    local_now = now.astimezone(tz)
+    hour, minute = trigger_args["hour"], trigger_args.get("minute", 0)
+    if period == 7 * 86400:
+        target = _WEEKDAYS[trigger_args["day_of_week"]]
+        days_back = (local_now.weekday() - target) % 7
+        candidate = (local_now - timedelta(days=days_back)).replace(
+            hour=hour, minute=minute, second=0, microsecond=0
+        )
+        if candidate > local_now:
+            candidate -= timedelta(days=7)
+        return candidate.astimezone(UTC)
+    # Mensual: mismo dia del mes; si aun no ha llegado, el mes anterior.
+    day = trigger_args["day"]
+    if not 1 <= day <= 28:
+        return None
+    candidate = local_now.replace(
+        day=day, hour=hour, minute=minute, second=0, microsecond=0
+    )
+    if candidate > local_now:
+        year = local_now.year - (1 if local_now.month == 1 else 0)
+        month = 12 if local_now.month == 1 else local_now.month - 1
+        candidate = candidate.replace(year=year, month=month)
+    return candidate.astimezone(UTC)
+
+
+def _catchup_fire_time(
+    job_id: str,
+    trigger_args: dict,
+    *,
+    now: datetime | None = None,
+    last_run=None,
+) -> datetime | None:
+    """Adelanto de arranque si la corrida semanal/mensual se perdio.
+
+    Dispara solo si la ultima ocurrencia cayo dentro de la ventana de
+    gracia (48 h semanal / 7 d mensual) y no consta latido posterior a
+    ella. El escalonado es determinista por job_id (60-900 s) para que
+    varios catch-ups no salgan en rafaga ni dependan del azar en tests.
+    """
+    period = _cron_period_seconds(trigger_args)
+    if period is None:
+        return None
+    grace = (
+        WEEKLY_MISFIRE_GRACE_SECONDS
+        if period == 7 * 86400
+        else MONTHLY_MISFIRE_GRACE_SECONDS
+    )
+    base = now or datetime.now(UTC)
+    occurrence = _last_cron_occurrence(trigger_args, base)
+    if occurrence is None or base - occurrence > timedelta(seconds=grace):
+        return None
+    if last_run is None:
+        from app.services.scheduler_heartbeat import last_run as _last_run
+
+        last_run = _last_run
+    seen = last_run(job_id)
+    if seen is not None and seen >= occurrence:
+        return None
+    stagger = 60 + (sum(job_id.encode()) % 841)
+    logger.warning(
+        "scheduler catch-up: %s perdio su corrida de %s; se adelanta %ss",
+        job_id, occurrence.isoformat(), stagger,
+    )
+    return base + timedelta(seconds=stagger)
+
+
 def _register(scheduler: BlockingScheduler, func, trigger: str, *, job_id: str, **trigger_args) -> None:
     trigger_args.setdefault("jitter", _default_jitter(trigger, trigger_args))
+    defaults = dict(JOB_DEFAULTS)
+    if trigger == "cron":
+        period = _cron_period_seconds(trigger_args)
+        if period == 7 * 86400:
+            defaults["misfire_grace_time"] = WEEKLY_MISFIRE_GRACE_SECONDS
+        elif period is not None:
+            defaults["misfire_grace_time"] = MONTHLY_MISFIRE_GRACE_SECONDS
+        if "next_run_time" not in trigger_args:
+            catchup = _catchup_fire_time(job_id, trigger_args)
+            if catchup is not None:
+                trigger_args["next_run_time"] = catchup
     if trigger == "interval" and "next_run_time" not in trigger_args:
         first = _startup_fire_time(trigger_args)
         if first is not None:
             trigger_args["next_run_time"] = first
+    # Un misfire_grace_time explicito en el registro gana al defecto:
+    # **JOB_DEFAULTS, **trigger_args con clave repetida lanzaria TypeError.
+    defaults.update(
+        {k: trigger_args.pop(k) for k in list(trigger_args) if k in defaults}
+    )
     scheduler.add_job(
         func,
         trigger,
         id=job_id,
-        **JOB_DEFAULTS,
+        **defaults,
         **trigger_args,
     )
 
@@ -284,6 +416,19 @@ def _heartbeat_listener(event) -> None:
     record_job(getattr(event, "job_id", "desconocido"))
 
 
+def _missed_or_error_listener(event) -> None:
+    """Rastro en log de corridas perdidas/fallidas (nunca rompe)."""
+    try:
+        logger.warning(
+            "scheduler job %s: %s (scheduled=%s)",
+            getattr(event, "job_id", "desconocido"),
+            "missed" if getattr(event, "code", None) == EVENT_JOB_MISSED else "error",
+            getattr(event, "scheduled_run_time", None),
+        )
+    except Exception:  # noqa: BLE001 - observabilidad
+        pass
+
+
 def build_scheduler(*, background: bool = False) -> BlockingScheduler | BackgroundScheduler:
     scheduler_cls = BackgroundScheduler if background else BlockingScheduler
     scheduler = scheduler_cls(timezone="UTC")
@@ -293,6 +438,9 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     add_listener = getattr(scheduler, "add_listener", None)
     if add_listener is not None:
         add_listener(_heartbeat_listener, EVENT_JOB_EXECUTED)
+        # Un job perdido/fallido no late (correcto), pero hasta ahora
+        # tampoco dejaba rastro: el domingo perdido era invisible.
+        add_listener(_missed_or_error_listener, EVENT_JOB_MISSED | EVENT_JOB_ERROR)
     # Direct, short outbox check: must not wait behind ingestion on default.
     _register(scheduler, reconcile_thesis_dispatches, "interval",
               job_id="thesis_dispatch_recovery", minutes=1)

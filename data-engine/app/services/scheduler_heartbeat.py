@@ -30,6 +30,10 @@ KEY_PREFIX = "scheduler:heartbeat:"
 
 _clients: dict[str, Any] = {}
 _clients_lock = threading.Lock()
+# Latch de lectura: si Redis no responde al arrancar, el catch-up semanal
+# se desactiva para este proceso tras el primer fallo (no se paga el
+# timeout por cada job semanal ni en cada build_scheduler de los tests).
+_read_failed = False
 
 
 def heartbeat_key(job_id: str) -> str:
@@ -80,3 +84,35 @@ def record_job(job_id: str, *, redis_url: str | None = None) -> bool:
             job_id, exc_info=True,
         )
         return False
+
+
+def last_run(job_id: str, *, redis_url: str | None = None) -> datetime | None:
+    """Ultimo latido de un job, o None si no hay / no se puede leer.
+
+    Fail-open como record_job: cualquier fallo devuelve None y activa el
+    latch de lectura. OJO: None significa "no consta ejecucion", no
+    "seguro que no corrio"; el catch-up del scheduler lo trata como
+    no ejecutado solo dentro de su ventana acotada y con actores
+    idempotentes/coalescidos, asi que un duplicado ocasional es el
+    precio de no perder una semana entera.
+    """
+    global _read_failed
+    if _read_failed:
+        return None
+    try:
+        url = redis_url or get_settings().redis_url
+        raw = _client_for(url).get(heartbeat_key(job_id))
+        if not raw:
+            return None
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8", "replace")
+        parsed = datetime.fromisoformat(str(raw).strip())
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    except Exception:
+        _read_failed = True
+        logger.warning(
+            "scheduler_heartbeat: no se pudo leer el latido de %s; "
+            "catch-up semanal desactivado en este proceso",
+            job_id, exc_info=True,
+        )
+        return None

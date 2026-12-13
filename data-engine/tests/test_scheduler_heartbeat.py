@@ -21,6 +21,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from apscheduler.events import EVENT_JOB_EXECUTED
+
 import app.workers.scheduler as sched
 from app.services import scheduler_heartbeat as hb
 
@@ -96,23 +98,28 @@ def test_listener_registrado_solo_en_ejecuciones_exitosas():
     """build_scheduler registra el latido sobre EVENT_JOB_EXECUTED: un job
     fallido no escribe latido, y el chequeo del host acaba alertando."""
     registrado = {}
+    listeners = []
 
     class Fake:
         def add_job(self, func, trigger, id=None, **kw):
             pass
 
         def add_listener(self, callback, mask):
-            registrado["callback"] = callback
-            registrado["mask"] = mask
+            listeners.append((callback, mask))
+            if mask == EVENT_JOB_EXECUTED:
+                registrado["callback"] = callback
+                registrado["mask"] = mask
 
     with patch.object(sched, "BlockingScheduler", return_value=Fake()), patch.object(
             sched, "tenant_contexts", return_value=[]), patch(
             "app.workers.dramatiq_app._redis_client", return_value=None):
         sched.build_scheduler()
 
-    from apscheduler.events import EVENT_JOB_EXECUTED
-
     assert registrado["mask"] == EVENT_JOB_EXECUTED
+    # Ademas, las corridas perdidas/fallidas dejan rastro (no laten).
+    from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_MISSED
+
+    assert any(mask == EVENT_JOB_MISSED | EVENT_JOB_ERROR for _, mask in listeners)
     with patch("app.services.scheduler_heartbeat.record_job") as rec:
         registrado["callback"](SimpleNamespace(job_id="queue_watchdog"))
     rec.assert_called_once_with("queue_watchdog")
@@ -135,3 +142,46 @@ def test_build_scheduler_sobrevive_a_fake_sin_add_listener():
             "app.workers.dramatiq_app._redis_client", return_value=None):
         sched.build_scheduler()
     assert fake.jobs > 0
+
+
+class FakeRedisGet(FakeRedis):
+    def __init__(self, value=None, *, fail=False):
+        super().__init__(fail=fail)
+        self.value = value
+
+    def get(self, key):
+        if self.fail:
+            raise ConnectionError("redis caido (fake)")
+        return self.value
+
+
+def test_last_run_parsea_iso_y_bytes(monkeypatch):
+    monkeypatch.setattr(hb, "_read_failed", False)
+    monkeypatch.setattr(
+        hb, "_client_for",
+        lambda url: FakeRedisGet(b"2026-12-13T05:13:00+00:00"),
+    )
+    assert hb.last_run("splits_tracked_weekly", redis_url="redis://fake:6379/0") == (
+        datetime(2026, 12, 13, 5, 13, tzinfo=UTC)
+    )
+
+
+def test_last_run_sin_clave_es_none_sin_latch(monkeypatch):
+    monkeypatch.setattr(hb, "_read_failed", False)
+    monkeypatch.setattr(hb, "_client_for", lambda url: FakeRedisGet(None))
+    assert hb.last_run("x", redis_url="redis://fake:6379/0") is None
+    assert hb._read_failed is False
+
+
+def test_last_run_fallo_es_failopen_con_latch(monkeypatch):
+    monkeypatch.setattr(hb, "_read_failed", False)
+    calls = []
+
+    def roto(url):
+        calls.append(url)
+        raise ConnectionError("sin redis (fake)")
+
+    monkeypatch.setattr(hb, "_client_for", roto)
+    assert hb.last_run("x", redis_url="redis://fake:6379/0") is None
+    assert hb.last_run("y", redis_url="redis://fake:6379/0") is None
+    assert len(calls) == 1  # el latch evita pagar el timeout por job
