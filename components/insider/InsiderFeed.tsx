@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useRouter } from 'next/navigation';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -176,8 +177,7 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
 
             {bigBuys.length > 0 ? (
                 <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                    <h2 className="text-sm font-semibold text-gray-100">{t('insider.feed.bigBuysTitle')}</h2>
-                    <p className="mt-1 text-xs text-gray-500">{t('insider.feed.bigBuysNote')}</p>
+                    <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('insider.feed.bigBuysTitle')}<InfoTip label={t('insider.feed.bigBuysTitle')}><p>{t('insider.feed.bigBuysNote')}</p></InfoTip></h2>
                     <ul className="mt-3 divide-y divide-gray-900 text-sm">
                         {bigBuys.map((buy) => (
                             <SignalLine key={`big-${buy.accession_number}-${buy.tx_line}`} signal={buy} />
