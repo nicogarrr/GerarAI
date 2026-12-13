@@ -30,7 +30,7 @@ test('EN cubre exactamente las mismas claves y no deja español', () => {
   for (const k of ['gold_central_banks', 'interest_rates', 'commodities', 'trucking_freight', 'ai_investment', 'hormuz_oil', 'energy', 'semiconductors', 'dollar_fx', 'inflation', 'china_supply_chains', 'us_trade_policy']) {
     assert.notEqual(etiquetaTemaMacro(k, 'en'), etiquetaTemaMacro(k), k);
   }
-  assert.equal(etiquetaTipoEvento('clave_futura', 'en'), 'clave_futura');
+  assert.equal(etiquetaTipoEvento('clave_futura', 'en'), 'clave futura');
   assert.equal(TICKER_BADGE_LABELS_EN.portfolio, 'In portfolio');
 });
 
