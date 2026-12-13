@@ -426,15 +426,11 @@ export default async function WatchlistPage({
     const rankSummaryEl = (data: MonitorData) => {
         const stocks = metricSort ? watchlistStocks : watchlistStocks.map(stock => ({...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null}));
         const rankSummary = valueRankSummary(stocks.map((stock) => stock.monitor?.valuation_rank));
-        const judged = stocks.filter((stock) => valueRankKey(stock.monitor?.valuation_rank) !== null);
-        const byThesis = judged.filter((stock) => stock.monitor?.fair_value_source === 'tesis').length;
-        const byEngine = judged.length - byThesis;
-        const fairValueSourceNote = [
-            byThesis > 0 ? t('watchlist.page.fairValue.byThesis', { count: byThesis }) : null,
-            byEngine > 0 ? t('watchlist.page.fairValue.byEngine', { count: byEngine }) : null,
-        ].filter(Boolean).join(', ');
-
-        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{t('watchlist.page.fairValue.summary', { source: fairValueSourceNote, peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear })}</p> : rankSummarySlot;
+        // La procedencia (tesis/motor) se dice UNA vez, en la nota de la
+        // barra de abajo: aquí salía con otra base (los que tienen puesto,
+        // no los de valor justo publicable) y los mismos rótulos llevaban
+        // conteos distintos en la misma pantalla (duplicados 13-dic-2026).
+        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{t('watchlist.page.fairValue.summary', { peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear })}</p> : rankSummarySlot;
     };
     const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => metricSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
 
