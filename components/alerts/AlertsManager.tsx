@@ -43,6 +43,7 @@ import { showErrorToast } from '@/lib/toast';
 import SectionLoadError from '@/components/system/SectionLoadError';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
+import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
@@ -91,29 +92,31 @@ function activeSnooze(iso: string | null | undefined): number | null {
     return Number.isFinite(until) && until > Date.now() ? until : null;
 }
 
-/**
- * Último cierre y distancia al umbral, solo si ambos son números.
- *
- * ``last_value`` guarda lo que el motor comparó en su última pasada (el cierre
- * de la regla, en la divisa de la cotización). Sin valor no se pinta un precio
- * inventado: la vista escribe N/D.
- */
-function alertPriceView(alert: Alert): { price: number; distance: number } | null {
+/** No mostrar un cierre o una variación no nulos como cero. */
+function observationPrecision(value: number): Intl.NumberFormatOptions {
+    const magnitude = Math.abs(value);
+    return magnitude > 0 && magnitude < 0.0001
+        ? { maximumSignificantDigits: 4 }
+        : { maximumFractionDigits: 4 };
+}
+
+/** Última observación del motor: precio de cierre o variación porcentual. */
+function alertPriceView(alert: Alert): { value: number; distance: number } | null {
     if (alert.type !== 'price_above' && alert.type !== 'price_below' && alert.type !== 'price_change') {
         return null;
     }
     const raw = alert.lastValue;
-    if (raw === null || raw === undefined || raw === '') return null;
-    const price = Number(raw);
+    if (raw == null || String(raw).trim() === '' || !String(alert.condition.value ?? '').trim()) return null;
+    const value = Number(raw);
     const threshold = Number(alert.condition.value);
-    if (!Number.isFinite(price) || !Number.isFinite(threshold)) return null;
+    if (!Number.isFinite(value) || !Number.isFinite(threshold)) return null;
     if (alert.type === 'price_change') {
         // En una regla de cambio el umbral son puntos porcentuales: la
         // distancia es la resta, no un cociente.
-        return { price, distance: Math.abs(price - threshold) };
+        return { value, distance: Math.abs(value - threshold) };
     }
     if (threshold === 0) return null;
-    return { price, distance: Math.abs((price - threshold) / threshold) * 100 };
+    return { value, distance: Math.abs((value - threshold) / threshold) * 100 };
 }
 
 /**
@@ -929,21 +932,17 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         const symbol = alert.symbol;
         const type = alert.type;
         const operator = alert.condition.operator;
-        const value = alert.condition.value;
-        // La regla guarda operador y umbral, no la divisa: el motor lo compara
-        // con el último cierre, llevado a la unidad de la empresa cuando
-        // procede. Esta lista muestra el número guardado sin símbolo, con 2
-        // decimales como mucho: un umbral de precio es un precio («precio >
-        // 3,19591436» se veía sin redondear en /alerts; verificado en vivo
-        // 2026-12-11). El evaluador usa el número guardado sin redondear.
-        const threshold = f.formatNumber(value, { maximumFractionDigits: 2 });
-
-        if (type === 'price_above' || type === 'price_below') {
+        if (type === 'price_above' || type === 'price_below' || type === 'price_change') {
+            // Mismo umbral que en Inicio: ≈ solo cuando se redondea. La regla
+            // conserva el valor exacto, sin divisa. Aquí agrupamos también miles de cuatro cifras.
+            const threshold = formatAlertThreshold(alert.condition.value, locale, 'always');
+            if (threshold === null) return ti('alerts.labels.simple', { symbol, type: alertTypeLabels[type] });
+            if (type === 'price_change') {
+                const direction = operator === '>' ? ti('alerts.labels.changeUp')
+                    : operator === '<' ? ti('alerts.labels.changeDown') : operator;
+                return ti('alerts.labels.priceChange', { symbol, direction, threshold });
+            }
             return ti('alerts.labels.price', { symbol, type: alertTypeLabels[type], threshold });
-        }
-        if (type === 'price_change') {
-            const direction = operator === '>' ? ti('alerts.labels.changeUp') : ti('alerts.labels.changeDown');
-            return ti('alerts.labels.priceChange', { symbol, type: alertTypeLabels.price_change, direction, threshold });
         }
         if (type === 'news' || type === 'earnings') {
             return ti('alerts.labels.simple', { symbol, type: alertTypeLabels[type] });
@@ -960,15 +959,35 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         const skipNote = alertSkipNote(alert.lastResultStatus, ti, {
             date: alert.lastCloseDate ? f.formatUserDate(alert.lastCloseDate) : null,
         });
+        // last_value es la observación usada por el motor, no una cotización
+        // en vivo: para price_change ya viene expresada en porcentaje.
+        const change = alert.type === 'price_change';
+        const isPriceRule = alert.ruleType !== 'thesis_invalidation' &&
+            (alert.type === 'price_above' || alert.type === 'price_below' || change);
+        let observed = cardT('common.na');
+        let distance = observed;
+        if (priceView) {
+            const { value, distance: gap } = priceView;
+            if (change) {
+                observed = f.formatNumber(value / 100, { style: 'percent', ...observationPrecision(value) });
+                distance = f.formatNumber(gap, observationPrecision(gap));
+            } else {
+                observed = f.formatNumber(value, observationPrecision(value));
+                // Cerca del umbral, 100,01 frente a 100 no es una coincidencia.
+                distance = gap > 0 && gap < 0.05
+                    ? f.formatNumber(gap / 100, { style: 'percent', maximumSignificantDigits: 2 })
+                    : f.formatPercent(gap, { fromRatio: false, digits: 1 });
+            }
+        }
+
         // Una invalidación de tesis no compara un precio: se muestra su umbral en
-        // vez de «Precio actual: N/D». Los decimales dependen de la métrica:
+        // vez de «Precio evaluado: N/D». Los decimales dependen de la métrica:
         // un precio va a 2 decimales («precio > 3,19591436» se veía sin
         // redondear en /alerts; verificado en vivo 2026-12-11); una métrica
         // financiera conserva hasta 8 («ROIC < 0,075» no se puede redondear
         // a 2 sin mentir); sin métrica conocida se mantiene el tope de 4.
         // El valor puede llegar como cadena: se coerciona a número antes de
         // formatear, en vez de pintar la cadena tal cual.
-        const isPriceRule = alert.ruleType !== 'thesis_invalidation';
         const thresholdValue = alert.condition.value;
         const thresholdNumber =
             typeof thresholdValue === 'number'
@@ -992,16 +1011,13 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             <div className="min-w-0">
                                 {isPriceRule ? (
                                     <p className="mt-1 text-base text-gray-300 tabular-nums">
-                                        {ti('alerts.list.priceCurrent')}:{' '}
-                                        {priceView ? f.formatNumber(priceView.price, { maximumFractionDigits: 4 }) : cardT('common.na')}
+                                        {change ? ti('alerts.list.evaluatedChange') : ti('alerts.list.evaluatedPrice')}:{' '}
+                                        {observed}
                                         {alert.lastCloseDate
                                             ? ` · ${ti('alerts.list.closeOf', { date: f.formatUserDate(alert.lastCloseDate) })}`
                                             : null}
                                         {' · '}
-                                        {ti('alerts.list.distance')}:{' '}
-                                        {priceView
-                                            ? f.formatPercent(priceView.distance, { fromRatio: false, digits: 1 })
-                                            : cardT('common.na')}
+                                        {change ? ti('alerts.list.distancePoints') : ti('alerts.list.distance')}: {distance}
                                     </p>
                                 ) : thresholdText ? (
                                     <p className="mt-1 text-base text-gray-300 tabular-nums">

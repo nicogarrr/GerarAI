@@ -32,6 +32,7 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
 }));
 
 import { expandFirst, loadedRows, menuItem } from './alerts-menu';
+import { LocaleProvider } from '@/lib/i18n/client';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import { showErrorToast } from '@/lib/toast';
 import { toast } from 'sonner';
@@ -324,7 +325,7 @@ describe('silenciar y reactivar', () => {
     });
 });
 
-describe('precio actual y distancia al umbral', () => {
+describe('precio evaluado y distancia al umbral', () => {
     it('muestra el último cierre, su fecha y la distancia', async () => {
         api.getUserAlertsResult.mockResolvedValue({
             ok: true,
@@ -335,22 +336,92 @@ describe('precio actual y distancia al umbral', () => {
         });
         render(<AlertsManager />);
         await expandFirst();
-        const line = await screen.findByText(/^Precio actual:/);
-        expect(line).toHaveTextContent('Precio actual: 160');
+        const line = await screen.findByText(/^Precio evaluado:/);
+        expect(line).toHaveTextContent('Precio evaluado: 160');
         expect(line).toHaveTextContent('cierre de 28 nov 2026');
         expect(line).toHaveTextContent('distancia al umbral: 6,7');
     });
 
-    it('regla de cambio porcentual: la distancia son puntos, no un cociente', async () => {
+    it.each([
+        { locale: 'es', label: 'Variación evaluada: 7 %', distance: 'distancia en puntos porcentuales: 2' },
+        { locale: 'en', label: 'Evaluated change: 7%', distance: 'distance in percentage points: 2' },
+    ] as const)('la variación es un porcentaje y la distancia son puntos, no un cociente (%s)', async ({ locale, label, distance }) => {
         api.getUserAlertsResult.mockResolvedValue({
             ok: true,
             alerts: [baseAlert({ type: 'price_change', condition: { operator: '>', value: 5 }, lastValue: '7' })],
         });
+        render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
+        fireEvent.click(await screen.findByRole('button', { name: locale === 'es' ? /^Ver detalle de / : /^Show details of / }));
+        const row = screen.getByTestId('alert-row');
+        expect(row).toHaveTextContent(locale === 'es' ? 'Variación superior al 5 %' : 'Price change above 5%');
+        expect(row).toHaveTextContent(label);
+        expect(row).toHaveTextContent(distance);
+        expect(row).not.toHaveTextContent(/Precio actual:|Current price:|2\s*%/);
+    });
+
+    it.each([
+        { locale: 'es', threshold: '0,0011', observed: 'Precio evaluado: 0,000012' },
+        { locale: 'en', threshold: '0.0011', observed: 'Evaluated price: 0.000012' },
+    ] as const)('un umbral o cierre positivo no se redondea a cero (%s)', async ({ locale, threshold, observed }) => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [baseAlert({ type: 'price_below', condition: { operator: '<', value: '0.0011' }, lastValue: '0.000012' })],
+        });
+        render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
+        const button = await screen.findByRole('button', { name: locale === 'es' ? /^Ver detalle de / : /^Show details of / });
+        expect(button).toHaveTextContent(threshold);
+        fireEvent.click(button);
+        const row = screen.getByTestId('alert-row');
+        expect(row).toHaveTextContent(observed);
+        expect(row).not.toHaveTextContent(/[$€£]|USD/);
+    });
+
+    it.each([
+        { locale: 'es', rounded: '≈3,1959', exact: '3,1959' },
+        { locale: 'en', rounded: '≈3.1959', exact: '3.1959' },
+    ] as const)('marca solo el umbral redondeado y no pierde la precisión guardada (%s)', async ({ locale, rounded, exact }) => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [
+                baseAlert({ symbol: 'MSFT', condition: { operator: '>', value: '3.1959000000000000001' } }),
+                baseAlert({ _id: '43', symbol: 'AAPL', condition: { operator: '>', value: '3.1959' } }),
+            ],
+        });
+        render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
+        const approximate = await screen.findByText(/^MSFT:/);
+        const precise = screen.getByText(/^AAPL:/);
+        expect(approximate).toHaveTextContent(rounded);
+        expect(precise).toHaveTextContent(exact);
+        expect(precise).not.toHaveTextContent('≈');
+    });
+
+    it.each([
+        { locale: 'es', near: 'distancia al umbral: 0,01 %', at: 'distancia al umbral: 0,0 %' },
+        { locale: 'en', near: 'distance to threshold: 0.01%', at: 'distance to threshold: 0.0%' },
+    ] as const)('distingue un cierre próximo al umbral de una coincidencia exacta (%s)', async ({ locale, near, at }) => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [
+                baseAlert({ symbol: 'MSFT', condition: { operator: '>', value: 100 }, lastValue: '100.01' }),
+                baseAlert({ _id: '43', symbol: 'AAPL', condition: { operator: '>', value: 100 }, lastValue: '100' }),
+            ],
+        });
+        render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
+        const rows = await screen.findAllByTestId('alert-row');
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+            fireEvent.click(within(row).getByRole('button', { name: locale === 'es' ? /^Ver detalle de / : /^Show details of / }));
+            expect(row).toHaveTextContent(row.textContent?.includes('MSFT') ? near : at);
+        }
+    });
+
+    it('un cierre en blanco no equivale a una cotización de cero', async () => {
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [baseAlert({ lastValue: '   ' })] });
         render(<AlertsManager />);
         await expandFirst();
-        const line = await screen.findByText(/^Precio actual:/);
-        expect(line).toHaveTextContent('Precio actual: 7');
-        expect(line).toHaveTextContent('distancia al umbral: 2');
+        const row = screen.getByTestId('alert-row');
+        expect(row).toHaveTextContent('Precio evaluado: N/D');
+        expect(row).toHaveTextContent('distancia al umbral: N/D');
     });
 
     it('umbral 0 en precio: distancia N/D, nunca un infinito por dividir entre cero', async () => {
@@ -360,10 +431,10 @@ describe('precio actual y distancia al umbral', () => {
         });
         render(<AlertsManager />);
         await expandFirst();
-        const line = await screen.findByText(/^Precio actual:/);
+        const line = await screen.findByText(/^Precio evaluado:/);
         // La guarda devuelve null para la vista entera: sin ella el precio se
         // pintaría (160) con una distancia infinita.
-        expect(line).toHaveTextContent('Precio actual: N/D');
+        expect(line).toHaveTextContent('Precio evaluado: N/D');
         expect(line).toHaveTextContent('distancia al umbral: N/D');
         expect(line.textContent).not.toMatch(/Infinity|NaN|∞/);
     });
@@ -371,21 +442,21 @@ describe('precio actual y distancia al umbral', () => {
     it('sin cierre evaluado escribe N/D, nunca un precio inventado', async () => {
         await load();
         await expandFirst();
-        const line = screen.getByText(/^Precio actual:/);
-        expect(line).toHaveTextContent('Precio actual: N/D');
+        const line = screen.getByText(/^Precio evaluado:/);
+        expect(line).toHaveTextContent('Precio evaluado: N/D');
         expect(line).toHaveTextContent('distancia al umbral: N/D');
     });
 
-    it('una noticia no tiene precio ni distancia: N/D', async () => {
+    it.each(['news', 'earnings'] as const)('los eventos (%s) no enseñan un precio ni una distancia inventados', async (type) => {
         api.getUserAlertsResult.mockResolvedValue({
             ok: true,
-            alerts: [baseAlert({ type: 'news', condition: { operator: '>', value: 0 }, lastValue: '1' })],
+            alerts: [baseAlert({ type, condition: { operator: '>', value: 0 }, lastValue: '1' })],
         });
         render(<AlertsManager />);
         await expandFirst();
-        const line = await screen.findByText(/^Precio actual:/);
-        expect(line).toHaveTextContent('Precio actual: N/D');
-        expect(line).toHaveTextContent('distancia al umbral: N/D');
+        const row = screen.getByTestId('alert-row');
+        expect(row).toHaveTextContent('Creada:');
+        expect(row).not.toHaveTextContent(/Precio actual:|Precio evaluado:|Variación evaluada:|distancia al umbral:|N\/D/);
     });
 });
 

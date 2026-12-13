@@ -101,7 +101,9 @@
     "snooze": "Mute",
     "reactivate": "Reactivate",
     "snoozedUntil": "Muted until {date}",
-    "priceCurrent": "Current price",
+    "evaluatedPrice": "Evaluated price",
+    "evaluatedChange": "Evaluated change",
+    "distancePoints": "distance in percentage points",
     "closeOf": "close of {date}",
     "distance": "distance to threshold"
   },
@@ -124,10 +126,10 @@
   "labels": {
     "fallback": "Alert",
     "price": "{symbol}: {type} {threshold}",
-    "priceChange": "{symbol}: {type} {direction} to {threshold}%",
+    "priceChange": "{symbol}: Price change {direction} {threshold}%",
     "simple": "{symbol}: {type}",
-    "changeUp": "greater",
-    "changeDown": "less"
+    "changeUp": "above",
+    "changeDown": "below"
   },
   "triggered": {
     "title": "Recent triggers and deliveries",

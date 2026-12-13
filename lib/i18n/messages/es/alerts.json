@@ -101,7 +101,9 @@
     "snooze": "Silenciar",
     "reactivate": "Reactivar",
     "snoozedUntil": "Silenciada hasta {date}",
-    "priceCurrent": "Precio actual",
+    "evaluatedPrice": "Precio evaluado",
+    "evaluatedChange": "Variación evaluada",
+    "distancePoints": "distancia en puntos porcentuales",
     "closeOf": "cierre de {date}",
     "distance": "distancia al umbral"
   },
@@ -124,10 +126,10 @@
   "labels": {
     "fallback": "Alerta",
     "price": "{symbol}: {type} {threshold}",
-    "priceChange": "{symbol}: {type} {direction} a {threshold}%",
+    "priceChange": "{symbol}: Variación {direction} {threshold} %",
     "simple": "{symbol}: {type}",
-    "changeUp": "mayor",
-    "changeDown": "menor"
+    "changeUp": "superior al",
+    "changeDown": "inferior al"
   },
   "triggered": {
     "title": "Últimos disparos y entregas",
