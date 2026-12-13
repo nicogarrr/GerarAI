@@ -142,7 +142,8 @@ def latest_consensus(db: Session, company: Company, tenant_id: int) -> dict[str,
     # es desconocido (None, la API lo sirve como null/N-D), no una suma que
     # oculta el hueco.
     counts = [snap.strong_buy, snap.buy, snap.hold, snap.sell, snap.strong_sell]
-    total = None if any(c is None for c in counts) else sum(counts)
+    present = [c for c in counts if c is not None]
+    total = sum(present) if len(present) == len(counts) else None
     return {
         "ticker": company.ticker,
         "period": snap.period.isoformat(),

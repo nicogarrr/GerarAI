@@ -1,0 +1,143 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
+import { LocaleProvider } from '@/lib/i18n/client';
+import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
+
+const read = vi.hoisted(() => vi.fn<() => Promise<LiveMarketsResult>>());
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: read }));
+
+// Misma fecha UTC, distinto día civil en Madrid (00:05 frente a 23:55).
+const now = Date.parse('2026-07-14T22:05:00Z');
+const indices = LIVE_QUOTE_GROUPS.find((g) => g.key === 'indice')!.specs;
+const stock = LIVE_QUOTE_GROUPS.find((g) => g.key === 'accion')!.specs[0];
+function quote(index: number, timestamp: number | null): LiveQuote {
+    return {
+        ...indices[index], price: 123.45, change: null, changePercent: null,
+        currency: null, timestamp, session: 'regular', exchangeName: null, instrumentType: null,
+    };
+}
+function snapshot(...quotes: (LiveQuote | null)[]): LiveMarketsResult {
+    return {
+        fetchedAt: now,
+        groups: [
+            { key: 'indice', quotes },
+            { key: 'accion', quotes: [null, null] },
+        ],
+    };
+}
+function row(symbol: string) {
+    return within(screen.getByText(symbol).closest('tr')!);
+}
+function select(name: string) {
+    fireEvent.mouseDown(screen.getByRole('tab', { name }));
+}
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    read.mockReset();
+});
+afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+});
+
+describe('hora y cobertura por mercado', () => {
+    it.each([
+        { locale: 'es', missing: 'Sin cotización', unknown: 'sin hora', recent: 'hace 45 s', older: 'Dato del 14/07/2026' },
+        { locale: 'en', missing: 'No quote', unknown: 'time unknown', recent: '45 s ago', older: 'Quote from 14/07/2026' },
+    ] as const)('separa cotización antigua, sin hora y ausente de un dato reciente ($locale)', ({ locale, missing, unknown, recent, older }) => {
+        render(
+            <LocaleProvider locale={locale}>
+                <LiveMarketsPanel initial={snapshot(
+                    quote(0, now / 1000 - 45), quote(1, now / 1000 - 600), quote(2, null), null,
+                )} />
+            </LocaleProvider>,
+        );
+        const fresh = row(indices[0].symbol);
+        expect(fresh.getByText(recent)).toBeInTheDocument();
+        expect(fresh.queryByText(older)).toBeNull();
+        const old = row(indices[1].symbol);
+        expect(old.getByText(older)).toBeInTheDocument();
+        expect(old.getByText('23:55:00')).toBeInTheDocument();
+        expect(row(indices[2].symbol).getByText(unknown)).toBeInTheDocument();
+        expect(row(indices[3].symbol).getByText(missing)).toBeInTheDocument();
+        expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/mercado cerrado|market closed|delayed|retrasado/i);
+        expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/cada minuto|every minute/);
+    });
+
+    it('mantiene el foco y limita el aviso al panel elegido con el teclado', async () => {
+        render(<LiveMarketsPanel initial={snapshot(quote(0, now / 1000 - 45))} />);
+        const indicesTab = screen.getByRole('tab', { name: 'Índices' });
+        const stocksTab = screen.getByRole('tab', { name: 'Acciones Europa' });
+        async function press(key: string) {
+            fireEvent.keyDown(document.activeElement!, { key });
+            await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        }
+        act(() => indicesTab.focus());
+        await press('ArrowRight');
+        await press('ArrowRight');
+        expect(stocksTab).toHaveFocus();
+        expect(stocksTab).toHaveAttribute('aria-selected', 'true');
+        expect(within(screen.getByRole('tabpanel')).getByRole('status')).toBeInTheDocument();
+        await press('Home');
+        expect(indicesTab).toHaveFocus();
+        expect(indicesTab).toHaveAttribute('aria-selected', 'true');
+        expect(within(screen.getByRole('tabpanel')).queryByRole('status')).toBeNull();
+    });
+
+    it('muestra la fecha al cruzar la medianoche de Madrid, sin redondear a ayer antes de hora', () => {
+        const before = now - 6 * 60_000;
+        vi.setSystemTime(before);
+        const data = snapshot(quote(0, before / 1000));
+        render(<LiveMarketsPanel initial={{ ...data, fetchedAt: before }} />);
+        const old = row(indices[0].symbol);
+        expect(old.queryByText(/Dato del/)).toBeNull();
+        act(() => {
+            vi.setSystemTime(now);
+            vi.advanceTimersByTime(30_000);
+        });
+        expect(old.getByText('Dato del 14/07/2026')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('23:59:00 (hora de Madrid) · 14/07/2026');
+    });
+
+    it.each([0, -1, NaN, Infinity, 1e16, now / 1000 + 90])('no fecha ni inventa edad para %s', (timestamp) => {
+        render(<LiveMarketsPanel initial={snapshot(quote(0, timestamp))} />);
+        const result = row(indices[0].symbol);
+        expect(result.getByText('123,45')).toBeInTheDocument();
+        expect(result.getByText('sin hora')).toBeInTheDocument();
+        expect(result.queryByText(/hace |1970/)).toBeNull();
+    });
+
+    it('no sustituye la hora de consulta desconocida por el reloj local', () => {
+        const data = snapshot(quote(0, now / 1000 - 45));
+        render(<LiveMarketsPanel initial={{ ...data, fetchedAt: Infinity }} />);
+        expect(screen.getByRole('status')).toHaveTextContent('sin hora');
+        expect(screen.queryByText(/Actualizado a las/)).toBeNull();
+        expect(row(indices[0].symbol).getByText('hace 45 s')).toBeInTheDocument();
+    });
+
+    it('avisa solo en la categoría sin cotizaciones y sale de ese estado al recuperar un precio', async () => {
+        const data = snapshot(quote(0, now / 1000 - 45));
+        render(<LiveMarketsPanel initial={data} />);
+        select('Acciones Europa');
+        const panel = () => within(screen.getByRole('tabpanel'));
+        expect(panel().getByRole('status')).toHaveTextContent('No hay datos disponibles ahora.');
+        expect(panel().getByText(stock.symbol)).toBeInTheDocument();
+        expect(screen.queryByText(/Proveedor de cotizaciones no disponible/)).toBeNull();
+        select('Índices');
+        expect(panel().queryByRole('status')).toBeNull();
+        select('Acciones Europa');
+        read.mockResolvedValue({
+            ...data,
+            groups: [data.groups[0], { key: 'accion', quotes: [{ ...quote(0, now / 1000), ...stock }] }],
+        });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Actualizar ahora' })); });
+        expect(screen.getByRole('tab', { name: 'Acciones Europa', selected: true })).toBeInTheDocument();
+        expect(panel().queryByRole('status')).toBeNull();
+        expect(row(stock.symbol).getByText('hace 0 s')).toBeInTheDocument();
+        expect(screen.getByRole('tablist', { name: 'Mercados' })).toBeInTheDocument();
+    });
+});

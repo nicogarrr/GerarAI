@@ -25,7 +25,7 @@ describe('Company paper trades next to the decision journal', () => {
         expect(items[0]).toHaveTextContent('Abierta · creada el 31/1/2026');
         expect(items[0]).toHaveTextContent('Resultado abierto bruto +9 USD · neto +7,5 USD');
         expect(within(items[0]).getByText(/La tesis ha cambiado desde entonces/)).toBeVisible();
-        expect(screen.getByRole('link', { name: /Ver el detalle/ })).toHaveAttribute('href', '/propicks?tab=paper');
+        expect(screen.getByRole('link', { name: /Ver el detalle/ })).toHaveAttribute('href', '/propicks?tab=paper&ticker=TEST');
     });
     it('labels pending, closed and unmarked trades without inventing results', () => {
         render(<CompanyPaperTrades ticker="TEST" state={{ trades: [
@@ -47,7 +47,7 @@ describe('Company paper trades next to the decision journal', () => {
     it('distinguishes an empty book from a failed load', () => {
         const { unmount } = render(<CompanyPaperTrades ticker="TEST" state={{ trades: [trade({ ticker: 'OTHER' })] }} />);
         expect(screen.getByText('Sin operaciones simuladas para esta empresa.')).toBeVisible();
-        expect(screen.getByRole('link', { name: 'Ir a paper trading' })).toHaveAttribute('href', '/propicks?tab=paper');
+        expect(screen.getByRole('link', { name: 'Ir a paper trading' })).toHaveAttribute('href', '/propicks?tab=paper&ticker=TEST');
         unmount();
         render(<CompanyPaperTrades ticker="TEST" state={{ trades: [], error: 'No se pudieron cargar las operaciones simuladas.' }} />);
         expect(screen.getByRole('status')).toHaveTextContent('No significa que no existan.');

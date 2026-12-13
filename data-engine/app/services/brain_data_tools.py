@@ -963,7 +963,8 @@ def answer_company_estimates(db: Session, question: str) -> ChatResponse | None:
     sources = []
     count = 0
     for metric in metrics:
-        label = _ESTIMATE_METRICS[metric][1 if english else 2]
+        _pattern, label_en, label_es = _ESTIMATE_METRICS[metric]
+        label = label_en if english else label_es
         label = label[:1].upper() + label[1:]
         if metric == "target":
             now = datetime.now(UTC)

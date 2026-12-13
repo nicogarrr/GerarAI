@@ -851,6 +851,7 @@ class RAGIndex:
         with cls._ensured_lock:
             cached = [cls._query_vector_cache.get((model, text)) for text in texts]
         missing = [text for text, vector in zip(texts, cached) if vector is None]
+        fresh_by_text: dict[str, list[float]] = {}
         if missing:
             fresh = self._dense_vectors(missing)
             with cls._ensured_lock:
@@ -859,11 +860,10 @@ class RAGIndex:
                 while len(cls._query_vector_cache) > cls._QUERY_VECTOR_CACHE_MAX:
                     cls._query_vector_cache.pop(next(iter(cls._query_vector_cache)))
             fresh_by_text = dict(zip(missing, fresh))
-            cached = [
-                vector if vector is not None else fresh_by_text[text]
-                for text, vector in zip(texts, cached)
-            ]
-        return cached
+        return [
+            vector if vector is not None else fresh_by_text[text]
+            for text, vector in zip(texts, cached)
+        ]
 
     def search_many(
         self,

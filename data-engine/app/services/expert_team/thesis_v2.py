@@ -2490,6 +2490,8 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
     from app.valuation.shareholder_irr_rules import PROBABILITY_SETS
 
     fp = thesis_fingerprint(ctx)
+    can_weight = (ctx.valuation.get("status") == "ok" and bool(ctx.valuation.get("scenarios"))
+                  and bool(ctx.valuation.get("probabilities")))
     resume: dict[str, str] = {}
     if cached and cached.get("fingerprint") == fp and cached.get("sections") and \
             cached.get("status") in ("error", "partial", "timeout", "provider_stopped"):
@@ -2501,8 +2503,8 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
             cached.get("status") == "stripped" and "guard" not in cached):
         # Una tesis «stripped» de la guardia anterior (borraba cifras con fuente sin decirlo) se rehace.
         return ThesisResult(status="cached", sections=dict(cached["sections"]), fingerprint=fp,
-                            probability_choice=cached.get("probability_choice"),
-                            probability_reason=cached.get("probability_reason"),
+                            probability_choice=cached.get("probability_choice") if can_weight else None,
+                            probability_reason=cached.get("probability_reason") if can_weight else None,
                             figure_markers=dict(cached.get("figure_markers") or {}),
                             guard=dict(cached.get("guard") or {}))
     markers = thesis_markers(ctx)
@@ -2510,11 +2512,17 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
     guards: dict[str, FigureGuard] = {}
     figure_sources = FigureSources(ctx.passages)
     if resume and cached:
-        out.probability_choice = cached.get("probability_choice")
-        out.probability_reason = cached.get("probability_reason")
+        if can_weight:
+            out.probability_choice = cached.get("probability_choice")
+            out.probability_reason = cached.get("probability_reason")
         out.figure_markers.update(dict(cached.get("figure_markers") or {}))
     tabs = tables(ctx)
     arch_note = archetype_addendum(ctx)
+    guides = SECTION_GUIDES if can_weight else {
+        **SECTION_GUIDES,
+        "valoracion": "Explica por qué no hay TIR ponderada, qué se puede valorar y qué dato permitiría revisarlo. "
+                      "Distingue hipótesis y hechos; no asignes pesos a los escenarios.",
+    }
     if ctx.valuation.get("status") == "not_meaningful":
         system_note = (
             f"{arch_note}\n\n"
@@ -2567,9 +2575,9 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
             ctx, markers, tabs, part, _distill_part_a(part_a_summary) if part == "b" else {}
         )
         payload = {**base_payload, "secciones": [{"clave": k, "titulo": title,
-                                                    "guia_analitica": SECTION_GUIDES.get(k, ""),
+                                                    "guia_analitica": guides.get(k, ""),
                                                     "tablas_debajo": {n: tabs[n] for n in tn}} for k, title, _, tn in secs]}
-        extra = PROB_FIELD.format(choices=list(PROBABILITY_SETS)) if part == "b" else ""
+        extra = PROB_FIELD.format(choices=list(PROBABILITY_SETS)) if part == "b" and can_weight else ""
         system = PROMPT + ("\n\n" + system_note if system_note else "") + "\n\n" + CONTRACT.format(keys=", ".join(f'"{k}": str' for k in keys), extra=extra)
         accepted: dict[str, str] = {}
         pending: dict[str, str] = {}  # texto con problemas: si no se arregla, se limpia al final
@@ -2603,7 +2611,7 @@ async def write_thesis(*, reasoner: Reasoner, ctx: ThesisContext, cached: Mappin
             if sections is None:
                 payload["problemas_respuesta_anterior"] = ["la respuesta no trae las secciones en JSON"]
                 continue
-            if part == "b" and out.probability_choice is None:
+            if part == "b" and can_weight and out.probability_choice is None:
                 # El modelo a veces anida la elección dentro de «sections»: se acepta en los dos sitios.
                 raw = parsed.get("sections") if isinstance(parsed.get("sections"), dict) else {}
                 choice = parsed.get("probabilidades") or raw.get("probabilidades")
@@ -2891,6 +2899,9 @@ def present(ctx: ThesisContext, doc: Mapping[str, Any], markers: Mapping[str, st
     también conserva las cifras del reparto elegido, no las del reparto por defecto."""
     snapshot = saved or {}
     markers = {**dict(doc.get("figure_markers") or {}), **(snapshot.get("markers") or markers)}
+    # El estado se deduce de los marcadores originales, nunca del método que se usaría hoy.
+    qualitative = "valoracion.motivo" in markers
+    choice = None if qualitative or "pond.tir10" not in markers else doc.get("probability_choice")
     rendered = render(doc.get("sections") or {}, markers)
     layout = snapshot.get("section_layout") or _section_layout(ctx)
     if snapshot.get("tables"):
@@ -2901,6 +2912,9 @@ def present(ctx: ThesisContext, doc: Mapping[str, Any], markers: Mapping[str, st
         warnings = list(snapshot.get("warnings") or [])
     else:
         tabs = tables(ctx)
+        if saved is not None and stale:  # legado sin tablas: no atribuirle los escenarios actuales
+            for name in ("escenarios", "descomposicion", "supuestos", "sensibilidad", "descuenta"):
+                tabs.pop(name, None)
         as_of = ctx.valuation.get("as_of")
         warnings = list(ctx.valuation.get("warnings") or [])
     if saved is not None and stale:
@@ -2920,7 +2934,9 @@ def present(ctx: ThesisContext, doc: Mapping[str, Any], markers: Mapping[str, st
     return {
         "status": doc.get("status"), "ticker": ctx.ticker, "company": ctx.company, "version": doc.get("version") or THESIS_V2_VERSION,
         "as_of": as_of, "fingerprint": doc.get("fingerprint"),
-        "probability_choice": doc.get("probability_choice"), "probability_reason": doc.get("probability_reason"),
+        "probability_status": "not_applicable" if qualitative else ("selected" if choice else "absent"),
+        "valuation_reason": markers.get("valoracion.motivo") or None,
+        "probability_choice": choice, "probability_reason": doc.get("probability_reason") if choice else None,
         "sections": [{"key": k, "title": title,
                       "text": rendered.get(k) or (f"N/D ({missing[k]})" if k in missing else ""),
                       "tables": [tabs[n] for n in tn if n in tabs and (n not in ("expertos", "catalizadores") or tabs[n]["rows"])]}
@@ -2965,7 +2981,8 @@ def read_thesis_v2(db: Session, company: Company, *, today: date | None = None) 
     doc = meta.get("thesis") or {}
     # Compatibilidad con versiones anteriores a guardar tablas: reconstruirlas
     # con el reparto de la tesis, que la huella de valoración no distingue.
-    choice = doc.get("probability_choice") if not meta.get("tables") else None
+    can_rebuild = not meta.get("tables") and "valoracion.motivo" not in (meta.get("markers") or {})
+    choice = doc.get("probability_choice") if can_rebuild else None
     ctx = build_context(db, company, today=today or date.today(),
                         probability_choice=choice if isinstance(choice, str) else None)
     if ctx.valuation.get("status") not in ("ok", "not_meaningful"):

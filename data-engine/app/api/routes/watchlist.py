@@ -1,6 +1,7 @@
 import logging
 import unicodedata
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -363,7 +364,7 @@ def watchlist_monitor(
     # otro periodo.
     cutoff_1m = today - timedelta(days=30)
     base_slack = {"1m": 10, "1y": 14}
-    history_branches = []
+    history_branches: list[sa.Select[int, str, Decimal, date, str | None]] = []
     if company_ids:
         for horizon, anchor in (("1m", cutoff_1m), ("1y", cutoff)):
             ranked_history = select(
@@ -448,7 +449,6 @@ def watchlist_monitor(
 
     # Valor justo ÚNICO (tesis o motor, misma precedencia que inicio y screener).
     fair_values = resolve_fair_values(db, companies)
-    from decimal import Decimal
 
     from app.services.price_units import close_in_company_currency
     from app.valuation.currency import normalize_currency

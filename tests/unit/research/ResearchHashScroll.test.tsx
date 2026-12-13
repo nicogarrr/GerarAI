@@ -51,6 +51,23 @@ describe('ResearchHashScroll (ancla al llegar a la ficha)', () => {
     expect(scrollToHashAnchor).toHaveBeenCalledWith(hash, expect.anything());
   });
 
+  it('enfoca el aviso al llegar, salvo que el usuario ya se haya movido', () => {
+    window.location.hash = '#thesis-alert-11';
+    const { getByRole } = render(<>
+      <ResearchHashScroll />
+      <p id="thesis-alert-11" tabIndex={-1}>Aviso</p>
+      <button>Otra acción</button>
+    </>);
+    const target = document.getElementById('thesis-alert-11')!;
+    const deps = scrollToHashAnchor.mock.calls[0][1] as { onArrive: (node: HTMLElement) => void };
+    deps.onArrive(target);
+    expect(target).toHaveFocus();
+    const action = getByRole('button');
+    action.focus();
+    deps.onArrive(target);
+    expect(action).toHaveFocus();
+  });
+
   it('sin ancla no hace nada', () => {
     render(<ResearchHashScroll />);
     expect(scrollToHashAnchor).not.toHaveBeenCalled();

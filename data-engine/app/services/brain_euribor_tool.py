@@ -25,7 +25,7 @@ import re
 from app.core.i18n import current_language_is_english as _english
 from app.schemas import ChatResponse
 from app.services.brain_live_tools import LIVE_FAILURES, _live_calls_allowed
-from app.services.connectors.ecb_data import EcbDataClient
+from app.services.connectors.ecb_data import EcbDataClient, EcbObservation
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +134,7 @@ async def _fetch_euribor() -> list[tuple[str, str, float]] | None:
     try:
         client = EcbDataClient()
 
-        async def _all() -> tuple:
+        async def _all() -> list[list[EcbObservation]]:
             return await asyncio.gather(*(client.last("FM", key, n=1) for _, key, _ in _SERIES))
 
         results = await asyncio.wait_for(_all(), timeout=_TIMEOUT_SECONDS)

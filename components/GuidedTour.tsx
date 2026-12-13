@@ -88,6 +88,7 @@ export default function GuidedTour({ userId }: { userId: string }) {
         document.body.dataset.guidedTour = 'active';
         return () => {
             delete document.body.dataset.guidedTour;
+            if (STEPS[step].key === 'cerebro') window.dispatchEvent(new Event('gerarai:end-brain-preview'));
         };
     }, [step]);
 
@@ -146,6 +147,7 @@ export default function GuidedTour({ userId }: { userId: string }) {
                     className="inline-flex min-h-[44px] items-center rounded-lg bg-teal-500 px-4 text-sm font-semibold text-teal-950 hover:bg-teal-400"
                     onClick={next}
                     ref={primaryRef}
+                    data-brain-tour-next={current.key === 'cerebro' ? '' : undefined}
                     type="button"
                 >
                     {last ? t('home.tour.done') : t('home.tour.next')}

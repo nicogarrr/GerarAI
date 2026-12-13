@@ -40,26 +40,33 @@ describe('MarketIndicesGrid', () => {
     });
 
     it('tono por regla redondeada: lo que se ve «0,00 %» va neutro', async () => {
-        const { container } = await grid({
+        await grid({
             indices: [
                 index('PLANO', { changePercent: 0.004 }),
                 index('SUBE', { changePercent: 0.005 }),
                 index('BAJA', { changePercent: -0.005 }),
             ],
         });
-        // La celda de variación es la única p.font-mono con tono (la sesión no es font-mono).
-        expect(container.querySelectorAll('span.text-gray-500')).toHaveLength(1);
-        expect(container.querySelectorAll('span.text-good')).toHaveLength(1);
-        expect(container.querySelectorAll('span.text-bad')).toHaveLength(1);
-        expect(screen.getByText('0,00 %')).toBeInTheDocument();
-        expect(screen.getByText('+0,01 %')).toBeInTheDocument();
-        expect(screen.getByText('-0,01 %')).toBeInTheDocument();
+        // La fecha de sesión también usa gris. Verificar el tono de cada
+        // variación, no el número de elementos grises de toda la pantalla.
+        const flat = screen.getByText('0,00 %');
+        expect(flat).toHaveClass('text-gray-500');
+        expect(flat).not.toHaveClass('text-good');
+        expect(flat).not.toHaveClass('text-bad');
+        const gain = screen.getByText('+0,01 %');
+        expect(gain).toHaveClass('text-good');
+        expect(gain).not.toHaveClass('text-bad');
+        const loss = screen.getByText('-0,01 %');
+        expect(loss).toHaveClass('text-bad');
+        expect(loss).not.toHaveClass('text-good');
     });
 
     it('variación rota (NaN): se declara N/D, nunca en verde', async () => {
-        const { container } = await grid({ indices: [index('NAN', { changePercent: NaN })] });
-        expect(screen.getByText('Variación N/D')).toBeInTheDocument();
-        expect(container.querySelectorAll('span.text-gray-500')).toHaveLength(1);
+        await grid({ indices: [index('NAN', { changePercent: NaN })] });
+        const missing = screen.getByText('Variación N/D');
+        expect(missing).toHaveClass('text-gray-500');
+        expect(missing).not.toHaveClass('text-good');
+        expect(missing).not.toHaveClass('text-bad');
     });
 
     it('unidad: índice en puntos, cotización en su divisa; fecha discreta por fila y sin frases explicativas', async () => {

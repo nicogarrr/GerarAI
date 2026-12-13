@@ -451,7 +451,8 @@ describe('PersonalizedOverview', () => {
         });
         await renderHome();
         expect(screen.getByText('desglose 5000')).toBeInTheDocument();
-        expect(screen.getByText(/Pesos sobre el valor bruto/)).toBeInTheDocument();
+        // #8419 retiró la nota de pesos de Inicio; no reintroducir la microcopia.
+        expect(screen.queryByText(/Pesos sobre el valor bruto/)).not.toBeInTheDocument();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\).*?-35,00\s%/ })).toHaveAttribute('href', '/research/ASTS?view=changes');
         const asts = screen.getByRole('link', { name: /^ASTS/ });
@@ -1032,6 +1033,78 @@ describe('PersonalizedOverview', () => {
         const mover = within(priority).getByRole('link', { name: /NVDA -4,50\s% hoy/ });
         expect(mover).toHaveAttribute('href', '/research/NVDA');
         expect(within(priority).getByText(/Entre las 3 últimas añadidas de 9/)).toBeInTheDocument();
+    });
+
+    it('el resumen cuenta disparos reales únicos y no oculta el conteo en enlaces externos', async () => {
+        const now = Date.parse('2026-07-01T22:30:00Z');
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        const external = triggered({
+            id: 8, ticker: null, companyName: null, eventForm: null, title: 'Aviso de mercado',
+            triggeredAt: '2026-07-01T22:15:00Z', sourceUrl: 'https://example.test/aviso',
+        });
+        try {
+            setup({ trig: [
+                triggered({ id: 7, triggeredAt: '2026-07-01T22:31:00Z' }),
+                external, external,
+            ] });
+            await renderHome();
+            const priority = within(screen.getByTestId('today-priority'));
+            const link = priority.getByRole('link', { name: /Aviso de mercado/ });
+            expect(link).toHaveAttribute('href', 'https://example.test/aviso');
+            expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+            expect(within(link).getByText('1 en 24 h')).toBeInTheDocument();
+            // El cruce de medianoche en Madrid no cambia el conteo móvil de 24 h.
+            expect(link).toHaveTextContent(/Fecha de aviso: 2 jul 2026.*00:15/);
+            expect(priority.queryByText(/AST SpaceMobile/)).toBeNull();
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it('una entrega antigua sin fecha de disparo no entra en el contador ni se presenta como fecha de la noticia', async () => {
+        setup({ trig: [triggered({ triggeredAt: null, createdAt: '2025-12-01T23:45:00Z' })] });
+        await renderHome();
+        const priority = within(screen.getByTestId('today-priority'));
+        const link = priority.getByRole('link', { name: /AST SpaceMobile/ });
+        expect(link).toHaveTextContent(/Fecha de aviso: 2 dic 2025.*00:45/);
+        expect(link).not.toHaveTextContent(/en 24 h/);
+        expect(link).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-1');
+    });
+
+    it('prioriza el hecho y su titular sin repetir la fecha de aviso; el cierre no se presenta como hoy', async () => {
+        setup({
+            trig: [triggered({ id: 41, eventForm: null, alert_type: 'tracked_news',
+                eventHeadline: 'Nueva autorización regulatoria', eventDate: '2026-04-04', eventDateSource: 'source' })],
+            watch: { unavailable: false, total: 7, items: [watch('ASTS', {
+                priceKind: 'close', priceAsOf: '2026-04-03', changePercent: -1.5,
+            })] },
+        });
+        await renderHome();
+        const priority = within(screen.getByTestId('today-priority'));
+        const link = priority.getByRole('link', { name: /Nueva autorización regulatoria/ });
+        expect(link).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-41');
+        expect(link).toHaveTextContent(/4 abr 2026/);
+        expect(link).not.toHaveTextContent('Fecha de aviso');
+        const mover = priority.getByRole('link', { name: /ASTS -1,50\s%/ });
+        expect(mover).not.toHaveTextContent(/hoy/);
+        expect(mover).toHaveTextContent(/cierre/i);
+        expect(mover).toHaveTextContent('Última añadida de 7');
+        for (const row of priority.getAllByRole('listitem')) {
+            expect(within(row).getAllByRole('link')).toHaveLength(1);
+        }
+    });
+
+    it('carga parcial: una lectura fallida no oculta una fila útil ni genera un falso vacío', async () => {
+        setup({
+            alerts: new Error('sin alertas'),
+            watch: { unavailable: false, total: 1, items: [watch('MSFT')] },
+        });
+        getPortfolioSummary.mockReturnValue(new Promise(() => {}));
+        render(<PersonalizedOverview userId="u1" />);
+        expect(screen.getByRole('status', { busy: true })).toBeInTheDocument();
+        const priority = within(await screen.findByTestId('today-priority'));
+        expect(priority.getByRole('link', { name: /MSFT/ })).toHaveAttribute('href', '/research/MSFT');
+        expect(priority.queryByText(/Ninguna alerta/)).toBeNull();
     });
 
     it('qué ha cambiado hoy: variación diaria de cartera fechada, y foto vieja no se disfraza de hoy', async () => {

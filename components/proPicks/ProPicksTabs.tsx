@@ -47,6 +47,7 @@ const DcaBacktestPanel = dynamic(() => import('./DcaBacktestPanel'), { loading: 
 
 interface ProPicksTabsProps {
     initialTab?: ProPicksTab;
+    initialStrategy?: string;
     strategies: Array<{ id: string; name: string; description: string }>;
     initialPicks: ProPick[];
     generatedAt?: string;
@@ -58,7 +59,7 @@ interface ProPicksTabsProps {
     shared?: boolean;
 }
 
-export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
+export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', initialStrategy, initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
@@ -69,7 +70,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     const [dcaRequest, setDcaRequest] = useState<DcaRequestState>('idle');
     // Keep the form and the in-flight result together after the first visit.
     const [dcaVisited, setDcaVisited] = useState(initialTab === 'backtest');
-    const [currentStrategy, setCurrentStrategy] = useState<string>(merged[0]?.id ?? 'adaptive');
+    const [currentStrategy, setCurrentStrategy] = useState<string>(initialStrategy ?? merged[0]?.id ?? 'adaptive');
     const [walkForward, setWalkForward] = useState<WalkForwardBacktestResult | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -97,7 +98,9 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     };
 
     const availableIds = new Set(strategies.map((s) => s.id));
-    const currentMerged = merged.find((s) => s.id === currentStrategy) ?? merged[0];
+    const currentMerged = merged.find((s) => s.id === currentStrategy)
+        ?? strategies.find((s) => s.id === currentStrategy)
+        ?? merged[0];
     const currentAvailable = currentMerged ? availableIds.has(currentMerged.id) : false;
 
     const backtestBusy = useRef(false);
@@ -141,15 +144,21 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
         }
     };
 
+    // La pestaña y la estrategia comparten una entrada de historial. No
+    // recargar todo el embudo al cambiar una selección local.
+    const saveView = (tab: ProPicksTab, strategyId: string) => {
+        const url = new URL(window.location.href);
+        if (tab === 'picks') url.searchParams.delete('tab');
+        else url.searchParams.set('tab', tab);
+        if (tab === 'estrategia') url.searchParams.set('strategy', strategyId);
+        else url.searchParams.delete('strategy');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    };
+
     const handleTabChange = (tab: ProPicksTab) => {
         setActiveTab(tab);
         if (tab === 'backtest') setDcaVisited(true);
-        if (typeof window !== 'undefined') {
-            const url = new URL(window.location.href);
-            if (tab === 'picks') url.searchParams.delete('tab');
-            else url.searchParams.set('tab', tab);
-            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-        }
+        saveView(tab, currentStrategy);
         // El backtest arranca al entrar en su pestaña, una sola vez: es la
         // respuesta a un evento, no un efecto.
         if (tab === 'backtest' && !backtestStarted.current) {
@@ -160,6 +169,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
 
     const handleStrategyChange = (strategyId: string) => {
         setCurrentStrategy(strategyId);
+        saveView('estrategia', strategyId);
         setStrategyPicksError(null);
     };
 

@@ -129,12 +129,15 @@ def seed_quota_breakers(
     for provider, model in pairs:
         if not provider or not model:
             continue
-        for registry, wallclock, key in (
-            (_interactive_quota_breaker, _interactive_quota_breaker_until, (provider, model)),
-            (_free_quota_breaker, _free_quota_breaker_until, (provider, model, fingerprint)),
-        ):
-            if registry.get(key, 0.0) < time.monotonic() + seconds:
-                _set_breaker(registry, wallclock, key, seconds)
+        deadline = time.monotonic() + seconds
+        if _interactive_quota_breaker.get((provider, model), 0.0) < deadline:
+            _set_breaker(
+                _interactive_quota_breaker, _interactive_quota_breaker_until, (provider, model), seconds
+            )
+        if _free_quota_breaker.get((provider, model, fingerprint), 0.0) < deadline:
+            _set_breaker(
+                _free_quota_breaker, _free_quota_breaker_until, (provider, model, fingerprint), seconds
+            )
 _QUOTA_429_BODY_MARKERS = (
     "exhausted", "quota", "insufficient credit", "billing",
     # OpenCode: "GoUsageLimitError: weekly usage limit reached",

@@ -10,6 +10,7 @@ vi.mock('@/lib/actions/finnhub.actions', () => ({
 vi.mock('@/lib/search/popular-stocks-fetch', () => ({
     fetchPopularStocks: vi.fn().mockResolvedValue({ status: 'ok', stocks: [] }),
 }));
+import { LocaleProvider } from '@/lib/i18n/client';
 import SearchCommandDialog from '@/components/SearchCommandDialog';
 
 const stock = (symbol: string, name: string) => ({ symbol, name, exchange: 'NYSE', type: 'Common Stock', isInWatchlist: false });
@@ -31,6 +32,20 @@ describe('buscador global: ir a la ficha por símbolo', () => {
         const item = await screen.findByRole('option', { name: /Abrir la ficha de «KO»/ });
         fireEvent.click(item);
         expect(push).toHaveBeenCalledWith('/research/KO');
+    });
+
+    it('mantiene la acción directa en inglés cuando no hay coincidencias', async () => {
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [] });
+        render(
+            <LocaleProvider locale="en">
+                <SearchCommandDialog open initialStocks={[stock('AAPL', 'Apple Inc')]} getFocusTarget={() => null} />
+            </LocaleProvider>,
+        );
+        fireEvent.change(await screen.findByRole('combobox', { name: 'Search stocks or sections' }), { target: { value: 'msft' } });
+        const item = await screen.findByRole('option', { name: /Open stock page for “MSFT”/ });
+        expect(item).toHaveTextContent('Go directly by symbol');
+        fireEvent.click(item);
+        expect(push).toHaveBeenCalledWith('/research/MSFT');
     });
 
     it('si la búsqueda falla también deja ir a la ficha', async () => {

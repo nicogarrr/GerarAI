@@ -34,9 +34,11 @@ export default function StrategySelector({ strategies, currentStrategy, onStrate
     const t = useT();
 
     const handleStrategyChange = (strategyId: string) => {
-        onStrategyChange?.(strategyId);
-        router.push(`/propicks?strategy=${strategyId}`);
-        router.refresh();
+        if (onStrategyChange) {
+            onStrategyChange(strategyId);
+            return;
+        }
+        router.push(`/propicks?tab=estrategia&strategy=${encodeURIComponent(strategyId)}`);
     };
 
     // Catálogo público primero; las no servidas por el backend van marcadas.

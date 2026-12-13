@@ -337,6 +337,7 @@ export type ResearchClaimEvidence = {
   document_chunk_id: number | null;
   evidence_type: string;
   summary: string;
+  quote: string | null;
   source_url: string | null;
   source_tier: string;
   confidence: string;

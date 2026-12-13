@@ -14,11 +14,15 @@ export function AnalystReportThesis({ thesis, t }: { thesis: ThesisV2 | null; t:
   if (!thesis) return null;
   const h = thesis.headline;
   const pendingFigure = '[' + t('research.condState.toVerify') + ']';
-  const facts: Array<[string, string | null]> = [
-    [t('research.informe.tesis.price'), h.price],
+  const qualitative = thesis.probability_status === 'not_applicable';
+  const returns: Array<[string, string | null]> = qualitative ? [] : [
     [t('research.informe.tesis.irr5'), h.tir5],
     [t('research.informe.tesis.irr10'), h.tir10],
     [t('research.informe.tesis.base10'), h.base_tir10],
+  ];
+  const facts: Array<[string, string | null]> = [
+    [t('research.informe.tesis.price'), h.price],
+    ...returns,
     [t('research.informe.tesis.coe'), h.cost_of_equity],
     [t('research.informe.tesis.multiple'), h.multiple],
     [t('research.informe.tesis.peers'), h.peers_median],
@@ -36,7 +40,11 @@ export function AnalystReportThesis({ thesis, t }: { thesis: ThesisV2 | null; t:
             </div>
           ))}
         </dl>
-        {thesis.probability_reason ? <p className="mt-2 text-xs text-gray-400">{t('research.informe.tesis.probabilities', { reason: thesis.probability_reason })}</p> : null}
+        {qualitative ? (
+          <p className="mt-2 text-xs text-gray-400">{t('research.informe.tesis.noWeights')} {thesis.valuation_reason}</p>
+        ) : thesis.probability_status !== 'absent' && thesis.probability_reason ? (
+          <p className="mt-2 text-xs text-gray-400">{t('research.informe.tesis.probabilities', { reason: thesis.probability_reason })}</p>
+        ) : null}
         {thesis.stale ? <p className="mt-2 text-xs text-amber-300">{t('research.informe.tesis.stale')}</p> : null}
       </header>
       {thesis.sections.map((section) => (

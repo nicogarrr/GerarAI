@@ -24,7 +24,7 @@ describe('ClaimEvidenceList: cadena de evidencia en la ficha', () => {
     const url = 'https://example.com/informe-anual.pdf';
     render(<ClaimEvidenceList evidence={[evidence()]} locale="es" t={createTranslator('es')} />);
 
-    expect(screen.getByText('1 pruebas')).toBeInTheDocument();
+    expect(screen.getByText('1 prueba')).toBeInTheDocument();
     expect(screen.getByText('Regulatoria · T1')).toBeInTheDocument();
     expect(screen.getByText('Confianza: 0.8000')).toBeInTheDocument();
 
