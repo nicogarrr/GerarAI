@@ -12,7 +12,7 @@ describe('navItemMatchesSearch', () => {
     it('«cartera» encuentra por el TÍTULO de la sección aunque el item se llame Resumen', () => {
         expect(navItemMatchesSearch(['Cartera', 'Resumen'], 'cartera')).toBe(true);
     });
-    it('casa con etiqueta, subnavLabel y descripción, sin distinguir tildes', () => {
+    it('casa con etiqueta, alias de búsqueda y descripción, sin distinguir tildes', () => {
         expect(navItemMatchesSearch(['Exposición'], 'exposicion')).toBe(true);
         expect(navItemMatchesSearch(['Resumen', 'Inteligencia'], 'inteligencia')).toBe(true);
         expect(navItemMatchesSearch(['Resumen', '', 'Análisis de inversión'], 'inversion')).toBe(true);

@@ -1,6 +1,6 @@
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
 import { markBrainReady, OPEN_BRAIN_PENDING_KEY } from '@/lib/brain/open-brain';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ pathname: vi.fn(() => '/inicio') }));
@@ -20,7 +20,6 @@ vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname() }));
 import NavItems from '@/components/NavItems';
 import BottomNav from '@/components/layout/BottomNav';
 import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
-import SectionNav from '@/components/layout/SectionNav';
 
 beforeEach(() => {
     markBrainReady(false);
@@ -32,9 +31,47 @@ beforeEach(() => {
 describe('NavItems', () => {
     it('renderiza todos los destinos del menú como enlaces', () => {
         render(<NavItems />);
-        for (const label of ['Inicio', 'Cartera', 'Research', 'Descubrir', 'Watchlist', 'Biblioteca']) {
+        // Biblioteca fuera del menú por decisión de Nicolás (2026-12-12).
+        for (const label of ['Inicio', 'Cartera', 'Research', 'Descubrir', 'Watchlist']) {
             expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
         }
+    });
+    it('los destinos del antiguo menú superior viven como hijos del menú (sin perder enlaces)', () => {
+        render(<NavItems />);
+        // Antes solo existían en el subnav superior (SectionNav/HubNav,
+        // eliminados 2026-12-13 por duplicar este menú).
+        for (const [label, href] of [
+            ['Inteligencia', '/portfolio/intelligence'],
+            ['Exposiciones', '/risk'],
+            ['Impuestos', '/taxes'],
+            ['Calendario', '/calendar'],
+            ['Acciones corp.', '/corporate-actions'],
+            ['Estrés histórico', '/portfolio/stress'],
+            ['Simulador What-If', '/portfolio/what-if'],
+            ['Mi cuenta demo', '/paper-trading'],
+            ['Noticias', '/research/news'],
+            ['Fuentes', '/research/sources'],
+            ['Cómo acertamos', '/track-record'],
+            ['Panorama de mercado', '/mercados'],
+            ['Inversores', '/inversores'],
+            ['13F', '/ownership'],
+            ['Aprender', '/inversores/aprender'],
+            ['Estrategias', '/propicks/estrategias'],
+            ['Oportunidades DCA', '/dca'],
+            ['Temas', '/temas'],
+            ['Cuellos de botella', '/cuellos'],
+            ['Calendario macro', '/macro-calendar'],
+            ['Cripto', '/cripto'],
+        ] as const) {
+            expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
+        }
+        expect(screen.queryByRole('link', { name: 'Biblioteca' })).not.toBeInTheDocument();
+    });
+    it('en una página hija solo se marca el hijo; el hub queda como rama sin aria-current', () => {
+        mocks.pathname.mockReturnValue('/mercados');
+        render(<NavItems />);
+        expect(screen.getByRole('link', { name: 'Panorama de mercado' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', { name: 'Descubrir' })).not.toHaveAttribute('aria-current');
     });
     it('la página actual lleva aria-current="page"; las demás no llevan aria-current', () => {
         mocks.pathname.mockReturnValue('/portfolio');
@@ -97,56 +134,16 @@ describe('BottomNav', () => {
         }
         window.removeEventListener('gerarai:open-brain', onOpen);
     });
+    it('en una página hija del menú se enciende su hub inferior', () => {
+        mocks.pathname.mockReturnValue('/mercados');
+        render(<BottomNav />);
+        expect(screen.getByRole('link', { name: 'Descubrir' })).toHaveAttribute('aria-current', 'true');
+        expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current');
+    });
     it('la pestaña activa lleva aria-current', () => {
         mocks.pathname.mockReturnValue('/discover');
         render(<BottomNav />);
         expect(screen.getByRole('link', { name: 'Descubrir' })).toHaveAttribute('aria-current', 'page');
         expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current');
-    });
-});
-
-describe('SectionNav', () => {
-    it('en /discover no pinta subnav (la portada ya es el índice del hub)', () => {
-        mocks.pathname.mockReturnValue('/discover');
-        const { container } = render(<SectionNav />);
-        expect(container).toBeEmptyDOMElement();
-    });
-    it('en Cartera lista las herramientas del hub y marca la actual', () => {
-        mocks.pathname.mockReturnValue('/portfolio/intelligence');
-        render(<SectionNav />);
-        expect(screen.getByRole('link', { name: 'Inteligencia' })).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByRole('link', { name: 'Impuestos' })).not.toHaveAttribute('aria-current');
-    });
-    it('en una ficha de empresa (detalle bajo Empresas) no apila el subnav del hub', () => {
-        mocks.pathname.mockReturnValue('/research/MSFT');
-        const { container } = render(<SectionNav />);
-        expect(container).toBeEmptyDOMElement();
-        mocks.pathname.mockReturnValue('/research/MSFT/tesis');
-        const { container: thesis } = render(<SectionNav />);
-        expect(thesis).toBeEmptyDOMElement();
-    });
-    it('en una herramienta del hub sí lo pinta y marca la actual', () => {
-        mocks.pathname.mockReturnValue('/research/news');
-        render(<SectionNav />);
-        const nav = screen.getByRole('navigation', { name: 'Herramientas de la sección' });
-        expect(nav).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Noticias' })).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByRole('link', { name: 'Empresas' })).not.toHaveAttribute('aria-current');
-    });
-    it('empieza plegado, despliega al pulsar y recuerda la decisión en localStorage', async () => {
-        mocks.pathname.mockReturnValue('/portfolio');
-        render(<SectionNav />);
-        const toggle = screen.getByRole('button', { name: /Resumen|Secciones/ });
-        expect(toggle).toHaveAttribute('aria-expanded', 'false');
-        await waitFor(() => expect(toggle).toBeEnabled());
-        fireEvent.click(toggle);
-        expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        expect(window.localStorage.getItem('subnav-seccion')).toBe('abierto');
-    });
-    it('con la preferencia guardada «abierto» arranca desplegado', async () => {
-        window.localStorage.setItem('subnav-seccion', 'abierto');
-        mocks.pathname.mockReturnValue('/portfolio');
-        render(<SectionNav />);
-        await waitFor(() => expect(screen.getByRole('button', { name: /Resumen|Secciones/ })).toHaveAttribute('aria-expanded', 'true'));
     });
 });

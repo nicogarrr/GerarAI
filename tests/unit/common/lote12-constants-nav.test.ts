@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    flattenNavItems, isNavItemActive, isNavItemExact, sectionForRoute, showsNavSectionTitle,
+    flattenNavItems, isNavHubActive, isNavItemActive, isNavItemExact, sectionForRoute, showsNavSectionTitle,
     NAV_SECTIONS, ROUTE_CATALOG, type NavSection,
 } from '@/lib/constants';
 
@@ -11,13 +11,19 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(hrefs).toContain('/inicio');
         expect(hrefs).toContain('/research');
         expect(hrefs).toContain('/research/news'); // hijo de /research
-        // Cada seccion del menu lateral tiene su href en el catalogo.
-        for (const item of NAV_SECTIONS.flatMap((section) => section.items)) expect(hrefs).toContain(item.href);
+        // Cada destino del menu lateral (principales e hijos) esta en el catalogo.
+        for (const item of flattenNavItems(NAV_SECTIONS)) expect(hrefs).toContain(item.href);
     });
 
     it('isNavItemActive: solo el href mas largo se enciende en subrutas', () => {
-        // /portfolio/intelligence enciende su hub, no «Cartera» a secas.
-        expect(isNavItemActive('/portfolio/intelligence', '/portfolio')).toBe(true); // hub lateral
+        // /portfolio/intelligence es hijo del menu: se enciende el, y
+        // «Cartera» queda como rama (sin segundo activo).
+        expect(isNavItemActive('/portfolio/intelligence', '/portfolio/intelligence')).toBe(true);
+        expect(isNavItemActive('/portfolio/intelligence', '/portfolio')).toBe(false);
+        // La barra inferior movil si enciende el hub en paginas hijas.
+        expect(isNavHubActive('/portfolio/intelligence', '/portfolio')).toBe(true);
+        expect(isNavHubActive('/mercados', '/discover')).toBe(true);
+        expect(isNavHubActive('/propicks', '/discover')).toBe(false); // destino principal exacto
         expect(isNavItemActive('/research/MSFT', '/research')).toBe(true);
         expect(isNavItemActive('/research/MSFT', '/discover')).toBe(false);
     });
@@ -42,6 +48,17 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(menu).toContain('/alerts');
         expect(menu).not.toContain('/knowledge');
         expect(menu.length).toBe(11);
+        // Hijos (2026-12-13): los destinos del antiguo menu superior, sin
+        // perder enlaces al quitarlo. Biblioteca sigue fuera tambien aqui.
+        const hijos = NAV_SECTIONS.flatMap((section) => section.items.flatMap((item) => (item.children ?? []).map((child) => child.href)));
+        expect(hijos).toEqual(expect.arrayContaining([
+            '/portfolio/intelligence', '/risk', '/taxes', '/calendar', '/corporate-actions',
+            '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
+            '/research/news', '/research/sources', '/track-record',
+            '/mercados', '/inversores', '/ownership', '/inversores/aprender',
+            '/propicks/estrategias', '/dca', '/temas', '/cuellos', '/macro-calendar', '/cripto',
+        ]));
+        expect(hijos).not.toContain('/knowledge');
         // Destino exacto de Analisis/Senales: solo el se enciende, no su hub.
         expect(isNavItemActive('/propicks', '/propicks')).toBe(true);
         expect(isNavItemActive('/propicks', '/discover')).toBe(false);

@@ -1,7 +1,7 @@
 'use client';
 import IntentLink from '@/components/layout/IntentLink';
 import { usePathname } from 'next/navigation';
-import { MOBILE_TAB_ITEMS, isNavItemActive, isNavItemExact } from '@/lib/constants';
+import { MOBILE_TAB_ITEMS, isNavHubActive, isNavItemExact } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 
 /**
@@ -24,7 +24,7 @@ export default function BottomNav() {
         >
             <ul className="mx-auto grid max-w-md grid-cols-5">
                 {MOBILE_TAB_ITEMS.map((item) => {
-                    const active = isNavItemActive(pathname, item.href);
+                    const active = isNavHubActive(pathname, item.href);
                     return (
                         <li key={item.href}>
                             <IntentLink

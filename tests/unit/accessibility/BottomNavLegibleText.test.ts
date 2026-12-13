@@ -5,7 +5,7 @@
  * text-[11px] por debajo de 360 px y sube a text-xs desde 360 px
  * (min-[360px]:text-xs). El área táctil min-h-14 (56 px) no cambia.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -16,6 +16,15 @@ function src(path: string): string {
     return readFileSync(join(ROOT, path), 'utf8');
 }
 
+describe('sin menú superior duplicado (2026-12-13)', () => {
+    it('SectionNav y HubNav no existen y el layout raíz no los monta', () => {
+        // El menú superior (Descubrir/Explorar/Panorama/Insider/13F/...)
+        // duplicaba la barra lateral; la navegación es única lateral/móvil.
+        expect(existsSync(join(ROOT, 'components/layout/SectionNav.tsx'))).toBe(false);
+        expect(existsSync(join(ROOT, 'app/(root)/inversores/_components/HubNav.tsx'))).toBe(false);
+        expect(src('app/(root)/layout.tsx')).not.toContain('SectionNav');
+    });
+});
 
 describe('BottomNav: cinco destinos, etiqueta legible y Cerebro fuera de la rejilla', () => {
     it('la etiqueta lleva text-[11px] min-[360px]:text-xs', () => {

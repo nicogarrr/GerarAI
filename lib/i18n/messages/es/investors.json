@@ -13,8 +13,6 @@
     "sourceNote": "Fuente: SEC, Form 13F (EDGAR). Trimestral, con hasta 45 días de retardo; solo posiciones largas en EE. UU. Valor en dólares tal como se declara. Otras participaciones: fuente y fecha en cada ficha."
   },
   "nav": {
-    "aria": "Secciones de Inversores",
-    "investors": "Inversores",
     "learn": "Aprender"
   },
   "sync": {
@@ -27,12 +25,40 @@
     "aria": "Paginación",
     "pageOf": "Página {page} de {total}"
   },
+  "videos": {
+    "metaTitle": "Vídeos de inversores",
+    "title": "Vídeos",
+    "channelsLink": "Canales de inversión",
+    "notFound": "Inversor no encontrado.",
+    "select": "Selecciona un inversor.",
+    "backToList": "Volver a la lista de inversores",
+    "empty": "No hay vídeos verificados disponibles para este inversor.",
+    "seeChannels": "Ver canales de inversión",
+    "archive": "Archivo, fuente no confirmada",
+    "source": "Fuente:",
+    "watchOnYoutube": "Ver en YouTube"
+  },
+  "channels": {
+    "title": "Canales de inversión",
+    "description": "Canales de YouTube de inversión con enlace directo, fuente y fecha de comprobación.",
+    "back": "Volver a Aprender",
+    "sectionInversion": "Inversión y finanzas",
+    "sectionNegocio": "Negocio y tecnología",
+    "sectionReferencia": "Referencias en inglés",
+    "sectionEmpresa": "Empresas",
+    "spanish": "Español",
+    "english": "Inglés"
+  },
   "learn": {
     "metaTitle": "Aprender - GerarAI",
     "title": "Aprender",
-    "description": "Conceptos clave de inversión.",
+    "description": "Conceptos y canales de inversión.",
     "concepts": "Conceptos",
-    "conceptsText": "Las ideas clave de value investing, explicadas."
+    "conceptsText": "Las ideas clave de value investing, explicadas.",
+    "channels": "Canales",
+    "channelsText": "Canales de análisis que merece la pena seguir.",
+    "videos": "Vídeos",
+    "videosText": "Charlas y entrevistas de los inversores que sigues."
   },
   "letters": {
     "metaTitle": "Cartas de inversores",
@@ -261,7 +287,8 @@
     "posiciones": "Cartera",
     "distribucion": "Distribución",
     "cambios": "Últimos movimientos",
-    "cartas": "Cartas"
+    "cartas": "Cartas",
+    "videos": "Vídeos"
   },
   "portfolio": {
     "aria": "Cartera declarada",

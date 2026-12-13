@@ -116,7 +116,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             haystacks: [
                 sectionTitle,
                 t(item.labelKey),
-                item.subnavLabelKey ? t(item.subnavLabelKey) : '',
+                item.searchAliasKey ? t(item.searchAliasKey) : '',
                 item.descriptionKey ? t(item.descriptionKey) : '',
             ],
         }));

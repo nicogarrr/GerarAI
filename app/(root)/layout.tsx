@@ -1,4 +1,3 @@
-import SectionNav from "@/components/layout/SectionNav";
 import { ScrollPreserver } from "@/components/layout/ScrollPreserver";
 import { InAppHistoryTracker } from "@/components/common/HistoryBackLink";
 import Breadcrumbs from "@/components/layout/Breadcrumbs";
@@ -91,22 +90,8 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
 
             <div className="flex flex-1 items-start">
                 <Sidebar collapsed={collapsed} />
-                {/* Margen horizontal de TODA la app autenticada: vive solo
-                    aqui (1/1.5/2rem + safe-area). Ninguna pagina anade px-*
-                    en su <main>: duplicaba el margen en unas pantallas y
-                    dejaba otras pegadas a la izquierda en comparacion
-                    (Noticias, 2026-12-13). El ancho lo fija cada pagina con
-                    el contenedor comun: datos max-w-[1600px], lectura
-                    max-w-2xl..5xl, siempre mx-auto w-full. Guard:
-                    tests/unit/design-system/page-container-guard.test.ts */}
                 <div className="min-w-0 flex-1 pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-5 md:pl-[calc(1.5rem+env(safe-area-inset-left))] md:pr-[calc(1.5rem+env(safe-area-inset-right))] md:pb-24 md:py-6 lg:pl-[calc(2rem+env(safe-area-inset-left))] lg:pr-[calc(2rem+env(safe-area-inset-right))]">
-                    {/* Migas y subnav comparten el contenedor de datos: su
-                        borde izquierdo coincide con el del contenido en
-                        pantallas anchas, no queda pegado al sidebar. */}
-                    <div className="mx-auto w-full max-w-[1600px]">
-                        <Breadcrumbs />
-                        <SectionNav />
-                    </div>
+                    <Breadcrumbs />
                     <ErrorBoundary>
                         <PrivateViewCacheScope key={user.id} userId={user.id}>{children}</PrivateViewCacheScope>
                     </ErrorBoundary>

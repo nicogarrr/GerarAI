@@ -22,8 +22,8 @@ describe('políticos dentro de /insider', () => {
     expect(politiciansHref({ camara: 'house', partido: 'all', orden: 'late', q: 'pelosi' }, { n: '60' })).toBe('/insider?camara=house&orden=late&q=pelosi&n=60#politicos');
   });
 
-  it('el menú del hub ya no tiene la pestaña Políticos', () => {
-    const hub = readFileSync(path.join(process.cwd(), 'app/(root)/inversores/_components/HubNav.tsx'), 'utf8');
-    expect(hub).not.toContain('/politicos');
+  it('el menú lateral no tiene destino Políticos (vive dentro de /insider)', () => {
+    const menu = readFileSync(path.join(process.cwd(), 'lib/constants.ts'), 'utf8');
+    expect(menu).not.toContain("href: '/politicos'");
   });
 });

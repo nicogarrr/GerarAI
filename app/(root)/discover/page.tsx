@@ -28,7 +28,7 @@ export const revalidate = 0;
 //   tercera tarjeta sobra.
 // - «Cripto» tiene tarjeta: la página ya sirve sentimiento y mercado con
 //   fuente y hora (alternative.me, Kraken, Coinbase) y ya estaba en el
-//   subnav y el buscador; esconder solo la tarjeta y describirla como
+//   menú y el buscador; esconder solo la tarjeta y describirla como
 //   «cuando una fuente con licencia lo permita» era una promesa muerta
 //   que contradecía la página viva.
 // Las rutas siguen existiendo y se encuentran por menú, migas y buscador.
@@ -55,11 +55,12 @@ function BlockSkeleton() {
 
 export default async function Discover() {
   const t = await getT();
-  // Ancho de escritorio: contenedor de datos comun max-w-[1600px] (el de
-  // `.container`, Cartera y la ficha); antes max-w-6xl/xl:1600 dejaba el
-  // borde izquierdo desalineado con el resto de pantallas de datos.
+  // Ancho de escritorio (W17): en main el tope era max-w-6xl (1152 px) y
+  // dejaba ~300-500 px negros a la derecha a 1920 px. Por debajo de xl se
+  // mantiene; a partir de xl el tope es 1600 px, el mismo que `.container`
+  // y que el esqueleto de la ficha de research.
   return (
-    <main id="content" className="mx-auto w-full max-w-[1600px]">
+    <main id="content" className="mx-auto max-w-6xl xl:max-w-[1600px]">
       <header className="mb-8 border-b border-gray-700/50 pb-6">
         <h1 className="text-4xl font-bold tracking-tight text-gray-100">{t('discover.title')}</h1>
       </header>
