@@ -73,7 +73,7 @@ const PortfolioForecast = dynamic(() => import('@/components/portfolio/Portfolio
 const PortfolioDividends = dynamic(() => import('@/components/portfolio/PortfolioDividends'), { loading: TabFallback });
 const PortfolioMoves = dynamic(() => import('@/components/portfolio/PortfolioMoves'), { loading: TabFallback });
 
-import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Gauge, Activity, Coins, FlaskConical, LineChart } from 'lucide-react';
+import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Coins, LineChart } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
@@ -459,29 +459,6 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                         {/* Panel Derecho: Pie Chart Completo */}
                         {allocationPanel}
-                    </div>
-
-                    {/* Salida cruzada a las otras dos páginas de riesgo: el
-                        resumen es pesos y precio; el riesgo medido está en
-                        Inteligencia y las concentraciones en Exposiciones.
-                        Sin frase de arquitectura: un subtítulo de una línea y
-                        los dos enlaces (quick win UX 2). */}
-                    <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-gray-700/50 bg-surface-1 p-3">
-                        <p className="min-w-0 flex-1 basis-60 text-sm font-medium text-gray-300">
-                            {ti('portfolio.tabs.riskLinksTitle')}
-                        </p>
-                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/intelligence">
-                            <Activity aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.tabs.riskLinkIntelligence')}
-                        </Link>
-                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/risk">
-                            <Gauge aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.tabs.riskLinkExposures')}
-                        </Link>
-                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/stress">
-                            <TrendingDown aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.riskTabs.stress')}
-                        </Link>
-                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/what-if">
-                            <FlaskConical aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.whatIf.openSimulator')}
-                        </Link>
                     </div>
 
                 </TabsContent>
