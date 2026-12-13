@@ -46,10 +46,11 @@ describe('StrategyAuditCard', () => {
     });
     it('cifras ausentes salen N/D, nunca 0', async () => {
         await show({ ...base, dsr: null, variants: null, metrics: { ...base.metrics, sharpe: null, annualReturn: null, maxDrawdown: null }, asOf: null });
-        expect(screen.getByText('Sharpe: N/D')).toBeInTheDocument();
-        expect(screen.getByText('DSR: N/D')).toBeInTheDocument();
-        expect(screen.getByText('Variantes probadas: N/D')).toBeInTheDocument();
-        expect(screen.getByText('Caída máxima: N/D')).toBeInTheDocument();
+        expect(screen.getByText('Rentabilidad por riesgo (Sharpe): N/D. Más alto, mejor.')).toBeInTheDocument();
+        expect(screen.getByText('Fiabilidad tras probar muchas variantes (DSR): N/D. Cerca de 1, más creíble.')).toBeInTheDocument();
+        expect(screen.getByText('Variantes probadas antes de elegir esta: N/D')).toBeInTheDocument();
+        expect(screen.getByText('Rentabilidad anual: N/D')).toBeInTheDocument();
+        expect(screen.getByText('Peor caída desde un máximo: N/D')).toBeInTheDocument();
     });
     it('pre-registro con datos nuevos, sha corto, drawdown, mercado y retraso', async () => {
         await show({
@@ -62,10 +63,10 @@ describe('StrategyAuditCard', () => {
         expect(screen.getByTestId('audit-prereg').textContent).toContain('abcdef1234');
         expect(screen.getByTestId('audit-prereg').textContent).not.toContain('abcdef12345');
         expect(screen.getByTestId('audit-prereg').textContent).toContain('Hay datos nuevos');
-        expect(screen.getByText('Caída máxima: -25 %')).toBeInTheDocument();
+        expect(screen.getByText('Peor caída desde un máximo: -25 %')).toBeInTheDocument();
         expect(screen.getByText(/Duración de la mayor caída \(sesiones\): 40/)).toBeInTheDocument();
-        expect(screen.getByText('Mercado (SPY): Sharpe 0.5')).toBeInTheDocument();
-        expect(screen.getByText(/Sharpe 0.6 \(base 0.8\)/)).toBeInTheDocument();
+        expect(screen.getByText('Mercado (SPY): rentabilidad por riesgo 0.5')).toBeInTheDocument();
+        expect(screen.getByText(/Con un día de retraso: 0\.6 \(base 0\.8\)/)).toBeInTheDocument();
     });
     it('datos nuevos false y null', async () => {
         const p = { registered: true, sha: null, registeredAt: null, dataUntil: null, newData: false, rulesChanged: null };
