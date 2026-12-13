@@ -2,12 +2,14 @@
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import {
+    freeIndicatorsForHorizon,
     freeSourcesEnabled,
     parseFiscalAvgRate,
     parseFiscalDebt,
     parseFrankfurterEurUsd,
     type FreeIndicator,
 } from '@/lib/free-sources/catalog';
+import { isTradingHorizon } from '@/lib/profile/horizon';
 
 /**
  * Adaptadores de fuentes gratuitas sin clave, tras FREE_SOURCES_ENABLED
@@ -32,7 +34,7 @@ async function fetchJson(url: string): Promise<unknown | null> {
     }
 }
 
-export async function getFreeIndicators(): Promise<{ enabled: boolean; indicators: FreeIndicator[] }> {
+export async function getFreeIndicators(horizon?: unknown): Promise<{ enabled: boolean; indicators: FreeIndicator[] }> {
     await requireAuthenticatedUser();
     if (!freeSourcesEnabled(process.env)) return { enabled: false, indicators: [] };
     const [avgRate, debt, eurUsd] = await Promise.all([
@@ -42,5 +44,6 @@ export async function getFreeIndicators(): Promise<{ enabled: boolean; indicator
     ]);
     const indicators = [parseFiscalAvgRate(avgRate), parseFiscalDebt(debt), parseFrankfurterEurUsd(eurUsd)]
         .filter((item): item is FreeIndicator => item !== null);
-    return { enabled: true, indicators };
+    // Por plazo (R34): intradía no recibe fuentes diarias/mensuales.
+    return { enabled: true, indicators: freeIndicatorsForHorizon(indicators, isTradingHorizon(horizon) ? horizon : 'medio') };
 }

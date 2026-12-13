@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
+import { AiAvailabilityNotice, useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
 import {
     getLatestExpertTeamJob,
     startExpertTeamJob,
@@ -23,6 +24,10 @@ const ACTIVE = new Set(['queued', 'running']);
  */
 export default function ExpertTeamRunButton({ ticker, hasRun }: { ticker: string; hasRun: boolean }) {
     const t = useT();
+    // R34: misma puerta que generar tesis/debate. Sin ella, con la cuota en
+    // pausa el clic encolaba una corrida condenada a fallar y el fallo salía
+    // genérico, sin decir que la IA está en pausa ni cuándo vuelve.
+    const availability = useAiAvailability('thesis');
     const router = useRouter();
     const [job, setJob] = useState<ExpertTeamJob | null>(null);
     const [error, setError] = useState(false);
@@ -56,6 +61,9 @@ export default function ExpertTeamRunButton({ ticker, hasRun }: { ticker: string
 
     const start = () => startTransition(async () => {
         setError(false);
+        if (!availability.canStart) return;
+        // Preflight fresco: una comprobación anterior al breaker no autoriza.
+        if (!await availability.refresh()) return;
         try {
             setJob(await startExpertTeamJob(ticker));
         } catch {
@@ -65,9 +73,10 @@ export default function ExpertTeamRunButton({ ticker, hasRun }: { ticker: string
 
     return (
         <div className="mt-4 space-y-1" data-testid="expert-team-run">
+            <AiAvailabilityNotice availability={availability} />
             <Button
                 className="w-fit"
-                disabled={pending || active}
+                disabled={pending || active || !availability.canStart}
                 onClick={start}
                 type="button"
                 variant={hasRun ? 'outline' : 'default'}

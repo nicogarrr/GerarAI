@@ -93,3 +93,21 @@ export function parseFrankfurterEurUsd(payload: unknown): FreeIndicator | null {
     if (!Number.isFinite(value) || value <= 0) return null;
     return { id: 'ecb-eurusd', labelKey: 'markets.horizon.ecbEurUsd', value, unit: 'fx', date: p.date, source: 'ECB via Frankfurter' };
 }
+
+/** Indicador -> fuente del catálogo que lo sirve (para filtrar por plazo). */
+const INDICATOR_SOURCE: Record<string, string> = {
+    'treasury-avg-rate': 'treasury-fiscal',
+    'treasury-debt': 'treasury-fiscal',
+    'ecb-eurusd': 'frankfurter-ecb',
+};
+
+/**
+ * Solo indicadores de fuentes declaradas para ese plazo (R34): un perfil
+ * intradía no debe ver tipos diarios del BCE ni deuda mensual del Tesoro
+ * como si fueran sus fuentes; sin fuente cableada para su plazo, ninguno
+ * (nunca se rellena con datos de otro plazo ni se finge tiempo real).
+ */
+export function freeIndicatorsForHorizon(indicators: readonly FreeIndicator[], horizon: TradingHorizon): FreeIndicator[] {
+    const allowed = new Set(freeSourcesFor(horizon).filter((source) => source.wired).map((source) => source.id));
+    return indicators.filter((item) => allowed.has(INDICATOR_SOURCE[item.id] ?? ''));
+}
