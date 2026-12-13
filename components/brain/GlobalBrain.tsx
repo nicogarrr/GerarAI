@@ -18,13 +18,13 @@ import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice'
 // se precarga al rozar el gatillo (pointerdown/focus) o al llegar una apertura
 // por evento/handoff.
 const loadBrainPanel = () => import('./GlobalBrainPanel');
-function BrainPanelLoading() {
+function BrainPanelLoading({ tourActive = false }: { tourActive?: boolean }) {
     const t = useT();
     return (
         <div
             role="status"
             aria-label={t('brain.loading')}
-            className="fixed z-50 inset-x-2 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] rounded-lg border border-indigo-500/30 bg-slate-950/95 p-4 md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[420px] md:h-dvh md:rounded-none md:pr-[env(safe-area-inset-right)]"
+            className={`fixed z-50 inset-x-2 top-[calc(var(--shell-top)+0.5rem)] rounded-lg border border-indigo-500/30 bg-slate-950/95 p-4 md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:h-dvh md:rounded-none md:pr-[env(safe-area-inset-right)] ${tourActive ? 'bottom-[calc(17.5rem+env(safe-area-inset-bottom))] md:w-[380px]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:w-[420px]'}`}
         >
             <span className="block h-4 w-1/2 animate-pulse rounded bg-slate-700/60" aria-hidden="true" />
         </div>
@@ -221,7 +221,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
 
     if (isOpen) {
         return (
-            <Suspense fallback={<BrainPanelLoading />}>
+            <Suspense fallback={<BrainPanelLoading tourActive={tourActive} />}>
                 <GlobalBrainPanel
                     userId={userId}
                     availabilityBlocks={availabilityBlocks}
@@ -231,6 +231,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
                     setMessages={setMessages}
                     onClose={() => { setIsOpen(false); setOpenDetail(null); }}
                     onClearKnowledge={() => setKnowledge(null)}
+                    tourActive={tourActive}
                 />
             </Suspense>
         );
