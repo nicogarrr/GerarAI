@@ -28,10 +28,12 @@ from app.models import (
     Transaction,
 )
 from app.services.async_bridge import run_from_any_context
-from app.services.benchmark_catalog import BenchmarkSpec, blend_daily_returns, parse_benchmark_spec
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
-from app.services.portfolio_reconstruction_service import PortfolioReconstructionService
+from app.services.portfolio_reconstruction_service import (
+    PortfolioReconstructionService,
+    is_external_transfer,
+)
 from app.services.portfolio_xray import portfolio_xray
 from app.services.tax_report_service import (
     cash_amount,
@@ -268,18 +270,16 @@ def _prior_closes(
         ).all()
     }
 
-def _live_benchmark_prices(cutoff: date, symbol: str = "SPY") -> list[Any] | None:
-    """Serie ajustada desde Yahoo (gratis, ya usado en Estrés histórico), sin filas en el master.
+def _live_benchmark_prices(cutoff: date) -> list[Any] | None:
+    """SPY ajustado desde Yahoo (gratis, ya usado en Estrés histórico), sin filas en el master.
 
-    Una empresa global por cada ETF de referencia se colaría en listas,
-    ingestas y jobs de todas las cuentas. Si Yahoo falla devuelve None y la
-    comparativa queda honestamente sin datos. Solo llegan aquí símbolos del
-    catálogo cerrado (``benchmark_catalog``), nunca tickers libres.
+    Una empresa SPY global se colaría en listas, ingestas y jobs de todas las
+    cuentas. Si Yahoo falla devuelve None y la comparativa queda honestamente sin datos.
     """
     from app.services.historical_stress_service import load_history
 
     try:
-        history = run_from_any_context(load_history(symbol), timeout=45)
+        history = run_from_any_context(load_history("SPY"), timeout=45)
     except Exception:
         return None
     rows = [
@@ -290,9 +290,9 @@ def _live_benchmark_prices(cutoff: date, symbol: str = "SPY") -> list[Any] | Non
     return rows or None
 
 
-def _benchmark_prices(db: Session, cutoff: date, symbol: str = "SPY") -> list[Any] | None:
-    """Serie de un componente: la del master si existe con precios; si no, Yahoo."""
-    benchmark = db.scalar(select(Company).where(Company.ticker == symbol))
+def _benchmark_prices(db: Session, cutoff: date) -> list[Any] | None:
+    """Serie SPY: la del master si existe con precios; si no, la de Yahoo."""
+    benchmark = db.scalar(select(Company).where(Company.ticker == "SPY"))
     if benchmark is not None:
         # Solo date/adj_close (como el SimpleNamespace del camino live):
         # hidratar MarketPrice entero costaba ~1250 entidades por llamada y
@@ -306,54 +306,16 @@ def _benchmark_prices(db: Session, cutoff: date, symbol: str = "SPY") -> list[An
         )
         if stored:
             return stored
-    # SPY se pide con un solo argumento: los tests históricos inyectan
-    # ``_live_benchmark_prices`` con esa firma (conftest) y la comparativa
-    # por defecto no debe romperse por la generalización.
-    live = _live_benchmark_prices(cutoff) if symbol == "SPY" else _live_benchmark_prices(cutoff, symbol)
+    live = _live_benchmark_prices(cutoff)
     if live is None and benchmark is not None:
         return []
     return live
 
 
-def _benchmark_returns(
-    db: Session, cutoff: date, spec: BenchmarkSpec
-) -> tuple[dict[date, float] | None, list[str]]:
-    """Retornos diarios de la referencia elegida y componentes sin serie.
-
-    Cada componente sale del master o de Yahoo (``_benchmark_prices``); la
-    mezcla se rebalancea a diario sobre fechas comunes. Si falta un
-    componente se devuelve ``(None, [símbolos])``: nunca se renormaliza la
-    mezcla sin él ni se sustituye por otro índice.
-    """
-    returns_by_symbol: dict[str, dict[date, float]] = {}
-    missing: list[str] = []
-    for symbol in spec.symbols:
-        prices = _benchmark_prices(db, cutoff, symbol)
-        returns = PortfolioIntelligenceService._returns(prices) if prices else {}
-        if returns:
-            returns_by_symbol[symbol] = returns
-        else:
-            missing.append(symbol)
-    if missing:
-        return None, missing
-    return blend_daily_returns(spec, returns_by_symbol), []
-
-
-#: Tipo de CashTransaction de IBKR Flex para aportaciones y retiradas externas
-#: (el importador las guarda como ``cash_misc`` con el atributo crudo ``type``).
-_EXTERNAL_TRANSFER_TOKENS = ("deposit", "withdraw")
-
-
-def _is_external_transfer(transaction: Any) -> bool:
-    """True si la fila es una aportación o retirada EXTERNA de la cuenta."""
-    action = (transaction.action or "").lower()
-    if action in {"deposit", "withdrawal"}:
-        return True
-    if action != "cash_misc":
-        return False
-    payload = transaction.raw_payload or {}
-    kind = str(payload.get("type") or payload.get("transactionType") or "").lower()
-    return any(token in kind for token in _EXTERNAL_TRANSFER_TOKENS)
+#: La clasificacion de flujo externo vive en la reconstruccion contable
+#: (``is_external_transfer``): XIRR y TWR historica deben tratar la misma
+#: fila igual, o una aportacion seria rentabilidad en una de las dos.
+_is_external_transfer = is_external_transfer
 
 
 def _external_flow(transaction: Any) -> float:
@@ -395,10 +357,7 @@ def _centre(values: np.ndarray) -> float:
 
 
 class PortfolioIntelligenceService:
-    def build(self, db: Session, *, years: int = 5, benchmark: str | None = None) -> dict[str, Any]:
-        # Referencia elegida por el usuario (preset o combinación a medida);
-        # inválida -> BenchmarkSpecError, nunca caída silenciosa a SPY.
-        benchmark_spec = parse_benchmark_spec(benchmark)
+    def build(self, db: Session, *, years: int = 5) -> dict[str, Any]:
         years = max(1, min(years, 20))
         # «Hoy» del usuario (Europe/Madrid), no el día UTC del servidor.
         cutoff = local_today() - timedelta(days=365 * years)
@@ -600,11 +559,8 @@ class PortfolioIntelligenceService:
         )
         xirr, xirr_trace = self._xirr(db, rows)
         correlations, correlation_observations = self._correlations(returns, rows)
-        benchmark_returns, missing_components = _benchmark_returns(db, cutoff, benchmark_spec)
-        beta, beta_trace = self._beta(portfolio_returns, benchmark_spec, benchmark_returns)
-        benchmark = self._benchmark_comparison(
-            portfolio_returns, benchmark_spec, benchmark_returns, missing_components
-        )
+        beta, beta_trace = self._beta(db, portfolio_returns, cutoff)
+        benchmark = self._benchmark_comparison(db, portfolio_returns, cutoff)
         exposures = self._exposures(rows, total_value, base_values)
         attribution = self._attribution(db, rows, weights, price_series, cutoff)
         ledger_contribution = self._ledger_contribution(db, rows, cutoff)
@@ -632,7 +588,11 @@ class PortfolioIntelligenceService:
                     "daily_portfolio_snapshots"
                     if snapshot_exact
                     else (
-                        "ledger_reconstruction_positions_only"
+                        (
+                            "ledger_reconstruction_full_accounting"
+                            if reconstruction.full_accounting
+                            else "ledger_reconstruction_positions_only"
+                        )
                         if use_reconstruction
                         else "static_current_weight_estimate"
                     )
@@ -705,10 +665,19 @@ class PortfolioIntelligenceService:
                 ),
                 "limitations": (
                     []
-                    if snapshot_exact
+                    if snapshot_exact or use_reconstruction
                     else [
                         "TWR uses static current weights until complete daily position and cash snapshots exist.",
                     ]
+                )
+                + (
+                    [
+                        "Historical TWR is reconstructed positions-only (no cash, margin or dividends): "
+                        + ", ".join(reconstruction.accounting.get("blockers") or ["accounting incomplete"])
+                        + "."
+                    ]
+                    if use_reconstruction and not reconstruction.full_accounting
+                    else []
                 )
                 + ["Attribution is an evidence-aware decomposition, not transaction-lot Brinson attribution."]
                 + (
@@ -1339,13 +1308,12 @@ class PortfolioIntelligenceService:
 
     @staticmethod
     def _beta(
-        portfolio_returns: dict[date, float],
-        spec: BenchmarkSpec,
-        benchmark_returns: dict[date, float] | None,
+        db: Session, portfolio_returns: dict[date, float], cutoff: date
     ) -> tuple[float | None, dict[str, Any]]:
-        """Beta de la cartera contra la MISMA referencia elegida, no contra SPY."""
-        if benchmark_returns is None:
-            return None, {"status": "missing_benchmark", "benchmark": spec.display_symbol}
+        prices = _benchmark_prices(db, cutoff)
+        if prices is None:
+            return None, {"status": "missing_benchmark", "benchmark": "SPY"}
+        benchmark_returns = PortfolioIntelligenceService._returns(prices)
         dates = sorted(portfolio_returns.keys() & benchmark_returns.keys())
         if len(dates) < 20:
             return None, {"status": "insufficient_overlap", "observations": len(dates)}
@@ -1362,7 +1330,7 @@ class PortfolioIntelligenceService:
         )
         return (
             covariance / variance if variance else None,
-            {"status": "calculated", "benchmark": spec.display_symbol, "observations": len(dates)},
+            {"status": "calculated", "benchmark": "SPY", "observations": len(dates)},
         )
 
     def _ledger_contribution(
@@ -1561,48 +1529,16 @@ class PortfolioIntelligenceService:
         }
 
     def _benchmark_comparison(
-        self,
-        portfolio_returns: dict[date, float] | Session,
-        spec: BenchmarkSpec | dict[date, float] | None = None,
-        benchmark_returns: dict[date, float] | date | None = None,
-        missing_components: list[str] | None = None,
-        *,
-        db: Session | None = None,
-        cutoff: date | None = None,
+        self, db: Session, portfolio_returns: dict[date, float], cutoff: date
     ) -> dict[str, Any]:
-        """Cartera contra la referencia elegida: retornos, alpha, tracking error.
+        """Portfolio vs SPY over the horizon: returns, alpha, tracking error.
 
-        Estados honestos: missing_benchmark (falta la serie de algún
-        componente, nombrado en ``missing_components``) e
-        insufficient_overlap (<20 sesiones compartidas), con métricas a
-        null en vez de cifras fabricadas. Sin ``spec`` es el S&P 500 de
-        siempre; ``db``/``cutoff`` solo para llamadas históricas que aún
-        piden la serie aquí dentro.
+        Honest states: missing_benchmark (SPY not ingested) and
+        insufficient_overlap (<20 shared trading days) surface as status
+        with null metrics instead of fabricated numbers.
         """
-        if not isinstance(portfolio_returns, dict):
-            # Firma histórica (db, retornos, cutoff) de los tests existentes:
-            # se traduce a la nueva sin cambiar su semántica (S&P 500).
-            legacy_db, legacy_returns, legacy_cutoff = portfolio_returns, spec, benchmark_returns
-            portfolio_returns = legacy_returns  # type: ignore[assignment]
-            spec, benchmark_returns, missing_components = None, None, None
-            db, cutoff = legacy_db, legacy_cutoff  # type: ignore[assignment]
-        resolved_spec = spec if isinstance(spec, BenchmarkSpec) else parse_benchmark_spec(None)
-        resolved_returns = benchmark_returns if isinstance(benchmark_returns, dict) else None
-        if resolved_returns is None and missing_components is None and db is not None and cutoff is not None:
-            resolved_returns, missing_components = _benchmark_returns(db, cutoff, resolved_spec)
-        spec, benchmark_returns = resolved_spec, resolved_returns
         base: dict[str, Any] = {
-            "symbol": spec.display_symbol,
-            "benchmark_id": spec.id,
-            "label": spec.label,
-            "kind": spec.kind,
-            "components": spec.components_payload(),
-            "missing_components": missing_components or [],
-            "methodology": (
-                "daily_rebalanced_blend_common_dates"
-                if len(spec.weights) > 1
-                else "single_series_adjusted_close"
-            ),
+            "symbol": "SPY",
             "benchmark_twr": None,
             "benchmark_annualized": None,
             "portfolio_annualized": None,
@@ -1611,8 +1547,10 @@ class PortfolioIntelligenceService:
             "information_ratio": None,
             "observations": 0,
         }
-        if benchmark_returns is None:
+        prices = _benchmark_prices(db, cutoff)
+        if prices is None:
             return {**base, "status": "missing_benchmark"}
+        benchmark_returns = self._returns(prices)
         dates = sorted(portfolio_returns.keys() & benchmark_returns.keys())
         if len(dates) < 20:
             return {**base, "status": "insufficient_overlap", "observations": len(dates)}
