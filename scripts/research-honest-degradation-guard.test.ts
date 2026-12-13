@@ -44,9 +44,14 @@ describe('la ficha no llama al motor de chat desde el servidor', () => {
 });
 
 describe('watchlist desconocida no pinta "Seguir"', () => {
-  it('la ficha pasa estado desconocido al boton', () => {
-    assert.match(PAGE, /const watchlistUnknown = watchlist === null/);
-    assert.match(PAGE, /stateUnknown=\{watchlistUnknown\}/);
+  it('la ficha distingue estado desconocido de lista vacía y espera solo en el botón', () => {
+    const read = readFileSync('lib/actions/company-follow.actions.ts', 'utf8');
+    const slot = readFileSync('components/research/FollowButtonSlot.tsx', 'utf8');
+    assert.match(PAGE, /<FollowButtonSlot[^>]*membership=\{membership\}/);
+    assert.match(read, /withinBudget\(getWatchlistState\(\), WATCHLIST_BACKEND_DEADLINE_MS\)/);
+    assert.match(read, /if \(!value \|\| value\.unavailable\) return null/);
+    assert.match(slot, /if \(followed !== null\)/);
+    assert.doesNotMatch(slot, /addToWatchlist|removeFromWatchlist/);
   });
   it('el boton se deshabilita y no ofrece Seguir si el estado es desconocido', () => {
     assert.match(FOLLOW, /disabled=\{busy \|\| stateUnknown\}/);

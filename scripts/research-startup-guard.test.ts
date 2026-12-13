@@ -4,9 +4,12 @@ import { readFileSync } from 'node:fs';
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 test('overview independent reads launch before workspace/market waits and builders', () => {
     const identity = page.indexOf('const company = snapshot.company');
-    // Acepta la espera directa o envuelta en ssr.measure('view', ...) (solo observabilidad).
-    const barrier = page.search(/const \[watchlist, viewSettled\] = await (?:ssr\.measure\('view', \(\) => )?Promise\.all/);
-    assert.ok(barrier > -1, 'barrera watchlist/view encontrada');
+    const barrier = page.indexOf("const viewSettled = await ssr.measure('view', () => viewPromise)");
+    assert.ok(barrier > -1, 'solo se espera el workspace de entrada');
+    const membership = page.indexOf("const membership = withResearchTelemetry('watchlist'");
+    assert.ok(membership > -1 && membership < barrier, 'el seguimiento se pide en paralelo');
+    assert.doesNotMatch(page, /await membership|Promise\.all\(\[[^\]]*membership/);
+    assert.match(page, /<FollowButtonSlot[^>]*membership=\{membership\}/);
     for (const name of ['overviewOwnershipPromise', 'overviewHoldingPromise', 'overviewAnalystsPromise', 'overviewKeyStatsPromise']) {
         const launch = page.indexOf(`const ${name}`);
         assert.ok(launch > identity && launch < barrier, name);
