@@ -359,9 +359,41 @@ def parse_form4_xml(source: str | bytes) -> dict:
             acquired = (_text(amounts, "transactionAcquiredDisposedCode") or "").strip().upper() or None
             shares = _decimal(amounts, "transactionShares")
             price = _decimal(amounts, "transactionPricePerShare")
+            security_title = (_text(node, "securityTitle/value") or "").strip() or None
+            conversion_price = _decimal(node, "conversionOrExercisePrice") if is_derivative else None
+            underlying = node.find("underlyingSecurity") if is_derivative else None
+            underlying_shares = _decimal(underlying, "underlyingSecurityShares")
+            underlying_title = (
+                (_text(underlying, "underlyingSecurityTitle/value") or "").strip() or None
+            )
+            # Derivative debt (convertible note/bond): Table II puts the
+            # PRINCIPAL in transactionShares and the AGGREGATE price paid in
+            # transactionPricePerShare (Vodafone/ASTS 2024-01-16: both
+            # 25,000,000; conversion 5.75; underlying 4,347,826). Multiplying
+            # them published 625,000,000,000,000 USD. The amount paid is the
+            # aggregate price; there is no per-share price to report.
+            aggregate_principal = bool(
+                is_derivative
+                and shares is not None
+                and price is not None
+                and shares == price
+                and shares >= 100_000
+                and security_title
+                and re.search(r"\b(note|notes|bond|bonds|debenture|debentures)\b", security_title, re.IGNORECASE)
+            )
             value = None
-            if shares is not None and price is not None:
+            if aggregate_principal:
+                value = price
+                price = None
+            elif shares is not None and price is not None:
                 value = shares * price
+            # Sanity guard: an implausible per-share price or amount is a
+            # units error. Quarantine the money, keep the transaction.
+            if (price is not None and price > 2_000_000) or (
+                value is not None and value > 1_000_000_000_000
+            ):
+                price = None
+                value = None
             tx_date = _date(node, "transactionDate")
             # Acciones que el insider conserva tras la operacion (base de «la
             # compra es un X % de lo que tenia») y naturaleza de la tenencia
@@ -395,7 +427,11 @@ def parse_form4_xml(source: str | bytes) -> dict:
                     "date": tx_date.isoformat() if tx_date else None,
                     "is_derivative": is_derivative,
                     # RSU vs PSU: dos concesiones del mismo tamano no son duplicados.
-                    "security_title": (_text(node, "securityTitle/value") or "").strip() or None,
+                    "security_title": security_title,
+                    "aggregate_principal": aggregate_principal,
+                    "conversion_price": float(conversion_price) if conversion_price is not None else None,
+                    "underlying_shares": float(underlying_shares) if underlying_shares is not None else None,
+                    "underlying_title": underlying_title,
                     "rule_10b5_1": _rule_10b5_1(node, footnotes),
                     "alignment_10b5_1": alignment_plan_flag(
                         node, root_flag=root.findtext("aff10b5One"),
