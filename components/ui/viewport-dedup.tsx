@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react';
  * contenido sigue completo sin JS. Tras montar, solo queda montado el arbol
  * del viewport activo (el descartado ya estaba oculto con display:none, asi
  * que nada visible cambia). Al imprimir se vuelven a montar los dos: las
- * clases print:* deciden como siempre (p. ej. la tabla de /research/sources
+ * clases print:* deciden como siempre (p. ej. una tabla de escritorio
  * sale en papel aunque el viewport sea movil).
  */
 export function useViewportDedup(query: string): 'mobile' | 'desktop' | null {
