@@ -34,7 +34,7 @@ export default async function SecurityPage() {
     const emailResetAvailable = isPasswordResetEmailConfigured();
 
     return (
-        <main id="content" tabIndex={-1} className="space-y-8">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] space-y-8">
             <div>
                 <h1 className="text-2xl font-bold text-white">{t('security.page.title')}</h1>
                 <p className="text-sm text-gray-400 mt-1">
