@@ -461,7 +461,7 @@ export async function NewsEventsFlow({
                 <tr className="block md:table-row">
                   <td className="block p-0 md:table-cell" colSpan={5}>
                     <EmptyState
-                      action={<EmptyLink href="/research/sources">{t('research.flow.emptyAction')}</EmptyLink>}
+                      action={<EmptyLink href="/research">{t('research.flow.emptyAction')}</EmptyLink>}
                       className="rounded-lg border border-gray-800 p-4 md:rounded-none md:border-0 md:p-6"
                       description={lane === 'macro' ? t('research.flow.emptyMacroDescription') : t('research.flow.emptyLaneDescription')}
                       title={
