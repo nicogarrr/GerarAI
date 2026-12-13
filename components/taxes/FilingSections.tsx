@@ -10,6 +10,7 @@ import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import { Landmark, FileDown, AlertTriangle, Copy, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { taxText } from '@/lib/taxes/tax-text';
 import { filingSectionKey } from '@/lib/taxes/section-keys';
 
@@ -177,7 +178,10 @@ function DoubleTaxationByCountry({ countries }: { countries: DataRecord[] }) {
     if (countries.length === 0) return null;
     return (
         <div className="mt-3 space-y-1 text-xs leading-5 text-gray-400">
-            <p>{t('taxes.filing.doubleTaxation.limitNote')}</p>
+            <InfoTip label={t('taxes.filing.doubleTaxation.listAria')}>
+                <p>{t('taxes.filing.doubleTaxation.limitNote')}</p>
+                {countries.some((c) => Number(c.excess_reclaimable_base ?? 0) > 0) ? <p>{t('taxes.filing.doubleTaxation.excessNote')}</p> : null}
+            </InfoTip>
             <ul aria-label={t('taxes.filing.doubleTaxation.listAria')} className="space-y-1">
                 {countries.map((c) => {
                     const tmeLimit = c.tme_limit_base == null
@@ -211,9 +215,6 @@ function DoubleTaxationByCountry({ countries }: { countries: DataRecord[] }) {
                     );
                 })}
             </ul>
-            {countries.some((c) => Number(c.excess_reclaimable_base ?? 0) > 0) && (
-                <p>{t('taxes.filing.doubleTaxation.excessNote')}</p>
-            )}
         </div>
     );
 }

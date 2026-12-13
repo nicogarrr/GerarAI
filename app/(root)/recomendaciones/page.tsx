@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 
 import { RecommendationsRanking, type RecommendationOrigin } from '@/components/research/RecommendationsRanking';
 import { getRecommendations } from '@/lib/actions/recommendations.actions';
@@ -56,17 +57,10 @@ export default async function RecomendacionesPage() {
   const disclaimer = items.length > 0 ? items[0].disclaimer : t('recommendations.page.disclaimer');
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-6">
-      <h1 className="text-xl font-semibold text-gray-50">{t('recommendations.page.title')}</h1>
-      <p className="mt-1 text-sm text-gray-400">{t('recommendations.page.description')}</p>
-      {/* A13: dos rankings que compiten sin explicarse (/recomendaciones y
-          ProPicks «Selección IA»). Este ordena solo lo que el usuario ya
-          sigue; ProPicks busca ideas nuevas en todo el universo. */}
-      <p className="mt-2 text-sm text-gray-400">
-        {t('recommendations.page.propicksNote')}{' '}
-        <Link href="/propicks" className="inline-flex min-h-11 items-center font-medium text-sky-300 hover:underline">
-          {t('nav.items.propicks')}
-        </Link>
-      </p>
+      <h1 className="flex items-center gap-1 text-xl font-semibold text-gray-50">{t('recommendations.page.title')}<InfoTip label={t('recommendations.page.title')}>
+        <p>{t('recommendations.page.description')}</p>
+        <p>{t('recommendations.page.propicksNote')}{' '}<Link href="/propicks" className="font-medium text-sky-300 hover:underline">{t('nav.items.propicks')}</Link></p>
+      </InfoTip></h1>
       <p className="mt-2 text-sm font-medium text-amber-200">{disclaimer}</p>
       {incompleteSources.length > 0 ? (
         <p role="status" className="mt-2 text-sm text-amber-200">

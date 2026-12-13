@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Receipt } from 'lucide-react';
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 import TaxHarvestView from '@/components/taxes/TaxHarvestView';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getTaxHarvest, type TaxRecord } from '@/lib/actions/taxes.actions';
@@ -65,8 +66,7 @@ export default async function TaxHarvestPage({ searchParams }: PageProps) {
             <header className="flex flex-col gap-3 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                     <p className="text-sm font-semibold uppercase text-teal-300">{t('taxes.harvest.eyebrow')}</p>
-                    <h1 className="mt-1 text-3xl font-bold text-gray-100">{t('taxes.harvest.title')}</h1>
-                    <p className="mt-2 max-w-3xl text-sm text-gray-400">{t('taxes.harvest.intro')}</p>
+                    <h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{t('taxes.harvest.title')}<InfoTip label={t('taxes.harvest.title')}><p>{t('taxes.harvest.intro')}</p></InfoTip></h1>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <Receipt className="h-4 w-4 text-teal-300" />

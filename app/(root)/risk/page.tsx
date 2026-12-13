@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import RiskDashboardView from '@/components/risk/RiskDashboardView';
 import BackendOffline from '@/components/system/BackendOffline';
-import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
+import { InfoTip } from '@/components/ui/info-tip';
 import { getRiskDashboard, type RiskDashboardRecord } from '@/lib/actions/risk.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
@@ -36,7 +36,11 @@ export default async function RiskPage() {
             <header className="flex flex-col gap-3 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                     <p className="text-sm font-semibold uppercase text-teal-300">{t('risk.header.eyebrow')}</p>
-                    <h1 className="mt-1 text-3xl font-bold text-gray-100">{t('risk.header.title')}</h1>
+                    <h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{t('risk.header.title')}<InfoTip label={t('risk.header.title')}>
+                        <p>{t('risk.header.subtitle')}</p>
+                        <p>{t('risk.methodology.noRiskMeasures')}</p>
+                        <p>{t('risk.methodology.detailPre')}<Link className="text-teal-300 underline hover:text-teal-200" href="/portfolio/intelligence">{t('risk.methodology.linkIntelligence')}</Link>{t('risk.methodology.detailPost')}</p>
+                    </InfoTip></h1>
                     {/*
                         El triángulo portfolio / intelligence / risk tenía tres
                         nombres para "riesgo" y las concentraciones en dos sitios.
@@ -45,15 +49,6 @@ export default async function RiskPage() {
                         rendimiento medidos (volatilidad, drawdown, VaR, TWR,
                         Sharpe) están en Inteligencia de cartera.
                     */}
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">{t('risk.header.subtitle')}</p>
-                    <MethodologyDisclosure title={t('risk.methodology.title')}>
-                        <p>{t('risk.methodology.noRiskMeasures')}</p>
-                        <p>
-                            {t('risk.methodology.detailPre')}
-                            <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/portfolio/intelligence">{t('risk.methodology.linkIntelligence')}</Link>
-                            {t('risk.methodology.detailPost')}
-                        </p>
-                    </MethodologyDisclosure>
                 </div>
             </header>
 

@@ -45,11 +45,12 @@ test('propicks: explicación y metodología tras la (i) del título, copy ínteg
     assert.ok(!/<p className="mb-3 max-w-2xl/.test(propicks), 'queda el subtítulo suelto en la cabecera de propicks');
 });
 
-test('risk deja una línea de orientación y colapsa alcance y límites', () => {
-    assert.match(risk, /<MethodologyDisclosure title=\{t\('risk\.methodology\.title'\)\}>/);
+test('risk: orientación, alcance y límites tras la (i) del título', () => {
+    // Orden 2026-12-13: explicación a la viñeta (i); sustituye subtítulo+pliegue.
+    assert.match(risk, /<InfoTip label=\{t\('risk\.header\.title'\)\}>/);
     assert.equal(esRisk.methodology.title, 'Alcance y límites');
-    // La orientación de una línea sigue visible.
     assert.match(risk, /risk\.header\.subtitle/);
+    assert.ok(!/<p className="mt-2 max-w-2xl/.test(risk), 'queda el subtítulo suelto en risk');
     assert.match(esRisk.header.subtitle, /Pesos, concentración \(top 1 y top 5\)/);
     // El detalle (qué NO calcula + salidas) vive dentro del desplegable.
     assert.match(risk, /risk\.methodology\.noRiskMeasures/);
