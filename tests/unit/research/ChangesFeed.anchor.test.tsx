@@ -42,6 +42,39 @@ describe('ChangesFeed · anclas de Inicio (#thesis-change-N)', () => {
     expect(card?.querySelector('details')?.open).toBe(true);
     expect(document.getElementById('thesis-change-1')).toBeTruthy();
   });
+  it('abre el aviso exacto aunque el suceso lo lidere un cambio de otra página', () => {
+    window.location.hash = '#thesis-alert-41';
+    const reviews = [{ id: 7, title: 'R1', summary: '', status: 'open', thesis_change_id: 1, news_event_id: 5, created_at: '2026-10-02T00:00:00Z' }];
+    const alerts = [{ id: 41, review_id: 7, severity: 'high', status: 'open', message: 'Aviso vinculado', created_at: '2026-10-02T01:00:00Z' }];
+    render(<ChangesFeed alerts={alerts} changes={Array.from({ length: 25 }, (_, i) => mk(i + 1))} reviews={reviews} ticker="ASTS" />);
+    expect(screen.getByText(/Página 3 de 3/)).toBeTruthy();
+    expect(document.getElementById('thesis-change-1')).toBeTruthy();
+    const target = document.getElementById('thesis-alert-41');
+    expect(target).toHaveTextContent('Aviso vinculado');
+    expect(target?.closest('details')?.open).toBe(true);
+    expect(target).toHaveAttribute('tabindex', '-1');
+  });
+  it('dos avisos con la misma fuente: conserva el ancla líder y descubre la segunda sin duplicar ids', () => {
+    window.location.hash = '#thesis-alert-11';
+    const alerts = [10, 11].map(id => ({
+      id, review_id: null, severity: 'high', status: 'open', message: 'Aviso ' + id,
+      created_at: '2026-10-02T00:00:00Z', source_url: 'https://example.test/filing',
+    }));
+    render(<ChangesFeed alerts={alerts} changes={[]} reviews={[]} ticker="ASTS" />);
+    expect(screen.getAllByTestId('change-event')).toHaveLength(1);
+    expect(document.querySelectorAll('#thesis-alert-10')).toHaveLength(1);
+    expect(document.getElementById('thesis-alert-10')?.tagName).toBe('LI');
+    expect(document.querySelectorAll('#thesis-alert-11')).toHaveLength(1);
+    expect(document.getElementById('thesis-alert-11')).toHaveTextContent('Aviso 11');
+    expect(document.getElementById('thesis-alert-11')?.closest('details')?.open).toBe(true);
+  });
+  it('el aviso principal no despliega registros originales sin necesidad', () => {
+    window.location.hash = '#thesis-alert-9';
+    const alerts = [{ id: 9, review_id: null, severity: 'high', status: 'open', message: 'Aviso independiente', created_at: '2026-10-02T00:00:00Z' }];
+    render(<ChangesFeed alerts={alerts} changes={[]} reviews={[]} ticker="ASTS" />);
+    expect(document.querySelectorAll('#thesis-alert-9')).toHaveLength(1);
+    expect(document.getElementById('thesis-alert-9')?.querySelector('details')?.open).toBe(false);
+  });
   it('ancla desconocida: render normal, sin romper', () => {
     window.location.hash = '#thesis-change-999';
     render(<ChangesFeed alerts={[]} changes={[mk(1)]} reviews={[]} ticker="ASTS" />);

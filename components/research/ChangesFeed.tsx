@@ -106,7 +106,7 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
     ...(event.claimCount ? [t(event.claimCount === 1 ? 'research.changesFeed.claimsOne' : 'research.changesFeed.claimsMany', { count: event.claimCount })] : []),
   ];
   return (
-    <li className="scroll-mt-24 rounded-lg border border-gray-800 p-4" data-testid="change-event" id={lead ? `thesis-change-${lead.id}` : event.alerts[0] ? `thesis-alert-${event.alerts[0].id}` : undefined}>
+    <li className="scroll-mt-24 rounded-lg border border-gray-800 p-4" data-testid="change-event" tabIndex={!lead && event.alerts[0] ? -1 : undefined} id={lead ? `thesis-change-${lead.id}` : event.alerts[0] ? `thesis-alert-${event.alerts[0].id}` : undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${DIRECTION_CLASS[event.direction]}`}>{t(DIRECTION_KEY[event.direction])}</span>
         {lead ? <Badge variant="outline">{changeTypeLabel(lead.change_type, locale)}</Badge> : null}
@@ -196,7 +196,14 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
               <p className="rounded border border-gray-800 p-2 text-xs" key={`r${g.ids[0]}`}><span className="text-gray-500">{t('research.changesFeed.review')}{g.count > 1 ? ` ×${g.count}` : ''}{g.latest ? ` · ${dateTime(g.latest)}` : ''}</span><br />{g.title}</p>
             ))}
             {event.alerts.map((a) => (
-              <p className="rounded border border-gray-800 p-2 text-xs" key={`a${a.id}`}><span className="text-gray-500">{t('research.changesFeed.alertMeta', { severity: Object.hasOwn(SEVERITY_KEY, a.severity) ? t(SEVERITY_KEY[a.severity]) : a.severity, date: dateTime(a.created_at) })}</span><br />{a.message}</p>
+              <p
+                className="scroll-mt-24 rounded border border-gray-800 p-2 text-xs"
+                // El aviso líder ya tiene su ancla en la tarjeta. El resto
+                // se registra al abrir: no desplazar ni enfocar texto oculto.
+                id={open && (lead || event.alerts[0]?.id !== a.id) ? `thesis-alert-${a.id}` : undefined}
+                tabIndex={-1}
+                key={`a${a.id}`}
+              ><span className="text-gray-500">{t('research.changesFeed.alertMeta', { severity: Object.hasOwn(SEVERITY_KEY, a.severity) ? t(SEVERITY_KEY[a.severity]) : a.severity, date: dateTime(a.created_at) })}</span><br />{a.message}</p>
             ))}
           </div>
         </details>
@@ -248,7 +255,10 @@ export function ChangesFeed({ ticker, changes, reviews, alerts, holding = null }
       const targetPage = Math.floor(index / CHANGES_PAGE_SIZE) + 1;
       setPage((current) => (current === targetPage ? current : targetPage));
       const event = filtered[index];
-      if (isChange && event.changes[0]?.id !== targetId) {
+      const isLead = isChange
+        ? event.changes[0]?.id === targetId
+        : !event.changes.length && event.alerts[0]?.id === targetId;
+      if (!isLead) {
         setOpenKeys((prev) => (prev.has(event.key) ? prev : new Set(prev).add(event.key)));
       }
     };
