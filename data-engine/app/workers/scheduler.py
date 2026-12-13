@@ -785,9 +785,12 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         minute=0,
     )
     # Serie diaria SPY para el "vs SPY" del track record ProPicks.
+    # benchmark_prices es global (sin tenant): una sola copia, no una
+    # descarga Yahoo por tenant en el carril computed (lease global en
+    # el actor como segunda barrera).
     _register(
         scheduler,
-        partial(enqueue_for_all_tenants, ingest_spy_daily),
+        partial(enqueue_once, ingest_spy_daily),
         "cron",
         job_id="spy_benchmark_daily",
         day_of_week="mon-fri",

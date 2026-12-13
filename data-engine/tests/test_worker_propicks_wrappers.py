@@ -29,13 +29,18 @@ def env(monkeypatch):
     monkeypatch.setattr(worker, "_rollback", lambda db: e.rolled.append(db))
     monkeypatch.setattr(worker, "_handle_actor_error", handle)
     monkeypatch.setattr(worker, "_redis_client", lambda: None)
+    e.leases = []
+    monkeypatch.setattr(worker, "acquire_job_lease", lambda name, **kw: "tok")
+    monkeypatch.setattr(worker, "release_job_lease",
+                        lambda name, tok, **kw: e.leases.append((name, tok)))
+    monkeypatch.setattr(worker, "_lease_redis_url", lambda: None)
     return e
 
 
 def test_funnel_ok_bootstrap_snapshot(env, monkeypatch):
     monkeypatch.setattr(
         "app.services.propicks_funnel_service.execute_run",
-        lambda db, top_n: SimpleNamespace(id=11, passed_count=7, top_n=top_n),
+        lambda db, top_n, **kw: SimpleNamespace(id=11, passed_count=7, top_n=top_n),
     )
     monkeypatch.setattr(
         "app.services.propicks_snapshot_service.freeze_monthly_snapshot",
@@ -53,7 +58,7 @@ def test_funnel_ok_bootstrap_snapshot(env, monkeypatch):
 
 def test_funnel_error_rollback_y_cierre(env, monkeypatch):
     boom = ConnectionError("proveedor")
-    def fail(db, top_n):
+    def fail(db, top_n, **kw):
         raise boom
 
     monkeypatch.setattr("app.services.propicks_funnel_service.execute_run", fail)
@@ -132,4 +137,67 @@ def test_twelvedata_fx_ok(env, monkeypatch):
     out = worker.ingest_twelvedata_fx.fn(tenant_id=1, user_id="u")
 
     assert out == {"actor": "ingest_twelvedata_fx", "status": "ok", "series": [], "errors": []}
+    env.db.close.assert_called_once_with()
+
+
+def test_funnel_busy_aplaza_sin_quemar_reintentos(env, monkeypatch):
+    """Embudo ocupado (otro tenant/manual): reencola con deferrals+1 y
+    devuelve skipped, sin Retry (que quemaba el unico reintento y, si al
+    reintentar seguia ocupado, mandaba la copia a dead-letter)."""
+    from app.services.propicks_funnel_service import ProPickRunBusy
+
+    def busy(db, top_n, **kw):
+        raise ProPickRunBusy("en curso")
+
+    sent = []
+    monkeypatch.setattr("app.services.propicks_funnel_service.execute_run", busy)
+    monkeypatch.setattr(worker.run_propicks_funnel, "send_with_options",
+                        lambda kwargs, delay: sent.append((kwargs, delay)))
+
+    out = worker.run_propicks_funnel.fn(tenant_id=3, user_id="u3", deferrals=2)
+
+    assert out == {"status": "skipped", "actor": "run_propicks_funnel",
+                   "reason": "funnel_busy_deferred", "deferrals": 3}
+    assert len(sent) == 1
+    kwargs, delay = sent[0]
+    assert kwargs == {"tenant_id": 3, "user_id": "u3", "deferrals": 3}
+    assert worker.PROPICKS_FUNNEL_DEFER_DELAY_MS <= delay <= (
+        worker.PROPICKS_FUNNEL_DEFER_DELAY_MS + worker.PROPICKS_FUNNEL_DEFER_JITTER_MS)
+    assert env.rolled == []  # nada escrito: sin rollback
+    env.db.close.assert_called_once_with()
+
+
+def test_funnel_busy_tope_de_aplazamientos(env, monkeypatch):
+    from app.services.propicks_funnel_service import ProPickRunBusy
+
+    def busy(db, top_n, **kw):
+        raise ProPickRunBusy("en curso")
+
+    sent = []
+    monkeypatch.setattr("app.services.propicks_funnel_service.execute_run", busy)
+    monkeypatch.setattr(worker.run_propicks_funnel, "send_with_options",
+                        lambda kwargs, delay: sent.append((kwargs, delay)))
+
+    out = worker.run_propicks_funnel.fn(
+        tenant_id=3, user_id="u3", deferrals=worker.PROPICKS_FUNNEL_MAX_DEFERRALS)
+
+    assert out["reason"] == "funnel_busy_deferrals_exhausted"
+    assert sent == []
+    env.db.close.assert_called_once_with()
+
+
+def test_spy_lease_global_ocupado_salta_sin_descargar(env, monkeypatch):
+    """benchmark_prices es global: con el lease tomado, la copia
+    duplicada se salta sin llamar a Yahoo."""
+    monkeypatch.setattr(worker, "acquire_job_lease", lambda name, **kw: None)
+    called = []
+    monkeypatch.setattr(
+        "app.services.propicks_track_record_service.ingest_spy_prices",
+        lambda db: called.append(db) or {"status": "ok"})
+
+    out = worker.ingest_spy_daily.fn(tenant_id=1, user_id="u")
+
+    assert out == {"status": "skipped", "actor": "ingest_spy_daily",
+                   "reason": "lease_held"}
+    assert called == []
     env.db.close.assert_called_once_with()

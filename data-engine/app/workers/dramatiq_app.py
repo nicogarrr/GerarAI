@@ -3283,10 +3283,28 @@ def refresh_valuation_metrics(
         db.close()
 
 
-@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=COMPUTED_QUEUE_NAME)
+# Embudo ocupado != fallo: execute_run toma un candado advisory GLOBAL
+# (el universo es publico) y cada tenant persiste su propio run, asi que
+# a las 21:30 UTC las copias por tenant corren en serie (~21-43 s cada
+# una, medidos A11/prod) y la que llega mientras otra corre recibe
+# ProPickRunBusy. Antes eso pasaba por _handle_actor_error -> Retry de
+# 120 s que QUEMABA el unico reintento del actor (max_retries=1): si al
+# reintentar habia otro embudo en curso, la copia iba a dead-letter
+# (computed.XQ) y ese tenant perdia el run del dia. Patron ya usado por
+# refresh_propicks_prices/SEC: reencolar con retardo sin gastar
+# reintentos, con tope de aplazamientos; agotado, lo repone el tick
+# diario. El hilo se libera al instante en ambos casos.
+PROPICKS_FUNNEL_DEFER_DELAY_MS = 90_000
+PROPICKS_FUNNEL_DEFER_JITTER_MS = 30_000
+PROPICKS_FUNNEL_MAX_DEFERRALS = 40
+
+
+@dramatiq.actor(max_retries=1, min_backoff=30_000, time_limit=600_000,
+                queue_name=COMPUTED_QUEUE_NAME)
 def run_propicks_funnel(
     tenant_id: int | None = None,
     user_id: str | None = None,
+    deferrals: int = 0,
 ) -> dict[str, Any]:
     """Run diario del embudo completo (F1): seleccion vigente cada dia.
 
@@ -3295,7 +3313,7 @@ def run_propicks_funnel(
     refresco de precios heredaba un top-N viejo. Persiste ranks hasta 100
     para que el refresco de precios cubra tambien la banda de las joyas.
     """
-    from app.services.propicks_funnel_service import execute_run
+    from app.services.propicks_funnel_service import ProPickRunBusy, execute_run
 
     try:
         db = _session(tenant_id, user_id)
@@ -3317,6 +3335,32 @@ def run_propicks_funnel(
             "passed_count": run.passed_count,
             "top_n": run.top_n,
             "snapshot_month": snapshot.month if snapshot else None,
+        }
+    except ProPickRunBusy:
+        # Otro embudo (manual u otro tenant) en curso: aplazar sin
+        # gastar el reintento del actor (ver constantes arriba). No hay
+        # nada que rollbackear: el candado se rechaza antes de escribir.
+        if deferrals >= PROPICKS_FUNNEL_MAX_DEFERRALS:
+            return {
+                "status": "skipped",
+                "actor": "run_propicks_funnel",
+                "reason": "funnel_busy_deferrals_exhausted",
+                "deferrals": deferrals,
+            }
+        run_propicks_funnel.send_with_options(
+            kwargs={
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "deferrals": deferrals + 1,
+            },
+            delay=PROPICKS_FUNNEL_DEFER_DELAY_MS
+            + _retry_jitter_ms(PROPICKS_FUNNEL_DEFER_JITTER_MS),
+        )
+        return {
+            "status": "skipped",
+            "actor": "run_propicks_funnel",
+            "reason": "funnel_busy_deferred",
+            "deferrals": deferrals + 1,
         }
     except Exception as exc:
         _rollback(db)
@@ -3351,12 +3395,21 @@ def freeze_propicks_snapshot(
         db.close()
 
 
-@dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=COMPUTED_QUEUE_NAME)
+@dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=600_000,
+                queue_name=COMPUTED_QUEUE_NAME)
 def ingest_spy_daily(
     tenant_id: int | None = None,
     user_id: str | None = None,
 ) -> dict[str, Any]:
-    """Ingesta diaria de la serie SPY (Yahoo, gratis) en benchmark_prices."""
+    """Ingesta diaria de la serie SPY (Yahoo, gratis) en benchmark_prices.
+
+    benchmark_prices es dato GLOBAL (unique symbol+date, sin tenant):
+    el scheduler encola una sola copia (enqueue_once, patron
+    ingest_news_strip_etfs_daily) y este lease global frena duplicados
+    manuales/re-encolados. Antes: una descarga Yahoo de 1 ano por
+    tenant a las 22:40 UTC en el carril computed de 2 hilos, solapada
+    con el refresco de precios ProPicks de las 22:00.
+    """
     from app.services.propicks_track_record_service import ingest_spy_prices
 
     try:
@@ -3364,12 +3417,23 @@ def ingest_spy_daily(
     except Exception as exc:  # noqa: BLE001
         return _handle_actor_error("ingest_spy_daily", exc, tenant_id=tenant_id)
     try:
+        lease = acquire_job_lease(
+            "ingest_spy_daily", ttl_seconds=3600, redis_url=_lease_redis_url()
+        )
+    except Exception:
+        db.close()
+        raise
+    if lease is None:
+        db.close()
+        return {"status": "skipped", "actor": "ingest_spy_daily", "reason": "lease_held"}
+    try:
         result = ingest_spy_prices(db)
         return {"actor": "ingest_spy_daily", **result}
     except Exception as exc:
         _rollback(db)
         return _handle_actor_error("ingest_spy_daily", exc, tenant_id=tenant_id)
     finally:
+        release_job_lease("ingest_spy_daily", lease, redis_url=_lease_redis_url())
         db.close()
 
 
