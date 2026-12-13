@@ -23,7 +23,7 @@ def _round_cents(value: float) -> Decimal:
 class RiskService:
     def dashboard(self, db: Session) -> dict:
         fx = PortfolioFXService()
-        base_currency = fx.base_currency(db)
+        base_currency = (fx.base_currency(db) or "").upper()
         missing_fx: list[dict] = []
         held_valuation: list[dict] = []
         rows = db.execute(
@@ -34,15 +34,20 @@ class RiskService:
         positions = []
         fx_used: dict[tuple, dict] = {}
         for position, company in rows:
+            # Comparación con la base insensible a mayúsculas («eur» es la
+            # base, no una posición sin FX que desaparece del total de
+            # Inicio/Cartera), pero el código se conserva tal cual: «GBp»
+            # son peniques y un upper() lo convertiría en libras (x100).
+            pos_currency = position.currency or ""
             if (
-                position.currency
-                and position.currency != base_currency
+                pos_currency
+                and pos_currency.upper() != base_currency
                 and position.fx_rate is not None
                 and position.as_of is not None
             ):
-                fx_used[("positions", position.currency, float(position.fx_rate), position.as_of)] = {
+                fx_used[("positions", pos_currency, float(position.fx_rate), position.as_of)] = {
                     "scope": "positions",
-                    "currency": position.currency,
+                    "currency": pos_currency,
                     "rate": float(position.fx_rate),
                     "as_of": position.as_of.isoformat(),
                 }
@@ -60,16 +65,23 @@ class RiskService:
                 )
                 continue
             value_base = position.market_value_base
-            if value_base is None and position.currency == base_currency:
-                value_base = position.market_value_native or position.market_value
+            if value_base is None and pos_currency.upper() == base_currency:
+                # Cero nativo es un valor real (posición sin valor), no un
+                # hueco: con `or` resucitaba market_value, posiblemente de
+                # otra fecha, y el total de Inicio/Cartera inventaba euros.
+                value_base = (
+                    position.market_value_native
+                    if position.market_value_native is not None
+                    else position.market_value
+                )
             if value_base is None:
                 missing_fx.append(
                     {
                         "kind": "position",
                         "ticker": company.ticker,
-                        "quote_currency": position.currency,
+                        "quote_currency": pos_currency or None,
                         "base_currency": base_currency,
-                        "as_of": position.as_of.isoformat(),
+                        "as_of": position.as_of.isoformat() if position.as_of else None,
                     }
                 )
                 continue
@@ -90,15 +102,16 @@ class RiskService:
         cash_rows = list(db.scalars(select(CashBalance)).all())
         cash_table = fx.fx_table(
             db,
-            currencies={row.currency for row in cash_rows},
+            currencies={row.currency for row in cash_rows if row.currency},
             base_currency=base_currency,
-            as_of_max=max((row.as_of for row in cash_rows), default=None) or date.today(),
+            as_of_max=max((row.as_of for row in cash_rows if row.as_of), default=None) or date.today(),
         ) if cash_rows else {}
         for row in cash_rows:
-            cash_native[row.currency] = cash_native.get(row.currency, 0.0) + float(row.balance)
+            row_currency = row.currency or ""  # GBp intacto, ver posiciones
+            cash_native[row_currency] = cash_native.get(row_currency, 0.0) + float(row.balance)
             rate = PortfolioFXService.rate_from_table(
                 cash_table,
-                quote_currency=row.currency,
+                quote_currency=row_currency,
                 base_currency=base_currency,
                 as_of=row.as_of,
             )
@@ -106,16 +119,16 @@ class RiskService:
                 missing_fx.append(
                     {
                         "kind": "cash",
-                        "quote_currency": row.currency,
+                        "quote_currency": row_currency or None,
                         "base_currency": base_currency,
-                        "as_of": row.as_of.isoformat(),
+                        "as_of": row.as_of.isoformat() if row.as_of else None,
                     }
                 )
                 continue
-            if row.currency != base_currency:
-                fx_used[("cash", row.currency, float(rate), row.as_of)] = {
+            if row_currency.upper() != base_currency and row.as_of:
+                fx_used[("cash", row_currency, float(rate), row.as_of)] = {
                     "scope": "cash",
-                    "currency": row.currency,
+                    "currency": row_currency,
                     "rate": float(rate),
                     "as_of": row.as_of.isoformat(),
                 }
@@ -169,7 +182,7 @@ class RiskService:
         result["data_as_of"] = min(position_dates) if position_dates else None
         # Tipo y fecha de cada conversion a divisa base, y si caja y posiciones
         # se valoran en dias distintos (el total mezcla ambas fechas).
-        cash_dates = sorted({row.as_of.isoformat() for row in cash_rows})
+        cash_dates = sorted({row.as_of.isoformat() for row in cash_rows if row.as_of})
         result["cash_as_of"] = cash_dates[0] if cash_dates else None
         result["fx_rates"] = sorted(
             fx_used.values(), key=lambda item: (item["scope"], item["currency"], item["as_of"])
