@@ -429,29 +429,60 @@
     .search-dialog {
         @apply !bg-surface-1/95 backdrop-blur-xl sm:min-w-[560px] lg:min-w-[720px] border-gray-700/70 fixed top-[calc(8dvh+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 translate-y-0;
     }
+    /* Solo la paleta global. Campo y cierre tienen zonas independientes:
+       el botón ya no flota sobre el texto o su anillo de foco. */
+    .search-dialog [data-slot="dialog-close"] {
+        @apply top-1 right-1 grid size-11 place-items-center rounded-lg text-gray-400 opacity-100 before:hidden hover:bg-surface-2 hover:text-gray-100;
+    }
     .search-field {
-        @apply !bg-surface-1/95 border-b border-gray-700/60 relative;
+        @apply relative border-b border-gray-700 bg-surface-1 pr-14;
+    }
+    .search-field [data-slot="command-input-wrapper"] {
+        @apply h-[52px] border-0 pr-0;
+    }
+    .search-field:focus-within {
+        box-shadow: inset 0 -2px var(--color-teal-400);
+    }
+    .search-field [data-slot="command-input-wrapper"] svg {
+        @apply text-teal-300 opacity-100;
     }
     .search-list {
-        @apply !bg-surface-1/95 max-h-[min(400px,55dvh)];
+        @apply !bg-surface-1 max-h-[min(400px,55dvh)];
+    }
+    .search-list [cmdk-group-heading] {
+        @apply pt-3 pb-1 text-xs font-semibold tracking-wide text-gray-500;
+    }
+    .search-list [cmdk-item] {
+        @apply rounded-lg py-2;
+    }
+    .search-list [cmdk-item][aria-selected="true"] {
+        @apply bg-teal-400/10 outline-2 -outline-offset-2 outline-teal-400;
+        outline-style: solid;
     }
     .search-list-indicator {
-        @apply px-5 py-2;
+        @apply mx-2 my-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-gray-300;
+    }
+    .search-list-indicator[role="alert"] {
+        @apply border-l-2 border-warn text-warn;
     }
     .search-list-empty {
         @apply py-6 !bg-transparent text-center text-gray-500;
     }
-    .search-input {
-        @apply !bg-surface-1/95 border-0 text-gray-300 placeholder:text-gray-500 focus:ring-0 text-base h-14 pr-10;
+    .search-field .search-input {
+        @apply min-w-0 border-0 pl-2 pr-6 text-base text-gray-100 placeholder:text-gray-500 max-sm:placeholder:text-transparent;
+    }
+    /* El subrayado de focus-within indica el foco en el campo completo. */
+    .search-field .search-input:focus-visible {
+        @apply ring-0;
     }
     .search-loader {
-        @apply absolute right-12 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 animate-spin;
+        @apply absolute right-16 top-1/2 size-4 -translate-y-1/2 animate-spin text-teal-300;
     }
     .search-item-link {
-        @apply px-2 py-2 w-full cursor-pointer border-b border-gray-700/30 last:border-b-0 transition-all flex items-center gap-3;
+        @apply flex w-full cursor-pointer items-center gap-3 px-2 py-2 transition-colors;
     }
     .search-item-name {
-        @apply font-medium text-base text-gray-400;
+        @apply text-sm font-medium leading-5 text-gray-300;
     }
 
     /*

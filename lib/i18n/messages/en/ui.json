@@ -15,6 +15,7 @@
     "noStocks": "No stocks available",
     "companiesCount": "Companies ({n})",
     "unverifiedCoverage": "Stock page coverage not verified",
+    "openSymbol": "Open stock page for “{symbol}”",
     "directSymbol": "Go directly by symbol",
     "paletteTitle": "Command palette",
     "palettePlaceholder": "Search for a command to run...",

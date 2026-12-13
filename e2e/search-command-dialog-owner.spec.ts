@@ -26,7 +26,7 @@ test.describe('buscador global: una sola instancia de diálogo', () => {
     test.skip(process.env.E2E_UI_RUN !== '1', 'Necesita frontend E2E');
     test.setTimeout(90000);
 
-    for (const width of [1280, 390]) {
+    for (const width of [1280, 390, 320]) {
         test(`Ctrl+K abre exactamente 1 diálogo a ${width}px y Escape devuelve el foco`, async ({ page }) => {
             await page.setViewportSize({ width, height: 860 });
             await page.goto('/research/MSFT', { waitUntil: 'networkidle' });
@@ -38,8 +38,20 @@ test.describe('buscador global: una sola instancia de diálogo', () => {
             await page.keyboard.press('Control+k');
             await expect(page.locator('[role="dialog"]')).toHaveCount(1);
 
-            // El foco entra en el diálogo (input de búsqueda)
-            await expect(page.locator('[role="dialog"] input')).toBeFocused();
+            // cmdk asigna aria-labelledby: un aria-label en el input no basta
+            // si la etiqueta que genera el componente está vacía.
+            const dialog = page.getByRole('dialog');
+            const input = dialog.getByRole('combobox', { name: /Buscar acciones o secciones|Search stocks or sections/ });
+            await expect(input).toBeFocused();
+            // El zoom de entrada de Radix empieza al 95 % del tamaño final.
+            const close = dialog.locator('[data-slot="dialog-close"]');
+            await expect.poll(async () => {
+                const rect = await close.boundingBox();
+                return rect ? Math.min(rect.width, rect.height) : 0;
+            }).toBeGreaterThanOrEqual(44);
+            const field = await input.boundingBox();
+            expect(field!.x + field!.width).toBeLessThanOrEqual((await close.boundingBox())!.x);
+            expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
             await page.keyboard.press('Escape');
             await expect(page.locator('[role="dialog"]')).toHaveCount(0);

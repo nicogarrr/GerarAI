@@ -49,7 +49,11 @@ describe('buscador: populares', () => {
         mount({ initialStocks: [stock('AAPL'), stock('MSFT')] });
         expect(m.loadPopular).not.toHaveBeenCalled();
         expect(screen.getByText('AAPL Corp')).toBeInTheDocument();
-        expect(screen.getByText(/AAPL \| NASDAQ/)).toBeInTheDocument();
+        expect(screen.getByRole('combobox', { name: 'Buscar acciones o secciones' })).toBeVisible();
+        expect(screen.getByRole('listbox', { name: 'Buscar acciones' })).toBeVisible();
+        const apple = screen.getByRole('option', { name: /AAPL NASDAQ AAPL Corp/ });
+        expect(within(apple).getByText('AAPL')).toBeVisible();
+        expect(within(apple).getByText('NASDAQ')).toBeVisible();
     });
 
     it('en la lista vacía solo se enseñan 10 populares', () => {
@@ -129,7 +133,9 @@ describe('buscador: búsqueda con debounce', () => {
         // La cuenta suma todo el grupo unico: 2 acciones + «Abrir la ficha de TES».
         expect(screen.getByText(/3/, { selector: '[cmdk-group-heading]' })).toBeInTheDocument();
         // Cobertura sin verificar solo en el resultado que la declara.
-        expect(screen.getAllByText(/./, { selector: '.text-xs.text-gray-500' })).toHaveLength(1);
+        const hint = 'Cobertura de ficha no comprobada';
+        expect(within(screen.getByRole('option', { name: /^TSLA / })).getByText(hint)).toBeVisible();
+        expect(within(screen.getByRole('option', { name: /^TSM / })).queryByText(hint)).toBeNull();
         expect(screen.queryByText('AAPL Corp')).toBeNull();
     });
 

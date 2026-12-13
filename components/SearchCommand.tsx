@@ -105,78 +105,43 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
     const getFocusTarget = () =>
         returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current;
 
-    // Evitar hydration mismatch: el fallback pre-hidratado debe ser
-    // visualmente IDENTICO al boton hidratado (input sutil), no una pildora
-    // primaria con el label crudo. Sin onClick hasta montar.
-    if (!mounted) {
-        if (renderAs === 'icon') {
-            return (
-                <button type="button" tabIndex={-1} aria-hidden="true"
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300">
-                    <Search aria-hidden="true" className="h-5 w-5" />
-                </button>
-            );
-        }
-        if (renderAs === 'text') {
-            return <button type="button" tabIndex={-1} aria-hidden="true" className="search-text">{resolvedLabel}</button>;
-        }
-        return (
-            <button
-                type="button"
-                tabIndex={-1}
-                aria-hidden="true"
-                className="flex h-9 max-sm:min-h-11 w-full items-center gap-2.5 rounded-lg border border-gray-700/70 bg-surface-1/90 px-3.5 text-sm text-gray-400 shadow-xs backdrop-blur-sm"
-            >
-                <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500" />
-                {/* truncate: con un nombre de usuario largo (md+) la caja se
-                    estrecha; sin él el placeholder envolvía a dos líneas y el
-                    kbd se montaba sobre el texto (medido a 768px). */}
-                <span className="min-w-0 flex-1 truncate text-left">{t('ui.search.stocksPlaceholder')}</span>
-                <kbd className="hidden shrink-0 items-center gap-1 rounded border border-gray-700/80 bg-surface-0/80 px-1.5 py-0.5 font-mono text-xs text-gray-500 sm:inline-flex">
-                    Ctrl+K
-                </kbd>
-            </button>
-        );
-    }
+    // La misma geometría antes y después de hidratar: el acceso no salta
+    // al registrarse el owner ni al abrir la paleta.
+    const trigger = {
+        ref: triggerRef,
+        type: 'button',
+        tabIndex: mounted ? undefined : -1,
+        'aria-hidden': mounted ? undefined : true,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': isDialogOpen,
+        'data-testid': mounted ? 'search-command-trigger' : undefined,
+        onClick: mounted ? openSearch : undefined,
+    } as const;
 
     return (
         <>
             {renderAs === 'text' ? (
-                <button
-                    type="button"
-                    ref={triggerRef}
-                    onClick={openSearch}
-                    onPointerDown={preloadSearch}
-                    className="search-text"
-                    data-testid="search-command-trigger"
-                >
-                    {resolvedLabel}
-                </button>
+                <button {...trigger} onPointerDown={preloadSearch} className="search-text">{resolvedLabel}</button>
             ) : renderAs === 'icon' ? (
                 <button
-                    type="button"
-                    ref={triggerRef}
-                    onClick={openSearch}
+                    {...trigger}
                     onPointerDown={preloadSearch}
                     aria-label={t('ui.search.openAria')}
-                    data-testid="search-command-trigger"
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-gray-600 bg-surface-2 text-teal-300 transition-colors hover:border-teal-400"
                 >
                     <Search aria-hidden="true" className="h-5 w-5" />
                 </button>
             ) : (
                 <button
-                    type="button"
-                    ref={triggerRef}
-                    onClick={openSearch}
+                    {...trigger}
                     onPointerDown={preloadSearch}
+                    aria-keyshortcuts="Control+k Meta+k"
                     onFocus={preloadSearch}
-                    className="flex h-9 max-sm:min-h-11 w-full items-center gap-2.5 rounded-lg border border-gray-700/70 bg-surface-1/90 px-3.5 text-sm text-gray-400 shadow-xs backdrop-blur-sm transition-all duration-150 hover:border-gray-600 hover:bg-surface-2/90 hover:text-gray-200"
-                    data-testid="search-command-trigger"
+                    className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-xl border border-gray-600 bg-surface-2 px-3 text-sm text-gray-300 transition-colors hover:border-teal-400 hover:text-gray-100"
                 >
-                    <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500" />
+                    <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
                     <span className="min-w-0 flex-1 truncate text-left">{t('ui.search.stocksPlaceholder')}</span>
-                    <kbd className="hidden shrink-0 items-center gap-1 rounded border border-gray-700/80 bg-surface-0/80 px-1.5 py-0.5 font-mono text-xs text-gray-500 sm:inline-flex">
+                    <kbd className="hidden shrink-0 rounded-md border border-gray-600 bg-surface-0 px-1.5 py-0.5 font-mono text-xs text-gray-400 sm:inline-flex">
                         Ctrl+K
                     </kbd>
                 </button>
