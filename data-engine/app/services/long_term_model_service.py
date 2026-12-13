@@ -14,7 +14,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from math import isfinite, sqrt
 from statistics import median
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -204,8 +204,9 @@ def _fact_line(
             "evidence": [],
         }
     evidence = [_fact_evidence(fact)] if fact is not None else []
+    shown_value = value if value is not None else (_float(fact.value) if fact is not None else None)
     return {
-        "value": value if value is not None else _float(fact.value),
+        "value": shown_value,
         "unit": unit or (fact.unit if fact is not None else "unknown"),
         "status": "reported" if fact is not None and fact.is_reported else "calculated",
         "source_fact_ids": _unique_ids(fact, ids=source_fact_ids),
@@ -1023,7 +1024,8 @@ class LongTermModelService:
                 filed=as_of if isinstance(as_of, date) else None,
                 created_at=datetime.now(UTC),
             )
-            fact_cache.setdefault(key, []).append(fact)
+            # Vista duck-typed con la forma de FinancialFact que consume el modelo.
+            fact_cache.setdefault(key, []).append(cast(FinancialFact, fact))
             out.append(
                 {
                     "input_key": key,
@@ -1295,7 +1297,7 @@ class LongTermModelService:
                         calculation="shares_outstanding al cierre del ejercicio",
                         basis=derivation,
                     )
-                elif metric == "shares_diluted" and split_factor is not None and split_factor != 1:
+                elif metric == "shares_diluted" and fact is not None and split_factor is not None and split_factor != 1:
                     metrics[metric] = _calculated_line(
                         float(fact.value),
                         unit="shares",
@@ -1376,9 +1378,9 @@ class LongTermModelService:
         company: Company,
     ) -> tuple[dict[str, Assumption], dict[str, Any]]:
         revenue_series = [
-            {"year": year, "value": _float(fact.value), "fact_ids": [fact.id]}
+            {"year": year, "value": value, "fact_ids": [fact.id]}
             for year, fact in sorted(revenue_history.items())
-            if _float(fact.value) is not None and _float(fact.value) > 0
+            if (value := _float(fact.value)) is not None and value > 0
         ]
         growth_values: list[float] = []
         growth_ids: list[int] = []
@@ -1630,7 +1632,11 @@ class LongTermModelService:
         if not fact_ids:
             return 0.0
         by_id = {fact.id: fact for facts in fact_cache.values() for fact in facts}
-        values = [_float(by_id[fact_id].confidence) for fact_id in fact_ids if fact_id in by_id]
+        values = [
+            value
+            for fact_id in fact_ids
+            if fact_id in by_id and (value := _float(by_id[fact_id].confidence)) is not None
+        ]
         return min(values) if values else 0.0
 
     @staticmethod
@@ -1724,7 +1730,7 @@ class LongTermModelService:
         latest_revenue = self._value_for_year(fact_cache["revenue"], latest_year)
         share_base = self._forecast_share_base(fact_cache["shares_diluted"], latest_year)
         latest_shares = _float(share_base.value) if share_base is not None else None
-        if latest_revenue is None or latest_shares is None or latest_shares <= 0:
+        if share_base is None or latest_revenue is None or latest_shares is None or latest_shares <= 0:
             return []
 
         share_growth = assumptions["shares_cagr"].value
@@ -2502,8 +2508,8 @@ class LongTermModelService:
             for year, revenue_fact in revenue_history.items():
                 action_fact = self._fact_for_year(fact_cache[metric], year)
                 revenue = _float(revenue_fact.value)
-                action = _float(action_fact.value) if action_fact else None
-                if revenue and action is not None:
+                action = _float(action_fact.value) if action_fact is not None else None
+                if revenue and action is not None and action_fact is not None:
                     values.append(abs(action) / revenue)
                     ids.extend([revenue_fact.id, action_fact.id])
             metrics[label] = self._metric_value(median(values[-5:]) if values else None, "decimal", _unique_ids(ids=ids), f"median {metric} / revenue")
