@@ -120,10 +120,12 @@ def export_run_summary(
     source_id = result.source.id
     if dispatch is None:
 
-        def dispatch(sid: int, *, tenant_id: int | None) -> None:
+        def _default_dispatch(sid: int, *, tenant_id: int | None) -> None:
             from app.workers.knowledge_rag_actors import ingest_knowledge_source
 
             ingest_knowledge_source.send(sid, tenant_id=tenant_id, user_id=None)
+
+        dispatch = _default_dispatch
 
     try:
         dispatch(source_id, tenant_id=run.tenant_id)
