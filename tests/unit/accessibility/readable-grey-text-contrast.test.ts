@@ -1,9 +1,18 @@
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
+import { LocaleProvider } from '@/lib/i18n/client';
+import { createTranslator } from '@/lib/i18n/translate';
+import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
 
 import { contrastRatio } from './contrast-helpers';
 import { checkLegible, explicitBaseColor, explicitSizePx, themeTokens } from './legible-text-guard';
+
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: vi.fn() }));
 
 // Texto de lectura en temas, cuellos, macro-calendar, LiveMarketsPanel,
 // SignInForm y ManualDemoPanel, y ticks de ShareCapitalChart. Auditoría de
@@ -73,15 +82,49 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
         expectLegible(classNamesWith(src, /entry\.filed_at/), 'surface-0', 'la fecha de presentación');
     });
 
-    it('LiveMarketsPanel: símbolos, identidad, hora, notas, vacío y pie son legibles', () => {
-        const src = readFileSync('components/markets/LiveMarketsPanel.tsx', 'utf8');
-        expectLegible(classNamesWith(src, /\{spec\.symbol\}/), 'surface-0', 'el símbolo sin cotización');
-        expectLegible(classNamesWith(src, /identityLine\(quote/), 'surface-0', 'la línea de identidad');
-        expectLegible(classNamesWith(src, /quote\.timestamp \? timeFormatter/, 1), 'surface-0', 'la hora de la cotización');
-        expectLegible(classNamesWith(src, /flex items-center justify-between gap-2 text-xs/), 'surface-0', 'la cabecera de actualización');
-        expectLegible(classNamesWith(src, /\{t\(tab\.note\)\}/), 'surface-0', 'la nota de cada pestaña');
-        expectLegible(classNamesWith(src, /groupEmpty/, 1), 'surface-0', 'el estado vacío de grupo');
-        expectLegible(classNamesWith(src, /markets\.live\.footer/, 1), 'surface-0', 'el pie del panel');
+    // La hora hereda el estilo de su línea y la ayuda se abre en un portal.
+    // Comprobar el texto que se lee, no la posición del ternario en el JSX.
+    it.each(['es', 'en'] as const)('LiveMarketsPanel: cotizaciones, ayuda, vacío y pie son legibles (%s)', async (locale) => {
+        const ti = createTranslator(locale);
+        const { specs } = LIVE_QUOTE_GROUPS[0];
+        const fetchedAt = Date.UTC(2026, 10, 13, 15);
+        const quote: LiveQuote = {
+            ...specs[0], price: 16000, change: 10, changePercent: 0.17, timestamp: fetchedAt / 1000,
+            currency: 'USD', session: 'regular', exchangeName: 'TEST-MIC', instrumentType: 'INDEX',
+        };
+        const initial: LiveMarketsResult = {
+            fetchedAt,
+            groups: [{ key: 'indice', quotes: [quote, { ...quote, ...specs[1], timestamp: null, exchangeName: null }, null] }],
+        };
+        render(createElement(LiveMarketsPanel, { initial }), {
+            wrapper: (props) => createElement(LocaleProvider, { locale, ...props }),
+        });
+
+        function readable(element: HTMLElement, what: string, bg = 'surface-0') {
+            const ink = element.closest<HTMLElement>('[class*="text-"]');
+            expect(ink, what).not.toBeNull();
+            expectLegible([[...ink!.classList]], bg, what);
+        }
+
+        readable(screen.getByText(specs[2].symbol), 'el símbolo sin cotización');
+        readable(screen.getByText(/TEST-MIC/), 'la línea de identidad');
+        const time = screen.getByText('16:00:00');
+        expect(time).toHaveAttribute('datetime', new Date(fetchedAt).toISOString());
+        readable(time, 'la hora de la cotización');
+        readable(screen.getByText(ti('markets.live.noTime')), 'la hora desconocida');
+        readable(screen.getByRole('status'), 'la cabecera de actualización');
+        readable(screen.getByText(ti('markets.live.footer')), 'el pie del panel');
+
+        const label = `${ti('ui.infoTip')}: ${ti('markets.live.tabs.indice')}`;
+        const info = screen.getByRole('button', { name: label });
+        fireEvent.click(info);
+        const dialog = await screen.findByRole('dialog', { name: label });
+        expect(dialog).toHaveClass('bg-gray-900');
+        readable(within(dialog).getByText(ti('markets.live.notes.indice')), 'la nota de la pestaña', 'gray-900');
+        fireEvent.click(info);
+
+        fireEvent.mouseDown(screen.getByRole('tab', { name: ti('markets.live.tabs.accion') }));
+        readable(screen.getByText(ti('markets.live.groupEmpty')), 'el estado vacío de grupo');
     });
 
     it('SignInForm: el subtítulo 2FA y el botón de volver son legibles', () => {
