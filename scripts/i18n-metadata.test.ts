@@ -102,7 +102,6 @@ for (const [file, titleKey] of pagesTitleOnly) {
 
 const pagesTitleResearch: Array<[string, string]> = [
   ['app/(root)/research/news/page.tsx', 'research.newsMetaTitle'],
-  ['app/(root)/research/sources/page.tsx', 'research.sourcesMetaTitle'],
 ];
 
 for (const [file, titleKey] of pagesTitleResearch) {

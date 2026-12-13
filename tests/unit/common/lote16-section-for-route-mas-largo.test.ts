@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { isNavItemActive, sectionForRoute } from '@/lib/constants';
 
 describe('lote 16: sectionForRoute elige el hub del prefijo MAS largo', () => {
-    it('/inversores/canales cuelga de /knowledge, no del hub de /inversores (mata mutante de sort invertido)', () => {
-        expect(sectionForRoute('/inversores/canales')).toBe('/knowledge');
+    it('/inversores/canales (retirada, redirige) ancla en el hub de /inversores, no en Biblioteca', () => {
+        expect(sectionForRoute('/inversores/canales')).toBe('/discover');
     });
 
     it('subrutas del prefijo largo heredan su hub', () => {
-        expect(sectionForRoute('/inversores/canales/agg')).toBe('/knowledge');
+        expect(sectionForRoute('/inversores/canales/agg')).toBe('/discover');
+        expect(sectionForRoute('/portfolio/intelligence')).toBe('/portfolio');
     });
 
     it('/inversores solo usa el hub de /inversores', () => {

@@ -13,7 +13,6 @@ describe('breadcrumb route behaviour', () => {
 
     it.each([
         ['/research/news', ['nav.items.inicio', 'nav.research', 'nav.items.noticias']],
-        ['/research/sources', ['nav.items.inicio', 'nav.research', 'nav.items.fuentes']],
         // Grafo sin entrada en el catálogo (A12 en vivo: roto de forma
         // determinista, enlace quitado): sin ancla, solo Inicio.
         ['/knowledge-graph', ['nav.items.inicio']],
