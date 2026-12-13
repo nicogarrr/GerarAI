@@ -196,10 +196,15 @@ describe('GlobalBrain: botón y apertura', () => {
     it('maximizar y restaurar alterna la etiqueta', async () => {
         render(<GlobalBrain userId="u1" />);
         await open();
+        const panel = screen.getByRole('dialog');
+        const original = panel.className;
         fireEvent.click(screen.getByRole('button', { name: 'Maximizar el cerebro' }));
-        expect(screen.getByRole('dialog').className).toContain('left-4');
+        for (const edge of ['top', 'bottom', 'left', 'right']) {
+            expect(panel.classList.contains(edge + '-[calc(1rem+env(safe-area-inset-' + edge + '))]')).toBe(true);
+        }
         fireEvent.click(screen.getByRole('button', { name: 'Restaurar el cerebro' }));
-        expect(screen.getByRole('dialog').className).not.toContain('left-4');
+        expect(panel.className).toBe(original);
+        expect(screen.getByRole('button', { name: 'Maximizar el cerebro' })).toBeVisible();
     });
 });
 
