@@ -75,6 +75,7 @@ export default function MobileNavDrawer({ onClose, triggerRef, initialStocks }: 
                 <div className="border-b border-gray-700/50 px-3 py-3">
                     <SearchCommand
                         renderAs="button"
+                        onNavigate={closeDrawer}
                         initialStocks={initialStocks}
                     />
                 </div>

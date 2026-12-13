@@ -166,6 +166,19 @@ describe('buscador: búsqueda con debounce', () => {
         expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it.each(['debounce', 'error'])('Enter nunca abre el ticker anterior durante %s', async (phase) => {
+        m.search.mockResolvedValueOnce({ status: 'ok', stocks: [stock('AAPL')] });
+        mount({ initialStocks: [stock('NVDA')] });
+        type('AAPL');
+        await screen.findByText('AAPL Corp');
+        m.search.mockResolvedValueOnce({ status: 'error', stocks: [] });
+        type('MSFT');
+        if (phase === 'error') await screen.findByRole('alert');
+        fireEvent.keyDown(input(), { key: 'Enter' });
+        expect(m.push).toHaveBeenCalledExactlyOnceWith('/research/MSFT');
+        expect(screen.queryByText('AAPL Corp')).toBeNull();
+    });
+
     it('un fallo de búsqueda ofrece una sola acción directa y ningún falso vacío', async () => {
         m.search.mockResolvedValue({ status: 'error', stocks: [] });
         mount();
