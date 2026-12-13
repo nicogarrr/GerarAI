@@ -906,6 +906,8 @@
     "attrNd_fundamental_growth": "no annual EPS within the horizon",
     "attrNd_multiple": "depends on components without data",
     "attrNd_dividends": "no dividends in the transaction ledger",
+    "attrNd_fees": "no trades in the transaction ledger",
+    "attrNd_taxes": "no dividends or withholding in the ledger",
     "attrNd_buybacks": "no share count within the horizon",
     "attrNd_dilution": "no share count within the horizon",
     "attrNd_fx": "no exchange rate",
