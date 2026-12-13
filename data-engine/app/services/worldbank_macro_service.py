@@ -62,8 +62,12 @@ class IndicatorSpec:
     unidad: str
 
 
+# [medido 2026-12-14] NY.GDP.MKTP.KD.ZG (crecimiento real del PIB) llega en
+# la misma llamada multi-pais: ESP 2025=2,82 %, USA 2025=2,16 %; el año en
+# curso aun no existe (ultimo año con dato: 2025).
 SPECS: tuple[IndicatorSpec, ...] = (
     IndicatorSpec("wb_pib", "PIB (US$ corrientes)", "NY.GDP.MKTP.CD", "USD corrientes"),
+    IndicatorSpec("wb_crecimiento", "Crecimiento del PIB", "NY.GDP.MKTP.KD.ZG", "% anual"),
     IndicatorSpec("wb_comercio", "Comercio exterior", "NE.TRD.GNFS.ZS", "% del PIB"),
     IndicatorSpec("wb_precios", "Inflación, precios al consumo", "FP.CPI.TOTL.ZG", "% anual"),
     IndicatorSpec("wb_poblacion", "Población total", "SP.POP.TOTL", "habitantes"),
