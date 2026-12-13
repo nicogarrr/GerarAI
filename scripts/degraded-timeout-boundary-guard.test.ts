@@ -61,7 +61,11 @@ test('recomendaciones: esqueleto y servidor comparten el mismo presupuesto', () 
   assert.doesNotMatch(loading, /DEGRADED_TIMEOUT/);
   const client = read('lib/research/client.ts');
   assert.match(client, /RECOMMENDATIONS_MS: RECOMMENDATIONS_TIMEOUT_MS/);
-  assert.match(client, /\/\^\\\/api\\\/recommendations\(\\\/\|\\\?\|\\\$\)\//);
+  const noRetry = client.slice(client.indexOf('const NO_TIMEOUT_RETRY_PATHS'));
+  assert.ok(
+    noRetry.includes(String.raw`/^\/api\/recommendations(\/|\?|$)/`),
+    'falta la ruta de recomendaciones en NO_TIMEOUT_RETRY_PATHS',
+  );
   const shared = read('lib/research/recommendations.ts');
   assert.match(shared, /export const RECOMMENDATIONS_TIMEOUT_MS = 30_000;/);
 });
