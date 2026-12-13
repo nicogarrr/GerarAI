@@ -380,17 +380,23 @@ class PortfolioIntelligenceService:
         missing_fx: list[dict[str, Any]] = []
         for position, company in rows:
             value_base = position.market_value_base
-            if (
-                value_base is None
-                and (position.market_value_native or position.market_value) > 0
-            ):
+            # Cero nativo es un valor real, no un hueco: con `or` resucitaba
+            # market_value de otra fecha e inventaba peso (misma regla que
+            # Inicio/Cartera, r17). Sin valor positivo queda declarado en
+            # missing_fx, nunca sumado con la cifra vieja.
+            native_value = (
+                position.market_value_native
+                if position.market_value_native is not None
+                else position.market_value
+            )
+            if value_base is None and native_value is not None and native_value > 0:
                 # Misma divisa principal pero quiza subunidad (GBp vs GBP):
                 # la igualdad estricta excluia la posicion de pesos/TWR
                 # mientras _xirr si la incluia (/100). Misma regla que _xirr.
                 pos_major, pos_divisor = normalize_currency(position.currency)
                 base_major, _base_divisor = normalize_currency(base_currency)
                 if pos_major == base_major:
-                    value_base = (position.market_value_native or position.market_value) / pos_divisor
+                    value_base = native_value / pos_divisor
             if value_base is None:
                 missing_fx.append(
                     {
