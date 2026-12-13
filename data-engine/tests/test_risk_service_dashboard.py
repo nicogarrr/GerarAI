@@ -224,3 +224,24 @@ def test_breakdown_components_rounded_like_total(db):
     assert result["cash_assets_base"] == round(result["cash_assets_base"], 2) != 200.125
     assert result["margin_debt_base"] == round(result["margin_debt_base"], 2) != 100.125
     assert result["equity_value"] + result["cash_assets_base"] - result["margin_debt_base"] == pytest.approx(result["total_value"], abs=0.001)
+
+
+def test_zero_native_value_is_real_not_resurrected_and_lowercase_base_counts(db):
+    # Cero nativo = posicion sin valor hoy; con `or` resucitaba el
+    # market_value viejo y el total Inicio/Cartera inventaba 999 EUR.
+    # Y «eur» en minusculas es la divisa base, no una fila sin FX.
+    company = _company(db, "ZERO")
+    db.add(Position(
+        company_id=company.id, quantity=Decimal("10"), market_price=Decimal("0"),
+        currency="eur", market_value=Decimal("999"),
+        market_value_native=Decimal("0"), market_value_base=None,
+        as_of=date(2026, 9, 20),
+    ))
+    db.add(CashBalance(currency="EUR", balance=Decimal("500"), as_of=date(2026, 9, 21)))
+    db.commit()
+
+    result = RiskService().dashboard(db)
+    assert result["status"] == "ok"
+    assert result["missing_fx"] == []
+    assert result["equity_value"] == pytest.approx(0.0)
+    assert result["total_value"] == pytest.approx(500.0)
