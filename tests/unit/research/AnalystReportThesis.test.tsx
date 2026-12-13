@@ -50,6 +50,24 @@ describe('AnalystReportThesis', () => {
     expect(screen.getByText(/Eurofins Scientific Annual Report 2025/)).toBeTruthy();
   });
 
+  it.each([
+    ['es', 'No se asignan probabilidades a los escenarios.'],
+    ['en', 'No scenario probabilities apply.'],
+  ] as const)('explica el motivo sin ocultar la evaluación cualitativa (%s)', (locale, label) => {
+    const ts: typeof t = (key, vars) => translateMessage(locale, key, vars);
+    const reason = 'Sin beneficio proyectable';
+    const report: ThesisV2 = { ...thesis, probability_status: 'not_applicable', valuation_reason: reason };
+    const { rerender } = render(<AnalystReportThesis thesis={report} t={ts} />);
+    expect(screen.getByText(label + ' ' + reason)).toBeTruthy();
+    expect(screen.queryByText('5,9 %')).toBeNull();
+    expect(screen.getByText('Segundo párrafo.')).toBeTruthy();
+    expect(screen.queryByText(/colas por igual/)).toBeNull();
+    rerender(<AnalystReportThesis thesis={{ ...thesis, probability_status: 'absent' }} t={ts} />);
+    expect(screen.queryByText(/colas por igual/)).toBeNull();
+    rerender(<AnalystReportThesis thesis={thesis} t={ts} />);
+    expect(screen.getByText(/colas por igual/)).toBeTruthy();
+  });
+
   it('sin tesis no pinta nada', () => {
     const { container } = render(<AnalystReportThesis thesis={null} t={t} />);
     expect(container.innerHTML).toBe('');
