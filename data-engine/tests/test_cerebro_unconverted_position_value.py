@@ -90,12 +90,21 @@ def test_news_answer_weight_ignores_unconverted_native_value(db):
 def test_base_value_rules():
     def pos(**kw):
         defaults = {"currency": "USD", "base_currency": "EUR", "market_value": Decimal("10"),
-                    "market_value_base": None, "valuation_hold_reason": None}
+                    "market_value_native": None, "market_value_base": None,
+                    "valuation_hold_reason": None}
         defaults.update(kw)
         return Position(**defaults)
 
     assert position_base_value(pos(market_value_base=Decimal("9"))) == Decimal("9")
     assert position_base_value(pos(currency="EUR")) == Decimal("10")
     assert position_base_value(pos()) is None
-    assert position_base_value(pos(currency="GBp", base_currency="GBP")) is None  # peniques != libras
+    # Peniques con base en libras: conversion exacta /100, la misma que
+    # Inteligencia aplica a los pesos; excluirla aqui hacia que Cerebro e
+    # Inteligencia dieran cifras distintas de la misma posicion.
+    assert position_base_value(pos(currency="GBp", base_currency="GBP")) == Decimal("0.10")
+    # «eur» es la base, no una posicion sin FX que desaparece del total.
+    assert position_base_value(pos(currency="eur")) == Decimal("10")
+    # Cero nativo es un valor real: manda sobre un market_value viejo.
+    assert position_base_value(pos(currency="EUR", market_value_native=Decimal("0"))) == Decimal("0")
+    assert position_base_value(pos(currency="EUR", market_value_native=Decimal("7"))) == Decimal("7")
     assert position_base_value(pos(market_value_base=Decimal("9"), valuation_hold_reason="split")) is None
