@@ -15,7 +15,7 @@
  * movía la página ~600px (CLS medido en prod 0.22-0.26 a 390x844, primera
  * visita fría a ?view=tesis/finanzas).
  */
-export function CompanyHeaderQuoteSkeleton({ compact = false }: { compact?: boolean }) {
+export function CompanyHeaderQuoteSkeleton({ compact = false, withDecision = false }: { compact?: boolean; withDecision?: boolean }) {
     return (
         <div aria-hidden="true" className="flex w-full animate-pulse flex-col gap-4" data-testid="company-header-quote-skeleton">
             {/* Cotización: etiqueta, precio, insignia de variación y fechas. */}
@@ -30,6 +30,11 @@ export function CompanyHeaderQuoteSkeleton({ compact = false }: { compact?: bool
                     </>
                 )}
             </div>
+            {/* Decisión compacta (<xl) tras el precio: reserva aproximada de
+                ThesisDecisionCard compact (título+veredicto, 3 cifras en
+                fila, nota y aviso/enlace). Sin ella el streaming empujaba
+                OHLC y gráfico ~220px. En xl la tarjeta no se pinta. */}
+            {!compact && withDecision ? <div className="h-[220px] rounded-xl border border-gray-800 bg-surface-1 xl:hidden" /> : null}
             {compact ? null : (
                 <>
                     {/* Tira de métricas: 2 columnas en móvil, 4 en sm+. */}

@@ -2,22 +2,43 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+const headerQuote = readFileSync('components/research/CompanyHeaderQuote.tsx', 'utf8');
+const headerBlock = readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8');
 
-describe('#6260 guarda estructural: decisión compacta en la primera pantalla móvil', () => {
-  it('solo en vista overview con tesis, oculta desde xl, y con compact y ticker', () => {
-    expect(page).toMatch(
-      /\{activeView === 'overview' && snapshot\.latest_thesis \? \(\s*<div className="mt-4 xl:hidden">\s*<Suspense fallback=\{<ThesisDecisionCard compact [^\n]*\/>\}>\s*<LiveThesisDecisionCard\s+compact\s+currency=\{company\.currency\}\s+fairValue=\{canonicalFairValuePromise\}\s+locale=\{locale\}\s+model=\{snapshot\.model_summary\}\s+quote=\{headerQuotePromise\}\s+quoteSymbol=\{decisionQuoteSymbol\}\s+thesis=\{snapshot\.latest_thesis\}\s+ticker=\{ticker\}\s*\/>\s*<\/Suspense>\s*<\/div>\s*\) : null\}/,
-    );
+describe('guarda estructural: decisión compacta en la primera pantalla móvil', () => {
+  it('solo en vista overview, oculta desde xl, y con compact y ticker', () => {
+    // La compacta se resuelve contra el workspace (OverviewThesisMobileCard),
+    // nunca desde el snapshot sin verificar, y se oculta desde xl porque la
+    // completa vive en su panel de Resumen.
+    expect(page).toMatch(/<div className="xl:hidden">\s*<Suspense fallback=\{<ThesisDecisionCard compact/);
+    expect(page).toMatch(/<LiveThesisDecisionCard\s+compact\s+currency=\{currency\}/);
     // una sola instancia compacta: la completa vive en su panel
     expect((page.match(/<LiveThesisDecisionCard\s+compact/g) || []).length).toBe(1);
   });
 
+  it('jerarquía primera pantalla: precio → decisión → OHLC/gráfico', () => {
+    // La decisión entra por la ranura de HeaderQuoteBlock, no como hermana
+    // anterior a la cotización (empujaba el precio fuera del viewport).
+    expect(page).toMatch(/<HeaderQuoteBlock[\s\S]*?decision=\{activeView === 'overview' \? \(/);
+    expect(headerBlock).toMatch(/<CompanyHeaderQuote[^>]*initialQuote=\{quote\}[^>]*>\{decision\}<\/CompanyHeaderQuote>/);
+    // Dentro de CompanyHeaderQuote la ranura va tras el bloque de precio y
+    // antes de la tira de métricas y del gráfico.
+    const priceAt = headerQuote.indexOf('data-testid="company-header-price-block"');
+    const slotAt = headerQuote.indexOf('{children}');
+    const stripAt = headerQuote.indexOf('data-testid="company-metric-strip"');
+    const chartAt = headerQuote.indexOf('<CompanyTechnicalWorkspace');
+    expect(priceAt).toBeGreaterThan(-1);
+    expect(slotAt).toBeGreaterThan(priceAt);
+    expect(stripAt).toBeGreaterThan(slotAt);
+    expect(chartAt).toBeGreaterThan(slotAt);
+  });
+
   it('ambas tarjetas leen la misma cotización que la cabecera (headerQuotePromise): un solo precio actual por ficha', () => {
-    expect((page.match(/<LiveThesisDecisionCard[^>]*quote=\{headerQuotePromise\}|<LiveThesisDecisionCard\s+(?:compact\s+)?(?:[^>]*\s)?quote=\{headerQuotePromise\}/g) || []).length).toBe(2);
-    // La cabecera se monta vía HeaderQuoteBlock, que reenvía la misma promesa a
-    // CompanyHeaderQuote como initialQuote: se fijan los dos eslabones.
-    expect(page).toMatch(/<HeaderQuoteBlock[^>]*quote=\{headerQuotePromise\}/);
-    expect(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8')).toMatch(/<CompanyHeaderQuote[^>]*initialQuote=\{quote\}/);
+    // Completa (panel Resumen) y compacta (vía OverviewThesisMobileCard)
+    // reciben la misma promesa que HeaderQuoteBlock reenvía como initialQuote.
+    expect(page).toMatch(/<LiveThesisDecisionCard fairValue=\{canonicalFairValuePromise\} quote=\{headerQuotePromise\}/);
+    expect(page).toMatch(/<OverviewThesisMobileCard[\s\S]*?quote=\{headerQuotePromise\}/);
+    expect(page).toMatch(/<HeaderQuoteBlock[\s\S]*?quote=\{headerQuotePromise\}/);
   });
 });
 

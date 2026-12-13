@@ -149,7 +149,7 @@ export function ThesisDecisionCard({
   return (
     <section
       aria-label={t('research.thesisDecision.title')}
-      className="surface-card mt-4 rounded-xl border border-teal-500/30 bg-surface-1 p-4 sm:p-5"
+      className={`surface-card rounded-xl border border-teal-500/30 bg-surface-1 p-4 sm:p-5 ${compact ? '' : 'mt-4'}`}
       data-testid="thesis-decision-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -167,18 +167,21 @@ export function ThesisDecisionCard({
           (99px, con NBSP no parte) se montaba sobre la celda vecina — medido en
           prod a 1280px, 3 dic 2026. Ahora la tarjeta apila las celdas cuando no
           caben 3 columnas de 128px. */}
-      <dl className="mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))]">
-        <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{canonical ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
-          <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{expected}</dd>
+      {/* Compacta (<xl, primera pantalla): las 3 cifras en UNA fila también
+          en móvil. Apiladas medían ~200px y empujaban el precio fuera del
+          primer viewport; en fila la tarjeta entera cabe junto al precio. */}
+      <dl className={`mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))] ${compact ? 'grid-cols-3 gap-2' : ''}`}>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonical ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{expected}</dd>
         </div>
-        <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{priceLabel}</dt>
-          <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{price}</dd>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{priceLabel}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{price}</dd>
         </div>
-        <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{marginLabel}</dt>
-          <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{margin}</dd>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{marginLabel}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{margin}</dd>
         </div>
       </dl>
       {canonicalNote ? (
@@ -215,17 +218,21 @@ export function ThesisDecisionCard({
           la decisión, en la variante completa y en la compacta (la ficha y el
           ranking ya lo llevan; esta tarjeta, que es donde se lee el veredicto
           en la ficha, no lo tenía). */}
-      <p className="mt-3 text-xs text-gray-500">{t('research.thesisDecision.disclaimerShort')}</p>
       {compact ? (
-        ticker ? (
-          <Link
-            className="mt-3 inline-flex min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
-            href={`/research/${encodeURIComponent(ticker)}#tesis-actual`}
-          >
-            {t('research.thesisDecision.open')} →
-          </Link>
-        ) : null
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+          <p className="text-xs text-gray-500">{t('research.thesisDecision.disclaimerShort')}</p>
+          {ticker ? (
+            <Link
+              className="inline-flex min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0"
+              href={`/research/${encodeURIComponent(ticker)}#tesis-actual`}
+            >
+              {t('research.thesisDecision.open')} →
+            </Link>
+          ) : null}
+        </div>
       ) : (
+        <>
+        <p className="mt-3 text-xs text-gray-500">{t('research.thesisDecision.disclaimerShort')}</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-700/40 pt-3 text-xs">
           {generated ? (
             <p className="text-gray-500">{t('research.thesisDecision.generated', { date: generated })}</p>
@@ -239,6 +246,7 @@ export function ThesisDecisionCard({
             {t('research.trackRecordPage.link')} →
           </Link>
         </div>
+        </>
       )}
     </section>
   );

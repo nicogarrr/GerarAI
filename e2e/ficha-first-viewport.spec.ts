@@ -26,6 +26,21 @@ for (const viewport of [
     // en 390x844 y ~63 % en 1280x900, con el subnav y la flecha duplicados).
     expect(box!.y).toBeLessThanOrEqual(viewport.height * 0.6);
 
+    // Jerarquía primera pantalla (<xl): precio → decisión compacta → detalle.
+    // Con tesis, la decisión va DEBAJO del bloque de precio y ambos caben en
+    // el primer viewport móvil; antes la decisión (cifras apiladas) precedía
+    // al precio y lo empujaba fuera. En xl la compacta no se pinta.
+    const decision = page.getByTestId("thesis-decision-card").first();
+    if (viewport.width < 1280 && (await decision.count()) > 0) {
+      await expect(decision).toBeVisible();
+      const priceBox = await page.getByTestId("company-header-price-block").boundingBox();
+      const decisionBox = await decision.boundingBox();
+      expect(priceBox, "el bloque de precio se pinta").not.toBeNull();
+      expect(decisionBox, "la decision se pinta").not.toBeNull();
+      expect(decisionBox!.y).toBeGreaterThan(priceBox!.y);
+      expect(decisionBox!.y + decisionBox!.height).toBeLessThanOrEqual(viewport.height);
+    }
+
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
   });
