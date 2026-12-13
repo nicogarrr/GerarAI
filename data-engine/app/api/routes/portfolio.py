@@ -1141,7 +1141,7 @@ def twr_rebuild_plan(
     reconstrucción no está verificada (status distinto de "ok") el plan
     trae el motivo y no hay nada que aplicar.
     """
-    return TwrRebuildService().plan(db, start=start)
+    return TwrRebuildPlanOut.model_validate(TwrRebuildService().plan(db, start=start))
 
 
 @router.post("/twr/rebuild", response_model=TwrRebuildResultOut)
@@ -1183,7 +1183,7 @@ def twr_rebuild_apply(
         db.commit()
     else:
         db.rollback()
-    return result
+    return TwrRebuildResultOut.model_validate(result)
 
 
 @router.get("/positions", response_model=PaginatedResponse[PortfolioPositionItemOut], response_model_exclude_unset=True)
