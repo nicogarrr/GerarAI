@@ -260,19 +260,22 @@ async def fetch_filing_deadlines(
     if not tickers:
         return {"status": "ok", "events": [], "errors": []}
     default_cik, default_subs = _default_sec_fetchers()  # solo construye el cliente, sin red
+    get_cik: Callable[[str], Awaitable[str | None]]
     if cik_fetcher is not None:
-        get_cik: Callable[[str], Awaitable[str | None]] = cik_fetcher
+        get_cik = cik_fetcher
     else:
         # Con nombre y bolsa de la ficha (``listings``) el CIK de una ficha
         # NO-US se contrasta por razón social: un homónimo US del ticker
         # nunca aporta sus plazos. Una ficha US resuelve como siempre.
         card_listings = listings or {}
 
-        async def get_cik(ticker: str) -> str | None:
+        async def _get_cik_con_ficha(ticker: str) -> str | None:
             name, exchange = card_listings.get(ticker.upper(), (None, None))
             if name:
                 return await default_cik(ticker, entity_name=name, exchange=exchange)
             return await default_cik(ticker)
+
+        get_cik = _get_cik_con_ficha
 
     get_submissions: Callable[[str], Awaitable[dict[str, Any] | None]] = (
         submissions_fetcher if submissions_fetcher is not None else default_subs
