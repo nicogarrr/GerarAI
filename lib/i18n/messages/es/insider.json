@@ -7,8 +7,7 @@
   "detail": "Detalle",
   "savedSignalsUnavailable": "No hay transacciones guardadas disponibles para este emisor. No se hizo una consulta en vivo.",
   "savedSignalsReadFailed": "No se pudieron leer las señales guardadas. No se hizo una consulta en vivo.",
-  "savedSignalsSample": "Señales basadas en una muestra de transacciones guardadas. La cobertura completa no está verificada y no se hizo una consulta en vivo.",
-  "noSavedSignals": "No se detectaron señales de compra en la muestra disponible.",
+  "noSavedSignals": "No se detectaron señales de compra recientes.",
   "noSignals": "sin señales de compra insider en los últimos filings",
   "meta": {
     "title": "Señales insider",
@@ -49,6 +48,9 @@
   "multiReporter": "filing conjunto",
   "viewSecFiling": "Ver filing SEC",
   "shares": "{n} acc.",
+  "principal": "{value} de principal",
+  "conversion": "conversión a {price}",
+  "underlying": "{n} acc. subyacentes",
   "derivative": "derivado",
   "plan10b51": "plan 10b5-1",
   "filings": {
