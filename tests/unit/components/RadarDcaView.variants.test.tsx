@@ -69,6 +69,7 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
     });
 
     it('filtro de sector y fuera de cartera llegan a la acción y resetean la página', async () => {
+        mockGet.mockResolvedValue(resultOf([baseItem], { sectors: ['Energy', 'Technology'] }));
         render(<RadarDcaView />);
         await waitFor(() => expect(screen.getByText('BASE')).toBeInTheDocument());
         fireEvent.change(screen.getByRole('combobox', { name: 'Sector' }), { target: { value: 'Technology' } });
