@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { InfoTip } from '@/components/ui/info-tip';
 import { RefreshCcw } from 'lucide-react';
 
-import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 import { changeToneClass } from '@/lib/format';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import {
@@ -12,10 +12,14 @@ import {
     hasLiveQuotes,
     formatQuoteChange,
     formatQuoteChangePercent,
+    isLiveGroupFresh,
     localizeInstrumentType,
+    mergeLiveGroupsCache,
     quoteAgeSeconds,
     quoteUnitSuffix,
     resolveGroupRows,
+    seedLiveGroupsCache,
+    type LiveGroupsCache,
     type LiveMarketsResult,
     type LiveQuote,
     type LiveQuoteKind,
@@ -152,9 +156,15 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
 
 export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | null }) {
     const t = useT();
-    const [data, setData] = useState<LiveMarketsResult | null>(() => hasLiveQuotes(initial) ? initial : null);
-    const [refreshing, setRefreshing] = useState(false);
-    const [failed, setFailed] = useState(() => !hasLiveQuotes(initial));
+    // Caché selectiva por pestaña: la foto inicial solo trae el grupo
+    // visible; cada pestaña se pide bajo demanda al abrirla y conserva su
+    // foto (con su fetchedAt) para volver a ella sin red si sigue fresca.
+    const [cache, setCache] = useState<LiveGroupsCache>(() => seedLiveGroupsCache(initial));
+    const cacheRef = useRef(cache);
+    const [active, setActive] = useState<LiveQuoteKind>('indice');
+    const [loadingGroups, setLoadingGroups] = useState<ReadonlySet<LiveQuoteKind>>(new Set());
+    const loadingRef = useRef<Set<LiveQuoteKind>>(new Set());
+    const [failedGroups, setFailedGroups] = useState<ReadonlySet<LiveQuoteKind>>(new Set());
     // Reloj del rótulo de antigüedad: null hasta montar (hidratación); luego
     // late cada 30 s para que «hace N min» envejezca aunque fallen los refrescos.
     const [nowMs, setNowMs] = useState<number | null>(null);
@@ -165,71 +175,107 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
         return () => clearInterval(timer);
     }, []);
 
-    const refresh = useCallback(async () => {
-        setRefreshing(true);
+    const loadGroup = useCallback(async (kind: LiveQuoteKind, force = false) => {
+        if (loadingRef.current.has(kind)) return;
+        // Fresca en la caché selectiva: ni red ni Yahoo al volver a la pestaña.
+        if (!force && isLiveGroupFresh(cacheRef.current[kind], Date.now(), POLL_MS)) return;
+        loadingRef.current.add(kind);
+        setLoadingGroups(new Set(loadingRef.current));
         try {
-            const next = await getLiveMarkets();
+            const next = await getLiveMarketGroup(kind);
             // Also guard old cached/all-null responses during a rolling update.
             if (!hasLiveQuotes(next)) throw new Error('live_quotes_unavailable');
-            setData(next);
-            setFailed(false);
+            cacheRef.current = mergeLiveGroupsCache(cacheRef.current, next);
+            setCache(cacheRef.current);
+            setFailedGroups((prev) => {
+                if (!prev.has(kind)) return prev;
+                const nextFailed = new Set(prev);
+                nextFailed.delete(kind);
+                return nextFailed;
+            });
             setNowMs(Date.now());
         } catch {
-            // Conservamos lo ultimo bueno; la antigüedad por fila sigue siendo honesta.
-            setFailed(true);
+            // Conservamos lo ultimo bueno de ESE grupo; la antigüedad por
+            // fila sigue siendo honesta y las demás pestañas no se tocan.
+            setFailedGroups((prev) => new Set(prev).add(kind));
         } finally {
-            setRefreshing(false);
+            loadingRef.current.delete(kind);
+            setLoadingGroups(new Set(loadingRef.current));
         }
     }, []);
 
+    const selectTab = useCallback((value: string) => {
+        const tab = TABS.find((item) => item.key === value);
+        if (!tab) return;
+        setActive(tab.key);
+        void loadGroup(tab.key);
+    }, [loadGroup]);
+
     useEffect(() => {
-        // Pestaña oculta: no gastar red ni batería sondeando cotizaciones que
-        // nadie ve; al volver a la pestaña se refresca al instante. Mismo
-        // patrón que CompanyHeaderQuote.
-        const tick = () => {
-            if (document.visibilityState === 'visible') void refresh();
+        // Solo se sondea el grupo visible: las pestañas no abiertas no
+        // gastan red y las ya visitadas quedan en su caché selectiva.
+        // Pestaña oculta: no sondear cotizaciones que nadie ve; al volver,
+        // refrescar solo si la foto visible ya no está fresca. Mismo patrón
+        // que CompanyHeaderQuote.
+        const timer = setInterval(() => {
+            if (document.visibilityState === 'visible') void loadGroup(active, true);
+        }, POLL_MS);
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') void loadGroup(active);
         };
-        const timer = setInterval(tick, POLL_MS);
-        document.addEventListener('visibilitychange', tick);
+        document.addEventListener('visibilitychange', onVisible);
         return () => {
             clearInterval(timer);
-            document.removeEventListener('visibilitychange', tick);
+            document.removeEventListener('visibilitychange', onVisible);
         };
-    }, [refresh]);
+    }, [active, loadGroup]);
 
-    const fetchedAt = data && validTime(data.fetchedAt) ? data.fetchedAt : 0;
+    const activeEntry = cache[active];
+    const hasAnyData = Object.values(cache).some((entry) => entry?.quotes.some((quote) => quote !== null));
+    const refreshing = loadingGroups.has(active);
+    const fetchedAt = activeEntry && validTime(activeEntry.fetchedAt) ? activeEntry.fetchedAt : 0;
     const fetchedDay = fetchedAt ? dayFormatter.format(fetchedAt) : null;
     const earlier = fetchedDay && nowMs && fetchedDay !== dayFormatter.format(nowMs);
     return (
         <div className="mt-4">
             <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
                 <span role="status" aria-live="polite">
-                    {!data ? t('markets.live.providerUnavailable') : fetchedAt
-                        ? t('markets.live.updatedAt', { time: timeFormatter.format(fetchedAt) })
-                        : t('markets.live.noTime')}
+                    {!activeEntry
+                        ? (refreshing ? t('common.states.loading') : t('markets.live.providerUnavailable'))
+                        : fetchedAt
+                            ? t('markets.live.updatedAt', { time: timeFormatter.format(fetchedAt) })
+                            : t('markets.live.noTime')}
                     {earlier ? ` · ${fetchedDay}` : ''}
-                    {failed && data ? t('markets.live.lastFailed') : ''}
+                    {failedGroups.has(active) && activeEntry ? t('markets.live.lastFailed') : ''}
                 </span>
-                <Button className="min-w-11" variant="ghost" size="sm" onClick={refresh} disabled={refreshing} aria-label={t('markets.live.refresh')}>
+                <Button className="min-w-11" variant="ghost" size="sm" onClick={() => void loadGroup(active, true)} disabled={refreshing} aria-label={t('markets.live.refresh')}>
                     <RefreshCcw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                 </Button>
             </div>
-            <Tabs defaultValue="indice" className="mt-3">
+            <Tabs value={active} onValueChange={selectTab} className="mt-3">
                 <TabsList aria-label={t('markets.metaTitle')}>
                     {TABS.map((tab) => (
                         <TabsTrigger className="min-h-11" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
                     ))}
                 </TabsList>
                 {TABS.map((tab) => {
-                    const group = data?.groups.find((g) => g.key === tab.key);
-                    const rows = group ? resolveGroupRows(tab.key, group.quotes) : [];
+                    const entry = cache[tab.key];
+                    const attempted = failedGroups.has(tab.key);
+                    // Sin foto pero con intento fallido y datos en otra
+                    // pestaña: filas N/D con identidad, como un grupo vacío.
+                    // Sin ningún dato en el panel manda el aviso de proveedor.
+                    const showRows = Boolean(entry) || (attempted && hasAnyData);
+                    const rows = showRows ? resolveGroupRows(tab.key, entry?.quotes ?? []) : [];
+                    const groupFetchedAt = entry && validTime(entry.fetchedAt) ? entry.fetchedAt : 0;
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
                             <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p></InfoTip></span>
-                            {data && !rows.some(({ quote }) => quote !== null) ? (
+                            {!entry && loadingGroups.has(tab.key) ? (
+                                <p role="status" className="py-2 text-sm text-gray-400">{t('common.states.loading')}</p>
+                            ) : showRows && !rows.some(({ quote }) => quote !== null) ? (
                                 <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.groupEmpty')}</p>
                             ) : null}
-                            {group ? (
+                            {showRows ? (
                                 <table className="w-full text-sm">
                                     {/* Caption y cabeceras solo para lectores de pantalla: la tabla
                                         no tenía nombre ni cabeceras de columna, y un lector leía
@@ -245,7 +291,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                                     </thead>
                                     <tbody>
                                         {rows.map(({ spec, quote }) => (
-                                            <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={fetchedAt} nowMs={nowMs} />
+                                            <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={groupFetchedAt} nowMs={nowMs} />
                                         ))}
                                     </tbody>
                                 </table>
