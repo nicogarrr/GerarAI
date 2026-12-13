@@ -995,7 +995,11 @@ def build_inputs(
     try:
         from app.services.thesis_invalidation_rules import latest_thesis, syncable_thesis_rules
 
-        thesis = latest_thesis(db, int(company.id))
+        thesis = (
+            shared["latest_theses"].get(int(company.id))
+            if "latest_theses" in shared
+            else latest_thesis(db, int(company.id))
+        )
         if thesis is not None and getattr(thesis, "status", None) == "published":
             inp.thesis_version = int(thesis.version)
             inp.thesis_status = "published"
@@ -1007,7 +1011,8 @@ def build_inputs(
     try:
         from app.models import SavedScreen, SavedScreenMatch
 
-        rows = db.scalars(
+        screens_present = shared.get("with_screens")
+        rows = [] if screens_present is not None and company.id not in screens_present else db.scalars(
             select(SavedScreenMatch).where(
                 SavedScreenMatch.company_id == int(company.id),
                 SavedScreenMatch.active.is_(True),
@@ -1040,7 +1045,8 @@ def build_inputs(
         from datetime import timedelta
 
         until = today + timedelta(days=90)
-        earnings_rows = db.scalars(
+        upcoming = shared.get("with_earnings")
+        earnings_rows = [] if upcoming is not None and ticker not in upcoming else db.scalars(
             select(EarningsDate).where(
                 EarningsDate.ticker == ticker,
                 EarningsDate.event_date >= today,
@@ -1083,12 +1089,15 @@ def build_inputs(
     try:
         from app.models import NewsEvent
 
-        rows = db.scalars(
-            select(NewsEvent)
-            .where(NewsEvent.company_id == int(company.id))
-            .order_by(desc(NewsEvent.date), desc(NewsEvent.id))
-            .limit(5)
-        ).all()
+        if "latest_news" in shared:
+            rows = shared["latest_news"].get(int(company.id), [])
+        else:
+            rows = db.scalars(
+                select(NewsEvent)
+                .where(NewsEvent.company_id == int(company.id))
+                .order_by(desc(NewsEvent.date), desc(NewsEvent.id))
+                .limit(5)
+            ).all()
         inp.news = [
             {
                 "title": r.title,
@@ -1104,47 +1113,13 @@ def build_inputs(
 
     # 7. Insider Form 4 recientes (compras vs ventas, sin derivados).
     try:
-        from app.models import InsiderTransaction
+        from app.services.recommendation_batch_reads import insider_counts
 
-        # Agregado en SQL: antes se hidrataban TODAS las filas Form 4 del
-        # ticker para contar A/D (sin límite ni orden). Mismo resultado:
-        # derivados fuera, A compra, D venta, y bloque presente si hay filas.
-        from sqlalchemy import case, func
-
-        total, buys, sells = db.execute(
-            select(
-                func.count(),
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                InsiderTransaction.is_derivative.is_not(True)
-                                & (func.upper(InsiderTransaction.acquired_disposed) == "A"),
-                                1,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ),
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                InsiderTransaction.is_derivative.is_not(True)
-                                & (func.upper(InsiderTransaction.acquired_disposed) == "D"),
-                                1,
-                            ),
-                            else_=0,
-                        )
-                    ),
-                    0,
-                ),
-            ).where(InsiderTransaction.issuer_ticker == ticker)
-        ).one()
-        if total:
-            inp.insider_buys = int(buys)
-            inp.insider_sells = int(sells)
+        counts = shared.get("insider_counts")
+        if counts is None:
+            counts = insider_counts(db, [ticker])
+        if ticker in counts:
+            inp.insider_buys, inp.insider_sells = counts[ticker]
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: insider no disponible para %s", ticker, exc_info=True)
 
@@ -1193,11 +1168,13 @@ def build_inputs(
     # 10. Alertas de nivel de entrada activas para la empresa.
     try:
         from app.models import ResearchAlert
+        from app.services.recommendation_batch_reads import ENTRY_STATUSES
 
-        rows = db.scalars(
+        alerts_present = shared.get("with_alerts")
+        rows = [] if alerts_present is not None and company.id not in alerts_present else db.scalars(
             select(ResearchAlert).where(
                 ResearchAlert.company_id == int(company.id),
-                ResearchAlert.status.in_(("triggered", "active", "firing")),
+                ResearchAlert.status.in_(ENTRY_STATUSES),
             )
         ).all()
         for row in rows:
@@ -1313,9 +1290,13 @@ def recommend_for_companies(
     contexto compartido. Mismo resultado por ticker; un fallo al
     precalcular omite la clave y cada ticker degrada como antes.
     """
+    from app.services.recommendation_batch_reads import batch_reads
+
     companies = list(companies)
-    shared: dict[str, Any] = {}
+    if not companies:
+        return {}
     tickers = [str(company.ticker).upper() for company in companies]
+    shared = batch_reads(db, [int(company.id) for company in companies], tickers)
 
     try:
         from app.services.fair_value_service import resolve_fair_values
