@@ -46,6 +46,23 @@ describe('Pro Picks en inglés: pestañas, filtros, selección y error de carga'
         expect(screen.queryByText(/Filtros|Ordenar por|Aplicar/)).toBeNull();
     });
 
+    it.each([
+        { locale: 'es', label: 'Precio registrado · 27 oct 2026', other: 'Recorded price' },
+        { locale: 'en', label: 'Recorded price · Oct 27, 2026', other: 'Precio registrado' },
+    ] as const)('la fecha del precio no se mezcla con el corte del embudo ($locale)', ({ locale, label, other }) => {
+        const card = (priceAsOf?: string) => (
+            <LocaleProvider locale={locale}>
+                <EnhancedProPicksContent initialPicks={[{ ...pick, priceAsOf }]} generatedAt="2026-10-30T10:00:00Z" initialPassedCount={1} />
+            </LocaleProvider>
+        );
+        const { unmount } = render(card('2026-10-27'));
+        expect(screen.getByText(label)).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent(other);
+        unmount();
+        render(card());
+        expect(screen.queryByText(/Precio registrado|Recorded price/)).not.toBeInTheDocument();
+    });
+
     it('la selección vacía y la tarjeta salen en inglés', () => {
         const { unmount } = render(<LocaleProvider locale="en"><EnhancedProPicksContent initialPicks={[]} initialPassedCount={null} /></LocaleProvider>);
         expect(screen.getByText('No selection')).toBeTruthy();

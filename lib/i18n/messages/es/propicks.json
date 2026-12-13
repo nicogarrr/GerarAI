@@ -259,6 +259,7 @@
     "gemBadge": "💎 JOYA",
     "score": "Puntuación",
     "upside": "Potencial (12m)",
+    "recordedPrice": "Precio registrado · {date}",
     "upsideCue": "estimado · embudo {date}",
     "upsideCueNoDate": "estimado · embudo",
     "catValue": "Valor",

@@ -442,7 +442,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                                 <div className="text-2xl font-semibold tabular-nums text-gray-100">
                                                     {formatPrice(pick.currentPrice, pick.priceCurrency)}
                                                 </div>
-                                                <div className="text-sm text-gray-400">Precio registrado · {formatUserDate(pick.priceAsOf)}</div>
+                                                <div className="text-sm text-gray-400">{t('propicks.content.recordedPrice', { date: formatUserDate(pick.priceAsOf) })}</div>
                                             </div>
                                         )}
                                         {pick.upsidePotential && pick.upsidePotential > 0 && (
