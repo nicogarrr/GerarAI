@@ -111,6 +111,8 @@
     "removeReviewAria": "Quitar la revisión anclada",
     "viewDataUsed": "Esta respuesta usa datos de la vista consultada.",
     "viewDataUnavailable": "No se pudieron consultar los datos de la vista seleccionada para esta respuesta.",
+    "viewDataUsedLabel": "Esta respuesta usa datos de la vista consultada: {label}.",
+    "viewDataUnavailableLabel": "No se pudieron consultar los datos de {label} para esta respuesta.",
     "companyTabs": {
       "resumen": "Resumen",
       "tesis": "Tesis",
