@@ -38,7 +38,7 @@ export function alertCardCopy(alert: TriggeredAlertDelivery, t: TranslateFn, loc
         return {
             heading: `${headline ? kind : title}${suffix}`,
             summary: headline ?? (alert.alert_type === 'daily_digest'
-                ? t('alerts.card.summaryDailyDigest')
+                ? dailyDigestSummary(alert, t, locale) ?? t('alerts.card.summaryDailyDigest')
                 : alert.alert_type === 'macro_event'
                     ? t('alerts.card.summaryMacroEvent')
                     : t('alerts.card.summaryUnlinked')),
@@ -97,4 +97,76 @@ function alertOwnText(alert: TriggeredAlertDelivery, company: string, t: Transla
     return message;
   }
   return t('alerts.card.fallback', { company, title: alert.title.trim() || t('alerts.card.fallbackNoDetail') });
+}
+
+/**
+ * Resumen diario con los datos reales del productor (digest_items), en el
+ * idioma de la UI: mayores movimientos por |variación|, cuántos valores se
+ * movieron de cuántos, y lo no cubierto nombrado (sin datos / hueco de
+ * sesión), nunca como 0. Sin digest_items (fila antigua) devuelve null y la
+ * tarjeta cae a la frase genérica honesta. Varias posiciones del mismo
+ * valor cuentan una vez: la variación es del valor, no de la posición.
+ */
+export function dailyDigestSummary(
+    alert: Pick<TriggeredAlertDelivery, 'digest'>,
+    t: TranslateFn,
+    locale: Locale,
+): string | null {
+    const digest = alert.digest;
+    if (!digest || !Array.isArray(digest.items)) return null;
+    const byTicker = new Map<string, { ticker: string; pct: number | null; status: string | null }>();
+    for (const item of digest.items) {
+        if (!item || typeof item.ticker !== 'string' || item.ticker.trim() === '') continue;
+        const ticker = item.ticker.trim().toUpperCase();
+        if (!byTicker.has(ticker)) {
+            byTicker.set(ticker, {
+                ticker,
+                pct: typeof item.pct === 'number' && Number.isFinite(item.pct) ? item.pct : null,
+                status: typeof item.status === 'string' ? item.status : null,
+            });
+        }
+    }
+    const items = [...byTicker.values()];
+    if (items.length === 0) {
+        // digest_items presente y vacío: el productor no tenía posiciones que resumir.
+        return digest.items.length === 0 ? t('alerts.card.dailyDigestNoPositions') : null;
+    }
+    const covered = items.filter((item) => item.status === 'disponible' && item.pct !== null);
+    const movers = covered
+        .filter((item) => item.pct !== 0)
+        .sort((a, b) => Math.abs(b.pct ?? 0) - Math.abs(a.pct ?? 0));
+    const gaps = items.filter((item) => item.status === 'hueco de sesión');
+    const noData = items.filter((item) => !(item.status === 'disponible' && item.pct !== null) && item.status !== 'hueco de sesión');
+    const pctFormat = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', {
+        style: 'percent', signDisplay: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2,
+    });
+    const tickerList = (rows: { ticker: string }[]) => {
+        const shown = rows.slice(0, 3).map((row) => row.ticker).join(', ');
+        return rows.length > 3 ? `${shown} ${t('alerts.card.dailyDigestMore', { n: rows.length - 3 })}` : shown;
+    };
+    let head: string;
+    if (movers.length > 0) {
+        head = t('alerts.card.dailyDigestMovers', {
+            movers: movers.slice(0, 3).map((item) => `${item.ticker} ${pctFormat.format((item.pct ?? 0) / 100)}`).join(' · '),
+            moved: movers.length,
+            total: items.length,
+        });
+    } else if (covered.length > 0) {
+        // Cero exacto del productor en todo lo cubierto: sin variación, sin
+        // afirmar nada de lo no cubierto (eso va nombrado abajo).
+        head = t('alerts.card.dailyDigestNoChange', { covered: covered.length, total: items.length });
+    } else {
+        head = t('alerts.card.dailyDigestNoData', { total: items.length });
+    }
+    const parts = [head];
+    if (noData.length > 0 && covered.length > 0) {
+        parts.push(t('alerts.card.dailyDigestNoDataList', { tickers: tickerList(noData) }));
+    }
+    if (gaps.length > 0) {
+        parts.push(t('alerts.card.dailyDigestGapList', { tickers: tickerList(gaps) }));
+    }
+    if (digest.coverage === 'parcial' || digest.coverage === 'partial') {
+        parts.push(t('alerts.card.dailyDigestPartial'));
+    }
+    return `${parts.join('; ')}.`;
 }
