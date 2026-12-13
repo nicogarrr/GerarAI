@@ -8,7 +8,7 @@ import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actio
 // la línea, las etiquetas R1/R2/S1/S2 se apilaban en el borde derecho y la
 // lista de eventos era interminable (esta última se cubre en
 // price-events-panel.test.tsx).
-type PriceLineOpts = { price: number; title: string; color: string; axisLabelColor?: string; axisLabelVisible?: boolean };
+type PriceLineOpts = { price: number; title: string; color: string; axisLabelColor?: string; axisLabelTextColor?: string; axisLabelVisible?: boolean };
 const captured = vi.hoisted(() => ({
     chartOpts: null as Record<string, unknown> | null,
     timeScaleCalls: [] as Array<{ method: string; arg?: unknown }>,
@@ -78,6 +78,18 @@ const snapshot: CompanyMarketSnapshot = {
 const pivots = { R2: 164.33333333333334, R1: 162.66666666666666, S1: 158.66666666666666, S2: 156.33333333333334 };
 const lineFor = (price: number) => captured.priceLines.filter((line) => Math.abs(line.price - price) < 1e-9).at(-1);
 
+function contrast(a: string, b: string) {
+    const luminance = (hex: string) => {
+        const [r, g, b] = [1, 3, 5].map(i => {
+            const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
 describe('CompanyTechnicalChart: gráfico de la ficha en escritorio (auditoría 8, hallazgo 4)', () => {
     beforeAll(() => {
         window.matchMedia = ((query: string) => ({ matches: true, media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false })) as typeof window.matchMedia;
@@ -95,6 +107,20 @@ describe('CompanyTechnicalChart: gráfico de la ficha en escritorio (auditoría 
         expect(timeScale.rightOffset).toBe(2);
         const clamp = captured.timeScaleCalls.filter((call) => call.method === 'setVisibleLogicalRange').at(-1);
         expect(clamp?.arg).toEqual({ from: -0.5, to: 31.5 });
+    });
+
+    it('mantiene los extremos legibles y suficiente contraste sobre el fondo y los niveles', async () => {
+        render(<CompanyTechnicalChart snapshot={snapshot} />);
+        await waitFor(() => expect(lineFor(241.5)).toBeDefined());
+        const opts = captured.chartOpts!;
+        const layout = opts.layout as { textColor: string; fontSize: number };
+        expect(contrast(layout.textColor, '#101010')).toBeGreaterThanOrEqual(4.5);
+        expect(layout.fontSize).toBeGreaterThanOrEqual(12);
+        expect(opts.timeScale).toMatchObject({ fixLeftEdge: true, fixRightEdge: true, minBarSpacing: 0.001 });
+        expect(opts.rightPriceScale).toMatchObject({ entireTextOnly: true });
+        for (const line of captured.priceLines) {
+            expect(contrast(line.axisLabelTextColor!, line.axisLabelColor ?? line.color)).toBeGreaterThanOrEqual(4.5);
+        }
     });
 
     it('las burbujas van debajo de la línea y el toggle las quita del todo', async () => {
