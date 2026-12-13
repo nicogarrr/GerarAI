@@ -567,11 +567,12 @@ def _refresh(
             else {}
         ),
     }
-    if not witness and "contrast_witness" in (document.metadata_ or {}):
+    metadata = document.metadata_ or {}
+    if not witness and "contrast_witness" in metadata:
         # Sin testigo nuevo (flag apagado o Yahoo sin datos) el viejo no se
         # queda: su vintage mentiria en el contraste.
         document.metadata_ = {
-            k: v for k, v in document.metadata_.items() if k != "contrast_witness"
+            k: v for k, v in metadata.items() if k != "contrast_witness"
         }
     drop_shadowed_facts(db, company.id, document.id, tenant_condition(db))
     sync_company_fact_chunks(db, company)
