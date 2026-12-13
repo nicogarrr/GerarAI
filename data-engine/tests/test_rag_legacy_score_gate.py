@@ -299,7 +299,7 @@ def test_thesis_context_registra_la_causa_cuando_rag_cae(monkeypatch, caplog):
             raise RuntimeError("qdrant caido")
 
     monkeypatch.setattr(thesis_context, "RAGIndex", lambda: _Boom())
-    monkeypatch.setattr(thesis_context, "retrieve_library_context", lambda db, q: [])
+    monkeypatch.setattr(thesis_context, "retrieve_library_context", lambda db, q, **kwargs: [])
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_context"):
         assert thesis_context.retrieve_thesis_context(db, company) == []
     messages = [r.getMessage() for r in caplog.records]

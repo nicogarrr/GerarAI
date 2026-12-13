@@ -5,8 +5,12 @@ import { researchRequest } from '@/lib/research/client';
 import ThesisReadingPage from '@/app/(root)/research/[ticker]/tesis/page';
 import { AppError } from '@/lib/types/errors';
 
-vi.mock('next/navigation', () => ({ redirect: (href: string) => { throw new Error(`redirect:${href}`); } }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/navigation', () => ({
+    redirect: (href: string) => { throw new Error(`redirect:${href}`); },
+    useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/research.actions', () => ({ getResearchCompanySnapshot: vi.fn(), getResearchThesisWorkspace: vi.fn() }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: vi.fn() }));
 vi.mock('@/lib/public-fonts-editorial', () => ({ publicEditorial: { variable: '' } }));
@@ -97,6 +101,16 @@ describe('vista de lectura de la tesis: estados honestos', () => {
 });
 
 describe('vista de lectura de la tesis: documento', () => {
+    it.each([true, false])('el aviso de evidencia corresponde a la publicada y no al último borrador (%s)', async (partial) => {
+        const published = { ...thesis, valuation_basis: { evidence_degraded: partial } };
+        const draft = { ...thesis, status: 'draft', id: 8, version: 5, valuation_basis: { evidence_degraded: !partial } };
+        vi.mocked(getResearchThesisWorkspace).mockResolvedValue({ thesis: draft } as never);
+        vi.mocked(researchRequest).mockResolvedValue([draft, published]);
+        render(await page());
+        expect(screen.getByText('v4')).toBeInTheDocument();
+        expect(Boolean(screen.queryByText(/Evidencia parcial/))).toBe(partial);
+    });
+
     it('índice con anclas a cada sección que existe, en el orden del documento', async () => {
         render(await page());
         const [toc] = screen.getAllByRole('navigation', { name: 'Índice de la tesis' });

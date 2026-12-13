@@ -788,7 +788,9 @@ def retrieve_unified(
         passages=passages,
         notes=notes,
         dropped_unverified=dropped_unverified,
-        degraded=degraded,
+        # Las notas conservan cada incidencia; una pata solo se marca una vez,
+        # aunque fallen varias variantes y la búsqueda en conjunto.
+        degraded=list(dict.fromkeys(degraded)),
         abstained_legs=abstained_legs,
     )
 
