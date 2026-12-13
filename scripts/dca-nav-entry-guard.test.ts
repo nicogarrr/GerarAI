@@ -25,7 +25,16 @@ describe('dca nav entry guard', () => {
   });
 
   it('el catálogo registra la DCA para migas, buscador y subnav', () => {
-    assert.match(constants, /\{ href: '\/dca', labelKey: 'propicks\.tabs\.dca', icon: PiggyBank, hub: '\/discover' \}/);
+    assert.match(constants, /\{ href: '\/dca', labelKey: 'nav\.items\.oportunidadesDca', icon: PiggyBank, hub: '\/discover' \}/);
+  });
+
+  it('el nombre de la entrada coincide con la subvista en ambos idiomas', () => {
+    for (const locale of ['es', 'en']) {
+      const area = (name: string) => JSON.parse(readFileSync(`lib/i18n/messages/${locale}/${name}.json`, 'utf8'));
+      const label = area('nav').items.oportunidadesDca;
+      assert.ok(label, locale);
+      assert.equal(label, area('propicks').tabs.dca, locale);
+    }
   });
 
   it('la página de ProPicks restaura la subvista del ?tab= al cargar', () => {

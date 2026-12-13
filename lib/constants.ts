@@ -191,9 +191,9 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/mercados', labelKey: 'nav.items.panoramaMercado', icon: Globe },
           { href: '/inversores', labelKey: 'nav.items.inversores', icon: UsersRound },
           { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark },
-          { href: '/inversores/aprender', labelKey: 'investors.nav.learn', icon: GraduationCap },
+          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap },
           { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass },
-          { href: '/dca', labelKey: 'propicks.tabs.dca', icon: PiggyBank },
+          { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank },
           { href: '/temas', labelKey: 'nav.items.temas', icon: Layers },
           { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass },
           { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock },
@@ -307,7 +307,7 @@ export const ROUTE_CATALOG: NavSection[] = [
           // Aprender solo vivia en el HubNav superior (eliminado
           // 2026-12-13); entra en el catalogo (migas y buscador) y como
           // hijo de Descubrir en el menu lateral.
-          { href: '/inversores/aprender', labelKey: 'investors.nav.learn', icon: GraduationCap, hub: '/discover' },
+          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap, hub: '/discover' },
         ],
       },
       // La campana de la cabecera es el acceso fijo y Alertas
@@ -326,7 +326,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // Sin descriptionKey a propósito: no hay texto de tarjeta
       // para la DCA y la tarjeta de Descubrir queda para cuando exista una
       // clave i18n nueva (con en.compact.json).
-      { href: '/dca', labelKey: 'propicks.tabs.dca', icon: PiggyBank, hub: '/discover' },
+      { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank, hub: '/discover' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: Layers, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },

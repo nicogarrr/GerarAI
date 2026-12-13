@@ -102,6 +102,13 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
       .filter((area) => !core.has(area));
     expect(offenders).toEqual([]);
   });
+
+  it('el menú y el botón de vuelta de Cerebro no arrastran diccionarios ajenos a Inicio', () => {
+    for (const area of ['investors', 'propicks', 'research']) {
+      expect(spanishAreasForPath('/inicio')).not.toContain(area);
+      expect(NOT_FOUND_AREAS).not.toContain(area);
+    }
+  });
 });
 
 describe('spanishAreasForPath', () => {

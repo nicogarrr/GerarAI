@@ -58,7 +58,7 @@ function GuideCitation({ citation, index, id, jump, onReturn }: {
                 : null}
             {jump?.sourceIndex === index && (
                 <button type="button" className="inline-flex min-h-11 items-center text-indigo-300 underline underline-offset-2" onClick={onReturn}>
-                    {t('research.fichaBackHistory')} · {t(SECTION_KEYS[jump.section] ?? 'brain.guide.sections.unclassified')}
+                    {t('common.actions.back')} · {t(SECTION_KEYS[jump.section] ?? 'brain.guide.sections.unclassified')}
                 </button>
             )}
         </li>

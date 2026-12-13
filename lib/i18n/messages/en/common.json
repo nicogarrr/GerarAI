@@ -2,6 +2,7 @@
   "na": "N/A",
   "notRun": "Not run",
   "actions": {
+    "back": "Back",
     "retry": "Retry",
     "cancel": "Cancel",
     "save": "Save",
