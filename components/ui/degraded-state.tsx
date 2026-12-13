@@ -7,17 +7,10 @@ import { AlertTriangle, RefreshCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
-
-/**
- * Tiempo máximo que un esqueleto puede estar en pantalla sin datos antes de
- * declararse vencido (skeletons «Cargando…» que nunca
- * resolvían en /discover, /portfolio, /research y /screeners). 15 s cubre el
- * presupuesto de lectura rápida del motor (8 s + un reintento, ver
- * lib/research/client.ts) sin dejar la pantalla colgada un minuto.
- */
-export const DEGRADED_TIMEOUT_MS = 15_000;
-
-export const DEGRADED_TIMEOUT_SECONDS = DEGRADED_TIMEOUT_MS / 1000;
+// El plazo vive en un módulo compartido sin 'use client': las páginas
+// servidor interpolan los segundos en el aviso y desde aquí llegarían como
+// referencia cliente, no como número (ver lib/ui/degraded-timeout.ts).
+import { DEGRADED_TIMEOUT_MS } from '@/lib/ui/degraded-timeout';
 
 type DegradedStateProps = {
   /** Qué no se pudo cargar, en español y sin jerga interna. */

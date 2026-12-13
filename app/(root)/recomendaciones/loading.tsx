@@ -1,21 +1,24 @@
 import { getT } from '@/lib/i18n/server';
-import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
+import { RECOMMENDATIONS_TIMEOUT_MS, RECOMMENDATIONS_TIMEOUT_SECONDS } from '@/lib/research/recommendations';
+import { TimedFallback } from '@/components/ui/degraded-state';
 
 /**
  * Esqueleto del ranking de recomendaciones mientras el motor responde: el
  * motor tarda ~10 s en arrancar en frío y sin esto la navegación se percibe
  * como «pantalla congelada» (auditoría 4, cambio 10).
  *
- * A13 (rendimiento §7, H4): mismo plazo que el resto de esqueletos de ruta
- * (15 s, error declarado con reintento) vía TimedFallback; si la página
- * resuelve antes, el fallback se desmonta y no se ve nada distinto.
+ * El plazo es el presupuesto real de la lectura en el servidor
+ * (RECOMMENDATIONS_TIMEOUT_MS, 30 s sin reintento): con el plazo genérico
+ * de 15 s el esqueleto declaraba el error mientras el lote seguía
+ * calculándose. Si la página resuelve antes, el fallback se desmonta.
  */
 export default async function RecomendacionesLoading() {
   const ti = await getT();
   return (
     <TimedFallback
-      description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+      description={ti('ui.system.timedOutBody', { seconds: RECOMMENDATIONS_TIMEOUT_SECONDS })}
       retryLabel={ti('common.actions.retry')}
+      timeoutMs={RECOMMENDATIONS_TIMEOUT_MS}
       skeleton={
     <main className="mx-auto w-full max-w-3xl px-4 py-6" aria-busy="true">
       <div className="h-7 w-48 animate-pulse rounded bg-gray-800" />

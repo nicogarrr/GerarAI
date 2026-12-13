@@ -1,5 +1,6 @@
 import { getT } from '@/lib/i18n/server';
-import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
+import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
+import { TimedFallback } from '@/components/ui/degraded-state';
 import { StockCardSkeleton } from '@/components/LoadingState';
 
 /**

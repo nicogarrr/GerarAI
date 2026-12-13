@@ -4,7 +4,8 @@ import { Calculator, ChevronDown, Filter, Play, Save } from 'lucide-react';
 
 import { MutationForm } from '@/components/forms/MutationForm';
 import { ResultsSectionSkeleton, SavedScreensSkeleton, ScreenersBodySkeleton } from '@/components/screeners/ScreenersSkeletons';
-import { DegradedState, DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
+import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
+import { DegradedState, TimedFallback } from '@/components/ui/degraded-state';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { InfoTip } from '@/components/ui/info-tip';

@@ -16,7 +16,8 @@ import { windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
-import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
+import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
+import { TimedFallback } from '@/components/ui/degraded-state';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
 const NavChartLoading = () => {
     const ti = useT();

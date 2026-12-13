@@ -5,6 +5,7 @@ import {
 import { AppError, ExternalAPIError } from '@/lib/types/errors';
 import { researchErrorDetail, researchErrorFields } from '@/lib/research/error-detail';
 import { researchRetryAfterSeconds } from '@/lib/research/rate-limit';
+import { RECOMMENDATIONS_TIMEOUT_MS } from '@/lib/research/recommendations';
 
 // Only pending network reads are coalesced, never settled response data.
 const pendingReads = new Map<string, Promise<Response>>();
@@ -96,6 +97,10 @@ export const RESEARCH_TIMEOUTS = {
   // deep-value/insider, y sin reintento (NO_TIMEOUT_RETRY_PATHS).
   RADAR_OPPORTUNITIES_MS: 30_000,
   DCA_BACKTEST_MS: 30_000,
+  // Recomendaciones por lotes (hasta 60 tickers en secuencia): ver
+  // RECOMMENDATIONS_TIMEOUT_MS en lib/research/recommendations.ts, que es
+  // también el plazo del esqueleto de /recomendaciones.
+  RECOMMENDATIONS_MS: RECOMMENDATIONS_TIMEOUT_MS,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -133,6 +138,9 @@ const NO_TIMEOUT_RETRY_PATHS = [
   /^\/api\/propicks\/radar\/opportunities(\?|$)/,
   /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/,
   /^\/api\/propicks\/unified(\?|$)/,
+  // Recomendaciones: lote pesado con presupuesto propio de 30 s; reintentar
+  // apila un segundo lote completo sobre el primero (amplificador A11).
+  /^\/api\/recommendations(\/|\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -167,6 +175,10 @@ export function researchTimeoutFor(
   // Deep value + radar: presupuesto propio aunque el caller pida fast (A15).
   if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/deep-value(\/|\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.DEEP_VALUE_MS;
+  }
+  // Recomendaciones por lotes: presupuesto propio aunque el caller pida fast.
+  if (method.toUpperCase() === 'GET' && /^\/api\/recommendations(\/|\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.RECOMMENDATIONS_MS;
   }
   // A20: radar de oportunidades y backtest DCA, mismo criterio.
   if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/radar\/opportunities(\?|$)/.test(path)) {

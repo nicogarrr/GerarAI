@@ -101,7 +101,7 @@
     "autoRetryDone": "No se pudo restablecer la conexión. Pulsa «Reintentar».",
     "maintenanceBanner": "El servicio de análisis no responde ahora mismo. Puedes seguir navegando; los datos se actualizarán solos.",
     "timedOutTitle": "Esta sección tarda demasiado en cargar",
-    "timedOutBody": "El servicio no ha respondido en {seconds} segundos. Reinténtalo.",
+    "timedOutBody": "Sin respuesta en {seconds} s. Reinténtalo.",
     "staleReadOnly": "Las alertas guardadas son de solo lectura. Reintenta para hacer cambios.",
     "staleData": "Datos del {time}. El motor no responde."
   },
