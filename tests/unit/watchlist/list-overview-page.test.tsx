@@ -38,12 +38,12 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioFxContext: async
 vi.mock('@/lib/actions/dca-signals.actions', () => ({ getDcaSignals: m.dca }));
 
 type El = { type?: { name?: string } | string; props?: Record<string, unknown> };
-function find(node: unknown, name: string, out: El[] = []): El[] {
-    if (Array.isArray(node)) node.forEach((n) => find(n, name, out));
+function find(node: unknown, match: (el: El) => boolean, out: El[] = []): El[] {
+    if (Array.isArray(node)) node.forEach((n) => find(n, match, out));
     else if (node && typeof node === 'object') {
         const el = node as El;
-        if (typeof el.type === 'function' && el.type.name === name) out.push(el);
-        if (el.props) Object.values(el.props).forEach((v) => find(v, name, out));
+        if (match(el)) out.push(el);
+        if (el.props) Object.values(el.props).forEach((v) => find(v, match, out));
     }
     return out;
 }
@@ -71,10 +71,14 @@ describe('vista de seguimiento: cabecera, accesos y barra de valoración', () =>
         expect(json).toContain('watchlist.page.overview.listTitle');
         expect(json).toContain('watchlist.page.overview.instrumentsMany');
         expect(json).toContain('/research/news?lane=para-ti');
-        expect(json).toContain('#watchlist-detalles');
-        expect(json).toContain('#watchlist-analisis');
-        expect(json).toContain('watchlist-detalles');
-        expect(json).toContain('watchlist-analisis');
+        for (const [id, label] of [['watchlist-detalles', 'details'], ['watchlist-analisis', 'analysis']]) {
+            expect(find(page, (el) => el.props?.href === `#${id}`)).toHaveLength(1);
+            const targets = find(page, (el) => el.props?.id === id);
+            expect(targets).toHaveLength(1);
+            expect(targets[0].props).toMatchObject({
+                role: 'group', 'aria-label': `watchlist.page.overview.${label}`, tabIndex: -1,
+            });
+        }
     });
 
     it('la barra cuenta solo valor justo publicable y declara sin valoración', async () => {
@@ -91,7 +95,7 @@ describe('vista de seguimiento: cabecera, accesos y barra de valoración', () =>
             earningsStatus: 'ok',
         });
         const page = await WatchlistPage({ searchParams: Promise.resolve({}) });
-        const streams = find(page, 'MonitorStockStream');
+        const streams = find(page, (el) => typeof el.type === 'function' && el.type.name === 'MonitorStockStream');
         const resolved = await Promise.all(streams.map((el) => (el.type as (props: unknown) => Promise<unknown>)(el.props)));
         const seen = new WeakSet<object>();
         const json = JSON.stringify(resolved, (_key, value: unknown) => {

@@ -88,6 +88,17 @@ for (const vp of VIEWPORTS) {
       }
       await expectHealthyPage(page, "watchlist con 3 valores");
 
+      // El hash solo no garantiza el salto: antes se desplazaba la página y el foco quedaba en BODY.
+      const sections = page.getByRole("navigation", { name: "Secciones de la lista de seguimiento" });
+      for (const name of ["Detalles", "Análisis"]) {
+        await sections.getByRole("link", { name, exact: true }).press("Enter");
+        const target = page.getByRole("group", { name, exact: true });
+        await expect(target).toBeFocused();
+        await expect(target).toBeInViewport();
+        await page.keyboard.press("Tab");
+        await expect(target.locator(":focus")).toHaveCount(1);
+      }
+
       // ×100: Vodafone cotiza ~1 £ (≈100 peniques). Un importe en GBP/£ por
       // encima de 50 es la cifra en peniques rotulada como libras.
       const vodText = await rows.filter({ has: page.locator("a[href='/research/VOD.L']") }).first().innerText();
