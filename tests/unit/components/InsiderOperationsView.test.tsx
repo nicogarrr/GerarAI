@@ -121,13 +121,16 @@ describe('InsiderOperationsView', () => {
         expect(within(rows[1]).getAllByText('—').length).toBeGreaterThan(0);
         expect(within(rows[1]).getByText('2')).toBeInTheDocument();
         expect(screen.getAllByText(/ops/i).length).toBeGreaterThan(0);
-        expect(screen.getAllByText(/última/).length).toBeGreaterThan(0);
+        expect(screen.getByRole('columnheader', { name: 'Última' })).toBeVisible();
+        expect(within(rows[1]).getByText('Última')).toBeInTheDocument();
+        expect(within(rows[1]).getByText('1 oct 2026')).toBeInTheDocument();
     });
 
 
-    it('declara las operaciones futuras excluidas del agregado', () => {
+    it('el agregado no repite el aviso único de fechas futuras de /insider', () => {
         render(<InsiderOperationsView result={ok([company()], { excluded_future_rows: 3 })} days={365} />);
-        expect(screen.getByRole('status')).toHaveTextContent('3 operaciones con fecha futura excluidas del agregado del periodo; no entran en las cifras.');
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.queryByText(/fecha futura/i)).toBeNull();
     });
 
     it('sin exclusiones no pinta aviso', () => {
