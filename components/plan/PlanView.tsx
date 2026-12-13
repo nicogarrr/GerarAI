@@ -192,7 +192,31 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
         // Claves de missing_fx (drift y contributions_missing_fx): antes caían al
         // fallback y el usuario leía «quote currency», «as of» y «position» en crudo.
         quote_currency: t('plan.fieldKeys.quote_currency'), base_currency: t('plan.fieldKeys.base_currency'), as_of: t('plan.fieldKeys.as_of'), ticker: t('plan.fieldKeys.ticker'),
+        fiscal_fifo: t('plan.fieldKeys.fiscal_fifo'),
     };
+
+    /** Coste fiscal FIFO de una venta de rebalanceo (drift.suggestions[].fiscal_fifo):
+     *  resumen legible, nunca el objeto crudo con lotes y claves en inglés. */
+    function planFiscal(value: unknown): string {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return t('common.na');
+        const record = value as DataRecord;
+        const money = (item: unknown) => typeof item === 'number' ? f.formatMoney(item, 'EUR') : t('common.na');
+        if (record.status === 'ok' && typeof record.gain_eur === 'number') {
+            const band = record.tax_band_eur && typeof record.tax_band_eur === 'object' && !Array.isArray(record.tax_band_eur)
+                ? record.tax_band_eur as DataRecord : {};
+            const base = record.gain_eur >= 0
+                ? t('plan.values.fiscalGain', { gain: money(record.gain_eur), cost: money(record.cost_eur), min: money(band.min_eur), max: money(band.max_eur) })
+                : t('plan.values.fiscalLoss', { loss: money(-record.gain_eur), cost: money(record.cost_eur), deadline: f.formatMarketDate(typeof record.repurchase_deadline === 'string' ? record.repurchase_deadline : null) });
+            return typeof record.blocked_loss_eur === 'number' && record.blocked_loss_eur > 0
+                ? base + t('plan.values.fiscalBlocked', { blocked: money(record.blocked_loss_eur) })
+                : base;
+        }
+        // El motivo llega del backend en castellano: en inglés, texto genérico.
+        if (locale === 'en') return t('plan.values.fiscalUnavailable');
+        return typeof record.reason === 'string' && record.reason
+            ? t('plan.values.fiscalSinDatos', { reason: record.reason })
+            : t('plan.values.fiscalUnavailable');
+    }
 
     function planValue(value: unknown, currency?: string, weights = false): string {
         if (value == null) return t('common.na');
@@ -209,7 +233,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
             if (key === 'detail' && heading && typeof item === 'string' && typeof record.label === 'string' && item.startsWith(record.label)) {
                 item = (record.label === 'Cash' ? cashLabel : sector(record.label)) + item.slice(record.label.length);
             }
-            const text = (weights || key.endsWith('_pct') || key.startsWith('ticker:') || key.startsWith('asset_class:')) ? f.formatPercent(item as number, { fromRatio: false, digits: 2 })
+            const text = key === 'fiscal_fifo' ? planFiscal(item)
+                : (weights || key.endsWith('_pct') || key.startsWith('ticker:') || key.startsWith('asset_class:')) ? f.formatPercent(item as number, { fromRatio: false, digits: 2 })
                 : key === 'amount_base' ? (currency ? f.formatMoney(item as number, currency) : t('common.na'))
                 : key === 'kind' ? PLAN_KIND[String(item)] ?? DRIFT_KIND[String(item)] ?? String(item)
                 : key === 'as_of' ? f.formatDate(item as string | null) : planValue(item, currency);
