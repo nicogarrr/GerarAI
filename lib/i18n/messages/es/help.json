@@ -87,7 +87,7 @@
     },
     "item4": {
       "question": "¿Los datos de mercado son en tiempo real?",
-      "answer": "No. Los datos de mercado llegan con retraso en la mayoría de mercados: sirven para análisis, no para operar en intradía. En watchlist y research, cada precio indica la fecha de su cierre."
+      "answer": "No siempre. GerarAI sirve para intradía, corto, medio y largo plazo, pero los datos de mercado pueden llegar con retraso según la fuente y la licencia de cada mercado: la app muestra la hora de cada precio y nunca lo vende como tiempo real si no lo es. Antes de operar en intradía, comprueba esa hora; si necesitas cotización en tiempo real garantizada, contrástala con tu bróker."
     },
     "item5": {
       "question": "¿Cómo importo mi cartera?",
