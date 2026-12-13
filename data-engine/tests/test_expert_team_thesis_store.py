@@ -350,3 +350,34 @@ def test_route_run_without_valid_claims_persists_no_thesis(monkeypatch, flag_on)
         assert db.scalars(select(ThesisVersion).where(ThesisVersion.company_id == company.id)).all() == []
     finally:
         db.close()
+
+
+def test_store_claim_without_citations_never_persists_even_without_reason(db):
+    # Regresion r31: bastaba no traer reason para que una afirmacion sin
+    # citas entrara en el borrador («solo cita verificada» era fail-open).
+    uncited_no_reason = _result(
+        claims=[{"text": "Ingresos 999 mil millones", "numbers": [999.0], "citations": []}],
+    )
+    uncited_no_reason["verdict"] = None
+    assert store_team_verdict(db, _company(db), uncited_no_reason, workflow_run_id=42) is None
+    assert _versions(db) == []
+
+    # Mezcla: la citada persiste, la no citada queda como descartada uncited.
+    mixed = _result(
+        claims=[
+            {"text": "Ingresos 245 mil millones", "numbers": [245.0], "citations": ["ev-1"]},
+            {"text": "Margen inventado del 99%", "numbers": [99.0], "citations": []},
+        ],
+    )
+    thesis = store_team_verdict(db, _company(db), mixed, workflow_run_id=43)
+    assert thesis is not None and thesis.status == "draft"
+    assert "Margen inventado" not in thesis.thesis_markdown
+    section = db.scalar(
+        select(ThesisSection).where(
+            ThesisSection.thesis_version_id == thesis.id,
+            ThesisSection.section_key == EXPERT_TEAM_SECTION_KEY,
+        )
+    )
+    assert section is not None
+    assert section.metadata_["validated_claims"] == 1
+    assert section.metadata_["dropped_claims"] == 1
