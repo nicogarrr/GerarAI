@@ -90,4 +90,21 @@ describe('help copy honesty guard (F138/F238/F244)', () => {
     assert.equal(esHelp.modules.item4.title, esNav.screener, 'el título es coincide con el H1 de destino');
     assert.equal(enHelp.modules.item4.title, enNav.screener, 'el título en coincide con el H1 de destino');
   });
+
+  it('el FAQ de tiempo real no excluye intradía y declara el retraso', () => {
+    // Orden de Nicolás 2026-12-13: la app vale para intradía, corto,
+    // medio y largo plazo, sin fingir tiempo real sin licencia. La
+    // ayuda decía «no para operar en intradía», contra landing y
+    // metodología.
+    const esAnswer = esHelp.faqs.item4.answer as string;
+    const enAnswer = enHelp.faqs.item4.answer as string;
+    assert.doesNotMatch(esAnswer, /no para operar en intradía/);
+    assert.match(esAnswer, /intradía, corto, medio y largo plazo/);
+    assert.match(esAnswer, /con retraso según la fuente y la licencia/);
+    assert.match(esAnswer, /nunca lo vende como tiempo real/);
+    assert.doesNotMatch(enAnswer, /not intraday trading/);
+    assert.match(enAnswer, /intraday, short, medium and long term/);
+    assert.match(enAnswer, /may be delayed depending on the source and the licensing/);
+    assert.match(enAnswer, /never sells it as real time/);
+  });
 });
