@@ -1044,7 +1044,10 @@
     "sell": "Sell",
     "fairNone": "Fair value that day: no valuation before the trade.",
     "fairValue": "Fair value that day: {value} ({origin})",
-    "fairMargin": " · margin {pct}"
+    "fairMargin": " · margin {pct}",
+    "statusOpen": "not reviewed yet",
+    "statusReviewed": "reviewed",
+    "priceAtDecision": "price when recorded {price}"
   },
   "expect": {
     "title": "Expectations vs reality",
@@ -3106,7 +3109,8 @@
     "note": "An inferred date is not a confirmation. If there is no source and date, the app says so.",
     "sourceEarningsCalendar": "earnings calendar",
     "sourceOfficialCatalyst": "official announcement",
-    "confirmed": "confirmed"
+    "confirmed": "confirmed",
+    "rulesByUser": "set by you"
   },
   "transcriptsPdf": {
     "noTranscript": "There is no transcript for this ticker yet",
