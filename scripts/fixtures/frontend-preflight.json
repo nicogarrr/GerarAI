@@ -1,0 +1,34 @@
+{
+  "target_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "free_bytes": 49392123904,
+  "peak_extra_bytes": 1073741824,
+  "active_deploys": 0,
+  "exclusive_window": true,
+  "readiness": "ready",
+  "live": {
+    "bundle_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "image_id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "container_id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "name": "live-main-bbbbbbbb-frontend-oracle-1",
+    "network": "cavaai_default",
+    "binding": "127.0.0.1:3300:3000",
+    "cpu_nanos": 1000000000,
+    "memory_bytes": 1073741824
+  },
+  "rollback": {
+    "bundle_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "image_id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "container_id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "config_recoverable": true,
+    "restore_verified": true
+  },
+  "candidate": {
+    "tag": "cavaai-frontend:main-aaaaaaaa",
+    "platform": "linux/arm64",
+    "image_id": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "expected_image_id": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "bundle_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sign_in_http": 200,
+    "healthy": true
+  }
+}
