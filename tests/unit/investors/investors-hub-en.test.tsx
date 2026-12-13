@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ usePathname: () => '/inversores/cartas' }));
 vi.mock('@/lib/actions/investors.actions', () => ({ syncInvestorPortfoliosNow: vi.fn().mockResolvedValue({ success: false }) }));
 
-import { HubNav } from '@/app/(root)/inversores/_components/HubNav';
+import NavItems from '@/components/NavItems';
 import { Pagination } from '@/app/(root)/inversores/_components/Pagination';
 import { SyncPortfoliosButton } from '@/app/(root)/inversores/_components/SyncPortfoliosButton';
 import { periodLabel, usd } from '@/app/(root)/inversores/_components/format';
@@ -13,11 +13,10 @@ import { LocaleProvider } from '@/lib/i18n/client';
 const en = (ui: React.ReactNode) => render(<LocaleProvider locale="en">{ui}</LocaleProvider>);
 
 describe('Inversores en inglés: hub, navegación, sincronizar y paginación', () => {
-    it('la barra del hub sale en inglés y marca Aprender en las cartas', () => {
-        en(<HubNav />);
-        expect(screen.getByRole('navigation', { name: 'Investors sections' })).toBeTruthy();
-        expect(screen.getByRole('link', { name: 'Investors' })).toBeTruthy();
-        expect(screen.getByRole('link', { name: 'Learn' }).getAttribute('aria-current')).toBe('page');
+    it('el menú lateral sale en inglés con Inversores, Aprender y 13F', () => {
+        en(<NavItems />);
+        expect(screen.getByRole('link', { name: 'Investors' }).getAttribute('aria-current')).toBe('true');
+        expect(screen.getByRole('link', { name: 'Learn' })).toBeTruthy();
         expect(screen.getByRole('link', { name: '13F' })).toBeTruthy();
     });
 
