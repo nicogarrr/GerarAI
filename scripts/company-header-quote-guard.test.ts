@@ -26,8 +26,9 @@ test('la cabecera compone la cotización en todas las vistas', () => {
         !/activeView === 'overview' \? getCompanyMarketSnapshot/.test(page),
         'market sigue limitado a overview: la cabecera quedaría vacía en el resto de vistas',
     );
-    // degradación honesta: el fallo del proveedor degrada a null, no a precio inventado.
-    assert.match(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8'), /catch \{\s*snapshot = null;\s*\}[^]*if \(!snapshot\) return null;/);
+    // degradación honesta: el fallo del proveedor degrada a null, no a precio
+    // inventado; la decisión de la tesis (si la hay) sobrevive sin precio.
+    assert.match(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8'), /catch \{\s*snapshot = null;\s*\}[^]*if \(!snapshot\) return decision \? <>\{decision\}<\/> : null;/);
 });
 
 test('la cotizacion y la fecha de la cabecera se derivan del market sin esperarlo', () => {
