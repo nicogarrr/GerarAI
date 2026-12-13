@@ -58,12 +58,13 @@ describe('shared valuation', () => {
     const formula = 'el precio exige +15.7%/año de ingresos durante 5 años (DCF inverso); menos del 5% …';
     const check = { share: 0.05, bound: '<', horizon_years: 5, n: 39, formula };
     const { unmount } = render(<ValuationSummaryCard item={{ ...item, reverse_dcf: { ...item.reverse_dcf, base_rate_check: check } }} quote={quote} />);
+    // Alcance y fórmula viven tras la (i); la fórmula ya no es un
+    // title hover-only dentro de la viñeta.
+    expect(screen.queryByTestId('reverse-dcf-base-rate-reach')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
     const reach = screen.getByTestId('reverse-dcf-base-rate-reach');
     expect(reach.textContent).toMatch(/menos del 5\s?% de empresas comparables en 5 años/);
-    // La fórmula ya no es un title hover-only: vive tras la (i).
     expect(reach.getAttribute('title')).toBeNull();
-    expect(screen.queryByText(formula)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
     expect(screen.getByText(formula)).toBeInTheDocument();
     unmount();
     render(<ValuationSummaryCard item={{ ...item, reverse_dcf: { ...item.reverse_dcf, base_rate_check: { share: null } } }} quote={quote} />);
