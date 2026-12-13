@@ -1054,6 +1054,8 @@ def run_thesis_job(run_id: int) -> None:
                 "version": thesis.version,
                 "status": thesis.status,
             }
+            if (getattr(thesis, "valuation_basis", None) or {}).get("evidence_degraded") is True:
+                result_payload["evidence_degraded"] = True
             if financial_refresh is not None:
                 result_payload["financial_refresh"] = financial_refresh
             # Cierre atomico: el UPDATE condicional ES el fence. No hay

@@ -1467,3 +1467,19 @@ def test_reenqueue_after_cap_with_broker_down_restarts_ladder(monkeypatch):
         stored = db.get(WorkflowRun, run.id)
         assert stored.status == "dispatch_failed"
         assert (stored.input_payload or {}).get("dispatch_fail_count") == 2
+
+
+def test_successful_job_declares_partial_evidence(monkeypatch):
+    def generate(*args, **kwargs):
+        version = _fake_generate()(*args, **kwargs)
+        version.valuation_basis = {"evidence_degraded": True, "other": "not for the job"}
+        return version
+
+    monkeypatch.setattr(ThesisService, "generate", generate)
+    run, _ = _enqueue_without_dispatch(monkeypatch)
+    jobs.run_thesis_job(run.id)
+    with SessionLocal() as db:
+        payload = jobs.job_payload(db.get(WorkflowRun, run.id))
+        assert payload["status"] == "succeeded"
+        assert payload["result"]["evidence_degraded"] is True
+        assert "not for the job" not in repr(payload["result"])

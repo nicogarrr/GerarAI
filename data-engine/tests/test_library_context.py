@@ -154,3 +154,35 @@ def test_diagnostics_recibe_degradacion_de_la_frontera(db, monkeypatch):
     assert rows == []
     assert diagnostics["degraded"] == ["knowledge_rag_v2"]
     assert "sin margen" in diagnostics["notes"][0]
+
+
+@pytest.mark.parametrize("library_down", [False, True])
+def test_thesis_document_failure_keeps_available_library(db, monkeypatch, library_down):
+    session, _, chunk, company = db
+    chunk.content = "Investment principles and capital allocation: managing business risks."
+    session.commit()
+
+    def search(self, query, **kwargs):
+        if kwargs.get("ticker") or library_down:
+            raise RuntimeError("private-downstream-detail")
+        return hits(chunk)
+
+    monkeypatch.setattr(RAGIndex, "search", search)
+    diagnostics = {}
+    rows = retrieve_thesis_context(session, company, diagnostics)
+    assert [row["id"] for row in rows] == [chunk.id]
+    assert rows[0]["evidence_role"] == "investment_doctrine_not_company_fact"
+    assert "company_documents" in diagnostics["degraded"]
+    assert "private-downstream-detail" not in repr(diagnostics)
+    session.info["tenant_id"] = 999
+    assert retrieve_thesis_context(session, company) == []
+
+
+def test_thesis_zero_hits_is_not_an_outage_or_a_lexical_query(db, monkeypatch):
+    session, _, chunk, company = db
+    chunk.content = "Investment principles and capital allocation: managing business risks."
+    session.commit()
+    monkeypatch.setattr(RAGIndex, "search", lambda *args, **kwargs: [])
+    diagnostics = {}
+    assert retrieve_thesis_context(session, company, diagnostics) == []
+    assert not diagnostics.get("degraded")

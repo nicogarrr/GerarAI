@@ -146,14 +146,23 @@ describe('alert form: channel summary and creation block', () => {
     });
 
     it.each([
-        ['es', 'Crear alerta', 'No se pudieron consultar tus canales. Si creas la alerta, no podemos confirmar qué canales externos te avisarán.'],
-        ['en', 'Create alert', 'We could not check your channels. If you create the alert, we cannot confirm which external channels will notify you.'],
-    ] as const)('a failed channel GET offers creation without promising a delivery channel (%s)', async (locale, label, copy) => {
+        ['es', 'Crear alerta', 'Volver a consultar canales', 'No se pudieron consultar tus canales. Vuelve a comprobarlos antes de guardar la alerta.'],
+        ['en', 'Create alert', 'Check channels again', 'We could not check your channels. Check them again before saving this alert.'],
+    ] as const)('un fallo del GET de canales bloquea el alta y permite reintentar sin crear (%s)', async (locale, label, retry, copy) => {
+        telegramOn();
         params.value = 'symbol=AAPL&type=price_above&value=150';
         vi.mocked(fetchDeliveryChannels).mockRejectedValueOnce(new Error('offline'));
         render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
         expect(await screen.findByText(copy)).toBeVisible();
-        expect(screen.getByRole('button', { name: label })).toBeEnabled();
+        const submit = screen.getByRole('button', { name: label });
+        expect(submit).toBeDisabled();
+        fireEvent.click(submit);
+        expect(createAlertResult).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: retry }));
+        await waitFor(() => expect(submit).toBeEnabled());
+        expect(fetchDeliveryChannels).toHaveBeenCalledTimes(2);
+        expect(screen.getByDisplayValue('150')).toBeVisible();
+        expect(screen.queryByText(copy)).not.toBeInTheDocument();
         expect(createAlertResult).not.toHaveBeenCalled();
     });
 

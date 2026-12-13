@@ -280,6 +280,7 @@ export type ResearchThesis = {
     /** Fecha (ISO) de la cotización que usó el modelo al generar la versión;
      *  null/ausente = sin fecha conocida: el precio se rotula sin fecha. */
     price_as_of?: string | null;
+    evidence_degraded?: boolean;
     value_per_share_basis?: string | null;
     adr_ratio?: number | null;
     listed_share_values?: Partial<Record<'bear' | 'base' | 'bull' | 'expected', number>> | null;

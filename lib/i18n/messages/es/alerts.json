@@ -52,6 +52,8 @@
     "channelTypeOnlyApp": "Este tipo de alerta solo llega en la app: noticias y resultados no tienen canal externo",
     "channelUnknown": "Sin comprobar: no se pudo consultar el estado de este canal",
     "channelsLoading": "Consultando tus canales…",
+    "channelsUnavailable": "No se pudieron consultar tus canales. Vuelve a comprobarlos antes de guardar la alerta.",
+    "retryChannels": "Volver a consultar canales",
     "channelsError": "No se pudieron consultar tus canales. Si creas la alerta, no podemos confirmar qué canales externos te avisarán.",
     "repeatPrice": "Se dispara cada vez que se cumple, como mucho una vez por hora mientras se siga cumpliendo.",
     "repeatEvent": "Noticias y resultados: una vez por cada evento nuevo.",

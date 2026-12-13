@@ -53,7 +53,7 @@ def test_hydrates_chunks_in_one_query_preserving_hit_order(monkeypatch):
         {"entity_type": "knowledge_chunk", "entity_id": c1.id},  # otro tipo
     ]
     monkeypatch.setattr(thesis_context.RAGIndex, "search", lambda self, q, **kw: hits)
-    monkeypatch.setattr(thesis_context, "retrieve_library_context", lambda db, q: [])
+    monkeypatch.setattr(thesis_context, "retrieve_library_context", lambda db, q, **kwargs: [])
 
     statements = []
 
