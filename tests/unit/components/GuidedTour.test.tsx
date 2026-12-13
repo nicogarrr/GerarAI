@@ -23,6 +23,7 @@ import { tourDoneKey } from '@/lib/home/tour-state';
 describe('GuidedTour', () => {
     beforeEach(() => {
         window.localStorage.clear();
+        delete document.body.dataset.guidedTour;
         push.mockClear();
         openBrain.mockClear();
         // Por defecto el tour se pide (?tour=1, como desde Ayuda): el
@@ -156,6 +157,14 @@ describe('GuidedTour', () => {
         render(<GuidedTour userId="u1" />);
         expect(screen.getByRole('dialog').className).not.toContain('md:hidden');
         expect(screen.getByRole('dialog').className).toContain('env(safe-area-inset-bottom)');
+    });
+
+    it('en marcha marca <body> para que el flotante del Cerebro se aparte y va por encima de él (z-[60] > z-50)', () => {
+        render(<GuidedTour userId="u1" />);
+        expect(document.body.dataset.guidedTour).toBe('active');
+        expect(screen.getByRole('dialog').className).toContain('z-[60]');
+        fireEvent.click(screen.getByRole('button', { name: 'Saltar tour' }));
+        expect(document.body.dataset.guidedTour).toBeUndefined();
     });
 
     it('los botones cumplen el objetivo táctil mínimo de 44px', () => {
