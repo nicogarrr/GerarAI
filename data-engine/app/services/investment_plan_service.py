@@ -520,6 +520,12 @@ class InvestmentPlanService:
         by_label: dict[str, Decimal] = {}
         sector_order: list[str] = []
         tickers_by_sector: dict[str, list[str]] = {}
+        # Agregado por ticker para el coste fiscal FIFO de las ventas de
+        # rebalanceo: cantidad, valor en base (la misma cifra unica de los
+        # pesos), tenant y divisa. Sin esto la sugerencia de venta era un
+        # importe sin ganancia, sin impuesto estimado y sin regla de los
+        # dos meses: rebalancear a ciegas fiscalmente.
+        fiscal_positions: dict[str, dict] = {}
         positions_total = Decimal("0")
         for position, company in positions:
             # Cifra unica (r19/r20): el mismo helper que Inicio/Cartera.
@@ -555,6 +561,22 @@ class InvestmentPlanService:
             by_label[f"ticker:{company.ticker}"] = (
                 by_label.get(f"ticker:{company.ticker}", Decimal("0")) + value
             )
+            entry = fiscal_positions.setdefault(
+                company.ticker.upper(),
+                {
+                    "ticker": company.ticker,
+                    "company_id": company.id,
+                    "sector": sector,
+                    "quantity": Decimal("0"),
+                    "value_base": Decimal("0"),
+                    "tenant_ids": set(),
+                    "currencies": set(),
+                },
+            )
+            entry["quantity"] += Decimal(str(position.quantity or 0))
+            entry["value_base"] += value
+            entry["tenant_ids"].add(position.tenant_id)
+            entry["currencies"].add(position.currency or company.currency or "EUR")
         by_label["asset_class:Cash"] = cash_total
 
         # The portfolio total counts each euro once: sector and ticker are two
@@ -653,15 +675,25 @@ class InvestmentPlanService:
                 )
             elif current > upper:
                 amount = (current - target_pct) / Decimal(100) * total
-                suggestions.append(
-                    {
-                        "kind": kind,
-                        "label": label,
-                        "direction": "sell",
-                        "amount_base": float(amount.quantize(Decimal("0.01"))),
-                        "detail": f"{label} está {float(current - target_pct):.1f} puntos por encima del objetivo",
-                    }
-                )
+                suggestion = {
+                    "kind": kind,
+                    "label": label,
+                    "direction": "sell",
+                    "amount_base": float(amount.quantize(Decimal("0.01"))),
+                    "detail": f"{label} está {float(current - target_pct):.1f} puntos por encima del objetivo",
+                }
+                if not missing_fx:
+                    # Con cobertura parcial las sugerencias se retiran abajo:
+                    # no se calcula fiscalidad sobre pesos que no se publican.
+                    suggestion["fiscal_fifo"] = self._fiscal_fifo_sell(
+                        db,
+                        kind=kind,
+                        label=str(label),
+                        amount=amount.quantize(Decimal("0.01")),
+                        base_currency=portfolio.base_currency,
+                        fiscal_positions=fiscal_positions,
+                    )
+                suggestions.append(suggestion)
 
         empty_portfolio = total <= 0 and not missing_fx
         if empty_portfolio:
@@ -708,6 +740,230 @@ class InvestmentPlanService:
                 (plan.monthly_contribution_currency or "").upper() or None
             ),
         }
+
+    def _fiscal_fifo_sell(
+        self,
+        db: Session,
+        *,
+        kind: str,
+        label: str,
+        amount: Decimal,
+        base_currency: str,
+        fiscal_positions: dict[str, dict],
+    ) -> dict:
+        """Coste fiscal FIFO estimado de vender ``amount`` para rebalancear.
+
+        Reutiliza el simulador fiscal existente (``sale_simulation``: lotes
+        FIFO art. 37.2 LIRPF, coste DGT V0152-26 y pérdida bloqueada por la
+        regla de los dos meses art. 33.5.f) y la escala del ahorro vigente
+        como BANDA (nunca una cifra exacta: el tipo marginal depende del
+        resto de la base del ahorro). Un objetivo de sector reparte la venta
+        entre sus tickers en proporción a su valor. Si algún ticker no tiene
+        lotes que concilien, tenant o tipo de cambio reciente, el total va
+        ``sin_datos`` con coste/ganancia a None: nunca un parcial disfrazado
+        de completo. Solo lectura; no ejecuta ni ordena vender.
+        """
+        from app.services.sale_simulation import repurchase_deadline, simulate_fifo_sale
+        from app.services.tax_irpf_filing import savings_bands
+        from app.services.tax_report_service import MAX_FX_AGE_DAYS
+
+        today = local_today()
+        cent = Decimal("0.01")
+
+        def money(value: Decimal | None) -> float | None:
+            return None if value is None else float(value.quantize(cent))
+
+        result: dict = {
+            "status": "sin_datos",
+            "reason": None,
+            "currency": "EUR",
+            "as_of": today.isoformat(),
+            "proceeds_eur": money(amount) if base_currency.upper() == "EUR" else None,
+            "cost_eur": None,
+            "gain_eur": None,
+            "computable_gain_eur": None,
+            "blocked_loss_eur": None,
+            "tax_band_eur": None,
+            "repurchase_deadline": repurchase_deadline(today).isoformat(),
+            "tickers": [],
+            "note": None,
+            "disclaimer": (
+                "Estimación FIFO de borrador, no asesoramiento fiscal ni "
+                "orden de venta: revisa las cifras antes de operar."
+            ),
+            "method": (
+                "Venta hipotética hoy por el importe de rebalanceo (sector: "
+                "reparto proporcional al valor de cada ticker); coste FIFO "
+                "art. 37.2 LIRPF con criterio DGT V0152-26; pérdida bloqueada "
+                "art. 33.5.f LIRPF; impuesto como banda de la escala del "
+                "ahorro del ejercicio, sin conocer el resto de la base."
+            ),
+        }
+        if kind == "asset_class":
+            result["status"] = "no_aplica"
+            result["reason"] = "Reducir la caja no es una venta de valores: sin coste fiscal FIFO."
+            result["proceeds_eur"] = None
+            return result
+        if base_currency.upper() != "EUR":
+            result["reason"] = (
+                "Escenario fiscal no disponible: la divisa base no es EUR y "
+                "el IRPF se calcula en euros."
+            )
+            return result
+        if kind == "ticker":
+            entry = fiscal_positions.get(label.strip().upper())
+            entries = [entry] if entry is not None else []
+        elif kind == "sector":
+            wanted = _plain_label(label)
+            entries = [
+                entry
+                for entry in fiscal_positions.values()
+                if wanted
+                in {_plain_label(entry["sector"]), _plain_label(sector_label_es(entry["sector"]))}
+            ]
+        else:
+            entries = []
+        if not entries:
+            result["reason"] = "Sin posiciones valoradas de este objetivo: no hay venta que costear."
+            return result
+
+        total_value = sum((entry["value_base"] for entry in entries), Decimal("0"))
+        allocated = Decimal("0")
+        failures: list[str] = []
+        total_cost = Decimal("0")
+        total_blocked = Decimal("0")
+        for index, entry in enumerate(entries):
+            if index == len(entries) - 1:
+                alloc = amount - allocated
+            elif total_value > 0:
+                alloc = (amount * entry["value_base"] / total_value).quantize(cent)
+                allocated += alloc
+            else:
+                alloc = Decimal("0")
+            ticker_row: dict = {
+                "ticker": entry["ticker"],
+                "status": "sin_datos",
+                "reason": None,
+                "quantity": None,
+                "proceeds_eur": money(alloc),
+                "cost_eur": None,
+                "gain_eur": None,
+                "blocked_loss_eur": None,
+                "blocked_quantity": None,
+                "lots": [],
+            }
+            result["tickers"].append(ticker_row)
+            held = entry["quantity"]
+            if held <= 0 or entry["value_base"] <= 0 or alloc <= 0:
+                ticker_row["reason"] = "Posición sin cantidad o valor positivo que vender."
+                failures.append(ticker_row["reason"])
+                continue
+            if len(entry["tenant_ids"]) != 1 or None in entry["tenant_ids"]:
+                ticker_row["reason"] = "La posición no tiene un tenant único: no se reconstruye su libro."
+                failures.append(ticker_row["reason"])
+                continue
+            if len(entry["currencies"]) != 1:
+                ticker_row["reason"] = "Posiciones del ticker en varias divisas: venta sin divisa única."
+                failures.append(ticker_row["reason"])
+                continue
+            sale_currency = next(iter(entry["currencies"]))
+            sale_rate = self.fx.rate(
+                db,
+                quote_currency=sale_currency,
+                base_currency="EUR",
+                as_of=today,
+                max_age_days=MAX_FX_AGE_DAYS,
+            )
+            if sale_rate is None:
+                ticker_row["reason"] = "Sin tipo de cambio reciente para convertir la venta a euros."
+                failures.append(ticker_row["reason"])
+                continue
+            quantity = min(held, alloc * held / entry["value_base"])
+            fifo = simulate_fifo_sale(
+                db,
+                tenant_id=next(iter(entry["tenant_ids"])),
+                company_id=entry["company_id"],
+                quantity=quantity,
+                held_quantity=held,
+                sale_date=today,
+            )
+            if fifo is None:
+                ticker_row["reason"] = (
+                    "Las compras y ventas guardadas no explican la posición "
+                    "actual: sin lotes FIFO fiables."
+                )
+                failures.append(ticker_row["reason"])
+                continue
+            cost = fifo.cost_eur_dgt(sale_currency, sale_rate)
+            if cost is None:
+                ticker_row["reason"] = "Sin tipo de cambio reciente para algún lote: coste en euros desconocido."
+                failures.append(ticker_row["reason"])
+                continue
+            gain = alloc - cost
+            blocked = (
+                max(-gain, Decimal("0")) * fifo.blocking_qty / quantity
+                if quantity > 0
+                else Decimal("0")
+            )
+            ticker_row.update(
+                status="ok",
+                quantity=float(quantity.quantize(Decimal("0.000001"))),
+                cost_eur=money(cost),
+                gain_eur=money(gain),
+                blocked_loss_eur=money(blocked),
+                blocked_quantity=float(fifo.blocking_qty),
+                lots=[
+                    {
+                        "date": lot.trade_date.isoformat() if lot.trade_date else None,
+                        "quantity": float(lot.quantity),
+                        "cost_eur": money(lot.cost_eur_dgt(sale_currency, sale_rate)),
+                        "currency": lot.currency,
+                    }
+                    for lot in fifo.lots
+                ],
+            )
+            total_cost += cost
+            total_blocked += blocked
+
+        if failures:
+            result["reason"] = failures[0]
+            return result
+
+        gain = amount - total_cost
+        computable = gain + total_blocked
+        if computable > 0:
+            rates = [rate for _low, _high, rate in savings_bands(today.year)]
+            tax_band = {
+                "min_eur": money(computable * min(rates)),
+                "max_eur": money(computable * max(rates)),
+            }
+            note = (
+                "Ganancia computable estimada; el impuesto es una banda según "
+                "el tipo marginal del resto de tu base del ahorro."
+            )
+        else:
+            tax_band = {"min_eur": 0.0, "max_eur": 0.0}
+            note = (
+                "Sin ganancia computable en esta venta; la pérdida computable "
+                "podría compensar ganancias del ejercicio y, si no, arrastrarse "
+                "4 ejercicios (art. 49.1 LIRPF). No recompres valores homogéneos "
+                f"hasta el {result['repurchase_deadline']} (art. 33.5.f LIRPF)."
+            )
+        if total_blocked > 0:
+            note += (
+                " Parte de la pérdida queda bloqueada hoy por compras de los "
+                "dos meses anteriores que seguirían en cartera tras la venta."
+            )
+        result.update(
+            status="ok",
+            cost_eur=money(total_cost),
+            gain_eur=money(gain),
+            computable_gain_eur=money(computable),
+            blocked_loss_eur=money(total_blocked),
+            tax_band_eur=tax_band,
+            note=note,
+        )
+        return result
 
     def _due_periods(self, start: date, today: date, months_elapsed: int) -> int:
         """Cuotas ya VENCIDAS: la del mes en curso cuenta solo desde su aniversario.
