@@ -148,3 +148,52 @@ def test_rejects_more_than_two_modifications_and_single_leg_schema_compatible(db
         db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("2"))
     )
     PortfolioWhatIfOut.model_validate(single)
+
+
+def test_catalog_rotation_and_cash_keep_pence_separate_from_pounds(db):
+    from app.models import CashBalance
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    _position(db, _company(db, "AAA"), 2, 200)
+    london = _company(db, "BBB.L")
+    london.currency = "GBp"
+    db.add_all([CashBalance(currency=code, balance=100, as_of=date.today()) for code in ("GBP", "GBp")])
+    fx = PortfolioFXService()
+    for rate, expected in (("1.17", 118.17), ("1.20", 121.2)):
+        fx.upsert_rate(db, base_currency="EUR", quote_currency="GBP", rate=Decimal(rate),
+                       rate_date=date.today(), source="manual")
+        db.commit()
+        out = PortfolioWhatIfService().simulate(db, modifications=[
+            WhatIfModification(ticker="AAA", action="sell", quantity=Decimal("1")),
+            WhatIfModification(ticker="BBB.L", action="buy", quantity=Decimal("1"), price=Decimal("100")),
+        ])
+        assert out["current"]["cash_value_base"] == pytest.approx(expected)
+        assert out["hypothetical"]["cash_value_base"] == pytest.approx(expected + 100 - float(rate))
+        assert out["hypothetical"]["positions_value_base"] == pytest.approx(100 + float(rate))
+
+
+def test_fx_service_rejects_subunits_before_uppercase(db):
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    for base, quote in (("EUR", "GBp"), ("GBp", "EUR")):
+        with pytest.raises(ValueError, match="three-letter ISO"):
+            PortfolioFXService().upsert_rate(
+                db, base_currency=base, quote_currency=quote,
+                rate=Decimal("0.0117"), rate_date=date.today(), source="manual",
+            )
+
+
+def test_currency_shock_on_pence_skips_non_comparable_positions(db):
+    for ticker, unit, base, hold in (
+        ("PENCE", "GBX", "EUR", None), ("HELD", "GBp", "EUR", "split"), ("OTHER", "GBP", "USD", None),
+    ):
+        pos = _position(db, _company(db, ticker), 1, 1170)
+        pos.currency, pos.base_currency, pos.valuation_hold_reason = unit, base, hold
+        db.commit()
+    out = PortfolioWhatIfService().simulate_scenario(
+        db, kind="currency", currency="GBP", shock_pct=Decimal("-10"),
+    )
+    impact = {row["ticker"]: row["impact_base"] for row in out["contributions"]}
+    assert impact == {"PENCE": -117.0, "HELD": None, "OTHER": None}
+    assert out["base_total_known_base"] == 1170
+    assert out["total_impact_base"] is None

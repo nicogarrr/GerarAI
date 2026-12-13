@@ -30,6 +30,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app.valuation.currency import normalize_currency
+
 _CENT = Decimal("0.01")
 _KINDS = {"currency", "concentration", "rates"}
 
@@ -96,7 +98,7 @@ def build_scenario(
     """
     kind = kind.strip().lower()
     base = base_currency.upper()
-    shocked_currency = currency.strip().upper() if currency else None
+    shocked_currency, _ = normalize_currency(currency)
     _validate(
         kind,
         base_currency=base,
@@ -130,6 +132,8 @@ def build_scenario(
     total_impact_decimal = Decimal("0")
     has_estimable = False
     for index, position in enumerate(positions):
+        # El valor ya está en base: GBp y GBX comparten riesgo GBP, sin volver a dividir.
+        exposure_currency, _ = normalize_currency(position.currency)
         value = _cents(position.value_base) if position.value_base is not None else None
         impact: Decimal | None = None
         reason: str | None = None
@@ -144,7 +148,7 @@ def build_scenario(
         elif kind == "currency":
             impact = (
                 _cents(value * (shock_pct or Decimal("0")) / Decimal("100"))
-                if position.currency.upper() == shocked_currency
+                if exposure_currency == shocked_currency
                 else Decimal("0.00")
             )
         else:  # concentration: solo cae la mayor posición; el resto no se mueve
@@ -162,7 +166,7 @@ def build_scenario(
         contributions.append(
             {
                 "ticker": position.ticker,
-                "currency": position.currency.upper(),
+                "currency": exposure_currency or position.currency,
                 "value_base": float(value) if value is not None else None,
                 "weight": float(value / base_total) if value is not None and base_total > 0 else None,
                 "impact_base": float(impact) if impact is not None else None,

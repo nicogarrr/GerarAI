@@ -358,8 +358,8 @@ def _iso_base_currency(value: str) -> str:
 
 
 def _fx_currency(value: str) -> str:
-    # Un tipo de cambio «ABC/EUR» se guardaba y no convertia nada nunca.
-    if not is_currency_code(value):
+    # Los tipos se guardan por unidad principal: GBp no puede sobrescribir GBP.
+    if not is_currency_code(value, allow_subunits=False):
         raise ValueError("currency must be a currency code such as EUR or USD")
     return value
 
