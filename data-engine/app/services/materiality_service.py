@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Company, Position
 from app.services.llm_router import route_model
+from app.services.position_value import position_base_value
 from app.services.source_hierarchy_service import SourceTier, classify_source
 
 MATERIAL_KEYWORDS = {
@@ -433,12 +434,24 @@ class MaterialityService:
         single_currency = len({position.currency for position in positions}) <= 1
         values: list[tuple[Position, Decimal]] = []
         for position in positions:
+            if getattr(position, "valuation_hold_reason", None):
+                # Valoracion suspendida: fuera del peso, como en Inicio.
+                continue
             if single_currency:
-                values.append((position, Decimal(position.market_value)))
-            elif position.market_value_base is not None:
-                values.append((position, Decimal(position.market_value_base)))
-            elif position.currency == position.base_currency:
-                values.append((position, Decimal(position.market_value)))
+                # Cociente en la misma unidad: sirve el nativo, pero el
+                # cero nativo manda sobre un market_value viejo (con el
+                # viejo, una posicion a cero pesaba y abria revisiones).
+                native = position.market_value_native
+                values.append(
+                    (position, Decimal(native if native is not None else position.market_value))
+                )
+            else:
+                # Regla unica: «eur» es la base y GBp/100 = GBP; la
+                # igualdad estricta dejaba esas posiciones fuera del peso
+                # mientras Inteligencia si las pesaba.
+                value = position_base_value(position)
+                if value is not None:
+                    values.append((position, value))
             # Sin valor en base no hay forma honesta de sumarla: queda fuera.
         total_equity = sum((value for _, value in values), Decimal("0"))
         if total_equity <= 0:

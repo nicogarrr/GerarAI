@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import CashBalance, Company, Position
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.portfolio_scope import scope_declaration
+from app.services.position_value import position_base_value
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.valuation import calculate_portfolio_risk
+from app.valuation.currency import normalize_currency
 
 
 CENT = Decimal("0.01")
@@ -39,9 +41,15 @@ class RiskService:
             # Inicio/Cartera), pero el código se conserva tal cual: «GBp»
             # son peniques y un upper() lo convertiría en libras (x100).
             pos_currency = position.currency or ""
+            # GBp con base GBP no usa FX: es la subunidad exacta (/100).
+            # Con upper() parecia la misma divisa y el nativo en peniques
+            # entraba como libras (x100) en el total de Inicio/Cartera,
+            # mientras Inteligencia/Matriz/Cerebro ya dividian.
+            pos_major, _pos_divisor = normalize_currency(pos_currency)
+            base_major, _base_divisor = normalize_currency(base_currency)
             if (
                 pos_currency
-                and pos_currency.upper() != base_currency
+                and pos_major != base_major
                 and position.fx_rate is not None
                 and position.as_of is not None
             ):
@@ -64,16 +72,14 @@ class RiskService:
                     }
                 )
                 continue
-            value_base = position.market_value_base
-            if value_base is None and pos_currency.upper() == base_currency:
-                # Cero nativo es un valor real (posición sin valor), no un
-                # hueco: con `or` resucitaba market_value, posiblemente de
-                # otra fecha, y el total de Inicio/Cartera inventaba euros.
-                value_base = (
-                    position.market_value_native
-                    if position.market_value_native is not None
-                    else position.market_value
-                )
+            # Regla unica (position_value): cero nativo autoritativo,
+            # «eur» es la base y GBp/100 = GBP. Sin base global fijada no
+            # hay total honesto: solo vale lo ya guardado en base.
+            value_base = (
+                position_base_value(position, base_currency=base_currency)
+                if base_currency
+                else position.market_value_base
+            )
             if value_base is None:
                 missing_fx.append(
                     {

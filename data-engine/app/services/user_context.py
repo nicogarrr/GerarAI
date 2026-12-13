@@ -72,6 +72,7 @@ from app.models import (
 from app.services.date_format import format_date_en
 from app.services.display_es import fecha_es
 from app.services.portfolio_ledger_service import trade_price_fallbacks
+from app.services.position_value import position_base_value
 from app.services.price_units import listing_price
 from app.valuation.currency import normalize_currency
 
@@ -488,8 +489,13 @@ def _portfolio_block(
         return block
 
     def value_of(pos: Position) -> float:
-        base = _f(pos.market_value_base)
-        return base if base is not None else (_f(pos.market_value) or 0.0)
+        # Regla unica: sin valor en base, el nativo en otra divisa NO se
+        # suma ni se rotula en base (antes un USD sin FX contaba como EUR
+        # y un GBp como GBP x100 en el contexto del Cerebro, cifra distinta
+        # de Inicio/Cartera). Desconocido = 0 en el total y declarado
+        # «sin valorar» por unvalued().
+        value = position_base_value(pos)
+        return float(value) if value is not None else 0.0
 
     bases = {(pos.base_currency or "").upper() for pos, _ in rows}
     base = portfolio.base_currency.upper() if portfolio and portfolio.base_currency else None
@@ -504,6 +510,8 @@ def _portfolio_block(
     # centinela en market_value): ni su valor ni su coste cuentan en el P&L, y
     # su línea no dice «P&L +0,00» (antes rebajaba el % total y lo mostraba).
     def unvalued(pos: Position) -> bool:
+        if position_base_value(pos) is None:
+            return True
         return pos.market_value_base is None and pos.unrealized_pnl_base is None and not _f(pos.market_value)
 
     blank = [comp.ticker for pos, comp in rows if unvalued(pos)]

@@ -606,6 +606,7 @@ def _sell_all_answer(db: Session, tenant: int) -> ChatResponse:
     from app.models import Company, Position
     from app.services.chat_service import _savings_scale_label
     from app.services.portfolio_ledger_service import trade_price_fallbacks
+    from app.services.position_value import position_base_value
     from app.services.sale_simulation import simulate_fifo_sale
     from app.services.tax_irpf_filing import calculate_savings_tax
     from app.valuation.currency import canonical_currency_code
@@ -633,7 +634,10 @@ def _sell_all_answer(db: Session, tenant: int) -> ChatResponse:
             unquoted.append(company.ticker)
             continue
         held = Decimal(pos.quantity)
-        value = pos.market_value_base if (pos.base_currency or "EUR") == "EUR" else None
+        # Euros de Hacienda con la regla unica: base «eur» cuenta, una
+        # posicion en EUR con base USD vale su nativo en EUR, y un
+        # market_value_base en USD nunca se rotula como euros.
+        value = position_base_value(pos, base_currency="EUR")
         currency = canonical_currency_code(pos.currency or company.currency or "EUR")
         native = pos.market_value_native if pos.market_value_native is not None else pos.market_value
         rate: Decimal | None = None
@@ -644,7 +648,7 @@ def _sell_all_answer(db: Session, tenant: int) -> ChatResponse:
         fifo = simulate_fifo_sale(db, tenant_id=tenant, company_id=company.id, quantity=held,
                                   held_quantity=held, sale_date=today)
         cost = fifo.cost_eur_dgt(currency, rate) if fifo is not None else None
-        if cost is None and (pos.base_currency or "EUR") == "EUR" and pos.cost_basis_base is not None:
+        if cost is None and (pos.base_currency or "EUR").upper() == "EUR" and pos.cost_basis_base is not None:
             cost = Decimal(pos.cost_basis_base)
             average.append(company.ticker)
         if value is None or cost is None:
