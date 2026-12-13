@@ -243,7 +243,7 @@ def test_fred_alias_resolves_and_parses_latest(monkeypatch):
             return await fred_connector.latest_observation("cpi", client=client)
 
     latest = run_async(probe())
-    assert latest == {"series_id": "CPIAUCSL", "date": "2024-10-01", "value": 314.175}
+    assert latest == {"series_id": "CPIAUCSL", "date": "2024-12-01", "value": 315.605}
     assert seen["params"]["series_id"] == "CPIAUCSL"
     assert seen["params"]["api_key"] == "test-key"
     assert "Mozilla" in seen["ua"]  # User-Agent de navegador

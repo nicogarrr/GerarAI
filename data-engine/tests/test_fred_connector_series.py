@@ -8,6 +8,7 @@ serie inexistente NO es la fuente caida y no debe registrar fallo.
 """
 
 import asyncio
+from datetime import datetime
 
 import httpx
 import pytest
@@ -190,18 +191,18 @@ def test_fetch_observations_fija_series_id_y_parametros(monkeypatch):
     assert seen["params"]["sort_order"] == "desc"
 
 
-def test_latest_observation_valor_no_numerico_se_conserva(monkeypatch):
+@pytest.mark.parametrize("raw", ["N/A", "Infinity", "NaN", True, {}, " "])
+def test_latest_observation_rejects_unusable_values(monkeypatch, raw):
     _fred_key(monkeypatch)
 
     async def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"observations": [{"date": "2024-01-01", "value": "N/A"}]}, request=request)
+        return httpx.Response(200, json={"observations": [{"date": "2024-01-01", "value": raw}]}, request=request)
 
     async def probe():
         async with _client(handler) as client:
             return await fred_connector.latest_observation("cpi", client=client)
 
-    out = run_async(probe())
-    assert out == {"series_id": "CPIAUCSL", "date": "2024-01-01", "value": "N/A"}
+    assert run_async(probe()) is None
 
 
 def test_latest_observation_sin_puntos_validos_es_none(monkeypatch):
@@ -252,3 +253,61 @@ def test_series_csv_nfci_semanal_con_negativos():
     assert observations[0] == {"date": "2026-11-27", "value": "-0.407"}
     assert len(observations) == 4
     assert all(float(o["value"]) < 0 for o in observations)
+
+
+@pytest.mark.parametrize("wrong", [{"observations": {}}, {"series_id": "DGS10", "observations": []}])
+def test_fetch_observations_rejects_wrong_envelope_or_series(monkeypatch, wrong):
+    _fred_key(monkeypatch)
+
+    async def probe():
+        async with _client(lambda request: httpx.Response(200, json=wrong, request=request)) as client:
+            return await fred_connector.fetch_observations("cpi", client=client)
+
+    assert run_async(probe()) is None
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_latest_observation_requires_real_unambiguous_date_and_keeps_zero(monkeypatch, conflict):
+    _fred_key(monkeypatch)
+    observations = [
+        {"date": "2024-04-31", "value": "5"},
+        {"date": "2024-01-01", "value": "-6.4"},
+        {"date": "2024-04-01", "value": "0"},
+        {"date": "2024-04-01", "value": "1" if conflict else "0.000"},
+    ]
+
+    async def probe():
+        def handler(request):
+            return httpx.Response(200, json={"observations": observations}, request=request)
+
+        async with _client(handler) as client:
+            return await fred_connector.latest_observation("cpi", client=client)
+
+    expected = None if conflict else {"series_id": "CPIAUCSL", "date": "2024-04-01", "value": 0.0}
+    assert run_async(probe()) == expected
+
+
+def test_latest_observation_ignores_future_period_even_if_value_is_finite(monkeypatch):
+    _fred_key(monkeypatch)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            assert tz is not None and tz.key == "America/New_York"
+            return datetime(2024, 4, 10, tzinfo=tz)
+
+    monkeypatch.setattr(fred_connector, "datetime", FixedDatetime)
+    observations = [
+        {"date": "2024-04-21", "value": "999"},
+        {"date": "2024-04-01", "value": "0"},
+        {"date": "2024-04-21", "value": "111"},
+    ]
+
+    async def probe():
+        def handler(request):
+            return httpx.Response(200, json={"observations": observations}, request=request)
+
+        async with _client(handler) as client:
+            return await fred_connector.latest_observation("cpi", client=client)
+
+    assert run_async(probe()) == {"series_id": "CPIAUCSL", "date": "2024-04-01", "value": 0.0}
