@@ -231,7 +231,13 @@ function buildRow(
     };
 }
 
-/** Una fila del índice: ticker, nombre, cobertura del research, valoración y precio de sesión. */
+/**
+ * Una fila del índice: ticker, nombre, cobertura del research, valoración y
+ * precio de sesión. Jerarquía de cifras: precio y margen mandan (text-lg /
+ * text-base en negrita), la variación acompaña y versión, capas y fecha de
+ * sesión quedan como meta secundaria; la tarjeta es densa para que las 20
+ * de la página no conviertan el índice en un scroll sin fin.
+ */
 function CompanyCard({
     row,
     t,
@@ -260,7 +266,7 @@ function CompanyCard({
                 a un toque (Explained, <button>) no pueden vivir dentro de
                 un enlace (interactivo dentro de interactivo). Enlaza la
                 cabecera ticker/nombre; meta y precio quedan fuera. */}
-            <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/40">
+            <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 transition-all hover:border-teal-500/40 hover:bg-surface-2/40">
             <Link
                 className="block"
                 href={`/research/${encodeURIComponent(company.ticker)}`}
@@ -292,7 +298,7 @@ function CompanyCard({
                     </div>
                 </div>
             </Link>
-                <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                <div className="mt-2.5 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {unreadable ? (
                             <span className="text-xs text-warn">{t('research.unreadable')}</span>
@@ -307,7 +313,7 @@ function CompanyCard({
                                 ) : null}
                                 {rating ? <Badge>{ratingLabel(rating, t)}</Badge> : null}
                                 {margin ? (
-                                    <Explained className="text-xs text-gray-400" explanation={t('research.marginTitle')}>
+                                    <Explained className="text-base font-bold tabular-nums text-gray-100" explanation={t('research.marginTitle')}>
                                         {t('research.margin', {
                                             pct: fmt.formatPercent(margin.value, { digits: 1, signDisplay: 'always' }),
                                         })}
@@ -330,9 +336,9 @@ function CompanyCard({
                         )}
                     </div>
                     <div className="shrink-0 text-right">
-                        <p className="font-mono text-sm text-gray-200">
+                        <p className="font-mono text-lg font-bold tabular-nums text-gray-100">
                             {pricePending ? (
-                                <Skeleton className="ml-auto h-4 w-16" />
+                                <Skeleton className="ml-auto h-5 w-16" />
                             ) : price === null ? (
                                 <span className="text-xs text-gray-500">{t('research.priceMissing')}</span>
                             ) : isValidCurrencyCode(dated?.currency) ? (
@@ -341,9 +347,9 @@ function CompanyCard({
                                 fmt.formatNumber(price)
                             )}
                         </p>
-                        <p className={`font-mono text-xs ${changeToneClass(change)}`}>
+                        <p className={`font-mono text-sm font-semibold tabular-nums ${changeToneClass(change)}`}>
                             {pricePending ? (
-                                <Skeleton className="ml-auto mt-1 h-3 w-12" />
+                                <Skeleton className="ml-auto mt-1 h-4 w-12" />
                             ) : change === null ? (
                                 t('research.changeMissing')
                             ) : (
@@ -382,7 +388,7 @@ function CompanyGrid({
     // Ancho de escritorio (W17): tercera columna real a partir de xl,
     // en línea con el esqueleto de loading.tsx, que ya usa xl:grid-cols-3.
     return (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((row) => (
                 <CompanyCard
                     key={row.company.ticker}
@@ -466,9 +472,9 @@ async function PricedCompanyGrid({
 
 function ResearchIndexSkeleton() {
     return (
-        <ol aria-hidden="true" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <ol aria-hidden="true" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {[0, 1, 2, 3, 4, 5].map((i) => (
-                <li className="rounded-xl border border-gray-700/50 bg-surface-1 p-4" key={i}>
+                <li className="rounded-xl border border-gray-700/50 bg-surface-1 p-3.5" key={i}>
                     <div className="flex items-center gap-3">
                         <Skeleton className="size-10 shrink-0 rounded-lg" />
                         <div className="min-w-0 flex-1 space-y-2">
@@ -736,7 +742,7 @@ async function ResearchIndexSection({
         <>
             {ordered.length ? (
                 <>
-                    <nav aria-label={t('research.scopeAria')} className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+                    <nav aria-label={t('research.scopeAria')} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
                         {scopeTabs.map((tab) => {
                             const active = tab.scope === scope;
                             const countText = tab.count === null ? fmt.na : `${fmt.formatNumber(tab.count)}${tab.partial ? '*' : ''}`;
@@ -773,7 +779,7 @@ async function ResearchIndexSection({
                             <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="note" t={t} thesisCompanies={thesisCompanies} />
                         </Suspense>
                     ) : null}
-                    <form action="/research" className="mb-3 flex flex-wrap items-center gap-2" method="get" role="search" aria-label={t('research.filterLabel')}>
+                    <form action="/research" className="mb-2 flex flex-wrap items-center gap-2" method="get" role="search" aria-label={t('research.filterLabel')}>
                         <label className="sr-only" htmlFor="research-index-q">
                             {t('research.filterLabel')}
                         </label>
@@ -802,7 +808,8 @@ async function ResearchIndexSection({
                             </Link>
                         ) : null}
                     </form>
-                    <nav aria-label={t('research.sortAria')} className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <nav aria-label={t('research.sortAria')} className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="text-gray-500">{t('research.sortLabel')}</span>
                         {SORT_OPTIONS.map((option) => {
                             const active = option.key === sort;
@@ -820,13 +827,14 @@ async function ResearchIndexSection({
                             );
                         })}
                     </nav>
-                    <p className="mb-3 text-xs text-gray-500">
+                    <p className="text-xs text-gray-500">
                         {query
                             ? slice.total
                                 ? t('research.showingMatches', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total), query, companies: fmt.formatNumber(ordered.length) })
                                 : t('research.zeroMatches', { query, companies: fmt.formatNumber(ordered.length) })
                             : t('research.showingAll', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total) })}
                     </p>
+                    </div>
                     {visible.unreadable.size > 0 ? (
                         <p className="mb-3 text-xs text-warn">{t(visiblePressure ? 'research.visibleSnapshotsBusy' : 'research.visibleSnapshotsPartial')}</p>
                     ) : null}
