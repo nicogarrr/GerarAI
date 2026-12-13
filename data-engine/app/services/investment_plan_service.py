@@ -27,6 +27,7 @@ from app.models import (
     Position,
 )
 from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.position_value import position_base_value
 
 
 class ContributionConflict(ValueError):
@@ -521,7 +522,16 @@ class InvestmentPlanService:
         tickers_by_sector: dict[str, list[str]] = {}
         positions_total = Decimal("0")
         for position, company in positions:
-            if position.market_value_base is None:
+            # Cifra unica (r19/r20): el mismo helper que Inicio/Cartera.
+            # Antes solo valia ``market_value_base`` tal cual: una posicion
+            # GBp con base GBP (conversion exacta /100, sin FX que falte) o
+            # en la propia base sin valor del ledger quedaba «sin FX» y
+            # bloqueaba las sugerencias, un ``market_value_base`` en otra
+            # divisa se sumaba rotulado en la base, y un corto (valor
+            # negativo) se saltaba en silencio inflando el total y todos
+            # los pesos frente a Inicio.
+            value = position_base_value(position, portfolio.base_currency)
+            if value is None:
                 # F368: una posicion sin valor en divisa base no se descarta en
                 # silencio: se registra y la cobertura pasa a parcial.
                 missing_fx.append(
@@ -533,9 +543,6 @@ class InvestmentPlanService:
                         "as_of": position.as_of.isoformat() if position.as_of else None,
                     }
                 )
-                continue
-            value = Decimal(position.market_value_base)
-            if value <= 0:
                 continue
             positions_total += value
             sector = company.sector or "Unknown"
