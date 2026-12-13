@@ -22,8 +22,8 @@ test('F282: el catálogo cerrado de componentes tiene etiqueta ES', () => {
     }
 });
 
-test('F282: clave desconocida -> se muestra cruda, nunca oculta', () => {
-    assert.equal(etiquetaComponenteAtribucion('nuevo_componente'), 'nuevo_componente');
+test('F282: clave desconocida -> se humaniza, nunca snake_case ni oculta', () => {
+    assert.equal(etiquetaComponenteAtribucion('nuevo_componente'), 'nuevo componente');
 });
 
 test('F282: la cabecera de la tabla ya no pinta la clave cruda', () => {

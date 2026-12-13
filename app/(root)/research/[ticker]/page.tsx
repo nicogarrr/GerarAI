@@ -2136,7 +2136,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 return (
                   <li className="rounded-lg border border-gray-800 p-4" key={principle.id}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">{principle.category}</Badge>
+                      <Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge>
                     </div>
                     <p className="mt-2 text-sm leading-6 text-gray-200">{principle.principle}</p>
                     <p className="mt-2 text-xs text-gray-500">

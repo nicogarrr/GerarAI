@@ -52,7 +52,7 @@ describe('Cobertura del resto del catalogo', () => {
     it('tiers, direccion de impacto, eventos y temas macro', () => {
         expect(etiquetaTierFuente('tier_3_transcript')).toBe('Transcripción · T3');
         expect(etiquetaTierFuente('tier_3_transcript', 'en')).toBe('Transcript · T3');
-        expect(etiquetaTierFuente('tier_9')).toBe('tier_9');
+        expect(etiquetaTierFuente('tier_9')).toBe('tier 9');
         expect(etiquetaDireccionImpacto('mixed')).toBe('Mixto');
         expect(etiquetaDireccionImpacto('negative', 'en')).toBe('Negative');
         expect(etiquetaDireccionImpacto('sideways')).toBe('sideways');
@@ -61,7 +61,7 @@ describe('Cobertura del resto del catalogo', () => {
         expect(etiquetaTipoEvento('ipo')).toBe('ipo');
         expect(etiquetaTemaMacro('interest_rates')).toBe('Tipos de interés');
         expect(etiquetaTemaMacro('interest_rates', 'en')).toBe('Interest rates');
-        expect(etiquetaTemaMacro('new_theme')).toBe('new_theme');
+        expect(etiquetaTemaMacro('new_theme')).toBe('new theme');
     });
 
     it('orden de tiers: primarias primero, desconocidas al final', () => {
@@ -85,12 +85,12 @@ describe('Cobertura del resto del catalogo', () => {
         expect(etiquetaSeveridad('CRITICAL')).toBe('Crítica');
         expect(etiquetaSeveridad('weird')).toBe('weird');
         expect(etiquetaTipoInstrumento('Warrant')).toBe('Warrant');
-        expect(etiquetaComponenteAtribucion('new_comp')).toBe('new_comp');
+        expect(etiquetaComponenteAtribucion('new_comp')).toBe('new comp');
     });
 
-    it('tipo de empresa: pares de factores y desconocido tal cual', () => {
+    it('tipo de empresa: pares de factores y desconocido humanizado', () => {
         expect(companyTypeLabel('ai_biology_china')).toBe('IA aplicada a biología · China');
-        expect(companyTypeLabel('zzz_qqq')).toBe('zzz_qqq');
+        expect(companyTypeLabel('zzz_qqq')).toBe('zzz qqq');
         expect(etiquetaFactor('ads')).toBe('Publicidad');
         expect(etiquetaFactor('new thing')).toBe('New thing');
     });

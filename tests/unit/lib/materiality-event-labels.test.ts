@@ -17,7 +17,7 @@ describe('materiality event labels reach the UI', () => {
             expect(etiquetaTipoEvento(eventType, locale)).toBe(translation);
         });
     }
-    it('preserves the documented fallback for an unknown event', () => {
-        expect(etiquetaTipoEvento('future_unknown_event')).toBe('future_unknown_event');
+    it('humanizes the fallback for an unknown event, never snake_case', () => {
+        expect(etiquetaTipoEvento('future_unknown_event')).toBe('future unknown event');
     });
 });

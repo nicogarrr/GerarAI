@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
 import { readCachedKnowledgeLibrary, type CachedKnowledgeLibrary } from '@/lib/knowledge/knowledge-cache';
 import { formatDate, formatNumber, formatPercent } from '@/lib/format';
+import { etiquetaValor } from '@/lib/labels';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
@@ -203,7 +204,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
               <article className="min-w-0 rounded-lg border border-gray-700/60 bg-surface-2/50 p-4 break-words" key={principle.id}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className={statusTone(principle.status)}>{label(principle.status, t)}</Badge>
-                  <Badge variant="outline">{principle.category}</Badge>
+                  <Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge>
                   {principle.version !== null || principle.confidence !== null ? (
                     <span className="text-xs text-gray-500">
                       {t('knowledge.versionConfidence', {

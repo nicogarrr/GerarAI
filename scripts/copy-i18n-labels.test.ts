@@ -51,8 +51,8 @@ void test('tipos de evento y fallback de códigos futuros (F175)', () => {
     assert.equal(etiquetaTipoEvento('contract'), 'Contrato');
     assert.equal(etiquetaTipoEvento('capital_allocation'), 'Asignación de capital');
     assert.equal(etiquetaTipoEvento('general_news'), 'Noticia general');
-    // Código futuro desconocido: se muestra crudo (honesto), nunca inventado.
-    assert.equal(etiquetaTierFuente('tier_8_futuro'), 'tier_8_futuro');
+    // Código futuro desconocido: se humaniza, nunca snake_case ni inventado.
+    assert.equal(etiquetaTierFuente('tier_8_futuro'), 'tier 8 futuro');
 });
 
 void test('los componentes usan las etiquetas, no la cadena cruda', () => {
