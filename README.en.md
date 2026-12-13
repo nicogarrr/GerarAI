@@ -11,9 +11,9 @@ The full documentation is in Spanish: [README.md](README.md). The app interface 
 
 ## What it is
 
-GerarAI is a long-term investor's memory, built for Spanish retail investors: what you own and what it is worth (one figure, reconciled across every screen), why you own it (a narrative, evidence-backed thesis with bottlenecks, milestones and invalidation rules), and what you must declare (Spanish IRPF draft with FIFO, the two-month rule and ECB exchange rates).
+GerarAI is an investor's memory for every horizon — intraday, short, medium or long term — built for Spanish retail investors: what you own and what it is worth (one figure, reconciled across every screen), why you own it (a narrative, evidence-backed thesis with bottlenecks, milestones and invalidation rules), and what you must declare (Spanish IRPF draft with FIFO, the two-month rule and ECB exchange rates).
 
-Principles: no invented data (every figure carries provenance: official, inferred or unavailable), deterministic numbers with generative prose kept separate, and closed alerts that only reopen on new evidence.
+Principles: no invented data (every figure carries provenance: official, inferred or unavailable), deterministic numbers with generative prose kept separate, and closed alerts that only reopen on new evidence. The horizon profile only adjusts defaults (chart range, alert type, review cadence) and hides no modules; data carries each source's delay and licence, with every price timestamped — it never fakes real time.
 
 ## Highlights
 
