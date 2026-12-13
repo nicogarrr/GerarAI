@@ -88,18 +88,18 @@ describe('Paper trading read-only loading and local mocked feed', () => {
         fireEvent.click(pending); expect(mocks.feed).toHaveBeenCalledOnce();
         await act(async () => finish({ success: true }));
         expect(screen.getByText(/Generación en curso/)).toBeVisible();
-        expect(screen.getByRole('button')).toBeDisabled();
-        expect(screen.getByRole('button')).toHaveAttribute('aria-busy', 'false');
+        expect(screen.getByRole('button', { name: 'Generar propuestas simuladas' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Generar propuestas simuladas' })).toHaveAttribute('aria-busy', 'false');
     });
     it.each(['rejected', 'unsuccessful'])('recovers from %s feed and permits a successful retry', async mode => {
         if (mode === 'rejected') mocks.feed.mockRejectedValueOnce(new Error('offline'));
         else mocks.feed.mockResolvedValueOnce({ success: false, message: 'quota' });
         mocks.feed.mockResolvedValueOnce({ success: true });
         render(<PaperTradingContent data={empty()} />);
-        fireEvent.click(screen.getByRole('button'));
+        fireEvent.click(screen.getByRole('button', { name: 'Generar propuestas simuladas' }));
         expect(await screen.findByText(/No se pudo encolar/)).toBeVisible();
-        expect(screen.getByRole('button')).toBeEnabled();
-        fireEvent.click(screen.getByRole('button'));
+        expect(screen.getByRole('button', { name: 'Generar propuestas simuladas' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Generar propuestas simuladas' }));
         expect(await screen.findByText(/Generación en curso/)).toBeVisible();
         expect(screen.queryByText(/No se pudo encolar/)).not.toBeInTheDocument();
         expect(mocks.feed).toHaveBeenCalledTimes(2);
@@ -127,7 +127,10 @@ describe('Paper trading read-only loading and local mocked feed', () => {
             exit_at: null, mark_at: null, realized_pnl: null, unrealized_pnl: null, close_reason: null };
         render(<PaperTradingContent data={{ ...empty(), trades: [trade] }} />);
         expect(screen.getByRole('article', { name: 'Propuesta simulada LOCAL' })).toBeVisible();
-        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('button')).toEqual([
+            screen.getByRole('button', { name: 'Más información: Resultados simulados de la IA' }),
+        ]);
+        expect(screen.queryByRole('button', { name: 'Generar propuestas simuladas' })).not.toBeInTheDocument();
         expect(screen.queryByText(/Sin propuestas del modelo/)).not.toBeInTheDocument();
     });
 });
