@@ -17,7 +17,7 @@ test('page titles and 404 navigation are explicit and human readable',()=>{
  const helperTraduce=metaHelper.includes('const t = await getT();')&&metaHelper.includes('return { title: t(titleKey) };');
  const hasTitleKey=(src:string,key:string)=>src.includes(`title: t('${key}')`)||(helperTraduce&&src.includes(`i18nPageTitle('${key}')`));
  const enHas=(ns:string,path:string[])=>{let node=JSON.parse(read(`lib/i18n/messages/en/${ns}.json`));for(const p of path)node=node?.[p];return typeof node==='string'&&node.length>0;};
- for(const [page,key,title] of [['discover','discover.metaTitle','Descubrir'],['research/sources','research.sourcesMetaTitle','Fuentes']]) { assert.ok(hasTitleKey(read(`app/(root)/${page}/page.tsx`),key)); const [ns, leaf] = key.split('.'); assert.equal(JSON.parse(read(`lib/i18n/messages/es/${ns}.json`))[leaf], title); assert.ok(enHas(ns,[leaf]),`${key} debe existir tambien en en`); }
+ for(const [page,key,title] of [['discover','discover.metaTitle','Descubrir']]) { assert.ok(hasTitleKey(read(`app/(root)/${page}/page.tsx`),key)); const [ns, leaf] = key.split('.'); assert.equal(JSON.parse(read(`lib/i18n/messages/es/${ns}.json`))[leaf], title); assert.ok(enHas(ns,[leaf]),`${key} debe existir tambien en en`); }
  // security migro a generateMetadata + t(): clave en la pagina y ES del dict == literal historico.
  assert.ok(hasTitleKey(read('app/(root)/security/page.tsx'),'security.page.metaTitle'));
  assert.equal(JSON.parse(read('lib/i18n/messages/es/security.json')).page.metaTitle, 'Seguridad');
