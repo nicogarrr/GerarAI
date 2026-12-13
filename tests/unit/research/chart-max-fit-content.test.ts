@@ -15,8 +15,10 @@ describe('el gráfico encaja todo el historial en 5A/Máx', () => {
         const timeScale = SOURCE.match(/timeScale: \{[^}]+\}/);
         expect(timeScale, 'opciones del eje de tiempo encontradas').toBeTruthy();
         expect(timeScale![0]).toContain('minBarSpacing: 0.001');
-        // Se conserva el resto de la configuración del eje.
-        expect(timeScale![0]).toContain('rightOffset: 6');
+        // El margen actual es de 2 barras, no las 6 que dejaban casi un cuarto de 1M vacío.
+        // Después de fitContent se ciñe la ventana a TODAS las barras, no solo al final.
+        expect(timeScale![0]).toMatch(/rightOffset:\s*2\s*[,}]/);
+        expect(SOURCE).toContain('setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 })');
         expect(timeScale![0]).toContain('borderVisible: false');
     });
 

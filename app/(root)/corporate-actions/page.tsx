@@ -31,7 +31,8 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
         // llegaba a la pantalla: el usuario leía "0 eventos" con el motor
         // apagado, indistinguible de "no tienes eventos pendientes".
         if (isBackendUnavailableError(error)) {
-            return <BackendOffline feature={t('corporateActions.meta.backendFeature')} retryHref="/corporate-actions" />;
+            const retryHref = ticker ? `/corporate-actions?ticker=${encodeURIComponent(ticker)}` : '/corporate-actions';
+            return <BackendOffline feature={t('corporateActions.meta.backendFeature')} retryHref={retryHref} />;
         }
         throw error;
     }

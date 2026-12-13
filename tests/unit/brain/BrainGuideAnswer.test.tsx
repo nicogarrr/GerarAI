@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { BrainGuideAnswer } from '@/components/brain/BrainGuideAnswer';
 import type { AssistantResponse } from '@/lib/research/assistant-contract';
@@ -58,5 +58,53 @@ describe('BrainGuideAnswer: fuentes comprobables y mensajes sin motivos inventad
         expect(links[0].getAttribute('href')).not.toBe(links[1].getAttribute('href'));
         const ids = [...container.querySelectorAll('[id]')].map((item) => item.id);
         expect(new Set(ids).size).toBe(ids.length);
+    });
+});
+
+describe('BrainGuideAnswer: saltos locales dentro del diálogo', () => {
+    it('mantiene la URL de la tesis y devuelve el foco a la referencia de origen', async () => {
+        const previous = window.location.href;
+        window.history.replaceState(null, '', '/research/POOL?view=thesis#thesis-history-94');
+        try {
+            const original = window.location.href;
+            const data = response();
+            data.citations[0].excerpt = 'Revenue declined by 8%.';
+            render(<dialog open><BrainGuideAnswer result={data} /></dialog>);
+            const section = screen.getByText('Hechos').closest('details')!;
+            section.open = true;
+            const ref = within(section).getByRole('link');
+            ref.focus();
+            fireEvent.click(ref);
+            await new Promise(resolve => setTimeout(resolve, 10));
+            expect(window.location.href).toBe(original);
+            const target = document.getElementById((ref as HTMLAnchorElement).hash.slice(1))!;
+            expect(target).toHaveFocus();
+            expect(within(target).getByText(data.citations[0].excerpt)).toBeVisible();
+            section.open = false;
+            fireEvent.click(within(target).getByRole('button', { name: /Volver.*Hechos/ }));
+            expect(section.open).toBe(true);
+            expect(ref).toHaveFocus();
+            expect(window.location.href).toBe(original);
+        } finally {
+            window.history.replaceState(null, '', previous);
+        }
+    });
+    it('si dos secciones del contrato comparten cita, vuelve a la última, incluso con dos respuestas', () => {
+        const data = response({ sections: [
+            { key: 'facts', body: 'Detalle', citation_ids: ['filing'] },
+            { key: 'contradictions', body: 'Contraste', citation_ids: ['filing'] },
+        ] });
+        render(<dialog open><BrainGuideAnswer result={data} /><BrainGuideAnswer result={data} /></dialog>);
+        const facts = screen.getAllByText('Hechos')[1].closest('details')!;
+        const contrast = screen.getAllByText('Contradicciones')[1].closest('details')!;
+        facts.open = contrast.open = true;
+        fireEvent.click(within(facts).getByRole('link'));
+        const ref = within(contrast).getByRole('link');
+        fireEvent.click(ref);
+        const back = screen.getByRole('button', { name: /Volver.*Contradicciones/ });
+        expect(document.getElementById((ref as HTMLAnchorElement).hash.slice(1))).toContainElement(back);
+        fireEvent.click(back);
+        expect(ref).toHaveFocus();
+        expect(screen.queryByRole('button', { name: /Volver/ })).toBeNull();
     });
 });

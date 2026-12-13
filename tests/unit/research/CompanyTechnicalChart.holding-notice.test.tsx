@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CompanyTechnicalChart from '@/components/research/CompanyTechnicalChart';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
@@ -7,16 +7,29 @@ import { LocaleProvider } from '@/lib/i18n/client';
 // El gráfico solo enseña el aviso de calidad del coste medio cuando hay posición pero el
 // coste no es comparable (sin línea «Tu precio medio»); con coste comparable no sale nada.
 const captured = vi.hoisted(() => ({
+    averageLines: [] as Array<{ price: number; title: string; axisLabelVisible: boolean }>,
     events: { events: [], averageCost: null as number | null, firstBuyDate: '2025-08-29' as string | null, holdingNotice: null as string | null, target: null as number | null, targetCurrency: 'USD' as string | null },
 }));
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: vi.fn() }));
 vi.mock('@/lib/research/chart-events-fetch', () => ({ fetchChartEvents: vi.fn(async () => captured.events) }));
 vi.mock('lightweight-charts', () => {
     const stub = (): unknown => new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : vi.fn(() => stub())) });
+    const series = () => ({
+        createPriceLine: (line: { price: number; title: string; axisLabelVisible: boolean }) => {
+            if (line.price === 151.25) captured.averageLines.push(line);
+            return stub();
+        },
+    });
     return {
         AreaSeries: 'Area', LineSeries: 'Line', CandlestickSeries: 'Candlestick', HistogramSeries: 'Histogram', LineStyle: { Dashed: 2 }, ColorType: { Solid: 'solid' },
         createSeriesMarkers: () => stub(),
-        createChart: () => new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : vi.fn(() => stub())) }),
+        createChart: () => new Proxy({}, { get: (_t, key) => {
+            if (key === 'panes') return () => [stub(), stub()];
+            if (key === 'addSeries') return () => new Proxy(series(), {
+                get: (target, method) => method === 'createPriceLine' ? target.createPriceLine : vi.fn(() => stub()),
+            });
+            return key === 'then' ? undefined : vi.fn(() => stub());
+        } }),
     };
 });
 
@@ -41,6 +54,7 @@ describe('CompanyTechnicalChart: aviso de calidad del coste medio', () => {
         }
     });
     beforeEach(() => {
+        captured.averageLines = [];
         captured.events = { events: [], averageCost: null, firstBuyDate: '2025-08-29', holdingNotice: null, target: null, targetCurrency: 'USD' };
     });
 
@@ -61,6 +75,27 @@ describe('CompanyTechnicalChart: aviso de calidad del coste medio', () => {
         render(<CompanyTechnicalChart snapshot={snapshot} />);
         await waitFor(() => expect(screen.getByRole('button', { name: /Desde compra/ })).toBeInTheDocument());
         expect(screen.queryByTestId('chart-holding-notice')).toBeNull();
+    });
+
+    it('saca el rótulo de la zona de marcadores en móvil sin perder importe, línea ni precio del eje', async () => {
+        captured.events.averageCost = 151.25;
+        let resize: ResizeObserverCallback = () => {};
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(cb: ResizeObserverCallback) { resize = cb; }
+            observe() {}
+            disconnect() {}
+        });
+        try {
+            const setWidth = (width: number) => act(async () => resize([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver));
+            render(<CompanyTechnicalChart snapshot={snapshot} />);
+            await waitFor(() => expect(captured.averageLines.at(-1)?.title).toBe('Tu precio medio'));
+            await setWidth(332);
+            expect(captured.averageLines.at(-1)).toMatchObject({ price: 151.25, title: '', axisLabelVisible: true });
+            expect(screen.getByText(/Tu precio medio/)).toHaveTextContent(/151,25\s*US\$/);
+            await setWidth(720);
+            expect(captured.averageLines.at(-1)?.title).toBe('Tu precio medio');
+            expect(screen.queryByText(/Tu precio medio/)).toBeNull();
+        } finally { vi.unstubAllGlobals(); }
     });
 
     it('sin posición no hay aviso ni botón «Desde compra»', async () => {

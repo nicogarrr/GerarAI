@@ -5,22 +5,27 @@ import { LocaleProvider } from '@/lib/i18n/client';
 import { ManualDemoPanel, type ManualDemoPanelProps, type RefreshResult } from '@/components/paper-trading/ManualDemoPanel';
 import type { DemoPositionView, DemoStateView, HistoryPageResult, HistoryRow } from '@/components/paper-trading/submit';
 import type { DemoValuation } from '@/lib/market/demo-valuation';
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Search" /> }));
+const refreshPage = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refreshPage }) }));
+vi.mock('@/components/search/TickerSearchInput', () => ({
+    TickerSearchInput: ({ onSelect }: { onSelect: (stock: { symbol: string; name: string }) => void }) =>
+        <button type="button" onClick={() => onSelect({ symbol: 'MSFT', name: 'Microsoft' })}>MSFT</button>,
+}));
 const position: DemoPositionView = { instrumentKey: 'A:MSFT', name: 'Microsoft', kind: 'accion', currency: 'USD', quantity: 2, avgCost: 100, realizedPnl: 0, optionExpiry: null, optionBadge: null };
 const account: DemoStateView = { cashEUR: 1000, cashUSD: 500, realizedEUR: 0, realizedUSD: 0, positions: [position], violations: [], notices: [] };
 const valuation: DemoValuation = { rows: [{ ...position, status: 'valorada', price: 120, marketValue: 240, unrealizedPnl: 40, unrealizedPct: 20, currencyBasis: 'finnhub-listado', quoteLabel: 'Fixture quote', note: null }], totals: [{ currency: 'USD', marketValue: 240, unrealizedPnl: 40, costBasis: 200, valuedPositions: 1 }], coverage: { valued: 1, total: 1 } };
 const success = (extra: Partial<Extract<RefreshResult, { ok: true }>> = {}): RefreshResult => ({ ok: true, valuation, asOf: Date.UTC(2026, 0, 1), listingUnavailable: false, quoteFetchFailed: false, retryAfterSeconds: null, ...extra });
 const row = (i: number): HistoryRow => ({ clientOrderId: `row-${i}`, kind: 'accion', symbol: `T${i}`, name: `Trade ${i}`, side: 'buy', openClose: 'open', quantity: 1, status: 'filled', fillPrice: i, currency: 'USD', fee: 0, executedAt: Date.UTC(2026, 0, 1), rejectReason: null, createdAt: i, simulated: true });
 const initialRows = Array.from({ length: 10 }, (_, i) => row(i));
-function setup(overrides: Partial<ManualDemoPanelProps> = {}) {
+function setup(overrides: Partial<ManualDemoPanelProps> = {}, locale: 'en' | 'es' = 'en') {
     const props: ManualDemoPanelProps = { account, ledger: [], submitFill: vi.fn(), submitFx: vi.fn(), ...overrides };
-    const view = render(<LocaleProvider locale="en"><ManualDemoPanel {...props} /></LocaleProvider>);
+    const view = render(<LocaleProvider locale={locale}><ManualDemoPanel {...props} /></LocaleProvider>);
     const tab = async (name: string) => { await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false }); await vi.dynamicImportSettled(); }); };
-    const rerender = (next: Partial<ManualDemoPanelProps>) => { Object.assign(props, next); view.rerender(<LocaleProvider locale="en"><ManualDemoPanel {...props} /></LocaleProvider>); };
+    const rerender = (next: Partial<ManualDemoPanelProps>) => { Object.assign(props, next); view.rerender(<LocaleProvider locale={locale}><ManualDemoPanel {...props} /></LocaleProvider>); };
     return { ...view, tab, rerender };
 }
 beforeEach(() => {
+    refreshPage.mockClear();
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-15T12:00:00Z'));
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
@@ -83,6 +88,25 @@ describe('valuation refresh gates', () => {
 });
 
 describe('cursor history', () => {
+    it.each(['es', 'en'] as const)('keeps rows on transport failure and retries only on Next (%s)', async locale => {
+        const load = vi.fn().mockRejectedValueOnce(new Error('raw transport details'))
+            .mockResolvedValueOnce({ ok: true, orders: [row(10)], hasMore: false, nextBefore: null });
+        const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'cursor-A', loadMoreHistory: load }, locale);
+        await ui.tab(locale === 'es' ? 'Historial' : 'History');
+        const next = () => screen.getByRole('button', { name: locale === 'es' ? /siguiente/i : /next/i });
+        await act(async () => { fireEvent.click(next()); });
+        expect(screen.getByRole('alert')).toHaveTextContent(locale === 'es' ? /historial.*Siguiente/ : /history.*Next/);
+        expect(screen.getByRole('alert')).not.toHaveTextContent('raw transport details');
+        expect(screen.getByText('T0')).toBeVisible();
+        expect(screen.getByText('T9')).toBeVisible();
+        expect(next()).toBeEnabled();
+        await tick(120_000);
+        expect(load).toHaveBeenCalledOnce();
+        await act(async () => { fireEvent.click(next()); });
+        expect(load.mock.calls).toEqual([['cursor-A'], ['cursor-A']]);
+        expect(screen.getByText('T10')).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
     it('loads the next cursor, deduplicates rows, supports previous and resets extras when first page changes', async () => {
         const load = vi.fn().mockResolvedValue({ ok: true, orders: [row(9), row(10)], hasMore: false, nextBefore: null });
         const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'cursor-A', loadMoreHistory: load }); await ui.tab('History');
@@ -109,6 +133,69 @@ describe('cursor history', () => {
         fireEvent.click(screen.getByRole('button', { name: /next/i })); expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
         await act(async () => { resolve({ ok: true, orders: [], hasMore: false, nextBefore: null }); });
         expect(screen.getByText('T0')).toBeInTheDocument(); expect(screen.queryByRole('button', { name: /next/i })).not.toBeInTheDocument();
+    });
+});
+
+describe.each(['es', 'en'] as const)('unconfirmed demo submissions (%s)', locale => {
+    it.each(['EUR', 'USD', 'option', 'fx', 'split'])('keeps the %s draft and id while checking History', async kind => {
+        let reject!: (error: Error) => void;
+        const submit = vi.fn().mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }))
+            .mockResolvedValueOnce({ ok: true, outcome: 'duplicate', reason: null, state: account });
+        const ui = setup({ ledger: initialRows, submitFill: submit, submitFx: submit, submitSplit: submit }, locale);
+        const es = locale === 'es';
+        const currencies = kind === 'fx' || kind === 'split';
+        const ticketTab = currencies ? (es ? 'Divisas' : 'Currencies') : (es ? 'Operar' : 'Trade');
+        if (currencies) await ui.tab(ticketTab);
+        const form = screen.getByRole('form', { name: kind === 'fx' ? /conversi/i : kind === 'split' ? /split/i : /operación|trade/i });
+        const field = (suffix: string) => form.querySelector<HTMLInputElement>(`[id$="-${suffix}"]`)!;
+        const enter = (suffix: string, value: string) => fireEvent.change(field(suffix), { target: { value } });
+        if (kind === 'fx') {
+            enter('amount', '100,50'); enter('rate', '1.1');
+        } else if (kind === 'split') {
+            enter('symbol', 'MSFT'); enter('new', '3');
+        } else {
+            fireEvent.click(screen.getByRole('button', { name: 'MSFT' }));
+            if (kind === 'option') {
+                fireEvent.click(screen.getByRole('button', { name: /option|opción/i }));
+                enter('strike', '100'); enter('expiry', '2026-01-02');
+            }
+            fireEvent.click(screen.getByRole('button', { name: kind === 'EUR' ? 'EUR' : 'USD' }));
+            enter('quantity', '2'); enter('price', '12,50');
+        }
+        enter('executed', '2026-01-01T10:00');
+        const button = form.querySelector('button[type="submit"]')!;
+        fireEvent.click(button);
+        expect(submit).toHaveBeenCalledOnce();
+        expect(button).toBeDisabled();
+        const history = es ? 'Historial' : 'History';
+        await ui.tab(history);
+        expect(screen.queryByRole('form')).toBeNull();
+        expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+        await act(async () => { reject(new Error('raw transport details')); });
+        await ui.tab(ticketTab);
+        expect(screen.getByRole('alert')).toHaveTextContent(es ? /no se pudo confirmar.*Historial/i : /could not confirm.*History/i);
+        expect(screen.getByRole('alert')).not.toHaveTextContent('raw transport details');
+        expect(button).toBeEnabled();
+        await ui.tab(history);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(refreshPage).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: es ? /actualizar historial/i : /refresh history/i })); });
+        expect(refreshPage).toHaveBeenCalledOnce();
+        ui.rerender({ ledger: [row(99)] });
+        expect(screen.getByText('T99')).toBeVisible();
+        await ui.tab(ticketTab);
+        await tick(60_000);
+        expect(submit).toHaveBeenCalledOnce();
+        expect(button).toBeVisible();
+        expect(field('executed')).toHaveValue('2026-01-01T10:00');
+        expect(submit.mock.calls[0][0].clientOrderId).toBeTruthy();
+        await act(async () => { fireEvent.click(button); });
+        expect(submit).toHaveBeenCalledTimes(2);
+        expect(submit.mock.calls[1][0]).toEqual(submit.mock.calls[0][0]);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByRole('status')).toBeVisible();
+        await ui.tab(history);
+        expect(form).not.toBeInTheDocument();
     });
 });
 

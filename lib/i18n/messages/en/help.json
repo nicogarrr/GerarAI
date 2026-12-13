@@ -87,7 +87,7 @@
     },
     "item4": {
       "question": "Is market data real-time?",
-      "answer": "Not real-time. Market data is delayed in most markets: it is meant for analysis, not intraday trading. In the watchlist and research, each price shows the date of its close."
+      "answer": "Not always. GerarAI works for intraday, short, medium and long term, but market data may be delayed depending on the source and the licensing for each market: the app shows the timestamp of every price and never sells it as real time when it is not. Before trading intraday, check that timestamp; if you need guaranteed real-time quotes, cross-check with your broker."
     },
     "item5": {
       "question": "How do I import my portfolio?",

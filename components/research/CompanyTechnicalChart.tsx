@@ -17,6 +17,7 @@ import { adx, cleanBars, dailyPivots, fibonacci, preferCandlesticks, rangeBars, 
 import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { barDayChange, chartClickDay, barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
+import { PriceDataTable } from './PriceDataTable';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
 import ChartLoadRecovery from './ChartLoadRecovery';
@@ -140,7 +141,7 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     const priceLines = useMemo(() => [
         ...(fairValue ? [fairValuePriceLine(fairValue.value, fairValue.label, fairDistance, t, fmt)] : []),
         ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
-        ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#fbbf24' }] : []),
+        ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#fbbf24', narrowLabel: '', narrowLegend: true }] : []),
     ], [fairValue, fairDistance, target, targetDistance, averageCost, t, fmt]);
 
     const levels = useMemo(() => dailyPivots(bars), [bars]);
@@ -182,7 +183,11 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
                         </div>
                         <a href={TRADINGVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView</a>
                     </div>
-                    {visible.length > 0 ? <p className="mt-1 text-xs text-gray-500">{formatMarketDate(visible[0].date)} – {formatMarketDate(visible.at(-1)!.date)} · {hourly ? t('research.chart.hourlyBars', { count: visible.length }) : t('research.chart.sessions', { count: visible.length })}{range === 'Máx' ? ` · ${t('research.chart.providerMax')}` : ''}{hourly ? ` · ${t('research.chart.lastBarWindow')}` : ''}</p> : null}
+                    {visible.length > 0 && visibleCurrency && (!needsRemote || requestState === 'ready') ? (
+                        <PriceDataTable key={`${snapshot.ticker}|${range}|${firstDay}|${visible.length}`} bars={visible} currency={visibleCurrency} hourly={hourly}>
+                            {formatMarketDate(visible[0].date)} – {formatMarketDate(visible.at(-1)!.date)} · {hourly ? t('research.chart.hourlyBars', { count: visible.length }) : t('research.chart.sessions', { count: visible.length })}{range === 'Máx' ? ` · ${t('research.chart.providerMax')}` : ''}{hourly ? ` · ${t('research.chart.lastBarWindow')}` : ''}
+                        </PriceDataTable>
+                    ) : null}
                     <PriceEventsPanel
                         events={rangeEvents}
                         hiddenKinds={hiddenKinds}
@@ -233,7 +238,7 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
 }
 
 type CanvasMarker = { date: string; text: string; color: string; count: number };
-type CanvasPriceLine = { label: string; price: number; color: string; axisLabelColor?: string; narrowLabel?: string };
+type CanvasPriceLine = { label: string; price: number; color: string; axisLabelColor?: string; narrowLabel?: string; narrowLegend?: boolean };
 
 // El contraste automático elige blanco sobre verde para algunos objetivos.
 // Tanto las líneas de precio como los pivotes usan fondos de etiqueta claros.
@@ -331,6 +336,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         levels: IPriceLine[];
         dashed: IPriceLine[];
         dashedStyle: number;
+        labeledPrices: number[];
     } | null>(null);
     const latest = useRef({ bars, levels, currency, fmt });
     const selectDayRef = useRef(onSelectDay);
@@ -385,10 +391,33 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // el volumen salía con la moneda («99,10 US$»).
                     localization: { locale: intlLocale(latest.current.fmt.locale) },
                 });
-                const line = chart.addSeries(AreaSeries, { lineColor: '#5eead4', topColor: 'rgba(94,234,212,0.12)', bottomColor: 'rgba(94,234,212,0)', lineWidth: 2, priceLineVisible: false, priceFormat: { type: 'custom', formatter: (value: number) => price(value, latest.current.currency, latest.current.fmt), minMove: 0.01 } });
+                const formatter = (value: number) => price(value, latest.current.currency, latest.current.fmt);
+                const priceFormat = {
+                    type: 'custom' as const, minMove: 0.01, formatter,
+                    tickmarksFormatter: (values: number[]) => {
+                        const current = engine.current;
+                        if (!current) return values.map(formatter);
+                        // La serie inactiva no tiene barras. Medimos la activa en píxeles
+                        // para respetar el zoom sin quitar precios, líneas ni volumen.
+                        const y = (v: number) => current.line.priceToCoordinate(v) ?? current.candles.priceToCoordinate(v);
+                        const labels = current.labeledPrices.map(y).filter(v => v != null).filter(Number.isFinite);
+                        // Un rótulo ocupa ~18 px. Si dos coinciden la librería
+                        // los apila; deja espacio extra solo junto a ese grupo.
+                        const reserved = labels.map((center, i) => ({
+                            center,
+                            gap: labels.some((other, j) => i !== j && Math.abs(other - center) < 18) ? 28 : 16,
+                        }));
+                        return values.map(value => {
+                            const at = y(value);
+                            const covered = at != null && reserved.some(({ center, gap }) => Math.abs(at - center) < gap);
+                            return covered ? '' : formatter(value);
+                        });
+                    },
+                };
+                const line = chart.addSeries(AreaSeries, { lineColor: '#5eead4', topColor: 'rgba(94,234,212,0.12)', bottomColor: 'rgba(94,234,212,0)', lineWidth: 2, priceLineVisible: false, priceFormat });
                 // Velas japonesas cuando TODAS las barras diarias traen OHLC (preferCandlesticks):
                 // la línea de cierres pasa a velas sin perder marcadores ni líneas de precio.
-                const candles = chart.addSeries(CandlestickSeries, { upColor: '#2dd4bf', downColor: '#f87171', wickUpColor: '#2dd4bf', wickDownColor: '#f87171', borderVisible: false, priceLineVisible: false, priceFormat: { type: 'custom', formatter: (value: number) => price(value, latest.current.currency, latest.current.fmt), minMove: 0.01 } });
+                const candles = chart.addSeries(CandlestickSeries, { upColor: '#2dd4bf', downColor: '#f87171', wickUpColor: '#2dd4bf', wickDownColor: '#f87171', borderVisible: false, priceLineVisible: false, priceFormat });
                 // Dos paneles con el mismo eje de tiempo: precio (con la línea del objetivo y su %) y volumen.
                 const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }, 1);
                 const panes = chart.panes();
@@ -396,7 +425,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                 panes[1]?.setStretchFactor(1);
                 const markerApi = createSeriesMarkers(line, []);
                 const candleMarkerApi = createSeriesMarkers(candles, []);
-                engine.current = { chart, line, candles, volume, markers: markerApi, candleMarkers: candleMarkerApi, levels: [], dashed: [], dashedStyle: LineStyle.Dashed };
+                engine.current = { chart, line, candles, volume, markers: markerApi, candleMarkers: candleMarkerApi, levels: [], dashed: [], dashedStyle: LineStyle.Dashed, labeledPrices: [] };
                 // Tocar un punto (o su día) abre el panel «Qué pasó ese día»:
                 // lightweight-charts no da clic por marcador, da el tiempo del
                 // clic; el día se resuelve contra las velas visibles.
@@ -452,6 +481,10 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         const axisHi = Math.max(...bars.map((bar) => bar.high ?? bar.close), ...labelPrices);
         const axisGap = axisHi > axisLo ? (axisHi - axisLo) * 0.04 : 0;
         const labelVisible = pickAxisLabels(labelPrices, bars.at(-1)?.close ?? null, axisGap);
+        current.labeledPrices = labelPrices.filter((_, i) => i < levels.length
+            ? wide && labelVisible[i]
+            : narrow || labelVisible[i]);
+        if (bars.length) current.labeledPrices.push(bars[bars.length - 1].close);
         // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
         // modo hay que retirarlas de ambas (la que no las creó no-op).
         for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
@@ -472,8 +505,15 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         const priceSeries = candleMode ? current.candles : current.line;
         if (bar) current.chart.setCrosshairPosition(bar.close, (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time, priceSeries);
     }, [ready, focusDate, bars, hourly, candleMode]);
+    // En móvil el título largo del coste medio cubría el marcador de la derecha.
+    // Mantén la cifra y la línea en el eje y el texto legible fuera del lienzo.
+    const legend = narrow && ready && !error && bars.length > 1 ? priceLines.find(line => line.narrowLegend) : null;
     return <div className="relative">
         <div ref={container} className="h-[380px] w-full sm:h-[480px]" role="figure" aria-label={bars.length ? t('research.chart.canvasAria', { from: fmt.formatMarketDate(bars[0].date), to: fmt.formatMarketDate(bars.at(-1)!.date) }) : t('research.chart.canvasAriaEmpty')} data-testid="technical-price-canvas" />
+        {legend ? <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-300">
+            <span aria-hidden="true" className="w-5 border-t border-dashed" style={{ borderColor: legend.color }} />
+            {legend.label} <span className="font-medium tabular-nums text-amber-300">{price(legend.price, currency, fmt)}</span>
+        </p> : null}
         {bars.length < 2 && (
             <p role="status" className="absolute inset-0 grid place-items-center bg-surface-1 text-sm text-gray-500">{t('research.chart.notEnoughData')}</p>
         )}

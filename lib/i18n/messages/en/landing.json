@@ -307,7 +307,7 @@
       "title": "The ProPicks funnel",
       "introPre": "The funnel evaluates",
       "introStrong": "the entire persisted universe",
-      "introPost": "(2,110 companies: SEC + ESEF) with metrics already computed in the database. Nothing is imputed: each company carries its per-metric coverage map (ok / missing / approx) and the exact reason for every filter it fails.",
+      "introPost": "(2,110 companies: SEC + ESEF) with metrics already computed in the database. Nothing is imputed: each company carries its per-metric coverage map (available / missing / approximate) and the exact reason for every filter it fails.",
       "coverageStrong": "Minimum coverage:",
       "coverageRest": "at least 6 of the 9 quality metrics (ROIC, approximate CFROI, 5y FCF margin, 5y owner earnings, 5y margins, 5y ROE, 5y ROA, capex/D&A, MOAT V2).",
       "consistencyStrong": "Earnings consistency",
@@ -321,7 +321,7 @@
       "v1Strong": "What v1 does NOT include yet:",
       "v1Rest": "valuation (FCF yield / earnings yield) and momentum do not enter the v1 funnel yet: price series are only stored for the top-N of each run, not for the whole universe. Every run is stored in full, with the discarded candidates and their reasons, so the history and the entries and exits are auditable.",
       "factorsStrong": "Observational factors (factors-v0):",
-      "factorsRest": " the momentum_12_1 metric and the factor_quality (empirical universe percentile of the quality_moat_score_v2 quality metric), factor_momentum (momentum_12_1 percentile) and factor_value (non-financials: earnings yield / FCF yield percentile; financials: 0.5·(1−P/B percentile) + 0.5·ROE percentile) percentiles are computed and returned in funnel stats for observation ONLY: they do not enter the score or the weights, do not change the ranking, and are pending PIT/OOS validation. Separately, the score's \"value\" category is now labeled \"CFROI-WACC spread\" because that is what it measures: return on capital minus its cost, not multiple-based valuation."
+      "factorsRest": " the 12-1 momentum metric and the quality factor (empirical universe percentile of the quality moat score, version 2), momentum factor (12-1 momentum percentile) and value factor (non-financials: earnings yield / FCF yield percentile; financials: 0.5·(1−P/B percentile) + 0.5·ROE percentile) percentiles are computed and returned in funnel statistics for observation ONLY: they do not enter the score or the weights, do not change the ranking, and are pending PIT/OOS validation. Separately, the score's \"value\" category is now labeled \"CFROI-WACC spread\" because that is what it measures: return on capital minus its cost, not multiple-based valuation."
     },
     "moat": {
       "title": "Quality framework (MOAT)",

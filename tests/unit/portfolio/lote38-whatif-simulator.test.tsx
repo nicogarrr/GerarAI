@@ -135,3 +135,35 @@ describe('WhatIfSimulator (lote 38)', () => {
         expect(button).not.toBeDisabled();
     });
 });
+
+it.each(['0x10', '1e1', '1,0000001', '10.01'])('no envía una venta de %s para diez títulos', (value) => {
+    const { qty, button } = renderSimulator();
+    fireEvent.change(qty, { target: { value } });
+    fireEvent.click(button);
+    expect(simulate).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toBeVisible();
+});
+
+it('permite aportar más de lo que se tiene y no redondea un precio de más de seis decimales', async () => {
+    simulate.mockResolvedValue(resultFixture());
+    const { qty, price, button } = renderSimulator();
+    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'contribute' } });
+    fireEvent.change(qty, { target: { value: '10,000001' } });
+    fireEvent.change(price, { target: { value: '1.0000001' } });
+    fireEvent.click(button);
+    expect(simulate).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/6 decimales/);
+    fireEvent.change(price, { target: { value: '1,000001' } });
+    fireEvent.click(button);
+    expect(await screen.findByRole('table')).toBeVisible();
+    expect(simulate).toHaveBeenCalledWith({ ticker: 'AAPL', action: 'contribute', quantity: 10.000001, price: 1.000001 });
+});
+
+it('delega al motor la venta si existen varios lotes del mismo ticker', async () => {
+    simulate.mockResolvedValue(resultFixture());
+    render(<WhatIfSimulator holdings={[HOLDINGS[0], { ...HOLDINGS[0], quantity: 20 }]} />);
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button'));
+    expect(await screen.findByRole('table')).toBeVisible();
+    expect(simulate).toHaveBeenCalledWith({ ticker: 'AAPL', action: 'sell', quantity: 12, price: null });
+});

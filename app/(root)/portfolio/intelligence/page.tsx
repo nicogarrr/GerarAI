@@ -125,6 +125,10 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
   const ratio = (value: number | null) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const query = await searchParams;
   const years = Math.max(1, Math.min(20, Number(query.years) || 5));
+  // Cada tabla se expande por su propio parámetro; los enlaces conservan el de la otra y los años.
+  const baseHref = `/portfolio/intelligence?years=${years}`;
+  const contributionExpanded = query.contribucion === 'todas' ? '&contribucion=todas' : '';
+  const attributionExpanded = query.atribucion === 'todas' ? '&atribucion=todas' : '';
   // Sin este catch, un backend apagado (o un 5xx al calcular la analítica)
   // subía al ErrorBoundary global y el usuario se quedaba con una pantalla de
   // "se produjo un error inesperado" sin saber que era algo temporal.
@@ -134,7 +138,7 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
     [data, riskMatrix] = await Promise.all([getPortfolioIntelligence(years), getPortfolioRiskMatrix()]);
   } catch (error) {
     if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature={ti('portfolio.intelligence.featureName')} retryHref={`/portfolio/intelligence?years=${years}`} />;
+      return <BackendOffline feature={ti('portfolio.intelligence.featureName')} retryHref={`${baseHref}${contributionExpanded}${attributionExpanded}`} />;
     }
     throw error;
   }
@@ -142,10 +146,6 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
   const attributionWeight = new Map(data.attribution.positions.map((row) => [row.ticker, row.weight]));
   const contribution = capRowsByMagnitude(data.ledger_contribution.positions, (row) => row.contribution_pnl, query.contribucion === 'todas');
   const attributionRows = capRowsByMagnitude(data.attribution.positions, (row) => row.weight, query.atribucion === 'todas');
-  // Cada tabla se expande por su propio parámetro; los enlaces conservan el de la otra y los años.
-  const baseHref = `/portfolio/intelligence?years=${years}`;
-  const contributionExpanded = query.contribucion === 'todas' ? '&contribucion=todas' : '';
-  const attributionExpanded = query.atribucion === 'todas' ? '&atribucion=todas' : '';
   const tickers = topWeightIndices(allTickers.map((ticker) => attributionWeight.get(ticker))).map((i) => allTickers[i]);
   const rmCorrelation = riskMatrix.correlation;
   const rmWeight = new Map(riskMatrix.positions.map((row) => [row.ticker, row.weight]));
