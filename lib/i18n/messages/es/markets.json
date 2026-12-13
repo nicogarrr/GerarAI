@@ -318,6 +318,7 @@
     "horizon": {
         "title": "Accesos según tu plazo",
         "freeTitle": "Fuentes oficiales gratuitas",
+    "freeNone": "Sin fuentes gratuitas cableadas para tu plazo ahora mismo; no se rellena con datos de otro plazo.",
         "treasuryAvgRate": "Tipo medio de la deuda del Tesoro USA",
         "treasuryDebt": "Deuda pública total USA",
         "ecbEurUsd": "EUR/USD referencia BCE",
