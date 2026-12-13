@@ -244,7 +244,7 @@ export default async function PaperTradingPage() {
     }
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl py-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <PageHeader
                 title={ti('paperTrading.page.title')}
                 description={ti('paperTrading.page.description')}
