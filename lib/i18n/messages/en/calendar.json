@@ -213,7 +213,7 @@
     "secDocument": "Document on SEC",
     "excerptsAll": "Literal excerpts from the 8-K, in English. No recalculated figures.",
     "excerptsSome": "Literal excerpts from the 8-K when the full text is available, in English. No recalculated figures.",
-    "excerptsNone": "No excerpts: the full text of these 8-Ks was not available; each card links the official document on SEC.",
+    "excerptsNone": "No excerpts on this page. See the original filings on the SEC website.",
     "pagerAria": "Pagination",
     "pagerPrev": "Previous",
     "pagerNext": "Next",

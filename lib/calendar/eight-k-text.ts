@@ -5,7 +5,21 @@
  * los motivos traducidos; en castellano, y con lo que no se reconoce, pasa el
  * texto del backend tal cual.
  */
+import type { EightKEntry } from '@/lib/actions/macro-calendar.actions';
 import type { Locale } from '@/lib/i18n/locale';
+
+/** La SEC puede declarar apartados sin ninguna cita. Si cada tarjeta ya
+ * explica la ausencia, omite el pie en vez de repetir o atribuir una causa. */
+export function eightKExcerptCoverage(
+  entries: readonly Pick<EightKEntry, 'items' | 'reason' | 'status'>[],
+): 'all' | 'some' | 'none' | null {
+  if (!entries.length) return null;
+  const quoted = entries.filter((entry) =>
+    entry.items.some((item) => item.excerpts.some(({ text }) => text.trim())),
+  ).length;
+  if (quoted) return quoted === entries.length ? 'all' : 'some';
+  return entries.every((entry) => entry.status === 'insufficient_data' && entry.reason?.trim()) ? null : 'none';
+}
 
 const ITEM_TITLES_EN: Record<string, string> = {
   '1.01': 'Entry into a Material Definitive Agreement',

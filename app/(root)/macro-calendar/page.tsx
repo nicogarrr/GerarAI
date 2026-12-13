@@ -40,7 +40,7 @@ import {
     type MacroEventsResult,
 } from '@/lib/actions/macro-calendar.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
-import { eightKItemTitle, eightKMatchingLabel, eightKReason } from '@/lib/calendar/eight-k-text';
+import { eightKExcerptCoverage, eightKItemTitle, eightKMatchingLabel, eightKReason } from '@/lib/calendar/eight-k-text';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { macroSourceName } from '@/lib/calendar/macro-text';
@@ -126,6 +126,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     }
     const down = macro.sources.filter((s) => s.status === 'unavailable');
     const short = macro.sources.filter((s) => s.status === 'partial');
+    const excerptCoverage = eightKExcerptCoverage(digest.items);
 
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-10">
@@ -179,7 +180,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                                     <SourceBadge>{ti('calendar.macro.official')}</SourceBadge>
                                     <a className="ml-auto inline-flex min-h-11 min-w-11 items-center text-xs text-teal-300 hover:underline" href={entry.source_url} target="_blank" rel="noopener noreferrer">{ti('calendar.macro.secDocument')}</a>
                                 </div>
-                                {entry.status === 'insufficient_data' ? (
+                                {entry.status === 'insufficient_data' && entry.reason?.trim() ? (
                                     <p className="mt-3 text-sm text-gray-400">{eightKReason(entry.reason, f.locale)}</p>
                                 ) : null}
                                 {entry.items.length > 0 ? (
@@ -187,7 +188,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                                         {entry.items.map((item) => (
                                             <li key={item.code}>
                                                 <p className="text-sm font-medium text-gray-200">Item {item.code} · {eightKItemTitle(item, f.locale)}</p>
-                                                {item.excerpts.map((excerpt) => (
+                                                {item.excerpts.filter(({ text }) => text.trim()).map((excerpt) => (
                                                     <blockquote key={excerpt.chunk_id + excerpt.text} lang="en" className="mt-1 border-l-2 border-gray-700 pl-3 text-sm leading-6 text-gray-400">{excerpt.text}</blockquote>
                                                 ))}
                                             </li>
@@ -198,16 +199,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                         ))}
                     </ul>
                 )}
-                {digest.items.length > 0 && (
-                    /* El pie prometía «Extractos literales» también cuando
-                       ninguna tarjeta tenía extractos («Sin texto completo
-                       disponible», Tester 6): ahora dice lo que hay. */
+                {excerptCoverage && (
                     <p className="mt-3 text-xs text-gray-500">
-                        {digest.items.some((entry) => entry.items.length > 0)
-                            ? digest.items.every((entry) => entry.items.length > 0)
-                                ? ti('calendar.macro.excerptsAll')
-                                : ti('calendar.macro.excerptsSome')
-                            : ti('calendar.macro.excerptsNone')}
+                        {excerptCoverage === 'all'
+                            ? ti('calendar.macro.excerptsAll')
+                            : excerptCoverage === 'some'
+                              ? ti('calendar.macro.excerptsSome')
+                              : ti('calendar.macro.excerptsNone')}
                     </p>
                 )}
                 <Pager page={digest.page} size={digest.page_size} total={digest.total} param="k8" other={macroPage} ti={ti} />
