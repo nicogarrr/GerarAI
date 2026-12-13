@@ -40,10 +40,15 @@ def test_divisa_atribuye_solo_a_la_divisa_chocada_y_cuadra_al_centimo():
     assert by_ticker["SINFX"]["impact_base"] is None
     assert by_ticker["SINFX"]["label"] == "SIN_DATOS"
     assert by_ticker["SINFX"]["reason"] == "sin_valor_en_divisa_base"
-    # Cuadre exacto: suma de contribuciones = impacto total, diferencia 0.
+    # Con SINFX fuera no hay impacto TOTAL: sumarlo como cero en el titular
+    # contradice «sin datos no cuentan como cero». El subtotal estimable
+    # cuadra al céntimo en reconciliation; el total es None (SIN_DATOS).
     total = sum(c["impact_base"] for c in out["contributions"] if c["estimable"])
-    assert total == pytest.approx(out["total_impact_base"], abs=0.001)
-    assert out["reconciliation"]["difference_base"] == 0.0
+    assert out["total_impact_base"] is None
+    assert out["total_impact_pct"] is None
+    assert total == pytest.approx(out["reconciliation"]["sum_contributions_base"], abs=0.001)
+    assert out["reconciliation"]["total_impact_base"] is None
+    assert out["reconciliation"]["difference_base"] is None
     assert out["coverage"]["sin_datos"] == ["SINFX"]
     assert out["coverage"]["complete"] is False
     assert out["coverage"]["pct_of_known_value"] == pytest.approx(1.0)
@@ -61,8 +66,11 @@ def test_concentracion_solo_cae_la_mayor_posicion():
     by_ticker = {c["ticker"]: c for c in out["contributions"]}
     assert by_ticker["EUR1"]["impact_base"] == pytest.approx(-600.0)
     assert by_ticker["USD1"]["impact_base"] == 0.0
-    assert out["total_impact_base"] == pytest.approx(-600.0)
-    assert out["total_impact_pct"] == pytest.approx(-600 / 3333.34, rel=1e-3)
+    # SINFX sin valorar podría ser la mayor: ni sujeto probado ni total.
+    assert out["total_impact_base"] is None
+    assert out["total_impact_pct"] is None
+    assert out["reconciliation"]["sum_contributions_base"] == pytest.approx(-600.0)
+    assert any("no está probado" in a for a in out["assumptions"])
 
 
 def test_concentracion_mismo_ticker_dos_carteras_solo_cae_una_fila():
@@ -183,14 +191,16 @@ def test_efectivo_entra_en_divisa_y_total_pero_no_es_la_mayor_posicion():
     assert out["subject_ticker"] == "AAA"
     assert out["total_impact_base"] == pytest.approx(-300.0)
     # Tipos: el nominal de la caja no se revaloriza (cero estimable); la
-    # posicion sigue SIN_DATOS, no se inventa duracion.
+    # posicion sigue SIN_DATOS, no se inventa duracion. El titular NO es
+    # 0,00: eso diria «sin impacto» de una cartera no estimable.
     out = build_scenario(
         positions, kind="rates", base_currency="EUR", shock_pp=Decimal("1"),
     )
     by_ticker = {c["ticker"]: c for c in out["contributions"]}
     assert by_ticker["Efectivo USD"]["impact_base"] == 0.0
     assert by_ticker["AAA"]["impact_base"] is None
-    assert out["total_impact_base"] == pytest.approx(0.0)
+    assert out["total_impact_base"] is None
+    assert out["reconciliation"]["sum_contributions_base"] == pytest.approx(0.0)
 
 
 def test_servicio_incluye_caja_convertida_y_sin_fx_es_sin_datos(db):
