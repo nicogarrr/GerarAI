@@ -312,5 +312,26 @@
         "paperAvgPnl": "PnL medio",
         "paperWinRate": "Aciertos",
         "paperNoData": "N/D"
+    },
+    "horizon": {
+        "title": "Accesos según tu plazo",
+        "freeTitle": "Fuentes oficiales gratuitas",
+        "treasuryAvgRate": "Tipo medio de la deuda del Tesoro USA",
+        "treasuryDebt": "Deuda pública total USA",
+        "ecbEurUsd": "EUR/USD referencia BCE",
+        "modules": {
+            "mercados": "Mercados",
+            "alerts": "Alertas",
+            "paper": "Cuenta demo",
+            "risk": "Riesgo",
+            "watchlist": "Watchlist",
+            "screener": "Explorar",
+            "research": "Research",
+            "portfolio": "Cartera",
+            "propicks": "ProPicks",
+            "plan": "Plan",
+            "dca": "DCA",
+            "taxes": "Fiscalidad"
+        }
     }
 }
