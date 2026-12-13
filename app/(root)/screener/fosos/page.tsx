@@ -19,7 +19,7 @@ export default async function MoatRankingPage() {
   const ranking = await getResearchMoatRanking();
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-5xl space-y-6 py-4 sm:py-6">
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-5xl space-y-6">
       <ScreenerTabs />
       <PageHeader title={t('research.moat.ranking.title')} />
       {ranking && (ranking.evaluated.length > 0 || ranking.not_evaluable.length > 0) ? (
