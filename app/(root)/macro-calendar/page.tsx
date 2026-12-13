@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { DeferredResearchSection } from '@/components/research/DeferredResearchSection';
+import { Suspense, type ReactNode } from 'react';
+import { ResearchSectionContent } from '@/components/research/DeferredResearchSection';
+import { Skeleton } from '@/components/ui/skeleton';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
@@ -34,24 +36,13 @@ import {
     getEightKDigest,
     getEurostatIndicators,
     getMacroEvents,
-    type BeaIndicatorsResult,
-    type CensusIndicatorsResult,
-    type SofrIndicatorsResult,
-    type OecdIndicatorsResult,
-    type BlsIndicatorsResult,
-    type WorldBankIndicatorsResult,
-    type TreasuryIndicatorsResult,
-    type CotIndicatorsResult,
-    type EcbIndicatorsResult,
     type EightKDigest,
-    type EurostatIndicatorsResult,
     type MacroEventsResult,
 } from '@/lib/actions/macro-calendar.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
-import { eightKMatchingLabel } from '@/lib/calendar/eight-k-text';
+import { eightKItemTitle, eightKMatchingLabel, eightKReason } from '@/lib/calendar/eight-k-text';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
-import { eightKItemTitle, eightKReason } from '@/lib/calendar/eight-k-text';
 import { macroSourceName } from '@/lib/calendar/macro-text';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 
@@ -78,13 +69,24 @@ function Pager({ page, size, total, param, other, ti }: {
         const query = new URLSearchParams({ [param]: String(target), [param === 'macro' ? 'k8' : 'macro']: String(other) });
         return `/macro-calendar?${query.toString()}`;
     };
+    const section = param === 'macro' ? ti('calendar.macro.macroTitle') : ti('calendar.macro.k8Title');
     const cls = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-gray-800';
     return (
-        <nav aria-label={ti('calendar.macro.pagerAria')} className="mt-4 flex items-center gap-2 text-sm text-gray-400">
+        <nav aria-label={`${ti('calendar.macro.pagerAria')}: ${section}`} className="mt-4 flex items-center gap-2 text-sm text-gray-400">
             {page > 1 && <Link className={cls} href={href(page - 1)}>{ti('calendar.macro.pagerPrev')}</Link>}
             <span>{ti('calendar.macro.pagerPage', { page: String(page), pages: String(pages) })}</span>
             {page < pages && <Link className={cls} href={href(page + 1)}>{ti('calendar.macro.pagerNext')}</Link>}
         </nav>
+    );
+}
+
+// Una reserva por fuente, no el gráfico de ~690 px de la ficha de empresa.
+// Cada indicador llega por separado, sin retener la agenda ni los 8-K.
+function Indicator({ build }: { build: () => Promise<ReactNode> }) {
+    return (
+        <Suspense fallback={<Skeleton className="h-28 w-full motion-reduce:animate-none" aria-hidden="true" />}>
+            <ResearchSectionContent build={build} />
+        </Suspense>
     );
 }
 
@@ -94,39 +96,28 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const params = await searchParams;
     const macroPage = pageNumber(params.macro);
     const k8Page = pageNumber(params.k8);
-    let macro: MacroEventsResult;
-    let digest: EightKDigest;
-    let eurostat: EurostatIndicatorsResult | null = null;
-    let ecb: EcbIndicatorsResult | null = null;
-    let cot: CotIndicatorsResult | null = null;
-    let bea: BeaIndicatorsResult | null = null;
-    let census: CensusIndicatorsResult | null = null;
-    let treasury: TreasuryIndicatorsResult | null = null;
-    let sofr: SofrIndicatorsResult | null = null;
-    let worldbank: WorldBankIndicatorsResult | null = null;
-    let oecd: OecdIndicatorsResult | null = null;
-    let bls: BlsIndicatorsResult | null = null;
-    // These optional sources start in parallel, never gate the calendar or 8-K.
+    // Inicia primero las lecturas críticas. Las demás avanzan en paralelo,
+    // pero cada una desbloquea solo su sección, incluso si falla.
+    const primaryRead = Promise.all([getMacroEvents(macroPage), getEightKDigest(k8Page)]);
+    const eurostatRead = getEurostatIndicators().catch(() => null);
+    const ecbRead = getEcbIndicators().catch(() => null);
+    const cotRead = getCotIndicators().catch(() => null);
+    const beaRead = getBeaIndicators().catch(() => null);
+    const censusRead = getCensusIndicators().catch(() => null);
+    const treasuryRead = getTreasuryIndicators().catch(() => null);
+    const sofrRead = getSofrIndicators().catch(() => null);
+    const worldBankRead = getWorldBankIndicators().catch(() => null);
+    const oecdRead = getOecdIndicators().catch(() => null);
+    const blsRead = getBlsIndicators().catch(() => null);
     const fedLiquidityRead = getFedLiquidityIndicators().catch(() => null);
     const sofrIorbRead = getSofrIorbIndicators().catch(() => null);
     const cpiEffectsRead = getCpiEffectsIndicators().catch(() => null);
     const treasuryAuctionsRead = getTreasuryAuctionsIndicators().catch(() => null);
+
+    let macro: MacroEventsResult;
+    let digest: EightKDigest;
     try {
-        // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
-        [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr, worldbank, oecd, bls] = await Promise.all([
-            getMacroEvents(macroPage),
-            getEightKDigest(k8Page),
-            getEurostatIndicators().catch(() => null),
-            getEcbIndicators().catch(() => null),
-            getCotIndicators().catch(() => null),
-            getBeaIndicators().catch(() => null),
-            getCensusIndicators().catch(() => null),
-            getTreasuryIndicators().catch(() => null),
-            getSofrIndicators().catch(() => null),
-            getWorldBankIndicators().catch(() => null),
-            getOecdIndicators().catch(() => null),
-            getBlsIndicators().catch(() => null),
-        ]);
+        [macro, digest] = await primaryRead;
     } catch (error) {
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.macro.offlineFeature')} retryHref="/macro-calendar" />;
@@ -168,116 +159,6 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 )}
                 <Pager page={macro.page} size={macro.page_size} total={macro.total} param="macro" other={k8Page} ti={ti} />
             </section>
-
-            <EurostatSection
-                data={eurostat}
-                ti={ti}
-                locale={f.locale}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />
-
-            <EcbSection
-                data={ecb}
-                ti={ti}
-                locale={f.locale}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />
-
-            <CotSection
-                data={cot}
-                ti={ti}
-                locale={f.locale}
-                formatValue={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
-            />
-
-            <BeaSection
-                data={bea}
-                ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                formatLevel={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />
-
-            <CensusSection
-                data={census}
-                ti={ti}
-                formatNumber={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
-                formatMoneyUsd={(value) => f.formatMoney(value, 'USD', { maximumFractionDigits: 0 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />
-
-            <TreasurySection
-                data={treasury}
-                ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />
-
-            <SofrSection
-                data={sofr}
-                ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 })}
-                formatDailyValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />
-
-            <WorldBankSection
-                data={worldbank}
-                ti={ti}
-                formatValue={(group, value) =>
-                    group === 'wb_pib' || group === 'wb_poblacion'
-                        ? f.formatNumber(value, { maximumFractionDigits: 0 })
-                        : f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            />
-
-            <OecdSection
-                data={oecd}
-                ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 6 })}
-            />
-
-            <BlsSection
-                data={bls}
-                ti={ti}
-                formatValue={(id, value) =>
-                    f.formatNumber(value, id === 'bls_empleo'
-                        ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
-                        : id === 'bls_cpi'
-                            ? { minimumFractionDigits: 3, maximumFractionDigits: 3 }
-                            : { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-            />
-
-            <DeferredResearchSection build={async () => <FedLiquiditySection
-                data={await fedLiquidityRead}
-                ti={ti}
-                formatValue={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />} />
-
-            <DeferredResearchSection build={async () => <SofrIorbSection
-                data={await sofrIorbRead}
-                ti={ti}
-                formatPct={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
-                formatSpread={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />} />
-
-            <DeferredResearchSection build={async () => <CpiEffectsSection
-                data={await cpiEffectsRead}
-                ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
-                formatMonth={(period) => f.formatMarketDate(`${period}-01`, { month: 'long', year: 'numeric' })}
-            />} />
-
-            <DeferredResearchSection build={async () => <TreasuryAuctionsSection
-                data={await treasuryAuctionsRead}
-                ti={ti}
-                formatRate={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
-                formatMoneyUsd={(value) => f.formatMoney(value, 'USD', { maximumFractionDigits: 0 })}
-                formatDate={(iso) => f.formatMarketDate(iso)}
-            />} />
 
             <section aria-labelledby="k8-title">
                 <h2 id="k8-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.k8Title')}</h2>
@@ -331,6 +212,116 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 )}
                 <Pager page={digest.page} size={digest.page_size} total={digest.total} param="k8" other={macroPage} ti={ti} />
             </section>
+
+            <Indicator build={async () => <EurostatSection
+                data={await eurostatRead}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <EcbSection
+                data={await ecbRead}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <CotSection
+                data={await cotRead}
+                ti={ti}
+                locale={f.locale}
+                formatValue={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+            />} />
+
+            <Indicator build={async () => <BeaSection
+                data={await beaRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatLevel={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <CensusSection
+                data={await censusRead}
+                ti={ti}
+                formatNumber={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatMoneyUsd={(value) => f.formatMoney(value, 'USD', { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <TreasurySection
+                data={await treasuryRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <SofrSection
+                data={await sofrRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 })}
+                formatDailyValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <WorldBankSection
+                data={await worldBankRead}
+                ti={ti}
+                formatValue={(group, value) =>
+                    group === 'wb_pib' || group === 'wb_poblacion'
+                        ? f.formatNumber(value, { maximumFractionDigits: 0 })
+                        : f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            />} />
+
+            <Indicator build={async () => <OecdSection
+                data={await oecdRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 6 })}
+            />} />
+
+            <Indicator build={async () => <BlsSection
+                data={await blsRead}
+                ti={ti}
+                formatValue={(id, value) =>
+                    f.formatNumber(value, id === 'bls_empleo'
+                        ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
+                        : id === 'bls_cpi'
+                            ? { minimumFractionDigits: 3, maximumFractionDigits: 3 }
+                            : { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+            />} />
+
+            <Indicator build={async () => <FedLiquiditySection
+                data={await fedLiquidityRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <SofrIorbSection
+                data={await sofrIorbRead}
+                ti={ti}
+                formatPct={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
+                formatSpread={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <Indicator build={async () => <CpiEffectsSection
+                data={await cpiEffectsRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
+                formatMonth={(period) => f.formatMarketDate(`${period}-01`, { month: 'long', year: 'numeric' })}
+            />} />
+
+            <Indicator build={async () => <TreasuryAuctionsSection
+                data={await treasuryAuctionsRead}
+                ti={ti}
+                formatRate={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
+                formatMoneyUsd={(value) => f.formatMoney(value, 'USD', { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
         </main>
     );
 }
