@@ -27,7 +27,7 @@
     "metaDescription": "GerarAI convierte el research de una empresa en tesis trazables y versionadas: cada afirmación conserva su fuente y cada resultado revisa tu previsión.",
     "ogTitle": "GerarAI: research de empresas con fuentes trazables y tesis versionadas",
     "ogDescription": "Cada afirmación conserva su fuente, cada tesis tiene versión y cada resultado contrasta tu previsión. Metodología pública.",
-    "kicker": "Research OS de inversión fundamental",
+    "kicker": "Inversión con evidencia, sea cual sea tu plazo",
     "titlePre": "Tesis ",
     "titleHighlight": "trazables",
     "titlePost": " que se revisan contra la realidad",
@@ -43,14 +43,8 @@
     "devicePc": "Ver en ordenador",
     "deviceTablet": "Ver en tablet",
     "deviceMobile": "Ver en móvil",
-    "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes; organiza y contrasta tus decisiones con fuentes."
-  },
-  "tour": {
-    "title": "Explora GerarAI antes de entrar",
-    "product": "Qué puedes hacer",
-    "journey": "El recorrido",
-    "transparency": "Cómo leer los datos",
-    "pricing": "Ver planes"
+    "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes; organiza y contrasta tus decisiones con fuentes.",
+    "accessNote": "Te avisamos por email cuando tu cuenta esté lista. Sin tarjeta."
   },
   "product": {
     "kicker": "Todo el ciclo de inversión",
