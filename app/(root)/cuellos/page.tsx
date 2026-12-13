@@ -192,7 +192,7 @@ export default async function CuellosPage({ searchParams }: PageProps) {
   const pageHref = (target: number) => (target <= 1 ? '/cuellos' : `/cuellos?pagina=${target}`);
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
+    <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
       <MarketsHubTabs />
       <header className="border-b border-gray-700/50 pb-5">
         <div className="flex flex-wrap items-center gap-2.5">
