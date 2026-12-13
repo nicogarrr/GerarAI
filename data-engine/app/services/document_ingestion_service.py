@@ -533,8 +533,25 @@ class DocumentIngestionService:
         except Exception:
             db.rollback()
 
+        # Auditor automático tesis vs publicación (determinista, sin LLM):
+        # si el documento contradice/debilita la tesis activa, aviso con cita
+        # exacta. Misma publicación reingerida no duplica ni reabre.
+        thesis_audit_alert_id = None
+        try:
+            from app.services.thesis_publication_audit import (
+                run_publication_thesis_audit,
+            )
+
+            alert = run_publication_thesis_audit(db, company, document)
+            if alert is not None:
+                thesis_audit_alert_id = alert.id
+            db.commit()
+        except Exception:
+            db.rollback()
+
         return {
             "status": "ingested",
+            "thesis_audit_alert_id": thesis_audit_alert_id,
             "ticker": company.ticker,
             "document_id": document.id,
             "chunks": len(chunks),
