@@ -670,10 +670,9 @@ function TodayPriority({
     if (rows.length === 0) return null;
 
     return (
-        <Card data-testid="today-priority">
+        <Card data-testid="today-priority" aria-label={t('home.changes.title')}>
             <CardContent className="pt-4">
-                <h2 className="text-xl font-semibold text-white">{t('home.changes.title')}</h2>
-                <ul className="mt-3 space-y-2">
+                <ul className="space-y-2">
                     {rows.map((row) => (
                         <li key={row.label} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-gray-700/40 bg-surface-2 p-3">
                             <span className="text-sm font-semibold text-gray-300">{row.label}</span>
