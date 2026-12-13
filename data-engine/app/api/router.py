@@ -61,6 +61,7 @@ from app.api.routes import (
     search,
     settings,
     settings_providers,
+    sim_vs_real,
     sotp,
     sources,
     strategy_lab,
@@ -86,6 +87,7 @@ from app.api.routes import (
 
 api_router = APIRouter()
 api_router.include_router(audit.router, tags=["audit"])
+api_router.include_router(sim_vs_real.router, prefix="/behavior", tags=["behavior"])
 api_router.include_router(bottlenecks.router, prefix="/bottlenecks", tags=["bottlenecks"])
 api_router.include_router(cache.router, prefix="/cache", tags=["cache"])
 api_router.include_router(data_health.router, prefix="/data-health", tags=["data-health"])
