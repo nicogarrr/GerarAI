@@ -26,7 +26,6 @@ export async function generateMetadata(): Promise<Metadata> {
     return i18nPageMetadata('bottlenecks.page.metaTitle', 'bottlenecks.page.metaDescription');
 }
 
-import MarketsHubTabs from '@/components/market/MarketsHubTabs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -193,7 +192,6 @@ export default async function CuellosPage({ searchParams }: PageProps) {
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
-      <MarketsHubTabs />
       <header className="border-b border-gray-700/50 pb-5">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="flex items-center gap-1 text-3xl font-bold tracking-tight text-gray-100">{t('bottlenecks.page.title')}{isShared ? <InfoTip label={t('bottlenecks.page.title')}><p>{t('bottlenecks.page.sharedHint')}</p></InfoTip> : null}</h1>
