@@ -57,7 +57,7 @@ export default async function FilingsYoyPage({ params, searchParams }: {
     `/api/companies/${encodeURIComponent(ticker)}/filing-yoy?form=${form}&page=${page}`,
   ).catch(() => null);
   const href = (f: string, p: number) => `/research/${encodeURIComponent(ticker)}/filings?form=${f}&page=${p}`;
-  return <main id="content" tabIndex={-1} className="mx-auto flex max-w-4xl flex-col gap-6">
+  return <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-6">
     <PageHeader title={t('research.filingsYoy.title', { ticker })}
       back={<Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300" href={`/research/${encodeURIComponent(ticker)}`}>{t('research.filingsYoy.back')}</Link>} />
     <nav aria-label={t('research.filingsYoy.reportTypeAria')} className="flex gap-3 text-sm">
