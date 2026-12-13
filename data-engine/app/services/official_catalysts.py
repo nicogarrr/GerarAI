@@ -307,7 +307,7 @@ def extract(text: str, *, terms: Sequence[str], published: date | None, url: str
 def _published(doc: Any) -> date | None:
     v = getattr(doc, "published_at", None)
     if isinstance(v, datetime):
-        return v.date()
+        return v.astimezone(UTC).date() if v.tzinfo is not None else v.date()
     return v if isinstance(v, date) else None
 
 
@@ -322,12 +322,15 @@ def catalysts_for(db: Any, company: Any, *, today: date | None = None) -> list[d
 
     from app.models.entities import Document, DocumentChunk
 
-    today = today or date.today()
+    today = today or datetime.now(UTC).date()
     since = datetime.combine(today - timedelta(days=WINDOW_DAYS), datetime.min.time(), tzinfo=UTC)
+    # La fecha del anuncio, no la del hito. Acotar antes del límite para que las publicaciones
+    # posteriores al corte no desplacen documentos válidos en una reconstrucción histórica.
+    until = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
     try:
         docs = db.scalars(
             select(Document).where(Document.company_id == company.id, Document.retention_tombstoned_at.is_(None),
-                                   Document.published_at.is_not(None), Document.published_at >= since,
+                                   Document.published_at >= since, Document.published_at < until,
                                    Document.source_url.is_not(None))
             .order_by(Document.published_at.desc(), Document.id.desc()).limit(200)).all()
     except Exception as exc:  # noqa: BLE001 - sin documentos, sin catalizadores
