@@ -72,6 +72,8 @@ from app.services.transaction_import_service import (
     _ISIN_RE,
     _MAX_NUMERIC_20_6,
     _MIN_STORED_QUANTITY,
+    ImportReconciliation,
+    ImportStatementCash,
     ParsedTransaction,
     RowValidationError,
     TransactionImportPreviewResponse,
@@ -143,7 +145,7 @@ def _column_map(headers: list[str]) -> dict[str, int]:
     return mapping
 
 
-def _response(total, items, errors, warnings, name) -> TransactionImportPreviewResponse:
+def _response(total, items, errors, warnings, name, statement_cash=None) -> TransactionImportPreviewResponse:
     return TransactionImportPreviewResponse(
         success=not errors,
         total_rows=total,
@@ -153,6 +155,12 @@ def _response(total, items, errors, warnings, name) -> TransactionImportPreviewR
         preview_items=items,
         errors=errors,
         warnings=warnings,
+        # Ancla de cuadre: el saldo final LEIDO del extracto, fechado y con
+        # su fuente (como DEGIRO/MyInvestor). _reconcile lo conserva y la UI
+        # lo pinta junto a la caja de las patas; nunca se aplica a la caja.
+        reconciliation=(
+            ImportReconciliation(statement_cash=statement_cash) if statement_cash else None
+        ),
     )
 
 
@@ -315,7 +323,7 @@ class SpanishCashStatementParser:
         warnings: list[RowValidationError] = []
         skipped = SkipLedger()
         total = 0
-        chain: list[tuple[int, Decimal, Decimal]] = []  # fila, importe, saldo
+        chain: list[tuple[int, str, Decimal, Decimal]] = []  # fila, dia, importe, saldo
         movements_total = Decimal(0)
         for row_no, row in enumerate(rows, start=2):
             if _is_empty(row):
@@ -337,7 +345,7 @@ class SpanishCashStatementParser:
                 continue
             movements_total += amount
             if balance is not None:
-                chain.append((row_no, amount, balance))
+                chain.append((row_no, day, amount, balance))
             kind = _norm_text(f"{category} {concept}")
             if any(word in kind for word in _TRADE_LIKE):
                 warnings.append(RowValidationError(
@@ -349,50 +357,70 @@ class SpanishCashStatementParser:
                 label = category or "sin categoria"
                 skipped.add("type", f"movimiento de efectivo ({label}), no es una operacion de cartera", row_no)
         warnings.extend(skipped.warnings())
-        warnings.extend(self._balance_warnings(chain, movements_total, errors))
+        balance_warnings, closing = self._balance_check(chain, movements_total, errors)
+        warnings.extend(balance_warnings)
         if not chain:
             warnings.append(RowValidationError(
                 row_number=0, field="balance",
                 message=("El extracto no trae columna de saldo: la suma de movimientos "
                          f"es {movements_total:.2f} EUR y no se puede contrastar contra un saldo final")))
-        return _response(total, [], errors, warnings, self.name)
+        # El ancla se emite tambien si la cadena rompe: el saldo final es el
+        # que declara el extracto y la ruptura ya va como error visible;
+        # ocultarlo dejaba al usuario ajustando la caja sin cifra de cuadre.
+        statement_cash = [ImportStatementCash(
+            currency="EUR", amount=float(closing[1]), as_of=closing[0],
+            source=f"{self.name}_saldo_final")] if closing else None
+        return _response(total, [], errors, warnings, self.name,
+                         statement_cash=statement_cash)
 
     @staticmethod
-    def _balance_warnings(chain, movements_total, errors):
-        """Cadena de saldos al céntimo, en el orden del fichero o el inverso."""
-        if len(chain) < 2:
-            return []
+    def _balance_check(chain, movements_total, errors):
+        """Cadena de saldos al céntimo y saldo final (dia, importe) del extracto.
+
+        El sentido de la cadena lo mandan las fechas (ING/Self Bank listan
+        del movimiento mas reciente al mas antiguo); solo si todas caen el
+        mismo dia se decide por el sentido con menos rupturas, como antes.
+        """
+        if not chain:
+            return [], None
         cent = Decimal("0.005")
 
         def breaks(descending: bool) -> list[tuple[int, Decimal]]:
             out = []
             for i in range(len(chain) - 1):
-                row_no, amount, balance = chain[i]
-                next_balance = chain[i + 1][2]
-                expected = next_balance + amount if descending else balance + chain[i + 1][1]
+                row_no, _day, amount, balance = chain[i]
+                next_balance = chain[i + 1][3]
+                expected = next_balance + amount if descending else balance + chain[i + 1][2]
                 actual = balance if descending else next_balance
                 if abs(actual - expected) > cent:
                     out.append((row_no if descending else chain[i + 1][0], actual - expected))
             return out
 
-        desc, asc = breaks(True), breaks(False)
-        descending = len(desc) <= len(asc)
-        found = desc if descending else asc
-        closing = chain[0][2] if descending else chain[-1][2]
-        opening = closing - movements_total
+        if chain[0][1] > chain[-1][1]:
+            descending = True
+        elif chain[0][1] < chain[-1][1]:
+            descending = False
+        else:
+            descending = len(breaks(True)) <= len(breaks(False))
+        closing_row = chain[0] if descending else chain[-1]
+        closing = (closing_row[1], closing_row[3])
+        if len(chain) < 2:
+            return [], closing
+        found = breaks(descending)
+        opening = closing[1] - movements_total
         if not found:
             return [RowValidationError(
                 row_number=0, field="balance",
                 message=(f"Saldo del extracto cuadra al centimo en {len(chain)} movimientos: "
                          f"saldo inicial {opening:.2f} EUR + movimientos {movements_total:.2f} EUR "
-                         f"= saldo final {closing:.2f} EUR"))]
+                         f"= saldo final {closing[1]:.2f} EUR"))], closing
         row_no, diff = found[0]
         errors.append(RowValidationError(
             row_number=row_no, field="balance",
             message=(f"La cadena de saldos no cuadra: diferencia de {diff:.2f} EUR en esta fila "
                      f"({len(found)} ruptura(s) en {len(chain)} movimientos); puede faltar un "
                      "movimiento o sobrar una fila del periodo")))
-        return []
+        return [], closing
 
 
 class IngMovementsParser(SpanishCashStatementParser):
@@ -452,6 +480,8 @@ def preview_norma43(file_bytes: bytes) -> TransactionImportPreviewResponse:
     debe = haber = Decimal(0)
     n_debe = n_haber = 0
     pending: dict | None = None
+    statement_cash: list[ImportStatementCash] = []
+    last_day: str | None = None  # ultimo movimiento de la cuenta en curso
 
     def flush_pending() -> None:
         nonlocal pending
@@ -482,6 +512,7 @@ def preview_norma43(file_bytes: bytes) -> TransactionImportPreviewResponse:
             currency = _CURRENCY_BY_CODE.get(line[47:50].strip(), "EUR")
             debe = haber = Decimal(0)
             n_debe = n_haber = 0
+            last_day = None
         elif code == "22":
             flush_pending()
             total_movements += 1
@@ -493,9 +524,12 @@ def preview_norma43(file_bytes: bytes) -> TransactionImportPreviewResponse:
             else:
                 haber += amount
                 n_haber += 1
+            day = _n43_date(line[10:16])
+            if day is not None and (last_day is None or day > last_day):
+                last_day = day
             pending = {
                 "row": row_no, "amount": signed, "common": line[22:24],
-                "day": _n43_date(line[10:16]) or "fecha no legible", "texts": [],
+                "day": day or "fecha no legible", "texts": [],
             }
         elif code == "23" and pending is not None:
             pending["texts"].append(line[4:42].strip())
@@ -528,9 +562,16 @@ def preview_norma43(file_bytes: bytes) -> TransactionImportPreviewResponse:
                     message=(f"Norma 43 cuenta {account_no} cuadra al centimo: saldo inicial "
                              f"{opening:.2f} {currency} - debe {debe:.2f} + haber {haber:.2f} "
                              f"= saldo final {final:.2f} {currency} ({n_debe + n_haber} movimientos)")))
+            # Una ancla por cuenta (el registro 33 no trae fecha: la del
+            # ultimo movimiento), tambien si no cuadra: el error ya es
+            # visible y el saldo declarado es la cifra contra la que ajustar.
+            statement_cash.append(ImportStatementCash(
+                currency=currency, amount=float(final), as_of=last_day,
+                source="norma43_saldo_final"))
     flush_pending()
     warnings.extend(skipped.warnings())
-    return _response(total_movements, [], errors, warnings, "norma43_movimientos")
+    return _response(total_movements, [], errors, warnings, "norma43_movimientos",
+                     statement_cash=statement_cash or None)
 
 
 FUND_PARSER = FundTransactionsParser()
