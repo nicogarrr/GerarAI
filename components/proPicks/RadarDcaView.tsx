@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -107,6 +108,19 @@ function StatusLine({ item }: { item: RadarDcaOpportunity }) {
     );
 }
 
+function readFilters(params: Pick<URLSearchParams, 'get'> | null) {
+    const page = params?.get('dcaPage') ?? '';
+    const level = params?.get('dcaLevel') ?? '';
+    const sector = params?.get('dcaSector')?.trim() ?? '';
+    return {
+        page: /^[1-9]\d*$/.test(page) && Number.isSafeInteger(Number(page)) ? Number(page) : 1,
+        level: /^[1-4]$/.test(level) ? Number(level) : null,
+        sector: sector.length <= 120 ? sector : '',
+        outsideTracked: params?.get('dcaOutside') === '1',
+        qualityClear: params?.get('dcaQuality') === '1',
+    };
+}
+
 function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
     const t = useT();
     const locale = useLocale();
@@ -120,6 +134,12 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                             Objetivo de 44 px con ticker+nombre. */}
                         <Link
                             href={`/research/${encodeURIComponent(item.ticker)}`}
+                            data-dca-ticker={item.ticker}
+                            onClick={(event) => {
+                                // Solo la visita en esta pestaña debe mover el foco al volver.
+                                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                window.history.replaceState({ ...window.history.state, dcaAnchor: item.ticker }, '');
+                            }}
                             className="inline-flex min-h-11 flex-wrap items-center gap-x-2 text-left"
                         >
                             <span className="font-semibold text-gray-100 underline-offset-4 hover:underline">{item.ticker}</span>
@@ -146,11 +166,11 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
 
 export default function RadarDcaView() {
     const t = useT();
-    const [page, setPage] = useState(1);
-    const [level, setLevel] = useState<number | null>(null);
-    const [sector, setSector] = useState('');
-    const [outsideTracked, setOutsideTracked] = useState(false);
-    const [qualityClear, setQualityClear] = useState(false);
+    const search = useSearchParams();
+    const [filters, setFilters] = useState(() => readFilters(search));
+    const { page, level, sector, outsideTracked, qualityClear } = filters;
+    const region = useRef<HTMLElement>(null);
+    const focusNext = useRef<string | null>(null);
     const [knownSectors, setKnownSectors] = useState<string[]>([]);
     const [retryCycle, setRetryCycle] = useState(0);
     const queryKey = JSON.stringify([page, level, sector, outsideTracked, qualityClear, retryCycle]);
@@ -166,6 +186,46 @@ export default function RadarDcaView() {
         : active?.kind === 'timeout'
             ? t('propicks.radarDca.timeout')
             : null;
+
+    function updateFilters(change: Partial<typeof filters>) {
+        const next = { ...filters, page: 1, ...change };
+        const url = new URL(window.location.href);
+        const params = {
+            dcaPage: next.page === 1 ? null : String(next.page),
+            dcaLevel: next.level === null ? null : String(next.level),
+            dcaSector: next.sector || null,
+            dcaOutside: next.outsideTracked ? '1' : null,
+            dcaQuality: next.qualityClear ? '1' : null,
+        };
+        for (const [key, value] of Object.entries(params)) {
+            if (value === null) url.searchParams.delete(key);
+            else url.searchParams.set(key, value);
+        }
+        // El historial debe volver a la consulta, no a cada ajuste de filtro.
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        focusNext.current = change.page === undefined ? null : '';
+        setFilters(next);
+    }
+
+    useEffect(() => {
+        const { dcaAnchor, ...state } = window.history.state ?? {};
+        if (typeof dcaAnchor !== 'string') return;
+        focusNext.current = dcaAnchor;
+        window.history.replaceState(state, '');
+    }, []);
+
+    useEffect(() => {
+        if (!active || focusNext.current === null) return;
+        const ticker = focusNext.current;
+        focusNext.current = null;
+        const panel = region.current;
+        if (!panel || document.activeElement !== document.body) return;
+        const links = Array.from(panel.querySelectorAll<HTMLAnchorElement>('a[data-dca-ticker]'));
+        // Si el barrido ha cambiado, la fila puede haber desaparecido.
+        const target = links.find((link) => link.dataset.dcaTicker === ticker) ?? links[0] ?? panel;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView?.({ block: 'nearest' });
+    }, [active]);
 
     useEffect(() => {
         let cancelled = false;
@@ -187,7 +247,7 @@ export default function RadarDcaView() {
     }, [page, level, sector, outsideTracked, qualityClear, queryKey]);
 
     return (
-        <section aria-label={t('propicks.radarDca.ariaLabel')} className="space-y-4">
+        <section ref={region} tabIndex={-1} aria-label={t('propicks.radarDca.ariaLabel')} className="space-y-4">
             <h3 className="flex items-center gap-1 text-lg font-bold text-gray-100">{t('propicks.radarDca.ariaLabel')}<InfoTip label={t('propicks.radarDca.ariaLabel')}><p>{t('propicks.radarDca.intro')}</p></InfoTip></h3>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -195,7 +255,7 @@ export default function RadarDcaView() {
                     aria-label={t('propicks.radarDca.levelAria')}
                     className="min-h-[44px] rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
                     value={level == null ? '' : String(level)}
-                    onChange={(e) => { setPage(1); setLevel(e.target.value === '' ? null : Number(e.target.value)); }}
+                    onChange={(e) => updateFilters({ level: e.target.value === '' ? null : Number(e.target.value) })}
                 >
                     <option value="">{t('propicks.radarDca.allLevels')}</option>
                     <option value="4">4X</option>
@@ -206,13 +266,13 @@ export default function RadarDcaView() {
                 {/* El filtro de sector solo se ensena cuando puede filtrar:
                     en vivo solo tenia una opcion («Todos los sectores») y
                     fingia ser un filtro. Aparece tras la primera carga si el
-                    radar devuelve mas de un sector. */}
-                {sectorOptions.length > 1 && (
+                    radar devuelve mas de un sector o al recuperar un filtro activo. */}
+                {(sectorOptions.length > 1 || sector !== '') && (
                 <select
                     aria-label={t('propicks.radarDca.sectorAria')}
-                    className="min-h-[44px] rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
+                    className="min-h-[44px] max-w-full rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
                     value={sector}
-                    onChange={(e) => { setPage(1); setSector(e.target.value); }}
+                    onChange={(e) => updateFilters({ sector: e.target.value })}
                 >
                     <option value="">{t('propicks.radarDca.allSectors')}</option>
                     {sectorOptions.map((s) => (
@@ -225,7 +285,7 @@ export default function RadarDcaView() {
                         type="checkbox"
                         className="h-4 w-4 accent-teal-500"
                         checked={outsideTracked}
-                        onChange={(e) => { setPage(1); setOutsideTracked(e.target.checked); }}
+                        onChange={(e) => updateFilters({ outsideTracked: e.target.checked })}
                     />
                     {t('propicks.radarDca.outsideTracked')}
                 </label>
@@ -234,7 +294,7 @@ export default function RadarDcaView() {
                         type="checkbox"
                         className="h-4 w-4 accent-teal-500"
                         checked={qualityClear}
-                        onChange={(e) => { setPage(1); setQualityClear(e.target.checked); }}
+                        onChange={(e) => updateFilters({ qualityClear: e.target.checked })}
                     />
                     {t('propicks.radarDca.onlyQualityClear')}
                 </label>
@@ -271,7 +331,7 @@ export default function RadarDcaView() {
                         <AlertTriangle aria-hidden="true" className="h-5 w-5 flex-none" />
                         {error}
                     </span>
-                    <Button className="min-h-[44px]" variant="outline" onClick={() => setRetryCycle((c) => c + 1)}>
+                    <Button className="min-h-[44px]" variant="outline" onClick={() => { focusNext.current = ''; setRetryCycle((c) => c + 1); }}>
                         {t('common.actions.retry')}
                     </Button>
                 </Card>
@@ -291,12 +351,12 @@ export default function RadarDcaView() {
                 </ul>
             )}
 
-            {!loading && !error && result && result.total > 0 && (
+            {!loading && !error && result && (result.total > 0 || page > 1) && (
                 <div className="flex items-center justify-between gap-2">
                     <Button
                         className="min-h-[44px]"
                         disabled={page <= 1}
-                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        onClick={() => updateFilters({ page: page - 1 })}
                     >
                         <ChevronLeft aria-hidden="true" className="h-4 w-4" /> {t('propicks.radarDca.previous')}
                     </Button>
@@ -306,7 +366,7 @@ export default function RadarDcaView() {
                     <Button
                         className="min-h-[44px]"
                         disabled={!result.has_more}
-                        onClick={() => setPage((p) => p + 1)}
+                        onClick={() => updateFilters({ page: page + 1 })}
                     >
                         {t('propicks.radarDca.next')} <ChevronRight aria-hidden="true" className="h-4 w-4" />
                     </Button>
