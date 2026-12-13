@@ -90,7 +90,7 @@ export default async function CalendarPage({
     const calendarPromise = getCatalystCalendar();
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-4xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-6">
             <PageHeader
                 kicker={ti('calendar.catalysts.kicker')}
                 title={ti('calendar.catalysts.headerTitle')}
