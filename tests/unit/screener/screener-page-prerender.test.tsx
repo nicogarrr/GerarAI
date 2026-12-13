@@ -102,6 +102,62 @@ beforeEach(() => {
 });
 
 describe('/screener: prerender y cobertura de ramas', () => {
+  it.each([
+    { locale: 'es', label: 'Reintentar', dir: 'desc' },
+    { locale: 'en', label: 'Retry', dir: 'asc' },
+  ])('reintentar conserva sector y orden durante un fallo y una carga fría ($locale)', async ({ locale, label, dir }) => {
+    mocks.locale = locale;
+    const search = { sector: 'Health Care', orden: 'cambio', dir };
+    const error = new AppError('sin red', 'EXTERNAL_API_ERROR', 503);
+    mocks.getScreenerStocksRealWithStatus.mockRejectedValueOnce(error)
+      .mockResolvedValueOnce(screenerOk([], { refreshing: true, universeSize: null }));
+    mocks.getMarketIndicesResult.mockResolvedValueOnce({ data: [], error });
+    for (const count of [2, 1]) {
+      const doc = new DOMParser().parseFromString(await renderHtml(search), 'text/html');
+      const retry = Array.from(doc.querySelectorAll('a')).filter(link => link.textContent?.trim() === label);
+      expect(retry).toHaveLength(count);
+      for (const link of retry) {
+        const url = new URL(link.getAttribute('href')!, 'https://example.test');
+        expect(url.pathname).toBe('/screener');
+        expect(Object.fromEntries(url.searchParams)).toEqual(search);
+      }
+    }
+  });
+
+  it('el reintento no propaga un orden inválido ni parámetros ajenos a la vista', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { unavailable: true }));
+    const doc = new DOMParser().parseFromString(await renderHtml({
+      sector: 'Energy', orden: 'otra', dir: 'asc', pagina: '9',
+    }), 'text/html');
+    const retry = Array.from(doc.querySelectorAll('a')).find(link => link.textContent?.trim() === 'Reintentar');
+    expect(retry?.getAttribute('href')).toBe('/screener?sector=Energy');
+    expect(doc.querySelector('details.md\\:hidden')).toBeNull();
+  });
+
+  it.each([
+    { locale: 'es', label: 'Cambio sesión', direction: 'Menor primero' },
+    { locale: 'en', label: 'Session change', direction: 'Lowest first' },
+  ])('las tarjetas y la tabla comparten el mismo orden y las mismas direcciones ($locale)', async ({ locale, label, direction }) => {
+    mocks.locale = locale;
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
+      rowOf('ACME', { changePercent: 1.75 }),
+      rowOf('NODATA', { changePercent: null }),
+      rowOf('BETA', { changePercent: -1.25 }),
+    ]));
+    const html = await renderHtml({ sector: 'Health Care', orden: 'cambio', dir: 'asc' });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const menu = doc.querySelector('details.md\\:hidden');
+    expect(menu?.querySelector('summary')?.textContent).toContain(label);
+    expect(menu?.querySelector('summary')?.textContent).toContain(direction);
+    const hrefs = (selector: string) => Array.from(doc.querySelectorAll(selector), link => link.getAttribute('href'));
+    expect(hrefs('details a[href*="orden="]')).toEqual(hrefs('thead a[href*="orden="]'));
+    expect(hrefs('thead a[href*="orden="]')).toHaveLength(4);
+    expect(menu?.querySelector('a[aria-current="true"]')?.getAttribute('href'))
+      .toBe('/screener?sector=Health+Care&orden=cambio&dir=desc');
+    expect(hrefs('tbody td[data-col="ticker"] a')).toEqual(['/research/BETA', '/research/ACME', '/research/NODATA']);
+    expect(menu?.querySelector('a[href="/screener?sector=Health%20Care"]')).toBeTruthy();
+  });
+
   it('vista empresas con filas: tabla con ticker, divisa válida y nula, variación nula, market cap nulo y fecha datada', async () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
       rowOf('AAPL', { currency: 'USD', changePercent: 1.25, marketCap: 3e12, priceDate: '2026-11-27' }),

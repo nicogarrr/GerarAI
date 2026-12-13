@@ -245,12 +245,20 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // él se reordenan solo las filas mostradas y la tarjeta lo declara.
   const exploreSort = parseExploreSort(params?.orden, params?.dir);
   const sortedRows = sortExploreRows(rows, exploreSort);
+  // Solo se trasladan el sector y el orden validados. Un reintento no
+  // debe devolver la lista en otro orden sin que el usuario lo pida.
+  const sectorHref = `/screener?sector=${encodeURIComponent(sector)}`;
+  const orderQuery = exploreSort ? `orden=${exploreSort.key}&dir=${exploreSort.dir}` : undefined;
+  const retryHref = orderQuery ? `${sectorHref}&${orderQuery}` : sectorHref;
   const sortColumnLabels: Record<ExploreSortKey, string> = {
     ticker: 'Ticker',
     precio: t('screener.colPrice'),
     cambio: t('screener.colChange'),
     cap: t('screener.colMarketCap'),
   };
+  const sortDirection = exploreSort?.key === 'ticker'
+    ? (exploreSort.dir === 'asc' ? 'A → Z' : 'Z → A')
+    : (exploreSort?.dir === 'asc' ? t('screener.screens.asc') : t('screener.screens.desc'));
   const sortHeader = (key: ExploreSortKey, dataCol: string, className: string) => {
     const active = exploreSort?.key === key;
     return (
@@ -311,7 +319,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         <SectorSelect
           options={SECTORES.map((s) => ({ value: s.en, label: sectorEs(s.en, locale) }))}
           value={sector}
-          extraQuery={exploreSort ? `orden=${exploreSort.key}&dir=${exploreSort.dir}` : undefined}
+          extraQuery={orderQuery}
         />
       </div>
 
@@ -319,6 +327,37 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         <Card className="min-w-0 border-gray-800">
           <CardHeader>
             <CardTitle as="h2" className="text-lg break-words">{t('screener.opportunitiesTitle', { sector: sectorEs(sector, locale) })}</CardTitle>
+            {/* La cabecera de tabla es invisible en las tarjetas móviles.
+                Mismos destinos y criterio de desempate, sin estado paralelo. */}
+            {rows.length > 0 ? (
+              <details className="md:hidden">
+                <summary className="min-h-11 cursor-pointer rounded-lg border border-gray-700 px-3 py-3 text-sm text-teal-300">
+                  {exploreSort
+                    ? `${sortColumnLabels[exploreSort.key]} · ${sortDirection}`
+                    : t('screener.orderBy')}
+                </summary>
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  {(Object.keys(sortColumnLabels) as ExploreSortKey[]).map((key) => (
+                    <Link
+                      key={key}
+                      href={exploreSortHref(sector, exploreSort, key)}
+                      scroll={false}
+                      aria-current={exploreSort?.key === key ? 'true' : undefined}
+                      aria-label={t('screener.sortByColumn', { column: sortColumnLabels[key] })}
+                      className="flex min-h-11 min-w-0 items-center justify-between gap-1 rounded-lg px-2 text-sm text-gray-200 hover:bg-surface-2 aria-current:bg-surface-2 aria-current:text-teal-300"
+                    >
+                      <span className="min-w-0 wrap-anywhere">{sortColumnLabels[key]}</span>
+                      <span aria-hidden="true">{exploreSort?.key === key ? (exploreSort.dir === 'asc' ? '↑' : '↓') : '↕'}</span>
+                    </Link>
+                  ))}
+                </div>
+                {exploreSort ? (
+                  <Link href={sectorHref} scroll={false} className="inline-flex min-h-11 items-center px-2 text-sm text-teal-300">
+                    {t('screener.clearSelection')}
+                  </Link>
+                ) : null}
+              </details>
+            ) : null}
             {exploreSort && rows.length > 0 ? (
               <p className="mt-1 text-sm text-gray-400">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: rows.length })}</p>
             ) : null}
@@ -339,7 +378,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   {t('screener.noDataNow')}
                 </p>
                 <Button asChild className="mt-4 min-h-[44px] px-6">
-                  <Link href={`/screener?sector=${encodeURIComponent(sector)}`}>
+                  <Link href={retryHref}>
                     <RefreshCcw aria-hidden="true" className="h-4 w-4" />
                     {t('common.actions.retry')}
                   </Link>
@@ -357,7 +396,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   {t('screener.loadingPrices')}
                 </p>
                 <Button asChild className="mt-4 min-h-[44px] px-6" variant="outline">
-                  <Link href={`/screener?sector=${encodeURIComponent(sector)}`}>
+                  <Link href={retryHref}>
                     <RefreshCcw aria-hidden="true" className="h-4 w-4" />
                     {t('common.actions.retry')}
                   </Link>
@@ -477,7 +516,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   {t('ui.system.failedDetail')}
                 </p>
                 <Button asChild variant="outline" size="sm" className="mt-4 min-h-[44px]">
-                  <Link href={`/screener?sector=${encodeURIComponent(sector)}`}>
+                  <Link href={retryHref}>
                     <RefreshCcw aria-hidden="true" className="h-4 w-4" />
                     {t('common.actions.retry')}
                   </Link>
