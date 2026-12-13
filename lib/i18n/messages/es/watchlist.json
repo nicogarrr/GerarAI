@@ -28,7 +28,7 @@
     "fairValue": {
       "byThesis": "{count} con tesis publicada",
       "byEngine": "{count} con el motor de valoración",
-      "summary": "Según el valor justo ({source}), frente a {peers} empresas valoradas: {cheap} entre el 20 % más barato · {dear} entre el 20 % más caro",
+      "summary": "Puesto por valor justo frente a {peers} empresas valoradas: {cheap} entre el 20 % más barato · {dear} entre el 20 % más caro",
       "rankQ1": "Entre el 20 % más barato",
       "rankQ2": "Entre el 20–40 % más barato",
       "rankQ3": "Puesto medio por valor",

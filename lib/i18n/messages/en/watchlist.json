@@ -28,7 +28,7 @@
     "fairValue": {
       "byThesis": "{count} with a published thesis",
       "byEngine": "{count} from the valuation engine",
-      "summary": "By fair value ({source}), against {peers} valued companies: {cheap} in the cheapest 20% · {dear} in the most expensive 20%",
+      "summary": "Fair-value rank against {peers} valued companies: {cheap} in the cheapest 20% · {dear} in the most expensive 20%",
       "rankQ1": "In the cheapest 20%",
       "rankQ2": "In the cheapest 20–40%",
       "rankQ3": "Middle rank by value",

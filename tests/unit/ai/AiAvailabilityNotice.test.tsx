@@ -240,3 +240,19 @@ describe('reanudación automática al renovarse la cuota (A16, H4 de A15)', () =
         }
     });
 });
+
+describe('aviso idéntico una sola vez por pantalla (duplicados 13-dic-2026)', () => {
+    function PriorityDemo() {
+        const availability = useAiAvailability('chat');
+        return <div data-testid="priority-slot"><AiAvailabilityNotice availability={availability} dedupePriority={1} /></div>;
+    }
+    it('dos avisos con el mismo estado y motivo pintan uno; el de mayor prioridad gana', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null });
+        const { unmount } = render(<><Demo /><Demo /></>);
+        await waitFor(() => expect(screen.getAllByText(/IA está en pausa/)).toHaveLength(1));
+        unmount();
+        render(<><Demo /><PriorityDemo /></>);
+        await waitFor(() => expect(screen.getAllByText(/IA está en pausa/)).toHaveLength(1));
+        expect(screen.getByTestId('priority-slot')).toHaveTextContent(/IA está en pausa/);
+    });
+});
