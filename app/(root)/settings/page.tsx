@@ -1,4 +1,5 @@
 import { getT, getFormat } from '@/lib/i18n/server';
+import { InfoTip } from '@/components/ui/info-tip';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getDcaAlertSettings } from '@/lib/actions/dca-settings.actions';
@@ -123,13 +124,12 @@ export default async function SettingsPage() {
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
       <SettingsLegacyHashRedirect />
-      <h1 className="text-4xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
+      <h1 className="flex items-center gap-1 text-4xl font-bold tracking-tight text-gray-100">{t('settings.title')}<InfoTip label={t('settings.title')}><p>{t('settings.hub.intro')}</p></InfoTip></h1>
       {/* Sin SettingsNav aquí: las tarjetas de abajo YA son la navegación;
           las pastillas la duplicaban destino por destino. Las subpáginas
           conservan su nav. Seguridad y Ayuda también tienen tarjeta: quien
           busca «contraseña», «exportar/borrar mis datos» o «ayuda» entra
           por Ajustes, no adivinando /security o /help. */}
-      <p className="max-w-3xl text-base leading-relaxed text-gray-400">{t('settings.hub.intro')}</p>
       <div className="grid gap-5 sm:grid-cols-2">
       <HubCard
         href="/settings/perfil"
