@@ -6,6 +6,7 @@ import { dcaEngineText } from '@/lib/dca/engine-text';
 import { Loader2, Play, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { InfoTip } from '@/components/ui/info-tip';
 import DcaHitRatesCard from '@/components/watchlist/DcaHitRatesCard';
 import { getDcaBacktest } from '@/lib/actions/dca-signals.actions';
 import { dcaReasonText } from '@/lib/dca/reason-text';
@@ -187,13 +188,12 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
             <div className="mb-4">
                 <div className="mb-2 flex items-center gap-3">
                     <TrendingUp aria-hidden="true" className="h-6 w-6 text-teal-400" />
-                    <h3 className="text-xl font-bold text-gray-100">{t('propicks.dcaBacktest.title')}</h3>
+                    <h3 className="flex items-center gap-1 text-xl font-bold text-gray-100">{t('propicks.dcaBacktest.title')}<InfoTip label={t('propicks.dcaBacktest.title')}><p>{t('propicks.dcaBacktest.formula')}</p></InfoTip></h3>
                 </div>
+                {/* Una indicación donde se decide: experimental visible;
+                    la fórmula, tras la (i) del título. */}
                 <p role="note" className="mb-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
                     {t('propicks.dcaBacktest.experimental')}
-                </p>
-                <p className="text-sm text-gray-400">
-                    {t('propicks.dcaBacktest.formula')}
                 </p>
             </div>
             {unavailable && unavailableNote && (

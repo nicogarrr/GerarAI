@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import { ArrowDownToLine, ArrowRightLeft, Upload } from 'lucide-react';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
 import { metricLabel } from '@/lib/research/metric-labels';
@@ -257,23 +258,17 @@ export default function MonthlyRebalanceView({
             {picksStatus !== 'ready' ? null : !diff.hasPrevious ? (
                 <Card className="p-4">
                     <div className="mb-3 flex flex-wrap items-center gap-2">
-                        <h4 className="text-sm font-semibold text-gray-200">
+                        <h4 className="flex items-center gap-1 text-sm font-semibold text-gray-200">
                             {t('propicks.rebalance.currentSelection', { month: monthLabel(month, locale) })}
+                            <InfoTip label={t('propicks.rebalance.currentSelection', { month: monthLabel(month, locale) })}>
+                                <p>{t('propicks.rebalance.currentReasonsNote')}</p>
+                                <p>{t('propicks.rebalance.top10Note')}</p>
+                            </InfoTip>
                         </h4>
                         <Badge variant="outline" className="border-gray-600 text-gray-300">
                             {formatNumber(diff.entered.length, { maximumFractionDigits: 0 })}
                         </Badge>
                     </div>
-                    <p className="mb-3 text-xs leading-5 text-gray-500">
-                        {t('propicks.rebalance.currentReasonsNote')}
-                    </p>
-                    {/* 10 frente a 20 (vivo A12): la seleccion vigente es el
-                        Top 10 de la seleccion de 20 (generateProPicksForStrategy
-                        usa limit = 10); sin esta linea el recuento parece un
-                        recorte sin explicar. */}
-                    <p className="mb-3 text-xs leading-5 text-gray-400">
-                        {t('propicks.rebalance.top10Note')}
-                    </p>
                     <MoveList
                         moves={diff.entered}
                         tone="in"

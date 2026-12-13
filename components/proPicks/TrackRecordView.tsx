@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { History, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { InfoTip } from '@/components/ui/info-tip';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
@@ -145,8 +146,13 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
     const share = (v: number | null) => (v === null ? '—' : formatPercent(v, { digits: 0 }));
     return (
         <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-4 text-sm leading-6 text-gray-300">
-            <p className="text-base font-semibold text-gray-100">{t('propicks.trackRecord.proofTitle')}</p>
-            <p className="mt-1">{t('propicks.trackRecord.proofScope')}</p>
+            <p className="flex items-center gap-1 text-base font-semibold text-gray-100">
+                {t('propicks.trackRecord.proofTitle')}
+                <InfoTip label={t('propicks.trackRecord.proofTitle')}>
+                    <p>{t('propicks.trackRecord.proofScope')}</p>
+                    {fxComparable ? <p>{t('propicks.trackRecord.proofFx')}</p> : null}
+                </InfoTip>
+            </p>
             {!fxComparable ? (
                 <p className="mt-1">{t('propicks.trackRecord.proofNotComparable')}</p>
             ) : s.picks_measured_90d === 0 ? (
@@ -183,9 +189,6 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
                         })}</p>
                     )}
                 </>
-            )}
-            {fxComparable && (
-                <p className="mt-1">{t('propicks.trackRecord.proofFx')}</p>
             )}
             {data.cohorts && data.cohorts.length > 0 && (
                 <ul className="mt-2 list-disc space-y-0.5 pl-5">
@@ -246,10 +249,10 @@ export default function TrackRecordView() {
                         {data && data.snapshots_count > 0 && (
                             <span className="text-sm font-normal text-gray-400">· {data.history_label}</span>
                         )}
+                        <InfoTip label={t('propicks.trackRecord.title')}>
+                            <p>{t('propicks.trackRecord.intro')}</p>
+                        </InfoTip>
                     </h4>
-                    <p className="mt-1 max-w-2xl text-sm leading-6 text-gray-400">
-                        {t('propicks.trackRecord.intro')}
-                    </p>
                 </div>
                 <Button onClick={load} disabled={loading} variant="outline" className="h-11 gap-2">
                     {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}

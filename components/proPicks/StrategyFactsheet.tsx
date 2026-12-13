@@ -2,6 +2,7 @@
 
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { getStrategyById } from '@/lib/utils/proPicksStrategies';
 import { CATEGORY_KEYS, CATEGORY_LABEL_EN, CATEGORY_LABEL_ES } from './category-display';
@@ -114,8 +115,7 @@ export default function StrategyFactsheet({
                 <Badge variant="outline" className="mb-3 border-amber-500/50 text-amber-300">
                     {t('propicks.factsheet.unavailableBadge')}
                 </Badge>
-                <h3 className="text-lg font-semibold text-gray-100">{name}</h3>
-                <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-gray-400">{description}</p>
+                <h3 className="flex items-center justify-center gap-1 text-lg font-semibold text-gray-100">{name}<InfoTip label={name}><p>{description}</p></InfoTip></h3>
                 <p className="mx-auto mt-3 max-w-xl text-xs leading-5 text-gray-500">
                     {t('propicks.factsheet.unavailableBefore')}<span className="font-mono">{strategyId}</span>
                     {t('propicks.factsheet.unavailableAfter')}
@@ -139,19 +139,18 @@ export default function StrategyFactsheet({
         return (
             <Card className="p-6">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <h3 className="text-lg font-semibold text-gray-100">{name}</h3>
+                    <h3 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{name}<InfoTip label={name}><p>{description}</p></InfoTip></h3>
                     <Badge variant="outline" className="border-gray-600 text-gray-300">
                         {t('propicks.factsheet.noMetricsBadge')}
                     </Badge>
                 </div>
-                <p className="text-sm leading-6 text-gray-400">{description}</p>
                 {error && (
                     <p role="alert" className="mt-2 text-sm leading-6 text-amber-200/90">{error}</p>
                 )}
 
                 {strategy ? (
                     <div className="mt-4">
-                        <h4 className="text-sm font-semibold text-gray-300">{t('propicks.factsheet.decidesTitle')}</h4>
+                        <h4 className="flex items-center gap-1 text-sm font-semibold text-gray-300">{t('propicks.factsheet.decidesTitle')}<InfoTip label={t('propicks.factsheet.decidesTitle')}><p>{t('propicks.factsheet.weightsNote', { score: formatNumber(strategy.filters.minScore ?? 0, { maximumFractionDigits: 0 }) })}<span className="font-mono">{t('propicks.factsheet.naMarker')}</span>.</p></InfoTip></h4>
                         <div className="mt-2 grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
                             {CATEGORY_KEYS.map((key) => (
                                 <div
@@ -165,24 +164,14 @@ export default function StrategyFactsheet({
                                 </div>
                             ))}
                         </div>
-                        <p className="mt-2 text-xs leading-5 text-gray-500">
-                            {t('propicks.factsheet.weightsNote', { score: formatNumber(strategy.filters.minScore ?? 0, { maximumFractionDigits: 0 }) })}
-                            <span className="font-mono">{t('propicks.factsheet.naMarker')}</span>.
-                        </p>
                     </div>
                 ) : null}
 
                 <div className="mt-4 rounded-lg border border-gray-700/50 bg-gray-900/50 p-3">
-                    <h4 className="text-sm font-semibold text-gray-300">{t('propicks.factsheet.whyNoFiguresTitle')}</h4>
-                    <p className="mt-1 text-xs leading-5 text-gray-500">
-                        {t('propicks.factsheet.whyNoFiguresBefore')}<em>{t('propicks.factsheet.whyNoFiguresEmphasis')}</em>{' '}
-                        {t('propicks.factsheet.whyNoFiguresAfter')}
-                    </p>
-                    <p className="mt-2 text-xs leading-5 text-gray-500">
-                        {t('propicks.factsheet.onlyBacktestBefore')}{' '}
-                        <span className="font-medium text-gray-300">{t('propicks.factsheet.backtestTab')}</span>{' '}
-                        {t('propicks.factsheet.onlyBacktestAfter')}
-                    </p>
+                    <h4 className="flex items-center gap-1 text-sm font-semibold text-gray-300">{t('propicks.factsheet.whyNoFiguresTitle')}<InfoTip label={t('propicks.factsheet.whyNoFiguresTitle')}>
+                        <p>{t('propicks.factsheet.whyNoFiguresBefore')}<em>{t('propicks.factsheet.whyNoFiguresEmphasis')}</em>{' '}{t('propicks.factsheet.whyNoFiguresAfter')}</p>
+                        <p>{t('propicks.factsheet.onlyBacktestBefore')}{' '}<span className="font-medium text-gray-100">{t('propicks.factsheet.backtestTab')}</span>{' '}{t('propicks.factsheet.onlyBacktestAfter')}</p>
+                    </InfoTip></h4>
                 </div>
             </Card>
         );
@@ -194,12 +183,11 @@ export default function StrategyFactsheet({
     return (
         <Card className="p-4 sm:p-6">
             <div className="mb-1 flex flex-wrap items-center gap-2">
-                <h3 className="text-lg font-semibold text-gray-100">{name}</h3>
+                <h3 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{name}<InfoTip label={name}><p>{description}</p><p>{t('propicks.factsheet.footer')}</p></InfoTip></h3>
                 <Badge variant="outline" className="border-teal-500/50 text-teal-300">
                     {t('propicks.factsheet.globalBadge')}
                 </Badge>
             </div>
-            <p className="text-sm leading-6 text-gray-400">{description}</p>
             <p className="mt-1 text-xs text-gray-500">
                 {t('propicks.factsheet.period', {
                     from: period?.start ? formatUserDate(period.start) : t('propicks.factsheet.noData'),
@@ -228,9 +216,6 @@ export default function StrategyFactsheet({
                 />
                 <Metric label={t('propicks.factsheet.excessVsSpy')} value={fmtPct(m.exceso)} footnote={t('propicks.factsheet.excessNote')} />
             </div>
-            <p className="mt-4 text-xs leading-5 text-gray-500">
-                {t('propicks.factsheet.footer')}
-            </p>
         </Card>
     );
 }

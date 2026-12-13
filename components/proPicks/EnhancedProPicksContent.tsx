@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import Link from 'next/link';
 import { TrendingUp, Sparkles, ArrowRight, Loader2, RefreshCw, Clock, Plus, Check } from 'lucide-react';
 import EnhancedProPicksFilters, { ProPicksFilters } from './EnhancedProPicksFilters';
@@ -305,6 +306,15 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                             <Badge variant="outline" className="text-teal-400 border-teal-400">
                                 {picks.length > 0 ? t('propicks.content.top', { count: formatNumber(picks.length, { maximumFractionDigits: 0 }) }) : t('propicks.content.noSelection')}
                             </Badge>
+                            {picks.length > 0 ? (
+                                <InfoTip label={t('propicks.content.top', { count: formatNumber(picks.length, { maximumFractionDigits: 0 }) })}>
+                                    <p>{t('propicks.content.dcfExcludedNote')}</p>
+                                    <p>{t('propicks.content.marginNote')}</p>
+                                    <p>{t('propicks.content.confidence')}: {t('propicks.content.confidenceNote')}</p>
+                                    <p>{t('propicks.content.gradeLegend')}</p>
+                                    {neutralNote ? <p>{neutralNote.marker} {neutralNote.text}</p> : null}
+                                </InfoTip>
+                            ) : null}
                         </div>
                         {loading && (
                             <div aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400">
@@ -317,34 +327,6 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         <p className="text-sm text-gray-400">
                             {t('propicks.content.appliedSummary', { score: appliedFilters.minScore, sort: t(SORT_LABEL_KEYS[appliedFilters.sortBy]) })}
                         </p>
-                    ) : null}
-                    {/* Notas que se repetian en las 20 tarjetas (40 bloques
-                        identicos en vivo): una sola vez aqui, junto a los
-                        picks. La del margen explica por que un valor «caro»
-                        (margen de seguridad negativo: NVDA -30,6 %, META
-                        -14,7 %, AAPL -71,9 % en vivo) puede liderar el
-                        ranking: el margen no puntua. */}
-                    {picks.length > 0 ? (
-                        <div className="mt-3 space-y-2 rounded-md border border-gray-700/60 bg-surface-2/40 p-3.5 text-sm leading-6">
-                            <p className="text-amber-200">{t('propicks.content.dcfExcludedNote')}</p>
-                            <p className="text-gray-300">{t('propicks.content.marginNote')}</p>
-                            <p className="text-gray-300">
-                                {t('propicks.content.confidence')}: {t('propicks.content.confidenceNote')}
-                            </p>
-                        </div>
-                    ) : null}
-                    {/* Leyenda de grados y de n/d*: el badge (A/B/…) y el «n/d*»
-                        de las categorías no decían qué significan. */}
-                    {picks.length > 0 ? (
-                        <p className="mt-2 text-sm leading-6 text-gray-400">{t('propicks.content.gradeLegend')}</p>
-                    ) : null}
-                    {/* Cobertura junto a los picks, no enterrada bajo la
-                        tarjeta de refresco de la barra lateral: en vivo el
-                        «9 de 20 sin datos» es la única explicación de por
-                        qué 9 tarjetas marcan n/d, y se leía en letra pequeña
-                        gris al final de la columna. Ronda A12. */}
-                    {neutralNote ? (
-                        <p className="mt-2 text-sm leading-6 text-gray-400">{neutralNote.marker} {neutralNote.text}</p>
                     ) : null}
                 </div>
 

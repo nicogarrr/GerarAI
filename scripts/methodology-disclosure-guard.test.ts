@@ -33,14 +33,16 @@ test('el desplegable es nativo, sin estado de apertura JS y cerrado por defecto'
     assert.match(disclosure, /CircleHelp/);
 });
 
-test('propicks colapsa el muro del embudo y mantiene su copy íntegro', () => {
-    assert.match(propicks, /<MethodologyDisclosure>/);
-    assert.match(propicks, /import \{ MethodologyDisclosure \} from '@\/components\/ui\/methodology-disclosure';/);
-    // El copy explicativo no se borra: se mueve dentro del desplegable.
+test('propicks: explicación y metodología tras la (i) del título, copy íntegro', () => {
+    // Orden 2026-12-13: la explicación va a la viñeta (i) junto al título y
+    // no sale hasta clicar/tocar/ratón; sustituye al pliegue en cabecera.
+    assert.match(propicks, /<InfoTip label=\{t\('propicks\.page\.title'\)\}>/);
+    assert.match(propicks, /import \{ InfoTip \} from '@\/components\/ui\/info-tip';/);
+    // El copy explicativo no se borra: se mueve dentro de la (i).
     assert.match(propicks, /El embudo v1 puntúa cada categoría cuando hay datos/);
     assert.match(propicks, /baseline\s+walk-forward aparte/);
     // Y ya no es un párrafo suelto en la cabecera.
-    assert.ok(!/<p className="text-sm text-gray-500">/.test(propicks), 'queda un muro suelto en la cabecera de propicks');
+    assert.ok(!/<p className="mb-3 max-w-2xl/.test(propicks), 'queda el subtítulo suelto en la cabecera de propicks');
 });
 
 test('risk deja una línea de orientación y colapsa alcance y límites', () => {

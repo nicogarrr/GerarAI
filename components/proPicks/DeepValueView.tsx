@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Card } from '@/components/ui/card';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { getDeepValue, type DeepValueItem, type DeepValueResult, type PropicksLoadCause } from '@/lib/actions/propicks-deep-value.actions';
@@ -120,18 +121,12 @@ export default function DeepValueView() {
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-lg font-bold text-gray-100">{t('propicks.deepValue.title')}</h3>
+                <h3 className="flex items-center gap-1 text-lg font-bold text-gray-100">{t('propicks.deepValue.title')}<InfoTip label={t('propicks.deepValue.title')}><p>{data?.rotulo ?? t('propicks.deepValue.label')}</p></InfoTip></h3>
                 <Button onClick={load} disabled={loading} variant="outline" className="h-11 gap-2">
                     {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
                     {t('propicks.deepValue.refresh')}
                 </Button>
             </div>
-
-            {/* Rotulo honesto de la estrategia: deep value NO es el filtro de
-                calidad; el texto llega del servidor en cada respuesta. */}
-            <Card role="note" className="rounded-lg border border-teal-800/60 bg-teal-950/20 p-3 text-sm text-teal-200">
-                {data?.rotulo ?? t('propicks.deepValue.label')}
-            </Card>
 
             <div className="flex flex-wrap gap-2">
                 {PB_OPTIONS.map((value) => ({
@@ -262,8 +257,7 @@ export function DeepValueResultSections({ data }: { data: DeepValueResult }) {
             <DeepValueCards items={ranked} />
         </section>
         {pending.length > 0 && <section data-testid="deep-value-review" aria-label={t('propicks.deepValue.reviewTitle')} className="space-y-3">
-            <h4 className="font-semibold text-amber-300">{t('propicks.deepValue.reviewTitle')}</h4>
-            <p className="text-sm text-gray-400">{t('propicks.deepValue.reviewNote')}</p>
+            <h4 className="flex items-center gap-1 font-semibold text-amber-300">{t('propicks.deepValue.reviewTitle')}<InfoTip label={t('propicks.deepValue.reviewTitle')}><p>{t('propicks.deepValue.reviewNote')}</p></InfoTip></h4>
             <DeepValueCards items={pending} pending />
         </section>}
     </div>;
