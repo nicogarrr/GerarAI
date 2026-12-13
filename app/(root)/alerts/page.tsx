@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CalendarDays, Cable, ChevronDown } from 'lucide-react';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 import { PageHeader } from '@/components/ui/page-header';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -29,21 +31,41 @@ export default async function AlertsPage() {
     } catch {
         userId = null;
     }
+    const actionsLabel = ti('alerts.view.menuEllipsis');
+    const actions = (
+        <div className="flex flex-col gap-1 text-sm text-gray-300 lg:flex-row lg:flex-wrap lg:items-center lg:gap-4">
+            <Link href="/settings/conexiones" className="inline-flex min-h-11 items-center gap-2 rounded-md hover:text-teal-200">
+                <Cable aria-hidden="true" className="size-4 shrink-0 text-teal-300" />
+                {ti('alerts.header.channelsLink')}
+            </Link>
+            <Link href="/calendar/resultados" className="inline-flex min-h-11 items-center gap-2 rounded-md hover:text-teal-200">
+                <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-teal-300" />
+                {ti('alerts.header.resultsLink')}
+            </Link>
+            <JourneyHelpLink journey="alertas" label={ti('alerts.helpJourney')} />
+        </div>
+    );
+
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
-            {/* Ancho de escritorio (A12): max-w-5xl dejaba ~450 px vacíos a cada
-    lado a 1920 px y la lista de reglas se estiraba en vertical; mismo
-    tope que /knowledge (W17) y que la ficha de research. */}
-            <PageHeader
-                title={ti('alerts.header.title')}
-                actions={
-                    <div className="flex flex-wrap items-center gap-3">
-                        <Link href="/settings/conexiones" className="inline-flex min-h-11 items-center text-sm text-teal-300 transition-colors hover:text-teal-200">{ti('alerts.header.channelsLink')}</Link>
-                        <Link href="/calendar/resultados" className="inline-flex min-h-11 items-center text-sm text-gray-400 transition-colors hover:text-teal-200">{ti('alerts.header.resultsLink')}</Link>
-                        <JourneyHelpLink journey="alertas" label={ti('alerts.helpJourney')} />
-                    </div>
-                }
-            />
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 lg:gap-6">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+                <PageHeader title={ti('alerts.header.title')} className="border-0 pb-0" />
+                <div className="hidden lg:block">{actions}</div>
+                <Popover>
+                    <PopoverTrigger className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:border-gray-500 focus-visible:outline-teal-300 lg:hidden">
+                        {actionsLabel}
+                        <ChevronDown aria-hidden="true" className="size-4" />
+                    </PopoverTrigger>
+                    <PopoverContent
+                        align="end"
+                        collisionPadding={12}
+                        aria-label={actionsLabel}
+                        className="max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border-gray-700 bg-surface-1 px-4 py-2 lg:hidden"
+                    >
+                        {actions}
+                    </PopoverContent>
+                </Popover>
+            </div>
 
             <AlertsManager userId={userId} deliveryChannels={<DeliveryChannelsPanel />} defaultAlertType={horizonDefaults(horizon).alertType} />
         </main>

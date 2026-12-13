@@ -407,8 +407,9 @@ describe('copy de staleness', () => {
 
 describe('canales reales', () => {
     it('nombra la app como canal y enlaza Ajustes sin prometer Telegram sin configurar', async () => {
+        api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
-        expect(screen.getByText('Canales: en la app')).toBeVisible();
+        expect(screen.getByText('Canales: En la app')).toBeVisible();
         const settings = screen.getByRole('link', { name: 'Telegram sin configurar' });
         expect(settings).toHaveAttribute('href', '/settings/conexiones');
         expect(screen.getByRole('link', { name: /^correo y push/ })).toHaveAttribute('href', '#canales-entrega');
