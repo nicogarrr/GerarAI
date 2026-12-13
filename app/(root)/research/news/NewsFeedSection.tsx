@@ -30,19 +30,24 @@ export async function NewsFeedSection({ lane, ticker, page, tickerContextPromise
   // Carril «Para ti»: solo empresas de la cartera y la watchlist del usuario
   // (relevancia por contexto; el backend recibe los tickers explícitos). En el
   // resto de carriles el contexto se resuelve en paralelo con el feed.
+  // El contexto puede fallar antes de que llegue la lista o no consumirse
+  // (noticias sin ticker). La promesa original sigue propagando su error
+  // a los consumidores; nunca lo convertimos en una lista vacía.
+  void tickerContextPromise.catch(() => undefined);
+  let personalContext: Awaited<typeof tickerContextPromise> | undefined;
   let paraTiTickers: string[] = [];
   let contextWarning: 'partial' | 'total' | null = null;
   let failedSource: 'portfolio' | 'watchlist' | null = null;
   if (lane === 'para-ti') {
-    const awaitedContext = await tickerContextPromise;
-    const { availability } = awaitedContext;
+    personalContext = await tickerContextPromise;
+    const { availability } = personalContext;
     if (!availability.portfolio && !availability.watchlist) {
       contextWarning = 'total';
     } else if (!availability.portfolio || !availability.watchlist) {
       contextWarning = 'partial';
       failedSource = availability.portfolio ? 'watchlist' : 'portfolio';
     }
-    paraTiTickers = [...new Set([...awaitedContext.portfolioTickers, ...awaitedContext.watchlistTickers])];
+    paraTiTickers = [...new Set([...personalContext.portfolioTickers, ...personalContext.watchlistTickers])];
   }
   // Fallo total del contexto: no hay forma honesta de elegir «Para ti»; error
   // con reintento, NUNCA el estado vacío normal (que afirmaría «no sigues
@@ -86,14 +91,11 @@ export async function NewsFeedSection({ lane, ticker, page, tickerContextPromise
             paraTiTickers,
           );
   } catch (error) {
-    // Con salida temprana la promesa del contexto quedaría sin consumir.
-    tickerContextPromise.catch(() => undefined);
     if (isBackendUnavailableError(error)) {
       return <BackendOffline feature={t('research.newsFeature')} retryHref={retryHref} />;
     }
     throw error;
   }
-  const tickerContext = await tickerContextPromise;
   const hasMore = fetched.length > NEWS_PAGE_SIZE;
   const events = dedupeNewsEvents(fetched.slice(0, NEWS_PAGE_SIZE));
 
@@ -118,8 +120,9 @@ export async function NewsFeedSection({ lane, ticker, page, tickerContextPromise
         lane={lane}
         page={page}
         ticker={ticker}
-        portfolioTickers={tickerContext.portfolioTickers}
-        watchlistTickers={tickerContext.watchlistTickers}
+        portfolioTickers={personalContext?.portfolioTickers ?? []}
+        watchlistTickers={personalContext?.watchlistTickers ?? []}
+        pendingContext={lane === 'para-ti' ? undefined : tickerContextPromise}
       />
     </>
   );

@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import type { TickerContext } from '@/lib/actions/ticker-context.actions';
 import { AlertTriangle } from 'lucide-react';
 import { getLocale, getT } from '@/lib/i18n/server';
 import type { Locale } from '@/lib/i18n/locale';
@@ -290,6 +292,23 @@ function ContextAndCoverage({ event, t, locale }: { event: ResearchNewsEvent; t:
   );
 }
 
+// Una pareja de índices por página, compartida por todas las filas. Los
+// conjuntos se usan solo en servidor: al cliente llegan únicamente etiquetas.
+function badgeSets(context: TickerContext) {
+  return {
+    portfolioTickers: new Set(context.portfolioTickers),
+    watchlistTickers: new Set(context.watchlistTickers),
+  };
+}
+
+async function DeferredBadges({ sets, ticker, locale }: {
+  sets: Promise<ReturnType<typeof badgeSets>>;
+  ticker: string;
+  locale: Locale;
+}) {
+  return <TickerContextBadges ticker={ticker} locale={locale} {...await sets} />;
+}
+
 export async function NewsEventsFlow({
   events,
   hasMore,
@@ -298,6 +317,7 @@ export async function NewsEventsFlow({
   ticker,
   portfolioTickers,
   watchlistTickers,
+  pendingContext,
   inFicha = false,
 }: {
   events: ResearchNewsEvent[];
@@ -307,6 +327,8 @@ export async function NewsEventsFlow({
   ticker?: string | null;
   portfolioTickers: string[];
   watchlistTickers: string[];
+  /** El contexto solo decora los carriles generales. La ficha y «Para ti» ya tienen las listas. */
+  pendingContext?: Promise<TickerContext>;
   /** true dentro de la ficha de empresa: sin filtro de carriles (es una sola
    *  empresa) y la paginación apunta a ?view=fuentes#noticias, no a /research/news. */
   inFicha?: boolean;
@@ -315,6 +337,7 @@ export async function NewsEventsFlow({
   const locale = await getLocale();
   const portfolioSet = new Set(portfolioTickers);
   const watchlistSet = new Set(watchlistTickers);
+  const pendingSets = pendingContext && events.some(event => event.ticker) ? pendingContext.then(badgeSets) : null;
   // Carril macro sin frescura: la API sirve el archivo reciente (fuente
   // caída). Se anuncia con la fecha real del evento más reciente; nunca se
   // finge frescura (medido en prod 30-oct-2026: GDELT >72h sin responder).
@@ -386,8 +409,8 @@ export async function NewsEventsFlow({
             <tbody className="block space-y-3 md:table-row-group md:space-y-0">
               {events.map((event) => (
                 <tr key={event.id} className="block break-words rounded-lg border border-gray-800 bg-black/20 p-3 align-top md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:bg-transparent md:p-0 md:last:border-0">
-                  <th className="block text-left text-sm font-semibold md:table-cell md:py-2.5" scope="row">
-                    <span className="block text-xs font-normal normal-case text-gray-500 md:hidden">{t('research.flow.colTicker')}</span>
+                  <th className="flex flex-wrap items-center gap-x-2 text-left text-sm font-semibold md:table-cell md:w-28 md:min-w-28 md:py-2.5" scope="row">
+                    <span className="block basis-full text-xs font-normal normal-case text-gray-500 md:hidden">{t('research.flow.colTicker')}</span>
                     {event.ticker ? (
                       <Link
                         className="inline-flex min-h-11 min-w-11 items-center text-teal-300 hover:text-teal-200"
@@ -398,7 +421,11 @@ export async function NewsEventsFlow({
                     ) : (
                       <span className="text-gray-500">—</span>
                     )}
-                    {event.ticker ? (
+                    {event.ticker && pendingSets ? (
+                      <Suspense fallback={null}>
+                        <DeferredBadges sets={pendingSets} ticker={event.ticker} locale={locale} />
+                      </Suspense>
+                    ) : event.ticker ? (
                       <TickerContextBadges
                         locale={locale}
                         portfolioTickers={portfolioSet}
@@ -406,7 +433,7 @@ export async function NewsEventsFlow({
                         watchlistTickers={watchlistSet}
                       />
                     ) : null}
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <div className="mt-1 flex basis-full flex-wrap items-center gap-2">
                       <MacroChip event={event} t={t} locale={locale} />
                       <GobiernoChip event={event} t={t} />
                       <CoverageChip event={event} t={t} />
