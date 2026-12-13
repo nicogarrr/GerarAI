@@ -16,10 +16,9 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     const missing: string[] = [];
     for (const [route, areas] of Object.entries(computed.routes)) {
       const loaded = new Set([...(ROUTE_AREAS[route] ?? []), ...CORE_AREAS]);
-      // LAZY_AREAS no se precargan por ruta a propósito (auditoría 3, P1 n.º 5):
-      // las cubre la red de seguridad (se descargan al pedir una de sus claves)
-      // y la precarga en idle de LocaleProvider, así que no son «missing».
+      // El tour se recupera bajo demanda, pero /inicio ya usa home.* en SSR.
       const lazy = new Set(SCRIPT_LAZY as readonly string[]);
+      if (route === '/inicio') lazy.delete('home');
       for (const area of areas) if (!loaded.has(area) && !lazy.has(area)) missing.push(`${route}: ${area}`);
     }
     for (const area of computed.notFound) if (!NOT_FOUND_AREAS.includes(area) && !(CORE_AREAS as readonly string[]).includes(area) && !(SCRIPT_LAZY as readonly string[]).includes(area)) missing.push(`404: ${area}`);
@@ -56,10 +55,7 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
 
   it('una página como /inicio no necesita las áreas de otras secciones', () => {
     const inicio = ROUTE_AREAS['/inicio'];
-    // 'home' y 'settings' ya no se precargan por ruta (LAZY_AREAS, auditoría 3
-    // P1 n.º 5): el tour (home.tour.*) y los ajustes se descargan bajo demanda
-    // (red de seguridad) o en idle; /inicio no los necesita en primer pintado.
-    expect(inicio).not.toContain('home');
+    expect(inicio).toContain('home');
     expect(inicio).not.toContain('settings');
     expect(inicio).toContain('portfolio');
     expect(inicio).toContain('researchShared');
@@ -80,10 +76,10 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(ROUTE_AREAS['/']).toContain('landing');
   });
 
-  it('ninguna ruta precarga home ni settings (ahorro de BASE_AREAS)', () => {
+  it('solo /inicio precarga home, nunca el layout compartido ni el 404', () => {
     expect([...SCRIPT_LAZY].sort()).toEqual(['home', 'settings']);
     for (const [route, areas] of Object.entries(ROUTE_AREAS)) {
-      expect(areas, route).not.toContain('home');
+      expect(areas.includes('home'), route).toBe(route === '/inicio');
       expect(areas, route).not.toContain('settings');
     }
     expect(NOT_FOUND_AREAS).not.toContain('home');
@@ -158,21 +154,23 @@ describe('LocaleProvider en producción (navegador): carga por área', () => {
 
   it('en /inicio espera a sus áreas antes de pintar y no pide las de otras secciones', async () => {
     const { LocaleProvider, useT, hasSpanishAreas, loads } = await setup('/inicio');
-    // La sonda usa portfolio: 'home' ya NO viene precargada (LAZY_AREAS,
-    // auditoría 3 P1 n.º 5). Antes sí, porque el 404 de la app (que cualquier
-    // ruta puede servir) monta el layout autenticado con el GuidedTour (#6328),
-    // cuyos textos home.tour.* hacían que 'home' fuese área de cada ruta; ahora
-    // el tour se descarga bajo demanda o en idle.
+    const titles: string[] = [];
+    expect(hasSpanishAreas(['home'])).toBe(false);
     expect(hasSpanishAreas(['portfolio'])).toBe(false);
     expect(hasSpanishAreas(['common'])).toBe(true);
     function Probe() {
       const t = useT();
-      return <span>{t('portfolio.holdings.title')}</span>;
+      const title = t('home.overview.title');
+      titles.push(title);
+      return <><h1>{title}</h1><span>{t('portfolio.holdings.title')}</span></>;
     }
     await act(async () => {
       render(<Suspense fallback={<span>cargando</span>}><LocaleProvider locale="es"><Probe /></LocaleProvider></Suspense>);
     });
     expect(await screen.findByText('Posiciones actuales')).toBeInTheDocument();
+    // No basta con acabar traducido: un primer título vacío ya rompió la hidratación.
+    expect(titles[0]).toBe('Qué ha cambiado');
+    expect(loads.filter(area => area === 'home')).toHaveLength(1);
     expect(loads).toContain('portfolio');
     expect(loads).not.toContain('taxes');
     expect(hasSpanishAreas(['taxes'])).toBe(false);
