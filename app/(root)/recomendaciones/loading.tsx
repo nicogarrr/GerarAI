@@ -21,7 +21,7 @@ export default async function RecomendacionesLoading() {
       timeoutMs={RECOMMENDATIONS_TIMEOUT_MS}
       skeleton={
     <main className="mx-auto w-full max-w-3xl" aria-busy="true">
-      <div className="h-7 w-48 animate-pulse rounded bg-gray-800" />
+      <h1 className="flex min-h-11 items-center text-xl font-semibold text-gray-50">{ti('recommendations.page.title')}</h1>
       <div className="mt-2 h-4 w-full max-w-xl animate-pulse rounded bg-gray-800" />
       <div className="mt-2 h-4 w-72 animate-pulse rounded bg-gray-800" />
       <div className="mt-4 space-y-3">

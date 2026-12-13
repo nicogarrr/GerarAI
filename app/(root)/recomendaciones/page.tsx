@@ -7,6 +7,7 @@ import { getRecommendations } from '@/lib/actions/recommendations.actions';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { rankingItem } from '@/lib/research/recommendations';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -98,7 +99,7 @@ export default async function RecomendacionesPage() {
             {t('recommendations.page.summaryLow')} · {counts.sin_base}{' '}
             {t('recommendations.page.summaryNoBase')}
           </p>
-          <RecommendationsRanking items={items} origins={origins} />
+          <RecommendationsRanking items={items.map(rankingItem)} origins={origins} />
           {batch.missing.length > 0 ? (
             <p className="mt-4 text-sm text-gray-400">
               {t('recommendations.page.missingTickers', { tickers: batch.missing.join(', ') })}

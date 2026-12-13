@@ -1,7 +1,12 @@
-import Link from 'next/link';
+'use client';
 
-import { getFormat, getT } from '@/lib/i18n/server';
-import type { Recommendation } from '@/lib/research/recommendations';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef } from 'react';
+
+import { useFormat, useT } from '@/lib/i18n/client';
+import type { RankingItem, Recommendation } from '@/lib/research/recommendations';
+import { paginateItems } from '@/lib/ux/pagination';
 
 /** Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100. */
 export const SCORE_BLOCK_MAX: Record<string, number> = {
@@ -54,7 +59,7 @@ const VERDICT_BADGE: Record<Recommendation['verdict'], string> = {
 };
 
 /** Ranking por puntuación (sin base al final), desempate por confianza y ticker. */
-export function sortRecommendations(items: Recommendation[]): Recommendation[] {
+export function sortRecommendations<T extends Pick<Recommendation, 'ticker' | 'score' | 'confidence'>>(items: T[]): T[] {
   return [...items].sort(
     (a, b) =>
       (b.score ?? -1) - (a.score ?? -1) ||
@@ -78,16 +83,16 @@ export type RecommendationOrigin = 'portfolio' | 'watchlist' | 'both';
  * hueco principal. El aviso «no es asesoramiento» va una sola vez, completo,
  * en la cabecera de la página: repetirlo en cada fila era ruido.
  */
-export async function RecommendationsRanking({
+export function RecommendationsRanking({
   items,
   origins,
 }: {
-  items: Recommendation[];
+  items: RankingItem[];
   origins: Record<string, RecommendationOrigin>;
 }) {
-  const t = await getT();
+  const t = useT();
   // Números con las reglas del locale de la request (nunca coma a fuego).
-  const fmt = await getFormat();
+  const fmt = useFormat();
   // Claves literales: TranslationKey no admite claves dinámicas.
   const blockLabels: Record<ScoreBlock, string> = {
     valoracion: t('recommendations.scoreBlocks.valoracion'),
@@ -101,10 +106,52 @@ export async function RecommendationsRanking({
     dca: t('recommendations.scoreBlocks.dca'),
     cartera: t('recommendations.scoreBlocks.cartera'),
   };
-  const ranked = sortRecommendations(items);
+  const search = useSearchParams();
+  const ranked = useMemo(() => sortRecommendations(items), [items]);
+  const slice = paginateItems(ranked, Number(search.get('page') ?? 1));
+  const list = useRef<HTMLOListElement>(null);
+  const focusOnChange = useRef(false);
+  useEffect(() => {
+    if (!focusOnChange.current) return;
+    focusOnChange.current = false;
+    list.current?.focus({ preventScroll: true });
+    list.current?.scrollIntoView?.({ block: 'start' });
+  }, [slice.page]);
+
+  // La consulta ya contiene el ranking completo. La History API de Next
+  // sincroniza useSearchParams y Atrás/Adelante sin volver a pedir el lote.
+  function changePage(page: number) {
+    const url = new URL(window.location.href);
+    if (page === 1) url.searchParams.delete('page');
+    else url.searchParams.set('page', String(page));
+    focusOnChange.current = true;
+    window.history.pushState(null, '', url);
+  }
+
+  const label = t('recommendations.page.title');
+  const buttonClass = 'min-h-11 rounded-lg border border-gray-700 px-3 text-sm text-sky-300 hover:bg-gray-800 disabled:opacity-50';
+  const pager = slice.pages > 1 ? (
+    <nav aria-label={t('ui.pagination.aria', { label })} className="mt-4 flex flex-wrap items-center justify-between gap-2">
+      <button type="button" className={buttonClass} aria-label={t('ui.pagination.prevAria', { label })}
+        disabled={slice.page === 1} onClick={() => changePage(slice.page - 1)}>
+        {t('ui.pagination.prev')}
+      </button>
+      <span className="text-sm tabular-nums text-gray-300" aria-current="page">
+        {slice.from}–{slice.to} / {ranked.length}
+      </span>
+      <button type="button" className={buttonClass} aria-label={t('ui.pagination.nextAria', { label })}
+        disabled={slice.page === slice.pages} onClick={() => changePage(slice.page + 1)}>
+        {t('ui.pagination.next')}
+      </button>
+    </nav>
+  ) : null;
   return (
-    <ol className="mt-4 space-y-3">
-      {ranked.map((rec) => {
+    <>
+    {pager}
+    <ol ref={list} start={slice.from || 1} tabIndex={-1}
+      aria-label={`${label}: ${slice.from}–${slice.to} / ${ranked.length}`}
+      className="mt-4 scroll-mt-24 space-y-3">
+      {slice.items.map((rec) => {
         const origin = origins[rec.ticker];
         const components = rec.score_components ?? {};
         const blocksPresent = rec.confidence_blocks_present;
@@ -193,9 +240,9 @@ export async function RecommendationsRanking({
                     );
                   })}
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-gray-400">
+                <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs leading-relaxed text-gray-400">
                   {SCORE_BLOCK_ORDER.map((block) => (
-                    <span key={block} className="mr-3 whitespace-nowrap">
+                    <span key={block} className="whitespace-nowrap">
                       {blockLabels[block]} {components[block] ?? 0}/{SCORE_BLOCK_MAX[block]}
                     </span>
                   ))}
@@ -237,5 +284,7 @@ export async function RecommendationsRanking({
         );
       })}
     </ol>
+    {pager}
+    </>
   );
 }

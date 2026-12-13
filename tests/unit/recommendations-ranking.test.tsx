@@ -1,24 +1,25 @@
 /** Ranking de recomendaciones: etiqueta combinada de cobertura fijada con
  * fixtures sintéticos (es/en) y formato numérico ligado al locale. El aviso
  * de universo truncado se fija en recomendaciones-page.test.tsx. */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en' }));
 
-vi.mock('@/lib/i18n/server', async () => {
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+vi.mock('@/lib/i18n/client', async () => {
   const { createTranslator } = await import('@/lib/i18n/translate');
   const { createFormatters } = await import('@/lib/format');
   return {
-    getT: async () => createTranslator(h.locale),
-    getFormat: async () => createFormatters(h.locale),
+    useT: () => createTranslator(h.locale),
+    useFormat: () => createFormatters(h.locale),
   };
 });
 
 
 
 import { RecommendationsRanking } from '@/components/research/RecommendationsRanking';
-import type { Recommendation } from '@/lib/research/recommendations';
+import { rankingItem, type Recommendation } from '@/lib/research/recommendations';
 
 /** Espacios normales, duros y estrechos colapsan: lo que se fija es la cifra. */
 const squash = (s: string) => s.replace(/[\s  ]+/g, ' ');
@@ -60,11 +61,12 @@ const fixture: Recommendation = {
 };
 
 async function renderRow() {
-  render(await RecommendationsRanking({ items: [fixture], origins: { ACME: 'portfolio' } }));
+  render(<RecommendationsRanking items={[rankingItem(fixture)]} origins={{ ACME: 'portfolio' }} />);
 }
 
 beforeEach(() => {
   h.locale = 'es';
+  window.history.replaceState(null, '', '/recomendaciones');
 });
 
 describe('etiqueta combinada de cobertura (UX-5)', () => {
@@ -88,8 +90,54 @@ describe('formato ligado al locale', () => {
     await renderRow();
     expect(squash(screen.getByTestId('recommendation-ACME').textContent ?? '')).toContain('+12,5 %');
     h.locale = 'en';
-    render(await RecommendationsRanking({ items: [fixture], origins: { ACME: 'portfolio' } }));
+    render(<RecommendationsRanking items={[rankingItem(fixture)]} origins={{ ACME: 'portfolio' }} />);
     expect(squash(screen.getAllByTestId('recommendation-ACME')[1].textContent ?? '')).toContain('+12.5%');
   });
 });
 
+describe('ranking paginado en memoria', () => {
+  const rows = Array.from({ length: 22 }, (_, i) =>
+    rankingItem({ ...fixture, ticker: `ZZ${String(i).padStart(2, '0')}`, score: i < 21 ? i : null }),
+  );
+  const list = (items = rows) => <RecommendationsRanking items={items} origins={{}} />;
+
+  it('ordena globalmente antes del corte, mantiene los enlaces y conserva la URL', () => {
+    window.history.replaceState(null, '', '/recomendaciones?filter=portfolio#ranking');
+    const { rerender } = render(list());
+    expect(screen.getAllByRole('listitem')).toHaveLength(10);
+    expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('data-testid', 'recommendation-ZZ20');
+    expect(screen.getByRole('link', { name: 'ZZ20' })).toHaveAttribute('href', '/research/ZZ20');
+    expect(screen.getAllByRole('link', { name: 'Ver tesis' })[0]).toHaveAttribute('href', '/research/ZZ20/tesis');
+    expect(screen.getAllByRole('button', { name: /Página anterior/ })[0]).toBeDisabled();
+    fireEvent.click(screen.getAllByRole('button', { name: /Página siguiente/ })[1]);
+    expect(location.search).toBe('?filter=portfolio&page=2');
+    expect(location.hash).toBe('#ranking');
+    rerender(list());
+    expect(screen.getByRole('list')).toHaveFocus();
+    expect(screen.getByRole('list')).toHaveAttribute('start', '11');
+    expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('data-testid', 'recommendation-ZZ10');
+    fireEvent.click(screen.getAllByRole('button', { name: /Página anterior/ })[0]);
+    expect(location.search).toBe('?filter=portfolio');
+  });
+
+  it('acota el enlace directo y presenta el cero por delante de sin base', () => {
+    h.locale = 'en';
+    window.history.replaceState(null, '', '?page=99');
+    const { rerender } = render(list());
+    expect(screen.getAllByRole('listitem').map((i) => i.dataset.testid))
+      .toEqual(['recommendation-ZZ00', 'recommendation-ZZ21']);
+    expect(screen.getAllByRole('button', { name: /Next page/ })[0]).toBeDisabled();
+    expect(screen.getAllByText('21–22 / 22')).toHaveLength(2);
+    rerender(list(rows.slice(0, 3)));
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('no envía al cliente el análisis ni las fuentes fuera del resumen', () => {
+    const row = rankingItem(fixture);
+    expect(row.missing_data).toEqual([fixture.missing_data[0]]);
+    expect(row).not.toHaveProperty('sources');
+    expect(row).not.toHaveProperty('risks');
+    expect(row.fair_value).toEqual({ thesis_version: 3 });
+  });
+});

@@ -74,3 +74,19 @@ export interface Recommendation {
 export interface RecommendationsBatchResponse {
   items: Record<string, Recommendation>;
 }
+
+/** Solo los campos visibles: no enviar al navegador el análisis completo de cada empresa. */
+export function rankingItem(rec: Recommendation) {
+  const {
+    ticker, verdict, verdict_label, score, score_max, confidence, score_components,
+    confidence_blocks_present, confidence_blocks_total, confidence_cap, confidence_cap_reason, upside_pct, what,
+  } = rec;
+  return {
+    ticker, verdict, verdict_label, score, score_max, confidence, score_components,
+    confidence_blocks_present, confidence_blocks_total, confidence_cap, confidence_cap_reason, upside_pct, what,
+    missing_data: rec.missing_data.slice(0, 1),
+    fair_value: rec.fair_value ? { thesis_version: rec.fair_value.thesis_version } : null,
+  };
+}
+
+export type RankingItem = ReturnType<typeof rankingItem>;

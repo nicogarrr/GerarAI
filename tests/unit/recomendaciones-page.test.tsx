@@ -4,7 +4,7 @@
  * por un stub porque jsdom no renderiza server components asíncronos
  * anidados (patrón de tests/unit/taxes/tax-page.test.tsx); las filas se
  * fijan en recommendations-ranking.test.tsx. */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -79,6 +79,10 @@ describe('estado vacío (A14)', () => {
     expect(screen.getByRole('link', { name: 'Cartera' })).toHaveAttribute('href', '/portfolio');
     expect(screen.queryByRole('link', { name: 'Resumen' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Watchlist' })).toHaveAttribute('href', '/watchlist');
+    const info = screen.getByRole('button', { name: /Más información: Recomendaciones/ });
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(info);
+    expect(info).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'ProPicks' })).toHaveAttribute('href', '/propicks');
   });
 });
