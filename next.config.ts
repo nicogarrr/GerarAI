@@ -117,6 +117,12 @@ const nextConfig: NextConfig = {
             // fusionar las pestañas del hub Inversores/Senales de 10 a 4.
             { source: '/inversores/mas-compradas', destination: '/ownership?vista=mas-compradas', permanent: true },
             { source: '/inversores/solape', destination: '/ownership?vista=solape', permanent: true },
+            // Canales y Vídeos retirados (Nico, 2026-12-13): canales era una
+            // lista estática sin uso y vídeos salía vacío en 34 de 37
+            // inversores. Los enlaces viejos (con ?inversor= incluido, la
+            // query se descarta) aterrizan en destinos vivos, no en 404.
+            { source: '/inversores/canales', destination: '/inversores/aprender', permanent: true },
+            { source: '/inversores/videos', destination: '/inversores', permanent: true },
         ];
     },
     async headers() {

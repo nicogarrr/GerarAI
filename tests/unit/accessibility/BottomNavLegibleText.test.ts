@@ -16,13 +16,6 @@ function src(path: string): string {
     return readFileSync(join(ROOT, path), 'utf8');
 }
 
-describe('HubNav: una sola barra en /inversores/canales', () => {
-    it('no pinta la barra de Inversores cuando la ruta pertenece a Biblioteca', () => {
-        const s = src('app/(root)/inversores/_components/HubNav.tsx');
-        expect(s).toContain('pathname.startsWith("/inversores/canales")');
-        expect(s).toContain('return null');
-    });
-});
 
 describe('BottomNav: cinco destinos, etiqueta legible y Cerebro fuera de la rejilla', () => {
     it('la etiqueta lleva text-[11px] min-[360px]:text-xs', () => {

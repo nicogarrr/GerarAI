@@ -117,7 +117,6 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     // SUBROUTE_LABELS/humanizeSlug.
     '/inversores/aprender': 'subnav propio de Inversores (HubNav); índice de Aprender (Opción A, decisión de Nico 2026-10-20)',
     '/inversores/cartas': 'subnav propio de Inversores (HubNav)',
-    '/inversores/videos': 'subnav propio de Inversores (HubNav)',
     '/inversores/conceptos': 'subnav propio de Inversores (HubNav)',
     '/politicos': 'redirect de compatibilidad a /insider#politicos (la lista es una sección de Insiders; Nico 2026-11-08: sin pestañas nuevas)',
     // El asistente de research se unificó en el Cerebro: la ruta queda solo
@@ -201,8 +200,7 @@ test('SectionNav se deriva del catálogo y cede en el hub fusionado Inversores/S
     // Decision de Nico (WhatsApp 2026-10-20 00:59): /inversores, /insider y
     // /ownership comparten el HubNav del hub fusionado (4 pestañas), asi que
     // SectionNav se excluye ahi por ruta. Revierte la mitad de #1924 (doble
-    // barra): una sola barra, la del hub. /inversores/canales sigue fuera
-    // porque pertenece al hub Biblioteca.
+    // barra): una sola barra, la del hub.
     const literals = [...nav.matchAll(/'(\/[^']*)'/g)].map((m) => m[1]).filter((l) => l.startsWith('/'));
     // Calendarios (/calendar, /macro-calendar, /corporate-actions) tambien se
     // excluyen: CalendarTabs es su unica barra, con «Cartera» de primera pestaña
@@ -215,7 +213,6 @@ test('SectionNav se deriva del catálogo y cede en el hub fusionado Inversores/S
         '/insider/',
         '/inversores',
         '/inversores/',
-        '/inversores/canales',
         '/macro-calendar',
         '/ownership',
         '/ownership/',

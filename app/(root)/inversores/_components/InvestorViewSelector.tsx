@@ -14,7 +14,6 @@ export function InvestorViewSelector({ slug, view }: { slug: string; view: strin
         distribucion: t('investors.views.distribucion'),
         cambios: t('investors.views.cambios'),
         cartas: t('investors.views.cartas'),
-        videos: t('investors.views.videos'),
     };
     return (
         <select

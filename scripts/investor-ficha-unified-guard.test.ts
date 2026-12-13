@@ -11,7 +11,7 @@ test('ficha: selector de inversor y contenido propio sin otra barra', () => {
     assert.match(page, /<InvestorSelector investors=\{choices.investors\}/);
     assert.match(page, /<InvestorViewSelector/);
     assert.match(page, /view === "cartas" \? <InvestorLetters/);
-    assert.match(page, /view === "videos" \? <InvestorVideos videos=\{investor.videos\}/);
+    assert.doesNotMatch(page, /InvestorVideos|view === "videos"/);
     // #2971 (Nico) añadió a propósito los conceptos al pie de la ficha; lo
     // que sigue prohibido es una segunda barra de navegación.
     assert.doesNotMatch(page, /<nav/);
@@ -40,11 +40,11 @@ test('cartas: nunca mezcla un autor distinto ni documentos sin preparar', () => 
     assert.equal(JSON.stringify(exports.investorLetters('desconocido', docs)), '[]');
 });
 
-test('Aprender enlaza Conceptos, Canales y Videos; lectores viejos siguen accesibles', () => {
+test('Aprender enlaza solo Conceptos; lectores viejos siguen accesibles', () => {
     const page = read('app/(root)/inversores/aprender/page.tsx');
-    assert.doesNotMatch(page, /href: '\/inversores\/cartas'/); assert.match(page, /href: '\/inversores\/videos'/);
+    assert.doesNotMatch(page, /href: '\/inversores\/cartas'/);
+    assert.doesNotMatch(page, /href: '\/inversores\/(videos|canales)'/);
     assert.match(page, /href: '\/inversores\/conceptos'/);
-    assert.match(page, /href: '\/inversores\/canales'/);
     assert.match(read('app/(root)/inversores/cartas/[id]/page.tsx'), /investorLetters\(inversor, \[letter\]\)/);
 });
 

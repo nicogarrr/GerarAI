@@ -124,7 +124,7 @@ test("hub exposes each section with selected state and real page navigation", ()
   const nav = read("app/(root)/inversores/_components/HubNav.tsx");
   // Barra final del hub fusionado (decisión de Nico, WhatsApp 2026-10-20
   // 00:59 y 01:15): 4 destinos. Carteras queda dentro de Inversores (PR 1);
-  // Cartas, Vídeos y Conceptos cuelgan de Aprender (PR 3 los fusiona).
+  // Cartas y Conceptos cuelgan de Aprender (PR 3 los fusiona).
   for (const name of [
     "Inversores",
     "13F",
@@ -133,8 +133,4 @@ test("hub exposes each section with selected state and real page navigation", ()
     "aria-current",
   ])
     assert.ok(nav.includes(name));
-  const video = read("app/(root)/inversores/videos/page.tsx");
-  assert.match(video, /Pagination/);
-  assert.match(video, /some\(\(item\) => item.slug === inversor\)/);
-  assert.ok(!video.includes("Promise.all"));
 });

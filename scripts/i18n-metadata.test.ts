@@ -23,7 +23,6 @@ const pages: Array<[string, string, string]> = [
   ['app/(root)/temas/page.tsx', 'themes.page.metaTitle', 'themes.page.metaDescription'],
   ['app/(root)/inversores/page.tsx', 'investors.hub.title', 'investors.hub.description'],
   ['app/(root)/inversores/aprender/page.tsx', 'investors.learn.metaTitle', 'investors.learn.description'],
-  ['app/(root)/inversores/canales/page.tsx', 'investors.channels.title', 'investors.channels.description'],
   ['app/(root)/inversores/cartas/page.tsx', 'investors.letters.metaTitle', 'investors.letters.metaDescription'],
   ['app/(root)/inversores/cartas/[id]/page.tsx', 'investors.reader.metaTitle', 'investors.reader.metaDescription'],
 ];
@@ -77,7 +76,6 @@ test('los layouts de auth ya no importan getT sin usarlo', () => {
 const pagesTitleOnly: Array<[string, string]> = [
   ['app/(root)/discover/page.tsx', 'discover.metaTitle'],
   ['app/(root)/inversores/conceptos/page.tsx', 'investors.concepts.metaTitle'],
-  ['app/(root)/inversores/videos/page.tsx', 'investors.videos.metaTitle'],
   ['app/(root)/security/page.tsx', 'security.page.metaTitle'],
   ['app/not-found.tsx', 'errors.notFound.metaTitle'],
 ];

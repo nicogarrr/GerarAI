@@ -25,8 +25,7 @@ const CALENDAR_ROUTES=['/calendar','/macro-calendar','/corporate-actions'];
  * - /inversores tiene su HubNav propio en app/(root)/inversores/layout.tsx:
  *   pintar aqui tambien el grupo apilaba dos barras seguidas (doble subnav).
  * - /inversores, /insider y /ownership comparten el HubNav del hub fusionado
- *   (4 pestañas): se excluyen arriba por ruta. /inversores/canales no, porque
- *   pertenece al hub Biblioteca.
+ *   (4 pestañas): se excluyen arriba por ruta.
  * - /alerts no pinta en el subnav de Watchlist (subnavHide): la campana de
  *   la cabecera ya es la unica entrada a Alertas (auditoria 8, hallazgo 11);
  *   el subnav la repetia. Sigue en el catalogo (migas, buscador, hub).
@@ -58,9 +57,8 @@ export default function SectionNav(){
  // Hub Inversores/Senales fusionado (decision de Nico, WhatsApp 2026-10-20
  // 00:59): /inversores, /insider y /ownership comparten el HubNav de 4
  // pestañas; pintar aqui el subnav de Descubrir era la doble barra.
- // /inversores/canales se queda fuera: pertenece al hub Biblioteca.
  if(pathname==='/insider'||pathname.startsWith('/insider/')||pathname==='/ownership'||pathname.startsWith('/ownership/'))return null;
- if((pathname==='/inversores'||pathname.startsWith('/inversores/'))&&!pathname.startsWith('/inversores/canales'))return null;
+ if(pathname==='/inversores'||pathname.startsWith('/inversores/'))return null;
  const section=sectionForRoute(pathname);
  if(!section)return null;
  const items=flattenNavItems().filter((item)=>item.hub===section&&!item.subnavHide&&!(item.href===pathname&&item.subnavHideSelf));

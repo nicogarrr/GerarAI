@@ -18,9 +18,4 @@ describe('navegación compacta', () => {
         assert.equal(active('/portfolio-copy', '/portfolio'), false);
         assert.equal(active('/research/assistant', '/research/assistant'), true);
     });
-    it('lista de canales sin promesas obsoletas ni texto de relleno', () => {
-        const src = readFileSync('app/(root)/inversores/canales/page.tsx', 'utf8');
-        assert.doesNotMatch(src, /sin avatares copiados|sin vídeos|section.hint/);
-        assert.match(src, /channel.source/);
-    });
 });

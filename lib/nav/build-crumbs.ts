@@ -53,12 +53,11 @@ const HOME_HREF = '/inicio';
  * Senales, Sistema…) no es una miga: no es una pagina y no se puede navegar
  * a él.
  *
- * Hijos que cruzan de hub (/inversores/canales cuelga por URL de Inversores
- * pero pertenece al hub Biblioteca): el nivel intermedio se toma del HUB del
- * item, no del padre por URL. Sin esto las migas decian "Señales > Inversores
- * > Canales" mientras el sidebar resaltaba Biblioteca y el subnav era el de
- * Conocimiento: dos respuestas contradictorias de "donde estoy". Todo se
- * deriva del ROUTE_CATALOG (`hub` de cada item), sin lista de excepciones.
+ * Hijos que cruzan de hub (cuelgan por URL de una sección pero pertenecen a
+ * otro hub): el nivel intermedio se toma del HUB del item, no del padre por
+ * URL, para que migas, sidebar y subnav no den dos respuestas
+ * contradictorias de "donde estoy". Todo se deriva del ROUTE_CATALOG
+ * (`hub` de cada item), sin lista de excepciones.
  */
 export function buildCrumbs(pathname: string): Crumb[] {
   const items = flattenNavItems();
