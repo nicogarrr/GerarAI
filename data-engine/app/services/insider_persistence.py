@@ -56,6 +56,15 @@ def _data_quality(tx: dict) -> dict:
         quality["holdings_after"] = float(tx["shares_owned_after"])
     if tx.get("direct_indirect") in ("D", "I"):
         quality["ownership"] = tx["direct_indirect"]
+    # Derivative-debt units (principal, conversion, underlying): sin esto la
+    # fila persistida vuelve a leerse como acciones x precio por accion.
+    if tx.get("aggregate_principal"):
+        quality["aggregate_principal"] = True
+    for key in ("conversion_price", "underlying_shares"):
+        if tx.get(key) is not None:
+            quality[key] = float(tx[key])
+    if tx.get("underlying_title"):
+        quality["underlying_title"] = str(tx["underlying_title"])[:120]
     return quality
 
 
@@ -129,7 +138,7 @@ def persist_filing(
             row = existing[fp]
             fresh = _data_quality(tx)
             current = dict(row.data_quality or {})
-            missing = {k: v for k, v in fresh.items() if k in ("holdings_after", "ownership") and k not in current}
+            missing = {k: v for k, v in fresh.items() if k in ("holdings_after", "ownership", "aggregate_principal", "conversion_price", "underlying_shares", "underlying_title") and k not in current}
             # A stored JSON null is unknown, not final evidence. Only an explicit
             # transaction-level Boolean can enrich it; never change legacy flags.
             explicit_plan = fresh.get("alignment_10b5_1")
