@@ -23,7 +23,7 @@ export default async function EstrategiasPage() {
         failed = true;
     }
     return (
-        <main className="mx-auto w-full max-w-4xl space-y-4 py-4">
+        <main className="mx-auto w-full max-w-4xl space-y-4">
             <h1 className="flex items-center gap-1 text-xl font-semibold">{t('propicks.audit.title')}<InfoTip label={t('propicks.audit.title')}><p>{t('propicks.audit.intro')}</p></InfoTip></h1>
             <p className="text-xs text-amber-300">{t('propicks.audit.dataCaveat')}</p>
             {failed ? (
