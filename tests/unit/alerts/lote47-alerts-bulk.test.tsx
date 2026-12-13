@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LocaleProvider } from '@/lib/i18n/client';
 import { AlertsList } from '@/components/alerts/AlertsList';
 import type { Alert } from '@/lib/actions/alerts.actions';
 
@@ -17,7 +18,7 @@ const mk = (id: string, symbol: string, extra: Partial<Alert> = {}): Alert => ({
     ...extra,
 });
 
-const setup = (alerts: Alert[], overrides: Record<string, unknown> = {}) => {
+const setup = (alerts: Alert[], overrides: Record<string, unknown> = {}, locale: 'es' | 'en' = 'es') => {
     const actions = {
         onEdit: vi.fn(),
         onSnooze: vi.fn(),
@@ -36,7 +37,7 @@ const setup = (alerts: Alert[], overrides: Record<string, unknown> = {}) => {
         busy: { snoozing: null, deleting: null },
         ...overrides,
     };
-    render(<AlertsList {...props} />);
+    render(<LocaleProvider locale={locale}><AlertsList {...props} /></LocaleProvider>);
     return actions;
 };
 
@@ -44,9 +45,11 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 describe('AlertsList en lote (A13-F2a)', () => {
-    it('50 por página: 12 reglas caben en una sola página', () => {
+    it('empieza con 10; al elegir 50, 12 reglas caben en una sola página', () => {
         const alerts = Array.from({ length: 12 }, (_, i) => mk(`a${i}`, `S${i}`));
         setup(alerts);
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(10);
+        fireEvent.change(screen.getByRole('combobox', { name: 'Valores por página' }), { target: { value: '50' } });
         expect(screen.getAllByTestId('alert-row')).toHaveLength(12);
         expect(screen.getByTestId('alerts-showing').textContent).toBe('Filas 1-12 de 12 valores');
     });
@@ -103,5 +106,53 @@ describe('AlertsList en lote (A13-F2a)', () => {
         setup([mk('a1', 'SAN')], { actions: { onEdit: vi.fn(), onSnooze: vi.fn(), onReactivate: vi.fn(), onDelete: vi.fn() } });
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         expect(screen.queryByText('Seleccionar esta página')).not.toBeInTheDocument();
+    });
+});
+
+describe('tamaño de página y grupos con listas reales simuladas', () => {
+    it.each([
+        ['es', 'Valores por página', 'Buscar por ticker', 'Filas 1-10 de 571 valores', '1 valor'],
+        ['en', 'Tickers per page', 'Search by ticker', 'Rows 1-10 of 571 tickers', '1 ticker'],
+    ] as const)('acota los controles iniciales y busca fuera de la primera página (%s)', async (locale, label, search, range, single) => {
+        const alerts = Array.from({ length: 793 }, (_, i) =>
+            mk(`r${i}`, `T${String(i % 571).padStart(3, '0')}`, { condition: { operator: '>', value: 100 + i } }),
+        );
+        setup(alerts, {}, locale);
+        const size = await screen.findByRole('combobox', { name: label });
+        expect(size).toHaveValue('10');
+        expect(size).toHaveClass('min-h-11');
+        expect(screen.getAllByTestId('alert-group')).toHaveLength(10);
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent(range);
+        expect(document.querySelectorAll('button,input,select,a[href],textarea,summary').length).toBeLessThan(35);
+        const input = screen.getByRole('searchbox', { name: search });
+        input.focus();
+        fireEvent.change(input, { target: { value: 't570' } });
+        expect(input).toHaveFocus();
+        expect(screen.getByTestId('alert-row')).toHaveTextContent('T570');
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent(single);
+        expect(screen.queryByRole('combobox', { name: label })).not.toBeInTheDocument();
+        fireEvent.change(input, { target: { value: '' } });
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent(range);
+    });
+
+    it('mantiene la primera fila visible y conserva el lote exacto al ampliar la página', () => {
+        const alerts = Array.from({ length: 60 }, (_, i) => mk(`a${i}`, `S${i}`));
+        const actions = setup(alerts);
+        const next = screen.getByRole('button', { name: 'Página siguiente: Lista de alertas' });
+        for (let i = 0; i < 3; i++) {
+            next.focus();
+            fireEvent.click(next);
+            expect(screen.getByRole('list', { name: 'Lista de alertas' })).toHaveFocus();
+        }
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 31-40 de 60');
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar las alertas de esta página' }));
+        const size = screen.getByRole('combobox', { name: 'Valores por página' });
+        size.focus();
+        fireEvent.change(size, { target: { value: '25' } });
+        expect(size).toHaveFocus();
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 26-50 de 60');
+        expect(screen.getByRole('checkbox', { name: 'Seleccionar las alertas de esta página' })).toBePartiallyChecked();
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar seleccionadas' }));
+        expect(actions.onBulkDelete).toHaveBeenCalledWith(alerts.slice(30, 40));
     });
 });

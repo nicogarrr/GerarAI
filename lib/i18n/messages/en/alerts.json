@@ -316,6 +316,8 @@
     "noMatch": "No alert matches the filter.",
     "clearFilters": "Clear filters",
     "paginationLabel": "Alert list",
+    "pageSize": "Tickers per page",
+    "showingOne": "1 ticker",
     "showing": "Rows {from}-{to} of {total} tickers",
     "invalidationThreshold": "Invalidation threshold: {threshold}",
     "groupFiredOne": "{count} triggered",

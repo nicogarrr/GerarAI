@@ -21,6 +21,15 @@ vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
         return { result, telegramStatus, recent };
     },
 }));
+// La creación y la edición esperan a resolver los canales. No usar red ni
+// saltar el bloqueo: simular un canal habilitado y esperar a que el botón se active.
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
+    fetchDeliveryChannels: vi.fn(async () => ({
+        telegramSubs: [{ chat_id: 'test', enabled: true, event_type: 'price_alert' }],
+        emailStatus: { email: 'test@example.invalid', smtp: false, preferences: [] },
+        pushStatus: { enabled: true, public_key: 'test', devices: 0, preferences: [] },
+    })),
+}));
 vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/search/TickerSearchInput', () => ({
@@ -61,7 +70,7 @@ const rowCount = () => screen.queryAllByTestId('alert-row').length + screen.quer
 describe('lista compacta de alertas', () => {
     it('69 reglas: resumen con totales y solo 10 entradas visibles', async () => {
         await load();
-        expect(screen.getByTestId('alerts-summary')).toHaveTextContent('69 alertas · 4 disparadas');
+        expect(screen.getByTestId('alerts-summary')).toHaveTextContent('69 alertas en 23 valores · 4 disparadas');
         expect(rowCount()).toBe(10);
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-10 de 23');
     });
@@ -105,7 +114,7 @@ describe('lista compacta de alertas', () => {
         expect(screen.getByRole('button', { name: 'Disparadas' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-4 de 4');
         fireEvent.click(screen.getByRole('button', { name: 'Silenciadas' }));
-        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-1 de 1');
+        expect(screen.getByTestId('alerts-showing')).toHaveTextContent('1 valor');
         fireEvent.click(screen.getByRole('button', { name: 'Precio por encima de' }));
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('de 23');
     });
@@ -238,13 +247,16 @@ describe('recargas tras mutación', () => {
     });
 
     it('editar una regla conserva la búsqueda y el filtro de la lista', async () => {
+        api.getTelegramStatus.mockResolvedValue({ configured: true });
         await load();
         slowRefetch();
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T01' } });
         fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T01' }));
         fireEvent.click(await menuItem(/^Editar alerta:/));
         const dialog = await screen.findByRole('dialog');
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+        const submit = within(dialog).getByRole('button', { name: 'Guardar' });
+        await waitFor(() => expect(submit).toBeEnabled());
+        fireEvent.click(submit);
         await waitFor(() => expect(api.updateAlert).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(toast.success).toHaveBeenCalled());
         expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T01');
@@ -252,6 +264,7 @@ describe('recargas tras mutación', () => {
     });
 
     it('crear una regla conserva la búsqueda y el filtro de la lista', async () => {
+        api.getTelegramStatus.mockResolvedValue({ configured: true });
         api.createAlertResult.mockResolvedValue({ ok: true, alert: make(999, 'XYZ') });
         await load();
         slowRefetch();
@@ -260,7 +273,9 @@ describe('recargas tras mutación', () => {
         const dialog = await screen.findByRole('dialog');
         fireEvent.change(within(dialog).getByLabelText('Símbolo'), { target: { value: 'XYZ' } });
         fireEvent.change(within(dialog).getByLabelText('Precio (divisa de la cotización)'), { target: { value: '100' } });
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Crear alerta' }));
+        const submit = within(dialog).getByRole('button', { name: 'Crear alerta' });
+        await waitFor(() => expect(submit).toBeEnabled());
+        fireEvent.click(submit);
         await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(toast.success).toHaveBeenCalled());
         expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T01');
