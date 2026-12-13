@@ -29,11 +29,16 @@ const AUTHORS: Record<string, string[]> = {
   klarman: ["Seth Klarman"],
 };
 
+export function isLetterInvestor(slug: unknown): slug is string {
+  return typeof slug === "string" && Object.hasOwn(AUTHORS, slug);
+}
+
 export function investorLetters(
   slug: string,
   documents: LetterDoc[],
 ): LetterDoc[] {
-  const aliases = new Set((AUTHORS[slug] ?? []).map(authorKey));
+  if (!isLetterInvestor(slug)) return [];
+  const aliases = new Set(AUTHORS[slug].map(authorKey));
   return documents
     .filter(
       (doc) =>
