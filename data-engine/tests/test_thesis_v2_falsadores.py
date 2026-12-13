@@ -151,3 +151,44 @@ def test_sin_margen_ni_conversion_no_hay_visto_bueno():
     for key in ("margen", "conversion"):
         assert switches[key]["status"] == "No evaluable"
         assert switches[key]["action"] == "Aportar evidencia"
+
+
+@pytest.mark.parametrize("cash", [0, -50])
+def test_caja_cero_o_negativa_acreditada_ev_caja_no_aplica(cash):
+    # EV/caja es indefinido con caja ≤ 0 (runway deja ev_to_cash=None):
+    # con la evidencia completa no es «No evaluable / Aportar evidencia».
+    switches = _read(_company(cash=cash))[2]
+    assert switches["runway"]["status"] == "saltado"
+    assert switches["ev_caja"]["status"] == "No aplica"
+    assert switches["ev_caja"]["action"] == "—"
+
+
+def test_caja_cero_sin_fuente_sigue_sin_evaluar():
+    val = _company(cash=0)
+    val["citations"].pop("cash_and_equivalents")
+    switches = _read(val)[2]
+    assert switches["ev_caja"]["status"] == "No evaluable"
+    assert switches["ev_caja"]["action"] == "Aportar evidencia"
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_apalancamiento_con_escenarios_exige_deuda_del_mismo_cierre(old):
+    # La rama con escenarios también comprueba same_balance: con la deuda
+    # de otro cierre la fila queda «No evaluable», no se evalúa ni desaparece.
+    val = _company(cash=800)
+    val["scenarios"] = _ctx().valuation["scenarios"]
+    val["starting_point"]["ebitda"] = 100.0
+    if old:
+        val["citations"]["total_debt"]["period"] = "2024-12-31:FY"
+    switches = {s["key"]: s for s in T.kill_switches(val, _ctx().history)}
+    assert switches["apalancamiento"]["status"] == ("No evaluable" if old else "ok")
+    if old:
+        assert switches["apalancamiento"]["action"] == "Aportar evidencia"
+
+
+def test_apalancamiento_con_escenarios_sin_ebitda_positivo_no_desaparece():
+    val = _company(cash=800)  # ebitda -150: el cociente no es comparable
+    val["scenarios"] = _ctx().valuation["scenarios"]
+    switches = {s["key"]: s for s in T.kill_switches(val, _ctx().history)}
+    assert switches["apalancamiento"]["status"] == "No evaluable"
+    assert switches["apalancamiento"]["action"] == "Aportar evidencia"
