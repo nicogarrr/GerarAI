@@ -268,7 +268,6 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/proPicks/DcaBacktestPanel.tsx': 'useState, useTransition, jsx-onSubmit, jsx-onChange',
   'app/(root)/inversores/_components/HubNav.tsx': 'usePathname',
   'app/(root)/inversores/_components/PaginationNav.tsx': 'useT',
-  'app/(root)/inversores/_components/InvestorVideos.tsx': 'useT, useLocale',
   'app/(root)/inversores/_components/IngestLettersButton.tsx': 'useState, jsx-onClick',
   'app/(root)/inversores/_components/SyncPortfoliosButton.tsx': 'useState, jsx-onClick',
   'app/(root)/ownership/SyncButton.tsx': 'useTransition, useState, jsx-onClick',
@@ -326,7 +325,6 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/layout/Sidebar.tsx': 'usePathname, useState, browser:document, jsx-onClick',
   // pestañas, sondeo cada minuto y botón de refresco manual del panel /mercados.
   'components/markets/LiveMarketsPanel.tsx': 'useState, useEffect, useCallback, jsx-onClick',
-  'components/media/YouTubeEmbed.tsx': 'useState, jsx-onClick',
   'components/plan/DeleteContributionButton.tsx': 'useRouter, useState, jsx-onClick, importa cliente: components/ui/confirm-dialog.tsx',
   'components/plan/PlanContributionDialog.tsx': 'useRouter, useState, jsx-onOpenChange, jsx-onSubmit, jsx-onChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/dialog.tsx, importa cliente: components/ui/label.tsx',
   'components/plan/PlanSetupDialog.tsx': 'useRouter, useState, browser:document, jsx-onOpenChange, jsx-onSubmit, jsx-onChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/dialog.tsx, importa cliente: components/ui/label.tsx',
