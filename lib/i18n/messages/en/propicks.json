@@ -259,6 +259,7 @@
     "gemBadge": "💎 GEM",
     "score": "Score",
     "upside": "Upside (12m)",
+    "recordedPrice": "Recorded price · {date}",
     "upsideCue": "estimated · funnel {date}",
     "upsideCueNoDate": "estimated · funnel",
     "catValue": "Value",
