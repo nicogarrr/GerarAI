@@ -1673,11 +1673,42 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                             {fmt.formatUserDateTime(entry.updated_at)}
                           </span>
                         </div>
+                        {entry.valuation?.expected_value != null ? (
+                          <p className="mt-2 text-sm tabular-nums text-gray-200" data-testid="thesis-history-fair-value">
+                            {t('research.fichaHistoryFairValue', {
+                              value: fmt.formatPrice(entry.valuation.expected_value, entry.valuation.currency ?? undefined),
+                            })}
+                            {entry.valuation.bear_value != null && entry.valuation.bull_value != null
+                              ? ` · ${t('research.fichaHistoryRange', {
+                                  low: fmt.formatPrice(entry.valuation.bear_value, entry.valuation.currency ?? undefined),
+                                  high: fmt.formatPrice(entry.valuation.bull_value, entry.valuation.currency ?? undefined),
+                                })}`
+                              : ''}
+                            {entry.diff?.fair_value_change_pct != null
+                              ? ` · ${t('research.fichaHistoryChange', {
+                                  pct: fmt.formatPercent(entry.diff.fair_value_change_pct / 100, { digits: 1, signDisplay: 'always' }),
+                                })}`
+                              : ''}
+                            {entry.valuation.current_price != null
+                              ? ` · ${t('research.fichaHistoryPriceThen', {
+                                  price: fmt.formatPrice(entry.valuation.current_price, entry.valuation.currency ?? undefined),
+                                })}`
+                              : ''}
+                          </p>
+                        ) : null}
                         {entry.diff ? (
                           <p className="mt-2 text-sm leading-6 text-gray-400">{entry.diff.change_summary}</p>
                         ) : (
                           <p className="mt-2 text-xs text-gray-500">{t('research.fichaFirstVersionNoDiff')}</p>
                         )}
+                        {entry.valuation?.withheld_reason ? (
+                          <p className="mt-1 text-xs leading-5 text-amber-200/80">{t('research.fichaHistoryArchived')}</p>
+                        ) : null}
+                        {entry.diff?.affected_assumptions?.length ? (
+                          <p className="mt-1 text-xs leading-5 text-gray-500">
+                            {t('research.fichaHistoryAssumptions', { list: entry.diff.affected_assumptions.join(', ') })}
+                          </p>
+                        ) : null}
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-gray-500">
                           <span>{t('research.fichaRedTeamScore', { score: entry.red_team_score })}</span>
                           <span>{t('research.fichaDataConfidence', { score: entry.data_confidence_score })}</span>
