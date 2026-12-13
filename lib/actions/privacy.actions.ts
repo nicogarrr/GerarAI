@@ -60,6 +60,8 @@ async function sessionProfile(fallback: {
             investmentGoals: (user?.investmentGoals as string | undefined) ?? null,
             riskTolerance: (user?.riskTolerance as string | undefined) ?? null,
             preferredIndustry: (user?.preferredIndustry as string | undefined) ?? null,
+            tradingHorizon: (user?.tradingHorizon as string | undefined) ?? null,
+            benchmarkPreference: (user?.benchmarkPreference as string | undefined) ?? null,
         };
     } catch {
         return {

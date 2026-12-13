@@ -14517,8 +14517,50 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** PortfolioBenchmarkComponentOut */
+        PortfolioBenchmarkComponentOut: {
+            /** Asset Class */
+            asset_class: string;
+            /** Currency */
+            currency: string;
+            /** Label */
+            label: string;
+            /** Region */
+            region: string;
+            /** Symbol */
+            symbol: string;
+            /** Total Return */
+            total_return: boolean;
+            /** Weight */
+            weight: number;
+        };
         /** PortfolioBenchmarkOut */
         PortfolioBenchmarkOut: {
+            /**
+             * Benchmark Id
+             * @default sp500
+             */
+            benchmark_id: string;
+            /** Components */
+            components: components["schemas"]["PortfolioBenchmarkComponentOut"][];
+            /**
+             * Kind
+             * @default single
+             * @enum {string}
+             */
+            kind: "single" | "blend" | "custom";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Methodology
+             * @default
+             */
+            methodology: string;
+            /** Missing Components */
+            missing_components: string[];
             /** Alpha Annualized */
             alpha_annualized: number | null;
             /** Benchmark Annualized */
@@ -33663,6 +33705,7 @@ export interface operations {
         parameters: {
             query?: {
                 years?: number;
+                benchmark?: string | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

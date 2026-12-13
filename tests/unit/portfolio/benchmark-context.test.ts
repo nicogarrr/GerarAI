@@ -17,9 +17,34 @@ describe('benchmarkContext: divisa', () => {
         expect(ctx.currencyRelation).toBe('different');
     });
     it('símbolo desconocido: divisa no supuesta', () => {
-        const ctx = benchmarkContext({ symbol: '^IBEX', baseCurrency: 'EUR', horizon: 'medio' });
+        const ctx = benchmarkContext({ symbol: 'XXXX', baseCurrency: 'EUR', horizon: 'medio' });
         expect(ctx.benchmarkCurrency).toBeNull();
         expect(ctx.currencyRelation).toBe('unknown');
+    });
+    it('IBEX 35 en EUR frente a base EUR: misma divisa', () => {
+        const ctx = benchmarkContext({ symbol: '^IBEX', baseCurrency: 'EUR', horizon: 'medio' });
+        expect(ctx.benchmarkCurrency).toBe('EUR');
+        expect(ctx.currencyRelation).toBe('same');
+    });
+    it('mezcla USD+EUR frente a base EUR: sigue mezclando divisa', () => {
+        const ctx = benchmarkContext({
+            symbol: 'URTH 60 % + IEAG.AS 40 %',
+            baseCurrency: 'EUR',
+            horizon: 'largo',
+            components: [{ currency: 'USD' }, { currency: 'EUR' }],
+        });
+        expect(ctx.benchmarkCurrencies).toEqual(['USD', 'EUR']);
+        expect(ctx.benchmarkCurrency).toBeNull();
+        expect(ctx.currencyRelation).toBe('different');
+    });
+    it('mezcla solo EUR frente a base EUR: misma divisa', () => {
+        const ctx = benchmarkContext({
+            symbol: 'MEZCLA EUR',
+            baseCurrency: 'EUR',
+            horizon: 'largo',
+            components: [{ currency: 'EUR' }, { currency: 'EUR' }],
+        });
+        expect(ctx.currencyRelation).toBe('same');
     });
     it('divisa base ausente o no ISO: unknown, nunca same', () => {
         for (const baseCurrency of [null, undefined, '', 'EURO', 'EU', 42]) {

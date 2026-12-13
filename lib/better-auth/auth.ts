@@ -309,6 +309,8 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             preferredIndustry: { type: 'string', required: false },
             // Horizonte: intradia/corto/medio/largo (lib/profile/horizon).
             tradingHorizon: { type: 'string', required: false },
+            // Referencia de comparación elegida (preset o custom:..., máx. 64).
+            benchmarkPreference: { type: 'string', required: false },
         },
         // Autoservicio real: delete-user borra user, sessions y accounts de
         // Mongo. El endpoint publico NO acepta una sesion fresca como unica
