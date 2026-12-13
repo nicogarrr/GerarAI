@@ -30,6 +30,7 @@ from app.services.thesis_watch import (
     decide_watch_event,
     derive_watch_items,
     evaluate_watch_evidence,
+    position_snapshot,
     watch_timeline,
 )
 
@@ -209,3 +210,85 @@ def test_sin_hitos_declarados_no_se_inventa_nada(db):
     timeline = watch_timeline(db, company, force=True)
     assert timeline["items"] == []
     assert "sin hitos declarados" in timeline["note"]
+
+
+def test_misma_cita_por_otra_via_con_accession_no_duplica_ni_reabre(db):
+    company, _thesis = _asts(db)
+    events = evaluate_watch_evidence(
+        db, company, text=ASTS_NEWS, source_url=ASTS_URL, force=True,
+    )
+    assert len(events) == 1
+    # La misma cita reingerida como filing (accession) o documento
+    # (checksum) es la misma evidencia: ni segundo evento ni reapertura.
+    assert evaluate_watch_evidence(
+        db, company, text=ASTS_NEWS, accession="0001193125-26-453758",
+        force=True,
+    ) == []
+    assert evaluate_watch_evidence(
+        db, company, text=ASTS_NEWS, checksum="abc123", force=True,
+    ) == []
+    assert len(list(db.scalars(select(ThesisWatchEvent)).all())) == 1
+    assert len(list(db.scalars(select(ResearchAlert)).all())) == 1
+
+
+def test_aviso_lleva_importe_y_peso_de_cartera(db):
+    company, _thesis = _asts(db)
+    other = _company(db, ticker="OTRA")
+    db.add(Position(
+        company_id=company.id, quantity=Decimal("10"),
+        market_value=Decimal("1000"), currency="USD", base_currency="USD",
+    ))
+    db.add(Position(
+        company_id=other.id, quantity=Decimal("10"),
+        market_value=Decimal("3000"), currency="USD", base_currency="USD",
+    ))
+    db.commit()
+    events = evaluate_watch_evidence(
+        db, company, text=ASTS_NEWS, source_url=ASTS_URL, force=True,
+    )
+    assert len(events) == 1
+    alert = db.get(ResearchAlert, events[0].alert_id)
+    assert alert.metadata_["position"]["weight"] == 0.25
+    assert alert.metadata_["position"]["complete"] is True
+    assert "25.00% de la cartera" in alert.message
+
+
+def test_peso_sin_valorar_nunca_cero_y_denominador_parcial_declarado(db):
+    company, _thesis = _asts(db)
+    other = _company(db, ticker="OTRA")
+    # Propia en suspension: market_value=0 es centinela, no un 0,00 %.
+    db.add(Position(
+        company_id=company.id, quantity=Decimal("10"),
+        market_value=Decimal("0"), currency="USD", base_currency="USD",
+        valuation_hold_reason="split sin precio verificado",
+    ))
+    db.add(Position(
+        company_id=other.id, quantity=Decimal("10"),
+        market_value=Decimal("3000"), currency="USD", base_currency="USD",
+    ))
+    db.commit()
+    snap = position_snapshot(db, company.id)
+    assert snap["held"] is True
+    assert snap["value"] is None and snap["weight"] is None
+    assert "sin valorar" in snap["label"]
+    # La otra posicion pesa sobre la cartera valorada, declarado parcial.
+    snap_other = position_snapshot(db, other.id)
+    assert snap_other["weight"] == 1.0
+    assert snap_other["complete"] is False
+    assert snap_other["excluded_positions"] == 1
+    assert "cartera valorada" in snap_other["label"]
+
+
+def test_decision_idempotente_y_no_cambiable_con_la_misma_evidencia(db):
+    company, _thesis = _asts(db)
+    event = evaluate_watch_evidence(
+        db, company, text=ASTS_NEWS, source_url=ASTS_URL, force=True,
+    )[0]
+    first = decide_watch_event(db, event.id, decision="mantener", actor="nico")
+    again = decide_watch_event(db, event.id, decision="mantener", actor="nico")
+    assert again["already_decided"] is True
+    assert again["journal_id"] == first["journal_id"]
+    assert len(list(db.scalars(select(DecisionJournalEntry)).all())) == 1
+    with pytest.raises(ValueError, match="ya decidido"):
+        decide_watch_event(db, event.id, decision="descartar", actor="nico")
+    assert len(list(db.scalars(select(DecisionJournalEntry)).all())) == 1

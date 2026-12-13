@@ -298,15 +298,17 @@ def evidence_identity(
 ) -> str:
     """Identidad estable de la prueba, no de la via de ingesta.
 
-    La cita normalizada manda: la misma frase sindicada en otra URL es la
-    misma evidencia. Accesion/checksum, cuando existen, la refuerzan.
+    La cita normalizada manda y es TODA la identidad: la misma frase
+    sindicada en otra URL, o reingerida despues como documento con
+    accession/checksum, es la misma evidencia y no duplica ni reabre.
+    Antes el prefijo accession:/checksum: cambiaba la identidad segun la
+    via, asi que la misma cita primero por noticia y luego por filing
+    creaba un segundo evento. Accession/checksum se conservan como
+    metadato del evento, no como identidad. Un restatement con el valor
+    corregido cambia la cita y por tanto la identidad: evidencia nueva.
     """
     normalized_quote = re.sub(r"\s+", " ", _norm(quote)).strip()
     digest = hashlib.sha256(normalized_quote.encode("utf-8")).hexdigest()[:32]
-    if accession:
-        return f"accession:{accession}:{digest}"
-    if checksum:
-        return f"checksum:{checksum}:{digest}"
     return f"quote:{digest}"
 
 
@@ -388,11 +390,20 @@ def evaluate_watch_evidence(
     identity = evidence_identity(
         quote=quote, source_url=source_url, accession=accession, checksum=checksum
     )
-    existing = db.scalar(
-        select(ThesisWatchEvent).where(
-            ThesisWatchEvent.watch_item_id == item.id,
-            ThesisWatchEvent.evidence_identity == identity,
-        )
+    # Identidades legadas con prefijo accession:/checksum: terminan en el
+    # mismo digest: tambien son la misma evidencia y no reabren.
+    digest = identity.rsplit(":", 1)[-1]
+    existing = next(
+        (
+            prior
+            for prior in db.scalars(
+                select(ThesisWatchEvent).where(
+                    ThesisWatchEvent.watch_item_id == item.id
+                )
+            ).all()
+            if prior.evidence_identity.rsplit(":", 1)[-1] == digest
+        ),
+        None,
     )
     if existing is not None:
         return []  # misma evidencia: terminal, aunque el aviso este cerrado
@@ -458,6 +469,9 @@ def evaluate_watch_evidence(
         metadata={"watch_item_id": item.id, "evidence_identity": identity},
         emit=False,
     )
+    # Importe/peso en el propio aviso (no solo al decidir): la misma foto
+    # que Cartera, o «sin posicion»/«sin valorar» declarados, nunca 0.
+    snapshot = position_snapshot(db, company.id)
     alert = reviews.emit_alert(
         db,
         company_id=company.id,
@@ -467,7 +481,8 @@ def evaluate_watch_evidence(
         message=(
             f"Supuesto publicado (v{thesis.version}): «{item.source_quote}»\n"
             f"Evidencia nueva: «{quote}»\n"
-            f"Estado del hito: {state_before} → {state_after}."
+            f"Estado del hito: {state_before} → {state_after}.\n"
+            f"Posicion: {snapshot['label']}."
         ),
         fingerprint_parts=["thesis_watch", str(item.id), identity],
         review_id=review.id if review else None,
@@ -479,6 +494,7 @@ def evaluate_watch_evidence(
             "source_url": source_url,
             "state_before": state_before,
             "state_after": state_after,
+            "position": snapshot,
         },
     )
     event = ThesisWatchEvent(
@@ -499,7 +515,13 @@ def evaluate_watch_evidence(
         observed_value=_window_in(quote),
         state_before=state_before,
         state_after=state_after,
-        metadata_={"thesis_version": thesis.version, "kind": item.kind},
+        metadata_={
+            "thesis_version": thesis.version,
+            "kind": item.kind,
+            "accession": accession,
+            "checksum": checksum,
+            "position": snapshot,
+        },
     )
     db.add(event)
     db.commit()
@@ -508,14 +530,27 @@ def evaluate_watch_evidence(
 
 
 def position_snapshot(db: Session, company_id: int) -> dict:
-    """Importe/peso desde las mismas posiciones que lee Cartera."""
+    """Importe/peso desde las mismas posiciones que lee Cartera.
+
+    Una cifra, sin silencios: una posicion en suspension de valoracion
+    (market_value=0 es centinela interno, no precio) o sin valor en divisa
+    base NO entra en numerador ni denominador como cero; queda excluida y
+    declarada, y el peso se rotula sobre la cartera valorada. Si la
+    posicion propia no esta valorada, importe/peso N/D, nunca 0,00 %.
+    Bases mezcladas entre posiciones valoradas: peso N/D (no se suman
+    monedas distintas), como en la prevision de cartera.
+    """
     positions = list(db.scalars(select(Position)).all())
     mine = [p for p in positions if p.company_id == company_id]
     if not mine:
         return {"held": False, "value": None, "currency": None, "weight": None,
+                "total": None, "excluded_positions": 0, "complete": True,
                 "label": "sin posicion"}
     single_currency = len({p.currency for p in positions}) <= 1
+
     def value_of(p: Position) -> Decimal | None:
+        if p.valuation_hold_reason:
+            return None  # centinela 0: sin valorar, no cero
         if single_currency:
             return Decimal(p.market_value)
         if p.market_value_base is not None:
@@ -523,16 +558,48 @@ def position_snapshot(db: Session, company_id: int) -> dict:
         if p.currency == p.base_currency:
             return Decimal(p.market_value)
         return None
-    total = sum((v for v in (value_of(p) for p in positions) if v is not None), Decimal("0"))
-    mine_value = sum((v for v in (value_of(p) for p in mine) if v is not None), Decimal("0"))
+
+    valued = [(p, value_of(p)) for p in positions]
+    excluded = sum(1 for _p, v in valued if v is None)
+    mine_values = [value_of(p) for p in mine]
+    currency = mine[0].currency if single_currency else mine[0].base_currency
+    if any(v is None for v in mine_values):
+        return {
+            "held": True, "value": None, "currency": currency, "weight": None,
+            "total": None, "excluded_positions": excluded, "complete": False,
+            "label": "posicion sin valorar (peso N/D)",
+        }
+    mine_value = sum((v for v in mine_values if v is not None), Decimal("0"))
+    base_currencies = {
+        p.base_currency for p, v in valued if v is not None and p.base_currency
+    }
+    if not single_currency and len(base_currencies) > 1:
+        return {
+            "held": True, "value": float(mine_value), "currency": currency,
+            "weight": None, "total": None,
+            "excluded_positions": excluded, "complete": False,
+            "label": f"{float(mine_value):,.2f} (peso N/D: monedas base mezcladas)",
+        }
+    total = sum((v for _p, v in valued if v is not None), Decimal("0"))
     weight = float(mine_value / total) if total > 0 else None
+    if weight is None:
+        label = f"{float(mine_value):,.2f}"
+    elif excluded:
+        label = (
+            f"{float(mine_value):,.2f} ({weight:.2%} de la cartera valorada; "
+            f"{excluded} posicion(es) sin valorar fuera del denominador)"
+        )
+    else:
+        label = f"{float(mine_value):,.2f} ({weight:.2%} de la cartera)"
     return {
         "held": True,
         "value": float(mine_value),
-        "currency": mine[0].base_currency if not single_currency else mine[0].currency,
+        "currency": currency,
         "weight": weight,
-        "label": f"{float(mine_value):,.2f} ({weight:.2%} de la cartera)" if weight is not None
-        else f"{float(mine_value):,.2f}",
+        "total": float(total) if total > 0 else None,
+        "excluded_positions": excluded,
+        "complete": excluded == 0,
+        "label": label,
     }
 
 
@@ -545,6 +612,24 @@ def decide_watch_event(
     event = db.get(ThesisWatchEvent, event_id)
     if event is None:
         raise ValueError(f"evento desconocido: {event_id}")
+    if event.decision is not None:
+        # Decision cerrada: repetir la misma es idempotente (doble clic o
+        # reintento no duplica journal ni borrador); cambiarla sobre la
+        # misma evidencia no reabre: solo evidencia nueva crea otro aviso.
+        if event.decision != decision:
+            raise ValueError(
+                f"evento ya decidido ({event.decision}); la misma evidencia "
+                "no reabre la decision"
+            )
+        return {
+            "event_id": event.id,
+            "decision": event.decision,
+            "journal_id": (event.metadata_ or {}).get("decision_journal_id"),
+            "draft_version_id": (event.metadata_ or {}).get("draft_version_id"),
+            "draft_version": (event.metadata_ or {}).get("draft_version"),
+            "position": position_snapshot(db, event.company_id),
+            "already_decided": True,
+        }
     item = db.get(ThesisWatchItem, event.watch_item_id)
     thesis = db.get(ThesisVersion, item.thesis_version_id) if item else None
     company = db.get(Company, event.company_id)
@@ -621,6 +706,13 @@ def decide_watch_event(
         },
     )
     db.add(journal)
+    db.flush()
+    event.metadata_ = {
+        **(event.metadata_ or {}),
+        "decision_journal_id": journal.id,
+        "draft_version_id": draft.id if draft else None,
+        "draft_version": draft.version if draft else None,
+    }
     db.commit()
     return {
         "event_id": event.id,
@@ -629,6 +721,7 @@ def decide_watch_event(
         "draft_version_id": draft.id if draft else None,
         "draft_version": draft.version if draft else None,
         "position": snapshot,
+        "already_decided": False,
     }
 
 
