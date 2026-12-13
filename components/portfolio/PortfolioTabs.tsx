@@ -527,11 +527,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 {/* Tab: Movimientos */}
                 <TabsContent value="movimientos" className="mt-0">
                     <div className="max-w-4xl">
-                        <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
-                            <Stream promise={moves} render={(result) => (
-                                <PortfolioMoves digest={result.value} error={result.error} />
-                            )} />
-                        </Suspense>
+                        {/* La lectura del mercado no debe desplazar los filtros ni las operaciones.
+                            Con teclado se puede saltar al resumen sin recorrer hasta 50 filas. */}
+                        <a className="skip-link" href="#portfolio-market-moves">{ti('portfolio.moves.title')}</a>
                         <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                             <Stream promise={transactions} render={(result) => (
                                 <PortfolioTransactions transactions={result.value.items} userId={userId}
@@ -539,6 +537,13 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                     error={result.error} />
                             )} />
                         </Suspense>
+                        <div id="portfolio-market-moves" tabIndex={-1} className="mt-6 scroll-mt-24">
+                            <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                                <Stream promise={moves} render={(result) => (
+                                    <PortfolioMoves digest={result.value} error={result.error} />
+                                )} />
+                            </Suspense>
+                        </div>
                     </div>
                 </TabsContent>
 
