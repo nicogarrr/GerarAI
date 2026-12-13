@@ -227,8 +227,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2, hub: '/portfolio' },
       { href: '/calendar', labelKey: 'nav.items.calendario', icon: CalendarDays, hub: '/portfolio' },
       { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: LineChart, hub: '/portfolio' },
-      // Pestaña what-if de PortfolioRiskTabs (components/portfolio/PortfolioRiskTabs.tsx:11):
-      // catalogada como sus 3 hermanas para buscador y migas nombradas.
+      // What-if catalogada como sus hermanas de riesgo para buscador y migas.
       { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical, hub: '/portfolio' },
       // Cuenta demo manual: existía solo desde el menú de usuario y un enlace
       // en ProPicks; sin entrada aquí no tenía migas (guards rojos).
