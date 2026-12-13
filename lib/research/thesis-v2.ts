@@ -18,6 +18,8 @@ export type ThesisV2 = {
   fingerprint: string | null;
   probability_choice: string | null;
   probability_reason: string | null;
+  probability_status?: 'selected' | 'absent' | 'not_applicable';
+  valuation_reason?: string | null;
   sections: ThesisV2Section[];
   headline: {
     price: string | null;
