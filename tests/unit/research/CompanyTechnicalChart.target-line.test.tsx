@@ -17,6 +17,7 @@ const captured = vi.hoisted(() => ({
     priceLines: [] as PriceLineOpts[],
     data: {} as Record<string, unknown[]>,
     target: 241.5 as number | null,
+    pxPerUnit: 3 as number | null,
 }));
 const remoteHistory = vi.hoisted(()=>vi.fn());
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: remoteHistory }));
@@ -28,6 +29,8 @@ vi.mock('lightweight-charts', () => {
     const seriesStub = (kind: string): unknown => new Proxy({}, { get: (_t, key) => {
         if (key === 'then') return undefined;
         if (key === 'applyOptions') return (opts:Record<string,unknown>)=>{if(opts.autoscaleInfoProvider)captured.autoscale.push(opts.autoscaleInfoProvider as never)};
+        if (key === 'priceToCoordinate') return (value: number) =>
+            captured.pxPerUnit == null || !captured.data[kind]?.length ? null : (250 - value) * captured.pxPerUnit;
         if (key === 'setData') return (rows: unknown[]) => { captured.data[kind] = rows; };
         if (key === 'createPriceLine') return (opts: PriceLineOpts) => { captured.priceLines.push(opts); return stub(); };
         return vi.fn(() => stub());
@@ -89,6 +92,26 @@ describe('CompanyTechnicalChart: línea del objetivo con su % y sin panel del in
         const main = price.opts.priceFormat as Fmt;
         expect(main.type).toBe('custom');
         expect(nb(main.formatter!(40))).toMatch(/40,00\s?US\$/);
+    });
+
+    it('omite solo marcas secundarias que colisionan con un rótulo, y se adapta al zoom y a las velas', async () => {
+        captured.target = 241.5;
+        render(<CompanyTechnicalChart snapshot={snapshot} />);
+        await waitFor(() => expect(targetLine()?.axisLabelVisible).toBe(true));
+        const [area, candles, volume] = captured.series;
+        type Scale = { tickmarksFormatter: (prices: number[]) => string[] };
+        const ticks = (series: typeof area) => (series.opts.priceFormat as Scale).tickmarksFormatter([100, 160, 180, 240]);
+        expect(ticks(area)).toEqual([expect.stringMatching(/100,00/), '', expect.stringMatching(/180,00/), '']);
+        expect(volume.opts.priceFormat).not.toHaveProperty('tickmarksFormatter');
+        fireEvent.click(screen.getByRole('button', { name: /^Velas$/ }));
+        await waitFor(() => expect(captured.data.Candlestick?.length).toBeGreaterThan(0));
+        expect(ticks(candles)).toEqual([expect.stringMatching(/100,00/), '', expect.stringMatching(/180,00/), '']);
+        try {
+            captured.pxPerUnit = 30;
+            expect(ticks(candles).every(Boolean)).toBe(true);
+            captured.pxPerUnit = null;
+            expect(ticks(candles).every(Boolean)).toBe(true);
+        } finally { captured.pxPerUnit = 3; }
     });
 
     it('empieza en línea y permite alternar a velas y volver sin duplicar precios', async () => {

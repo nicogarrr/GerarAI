@@ -328,6 +328,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         levels: IPriceLine[];
         dashed: IPriceLine[];
         dashedStyle: number;
+        labeledPrices: number[];
     } | null>(null);
     const latest = useRef({ bars, levels, currency, fmt });
     const selectDayRef = useRef(onSelectDay);
@@ -380,10 +381,33 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // el volumen salía con la moneda («99,10 US$»).
                     localization: { locale: intlLocale(latest.current.fmt.locale) },
                 });
-                const line = chart.addSeries(AreaSeries, { lineColor: '#5eead4', topColor: 'rgba(94,234,212,0.12)', bottomColor: 'rgba(94,234,212,0)', lineWidth: 2, priceLineVisible: false, priceFormat: { type: 'custom', formatter: (value: number) => price(value, latest.current.currency, latest.current.fmt), minMove: 0.01 } });
+                const formatter = (value: number) => price(value, latest.current.currency, latest.current.fmt);
+                const priceFormat = {
+                    type: 'custom' as const, minMove: 0.01, formatter,
+                    tickmarksFormatter: (values: number[]) => {
+                        const current = engine.current;
+                        if (!current) return values.map(formatter);
+                        // La serie inactiva no tiene barras. Medimos la activa en píxeles
+                        // para respetar el zoom sin quitar precios, líneas ni volumen.
+                        const y = (v: number) => current.line.priceToCoordinate(v) ?? current.candles.priceToCoordinate(v);
+                        const labels = current.labeledPrices.map(y).filter(v => v != null).filter(Number.isFinite);
+                        // Un rótulo ocupa ~18 px. Si dos coinciden la librería
+                        // los apila; deja espacio extra solo junto a ese grupo.
+                        const reserved = labels.map((center, i) => ({
+                            center,
+                            gap: labels.some((other, j) => i !== j && Math.abs(other - center) < 18) ? 28 : 16,
+                        }));
+                        return values.map(value => {
+                            const at = y(value);
+                            const covered = at != null && reserved.some(({ center, gap }) => Math.abs(at - center) < gap);
+                            return covered ? '' : formatter(value);
+                        });
+                    },
+                };
+                const line = chart.addSeries(AreaSeries, { lineColor: '#5eead4', topColor: 'rgba(94,234,212,0.12)', bottomColor: 'rgba(94,234,212,0)', lineWidth: 2, priceLineVisible: false, priceFormat });
                 // Velas japonesas cuando TODAS las barras diarias traen OHLC (preferCandlesticks):
                 // la línea de cierres pasa a velas sin perder marcadores ni líneas de precio.
-                const candles = chart.addSeries(CandlestickSeries, { upColor: '#2dd4bf', downColor: '#f87171', wickUpColor: '#2dd4bf', wickDownColor: '#f87171', borderVisible: false, priceLineVisible: false, priceFormat: { type: 'custom', formatter: (value: number) => price(value, latest.current.currency, latest.current.fmt), minMove: 0.01 } });
+                const candles = chart.addSeries(CandlestickSeries, { upColor: '#2dd4bf', downColor: '#f87171', wickUpColor: '#2dd4bf', wickDownColor: '#f87171', borderVisible: false, priceLineVisible: false, priceFormat });
                 // Dos paneles con el mismo eje de tiempo: precio (con la línea del objetivo y su %) y volumen.
                 const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }, 1);
                 const panes = chart.panes();
@@ -391,7 +415,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                 panes[1]?.setStretchFactor(1);
                 const markerApi = createSeriesMarkers(line, []);
                 const candleMarkerApi = createSeriesMarkers(candles, []);
-                engine.current = { chart, line, candles, volume, markers: markerApi, candleMarkers: candleMarkerApi, levels: [], dashed: [], dashedStyle: LineStyle.Dashed };
+                engine.current = { chart, line, candles, volume, markers: markerApi, candleMarkers: candleMarkerApi, levels: [], dashed: [], dashedStyle: LineStyle.Dashed, labeledPrices: [] };
                 // Tocar un punto (o su día) abre el panel «Qué pasó ese día»:
                 // lightweight-charts no da clic por marcador, da el tiempo del
                 // clic; el día se resuelve contra las velas visibles.
@@ -447,6 +471,10 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         const axisHi = Math.max(...bars.map((bar) => bar.high ?? bar.close), ...labelPrices);
         const axisGap = axisHi > axisLo ? (axisHi - axisLo) * 0.04 : 0;
         const labelVisible = pickAxisLabels(labelPrices, bars.at(-1)?.close ?? null, axisGap);
+        current.labeledPrices = labelPrices.filter((_, i) => i < levels.length
+            ? wide && labelVisible[i]
+            : narrow || labelVisible[i]);
+        if (bars.length) current.labeledPrices.push(bars[bars.length - 1].close);
         // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
         // modo hay que retirarlas de ambas (la que no las creó no-op).
         for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
