@@ -59,27 +59,49 @@ export interface FreeIndicator {
     source: string;
 }
 
+function fiscalRecord(value: unknown): Record<string, unknown> | null {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : null;
+}
+
+function fiscalNumber(raw: unknown): number | null {
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+    if (typeof raw !== 'string' || !/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw.trim())) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function fiscalDate(raw: unknown): raw is string {
+    if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw.startsWith('0000-')) return false;
+    const date = new Date(`${raw}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === raw;
+}
+
 /** FiscalData avg_interest_rates: última fila «Total Marketable». */
 export function parseFiscalAvgRate(payload: unknown): FreeIndicator | null {
-    const rows = (payload as { data?: unknown })?.data;
+    const rows = fiscalRecord(payload)?.data;
     if (!Array.isArray(rows)) return null;
     for (const row of rows) {
-        const r = row as Record<string, unknown>;
-        const value = Number(r.avg_interest_rate_amt);
-        if (r.security_desc === 'Total Marketable' && Number.isFinite(value) && typeof r.record_date === 'string') {
+        const r = fiscalRecord(row);
+        if (r?.security_desc !== 'Total Marketable') continue;
+        const value = fiscalNumber(r.avg_interest_rate_amt);
+        if (value !== null && fiscalDate(r.record_date)) {
             return { id: 'treasury-avg-rate', labelKey: 'markets.horizon.treasuryAvgRate', value, unit: 'percent', date: r.record_date, source: 'US Treasury Fiscal Data' };
         }
+        return null;
     }
     return null;
 }
 
-/** FiscalData debt_to_penny: deuda total en la fecha más reciente. */
+/** FiscalData debt_to_penny: no sustituye la fecha más reciente por una anterior. */
 export function parseFiscalDebt(payload: unknown): FreeIndicator | null {
-    const rows = (payload as { data?: unknown })?.data;
-    if (!Array.isArray(rows) || rows.length === 0) return null;
-    const r = rows[0] as Record<string, unknown>;
-    const value = Number(r.tot_pub_debt_out_amt);
-    if (!Number.isFinite(value) || typeof r.record_date !== 'string') return null;
+    const rows = fiscalRecord(payload)?.data;
+    if (!Array.isArray(rows)) return null;
+    const r = fiscalRecord(rows[0]);
+    if (!r || !fiscalDate(r.record_date)) return null;
+    const value = fiscalNumber(r.tot_pub_debt_out_amt);
+    if (value === null) return null;
     return { id: 'treasury-debt', labelKey: 'markets.horizon.treasuryDebt', value, unit: 'usd', date: r.record_date, source: 'US Treasury Fiscal Data' };
 }
 
