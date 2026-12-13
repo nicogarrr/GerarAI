@@ -55,6 +55,17 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
             return { kind: 'unreachable', lastBlock };
         }
     }, [feature, sharedBlocks]);
+    // La acción de chat ya consultó el estado tras un 429. Reutiliza esa
+    // pausa confirmada sin otro GET ni otro envío; solo una lectura la levanta.
+    const recordQuotaPause = useCallback((wait: number | null, resetsAt: string | null) => {
+        const status: AiAvailability = {
+            feature, state: 'paused', can_start: false, reason: 'quota',
+            retry_after_seconds: wait, resets_at: resetsAt,
+        };
+        request.current += 1;
+        (sharedBlocks ?? localBlocks.current).set(feature, status);
+        setSnapshot({ feature, status, failed: false, checking: false, completedCheck: { at: Date.now(), result: 'known' } });
+    }, [feature, sharedBlocks]);
     const refresh = useCallback(async () => {
         const check = await refreshStatus();
         return check.kind === 'known' && check.status.can_start;
@@ -80,8 +91,8 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
         // con ella como única espera el delay salía <= 0 y nunca se
         // programaba la relectura. Solo manda si aún era futura al leer.
         if (Number.isFinite(resets) && resets > (snapshot?.completedCheck?.at ?? 0)) return resets;
-        return knownStatus.retry_after_seconds
-            ? (snapshot?.completedCheck?.at ?? Date.now()) + knownStatus.retry_after_seconds * 1000
+        return knownStatus.retry_after_seconds && snapshot?.completedCheck
+            ? snapshot.completedCheck.at + knownStatus.retry_after_seconds * 1000
             : null;
     })();
     useEffect(() => {
@@ -98,7 +109,7 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
     const failed = current?.failed ?? false;
     const checking = current?.checking ?? true;
     const completedCheck = current?.completedCheck ?? null;
-    return { status, failed, checking, completedCheck, canStart: !checking && status?.can_start === true, refresh, refreshStatus };
+    return { status, failed, checking, completedCheck, canStart: !checking && status?.can_start === true, refresh, refreshStatus, recordQuotaPause };
 }
 
 /**
@@ -152,9 +163,7 @@ function subscribeNoticeSlots(listener: () => void) {
     return () => { noticeListeners.delete(listener); };
 }
 function useNoticeSlot(identity: string, priority: number): boolean {
-    const idRef = useRef<symbol | null>(null);
-    if (idRef.current === null) idRef.current = Symbol('ai-availability-notice');
-    const id = idRef.current;
+    const [id] = useState(() => Symbol('ai-availability-notice'));
     useEffect(() => {
         const slot: NoticeSlot = { id, priority, seq: noticeSeq++ };
         const slots = noticeSlots.get(identity) ?? [];

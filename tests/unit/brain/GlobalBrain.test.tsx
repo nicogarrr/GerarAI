@@ -147,6 +147,7 @@ describe('GlobalBrain: botón y apertura', () => {
         expect(document.documentElement.hasAttribute('data-brain-ready')).toBe(false);
     });
     it('abrir muestra el diálogo modal con saludo y preguntas sugeridas que envían al pulsarlas', async () => {
+        chatWithPortfolio.mockResolvedValueOnce({ success: true, message: 'Respuesta local' });
         render(<GlobalBrain userId="u1" />);
         await open();
         const dialog = screen.getByRole('dialog', { name: 'Cerebro GerarAI' });
@@ -440,7 +441,9 @@ describe('GlobalBrain: chat de cartera', () => {
         await open();
         ask('hola que tal');
         expect(await screen.findByText(/No se pudo completar la respuesta/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).toBeDisabled(); // input vacío, no cargando
+        expect(box()).toHaveValue('hola que tal');
+        expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).toBeEnabled();
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
         expect(screen.getByRole('status').textContent).toBe(''); // región estable, vacía
     });
     it('Copiar escribe el texto de la respuesta; no aparece en el saludo; si falla informa del error', async () => {
