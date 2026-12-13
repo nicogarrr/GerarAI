@@ -118,6 +118,12 @@ class RAGIndex:
     _ensured: dict[tuple[int, str, bool], float] = {}
     _ensured_lock = threading.Lock()
     _ENSURE_TTL_SECONDS = 600.0
+    # Vectores de consulta del lote (la consulta es el ticker): embeber 48
+    # tickers costaba ~0,99 s de CPU por carga aunque el vector de un
+    # ticker no cambia entre cargas. Caché de proceso acotada por
+    # (modelo, texto); solo la usa search_many, nunca documentos.
+    _query_vector_cache: dict[tuple[str, str], list[float]] = {}
+    _QUERY_VECTOR_CACHE_MAX = 512
 
     def _embedder(self):
         return type(self).warm_fallback()
@@ -831,6 +837,34 @@ class RAGIndex:
                 raise
             return []
 
+    def _cached_query_vectors(self, texts: list[str]) -> list[list[float]]:
+        """Embeddings de consulta con caché de proceso acotada (FIFO).
+
+        Solo para consultas repetidas del lote (tickers); los documentos
+        siguen embebiéndose sin caché en ``_dense_vectors``.
+        """
+        model = str(
+            self._setting("rag_dense_model", "sentence-transformers/all-MiniLM-L6-v2")
+            or "sentence-transformers/all-MiniLM-L6-v2"
+        )
+        cls = type(self)
+        with cls._ensured_lock:
+            cached = [cls._query_vector_cache.get((model, text)) for text in texts]
+        missing = [text for text, vector in zip(texts, cached) if vector is None]
+        if missing:
+            fresh = self._dense_vectors(missing)
+            with cls._ensured_lock:
+                for text, vector in zip(missing, fresh):
+                    cls._query_vector_cache[(model, text)] = vector
+                while len(cls._query_vector_cache) > cls._QUERY_VECTOR_CACHE_MAX:
+                    cls._query_vector_cache.pop(next(iter(cls._query_vector_cache)))
+            fresh_by_text = dict(zip(missing, fresh))
+            cached = [
+                vector if vector is not None else fresh_by_text[text]
+                for text, vector in zip(texts, cached)
+            ]
+        return cached
+
     def search_many(
         self,
         queries: list[tuple[str, str | None]],
@@ -861,7 +895,7 @@ class RAGIndex:
         try:
             from qdrant_client.models import QueryRequest
 
-            vectors = self._dense_vectors([self._query_text(q) for q, _ in queries])
+            vectors = self._cached_query_vectors([self._query_text(q) for q, _ in queries])
             client = self.client()
             self._ensure_collection(client)
             requests = [
