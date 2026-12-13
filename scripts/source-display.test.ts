@@ -20,13 +20,8 @@ test('bloqueos conocidos y métricas se presentan en español sin cambiar cifras
   assert.equal(auditFixLabel('Faltan normalized_fcf_or_fcf_margin, shares_diluted (2025).'), 'Faltan FCF normalizado o margen FCF, Acciones diluidas (media) (2025).');
 });
 
-// La parte de inventario (/research/data-health) se eliminó entera por
-// decisión de Nico (2026-10-20); se conserva lo que fija sobre /research/sources.
-test('sources no inventa identificadores y traduce los motivos de bloqueo', () => {
-  const sources = readFileSync('app/(root)/research/sources/page.tsx', 'utf8');
-  assert.ok(!sources.includes('Tesis #'));
-  assert.ok(sources.includes('map((fix) => auditFixLabel(fix, locale))'));
-});
+// El inventario global (/research/sources) se retiró el 2026-12-13: la
+// ficha es la única superficie de fuentes y redirige allí la ruta vieja.
 
 test('aviso de entradas de valoración en inglés se traduce', () => {
   assert.equal(auditFixLabel('Missing valuation inputs: shares_diluted, normalized_fcf_or_fcf_margin'), 'Faltan entradas de valoración: Acciones diluidas (media), FCF normalizado o margen FCF.');
