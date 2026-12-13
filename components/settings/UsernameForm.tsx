@@ -8,10 +8,10 @@ import { USERNAME_MAX, validateUsername } from '@/lib/auth/username-policy';
 
 /**
  * Nombre de usuario público (fase 3): se ve en los comentarios y enlaza tus
- * comentarios entre empresas con la marca «con posición». Un cambio cada 30
+ * comentarios entre empresas. Solo la tesis exige posición. Un cambio cada 30
  * días (lo impone la acción de servidor, que también cierra la unicidad).
  */
-export default function UsernameForm({ initial }: { initial: string | null }) {
+export default function UsernameForm({ initial, onSaved }: { initial: string | null; onSaved?: (username: string) => void }) {
   const t = useT();
   const [value, setValue] = useState(initial ?? '');
   const [current, setCurrent] = useState(initial);
@@ -40,9 +40,12 @@ export default function UsernameForm({ initial }: { initial: string | null }) {
     }
     setPending(true);
     setMessage(null);
-    const result = await updateUsername(value);
+    const result = await updateUsername(value).catch(() => ({
+      ok: false as const, message: t('auth.endpointErrors.unavailable'),
+    }));
     if (result.ok) {
       setCurrent(result.username);
+      onSaved?.(result.username);
       setValue(result.username);
       setMessage({ kind: 'ok', text: t('settings.username.saved') });
     } else {
@@ -57,7 +60,7 @@ export default function UsernameForm({ initial }: { initial: string | null }) {
         <p className="text-sm text-gray-300" data-testid="username-current">
           {t('settings.username.current', { username: current })}
         </p>
-      ) : (
+      ) : !onSaved && (
         <p className="text-sm text-gray-400" data-testid="username-missing">{t('settings.username.missing')}</p>
       )}
       <div className="mt-3 flex flex-wrap items-start gap-3">
