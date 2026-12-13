@@ -93,6 +93,7 @@ from app.services.portfolio_ledger_service import (  # noqa: F401 - export.py lo
     trade_price_fallbacks as _trade_price_fallbacks,
 )
 from app.services.portfolio_snapshot_service import PortfolioSnapshotService
+from app.services.portfolio_wealth_service import PortfolioWealthService, RebalanceParams
 from app.services.portfolio_whatif_service import (
     PortfolioWhatIfService,
     WhatIfError,
@@ -1073,6 +1074,34 @@ def portfolio_dividend_projection(
     nunca como 0,00.
     """
     return DividendProjectionService().project(db, months=months)
+
+
+@router.get("/wealth", response_model=None)
+def portfolio_wealth(
+    fee_fixed_base: Annotated[Decimal, Query(ge=0, le=10000)] = Decimal("0"),
+    fee_bps: Annotated[Decimal, Query(ge=0, le=1000)] = Decimal("0"),
+    min_trade_base: Annotated[Decimal, Query(ge=0, le=1000000)] = Decimal("0"),
+    cash_reserve_pct: Annotated[Decimal, Query(ge=0, le=100)] = Decimal("0"),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Patrimonio financiero consolidado multibróker en una sola lectura.
+
+    Consolidación por empresa entre brókers/carteras, patrimonio neto
+    financiero (otros activos/pasivos SIN_DATOS), rebalanceo contra los
+    objetivos del plan con comisiones/reserva declaradas y coste fiscal
+    estimado, previsión de ingresos (dividendos + intereses) con
+    escenarios de recorte y decisiones reales vs su alternativa.
+    Solo lectura: no ejecuta órdenes ni persiste nada.
+    """
+    return PortfolioWealthService().build(
+        db,
+        params=RebalanceParams(
+            fee_fixed_base=fee_fixed_base,
+            fee_bps=fee_bps,
+            min_trade_base=min_trade_base,
+            cash_reserve_pct=cash_reserve_pct,
+        ),
+    )
 
 
 @router.get("/tearsheet", response_model=PortfolioTearsheetOut, response_model_exclude_unset=True)
