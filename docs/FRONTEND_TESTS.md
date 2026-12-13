@@ -53,20 +53,38 @@ calentamiento, la primera compilación de `next dev` cae dentro de los tests).
 
 Requisitos locales (los mismos que el workflow
 `.github/workflows/user-flows-e2e.yml`, que corre la suite en cada PR y push a
-main como smoke NO bloqueante):
+main fuera del gate principal, pero devuelve fallo si una prueba falla o
+se omite, o si falta algún caso de la matriz de idioma y pantalla):
 
 - Node 22 y `npm ci` hecho.
-- Python **>= 3.12** (`requires-python = ">=3.12,<3.13"`; con 3.10 el backend
+- Python **3.12** (`requires-python = ">=3.12,<3.13"`; con 3.10 el backend
   ni siquiera importa: `datetime.UTC` no existe) con
   `pip install -r data-engine/requirements.txt`. Si el intérprete del PATH no
   es el del venv, expón `PYTHON_BIN=/ruta/al/python`.
 - Navegador: `npx playwright install chromium`.
 - Memoria: el trio uvicorn + `next dev` + Chromium necesita ~4 GB libres; en
   máquinas de 2 GB el OOM killer tumba `next dev` a mitad de calentamiento.
-- Redis es opcional: sin él el backend loguea `Connection refused` pero la
-  suite corre (en CI hay servicio en `localhost:6379`; fuera, apunta
-  `E2E_REDIS_URL` si quieres el log limpio). MongoDB (`MONGODB_URI`) solo la
-  usa el entorno de CI; la suite no la necesita.
+- Para reproducir CI, usa MongoDB 7 (`MONGODB_URI`) y Redis 7
+  (`E2E_REDIS_URL`) locales y desechables. El flujo de inicio de sesión crea
+  una cuenta de prueba. Nunca apuntes las pruebas a datos reales.
+
+La matriz de seguimiento comprueba `/watchlist` en escritorio y móvil con
+navegador `es-ES`: sin cookie exige «Mi lista de seguimiento» y `lang=es`;
+con la preferencia inglesa exige «My watchlist» y `lang=en`. El otro caso
+inglés comprueba la ficha de MSFT. Solo ES recorre el alta, orden y baja
+de símbolos. Ambas variantes usan un icono de prueba en lugar del de FMP,
+sin simular la API de seguimiento. Para exigir el mismo resultado que CI
+en una terminal Bash con las dependencias de prueba listas:
+
+```bash
+export CI=true E2E_UI_RUN=1 E2E_USER_FLOWS=1
+export PLAYWRIGHT_JSON_OUTPUT_FILE="$(mktemp)" PLAYWRIGHT_HTML_OPEN=never
+npx playwright test e2e/user-flows --workers=1 --reporter=line,html,json &&
+  node scripts/check-user-flows-report.mjs "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+```
+
+El informe debe proceder de esa ejecución. Ni un informe vacío ni una
+prueba reintentada tras fallar cuentan como una pasada limpia.
 
 Puertos, BD y demás valores se cambian por entorno sin tocar los specs
 (`E2E_UI_URL`, `E2E_UI_BACKEND_URL`, `E2E_UI_DATABASE_URL`, `E2E_REDIS_URL`,
