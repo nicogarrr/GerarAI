@@ -2,7 +2,7 @@
 
 import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
-import type { Formatters } from '@/lib/format';
+import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -16,7 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { formatRecordValue, type DataRecord } from '@/components/data/RecordViews';
 import type { InsiderFilingsResult, InsiderSignalsResult } from '@/lib/actions/insider.actions';
 import { loadMoreInsiderFilings } from '@/lib/actions/insider.actions';
-import type { InsiderFilingEntry } from '@/lib/actions/insider.actions';
+import type { InsiderFilingEntry, InsiderFilingTransaction } from '@/lib/actions/insider.actions';
 import { insiderCodeLabel, insiderName, insiderRole, signalLabel, signalTooltip } from '@/lib/insider/format';
 import { analyzedCountCopy, degradedCopy, persistedSourceCopy, durableReadCopy } from '@/lib/insider-status-copy';
 
@@ -36,6 +36,53 @@ function signalTone(signal: unknown): 'default' | 'outline' {
 function moneyText(f: Formatters, value: unknown): string {
     if (typeof value !== 'number' || !Number.isFinite(value)) return formatRecordValue(value);
     return f.formatPrice(value, 'USD', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+}
+
+// Las señales agregadas de la SEC tienen un contrato en USD. En cambio,
+// /insider/filings informa la divisa por operación y puede no conocerla.
+function FilingAmounts({ form, tx }: { form: string; tx: InsiderFilingTransaction }) {
+    const ti = useT();
+    const f = useFormat();
+    const withheld = form === 'PDMR' || Boolean(tx.monetary_verification);
+    const code = typeof tx.currency === 'string' ? tx.currency.trim() : null;
+    const currency = isValidCurrencyCode(code) ? code : null;
+
+    function money(value: number | null | undefined, unitPrice = false) {
+        if (withheld || value == null || !Number.isFinite(value)) return null;
+        const precision = unitPrice
+            ? { minimumFractionDigits: 2, maximumFractionDigits: 6 }
+            : { minimumFractionDigits: 0, maximumFractionDigits: 0 };
+        const options = value !== 0 && Math.abs(value) < (unitPrice ? 0.01 : 1)
+            ? { maximumSignificantDigits: 4 }
+            : precision;
+        return currency ? f.formatPrice(value, currency, options) : f.formatNumber(value, options);
+    }
+
+    const price = money(tx.aggregate_principal ? tx.conversion_price : tx.price, true);
+    const amount = !tx.aggregate_principal && tx.value === 0 && tx.code !== 'P' && tx.code !== 'S' ? null : money(tx.value);
+    // En deuda convertible, shares es principal, nunca un número de acciones.
+    const debt = tx.aggregate_principal && [
+        amount && ti('insider.principal', { value: amount }),
+        price && ti('insider.conversion', { price }),
+        tx.underlying_shares != null && ti('insider.underlying', { n: f.formatNumber(tx.underlying_shares, { maximumFractionDigits: 0 }) }),
+    ].filter(Boolean).join(' · ');
+    return (
+        <>
+            {withheld && (
+                <span className="text-amber-300">{ti(tx.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</span>
+            )}
+            {tx.aggregate_principal ? (
+                debt ? <span className="tabular-nums text-gray-300">{debt}</span> : null
+            ) : (
+                <>
+                    <span className="tabular-nums text-gray-300">{ti('insider.shares', { n: f.formatNumber(tx.shares ?? null, { maximumFractionDigits: 0 }) })}</span>
+                    {price && <span className="tabular-nums text-gray-300">{price}</span>}
+                    {amount && <span className="tabular-nums text-gray-100">{amount}</span>}
+                </>
+            )}
+            {!currency && (price || amount) && <span className="text-gray-500">{ti('insider.feed.currencyMissing')}</span>}
+        </>
+    );
 }
 
 function formBadge(ti: TFunction, form: unknown): { label: string; amended: boolean } | null {
@@ -259,22 +306,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                                                 {tx.security_title ? ` · ${tx.security_title}` : ''}
                                                 {tx.rule_10b5_1 ? ` · ${ti('insider.plan10b51')}` : ''}
                                             </span>
-                                            {filing.form === 'PDMR' ? <span className="text-amber-300">{ti(tx.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</span> : null}
-                                            {tx.aggregate_principal ? (
-                                                        <span className="tabular-nums text-gray-300">
-                                                            {ti('insider.principal', { value: moneyText(f, tx.value) })}
-                                                            {tx.conversion_price ? ` · ${ti('insider.conversion', { price: f.formatPrice(tx.conversion_price, 'USD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}
-                                                            {tx.underlying_shares ? ` · ${ti('insider.underlying', { n: f.formatNumber(tx.underlying_shares, { maximumFractionDigits: 0 }) })}` : ''}
-                                                        </span>
-                                                    ) : (
-                                                        <span className="tabular-nums text-gray-300">{ti('insider.shares', { n: f.formatNumber(tx.shares ?? null, { maximumFractionDigits: 0 }) })}</span>
-                                                    )}
-                                            {filing.form !== 'PDMR' && !tx.aggregate_principal && tx.price !== null && tx.price !== undefined ? (
-                                                <span className="tabular-nums text-gray-300">{moneyText(f, tx.price)}</span>
-                                            ) : null}
-                                            {filing.form !== 'PDMR' && !tx.aggregate_principal && tx.value !== null && tx.value !== undefined && !(tx.value === 0 && tx.code !== 'P' && tx.code !== 'S') ? (
-                                                <span className="tabular-nums text-gray-100">{moneyText(f, tx.value)}</span>
-                                            ) : null}
+                                            <FilingAmounts form={filing.form} tx={tx} />
                                         </li>
                                     ))}
                                 </ul>
