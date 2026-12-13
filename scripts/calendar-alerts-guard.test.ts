@@ -27,8 +27,9 @@ test('los enlaces antiguos redirigen al único gestor de alertas', () => {
     assert.equal(esCalendar.catalysts.headerTitle, 'Catalizadores de tu cartera');
 });
 
-test('dividendos y plazos siguen siendo solo de cartera', () => {
-    assert.match(route, /fetch_dividends_range\(start, end\) if held_us/);
+test('resultados y ex-dividendos para cartera o seguimiento US; plazos SEC solo de cartera', () => {
+    assert.match(route, /if held_us or watch_us:[\s\S]*?asyncio\.gather\(\s*calendar_connector\.fetch_earnings_range\(start, end\),[\s\S]*?calendar_connector\.fetch_dividends_range\(start, end\),/);
+    assert.match(route, /catalyst_service\.fetch_filing_deadlines\(\s*held_us,[\s\S]*?\)\s*if held_us\s*else _empty_connector\(\)/);
 });
 
 test('/alerts enlaza al calendario de resultados', () => {

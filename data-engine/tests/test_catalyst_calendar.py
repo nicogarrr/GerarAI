@@ -171,6 +171,82 @@ def _route_client(engine, monkeypatch, *, earnings_rows, dividend_rows):
     return TestClient(main.app, raise_server_exceptions=False), main
 
 
+@pytest.mark.parametrize(
+    ("watched", "position", "origin"),
+    [
+        (None, None, None),
+        ("LOCAL", None, None),
+        ("WUS", None, "watchlist"),
+        ("WUS", "LOCAL", "watchlist"),
+        ("WUS", "OTHER", "watchlist"),
+        ("WUS", "WUS", "cartera"),
+    ],
+)
+def test_catalysts_route_us_dividends_do_not_require_a_position(
+    engine, db, monkeypatch, watched, position, origin
+):
+    """El ex de WUS no depende de comprar otra empresa US. SEC sigue siendo de cartera."""
+    from app.models import WatchItem
+
+    _company(db, "WUS", int(position == "WUS"))
+    _company(db, "LOCAL", int(position == "LOCAL"), exchange="BME", currency="EUR")
+    _company(db, "OTHER", int(position == "OTHER"))
+    _company(db, "FOREIGN", 0)
+    if watched:
+        db.add(WatchItem(symbol=watched))
+    db.commit()
+    with Session(engine) as other:
+        other.info["tenant_id"] = "tenant-other"
+        other.add(WatchItem(symbol="FOREIGN"))
+        other.commit()
+
+    client, main = _route_client(engine, monkeypatch, earnings_rows=[], dividend_rows=[])
+    requests = []
+
+    async def earnings(start, end):
+        requests.append("earnings")
+        return {"status": "ok", "events": [], "errors": []}
+
+    async def dividends(start, end):
+        requests.append("dividends")
+        rows = [
+            connector.normalize_dividend_row(
+                {"symbol": symbol, "dividend_Ex_Date": "10/16/2026", "dividend_Rate": 0.25},
+                date(2026, 10, 16),
+            )
+            for symbol in ("WUS", "LOCAL", "FOREIGN")
+        ]
+        return {"status": "ok", "events": rows, "errors": []}
+
+    async def filings(tickers, start, end, budget_seconds, listings):
+        assert tickers == {position}
+        assert budget_seconds == connector.RANGE_DEADLINE_S
+        requests.append("filings")
+        return {"status": "ok", "events": [], "errors": []}
+
+    monkeypatch.setattr(connector, "fetch_earnings_range", earnings)
+    monkeypatch.setattr(connector, "fetch_dividends_range", dividends)
+    monkeypatch.setattr(svc, "fetch_filing_deadlines", filings)
+    try:
+        res = client.get("/api/calendar/catalysts?desde=2026-10-14&hasta=2026-10-28")
+    finally:
+        main.app.dependency_overrides.clear()
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["held_count"] == int(position is not None)
+    assert body["watchlist_count"] == int(watched is not None and watched != position)
+    assert body["count"] == int(origin is not None)
+    assert [(e["ticker"], e["type"], e["origin"]) for e in body["events"]] == (
+        [("WUS", "dividend_ex", origin)] if origin else []
+    )
+    expected = ["dividends", "earnings"] if origin else []
+    if position in ("OTHER", "WUS"):
+        expected.append("filings")
+    assert sorted(requests) == expected
+
+
 def test_catalysts_route_end_to_end_with_real_formats(engine, db, monkeypatch):
     _company(db, "LOOP", 10)
     _company(db, "ALM", 3, exchange="BME", currency="EUR")
