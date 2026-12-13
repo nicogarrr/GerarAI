@@ -33,17 +33,20 @@ T = TypeVar("T")
 MARKET_DATA_TTL = 300  # 5 minutos
 PORTFOLIO_VALUATION_TTL = 600  # 10 minutos
 DCA_SCHEDULE_TTL = 300  # 5 minutos
+PEER_RATIOS_TTL = 600  # 10 minutos: el universo de comparables solo cambia con corridas del motor
 
 # Prefijos de cache
 MARKET_DATA_PREFIX = "market_data"
 PORTFOLIO_VALUATION_PREFIX = "portfolio_valuation"
 DCA_SCHEDULE_PREFIX = "dca_schedule"
+PEER_RATIOS_PREFIX = "peer_ratios"
 
 # Metricas de cache
 _cache_stats: dict[str, dict[str, int]] = {
     "market_data": {"hits": 0, "misses": 0},
     "portfolio_valuation": {"hits": 0, "misses": 0},
     "dca_schedule": {"hits": 0, "misses": 0},
+    "peer_ratios": {"hits": 0, "misses": 0},
 }
 _stats_lock = threading.Lock()
 
