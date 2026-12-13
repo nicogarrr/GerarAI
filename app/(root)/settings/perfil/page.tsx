@@ -12,6 +12,7 @@ import { Panel } from '@/components/ui/panel';
 import BaseCurrencyForm from '@/components/settings/BaseCurrencyForm';
 import LanguageForm from '@/components/settings/LanguageForm';
 import UsernameForm from '@/components/settings/UsernameForm';
+import HorizonForm from '@/components/settings/HorizonForm';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -30,8 +31,9 @@ export default async function SettingsProfilePage() {
   // Nombre de usuario público (fase 3): viene del documento de sesión;
   // las cuentas antiguas no lo tienen y el formulario les deja elegirlo.
   const session = await getAuth().then(async (auth) => auth.api.getSession({ headers: await nextHeaders() })).catch(() => null);
-  const sessionUser = session?.user as { username?: unknown } | undefined;
+  const sessionUser = session?.user as { username?: unknown; tradingHorizon?: unknown } | undefined;
   const username = typeof sessionUser?.username === 'string' ? sessionUser.username : null;
+  const horizon = typeof sessionUser?.tradingHorizon === 'string' ? sessionUser.tradingHorizon : null;
   const t = await getT();
   // Techo de 10 s (lib/settings/with-timeout): sin él la lectura podía
   // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
@@ -47,6 +49,9 @@ export default async function SettingsProfilePage() {
       </Panel>
       <Panel title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />
+      </Panel>
+      <Panel title={t('settings.horizon.title')} description={t('settings.horizon.description')}>
+        <HorizonForm initial={horizon} />
       </Panel>
       <Panel title={t('settings.currency.title')} description={t('settings.currency.description')}>
         {currency ? <BaseCurrencyForm initial={currency} /> : <SectionRetry />}
