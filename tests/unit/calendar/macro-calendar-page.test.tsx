@@ -1,8 +1,12 @@
+import { renderToReadableStream } from 'react-dom/server';
 import { t } from '@/lib/i18n/t';
 // La página es un server component traducido con getT(): lib/i18n/server lee
-// la cookie de locale vía next/headers; sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
-import { render, screen } from '@testing-library/react';
+// la cookie de locale y, si falta, negocia el idioma con Accept-Language.
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => undefined }),
+    headers: async () => new Headers({ 'accept-language': 'es-ES' }),
+}));
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -26,8 +30,6 @@ const getFedLiquidityIndicators = vi.fn();
 const getSofrIorbIndicators = vi.fn();
 const getCpiEffectsIndicators = vi.fn();
 const getTreasuryAuctionsIndicators = vi.fn();
-// jsdom does not render async server components. The sections have separate render tests.
-vi.mock('@/components/research/DeferredResearchSection', () => ({ DeferredResearchSection: () => null }));
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
@@ -51,7 +53,14 @@ vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend
 
 import MacroCalendarPage from '@/app/(root)/macro-calendar/page';
 
-const params = (q: Record<string, string> = {}) => Promise.resolve(q);
+// Render real de servidor: los indicadores son componentes asíncronos.
+async function renderPage(query: Record<string, string> = {}) {
+    const stream = await renderToReadableStream(await MacroCalendarPage({ searchParams: Promise.resolve(query) }));
+    await stream.allReady;
+    const view = render(<div />);
+    view.container.firstElementChild!.innerHTML = await new Response(stream).text();
+    return view;
+}
 
 const macroOk = (over: object = {}) => ({
     status: 'ok', events: [], page: 1, page_size: 10, total: 0, sources: [], ...over,
@@ -97,81 +106,135 @@ beforeEach(() => {
 });
 
 describe('página de calendario macro y 8-K', () => {
-    it('does not gate the calendar or 8-K on a slow indicator', async () => {
-        getFedLiquidityIndicators.mockReturnValue(new Promise(() => {}));
-        getSofrIorbIndicators.mockRejectedValue(new Error('unavailable'));
-        render(await MacroCalendarPage({ searchParams: params() }));
-        expect(screen.getByText('Sin 8-K relevantes.')).toBeInTheDocument();
-        expect(getFedLiquidityIndicators).toHaveBeenCalledTimes(1);
-        expect(getSofrIorbIndicators).toHaveBeenCalledTimes(1);
+    it('la agenda y los 8-K se leen antes de que responda cualquiera de los indicadores', async () => {
+        const optional = [
+            getEurostatIndicators, getEcbIndicators, getCotIndicators, getBeaIndicators,
+            getCensusIndicators, getTreasuryIndicators, getSofrIndicators, getWorldBankIndicators,
+            getOecdIndicators, getBlsIndicators, getFedLiquidityIndicators, getSofrIorbIndicators,
+            getCpiEffectsIndicators, getTreasuryAuctionsIndicators,
+        ];
+        let release!: (data: null) => void;
+        const pending = new Promise<null>((resolve) => { release = resolve; });
+        let releaseEurostat!: (data: null) => void;
+        const eurostat = new Promise<null>((resolve) => { releaseEurostat = resolve; });
+        for (const read of optional) read.mockReturnValue(read === getEurostatIndicators ? eurostat : pending);
+        getMacroEvents.mockResolvedValue(macroOk({ events: [{
+            kind: 'jolts', date: '2026-11-03', title: 'JOLTS: ofertas de empleo',
+            source_url: 'https://www.bls.gov/jlt/', label: 'OFICIAL',
+        }] }));
+        getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem])] }));
+
+        // Leemos lo que entrega el servidor, no el árbol de React sin resolver.
+        let html = '';
+        const delivery = (async () => {
+            const stream = await renderToReadableStream(await MacroCalendarPage({ searchParams: Promise.resolve({}) }));
+            const reader = stream.getReader();
+            const decoder = new TextDecoder();
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                html += decoder.decode(value, { stream: true });
+            }
+        })();
+        try {
+            await vi.waitFor(() => {
+                expect(html).toContain('https://www.bls.gov/jlt/');
+                expect(html).toContain('Net income rose.');
+            }, { timeout: 5000 });
+            expect(html).not.toContain('company-header-quote-skeleton');
+            expect(html).not.toContain(t('calendar.macro.eurostatUnavailable'));
+            for (const read of optional) expect(read).toHaveBeenCalledOnce();
+            // Una sola fuente puede completarse aunque el resto siga pendiente.
+            releaseEurostat(null);
+            await vi.waitFor(() => expect(html).toContain(t('calendar.macro.eurostatUnavailable')));
+            expect(html).not.toContain('id="ecb-title"');
+        } finally {
+            releaseEurostat(null);
+            release(null);
+            await delivery;
+        }
+        expect(html).toContain('id="ecb-title"');
     });
+
     it('declara las fuentes caídas y las parciales, con su nombre', async () => {
         getMacroEvents.mockResolvedValue(
             macroOk({ sources: [{ name: 'FOMC', status: 'unavailable' }, { name: 'BLS', status: 'partial' }] }),
         );
-        render(await MacroCalendarPage({ searchParams: params() }));
+        await renderPage();
         expect(screen.getByText(/Sin datos de: FOMC/)).toBeInTheDocument();
         expect(screen.getByText(/El calendario oficial de BLS no cubre todo el rango/)).toBeInTheDocument();
     });
 
     it('con la fuente caída no dice «sin eventos» (sería inventar); con fuente sana sí', async () => {
         getMacroEvents.mockResolvedValue(macroOk({ status: 'unavailable', sources: [{ name: 'FOMC', status: 'unavailable' }] }));
-        const { unmount } = render(await MacroCalendarPage({ searchParams: params() }));
+        const { unmount } = await renderPage();
         expect(screen.queryByText(/Sin eventos oficiales/)).not.toBeInTheDocument();
         unmount();
         getMacroEvents.mockResolvedValue(macroOk());
-        render(await MacroCalendarPage({ searchParams: params() }));
+        await renderPage();
         expect(screen.getByText(/Sin eventos oficiales en los próximos 60 días/)).toBeInTheDocument();
     });
 
     it('8-K vacío sin razón: texto por defecto', async () => {
-        render(await MacroCalendarPage({ searchParams: params() }));
+        await renderPage();
         expect(screen.getByText('Sin 8-K relevantes.')).toBeInTheDocument();
     });
 
     it('el pie de extractos dice lo que hay: todos, algunos o ninguno', async () => {
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem]), entry([excerptItem])], total: 2 }));
-        const first = render(await MacroCalendarPage({ searchParams: params() }));
+        const first = await renderPage();
         expect(screen.getByText(/Extractos literales del 8-K, en inglés/)).toBeInTheDocument();
         first.unmount();
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem]), entry([])], total: 2 }));
-        const second = render(await MacroCalendarPage({ searchParams: params() }));
+        const second = await renderPage();
         expect(screen.getByText(/cuando el texto completo está disponible/)).toBeInTheDocument();
         second.unmount();
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([])], total: 1 }));
-        render(await MacroCalendarPage({ searchParams: params() }));
+        await renderPage();
         expect(screen.getByText(/Sin extractos: el texto completo/)).toBeInTheDocument();
     });
 
     it('parámetros de página basura o fuera de rango caen a 1', async () => {
-        render(await MacroCalendarPage({ searchParams: params({ macro: 'abc', k8: '1001' }) }));
+        await renderPage({ macro: 'abc', k8: '1001' });
         expect(getMacroEvents).toHaveBeenCalledWith(1);
         expect(getEightKDigest).toHaveBeenCalledWith(1);
         getMacroEvents.mockClear();
         getEightKDigest.mockClear();
-        render(await MacroCalendarPage({ searchParams: params({ macro: '2', k8: '3' }) }));
+        await renderPage({ macro: '2', k8: '3' });
         expect(getMacroEvents).toHaveBeenCalledWith(2);
         expect(getEightKDigest).toHaveBeenCalledWith(3);
     });
 
     it('el paginador conserva la página de la otra sección', async () => {
         getMacroEvents.mockResolvedValue(macroOk({ total: 30, page_size: 10 }));
-        render(await MacroCalendarPage({ searchParams: params({ k8: '3' }) }));
+        await renderPage({ k8: '3' });
         expect(screen.getByText('Página 1 de 3')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Siguiente' })).toHaveAttribute('href', '/macro-calendar?macro=2&k8=3');
+    });
+
+    it('distingue ambos paginadores sin perder la otra página', async () => {
+        getMacroEvents.mockResolvedValue(macroOk({ page: 2, total: 40 }));
+        getEightKDigest.mockResolvedValue(digestOk({ page: 3, total: 20 }));
+        await renderPage({ macro: '2', k8: '3' });
+        const macro = screen.getByRole('navigation', { name: 'Paginación: Próximos eventos macro' });
+        const digest = screen.getByRole('navigation', { name: 'Paginación: 8-K de tus compañías' });
+        expect(within(macro).getByRole('link', { name: 'Siguiente' })).toHaveAttribute('href', '/macro-calendar?macro=3&k8=3');
+        expect(within(digest).getByRole('link', { name: 'Anterior' })).toHaveAttribute('href', '/macro-calendar?k8=2&macro=2');
     });
 
     it('backend caído: pantalla de reintento, no un error en crudo', async () => {
         getMacroEvents.mockRejectedValue(new Error('ECONNREFUSED'));
         getEightKDigest.mockRejectedValue(new Error('ECONNREFUSED'));
-        render(await MacroCalendarPage({ searchParams: params() }));
+        await renderPage();
         expect(screen.getByText('backend caído')).toBeInTheDocument();
     });
 
-    it('Eurostat caido no tumba la pagina: avisa en su bloque y el resto sigue', async () => {
+    it('Eurostat y SOFR-IORB caídos avisan en sus bloques y el resto sigue', async () => {
         getEurostatIndicators.mockRejectedValue(new Error('boom'));
-        render(await MacroCalendarPage({ searchParams: params() }));
+        getSofrIorbIndicators.mockRejectedValue(new Error('unavailable'));
+        await renderPage();
         expect(screen.getByRole('heading', { name: 'Área euro: paro y PIB' })).toBeInTheDocument();
+        expect(screen.getByText(t('calendar.macro.sofrIorbUnavailable'))).toBeInTheDocument();
         expect(screen.getByText('Sin datos de Eurostat ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Próximos eventos macro' })).toBeInTheDocument();
     });
@@ -184,7 +247,7 @@ describe('página de calendario macro y 8-K', () => {
                 territorio: 'EA21', actualizado: '2026-12-02', valor: 6.6, periodo: '2026-10', periodo_texto: 'x', estado: 'ok', aviso: null,
             }],
         });
-        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        const { container } = await renderPage();
         expect(container.textContent).toContain('6,6 %');
         expect(container.textContent).toContain('Dato de octubre de 2026');
         expect(screen.getByRole('link', { name: 'Fuente: Eurostat' })).toHaveAttribute('href', 'https://ec.europa.eu/eurostat/x');
@@ -192,7 +255,7 @@ describe('página de calendario macro y 8-K', () => {
 
     it('BCE caido no tumba la pagina y no aparece ninguna cifra del BCE', async () => {
         getEcbIndicators.mockRejectedValue(new Error('boom'));
-        render(await MacroCalendarPage({ searchParams: params() }));
+        await renderPage();
         expect(screen.getByRole('heading', { name: 'Tipos y curva del euro' })).toBeInTheDocument();
         expect(screen.getByText('Sin datos del BCE ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
     });
@@ -205,7 +268,7 @@ describe('página de calendario macro y 8-K', () => {
                 tipo: 'diaria', valor: 3.27, periodo: '2026-12-04', estado: 'ok', aviso: null,
             }],
         });
-        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        const { container } = await renderPage();
         expect(container.textContent).toContain('3,27 %');
         expect(screen.getByRole('link', { name: 'Fuente: Banco Central Europeo' })).toHaveAttribute('href', 'https://data.ecb.europa.eu/x');
     });
@@ -218,7 +281,7 @@ describe('página de calendario macro y 8-K', () => {
                 tipo: 'diaria', valor: 3.265, periodo: '2026-12-04', estado: 'ok', aviso: null,
             }],
         });
-        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        const { container } = await renderPage();
         expect(container.textContent).toContain('3,265 %');
     });
 
@@ -230,7 +293,7 @@ describe('página de calendario macro y 8-K', () => {
                 tipo: 'diaria', valor: 2.6346818, periodo: '2026-12-04', estado: 'ok', aviso: null,
             }],
         });
-        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        const { container } = await renderPage();
         expect(container.textContent).toContain('2,6347 %');
         expect(container.textContent).toContain('mostrados con hasta 4 decimales');
         expect(container.textContent).not.toContain('tal como los publica el BCE');
@@ -245,7 +308,7 @@ describe('página de calendario macro y 8-K', () => {
             status: 'ok', atribucion: 'consultados el 8 de diciembre de 2026',
             indicators: [mk('bls_paro', 4), mk('bls_empleo', 159209), mk('bls_cpi', 337.511)],
         });
-        const { container } = render(await MacroCalendarPage({ searchParams: params() }));
+        const { container } = await renderPage();
         expect(container.textContent).toContain('4,0');
         expect(container.textContent).toContain('159.209');
         expect(container.textContent).toContain('337,511');
@@ -254,7 +317,7 @@ describe('página de calendario macro y 8-K', () => {
 
     it('BLS caido no tumba la pagina', async () => {
         getBlsIndicators.mockRejectedValue(new Error('boom'));
-        render(await MacroCalendarPage({ searchParams: params() }));
+        await renderPage();
         expect(screen.getByText(t('calendar.macro.blsUnavailable'))).toBeInTheDocument();
     });
 });
