@@ -17,7 +17,7 @@ def _snapshot_dir(tmp_path, monkeypatch):
         json.dumps({"tickers": {"AAPL": "320193"}, "fetched_at": "2026-09-20"})
     )
     (tmp_path / "companyfacts" / "CIK0000320193.json").write_text(
-        json.dumps({"entityName": "Apple Inc.", "facts": {"us-gaap": {}}})
+        json.dumps({"cik": 320193, "entityName": "Apple Inc.", "facts": {"us-gaap": {}}})
     )
     monkeypatch.setenv("SEC_SNAPSHOT_DIR", str(tmp_path))
     from app.core.config import get_settings

@@ -381,9 +381,23 @@ async def cik_for_ticker(ticker: str, client: httpx.AsyncClient | None = None) -
     )
 
 
+def _require_payload_cik(payload: dict[str, Any], expected: str) -> None:
+    """El nombre del fichero (o su hash) no prueba la identidad del emisor."""
+    actual = payload.get("cik")
+    try:
+        matches = _pad_cik(actual) == expected if isinstance(actual, (str, int)) else False
+    except ValueError:
+        matches = False
+    if not matches:
+        raise ValueError("SEC EDGAR payload CIK missing or does not match requested issuer")
+
+
 async def company_facts(cik: str | int, client: httpx.AsyncClient | None = None) -> dict[str, Any]:
     """Hechos XBRL (companyfacts) tal como fueron fileados, sin normalizar."""
-    return await _get_json(COMPANYFACTS_URL.format(cik=_pad_cik(cik)), client)
+    expected = _pad_cik(cik)
+    payload = await _get_json(COMPANYFACTS_URL.format(cik=expected), client)
+    _require_payload_cik(payload, expected)
+    return payload
 
 
 async def recent_filings(
@@ -393,7 +407,11 @@ async def recent_filings(
     client: httpx.AsyncClient | None = None,
 ) -> list[dict[str, Any]]:
     """Filings recientes filtrados por formulario (por defecto 10-K/10-Q)."""
-    payload = await _get_json(SUBMISSIONS_URL.format(cik=_pad_cik(cik)), client)
+    if limit <= 0:
+        return []
+    expected = _pad_cik(cik)
+    payload = await _get_json(SUBMISSIONS_URL.format(cik=expected), client)
+    _require_payload_cik(payload, expected)
     recent = payload.get("filings", {}).get("recent", {})
     allowed = {form.upper() for form in forms}
     cik_number = str(int(str(cik).strip()))
