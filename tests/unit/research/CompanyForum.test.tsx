@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+
+import { CompanyForum } from '@/components/research/CompanyForum';
+import { ThesisModerationQueue } from '@/components/research/ThesisModerationQueue';
+import { LocaleProvider } from '@/lib/i18n/client';
+import type { ForumFeed, ForumPost } from '@/lib/actions/company-forum.actions';
+
+const forum = vi.hoisted(() => ({
+  publishCompanyPost: vi.fn(), getCompanyForum: vi.fn(), reportCompanyPost: vi.fn(),
+  deleteCompanyPost: vi.fn(), moderateCompanyPost: vi.fn(),
+}));
+const other = vi.hoisted(() => ({ updateUsername: vi.fn(), moderateThesisComment: vi.fn() }));
+vi.mock('@/lib/actions/company-forum.actions', () => forum);
+vi.mock('@/lib/actions/username.actions', () => other);
+vi.mock('@/lib/actions/thesis-community.actions', () => other);
+
+const post: ForumPost = {
+  id: 8, author: 'norte', body: '¿Ha cambiado el margen?', replies: 1, hidden: false, mine: false,
+  can_report: true, reported: false, created_at: '2026-12-01T10:00:00Z', is_reply: false, reply_to: null,
+};
+const reply: ForumPost = {
+  ...post, id: 9, author: 'sur', body: 'Revisaría el último informe.', mine: true, can_report: false,
+  is_reply: true, replies: 0, reply_to: { id: 8, author: 'norte', body: post.body },
+};
+const feed: ForumFeed = { ticker: 'NVDA', posts: [post], parent: null, next_before: null };
+const ok = <T,>(data: T) => ({ ok: true as const, data });
+const button = (name: string) => screen.getByRole('button', { name });
+const edit = (value: string) => fireEvent.change(screen.getByRole('textbox', { name: /Comentario sobre/ }), { target: { value } });
+
+function renderForum(data: ForumFeed | null = feed, username: string | null = 'sur', locale: 'es' | 'en' = 'es') {
+  return render(<LocaleProvider locale={locale}>
+    <CompanyForum ticker="NVDA" username={username}
+      initial={data ? ok(data) : { ok: false, status: 503, message: 'Sin conexión' }} />
+  </LocaleProvider>);
+}
+
+beforeEach(() => vi.resetAllMocks());
+
+describe('Foro por empresa', () => {
+  it('sin alias deja leer y elegirlo, pero no publica hasta confirmar de forma explícita', async () => {
+    other.updateUsername.mockResolvedValue({ ok: true, username: 'sur' });
+    forum.publishCompanyPost.mockResolvedValue(ok({ ...reply, reply_to: null, is_reply: false }));
+    renderForum(feed, null);
+    expect(screen.getByRole('article').textContent).toContain('@norte');
+    edit(reply.body);
+    expect(button('Publicar')).toHaveProperty('disabled', true);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Nombre de usuario' }), { target: { value: 'sur' } });
+    fireEvent.click(button('Guardar'));
+    await screen.findByText(/Publicas como @sur/);
+    expect(forum.publishCompanyPost).not.toHaveBeenCalled();
+    fireEvent.click(button('Publicar'));
+    await screen.findByText('Comentario publicado.');
+    expect(forum.publishCompanyPost).toHaveBeenCalledWith('NVDA', reply.body, null, 'sur');
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+  });
+
+  it('mantiene el destino al actualizar o fallar y no redirige un borrador a otro hilo', async () => {
+    forum.getCompanyForum.mockResolvedValue(ok(feed));
+    forum.publishCompanyPost.mockResolvedValueOnce({ ok: false, status: 404, message: 'Comentario retirado' })
+      .mockResolvedValueOnce(ok(reply));
+    renderForum();
+    fireEvent.click(button('Responder'));
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    edit(reply.body);
+    fireEvent.click(button('Respuestas (1)'));
+    expect(screen.getByRole('alert').textContent).toContain('borrador');
+    expect(forum.getCompanyForum).not.toHaveBeenCalled();
+    fireEvent.click(button('Actualizar'));
+    await waitFor(() => expect(button('Publicar respuesta')).toHaveProperty('disabled', false));
+    fireEvent.click(button('Publicar respuesta'));
+    await screen.findByText('Comentario retirado');
+    expect(screen.getByRole('textbox')).toHaveProperty('value', reply.body);
+    fireEvent.click(button('Publicar respuesta'));
+    await screen.findByText('Comentario publicado.');
+    expect(forum.publishCompanyPost).toHaveBeenLastCalledWith('NVDA', reply.body, post.id, 'sur');
+    expect(button('Respuestas (2)')).toBeTruthy();
+  });
+
+  it('una página adicional conserva las anteriores y no permite reportar dos veces', async () => {
+    forum.getCompanyForum.mockResolvedValueOnce(ok({ ...feed, posts: [post] }));
+    forum.reportCompanyPost.mockResolvedValue(ok({ duplicate: true, hidden: false }));
+    renderForum({ ...feed, posts: [reply], next_before: 9 });
+    fireEvent.click(button('Ver comentarios anteriores'));
+    await screen.findByText('@norte', { selector: 'header span' });
+    expect(forum.getCompanyForum).toHaveBeenCalledWith('NVDA', 9, null);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    fireEvent.click(button('Reportar'));
+    fireEvent.click(button('Spam'));
+    await screen.findByText('Ya habías reportado este comentario.');
+    expect(forum.reportCompanyPost).toHaveBeenCalledWith('NVDA', 8, 'spam');
+    expect(screen.queryByRole('button', { name: 'Reportar' })).toBeNull();
+    expect(screen.getByText('Reportado')).toBeTruthy();
+  });
+
+  it('borrar pide confirmación y limpia también la cita de otra cuenta', async () => {
+    forum.deleteCompanyPost.mockResolvedValue(ok({ deleted: true }));
+    renderForum({ ...feed, posts: [{ ...reply, mine: false }, { ...post, mine: true }] });
+    fireEvent.click(button('Borrar'));
+    expect(forum.deleteCompanyPost).not.toHaveBeenCalled();
+    fireEvent.click(button('Sí, borrar'));
+    await screen.findByText('El comentario original ya no está disponible.');
+    expect(forum.deleteCompanyPost).toHaveBeenCalledWith('NVDA', 8);
+    expect(screen.queryByText(post.body)).toBeNull();
+    expect(screen.getByText(reply.body)).toBeTruthy();
+  });
+
+  it('distingue el error inicial del vacío, ofrece carga y reintento sin mensajes ficticios', async () => {
+    forum.getCompanyForum.mockResolvedValueOnce(ok({ ...feed, posts: [] }));
+    renderForum(null, 'sur', 'en');
+    expect(screen.getByRole('alert').textContent).toContain('Sin conexión');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(button('Retry'));
+    expect(screen.getByRole('status').textContent).toMatch(/Loading/);
+    await screen.findByText(/No comments on NVDA yet/);
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('dos incidencias con el mismo id se moderan en sus circuitos respectivos', async () => {
+    const item = { id: 7, company_id: 50, body: 'Comentario', hidden_reason: null, reports: { spam: 1 } };
+    forum.moderateCompanyPost.mockResolvedValue(ok({ id: 7, status: 'visible' }));
+    other.moderateThesisComment.mockResolvedValue(ok({ id: 7, status: 'removed' }));
+    render(<LocaleProvider locale="es">
+      <ThesisModerationQueue items={[item]} />
+      <ThesisModerationQueue items={[{ ...item, ticker: 'NVDA' }]} forum />
+    </LocaleProvider>);
+    const queue = within(screen.getByTestId('forum-moderation'));
+    fireEvent.click(queue.getByRole('button', { name: 'Mantener visible' }));
+    await queue.findByText('No hay reportes pendientes en el foro.');
+    expect(forum.moderateCompanyPost).toHaveBeenCalledWith(7, 'restore');
+    expect(other.moderateThesisComment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('thesis-moderation-remove-7'));
+    fireEvent.click(screen.getByTestId('thesis-moderation-remove-yes-7'));
+    await screen.findByTestId('thesis-moderation-empty');
+    expect(other.moderateThesisComment).toHaveBeenCalledWith(7, 'remove');
+  });
+});

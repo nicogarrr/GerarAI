@@ -1,0 +1,237 @@
+"""Opiniones por cotizada, solo entre miembros autenticados.
+
+La identidad procede de la sesión firmada. Solo cruzan cuentas las opiniones
+publicadas, su alias al publicar y la cola de revisión del propietario. No se
+consultan posiciones, versiones de tesis ni el directorio de cuentas.
+"""
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.orm import Session
+
+from app.models import Company, CompanyPost, CompanyPostReport, Tenant
+from app.services import thesis_comments as community
+from app.services.company_resolver import resolve_company
+from app.services.thesis_comments import CommentError
+
+PAGE_SIZE = 20
+MAX_POSTS_PER_DAY = 20
+QUEUE_SIZE = 100
+
+
+def _company(db: Session, ticker: str) -> Company:
+    company = resolve_company(db, ticker)
+    if not company:
+        raise CommentError(404, "Empresa no encontrada.")
+    return company
+
+
+def _lock_actor(db: Session, tenant_id: int) -> None:
+    # Serializa la cuota del actor incluso si publica desde dos pestañas.
+    active = db.scalar(select(Tenant.id).where(Tenant.id == tenant_id, Tenant.status == "active").with_for_update())
+    if active is None:
+        raise CommentError(403, "Cuenta no disponible.")
+
+
+def _visible(db: Session, company_id: int, post_id: int, *, lock: bool = False) -> CompanyPost:
+    query = select(CompanyPost).where(
+        CompanyPost.id == post_id, CompanyPost.company_id == company_id, CompanyPost.status == "visible"
+    ).execution_options(include_all_tenants=True)
+    row = db.scalar(query.with_for_update() if lock else query)
+    if row is None:
+        raise CommentError(404, "Comentario no disponible.")
+    return row
+
+
+def _preview(row: CompanyPost) -> dict:
+    return {"id": row.id, "author": row.author_username, "body": row.body}
+
+
+def _item(row: CompanyPost, actor: tuple[int, str], parent: CompanyPost | None,
+          *, reported: bool = False, replies: int = 0) -> dict:
+    mine = (row.tenant_id, row.user_id) == actor
+    return {
+        **_preview(row),
+        "created_at": community._aware(row.created_at),
+        "mine": mine,
+        "hidden": row.status == "hidden",
+        "can_report": actor[0] != row.tenant_id,
+        "reported": reported,
+        "replies": replies,
+        "is_reply": row.is_reply,
+        "reply_to": _preview(parent) if parent else None,
+    }
+
+
+def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | None = None) -> dict:
+    actor = community._identity(db)
+    company = _company(db, ticker)
+    parent = _visible(db, company.id, reply_to) if reply_to is not None else None
+    own = and_(CompanyPost.tenant_id == actor[0], CompanyPost.user_id == actor[1])
+    query = select(CompanyPost).where(
+        CompanyPost.company_id == company.id,
+        or_(CompanyPost.status == "visible", and_(own, CompanyPost.status == "hidden")),
+    ).execution_options(include_all_tenants=True)
+    if reply_to is not None:
+        query = query.where(CompanyPost.reply_to_id == reply_to)
+    if before is not None:
+        query = query.where(CompanyPost.id < before)
+    rows = db.scalars(query.order_by(CompanyPost.id.desc()).limit(PAGE_SIZE + 1)).all()
+    page = rows[:PAGE_SIZE]
+    ids = [row.id for row in page]
+    # Respuestas y reportes en bloque; nunca una consulta por publicación.
+    # No se copia el texto al responder: ocultar o borrar también retira la cita.
+    parent_ids = {row.reply_to_id for row in page if row.reply_to_id is not None}
+    parents = {row.id: row for row in db.scalars(
+        select(CompanyPost).where(
+            CompanyPost.company_id == company.id, CompanyPost.id.in_(parent_ids),
+            CompanyPost.status == "visible",
+        ).execution_options(include_all_tenants=True)
+    )} if parent_ids else {}
+    reported = set(db.scalars(select(CompanyPostReport.post_id).where(
+        CompanyPostReport.tenant_id == actor[0], CompanyPostReport.post_id.in_(ids)
+    ))) if ids else set()
+    counts = dict(db.execute(select(CompanyPost.reply_to_id, func.count()).where(
+        CompanyPost.company_id == company.id, CompanyPost.reply_to_id.in_(ids),
+        CompanyPost.status == "visible",
+    ).group_by(CompanyPost.reply_to_id).execution_options(include_all_tenants=True)).all()) if ids else {}
+    return {
+        "ticker": company.ticker,
+        "parent": _preview(parent) if parent else None,
+        "posts": [_item(row, actor, parents.get(row.reply_to_id) if row.reply_to_id else None,
+                        reported=row.id in reported,
+                        replies=counts.get(row.id, 0)) for row in page],
+        "next_before": page[-1].id if len(rows) > PAGE_SIZE else None,
+    }
+
+
+def publish(db: Session, ticker: str, body: str, reply_to: int | None) -> dict:
+    actor = community._identity(db)
+    username = db.info.get("username")
+    if not username:
+        raise CommentError(403, "Elige un nombre de usuario para comentar.")
+    text = community.validate_body(body)
+    company = _company(db, ticker)
+    _lock_actor(db, actor[0])
+    parent = _visible(db, company.id, reply_to, lock=True) if reply_to is not None else None
+    now = datetime.now(UTC)
+    own = (CompanyPost.tenant_id == actor[0], CompanyPost.user_id == actor[1])
+    if db.scalar(select(CompanyPost.id).where(
+        *own, CompanyPost.company_id == company.id, CompanyPost.reply_to_id == reply_to,
+        CompanyPost.body == text, CompanyPost.created_at >= now - timedelta(minutes=5),
+    ).limit(1)) is not None:
+        raise CommentError(409, "Ya has publicado este comentario.")
+    count = db.scalar(select(func.count(CompanyPost.id)).where(
+        *own, CompanyPost.created_at >= now - timedelta(days=1)
+    )) or 0
+    if count >= MAX_POSTS_PER_DAY:
+        raise CommentError(429, "Demasiados comentarios hoy.")
+    row = CompanyPost(company_id=company.id, reply_to_id=reply_to, is_reply=parent is not None,
+                      user_id=actor[1], author_username=username, body=text)
+    db.add(row)
+    db.flush()
+    result = _item(row, actor, parent)
+    db.commit()
+    return result
+
+
+def _erase(row: CompanyPost) -> None:
+    # El hueco conserva la referencia de respuestas ajenas y la cuota; ni
+    # cuerpo ni alias sobreviven al borrado. El borrado de cuenta purga la fila.
+    row.status, row.body, row.author_username = "removed", "", ""
+
+
+def remove_own(db: Session, ticker: str, post_id: int) -> dict:
+    tenant_id, user_id = community._identity(db)
+    company = _company(db, ticker)
+    row = db.scalar(select(CompanyPost).where(
+        CompanyPost.id == post_id, CompanyPost.company_id == company.id,
+        CompanyPost.tenant_id == tenant_id, CompanyPost.user_id == user_id,
+        CompanyPost.status != "removed",
+    ).with_for_update())
+    if row is None:
+        raise CommentError(404, "Comentario no disponible.")
+    _erase(row)
+    db.commit()
+    return {"deleted": True}
+
+
+def report(db: Session, ticker: str, post_id: int, reason: str) -> dict:
+    tenant_id, user_id = community._identity(db)
+    if reason not in community.REPORT_REASONS:
+        raise CommentError(422, "Motivo no válido.")
+    company = _company(db, ticker)
+    _lock_actor(db, tenant_id)
+    row = _visible(db, company.id, post_id, lock=True)
+    if row.tenant_id == tenant_id:
+        raise CommentError(403, "No puedes reportar tu propio comentario.")
+    if db.scalar(select(CompanyPostReport.id).where(
+        CompanyPostReport.tenant_id == tenant_id, CompanyPostReport.post_id == post_id,
+    )) is not None:
+        return {"duplicate": True, "hidden": False}
+    count = db.scalar(select(func.count(CompanyPostReport.id)).where(
+        CompanyPostReport.tenant_id == tenant_id, CompanyPostReport.user_id == user_id,
+        CompanyPostReport.created_at >= datetime.now(UTC) - timedelta(days=1),
+    )) or 0
+    if count >= community.MAX_REPORTS_PER_DAY:
+        raise CommentError(429, "Demasiados reportes hoy.")
+    db.add(CompanyPostReport(post_id=post_id, user_id=user_id, reason=reason))
+    db.flush()
+    reports = db.scalar(select(func.count(CompanyPostReport.id)).where(
+        CompanyPostReport.post_id == post_id, CompanyPostReport.resolved.is_(False)
+    ).execution_options(include_all_tenants=True)) or 0
+    hidden = reports >= community.HIDE_AT_DISTINCT_REPORTERS
+    if hidden:
+        row.status = "hidden"
+    db.commit()
+    return {"duplicate": False, "hidden": hidden}
+
+
+def review(db: Session) -> dict:
+    # Desde el primer reporte, aunque aún no se haya ocultado automáticamente.
+    community._require_owner(db)
+    # Una cuenta puede eliminar sus reportes al darse de baja. Un comentario
+    # ya oculto no debe quedarse sin revisión aunque se borren los tres avisos.
+    active = select(CompanyPostReport.post_id).where(CompanyPostReport.resolved.is_(False))
+    rows = db.execute(select(
+        CompanyPost.id, CompanyPost.body, CompanyPost.company_id, Company.ticker, CompanyPost.status,
+    ).join(Company).where(
+        or_(CompanyPost.status == "hidden", and_(CompanyPost.status == "visible", CompanyPost.id.in_(active))),
+    ).order_by(CompanyPost.id).limit(QUEUE_SIZE + 1).execution_options(include_all_tenants=True)).all()
+    items: dict[int, dict] = {
+        post_id: {"id": post_id, "body": body, "company_id": company_id, "ticker": ticker,
+                  "hidden_reason": "reports" if status == "hidden" else None, "reports": {}}
+        for post_id, body, company_id, ticker, status in rows[:QUEUE_SIZE]
+    }
+    if items:
+        counts = db.execute(select(
+            CompanyPostReport.post_id, CompanyPostReport.reason, func.count(CompanyPostReport.id),
+        ).where(
+            CompanyPostReport.post_id.in_(items.keys()), CompanyPostReport.resolved.is_(False),
+        ).group_by(CompanyPostReport.post_id, CompanyPostReport.reason).execution_options(include_all_tenants=True))
+        for post_id, reason, count in counts:
+            items[post_id]["reports"][reason] = count
+    return {"items": list(items.values()), "more": len(rows) > QUEUE_SIZE}
+
+
+def moderate(db: Session, post_id: int, action: str) -> dict:
+    community._require_owner(db)
+    if action not in ("restore", "remove"):
+        raise CommentError(422, "Acción no válida.")
+    row = db.scalar(select(CompanyPost).where(
+        CompanyPost.id == post_id, CompanyPost.status != "removed",
+    ).execution_options(include_all_tenants=True).with_for_update())
+    if row is None:
+        raise CommentError(404, "Comentario no disponible.")
+    reviewed = db.execute(update(CompanyPostReport).where(
+        CompanyPostReport.post_id == post_id, CompanyPostReport.resolved.is_(False),
+    ).values(resolved=True).returning(CompanyPostReport.id).execution_options(include_all_tenants=True)).first()
+    if not reviewed and row.status != "hidden":
+        raise CommentError(404, "Reporte ya revisado.")
+    if action == "remove":
+        _erase(row)
+    else:
+        row.status = "visible"
+    status = row.status
+    db.commit()
+    return {"id": post_id, "status": status}

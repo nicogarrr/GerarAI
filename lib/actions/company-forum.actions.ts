@@ -1,0 +1,109 @@
+'use server';
+
+import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-community.actions';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { validateUsername } from '@/lib/auth/username-policy';
+import { getT } from '@/lib/i18n/server';
+import { jsonBody, researchRequest } from '@/lib/research/client';
+import type { components } from '@/lib/research/openapi.generated';
+import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
+import { looksLikeTicker } from '@/lib/research/ticker-shape';
+import { AppError } from '@/lib/types/errors';
+
+export type ForumFeed = components['schemas']['ForumFeed'];
+export type ForumPost = components['schemas']['ForumPost'];
+export type ForumPreview = components['schemas']['ForumPreview'];
+type Review = components['schemas']['ForumReview'];
+type Report = components['schemas']['ForumReportResult'];
+
+const validId = (id: number) => Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647;
+const url = (ticker: string) => {
+  if (typeof ticker !== 'string' || ticker.includes('%') || !looksLikeTicker(ticker)) {
+    throw new AppError('ticker', 'INPUT', 404);
+  }
+  return `/api/discussion/${encodeURIComponent(ticker.trim().toUpperCase())}/posts`;
+};
+
+async function run<T>(task: (username: string | null) => Promise<T>): Promise<CommunityWrite<T>> {
+  try {
+    const { username } = await requireAuthenticatedUser();
+    return { ok: true, data: await task(username) };
+  } catch (error) {
+    const t = await getT();
+    const status = error instanceof AppError ? error.statusCode : null;
+    const message = status === 401 ? t('ui.thesisCommunity.signIn')
+      : status === 403 ? t('research.forum.denied')
+      : status === 404 ? t('research.forum.unavailable')
+      : status === 409 ? t('research.forum.duplicate')
+      : status === 422 ? t('research.forum.invalid')
+      : status === 429 ? t('research.forum.limit')
+      : t('research.forum.failure');
+    return { ok: false, status, message };
+  }
+}
+
+export async function getCompanyForum(ticker: string, before: number | null = null, replyTo: number | null = null) {
+  return run<ForumFeed>(async () => {
+    const query = new URLSearchParams();
+    if (before !== null && !validId(before)) throw new AppError('before', 'INPUT', 404);
+    if (replyTo !== null && !validId(replyTo)) throw new AppError('reply', 'INPUT', 404);
+    if (before !== null) query.set('before', String(before));
+    if (replyTo !== null) query.set('reply_to', String(replyTo));
+    const data = await researchRequest<ForumFeed>(url(ticker) + (query.size ? `?${query}` : ''), {
+      fast: true, retryOnTimeout: false,
+    });
+    // Un motor antiguo o una respuesta sin contrato no son un foro vacío.
+    const expected = ticker.trim().toUpperCase();
+    if (!Array.isArray(data?.posts) || !data.ticker ||
+        (data.ticker !== expected && canonicalRedirectTicker(expected, data.ticker) !== data.ticker) ||
+        (data.parent?.id ?? null) !== replyTo ||
+        data.posts.some(post => (post.hidden && !post.mine) || (replyTo !== null && post.reply_to?.id !== replyTo))) {
+      throw new Error('forum');
+    }
+    return data;
+  });
+}
+
+export async function publishCompanyPost(ticker: string, body: string, replyTo: number | null, expectedAlias: string) {
+  return run<ForumPost>(async (username) => {
+    // Si la sesión cambió desde la vista previa, no publicar como otra persona.
+    // El alias NUNCA se manda en el cuerpo: lo obtiene el motor de la sesión.
+    if (!username || !validateUsername(username).ok || username !== expectedAlias) {
+      throw new AppError('username', 'INPUT', 403);
+    }
+    if (replyTo !== null && !validId(replyTo)) throw new AppError('reply', 'INPUT', 404);
+    if (typeof body !== 'string' || !body.trim() || body.length > 280) throw new AppError('body', 'INPUT', 422);
+    return researchRequest<ForumPost>(url(ticker), {
+      method: 'POST', body: jsonBody({ body, reply_to: replyTo }), retryOnRateLimit: false,
+    });
+  });
+}
+
+export async function deleteCompanyPost(ticker: string, id: number) {
+  return run<{ deleted: boolean }>(async () => {
+    if (!validId(id)) throw new AppError('post', 'INPUT', 404);
+    return researchRequest(`${url(ticker)}/${id}`, { method: 'DELETE' });
+  });
+}
+
+export async function reportCompanyPost(ticker: string, id: number, reason: ThesisReportReason) {
+  return run<Report>(async () => {
+    if (!validId(id)) throw new AppError('post', 'INPUT', 404);
+    return researchRequest(`${url(ticker)}/${id}/report`, { method: 'POST', body: jsonBody({ reason }) });
+  });
+}
+
+export async function getForumReview() {
+  return run<Review>(async () => {
+    const data = await researchRequest<Review>('/api/discussion/review', { fast: true, retryOnTimeout: false });
+    if (!Array.isArray(data?.items)) throw new Error('forum review');
+    return data;
+  });
+}
+
+export async function moderateCompanyPost(id: number, action: 'restore' | 'remove') {
+  return run<{ id: number; status: string }>(async () => {
+    if (!validId(id)) throw new AppError('post', 'INPUT', 404);
+    return researchRequest(`/api/discussion/posts/${id}/moderate`, { method: 'POST', body: jsonBody({ action }) });
+  });
+}

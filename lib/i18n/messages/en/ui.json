@@ -203,7 +203,7 @@
   },
   "thesisModeration": {
     "title": "Comment moderation",
-    "description": "Comments hidden by reports. Restoring makes them visible and disarms the reports; removing deletes them for good.",
+    "description": "Forum comments enter the queue after the first report. Restoring or keeping them visible resolves the reports. Removing deletes the comment permanently.",
     "empty": "No hidden comments.",
     "company": "Company #{id}",
     "restore": "Restore",

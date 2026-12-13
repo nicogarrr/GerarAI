@@ -28,6 +28,7 @@ const SUBROUTE_LABEL_KEYS: Record<string, TranslationKey> = {
   // ("… > ASTS > tesis") mientras el H1 dice "Tesis de inversión".
   'tesis': 'nav.subroutes.tesis',
   'shorts': 'nav.subroutes.cortos',
+  'foro': 'nav.subroutes.foro',
   'filings': 'nav.subroutes.filings',
 };
 

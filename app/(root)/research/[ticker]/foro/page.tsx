@@ -1,0 +1,44 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+
+import { CompanyForum } from '@/components/research/CompanyForum';
+import { PageHeader } from '@/components/ui/page-header';
+import { getCompanyForum } from '@/lib/actions/company-forum.actions';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { validateUsername } from '@/lib/auth/username-policy';
+import { getT } from '@/lib/i18n/server';
+import { assertTickerShape } from '@/lib/research/assert-ticker-shape';
+
+export const dynamic = 'force-dynamic';
+type Props = { params: Promise<{ ticker: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const t = await getT();
+  return {
+    title: t('research.forum.title', { ticker: (await params).ticker.toUpperCase() }),
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function ForumPage({ params }: Props) {
+  const ticker = (await params).ticker.trim().toUpperCase();
+  assertTickerShape(ticker);
+  const { username } = await requireAuthenticatedUser();
+  const [t, feed] = await Promise.all([getT(), getCompanyForum(ticker)]);
+  const symbol = feed.ok ? feed.data.ticker : ticker;
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+      <PageHeader
+        title={t('research.forum.title', { ticker: symbol })}
+        description={t('ui.thesisCommunity.commentsLabel')}
+        back={<Link href={`/research/${encodeURIComponent(symbol)}`} prefetch={false}
+          className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
+          <ArrowLeft aria-hidden className="size-4" />{t('research.forum.back', { ticker: symbol })}
+        </Link>}
+      />
+      <CompanyForum key={symbol} ticker={symbol} initial={feed}
+        username={username && validateUsername(username).ok ? username : null} />
+    </main>
+  );
+}

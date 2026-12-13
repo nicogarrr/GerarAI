@@ -3815,6 +3815,40 @@ class ThesisVote(TenantOwnedMixin, Base, TimestampMixin):
     holds_position: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class CompanyPost(TenantOwnedMixin, Base, TimestampMixin):
+    """Opinión sobre una cotizada, no sobre una versión de tesis o una posición."""
+    __tablename__ = "company_posts"
+    __table_args__ = (
+        Index("ix_company_posts_feed", "company_id", "id"),
+        Index("ix_company_posts_actor", "tenant_id", "user_id", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(160))
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    reply_to_id: Mapped[int | None] = mapped_column(ForeignKey("company_posts.id", ondelete="SET NULL"), index=True)
+    # Un borrado de cuenta no debe borrar las respuestas de otros ni
+    # presentarlas como opiniones sueltas. No se guarda una copia de la cita.
+    is_reply: Mapped[bool] = mapped_column(Boolean, default=False)
+    author_username: Mapped[str] = mapped_column(String(20))
+    body: Mapped[str] = mapped_column(String(280))
+    status: Mapped[str] = mapped_column(String(20), default="visible")
+
+
+class CompanyPostReport(TenantOwnedMixin, Base, TimestampMixin):
+    __tablename__ = "company_post_reports"
+    __table_args__ = (
+        UniqueConstraint("post_id", "tenant_id", name="uq_company_report_tenant"),
+        Index("ix_company_reports_actor", "tenant_id", "user_id", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(160))
+    post_id: Mapped[int] = mapped_column(ForeignKey("company_posts.id", ondelete="CASCADE"))
+    reason: Mapped[str] = mapped_column(String(20))
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class ThesisComment(TenantOwnedMixin, Base, TimestampMixin):
     """Comentario corto de un titular sobre una tesis PUBLICADA. Opinion no
     verificada: nunca entra en valoracion, puerta de publicacion ni texto."""
