@@ -157,6 +157,7 @@ def test_ready_reports_ready_even_when_optional_probes_hang(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_qdrant", _hang)
     monkeypatch.setattr(main_module, "_probe_minio", _hang)
     monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_embeddings", lambda _s: "ok")
 
     settings = SimpleNamespace(
         redis_url="redis://127.0.0.1:6399/0",
@@ -216,12 +217,14 @@ def test_ready_reports_object_storage_not_minio(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_minio", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_embeddings", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
 
     _, status, checks = asyncio.run(_gather_ready_full(main_module))
 
     assert status == "ready"
     assert checks["object_storage"] == "ok"
+    assert checks["embeddings"] == "ok"
     assert checks["pool"] == "ok"
     assert "minio" not in checks
 
@@ -236,6 +239,7 @@ def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_minio", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "error:pool_pressure")
     monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_embeddings", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
 
     code, status, checks = asyncio.run(_gather_ready_full(main_module))
@@ -245,7 +249,10 @@ def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
     assert checks["pool"] == "error:pool_pressure"
 
 
-@pytest.mark.parametrize("failing", ["_probe_redis", "_probe_qdrant", "_probe_minio", "_probe_queues"])
+@pytest.mark.parametrize(
+    "failing",
+    ["_probe_redis", "_probe_qdrant", "_probe_minio", "_probe_queues", "_probe_embeddings"],
+)
 def test_ready_degrades_but_stays_200_on_optional_dependency_down(monkeypatch, failing):
     """A14: una opcional caída degrada el status agregado (antes decía
     ``ready`` con object_storage en error, medido en producción), pero el
@@ -258,6 +265,7 @@ def test_ready_degrades_but_stays_200_on_optional_dependency_down(monkeypatch, f
         "_probe_minio",
         "_probe_pool",
         "_probe_queues",
+        "_probe_embeddings",
         "_probe_llm",
     ):
         monkeypatch.setattr(
@@ -384,7 +392,8 @@ def test_ready_concurrente_coalesce_en_una_ronda(monkeypatch):
         return probe
 
     for probe in ("_probe_database", "_probe_redis", "_probe_qdrant",
-                  "_probe_minio", "_probe_pool", "_probe_queues", "_probe_llm"):
+                  "_probe_minio", "_probe_pool", "_probe_queues",
+                  "_probe_embeddings", "_probe_llm"):
         monkeypatch.setattr(main_module, probe, _counting(probe))
 
     async def _burst():
@@ -395,7 +404,115 @@ def test_ready_concurrente_coalesce_en_una_ronda(monkeypatch):
     assert all(r.status_code == 200 for r in responses)
     assert sorted(calls) == sorted(
         ["_probe_database", "_probe_redis", "_probe_qdrant", "_probe_minio",
-         "_probe_pool", "_probe_queues", "_probe_llm"])
+         "_probe_pool", "_probe_queues", "_probe_embeddings", "_probe_llm"])
     # Sin cache tras completar: la llamada secuencial siguiente sondea fresco.
     asyncio.run(main_module.health_ready())
-    assert len(calls) == 14
+    assert len(calls) == 16
+
+
+def _fake_model_cache(root, model, payload="model.onnx"):
+    """Cache fastembed/HF minima: models--<org>--<nombre>/snapshots/x/<payload>."""
+    snapshot = root / ("models--" + model.replace("/", "--")) / "snapshots" / "abc"
+    snapshot.mkdir(parents=True)
+    if payload:
+        (snapshot / payload).write_bytes(b"weights")
+    return root
+
+
+def test_embedding_models_status_missing_present_and_incomplete(tmp_path, monkeypatch):
+    """r33: sin pesos en cache el check degrada; el directorio solo no basta."""
+    from app.services import hybrid_retrieval as hr
+
+    hr.clear_model_cache()
+    configured = tmp_path / "runtime-cache"
+    baked = tmp_path / "baked-cache"
+    configured.mkdir()
+    baked.mkdir()
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(configured))
+    monkeypatch.setattr(hr, "BAKED_FASTEMBED_CACHE_DIR", str(baked))
+
+    required = [("dense", "sentence-transformers/all-MiniLM-L6-v2")]
+    # Ni cache configurada ni horneada: con HF offline no puede aparecer.
+    assert hr.embedding_models_status(required) == "error:embedding_model_missing"
+    # Descarga interrumpida: directorio y snapshot sin ONNX no cuentan.
+    _fake_model_cache(configured, "sentence-transformers/all-MiniLM-L6-v2", payload=None)
+    assert hr.embedding_models_status(required) == "error:embedding_model_missing"
+    # Pesos en la cache horneada (nombre canonico distinto, caso A22): ok.
+    _fake_model_cache(baked, "Qdrant/all-MiniLM-L6-v2-onnx")
+    assert hr.embedding_models_status(required) == "ok"
+    # El sparse BM25 no lleva ONNX: tokenizer/vocab bastan.
+    _fake_model_cache(configured, "Qdrant/bm25", payload="tokenizer.json")
+    assert hr.embedding_models_status([("sparse", "Qdrant/bm25")]) == "ok"
+    # Sin carriles encendidos no se exige nada.
+    assert hr.embedding_models_status([]) == "ok"
+
+
+def test_embedding_models_status_cached_load_failure_degrades(tmp_path, monkeypatch):
+    """r33: el warmup fallo y el fallo quedo cacheado: degraded aunque el
+    disco se arregle despues; cargado en proceso es ok sin tocar disco."""
+    from app.services import hybrid_retrieval as hr
+
+    hr.clear_model_cache()
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
+    monkeypatch.setattr(hr, "BAKED_FASTEMBED_CACHE_DIR", str(tmp_path / "baked"))
+    _fake_model_cache(tmp_path, "intfloat/multilingual-e5-large")
+    required = [("dense", "intfloat/multilingual-e5-large")]
+    try:
+        assert hr.embedding_models_status(required) == "ok"
+        hr._MODEL_FAILURES[("dense", object, "intfloat/multilingual-e5-large")] = (
+            RuntimeError("offline")
+        )
+        assert (
+            hr.embedding_models_status(required)
+            == "error:embedding_model_load_failed"
+        )
+        hr.clear_model_cache()
+        hr._MODEL_CACHE[("dense", object, "intfloat/multilingual-e5-large")] = object()
+        monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path / "vacia"))
+        assert hr.embedding_models_status(required) == "ok"
+    finally:
+        hr.clear_model_cache()
+
+
+def test_probe_embeddings_only_requires_enabled_lanes(monkeypatch):
+    """r33: la sonda exige los modelos de los carriles encendidos, ni mas
+    (falso degraded con RAG apagado) ni menos (ready falso con e5 ausente)."""
+    seen = []
+    import app.services.hybrid_retrieval as hr
+
+    monkeypatch.setattr(
+        hr, "embedding_models_status", lambda required: seen.append(list(required)) or "ok"
+    )
+    base = dict(
+        rag_embedding_backend="fastembed",
+        rag_dense_model="sentence-transformers/all-MiniLM-L6-v2",
+        rag_hybrid_enabled=False,
+        rag_sparse_model="Qdrant/bm25",
+        rag_reranker_model="",
+        knowledge_rag_enabled=False,
+        news_rag_enabled=False,
+        knowledge_rag_dense_model="intfloat/multilingual-e5-large",
+        knowledge_rag_reranker_model="",
+    )
+    assert main_module._probe_embeddings(SimpleNamespace(**base)) == "ok"
+    assert seen[-1] == [("dense", "sentence-transformers/all-MiniLM-L6-v2")]
+
+    knowledge = dict(
+        base,
+        rag_hybrid_enabled=True,
+        knowledge_rag_enabled=True,
+        knowledge_rag_reranker_model="BAAI/bge-reranker-v2-m3-int8",
+    )
+    assert main_module._probe_embeddings(SimpleNamespace(**knowledge)) == "ok"
+    assert seen[-1] == [
+        ("dense", "sentence-transformers/all-MiniLM-L6-v2"),
+        ("sparse", "Qdrant/bm25"),
+        ("dense", "intfloat/multilingual-e5-large"),
+        ("sparse", "Qdrant/bm25"),
+        ("rerank", "BAAI/bge-reranker-v2-m3-int8"),
+    ]
+
+    # Backend legacy sentence-transformers y conocimiento apagado: nada que exigir.
+    legacy = dict(base, rag_embedding_backend="sentence-transformers")
+    assert main_module._probe_embeddings(SimpleNamespace(**legacy)) == "ok"
+    assert seen[-1] == []
