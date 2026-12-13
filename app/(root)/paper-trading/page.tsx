@@ -15,6 +15,8 @@ import { getManualDemoHistory } from '@/lib/actions/manual-demo.actions';
 import { getDemoOptionChain } from '@/lib/actions/demo-option-chain.actions';
 import type { RefreshResult } from '@/components/paper-trading/ManualDemoPanel';
 import { getT } from '@/lib/i18n/server';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { horizonDefaults } from '@/lib/profile/horizon';
 import type { DemoValuation } from '@/lib/market/demo-valuation';
 import type { DemoStateView, FillSubmit, FxSubmit, SplitSubmit, HistoryPageResult, HistoryRow, SubmitResult } from '@/components/paper-trading/submit';
 
@@ -185,6 +187,7 @@ async function loadDemoData(): Promise<DemoData> {
 
 export default async function PaperTradingPage() {
     const ti = await getT();
+    const horizon = await requireAuthenticatedUser().then((u) => u.tradingHorizon).catch(() => null);
     const { account, ledger, historyHasMore, historyNextBefore, loadError, valuation, valuationAsOf } = await loadDemoData();
     // Misma condicion que loadDemoData: fixtures dev sin Mongo. El comentario
     // de DEV_DATA prometia etiqueta en pantalla y no existia; sin ella la QA
@@ -274,6 +277,7 @@ export default async function PaperTradingPage() {
                 valuation={valuation}
                 valuationAsOf={valuationAsOf}
                 refreshValuation={refreshValuation}
+                refreshSeconds={horizonDefaults(horizon).paperRefreshSeconds}
             />
         </main>
     );
