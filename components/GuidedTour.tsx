@@ -78,6 +78,19 @@ export default function GuidedTour({ userId }: { userId: string }) {
         if (step !== null) primaryRef.current?.focus();
     }, [step]);
 
+    // Mientras el tour está en marcha, el botón flotante del Cerebro se
+    // aparta: comparte la esquina inferior derecha con esta tarjeta y la
+    // tapaba (z-50 frente a z-40, captura de Nicolás 2026-12-13). La marca
+    // en <body> es el contrato: GlobalBrain la observa y se oculta hasta
+    // que el tour termina o se salta.
+    useEffect(() => {
+        if (step === null) return;
+        document.body.dataset.guidedTour = 'active';
+        return () => {
+            delete document.body.dataset.guidedTour;
+        };
+    }, [step]);
+
     // Escape equivale a «Saltar tour» (y persiste, como los botones).
     useEffect(() => {
         if (step === null) return;
@@ -109,7 +122,7 @@ export default function GuidedTour({ userId }: { userId: string }) {
     return (
         <div
             aria-label={t('home.tour.dialogAria')}
-            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:inset-x-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:w-[26rem]"
+            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:inset-x-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:w-[26rem]"
             role="dialog"
         >
             <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">
