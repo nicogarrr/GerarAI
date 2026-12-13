@@ -429,7 +429,7 @@ export default async function TemasPage({ searchParams }: PageProps) {
   // (antes el primer byte útil esperaba a temas + cuellos + flujos: LCP
   // medido 7,3 s en prod a 390px, 31-oct-2026).
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-5">
+    <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-5">
       <MarketsHubTabs />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold text-gray-100">{t('themes.page.title')}</h1>
