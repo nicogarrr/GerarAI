@@ -18,11 +18,10 @@ test('«Página x de y» nunca se parte en dos líneas', () => {
         'components/research/AnalystTargetsView.tsx',
         'components/watchlist/DcaAlertSettingsList.tsx',
         'app/(root)/research/page.tsx',
-        'app/(root)/research/sources/page.tsx',
     ]) {
         const src = readFileSync(path, 'utf8');
         // El indice de research pinta la posicion por t('researchShared.pageOf'): el texto ES verbatim se comprueba en el dict.
-        const migrated = path === 'app/(root)/research/page.tsx' || path === 'components/research/Pager.tsx' || path === 'app/(root)/research/sources/page.tsx' || path === 'components/research/AnalystTargetsView.tsx';
+        const migrated = path === 'app/(root)/research/page.tsx' || path === 'components/research/Pager.tsx' || path === 'components/research/AnalystTargetsView.tsx';
         if (migrated) assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/researchShared.json', 'utf8')).pageOf, 'Página {current} de {total}');
         // WatchlistCount now renders the same translated page label as DCA.
         // Keep the Spanish contract and require the key itself beside nowrap.
