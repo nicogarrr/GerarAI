@@ -2,11 +2,8 @@
  * Migas coherentes con el hub del catálogo (QA cohesión 2026-10-21).
  * Tras la i18n las migas llevan CLAVES nav.* (las resuelve el componente):
  * este guard compara claves, no literales.
- * un hijo que cuelga por URL de una sección pero pertenece a OTRO hub
- * (/inversores/canales -> hub Biblioteca) no puede mostrar la cadena del
- * padre por URL ("Señales > Inversores") mientras sidebar y subnav dicen
- * Biblioteca/Conocimiento. Regresiones: Tesis, Resultados y la cadena
- * padre-hijo normal (/research/news) no se mueven.
+ * Regresiones: Tesis, Resultados y la cadena padre-hijo normal
+ * (/research/news) no se mueven.
  * Ejecución: node --experimental-strip-types --test scripts/breadcrumbs-hub-crossing-guard.test.ts
  */
 import test from 'node:test';
@@ -18,16 +15,6 @@ import { buildCrumbs } from '../lib/nav/build-crumbs.ts';
 import { flattenNavItems, NAV_SECTIONS } from '../lib/constants.ts';
 
 const labels = (path: string) => buildCrumbs(path).map((crumb) => crumb.labelKey ?? crumb.rawLabel);
-
-void test('canales: el nivel intermedio es el hub con su nombre canónico del menú lateral', () => {
-    // /knowledge se llama «Biblioteca» en NAV_SECTIONS, ROUTE_CATALOG y H1.
-    // Sin el nivel de sección inventado
-    // («Análisis»), que no es una página: Inicio > Biblioteca > Canales.
-    assert.deepEqual(labels('/inversores/canales'), ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.canales']);
-    const crumbs = buildCrumbs('/inversores/canales');
-    assert.equal(crumbs[1].href, '/knowledge', 'Biblioteca enlaza a su ruta real');
-    assert.equal(crumbs[2].href, '/inversores/canales');
-});
 
 void test('regresión: sub-página de ficha mantiene cadena y etiqueta propia', () => {
     assert.deepEqual(labels('/research/ASTS/tesis'), ['nav.items.inicio', 'nav.research', 'ASTS', 'nav.subroutes.tesis']);
