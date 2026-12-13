@@ -200,9 +200,9 @@ def _build_checks(
     wacc = svc.calculate(db, company, "wacc", persist=False)
     roic_v, wacc_v = _metric_value(roic), _metric_value(wacc)
     if roic_v is None or wacc_v is None:
-        falta = "el ROIC" if roic_v is None else "el WACC calculado"
+        falta_roic_wacc = "el ROIC" if roic_v is None else "el WACC calculado"
         if roic_v is None and wacc_v is None:
-            falta = "el ROIC y el WACC"
+            falta_roic_wacc = "el ROIC y el WACC"
         checks.append(
             _check(
                 "ROIC > WACC",
@@ -211,7 +211,7 @@ def _build_checks(
                 None,
                 None,
                 "",
-                f"falta {falta}; no se inventa ninguna de las dos",
+                f"falta {falta_roic_wacc}; no se inventa ninguna de las dos",
             )
         )
     else:
