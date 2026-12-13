@@ -70,8 +70,10 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(first.getByText(/82[,.]5/)).toBeInTheDocument();
         expect(first.getByText('78/100')).toBeInTheDocument();
         expect(first.getByText(/Fuerza de la señal \(heurística\)/)).toBeInTheDocument();
-        // La nota de confianza vive una sola vez en la cabecera (#7973),
-        // no en cada tarjeta: buscarla a nivel de página, no dentro del enlace.
+        // Ruido fuera (2026-12-13): la nota de confianza/heurística ya no
+        // se pinta sobre el Top; vive tras la (i), una sola vez.
+        expect(screen.queryByText(/No es una probabilidad/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/No es una probabilidad/)).toBeInTheDocument();
         expect(first.getByText('Sube un 12% en 12 meses').parentElement).toHaveAttribute(
             'title',
@@ -141,6 +143,10 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(screen.queryByText('A-')).not.toBeInTheDocument();
         expect(screen.getAllByText('N/D').length).toBeGreaterThan(0);
         expect(screen.queryByText('n/d*')).not.toBeInTheDocument();
+        // La nota N/D y el bloque DCF viven tras la (i) del Top, no en
+        // cada tarjeta ni sobre la lista.
+        expect(screen.queryByText(/La valoración \(DCF\) no entra en este ranking/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/la puntuación ponderada usa un valor neutro \(50\)/)).toBeInTheDocument();
         expect(screen.getByText(/La valoración \(DCF\) no entra en este ranking/)).toBeInTheDocument();
     });
@@ -151,6 +157,8 @@ describe('EnhancedProPicksContent: lista', () => {
             pick({ symbol: 'MSFT', facts: { momentum_neutral_sin_datos: 'si' } }),
         ]} generatedAt="2026-10-27" initialPassedCount={19} /></LocaleProvider>);
         expect(screen.getAllByText(locale === 'es' ? 'N/D' : 'N/A')).toHaveLength(3);
+        // La cobertura vive tras la (i) del Top (ruido fuera, 2026-12-13).
+        fireEvent.click(screen.getByRole('button', { name: locale === 'es' ? /Más información/ : /More information/ }));
         const note = screen.getByText(locale === 'es' ? /Faltan datos en las empresas mostradas/ : /Coverage gaps among the picks shown/);
         expect(note).toHaveTextContent(locale === 'es' ? /Spread CFROI-WACC: 1 de 2 sin datos.*Momentum: 2 de 2 sin datos/ : /CFROI-WACC spread: 1 of 2 without data.*Momentum: 2 of 2 without data/);
         expect(screen.queryByText(/Cobertura completa|Full coverage/)).not.toBeInTheDocument();
@@ -161,19 +169,23 @@ describe('EnhancedProPicksContent: lista', () => {
     it.each(['es', 'en'] as const)('no afirma cobertura si falta todo (%s)', (locale) => {
         const facts = { valoracion_neutral_sin_datos: 'si', moat_neutral_sin_datos: 'si', crecimiento_neutral_sin_datos: 'si', fcf_neutral_sin_datos: 'si', momentum_neutral_sin_datos: 'si', deuda_neutral_banco: 'si' };
         render(<LocaleProvider locale={locale}><EnhancedProPicksContent initialPicks={[pick({ facts })]} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: locale === 'es' ? /Más información/ : /More information/ }));
         expect(screen.getByText(locale === 'es' ? /No hay datos en ninguna categoría/ : /No category data for the picks shown/)).toBeInTheDocument();
         expect(screen.queryByText(/Cobertura completa|Full coverage/)).not.toBeInTheDocument();
     });
 
     it.each(['es', 'en'] as const)('solo afirma cobertura completa con todas las categorías medidas (%s)', (locale) => {
         render(<LocaleProvider locale={locale}><EnhancedProPicksContent initialPicks={[pick()]} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: locale === 'es' ? /Más información/ : /More information/ }));
         expect(screen.getByText(locale === 'es' ? /Cobertura completa: las 6 categorías/ : /Full coverage: all 6 funnel categories/)).toBeInTheDocument();
     });
 
-    it('sin categorías neutrales no hay nota de «sin datos», pero la advertencia DCF sigue en cada fila', () => {
+    it('sin categorías neutrales no hay nota de «sin datos» en la tarjeta y la advertencia DCF vive tras la (i)', () => {
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
 
         expect(screen.queryByText(/Sin datos para puntuar esta categoría/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/La valoración \(DCF\) no entra en este ranking/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/La valoración \(DCF\) no entra en este ranking/)).toBeInTheDocument();
     });
 });
@@ -441,7 +453,7 @@ describe('EnhancedProPicksContent: probar con puntuación mínima 50', () => {
 });
 
 describe('EnhancedProPicksContent: leyenda y «por qué» (a9-ux P1)', () => {
-    it('con picks: leyenda de grados y n/d* visible, y cada tarjeta dice por qué es pick', () => {
+    it('con picks: leyenda de grados tras la (i), y cada tarjeta dice por qué es pick', () => {
         render(
             <EnhancedProPicksContent
                 initialPicks={[pick()]}
@@ -449,6 +461,8 @@ describe('EnhancedProPicksContent: leyenda y «por qué» (a9-ux P1)', () => {
                 initialPassedCount={1}
             />,
         );
+        expect(screen.queryByText(/Grados: A \(verde\)/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/Grados: A \(verde\)/)).toBeInTheDocument();
         expect(screen.getByText(/n\/d\* = sin datos/)).toBeInTheDocument();
         expect(screen.getByText('Por qué este pick')).toBeInTheDocument();
