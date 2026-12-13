@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useRouter } from 'next/navigation';
 import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
@@ -179,12 +180,7 @@ export default function InsiderOperationsView({ result, days }: { result: Inside
     return (
         <section aria-label={t('insider.operations.ariaLabel')} className="flex flex-col gap-3">
             <div>
-                <h2 className="text-sm font-semibold text-gray-100">{t('insider.operations.title')}</h2>
-                <p className="mt-1 text-xs text-gray-500">{t('insider.operations.subtitle', { days: daysText })}</p>
-                <details className="mt-1 text-xs text-gray-500">
-                    <summary className="inline-flex min-h-11 cursor-pointer items-center">{t('insider.operations.coverageSummary')}</summary>
-                    <p className="pb-2 leading-5">{t('insider.operations.coverageBody')}</p>
-                </details>
+                <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('insider.operations.title')}<InfoTip label={t('insider.operations.title')}><p>{t('insider.operations.subtitle', { days: daysText })}</p><p>{t('insider.operations.coverageBody')}</p></InfoTip></h2>
             </div>
             {result.excluded_future_rows ? (
                 <p role="status" className="text-xs text-amber-300">
