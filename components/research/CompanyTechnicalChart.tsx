@@ -17,6 +17,7 @@ import { adx, cleanBars, dailyPivots, fibonacci, preferCandlesticks, rangeBars, 
 import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { barDayChange, chartClickDay, barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
+import { PriceDataTable } from './PriceDataTable';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
 import ChartLoadRecovery from './ChartLoadRecovery';
@@ -182,7 +183,11 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
                         </div>
                         <a href={TRADINGVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView</a>
                     </div>
-                    {visible.length > 0 ? <p className="mt-1 text-xs text-gray-500">{formatMarketDate(visible[0].date)} – {formatMarketDate(visible.at(-1)!.date)} · {hourly ? t('research.chart.hourlyBars', { count: visible.length }) : t('research.chart.sessions', { count: visible.length })}{range === 'Máx' ? ` · ${t('research.chart.providerMax')}` : ''}{hourly ? ` · ${t('research.chart.lastBarWindow')}` : ''}</p> : null}
+                    {visible.length > 0 && visibleCurrency && (!needsRemote || requestState === 'ready') ? (
+                        <PriceDataTable key={`${snapshot.ticker}|${range}|${firstDay}|${visible.length}`} bars={visible} currency={visibleCurrency} hourly={hourly}>
+                            {formatMarketDate(visible[0].date)} – {formatMarketDate(visible.at(-1)!.date)} · {hourly ? t('research.chart.hourlyBars', { count: visible.length }) : t('research.chart.sessions', { count: visible.length })}{range === 'Máx' ? ` · ${t('research.chart.providerMax')}` : ''}{hourly ? ` · ${t('research.chart.lastBarWindow')}` : ''}
+                        </PriceDataTable>
+                    ) : null}
                     <PriceEventsPanel
                         events={rangeEvents}
                         hiddenKinds={hiddenKinds}
