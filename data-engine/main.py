@@ -545,10 +545,11 @@ _HEALTH_REQUIRED_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix
 # Un executor dedicado evita que ``asyncio.run``/el cierre de un test espere a
 # los hilos de sondas que vencieron su timeout. Las sondas conservan su propio
 # timeout de red y los hilos remanentes terminan solos al concluir.
-# 6 hilos para 5 sondas opcionales (redis, qdrant, object_storage, pool,
-# queues): ninguna puede quedarse en cola detras de sondas colgadas y perder
-# su deadline de 1 s sin haber corrido (la de pool es la senal A11).
-_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=6, thread_name_prefix="gerarai-health-probe")
+# 7 hilos para 6 sondas opcionales (redis, qdrant, object_storage, pool,
+# queues, embeddings): ninguna puede quedarse en cola detras de sondas
+# colgadas y perder su deadline de 1 s sin haber corrido (la de pool es la
+# senal A11).
+_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=7, thread_name_prefix="gerarai-health-probe")
 # La sonda LLM es barata (config + bridge local) pero hard-required: un pool
 # propio evita que sondas opcionales colgadas la dejen sin hilo y conviertan
 # un backend sano en 503.
@@ -797,6 +798,62 @@ def _probe_llm(settings) -> str:
         return f"error:{type(exc).__name__}"
 
 
+def _probe_embeddings(settings) -> str:
+    """Modelos fastembed que la configuracion activa necesita, en disco o cargados.
+
+    Hueco r33: un modelo ausente de la cache (p. ej. e5-large o el
+    reranker, no horneados, con la cache de runtime en el volumen
+    /data/fastembed-cache y HF_HUB_OFFLINE=1) degradaba el RAG en
+    silencio —warmup fail-open, fallo cacheado, fallback torch o pata
+    omitida— con readiness 7/7. La sonda no carga modelos (segundos y
+    RAM, fuera del deadline): comprueba presencia de pesos en la cache
+    configurada u horneada y el fallo de carga ya cacheado en este
+    proceso (ver hybrid_retrieval.embedding_models_status).
+
+    Solo se exigen los modelos de los carriles encendidos: con el backend
+    denso en sentence-transformers y los RAG de conocimiento/noticias
+    apagados no se exige ningun modelo fastembed. Es una sonda opcional:
+    degrada el status agregado sin tirar 503 (la app sirve sin RAG; un
+    503 marcaria el contenedor unhealthy y pararia despliegues).
+    """
+    from app.services.hybrid_retrieval import (
+        DEFAULT_DENSE_MODEL,
+        DEFAULT_SPARSE_MODEL,
+        embedding_models_status,
+    )
+
+    required: list[tuple[str, str]] = []
+    backend = str(getattr(settings, "rag_embedding_backend", "fastembed") or "fastembed")
+    if backend.strip().lower() != "sentence-transformers":
+        required.append(
+            ("dense", str(getattr(settings, "rag_dense_model", "") or DEFAULT_DENSE_MODEL))
+        )
+        if getattr(settings, "rag_hybrid_enabled", False):
+            required.append(
+                ("sparse", str(getattr(settings, "rag_sparse_model", "") or DEFAULT_SPARSE_MODEL))
+            )
+        reranker = str(getattr(settings, "rag_reranker_model", "") or "").strip()
+        if reranker:
+            required.append(("rerank", reranker))
+    knowledge_on = bool(getattr(settings, "knowledge_rag_enabled", False))
+    if knowledge_on or getattr(settings, "news_rag_enabled", False):
+        # LocalEmbedder compartido (conocimiento y noticias): denso propio
+        # + sparse de rag_sparse_model (knowledge_rag/runtime.make_embedder).
+        required.append(
+            ("dense", str(getattr(settings, "knowledge_rag_dense_model", "") or ""))
+        )
+        required.append(
+            ("sparse", str(getattr(settings, "rag_sparse_model", "") or DEFAULT_SPARSE_MODEL))
+        )
+        if knowledge_on:
+            reranker = str(
+                getattr(settings, "knowledge_rag_reranker_model", "") or ""
+            ).strip()
+            if reranker:
+                required.append(("rerank", reranker))
+    return embedding_models_status(required)
+
+
 async def _run_health_probe(name: str, probe, settings, executor=None) -> tuple[str, str]:
     """Ejecuta una sonda en un hilo y la corta al deadline compartido."""
     try:
@@ -815,7 +872,7 @@ async def _run_health_probe(name: str, probe, settings, executor=None) -> tuple[
 
 # Single-flight de readiness: el healthcheck de Docker, el vigilante de
 # despliegue y cualquier monitor externo pueden coincidir; sin coalescer,
-# cada llamada concurrente encolaba su propia ronda de 7 sondas en
+# cada llamada concurrente encolaba su propia ronda de 8 sondas en
 # executors de 1-6 hilos y las rondas encoladas perdian su deadline de 1 s
 # sin haber corrido (error:TimeoutError con las dependencias sanas, justo
 # bajo contencion). Las llamadas concurrentes comparten UNA ronda; no hay
@@ -845,6 +902,12 @@ async def health_ready():
     cambia: 503 solo si fallan BD o LLM (hard-required); con una opcional
     caída es 200 + ``degraded``, así el healthcheck Docker (que mira el
     código) no marca el contenedor unhealthy por una dependencia opcional.
+
+    El check ``embeddings`` (r33) aplica la misma regla a los modelos
+    fastembed de los carriles RAG encendidos: sin pesos en cache (o con
+    el fallo de carga ya cacheado) el estado es ``degraded`` declarado,
+    nunca ``ready`` falso ni 503 — la app sirve sin RAG y el arreglo es
+    de ops (poblar la cache), no un reinicio a ciegas.
     """
     global _READY_INFLIGHT
     task = _READY_INFLIGHT
@@ -874,6 +937,7 @@ async def _health_ready_once() -> tuple[int, dict]:
                 ("object_storage", _probe_minio),
                 ("pool", _probe_pool),
                 ("queues", _probe_queues),
+                ("embeddings", _probe_embeddings),
             )
         ),
         _run_health_probe("llm", _probe_llm, settings, _HEALTH_LLM_EXECUTOR),
