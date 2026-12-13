@@ -94,8 +94,19 @@ def _fcf_pairs(db: Session, company_ids: list[int]) -> dict[int, tuple[float, fl
     """Dos últimos años fiscales con FCF; comparables = misma unidad y años seguidos."""
     if not company_ids:
         return {}
-    rows = db.scalars(
-        select(FinancialFact)
+    # Proyeccion de columnas (fiabilidad r18): financial_facts FCF son
+    # ~396.000 filas en produccion y la entidad completa se hidrataba para
+    # 200 empresas en cada lectura de /propicks/unified; solo se usan estas
+    # seis columnas (period/fiscal_quarter clasifican FY, unit/value comparan).
+    rows = db.execute(
+        select(
+            FinancialFact.company_id,
+            FinancialFact.fiscal_year,
+            FinancialFact.period,
+            FinancialFact.fiscal_quarter,
+            FinancialFact.unit,
+            FinancialFact.value,
+        )
         .where(
             FinancialFact.company_id.in_(company_ids),
             FinancialFact.metric == FCF_METRIC,
@@ -104,7 +115,7 @@ def _fcf_pairs(db: Session, company_ids: list[int]) -> dict[int, tuple[float, fl
         )
         .order_by(FinancialFact.company_id, FinancialFact.fiscal_year.desc(), FinancialFact.id.desc())
     ).all()
-    by_company: dict[int, list[FinancialFact]] = {}
+    by_company: dict[int, list] = {}
     for fact in rows:
         # Solo ejercicios fiscales completos: un Q3 con fiscal_year relleno
         # NO es comparable con un FY (misma clasificacion que el snapshot:
@@ -193,7 +204,9 @@ def _liquidity_row_ids(db: Session, company_ids: list[int], verified_legacy: lis
     return list(db.scalars(select(ranked.c.id).where(ranked.c.session_rank <= LIQUIDITY_SESSIONS)).all())
 
 
-def _liquidity(db: Session, company_ids: list[int]) -> dict[int, tuple[float | None, int]]:
+def _liquidity(
+    db: Session, company_ids: list[int], companies: dict[int, object] | None = None
+) -> dict[int, tuple[float | None, int]]:
     """Mediana de close*volume y nº de sesiones, sobre las últimas 20 con datos.
 
     La BD solo devuelve las 20 sesiones (fechas distintas) mas recientes por
@@ -204,12 +217,18 @@ def _liquidity(db: Session, company_ids: list[int]) -> dict[int, tuple[float | N
     """
     if not company_ids:
         return {}
-    companies = {
-        c.id: c for c in db.scalars(select(Company).where(Company.id.in_(company_ids)))
-    }
+    if companies is None:
+        companies = {
+            row.id: row
+            for row in db.execute(
+                select(Company.id, Company.ticker, Company.currency).where(
+                    Company.id.in_(company_ids)
+                )
+            ).all()
+        }
     verified_legacy = [
         cid for cid, company in companies.items()
-        if _legacy_unit_is_verified_usd(company.ticker, company.currency)
+        if _legacy_unit_is_verified_usd(company.ticker, company.currency)  # type: ignore[attr-defined]
     ]
     session_ids = _liquidity_row_ids(db, company_ids, verified_legacy)
     rows = db.execute(
@@ -258,13 +277,21 @@ def quality_for_companies(db: Session, company_ids: list[int], *, as_of: date) -
     """Veredicto quality-v1 por empresa; inputs ausentes nunca pasan."""
     if not company_ids:
         return {}
-    companies = {c.id: c for c in db.scalars(select(Company).where(Company.id.in_(company_ids)))}
+    # Solo id/ticker/currency/sector: la ficha completa no se lee aqui.
+    companies = {
+        row.id: row
+        for row in db.execute(
+            select(Company.id, Company.ticker, Company.currency, Company.sector).where(
+                Company.id.in_(company_ids)
+            )
+        ).all()
+    }
     passed = _funnel_passed(db, _latest_run_id(db))
     leverage = _latest_metric_values(db, company_ids, LEVERAGE_METRIC)
     market_caps = _latest_metric_values(db, company_ids, MARKET_CAP_METRIC)
     fcf = _fcf_pairs(db, company_ids)
     ages = _fundamentals_age_days(db, company_ids, as_of=as_of)
-    liquidity = _liquidity(db, company_ids)
+    liquidity = _liquidity(db, company_ids, companies)
 
     out: dict[int, dict] = {}
     for cid in company_ids:
