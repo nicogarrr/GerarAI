@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 // @ts-expect-error TS5097: explicit extension for node strip-types.
-import { alertCardCopy, alertCardIsPublishable, alertSummaryIsSourceHeadline } from '../lib/alerts/card-copy.ts';
+import { alertCardCopy, alertCardIsPublishable, alertSummaryIsSourceHeadline, dailyDigestSummary } from '../lib/alerts/card-copy.ts';
+// @ts-expect-error TS5097: explicit extension for node strip-types.
+import { parseDailyDigest } from '../lib/alerts/daily-digest.ts';
+// @ts-expect-error TS5097: explicit extension for node strip-types.
+import { alertCardDestination } from '../lib/alerts/card-destination.ts';
 
 /** t() de test: resuelve alerts.card.* contra messages/es/alerts.json con
  *  interpolación {var}: el guard comprueba el copy real que se renderiza. */
@@ -102,4 +106,81 @@ test('la misma alerta sí es publicable con titular o con enlace', () => {
 test('las alertas que no son de noticias publican su propio texto', () => {
   assert.equal(alertCardIsPublishable({ ...base, alert_type: 'filing', sourceUrl: null }), true);
   assert.equal(alertCardIsPublishable({ ...base, alert_type: 'daily_digest', sourceUrl: null }), true);
+});
+
+test('resumen diario: la tarjeta consume digest_items reales, no la frase genérica', () => {
+  const digest = parseDailyDigest({
+    as_of: '2026-12-12', coverage: 'parcial',
+    digest_items: [
+      { ticker: 'ASTS', pct: -1.2, status: 'disponible' },
+      { ticker: 'NVDA', pct: 2.53, status: 'disponible' },
+      { ticker: 'NVDA', pct: 2.53, status: 'disponible' },
+      { ticker: 'BN', pct: null, status: 'sin datos' },
+      { ticker: 'ITX', pct: null, status: 'hueco de sesión' },
+    ],
+  });
+  const card = alertCardCopy(
+    { ...base, alert_type: 'daily_digest', title: 'Resumen diario de tu cartera al 12 dic 2026', ticker: null, companyName: null, eventDate: null, eventForm: null, digest },
+    t, LOCALE,
+  );
+  // Mayor movimiento primero, duplicado del mismo valor contado una vez,
+  // lo no cubierto nombrado y nunca como 0.
+  assert.equal(card.summary, 'NVDA +2,53 % · ASTS -1,20 % — 2 de 4 valores con variación; sin datos: BN; hueco de sesión: ITX; cobertura parcial.');
+  assert.doesNotMatch(card.summary, /abre el detalle/);
+});
+
+test('resumen diario sin variación ni datos: honesto, sin inventar un 0', () => {
+  const flat = dailyDigestSummary({ digest: parseDailyDigest({ digest_items: [
+    { ticker: 'NVDA', pct: 0, status: 'disponible' },
+    { ticker: 'BN', pct: null, status: 'sin datos' },
+  ] }) }, t, LOCALE);
+  assert.equal(flat, 'Sin variación al cierre en 1 de 2 valores; sin datos: BN.');
+  const empty = dailyDigestSummary({ digest: parseDailyDigest({ digest_items: [
+    { ticker: 'NVDA', pct: null, status: 'sin datos' },
+  ] }) }, t, LOCALE);
+  assert.equal(empty, 'Sin datos de cierre para 1 valores (sin datos, no 0).');
+  const noPositions = dailyDigestSummary({ digest: parseDailyDigest({ digest_items: [] }) }, t, LOCALE);
+  assert.equal(noPositions, 'No había posiciones abiertas que resumir.');
+});
+
+test('resumen diario antiguo sin digest_items: parser null y frase genérica', () => {
+  assert.equal(parseDailyDigest(null), null);
+  assert.equal(parseDailyDigest({ coverage: 'completa' }), null);
+  assert.equal(parseDailyDigest({ digest_items: 'nope' }), null);
+  const card = alertCardCopy(
+    { ...base, alert_type: 'daily_digest', title: 'Resumen diario', ticker: null, companyName: null, eventDate: null, eventForm: null, digest: null },
+    t, LOCALE,
+  );
+  assert.match(card.summary, /Resumen diario de tu cartera; abre el detalle/);
+});
+
+test('parser del resumen diario descarta basura y no convierte huecos en 0', () => {
+  const digest = parseDailyDigest({
+    as_of: 'ayer', coverage: ' parcial ',
+    digest_items: [
+      { ticker: ' nvda ', pct: '2.5', status: 'disponible' },
+      { ticker: 'BN', pct: 'NaN', status: 'disponible' },
+      { ticker: '', pct: 9, status: 'disponible' },
+      'basura',
+      { pct: 1 },
+    ],
+  });
+  assert.equal(digest.asOf, null);
+  assert.equal(digest.coverage, 'parcial');
+  assert.deepEqual(digest.items, [
+    { ticker: 'NVDA', pct: 2.5, status: 'disponible' },
+    { ticker: 'BN', pct: null, status: 'disponible' },
+    { ticker: '', pct: 9, status: 'disponible' },
+    { ticker: '', pct: 1, status: null },
+  ]);
+  // Un pct no finito con status disponible cuenta como sin datos, no como movimiento.
+  const summary = dailyDigestSummary({ digest }, t, LOCALE);
+  assert.match(summary, /NVDA \+2,50 % — 1 de 2 valores con variación; sin datos: BN; cobertura parcial\./);
+});
+
+test('resumen diario aterriza en el digest real de cartera', () => {
+  assert.deepEqual(
+    alertCardDestination({ id: 7, ticker: null, sourceUrl: null, alert_type: 'daily_digest' }),
+    { href: '/portfolio?tab=movimientos#portfolio-market-moves', external: false },
+  );
 });
