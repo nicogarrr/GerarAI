@@ -56,3 +56,22 @@ it('only folds the journal form when no decisions have been recorded', async () 
     expect(populated).toContain('<details open');
     expect(populated).toContain('Fixture rationale');
 });
+
+it('la memoria de la decisión devuelve condiciones, estado y precio al registrar', async () => {
+    const { DecisionAndRealityPanel } = await import('@/components/research/FundamentalModelPanels');
+    const entry = {
+        id: 2, decision: 'buy', decision_date: '2026-11-03', rationale: 'Fixture rationale',
+        thesis_version_id: 7, model_version_id: 9, metadata: { thesis_version: 3 },
+        what_must_be_true: ['Revenue grows double digits', '  ', 'ROIC stays above WACC'],
+        price: 123.456, status: 'open', transaction: null, fair_value_on_day: null,
+    } as Parameters<typeof DecisionAndRealityPanel>[0]['decisions'][number];
+    const html = renderToStaticMarkup(<DecisionAndRealityPanel ticker="AAPL" decisions={[entry]} reviews={[]} t={en} locale="en" />);
+    expect(html).toContain('What must be true');
+    expect(html).toContain('Revenue grows double digits');
+    expect(html).toContain('ROIC stays above WACC');
+    expect(html).toContain('not reviewed yet');
+    expect(html).toContain('price when recorded 123.46');
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...entry, id: i + 1, what_must_be_true: [] }));
+    const truncated = renderToStaticMarkup(<DecisionAndRealityPanel ticker="AAPL" decisions={many} reviews={[]} t={en} locale="en" />);
+    expect(truncated).toContain('and 2 more');
+});
