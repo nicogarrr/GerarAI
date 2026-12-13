@@ -5725,6 +5725,66 @@ REVIEW_THESES_TIME_LIMIT_MS = 1_800_000
 
 
 @dramatiq.actor(max_retries=1, time_limit=300_000)
+@_coalesce_on_success("precompute_research", 20 * 3600, ("tenant_id",))
+def precompute_research(
+    tenant_id: int | None = None, user_id: str | None = None
+) -> dict[str, Any]:
+    """Cola de precálculo de investigación (P0, tras flag).
+
+    Encola ``review_theses`` por ticker para cartera y watchlist cuya
+    evidencia material cambió o cuya tesis venció la ventana de
+    frescura; los tickers con caché vigente se saltan sin gastar LLM.
+    Apagado por defecto (``research_precompute_enabled``): encenderlo
+    adelanta la misma generación que haría la revisión diaria, para que
+    la ficha abra con la investigación ya hecha. Tope por corrida en
+    ``research_precompute_limit``; el resto queda para la siguiente.
+    """
+    actor_name = "precompute_research"
+    try:
+        settings = get_settings()
+        if not settings.research_precompute_enabled:
+            return {"status": "skipped", "actor": actor_name, "reason": "flag_apagado"}
+        if type(tenant_id) is not int or not user_id:
+            return {"status": "skipped", "actor": actor_name, "reason": "sin tenant"}
+        from app.core.i18n import language_from_db
+        from app.services.research_cache import plan_precompute
+        from app.services.thesis_service import PROMPT_VERSION
+
+        db = _session(tenant_id, user_id)
+        try:
+            plan = plan_precompute(
+                db,
+                prompt_version=PROMPT_VERSION,
+                language=language_from_db(db),
+                max_age_hours=settings.research_cache_max_age_hours,
+                limit=settings.research_precompute_limit,
+            )
+        finally:
+            db.close()
+        enqueued: list[str] = []
+        suppressed: list[str] = []
+        for ticker in plan["to_enqueue"]:
+            message = coalesced_send(
+                review_theses,
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                ticker=ticker,
+            )
+            (enqueued if message is not None else suppressed).append(ticker)
+        return {
+            "status": "ok",
+            "actor": actor_name,
+            "considered": plan["considered"],
+            "cache_hits": plan["cache_hits"],
+            "enqueued": enqueued,
+            "suppressed": suppressed,
+            "deferred": plan["deferred"],
+        }
+    except Exception as exc:
+        return _handle_actor_error(actor_name, exc, tenant_id=tenant_id)
+
+
+@dramatiq.actor(max_retries=1, time_limit=300_000)
 @_coalesce_on_success("backfill_watchlist_theses", 20 * 3600, ("tenant_id",))
 def backfill_watchlist_theses(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Encola (por la via de siempre) la tesis de las empresas de la watchlist
