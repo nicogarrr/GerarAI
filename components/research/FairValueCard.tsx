@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import FairValueWarnings from '@/components/research/FairValueWarnings';
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import { createFormatters, isValidCurrencyCode } from '@/lib/format';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import type { CanonicalFairValue } from '@/lib/research/fair-value';
@@ -108,7 +109,7 @@ export function FairValueCard({
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}</h2>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}{hasValue && /valor esperado/i.test(reading.label) ? <InfoTip label={t('research.fairValueCard.title')}><p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p></InfoTip> : null}</h2>
         <Badge variant={hasValue && reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge>
       </div>
 
@@ -142,9 +143,6 @@ export function FairValueCard({
           <span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span>
           {' · '}{sourceLabel}
         </p>
-      ) : null}
-      {hasValue && /valor esperado/i.test(reading.label) ? (
-        <p className="mt-1 text-sm leading-6 text-gray-500" data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p>
       ) : null}
       <p className="mt-0.5 text-sm text-gray-500">
         {reading.as_of

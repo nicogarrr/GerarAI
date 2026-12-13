@@ -924,8 +924,8 @@ export default async function ResearchPage({
 
             <Panel
                 title={t('research.registryTitle')}
+                description={t('research.coverageNote')}
             >
-                <p className="mb-4 text-sm text-gray-400">{t('research.coverageNote')}</p>
                 <Suspense
                   fallback={
                     <TimedFallback

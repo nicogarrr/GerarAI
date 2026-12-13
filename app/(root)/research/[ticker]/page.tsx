@@ -24,6 +24,8 @@ import { financialFormula, financialPeriod, financialVersionLabel } from '@/lib/
 import { changeSummaryText } from '@/lib/research/change-copy';
 import { ownershipLimitations } from '@/lib/research/ownership-display';
 import MobileCollapse from '@/components/ui/mobile-collapse';
+import { InfoTip } from '@/components/ui/info-tip';
+import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
 import CompanyActionsMenu from '@/components/research/CompanyActionsMenu';
 import { BrainAskForm, ThesisAudioPlayer, ThesisExportMenu, TranscriptPdfButton } from '@/components/research/FichaViewLazy';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
@@ -556,16 +558,14 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
             {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
           </ul>
         ) : null}
-        {reverseText ? <p className="text-xs leading-5 text-gray-400">{reverseText}</p> : null}
-        {impliedGrowth ? <p className="text-xs leading-5 text-gray-400">{impliedGrowth}</p> : null}
-      {trackRecord ? <p className="text-xs leading-5 text-gray-500">{trackRecord}</p> : null}
-      {sbcLine ? <p className="text-xs leading-5 text-gray-500">{sbcLine}</p> : null}
-        {assumptionsText ? <p className="text-xs leading-5 text-gray-500">{assumptionsText}</p> : null}
-        <p className="text-xs leading-5 text-gray-500">
-          {valuationHead}{' '}
-          {t('research.ficha.persistedNoteGuidance')}{' '}
-          {t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}
-        </p>
+        <MethodologyDisclosure>
+          {reverseText ? <p className="text-sm leading-6 text-gray-400">{reverseText}</p> : null}
+          {impliedGrowth ? <p className="text-sm leading-6 text-gray-400">{impliedGrowth}</p> : null}
+          {trackRecord ? <p className="text-sm leading-6 text-gray-400">{trackRecord}</p> : null}
+          {sbcLine ? <p className="text-sm leading-6 text-gray-400">{sbcLine}</p> : null}
+          {assumptionsText ? <p className="text-sm leading-6 text-gray-400">{assumptionsText}</p> : null}
+          <p className="text-sm leading-6 text-gray-400">{valuationHead}{' '}{t('research.ficha.persistedNoteGuidance')}{' '}{t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}</p>
+        </MethodologyDisclosure>
       </div>
     );
   }
@@ -609,16 +609,14 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
           {methodView.priceImplies ? <p className="text-sky-200/80">{t('research.ficha.methodPriceImplies', { text: methodView.priceImplies })}</p> : null}
         </div>
       ) : null}
-      {reverseText ? <p className="text-xs leading-5 text-gray-400">{reverseText}</p> : null}
-      {impliedGrowth ? <p className="text-xs leading-5 text-gray-400">{impliedGrowth}</p> : null}
-      {trackRecord ? <p className="text-xs leading-5 text-gray-500">{trackRecord}</p> : null}
-      {sbcLine ? <p className="text-xs leading-5 text-gray-500">{sbcLine}</p> : null}
-      {assumptionsText ? <p className="text-xs leading-5 text-gray-500">{assumptionsText}</p> : null}
-      <p className="text-xs leading-5 text-gray-500">
-        {valuationHead}{' '}
-        {t('research.ficha.persistedNote')}{' '}
-        {t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}
-      </p>
+      <MethodologyDisclosure>
+        {reverseText ? <p className="text-sm leading-6 text-gray-400">{reverseText}</p> : null}
+        {impliedGrowth ? <p className="text-sm leading-6 text-gray-400">{impliedGrowth}</p> : null}
+        {trackRecord ? <p className="text-sm leading-6 text-gray-400">{trackRecord}</p> : null}
+        {sbcLine ? <p className="text-sm leading-6 text-gray-400">{sbcLine}</p> : null}
+        {assumptionsText ? <p className="text-sm leading-6 text-gray-400">{assumptionsText}</p> : null}
+        <p className="text-sm leading-6 text-gray-400">{valuationHead}{' '}{t('research.ficha.persistedNote')}{' '}{t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}</p>
+      </MethodologyDisclosure>
     </div>
   );
 }
@@ -2439,8 +2437,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <div className="space-y-10">
           {sections.map((section, index) => (section.id ? (
             <section aria-label={section.title} className="scroll-mt-24 space-y-5" id={section.id} key={section.id}>
-              {section.title ? <h2 className="text-lg font-semibold text-gray-100">{section.title}</h2> : null}
-              {section.id && SECTION_INTRO_KEYS[section.id] ? <p className="-mt-3 max-w-3xl text-sm leading-6 text-gray-400">{t(SECTION_INTRO_KEYS[section.id])}</p> : null}
+              {section.title ? <h2 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{section.title}{section.id && SECTION_INTRO_KEYS[section.id] ? <InfoTip label={section.title}><p>{t(SECTION_INTRO_KEYS[section.id])}</p></InfoTip> : null}</h2> : null}
               {section.node}
             </section>
           ) : (
