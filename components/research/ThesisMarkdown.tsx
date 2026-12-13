@@ -2,6 +2,7 @@ import { cleanThesisMarkdown } from '@/lib/research/thesis-text';
 import { thesisCodeLabel } from '@/lib/research/thesis-code-label';
 import { MarkdownImage } from '@/components/research/MarkdownImage';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import { MarkdownTableRegion } from '@/components/research/MarkdownTableRegion';
 import remarkGfm from 'remark-gfm';
 
 /** Mapa de componentes markdown -> estilos de la app, compartido por el
@@ -56,9 +57,9 @@ export const markdownComponents: Components = {
           ),
           hr: ({ node: _node, ...props }) => <hr className="my-4 border-gray-800" {...props} />,
           table: ({ node: _node, ...props }) => (
-            <div className="mb-2 min-w-0 max-w-full overflow-x-auto">
+            <MarkdownTableRegion>
               <table className="w-full min-w-[480px] border-collapse text-xs [overflow-wrap:normal]" {...props} />
-            </div>
+            </MarkdownTableRegion>
           ),
           th: ({ node: _node, ...props }) => (
             <th scope="col" className="border-b border-gray-700 px-2 py-1.5 text-left font-semibold text-gray-300" {...props} />
