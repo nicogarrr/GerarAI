@@ -11,11 +11,6 @@
     "closeMenu": "Cerrar menú de navegación",
     "mobileAria": "Navegación móvil"
   },
-  "sectionNav": {
-    "sections": "Secciones",
-    "ariaLabel": "Herramientas de la sección",
-    "scrollHint": "Desliza para ver más secciones"
-  },
   "breadcrumbs": {
     "aria": "Ruta de navegación"
   },
