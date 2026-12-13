@@ -242,6 +242,18 @@ def _data_sources_detail() -> dict:
         if source["name"] == "Alpha Vantage":
             source["quota"] = quota
     summary["provider_brakes"] = _open_provider_brakes()
+    # Cobertura internacional declarada (fuente oficial, acceso, estado
+    # real de integración y licencia): lo no integrado se declara, no
+    # se finge. Solo en el detalle autenticado, como el resto.
+    from app.services.international_coverage import (
+        INTERNATIONAL_COVERAGE,
+        coverage_summary,
+    )
+
+    summary["international_coverage"] = {
+        "summary": coverage_summary(),
+        "markets": [dict(row) for row in INTERNATIONAL_COVERAGE],
+    }
     return summary
 
 
