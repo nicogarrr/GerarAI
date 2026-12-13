@@ -1448,6 +1448,14 @@ type ResearchThesisVersion = {
   source_coverage_score: number;
   data_confidence_score: number;
   created_at: string;
+  /** Valoración persistida de ESTA versión (histórico del valor justo):
+      escenarios y precio que usó el modelo al generarla, con su base. */
+  expected_value?: string | null;
+  bear_value?: string | null;
+  base_value?: string | null;
+  bull_value?: string | null;
+  current_price?: string | null;
+  valuation_basis?: ResearchThesis['valuation_basis'];
 };
 
 export async function getResearchNews(
