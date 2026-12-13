@@ -62,6 +62,8 @@ def _fake_index(monkeypatch):
     idx._collection = lambda: "portfolio_research_documents"
     idx._query_filter = lambda ticker, tenant, entity, include_public=False: None
     idx._meets_min_score = lambda score: score >= 0.5
+    idx._setting = lambda name, default: default
+    RAGIndex._query_vector_cache.clear()
     return idx
 
 
@@ -94,6 +96,9 @@ def test_search_many_is_one_batch_call(monkeypatch):
     out = idx.search_many([("AAPL", "AAPL"), ("MSFT", "MSFT")], limit=3, tenant_id=7)
 
     assert calls == {"embed": 1, "ensure": 1, "batch": 1, "single": 0}
+    # Segunda carga: vectores de ticker cacheados, no se re-embebe.
+    idx.search_many([("AAPL", "AAPL"), ("MSFT", "MSFT")], limit=3, tenant_id=7)
+    assert calls["embed"] == 1 and calls["batch"] == 2
     assert [hit["title"] for hit in out[0]] == ["a"]  # min_score aplicado
     assert [hit["title"] for hit in out[1]] == ["m"]
 
