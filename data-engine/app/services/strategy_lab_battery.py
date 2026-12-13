@@ -108,7 +108,7 @@ def range_targets(calendar: Sequence[date], row: Sequence[float | None], ticker:
     for i in range(RANGE_SESSIONS - 1, len(calendar) - 1):
         closes = _window(row, i, RANGE_SESSIONS)
         rng = closing_range(closes) if closes else None
-        if rng is not None:
+        if closes and rng is not None:
             targets[i] = {ticker: 1.0} if closes[-1] >= rng.high * (1 - tolerance) else {}
     return targets
 
