@@ -442,7 +442,7 @@
     "sharesLabel": "Shares outstanding",
     "sourceOwnCloses": "From stored daily closes",
     "meanValue": "Mean {price}",
-    "meanUpside": "Upside to mean: {pct}",
+    "meanUpside": "Upside to mean: {pct} vs {price}",
     "analystsFirmsDate": "{count} firms in the detail · {date}"
   },
   "fairValueCard": {
