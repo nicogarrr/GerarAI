@@ -389,6 +389,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const isKnowledgeMode = !!knowledge;
 
     const preflightPending = useRef(false);
+    // El intento fallido se ve mientras se corrige, pero no es historial
+    // para el modelo ni debe duplicarse al reenviar la pregunta.
+    const failedAttempt = useRef<BrainMessage[]>([]);
     const availabilityBlocksSend = !isKnowledgeMode && (availability.checking || (
         availability.status ? !availability.status.can_start : !availability.canStart && !availability.failed
     ));
@@ -490,8 +493,12 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
         const userMsg = text;
         setLastQuestion(userMsg);
-        const history = messages.map(({ role, content }) => ({ role, content }));
-        setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
+        const previousFailure = failedAttempt.current;
+        failedAttempt.current = [];
+        const keep = (message: BrainMessage) => !previousFailure.includes(message);
+        const history = messages.filter(keep).map(({ role, content }) => ({ role, content }));
+        const turn: BrainMessage = { role: 'user', content: userMsg };
+        setMessages(prev => [...prev.filter(keep), turn]);
         // No borres lo que el usuario haya editado durante la comprobación.
         // Se borra solo si el borrador no cambió desde el envío (la
         // comprobación de disponibilidad va con await y el usuario pudo
@@ -504,6 +511,15 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         setTimedOut(false);
         const generation = ++sendGenerationRef.current;
         const stale = () => sendGenerationRef.current !== generation;
+        const recover = (message?: string) => {
+            if (stale()) return;
+            if (latestOpenSeq.current === openDetail?.seq) {
+                setInput(current => current || rawAtSend);
+            }
+            const error: BrainMessage | null = message ? { role: 'assistant', content: message } : null;
+            failedAttempt.current = error ? [turn, error] : [turn];
+            if (error) setMessages(prev => [...prev, error]);
+        };
 
         if (knowledge) {
             await askLibrary(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', knowledge.documentId, libraryTicker.trim() || undefined, generation);
@@ -534,7 +550,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     guide: result,
                 }]);
             } catch {
-                if (!stale()) setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.guideError') }]);
+                recover(t('brain.panel.guideError'));
             } finally {
                 if (!stale()) setLoading(false);
             }
@@ -557,13 +573,18 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [] }]);
+            } else if (result.rateLimited && result.quotaExhausted && typeof availability.recordQuotaPause === 'function') {
+                availability.recordQuotaPause(result.retryAfterSeconds, result.quotaResetsAt);
+                recover(); // El pie ya muestra la causa y la renovación: no repetirlas en una burbuja.
             } else if (result.rateLimited) {
-                setMessages(prev => [...prev, { role: 'assistant', content: rateLimitedMessage(result) }]);
+                recover(rateLimitedMessage(result));
+            } else if (result.transportFailed) {
+                recover(result.message);
             } else {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError') }]);
             }
         } catch {
-            if (!stale()) setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.responseError') }]);
+            recover(t('brain.panel.responseError'));
         } finally {
             if (!stale()) setLoading(false);
         }

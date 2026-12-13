@@ -105,13 +105,16 @@ export async function chatWithPortfolio(
         // Retry-After. Sin disponibilidad no se inventa el motivo.
         let rateLimited = false;
         let quotaExhausted = false;
+        let quotaResetsAt: string | null = null;
         let retryAfterSeconds: number | null = null;
         if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 429) {
             rateLimited = true;
             retryAfterSeconds = researchRateLimitWaitSeconds(error);
             try {
                 const availability = await getAiAvailability('chat');
-                quotaExhausted = availability.state === 'paused' && availability.reason === 'quota';
+                quotaExhausted = availability.feature === 'chat' && availability.can_start === false
+                    && availability.state === 'paused' && availability.reason === 'quota';
+                if (quotaExhausted && typeof availability.resets_at === 'string') quotaResetsAt = availability.resets_at;
                 if (typeof availability.retry_after_seconds === 'number' && availability.retry_after_seconds > 0) {
                     retryAfterSeconds = availability.retry_after_seconds;
                 }
@@ -125,8 +128,10 @@ export async function chatWithPortfolio(
             message: httpMessage ?? (timedOut
                 ? 'La respuesta tarda más de lo normal. Reinténtalo en unos segundos.'
                 : 'El asistente no está disponible ahora. Reinténtalo en unos segundos.'),
+            transportFailed: true,
             rateLimited,
             quotaExhausted,
+            quotaResetsAt,
             retryAfterSeconds,
             proposedActions: [],
             proposedActionTargets: [],
@@ -139,8 +144,10 @@ export async function chatWithPortfolio(
     return {
         success: !response.blocked,
         message: response.answer,
+        transportFailed: false,
         rateLimited: false,
         quotaExhausted: false,
+        quotaResetsAt: null,
         retryAfterSeconds: null,
         proposedActions: response.proposed_actions,
         proposedActionTargets: response.proposed_action_targets ?? [],
