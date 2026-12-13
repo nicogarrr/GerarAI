@@ -51,7 +51,7 @@ export default async function ResearchNewsPage({ searchParams }: PageProps) {
           <Button asChild size="sm" variant="ghost">
             <HistoryBackLink href={ticker ? `/research/${encodeURIComponent(ticker)}` : '/research'}>
               <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-              {ticker ? t('research.backToTicker', { ticker }) : 'Research'}
+              {ticker ? t('research.backToTicker', { ticker }) : t('nav.research')}
             </HistoryBackLink>
           </Button>
         }

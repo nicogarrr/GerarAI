@@ -25,7 +25,7 @@ export function gemReasonLabel(key: string, locale: GemsLocale = 'es'): string {
   return LABELS[key] ?? key;
 }
 
-/** Formato es-ES; USD con $ y porcentajes con coma decimal. */
+/** Formato según locale (es-ES coma decimal, en-US punto); USD con $. */
 export function gemReasonValue(reason: GemReason, locale: GemsLocale = 'es'): string {
     const tag = locale === 'en' ? 'en-US' : 'es-ES';
   switch (reason.key) {
@@ -33,7 +33,7 @@ export function gemReasonValue(reason: GemReason, locale: GemsLocale = 'es'): st
     case 'roic_spread':
       return formatPercent(reason.value, { digits: 1 }, undefined, locale);
     case 'net_debt_to_ebitda':
-      return `${new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(reason.value)}x`;
+      return `${new Intl.NumberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(reason.value)}x`;
     case 'insider_net_buy_usd':
       return formatMarketCapUsd(reason.value, undefined, locale);
     case 'managers_adding_13f': {
