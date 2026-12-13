@@ -11,6 +11,7 @@ import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { intlLocale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { readableMissingReason } from '@/lib/research/missing-reason';
+import { InfoTip } from '@/components/ui/info-tip';
 
 export type SummaryQuote = { symbol: string; price: number | null; currency: string | null };
 
@@ -107,7 +108,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
       <div><dt className="text-sm font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}</dt><dd className="text-xl font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
         {r.as_of ? <dd className="mt-1 text-sm leading-relaxed text-gray-400 tabular-nums">{valuationSummaryText(r.source, locale)} · {formatMarketDate(r.as_of)}{r.market_price != null && fair.currency && isValidCurrencyCode(fair.currency) ? t('researchShared.valuationSummary.modelPrice', { price: formatPrice(r.market_price, fair.currency) }) : ''}. {t('researchShared.valuationSummary.scenarioNote')}</dd> : null}
         {r.status !== 'ok' && r.reason ? <dd className="mt-1 text-sm leading-relaxed text-gray-300">{valuationSummaryText(r.reason, locale)}</dd> : null}
-        {r.status === 'ok' && reach ? <dd className="mt-1 text-sm leading-relaxed text-gray-400" title={r.base_rate_check?.formula ?? undefined} data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</dd> : null}
+        {r.status === 'ok' && reach ? <dd className="mt-1 flex items-start gap-1 text-sm leading-relaxed text-gray-400" data-testid="reverse-dcf-base-rate-reach"><span>{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</span>{r.base_rate_check?.formula ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}><p>{r.base_rate_check.formula}</p></InfoTip> : null}</dd> : null}
         {reachMissing ? <dd className="mt-1 text-sm leading-relaxed text-gray-400" data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</dd> : null}</div>
       <div><dt className="text-sm font-medium text-gray-400">{t('researchShared.valuationSummary.piotroski')}</dt><dd className="text-lg font-semibold text-gray-100 tabular-nums">{p.score == null ? t('researchShared.valuationSummary.piotroskiPartial', { count: p.evaluated }) : p.partial ? t('researchShared.valuationSummary.piotroskiPartialScore', { score: p.score, count: p.evaluated }) : `${p.score}/9`}</dd>
         <dd className="mt-1 text-sm leading-relaxed text-gray-400">{health.period_end ? t('researchShared.valuationSummary.fiscalYear', { date: formatMarketDate(health.period_end) }) : valuationSummaryText(health.reason ?? '', locale)}</dd></div>
@@ -171,10 +172,16 @@ export default function ValuationSummaryGrid({ quotes }: { quotes: SummaryQuote[
   if (!key) return null;
   const current = loaded?.key === key && loaded.attempt === attempt ? loaded : null;
   return <section aria-label={t('researchShared.valuationSummary.title')} className="min-w-0 space-y-3">
-    <h2 className="text-xl font-bold text-gray-100">{t('researchShared.valuationSummary.title')}</h2>
-    {/* La formula del margen se explica una vez por seccion: antes iba en cada
-        tarjeta y se repetia tantas veces como empresas (6+ en cartera). */}
-    <p className="max-w-prose text-sm leading-relaxed text-gray-400">{t('researchShared.valuationSummary.marginHelp')} {t('researchShared.valuationSummary.reconcileNote')}</p>
+    <div className="flex items-center gap-1">
+      <h2 className="text-xl font-bold text-gray-100">{t('researchShared.valuationSummary.title')}</h2>
+      {/* Ruido fuera (Nicolás 2026-12-13): la fórmula del margen y la
+          reconciliación con el DCF inverso tras la (i), una vez por
+          sección; nunca sobre las tarjetas. */}
+      <InfoTip label={t('researchShared.valuationSummary.title')}>
+        <p>{t('researchShared.valuationSummary.marginHelp')}</p>
+        <p>{t('researchShared.valuationSummary.reconcileNote')}</p>
+      </InfoTip>
+    </div>
     {/* Reconciliación (auditoría 8 §3): en la misma tarjeta conviven valor
         justo, margen de seguridad y DCF inverso con su «precio del modelo».
         Ese precio NO es una valoración: es el precio de mercado que usó el
