@@ -51,7 +51,7 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
   }
   const topMissing = [...missingFreq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6">
+    <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
       <ScreenBreadcrumbName name={name} />
       <header className="border-b border-gray-800 pb-5">
         <Button asChild className="mb-4" size="sm" variant="ghost">
