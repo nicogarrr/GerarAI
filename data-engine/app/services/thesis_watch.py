@@ -46,6 +46,8 @@ from app.models.entities import (
     ThesisWatchEvent,
     ThesisWatchItem,
 )
+from app.services.position_value import position_base_value
+from app.valuation.currency import normalize_currency
 
 WATCH_KINDS = (
     "produccion", "lanzamiento", "permiso", "capacidad", "cliente",
@@ -591,23 +593,20 @@ def position_snapshot(db: Session, company_id: int) -> dict:
         return {"held": False, "value": None, "currency": None, "weight": None,
                 "total": None, "excluded_positions": 0, "complete": True,
                 "label": "sin posicion"}
-    single_currency = len({p.currency for p in positions}) <= 1
-
+    # Regla canonica de cifra unica (la de Inicio/Cartera): el valor va en
+    # la divisa base de cada posicion, con la subunidad convertida exacta
+    # (GBp/100 = GBP sin market_value_base) y comparacion insensible a
+    # mayusculas (eur = EUR). La version anterior comparaba codigos tal
+    # cual: una posicion GBp con base GBP o eur con base EUR quedaba
+    # «sin valorar» aqui mientras Cartera la valoraba, y con una sola
+    # divisa nativa el importe se rotulaba en nativa, no en la base.
     def value_of(p: Position) -> Decimal | None:
-        if p.valuation_hold_reason:
-            return None  # centinela 0: sin valorar, no cero
-        if single_currency:
-            return Decimal(p.market_value)
-        if p.market_value_base is not None:
-            return Decimal(p.market_value_base)
-        if p.currency == p.base_currency:
-            return Decimal(p.market_value)
-        return None
+        return position_base_value(p)
 
     valued = [(p, value_of(p)) for p in positions]
     excluded = sum(1 for _p, v in valued if v is None)
     mine_values = [value_of(p) for p in mine]
-    currency = mine[0].currency if single_currency else mine[0].base_currency
+    currency = normalize_currency(mine[0].base_currency)[0] or mine[0].base_currency
     if any(v is None for v in mine_values):
         return {
             "held": True, "value": None, "currency": currency, "weight": None,
@@ -616,9 +615,11 @@ def position_snapshot(db: Session, company_id: int) -> dict:
         }
     mine_value = sum((v for v in mine_values if v is not None), Decimal("0"))
     base_currencies = {
-        p.base_currency for p, v in valued if v is not None and p.base_currency
+        normalize_currency(p.base_currency)[0]
+        for p, v in valued
+        if v is not None and p.base_currency
     }
-    if not single_currency and len(base_currencies) > 1:
+    if len(base_currencies) > 1:
         return {
             "held": True, "value": float(mine_value), "currency": currency,
             "weight": None, "total": None,
