@@ -53,7 +53,7 @@ describe('buscador: recientes y lo tuyo primero', () => {
         expect(await screen.findByText('Recientes')).toBeInTheDocument();
         expect(screen.getByText('Banco Santander')).toBeInTheDocument();
         const options = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-        const sanRows = options.filter((text) => text.includes('SAN |'));
+        const sanRows = screen.getAllByRole('option', { name: /^SAN\b/ });
         expect(sanRows).toHaveLength(1);
         expect(options.findIndex((t) => t.includes('Banco Santander')))
             .toBeLessThan(options.findIndex((t) => t.includes('AAPL Corp')));

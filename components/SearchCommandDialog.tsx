@@ -4,7 +4,7 @@ import { formatCompanyName } from '@/lib/format';
 import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { BookOpen, CornerDownLeft, History, Loader2, Terminal, TrendingUp } from "lucide-react";
+import { BookOpen, CornerDownLeft, Loader2, Terminal, TrendingUp } from "lucide-react";
 import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
@@ -392,6 +392,29 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         ? `/search?q=${encodeURIComponent(trimmedSearch)}`
         : null;
     const companyCount = displayStocks.length + partialCommands.length + (directSymbol ? 1 : 0);
+    // La identidad (ticker y mercado) precede al nombre: dos cotizaciones de
+    // la misma empresa no se distinguen solo por su posición en la lista.
+    const stockSummary = (stock: StockWithWatchlistStatus) => {
+        const name = formatCompanyName(stock.name, locale);
+        const priority = priorityLabel(stock.symbol);
+        return (
+            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="font-mono text-base font-semibold leading-5 text-gray-100 tabular-nums">{stock.symbol}</span>{' '}
+                    {stock.exchange ? <span className="text-xs font-medium text-gray-400">{stock.exchange}</span> : null}{' '}
+                    {priority ? <span className="ml-auto text-xs font-medium text-teal-300">{priority}</span> : null}
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <span className="search-item-name line-clamp-2 break-words" title={name}>{name}</span>{' '}
+                    {stock.type ? <span className="text-xs text-gray-500">{etiquetaTipoInstrumento(stock.type, locale)}</span> : null}
+                </div>
+                {stock.fichaCoverage === 'unknown' ? (
+                    <div className="mt-0.5 text-xs text-warn">{t('ui.command.unverifiedCoverage')}</div>
+                ) : null}
+            </div>
+        );
+    };
+
     // Una sola acción de ticker directo, incluido cuando falla el proveedor.
     const directSymbolItem = directSymbol ? (
         <CommandItem
@@ -399,21 +422,21 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             onSelect={() => handleSelectStock(directSymbol)}
             onMouseDown={(event) => handleMouseDownStock(event, directSymbol)}
             onMouseEnter={() => handlePrefetchStock(directSymbol)}
-            className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+            className="search-item-link min-h-11 w-full text-left"
         >
             <TrendingUp aria-hidden="true" className="h-4 w-4 text-teal-400" />
             <div className="min-w-0 flex-1">
-                <div className="search-item-name truncate">Abrir la ficha de «{directSymbol}»</div>
+                <div className="search-item-name [overflow-wrap:anywhere]">{t('ui.command.openSymbol', { symbol: directSymbol })}</div>
                 <div className="text-sm text-gray-500">{t('ui.command.directSymbol')}</div>
             </div>
-            <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+            <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
         </CommandItem>
     ) : null;
 
     return (
             <CommandDialog
                 open={open}
-                commandProps={{shouldFilter:false, value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
+                commandProps={{shouldFilter:false, label:t('ui.command.inputAria'), value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
                 onOpenChange={(nextOpen) => { if (!nextOpen) closeSearchCommand(); }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
@@ -425,6 +448,11 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                 description={t('ui.command.subtitle')}
             >
                 <div className="search-field">
+                    {!searchTerm ? (
+                        <span aria-hidden="true" className="pointer-events-none absolute left-11 right-16 top-1/2 -translate-y-1/2 truncate text-base text-gray-500 sm:hidden">
+                            {t('ui.search.stocksPlaceholder')}
+                        </span>
+                    ) : null}
                     <CommandInput
                         value={searchTerm}
                         onValueChange={(value) => {
@@ -464,7 +492,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     />
                     {loading && <Loader2 aria-hidden="true" className="search-loader" />}
                 </div>
-                <CommandList className="search-list" style={listMaxHeight ? { maxHeight: listMaxHeight } : undefined}>
+                <CommandList label={t('ui.command.title')} className="search-list" style={listMaxHeight ? { maxHeight: listMaxHeight } : undefined}>
                     {/* El comando exacto NO depende del proveedor de busqueda:
                         se muestra aunque Finnhub este cargando o haya fallado,
                         porque es una ruta local de la app. */}
@@ -476,14 +504,14 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                         onSelect={() => goOnce(exactCommand.command.href(exactCommand.ticker))}
                                         onMouseDown={(event) => handleMouseDownNavigate(event, exactCommand.command.href(exactCommand.ticker))}
                                         onMouseEnter={() => router.prefetch(exactCommand.command.href(exactCommand.ticker).split('#')[0])}
-                                        className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                                        className="search-item-link min-h-11 w-full text-left"
                                     >
                                         <Terminal aria-hidden="true" className="h-4 w-4 text-teal-400" />
                                         <div className="min-w-0 flex-1">
                                             <div className="search-item-name truncate font-mono">{exactCommand.ticker} {exactCommand.command.code}</div>
                                             <div className="text-sm text-gray-500">{t(exactCommand.command.labelKey)}</div>
                                         </div>
-                                        <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+                                        <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
                                     </CommandItem>
                         </CommandGroup>
                     ) : null}
@@ -495,7 +523,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     ) : null}
                     {!providerLoading && !providerError && companyCount === 0 && recentStocks.length === 0 && !exactCommand && !libraryHref
                         && (!isSearchMode || visibleRoutes.length === 0) ? (
-                        <div className="search-list-indicator">
+                        <div role="status" className="search-list-indicator">
                             {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
                         </div>
                     ) : null}
@@ -508,14 +536,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     onSelect={() => handleSelectStock(stock.symbol, stock)}
                                     onMouseDown={(event) => handleMouseDownStock(event, stock.symbol, stock)}
                                     onMouseEnter={() => handlePrefetchStock(stock.symbol)}
-                                    className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                                    className="search-item-link min-h-11 w-full text-left"
                                 >
-                                    <History aria-hidden="true" className="h-4 w-4 text-gray-500" />
-                                    <div className="min-w-0 flex-1">
-                                        <div className="search-item-name line-clamp-2 break-words" title={formatCompanyName(stock.name, locale)}>{formatCompanyName(stock.name, locale)}</div>
-                                        <div className="text-sm text-gray-500">{stock.symbol}{stock.exchange ? ` | ${stock.exchange}` : ''}{priorityLabel(stock.symbol) ? ` | ${priorityLabel(stock.symbol)}` : ''}</div>
-                                    </div>
-                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+                                    {stockSummary(stock)}
                                 </CommandItem>
                             ))}
                         </CommandGroup>
@@ -529,16 +552,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     onSelect={() => handleSelectStock(stock.symbol, stock)}
                                     onMouseDown={(event) => handleMouseDownStock(event, stock.symbol, stock)}
                                     onMouseEnter={() => handlePrefetchStock(stock.symbol)}
-                                    className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                                    className="search-item-link min-h-11 w-full text-left"
                                 >
-                                    <TrendingUp aria-hidden="true" className="h-4 w-4 text-gray-500" />
-                                    <div className="min-w-0 flex-1">
-                                        <div className="search-item-name line-clamp-2 break-words" title={formatCompanyName(stock.name, locale)}>{formatCompanyName(stock.name, locale)}</div>
-                                        <div className="text-sm text-gray-500">{stock.symbol} | {stock.exchange} | {etiquetaTipoInstrumento(stock.type, locale)}{priorityLabel(stock.symbol) ? ` | ${priorityLabel(stock.symbol)}` : ''}</div>
-                                        {stock.fichaCoverage === 'unknown' ? (
-                                            <div className="mt-0.5 text-xs text-gray-500">{t('ui.command.unverifiedCoverage')}</div>
-                                        ) : null}
-                                    </div>
+                                    {stockSummary(stock)}
                                 </CommandItem>
                             ))}
                             {partialCommands.map(({ cmd, ticker }) => (
@@ -548,7 +564,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     onSelect={() => goOnce(cmd.href(ticker))}
                                     onMouseDown={(event) => handleMouseDownNavigate(event, cmd.href(ticker))}
                                     onMouseEnter={() => router.prefetch(cmd.href(ticker).split('#')[0])}
-                                    className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                                    className="search-item-link min-h-11 w-full text-left"
                                 >
                                     <Terminal aria-hidden="true" className="h-4 w-4 text-gray-500" />
                                     <div className="min-w-0 flex-1">
@@ -567,14 +583,14 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 onSelect={() => goOnce(libraryHref)}
                                 onMouseDown={(event) => handleMouseDownNavigate(event, libraryHref)}
                                 onMouseEnter={() => router.prefetch(libraryHref)}
-                                className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                                className="search-item-link min-h-11 w-full text-left"
                             >
                                 <BookOpen aria-hidden="true" className="h-4 w-4 text-teal-400" />
                                 <div className="min-w-0 flex-1">
                                     <div className="search-item-name truncate">{t('ui.command.librarySearch', { query: trimmedSearch })}</div>
                                     <div className="text-sm text-gray-500">{t('ui.command.librarySearchHint')}</div>
                                 </div>
-                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
                             </CommandItem>
                         </CommandGroup>
                     ) : null}
@@ -596,7 +612,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 >
                                     {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-gray-500" />}
                                     <span className="flex-1 truncate">{label}</span>
-                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
                                 </CommandItem>
                             ))}
                         </CommandGroup>

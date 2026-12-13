@@ -15,6 +15,7 @@
     "noStocks": "No hay acciones disponibles",
     "companiesCount": "Empresas ({n})",
     "unverifiedCoverage": "Cobertura de ficha no comprobada",
+    "openSymbol": "Abrir la ficha de «{symbol}»",
     "directSymbol": "Ir directo por símbolo",
     "paletteTitle": "Paleta de comandos",
     "palettePlaceholder": "Busca un comando para ejecutar...",
