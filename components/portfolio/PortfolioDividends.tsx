@@ -129,7 +129,7 @@ function DeclaredFuturePanel({ items, ti = esT, f = esF }: { items: PortfolioDiv
         .filter((part): part is string => part !== null)
         .join(' ') || undefined;
     return (
-        <Panel title={ti('portfolio.dividends.declaredTitle')} description={description}>
+        <Panel title={ti('portfolio.dividends.declaredTitle')} descriptionMode="inline" description={description}>
             <ul className="space-y-1.5 text-sm text-gray-300">
                 {items.map((item, index) => (
                     <li key={`${item.ticker}-${item.ex_date}`}>
