@@ -826,7 +826,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
                 {!loading && (!availability.canStart || availability.status?.state === 'degraded') && (
                     <>
-                        <AiAvailabilityNotice availability={availability} />
+                        <AiAvailabilityNotice availability={availability} dedupePriority={1} />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
                     </>
                 )}
