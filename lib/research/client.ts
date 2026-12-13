@@ -96,6 +96,13 @@ export const RESEARCH_TIMEOUTS = {
   // deep-value/insider, y sin reintento (NO_TIMEOUT_RETRY_PATHS).
   RADAR_OPPORTUNITIES_MS: 30_000,
   DCA_BACKTEST_MS: 30_000,
+  // Lote de recomendaciones (cartera + watchlist, hasta 60 tickers): con el
+  // presupuesto global de 15 s el cliente abortaba y reintentaba, apilando
+  // una segunda ejecución completa sobre la primera que el backend no
+  // cancela (logs 2026-12-13: 47,9 s + 31,6 s solapadas para 57 tickers).
+  // 30 s y sin reintento, como el resto de lecturas pesadas; el backend
+  // además comparte las lecturas del lote y busca el RAG en batch.
+  RECOMMENDATIONS_MS: 30_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -133,6 +140,7 @@ const NO_TIMEOUT_RETRY_PATHS = [
   /^\/api\/propicks\/radar\/opportunities(\?|$)/,
   /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/,
   /^\/api\/propicks\/unified(\?|$)/,
+  /^\/api\/recommendations(\?|\/|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -174,6 +182,9 @@ export function researchTimeoutFor(
   }
   if (method.toUpperCase() === 'GET' && /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.DCA_BACKTEST_MS;
+  }
+  if (method.toUpperCase() === 'GET' && /^\/api\/recommendations(\?|\/|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.RECOMMENDATIONS_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
