@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { generateEnhancedProPicksWithRun, getAvailableStrategies } from '@/lib/actions/proPicks.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
+import { STRATEGY_CATALOG } from '@/components/proPicks/monthlyRebalance';
 import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
 import ProPicksLoadError from '@/components/proPicks/ProPicksLoadError';
 import { InfoTip } from '@/components/ui/info-tip';
@@ -24,15 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
-export default async function ProPicksPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
-    const { tab } = await searchParams;
-    // `handleTabChange` escribe ?tab= para TODAS las vistas (incluidas las
-    // subvistas de Picks: oportunidades, joyas, deepvalue, radar), pero la
-    // página solo restauraba 'paper' y caía a 'picks' en el resto: un enlace
-    // a /propicks?tab=oportunidades (o el redirect /dca) aterrizaba en Picks
-    // (auditoría 7: la DCA no tenía entrada direccionable). Se restaura
-    // cualquier vista válida; lo demás cae a 'picks' como antes.
-    const initialTab = isProPicksTab(tab) ? tab : 'picks';
+export default async function ProPicksPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; strategy?: string | string[] }> }) {
+    const { tab, strategy } = await searchParams;
     const [locale, t] = await Promise.all([getLocale(), getT()]);
     // El render inicial usa el run persistido: no consulta fuentes externas opcionales.
     let initialResult: Awaited<ReturnType<typeof generateEnhancedProPicksWithRun>>;
@@ -72,6 +66,13 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
     // misma definición en momentos distintos. Sin run, sin cifra.
     const universeSize = initialResult.universeSize ?? undefined;
 
+    // El selector antiguo enlazaba solo ?strategy=. Admitimos ese formato
+    // con un id conocido, sin desplazar una pestaña explícita (DCA, paper…).
+    const selected = typeof strategy === 'string'
+        && (STRATEGY_CATALOG.some(s => s.id === strategy) || strategies.some(s => s.id === strategy))
+        ? strategy : undefined;
+    const initialTab = isProPicksTab(tab) ? tab : tab === undefined && selected ? 'estrategia' : 'picks';
+    const initialStrategy = initialTab === 'estrategia' ? selected : undefined;
     const initialFollowedSymbols = watchlistItems.map((item) => item.symbol);
 
     return (
@@ -97,7 +98,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
             </div>
 
             {/* Picks IA + Backtesting por estrategia */}
-            <ProPicksTabs initialTab={initialTab} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} universeSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
+            <ProPicksTabs initialTab={initialTab} initialStrategy={initialStrategy} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} universeSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
         </main>
     );
 }

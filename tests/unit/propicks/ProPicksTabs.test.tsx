@@ -8,9 +8,9 @@ const { runWalkForwardBacktest, generateProPicksForStrategy, generateEnhancedPro
     generateEnhancedProPicksWithRun: vi.fn(),
 }));
 vi.mock('@/lib/actions/propicks-backtest.actions', () => ({ runWalkForwardBacktest }));
-vi.mock('@/lib/actions/proPicks.actions', () => ({ generateProPicksForStrategy, generateEnhancedProPicksWithRun, getAvailableStrategies: async () => [] }));
+vi.mock('@/lib/actions/proPicks.actions', () => ({ generateProPicksForStrategy, generateEnhancedProPicksWithRun, getAvailableStrategies: async () => strategies }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: async () => ({ items: [] }) }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }) }));
 
 // Hijos pesados (cada uno con su propio test o sus propias server actions):
 // aquí solo se comprueba lo que ProPicksTabs les pasa y cuándo los monta.
@@ -98,6 +98,58 @@ describe('ProPicksTabs', () => {
         expect(screen.getByRole('button', { name: 'Oportunidades DCA', pressed: true })).toBeVisible();
         expect(await screen.findByText('vista-oportunidades-DCA')).toBeVisible();
         expect(screen.getByTestId('picks')).not.toBeVisible();
+    });
+
+    it.each([
+        { locale: 'es', label: 'Estrategia y rebalanceo', tab: undefined },
+        { locale: 'en', label: 'Strategy & rebalancing', tab: 'estrategia' },
+    ] as const)('restaura la estrategia del enlace en selector, ficha y rebalanceo ($locale)', async ({ locale, label, tab }) => {
+        generateEnhancedProPicksWithRun.mockResolvedValueOnce({ picks: [pick('GLOBAL')], runAsOf: '2026-10-27' });
+        generateProPicksForStrategy.mockResolvedValueOnce([pick('VAL')]);
+        const page = await ProPicksPage({ searchParams: Promise.resolve({ tab, strategy: 'value' }) });
+        render(<LocaleProvider locale={locale}>{page}</LocaleProvider>);
+        expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByText('selector:value')).toBeVisible();
+        expect(await screen.findByText(/ficha:value:.*:disponible/)).toBeVisible();
+        expect(await screen.findByText(/rebalanceo:value:.*:ready:VAL/)).toBeVisible();
+        expect(generateProPicksForStrategy).toHaveBeenCalledExactlyOnceWith('value');
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { strategy: 'no-existe' },
+        { strategy: ['value', 'adaptive'] },
+        { strategy: 'value', tab: 'picks' },
+        { strategy: 'value', tab: ['estrategia', 'backtest'] },
+    ])('una estrategia ambigua o ajena a la vista no inicia cálculos: %j', async params => {
+        generateEnhancedProPicksWithRun.mockResolvedValueOnce({ picks: [], runAsOf: '2026-10-27' });
+        render(await ProPicksPage({ searchParams: Promise.resolve(params) }));
+        expect(screen.getByRole('tab', { name: 'Selección IA' })).toHaveAttribute('aria-selected', 'true');
+        expect(generateProPicksForStrategy).not.toHaveBeenCalled();
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+    });
+
+    it('seleccionar, cambiar de pestaña y volver conserva la estrategia sin perder el contexto de la URL', async () => {
+        const previous = window.location.href;
+        try {
+            window.history.replaceState(null, '', '/propicks?origen=explorar#detalle');
+            render(<ProPicksTabs strategies={strategies} initialPicks={[]} generatedAt="2026-10-27" />);
+            openTab('Estrategia y rebalanceo');
+            fireEvent.click(await screen.findByText('elegir-value'));
+            await screen.findByText(/rebalanceo:value:.*:ready/);
+            const share = new URL(window.location.href);
+            expect(Object.fromEntries(share.searchParams)).toEqual({ origen: 'explorar', tab: 'estrategia', strategy: 'value' });
+            expect(share.hash).toBe('#detalle');
+            openTab('Selección IA');
+            expect(window.location.search).toBe('?origen=explorar');
+            openTab('Estrategia y rebalanceo');
+            expect(window.location.href).toBe(share.href);
+            expect(await screen.findByText('selector:value')).toBeVisible();
+            expect(generateProPicksForStrategy.mock.calls.filter(([id]) => id === 'value')).toHaveLength(1);
+            expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, '', previous);
+        }
     });
 
     it('muestra las 8 pestañas y arranca en Selección IA con los datos del servidor', () => {
