@@ -8,6 +8,7 @@ import {
   BookOpen,
   Briefcase,
   Bitcoin,
+  Brain,
   Building2,
   CircleHelp,
   Download,
@@ -18,6 +19,8 @@ import {
   CalendarDays,
   Gauge,
   Globe,
+  GraduationCap,
+  History,
   Home,
   Layers,
   Library,
@@ -68,36 +71,21 @@ export type NavItem = {
   icon: LucideIcon;
   /**
    * Hub primario (una de las entradas de NAV_SECTIONS) al que pertenece la
-   * ruta: decide el resaltado del menu y el subnav contextual (SectionNav).
+   * ruta: decide el resaltado del menu lateral y las migas. La navegacion
+   * es unica (lateral en escritorio, cajon en movil): no hay subnav
+   * superior, que duplicaba el menu (queja de Nico, 2026-12-13).
    * `null` = sin hub (destinos de apoyo como /help): no se resalta nada.
    */
   hub?: string | null;
   /** Clave i18n de la descripcion de una linea para tarjetas de hub (/discover). */
   descriptionKey?: TranslationKey;
   /**
-   * Clave i18n de la etiqueta corta solo para el subnav contextual
-   * (SectionNav), cuando la etiqueta del catalogo (alineada con el H1)
-   * repetiria el nombre de la seccion: /research se anuncia como
-   * «Empresas» dentro de Research. Migas, buscador y /discover siguen
-   * usando `labelKey`.
+   * Clave i18n de un alias solo para el buscador, cuando la etiqueta del
+   * catalogo (alineada con el H1) no es como se busca el destino:
+   * /research tambien se encuentra como «Empresas». Menu, migas y
+   * /discover siguen usando `labelKey`.
    */
-  subnavLabelKey?: TranslationKey;
-  /**
-   * Oculta el enlace a la propia página en el subnav contextual cuando la
-   * página YA ofrece ese destino con su propia navegación: /portfolio tiene
-   * la pestaña «Resumen» y /knowledge el encabezado «Conocimiento», y el
-   * subnav pintaba el mismo nombre una línea encima (duplicado QA).
-   */
-  subnavHideSelf?: boolean;
-  /**
-   * Oculta el destino en el subnav contextual aunque su hub coincida: la
-   * entrada YA existe en otro sitio global. /alerts vive en el menu
-   * principal y en la campana de la cabecera (visible en todas las
-   * paginas); en el subnav de Watchlist repetia «Alertas» (auditoria 8,
-   * hallazgo 11). Sigue en el catalogo: migas, buscador y resaltado del
-   * hub no cambian.
-   */
-  subnavHide?: boolean;
+  searchAliasKey?: TranslationKey;
   children?: NavItem[];
 };
 
@@ -117,7 +105,24 @@ export const NAV_SECTIONS: NavSection[] = [
     titleKey: 'nav.sections.principal',
     items: [
       { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
-      { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
+      {
+        href: '/portfolio',
+        labelKey: 'nav.portfolio',
+        icon: Briefcase,
+        // Hijos: las vistas de Cartera que antes solo vivian en el subnav
+        // superior (SectionNav, eliminado 2026-12-13 por duplicar este
+        // menu). Indentadas bajo su hub, sin perder ningun enlace.
+        children: [
+          { href: '/portfolio/intelligence', labelKey: 'nav.items.inteligencia', icon: Brain },
+          { href: '/risk', labelKey: 'nav.items.exposiciones', icon: Gauge },
+          { href: '/taxes', labelKey: 'nav.items.impuestos', icon: Receipt },
+          { href: '/calendar', labelKey: 'nav.items.calendario', icon: CalendarDays },
+          { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2 },
+          { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: LineChart },
+          { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical },
+          { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet },
+        ],
+      },
       // Plan de inversión: vivía solo en el catálogo (migas/buscador) y no se
       // llegaba desde el menú (A12-vivo, rutas huérfanas: /plan, /screener e
       // /insider no tenían entrada en el menú principal). Sin entrada aquí un
@@ -126,20 +131,29 @@ export const NAV_SECTIONS: NavSection[] = [
       // Alertas entra en el menú (A16 H1 / A17): con gestión en lote es una
       // página de trabajo diario y solo vivía en la campana de la cabecera.
       // Ocupa el hueco que dejó Biblioteca al salir; la campana se queda
-      // como acceso global. Sigue fuera del subnav contextual
-      // (subnavHide en el catálogo): ahí sí repetía.
+      // como acceso global.
       { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell },
     ],
   },
   {
     titleKey: 'nav.sections.analisis',
     items: [
-      { href: '/research', labelKey: 'nav.research', icon: FileSearch },
+      {
+        href: '/research',
+        labelKey: 'nav.research',
+        icon: FileSearch,
+        // Hijos del antiguo subnav de Research (ver nota en Cartera).
+        children: [
+          { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper },
+          { href: '/research/sources', labelKey: 'nav.items.fuentes', icon: Library },
+          { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: History },
+        ],
+      },
       // Recomendaciones del cerebro: la vista
       // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
       // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
       { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
-      // Iconos distintos también dentro de cada subnav (A15): en Descubrir
+      // Iconos distintos también entre destinos vecinos (A15): en Descubrir
       // LineChart se repetía en Screener/Mercados/Temas y CalendarDays en
       // DCA/Calendario macro; Mercados=Globe, Temas=Layers, DCA=PiggyBank.
       // Iconos distintos (A14): Recomendaciones y ProPicks compartían
@@ -149,7 +163,7 @@ export const NAV_SECTIONS: NavSection[] = [
       // tenía entrada visible en ningún menú ni en Descubrir; solo se llegaba
       // por URL directa, buscador o Ayuda. Entra en el menú junto a
       // Recomendaciones (el otro ranking de picks) y sigue en el catálogo
-      // para migas, buscador y subnav de Descubrir.
+      // para migas y buscador.
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
       // Screener e Insider: igual que /plan, solo en el catálogo (A12-vivo).
       // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
@@ -161,14 +175,36 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     titleKey: 'nav.sections.senales',
     items: [
-      { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
+      {
+        href: '/discover',
+        labelKey: 'nav.items.discover',
+        icon: Filter,
+        // Hijos: los destinos del antiguo menu superior de Descubrir
+        // (Panorama, 13F, Estrategias, DCA, Temas, Cuellos, Calendario
+        // macro, Cripto...) que no tenian entrada en este menu. Explorar
+        // acciones, ProPicks e Insider ya son destinos propios arriba.
+        // Biblioteca (/knowledge) NO vuelve: salio del menu por decision
+        // de Nico (2026-12-12) y se llega desde Cerebro, buscador y grafo.
+        children: [
+          { href: '/mercados', labelKey: 'nav.items.panoramaMercado', icon: Globe },
+          { href: '/inversores', labelKey: 'nav.items.inversores', icon: UsersRound },
+          { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark },
+          { href: '/inversores/aprender', labelKey: 'investors.nav.learn', icon: GraduationCap },
+          { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: FlaskConical },
+          { href: '/dca', labelKey: 'propicks.tabs.dca', icon: PiggyBank },
+          { href: '/temas', labelKey: 'nav.items.temas', icon: Layers },
+          { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge },
+          { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays },
+          { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin },
+        ],
+      },
       { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
       { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
       // Biblioteca (/knowledge) fuera del menú principal (decisión delegada
       // de Nicolás, 2026-12-12): es un hub de moderación/conocimiento, no un
       // destino diario. La ruta y la página no cambian: sigue en
-      // ROUTE_CATALOG (migas, buscador y subnav de su hub) y se llega desde
-      // el Cerebro, la búsqueda y el grafo. Deep-links intactos.
+      // ROUTE_CATALOG (migas y buscador) y se llega desde el Cerebro, la
+      // búsqueda y el grafo. Deep-links intactos.
     ],
   },
 ];
@@ -186,7 +222,7 @@ export const ROUTE_CATALOG: NavSection[] = [
   {
     titleKey: 'nav.sections.cartera',
     items: [
-      { href: '/portfolio', labelKey: 'nav.items.resumen', icon: Briefcase, hub: '/portfolio', subnavHideSelf: true },
+      { href: '/portfolio', labelKey: 'nav.items.resumen', icon: Briefcase, hub: '/portfolio' },
       { href: '/portfolio/intelligence', labelKey: 'nav.items.inteligencia', icon: Sparkles, hub: '/portfolio' },
       { href: '/risk', labelKey: 'nav.items.exposiciones', icon: Gauge, hub: '/portfolio' },
       { href: '/taxes', labelKey: 'nav.items.impuestos', icon: Receipt, hub: '/portfolio' },
@@ -197,7 +233,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // catalogada como sus 3 hermanas para buscador y migas nombradas.
       { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical, hub: '/portfolio' },
       // Cuenta demo manual: existía solo desde el menú de usuario y un enlace
-      // en ProPicks; sin entrada aquí no tenía migas ni subnav (guards rojos).
+      // en ProPicks; sin entrada aquí no tenía migas (guards rojos).
       { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet, hub: '/portfolio' },
     ],
   },
@@ -209,7 +245,7 @@ export const ROUTE_CATALOG: NavSection[] = [
         labelKey: 'nav.research',
         icon: FileSearch,
         hub: '/research',
-        subnavLabelKey: 'nav.items.empresas',
+        searchAliasKey: 'nav.items.empresas',
         children: [
           { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper, hub: '/research' },
           { href: '/research/sources', labelKey: 'nav.items.fuentes', icon: Library, hub: '/research' },
@@ -238,12 +274,11 @@ export const ROUTE_CATALOG: NavSection[] = [
         labelKey: 'nav.items.knowledge',
         icon: BookOpen,
         hub: '/knowledge',
-        subnavHideSelf: true,
         // Sin hijo /knowledge-graph (A12 en vivo): el Grafo rompe de forma
         // determinista (dos intentos, siempre el error con referencia
-        // 1174495047) y su enlace se quita del menú, del subnav, de las
-        // migas y del buscador hasta que funcione. La ruta sigue existiendo
-        // por URL directa para diagnosticarla.
+        // 1174495047) y su enlace se quita del menú, de las migas y del
+        // buscador hasta que funcione. La ruta sigue existiendo por URL
+        // directa para diagnosticarla.
       },
       // Resultado real de las tesis publicadas a 6 y 12 meses (acierto, error
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga
@@ -251,8 +286,8 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: Target, hub: '/research' },
       // Ranking de recomendaciones del cerebro (UX-4/UX-5):
       // veredicto, puntuación, confianza como cobertura y
-      // hueco principal por ticker. En el catálogo (migas, buscador y
-      // subnav de Research) y en el menú lateral, con hub /research.
+      // hueco principal por ticker. En el catálogo (migas y buscador)
+      // y en el menú lateral, con hub /research.
       { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles, hub: '/research', descriptionKey: 'nav.descriptions.recomendaciones' },
     ],
   },
@@ -268,21 +303,30 @@ export const ROUTE_CATALOG: NavSection[] = [
         icon: UsersRound,
         hub: '/discover',
         descriptionKey: 'nav.descriptions.inversores',
+        children: [
+          // Aprender solo vivia en el HubNav superior (eliminado
+          // 2026-12-13); entra en el catalogo (migas y buscador) y como
+          // hijo de Descubrir en el menu lateral.
+          { href: '/inversores/aprender', labelKey: 'investors.nav.learn', icon: GraduationCap, hub: '/discover' },
+          // Canales vive bajo /inversores pero pertenece al hub de
+          // Biblioteca: alli mandan las pestañas de Conocimiento.
+          { href: '/inversores/canales', labelKey: 'nav.items.canales', icon: Users, hub: '/knowledge' },
+        ],
       },
       // La campana de la cabecera es el acceso fijo y Alertas
       // tambien esta en el menu principal (A17). El catalogo conserva las
-      // migas y el buscador, sin repetir Alertas en el subnav contextual.
-      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/alerts', subnavHide: true },
+      // migas y el buscador.
+      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/alerts' },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
-      // registrada para migas, buscador y subnav, como /portfolio/what-if.
+      // registrada para migas y buscador, como /portfolio/what-if.
       { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: FlaskConical, hub: '/discover' },
       // Oportunidades DCA (auditoría 7): la DCA no tenía entrada visible en
       // ningún sitio — /dca daba 404 y buscar «DCA» en la paleta solo
       // devolvía acciones. La vista vive dentro de /propicks (subvista
       // «oportunidades»); /dca es un redirect a esa vista (mismo patrón que
-      // /portfolio/riesgo) y esta entrada la registra para migas, buscador
-      // y subnav. Sin descriptionKey a propósito: no hay texto de tarjeta
+      // /portfolio/riesgo) y esta entrada la registra para migas y buscador.
+      // Sin descriptionKey a propósito: no hay texto de tarjeta
       // para la DCA y la tarjeta de Descubrir queda para cuando exista una
       // clave i18n nueva (con en.compact.json).
       { href: '/dca', labelKey: 'propicks.tabs.dca', icon: PiggyBank, hub: '/discover' },
@@ -296,15 +340,14 @@ export const ROUTE_CATALOG: NavSection[] = [
     // Un solo destino: sin titulo de seccion visible (showsNavSectionTitle),
     // se acabo el duplicado «Mi plan»/«Plan» (quick win UX 3). Sin hub: /plan
     // es destino propio y NO enciende «Cartera» en la barra inferior
-    // (auditorías 9/10/11); sectionForRoute devuelve null y SectionNav no
-    // pinta el subnav de Cartera.
+    // (auditorías 9/10/11); sectionForRoute devuelve null.
     titleKey: 'nav.sections.miPlan',
     items: [{ href: '/plan', labelKey: 'nav.items.plan', icon: Target, hub: null }],
   },
   {
     titleKey: 'nav.sections.sistema',
-    // Destinos de apoyo, sin hub: no resaltan seccion ni pintan subnav, pero
-    // ahora tienen migas, buscador y entrada en el catalogo. /export solo se
+    // Destinos de apoyo, sin hub: no resaltan seccion, pero tienen migas,
+    // buscador y entrada en el catalogo. /export solo se
     // enlazaba desde Ayuda (auditoria de flujo); /settings y /security se abren
     // desde el menu del avatar. Ninguno entra en el menu lateral (NAV_SECTIONS).
     items: [
@@ -340,25 +383,38 @@ export function flattenNavItems(sections: NavSection[] = ROUTE_CATALOG): NavItem
 }
 
 /**
- * Un href esta activo si es el mas largo que coincide con la ruta: con
- * `pathname.startsWith(href)` a secas, /portfolio/intelligence encendia
- * "Cartera" y "Cartera · Intelligence" a la vez.
+ * Un href esta activo si es el destino del menu (principal o hijo) mas
+ * largo que coincide con la ruta: en /portfolio/intelligence se enciende
+ * «Inteligencia» y «Cartera» queda como rama, no como segundo activo; en
+ * /propicks se enciende «ProPicks», no su hub «Descubrir». Sin destino del
+ * menu que prefije la ruta (p. ej. /screeners, que redirige), manda el
+ * hub del catalogo.
  */
 export function isNavItemActive(pathname: string, href: string): boolean {
-  const family = sectionForRoute(pathname);
-  // Todos los grupos del menu (A17: Principal/Analisis/Senales), no solo el
-  // primero: un destino de Analisis o Senales tambien es destino exacto.
+  if (href === '/') return pathname === '/';
   const menuItems = flattenNavItems(NAV_SECTIONS);
   if (menuItems.some((item) => item.href === href)) {
-    // La ruta exacta es un destino del menu lateral: solo ella se enciende,
-    // no su hub (en /propicks se enciende «ProPicks», no «Descubrir»).
-    // Las subrutas siguen encendiendo
-    // el hub (familia), como antes.
-    if (menuItems.some((item) => item.href === pathname)) return pathname === href;
-    return family === href;
+    const longest = menuItems
+      .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+      .sort((a, b) => b.href.length - a.href.length)[0];
+    if (longest) return longest.href === href;
+    return sectionForRoute(pathname) === href;
   }
-  if (href === '/') return pathname === '/';
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * Activo para la barra inferior movil (5 hubs): ademas del destino exacto,
+ * el hub se enciende en las paginas hijas del menu (/mercados enciende
+ * «Descubrir», /portfolio/intelligence enciende «Cartera»), porque ahi no
+ * se ven los hijos. Un destino principal exacto de otro hub no enciende
+ * este: en /propicks la barra inferior no marca «Descubrir», como antes.
+ */
+export function isNavHubActive(pathname: string, href: string): boolean {
+  if (isNavItemActive(pathname, href)) return true;
+  const topLevel = NAV_SECTIONS.flatMap((section) => section.items);
+  if (topLevel.some((item) => item.href === pathname)) return false;
+  return sectionForRoute(pathname) === href;
 }
 
 /**
@@ -374,7 +430,7 @@ export function isNavItemExact(pathname: string, href: string): boolean {
 /**
  * Hub de una ruta, derivado del ROUTE_CATALOG (una sola fuente): el hub es el
  * del href mas largo del catalogo que prefija la ruta. Asi /research/MSFT cae
- * en Research y /inversores/ackman en Descubrir sin listas paralelas que
+ * en Research y /inversores/canales en Biblioteca sin listas paralelas que
  * sincronizar a mano. Ruta fuera del catalogo (/security, landing) -> null.
  */
 export function sectionForRoute(pathname: string): string | null {
