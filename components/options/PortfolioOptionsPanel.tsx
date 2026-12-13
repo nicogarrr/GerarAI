@@ -183,7 +183,7 @@ export async function PortfolioOptionsPanel({ selectedSymbol }: { selectedSymbol
                     cap: signed(scenarios.callCapPnl),
                 })}
             </p>
-            <div className="overflow-x-auto">
+            <div className="scroll-affordance-x overflow-x-auto" role="region" aria-label={t('investors.portfolioOptions.tableCaption')} tabIndex={0}>
                 <table className="w-full min-w-[34rem] text-left text-sm">
                     <caption className="pb-2 text-left text-xs text-gray-500">
                         {t('investors.portfolioOptions.tableCaption')}
