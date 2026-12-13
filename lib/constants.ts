@@ -173,7 +173,11 @@ export const NAV_SECTIONS: NavSection[] = [
       // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
       // de Señales (hub Descubrir); en el menú lateral entran como destinos
       // propios, como /recomendaciones.
-      { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
+      // subtree: el detalle de un filtro guardado vive en la URL historica
+      // hermana /screeners/[id]; sin esto esa pantalla no encendia ningun
+      // destino del menu ni de la barra inferior y no tenia migas (mismo
+      // patron que Aprender -> /inversores/conceptos).
+      { href: '/screener', labelKey: 'nav.screener', icon: LineChart, subtree: '/screeners' },
     ],
   },
   {
@@ -362,16 +366,22 @@ export const ROUTE_CATALOG: NavSection[] = [
 ];
 
 /**
- * Barra inferior movil: 5 destinos, nada mas. El resto del arbol sigue en el
- * menu lateral (icono de menu de la cabecera). Cada href existe en NAV_SECTIONS
- * o es la ruta del asistente.
+ * Barra inferior movil: 5 destinos, nada mas, en el orden del recorrido de
+ * inversion (una sola historia en todas las superficies): Inicio (que ha
+ * cambiado) -> Descubrir (ideas) -> Research (analizar y decidir) ->
+ * Watchlist (seguir lo que aun no compras) -> Cartera (lo que ya tienes).
+ * Antes Watchlist y Cartera iban antes que Research, al reves del recorrido.
+ * El resto del arbol sigue en el menu lateral (icono de menu de la
+ * cabecera) y cada destino principal enciende la etapa a la que pertenece
+ * (isNavHubActive), para que en movil nunca haya una pantalla del recorrido
+ * sin etapa activa.
  */
 export const MOBILE_TAB_ITEMS: NavItem[] = [
   { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
   { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
+  { href: '/research', labelKey: 'nav.research', icon: FileSearch },
   { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
   { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
-  { href: '/research', labelKey: 'nav.research', icon: FileSearch },
 ];
 
 /** Aplana el arbol a una lista de rutas, para buscar un href puntual. */
@@ -412,16 +422,24 @@ export function isNavItemActive(pathname: string, href: string): boolean {
 }
 
 /**
- * Activo para la barra inferior movil (5 hubs): ademas del destino exacto,
- * el hub se enciende en las paginas hijas del menu (/mercados enciende
- * «Descubrir», /portfolio/intelligence enciende «Cartera»), porque ahi no
- * se ven los hijos. Un destino principal exacto de otro hub no enciende
- * este: en /propicks la barra inferior no marca «Descubrir», como antes.
+ * Activo para la barra inferior movil (las 5 etapas del recorrido): ademas
+ * del destino exacto, la etapa se enciende en todas sus paginas, hijas del
+ * menu o destinos principales de esa etapa (/mercados y /propicks encienden
+ * «Descubrir», /recomendaciones enciende «Research»,
+ * /portfolio/intelligence enciende «Cartera»), porque en la barra no se ven
+ * los hijos y el usuario tiene que saber en que etapa esta. Antes un
+ * destino principal exacto vetaba su etapa y /propicks, /screener,
+ * /insider y /recomendaciones no encendian ninguna pestaña en movil,
+ * mientras sus paginas hijas si: la misma etapa, dos orientaciones. La
+ * unica excepcion es otra pestaña exacta: /watchlist solo se enciende a si
+ * misma, no a su hub de catalogo. /plan y /alerts siguen sin etapa a
+ * proposito (destino propio y campana de cabecera que se enciende sola).
+ * En el menu lateral no cambia nada: ahi solo se enciende el destino
+ * exacto (isNavItemActive), sin segundo activo.
  */
 export function isNavHubActive(pathname: string, href: string): boolean {
   if (isNavItemActive(pathname, href)) return true;
-  const topLevel = NAV_SECTIONS.flatMap((section) => section.items);
-  if (topLevel.some((item) => item.href === pathname)) return false;
+  if (MOBILE_TAB_ITEMS.some((item) => item.href === pathname)) return false;
   return sectionForRoute(pathname) === href;
 }
 
@@ -445,7 +463,12 @@ export function sectionForRoute(pathname: string): string | null {
   const anchor = flattenNavItems()
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
-  return anchor?.hub ?? null;
+  if (anchor) return anchor.hub ?? null;
+  // Subarbol con URL hermana (detalle de filtro guardado): hereda el hub
+  // del destino visible que lo navega, sin lista de rutas paralela.
+  const owner = navSubtreeOwner(pathname);
+  if (!owner) return null;
+  return flattenNavItems().find((item) => item.href === owner.href)?.hub ?? null;
 }
 
 /** Encabezado de seccion visible solo si la seccion aporta mas de un destino. */
