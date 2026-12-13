@@ -451,7 +451,7 @@ export default async function WatchlistPage({
             <span aria-hidden="true" className={`block h-full ${className}`} style={{ width: `${(count / breakdown.total) * 100}%` }} />
         ) : null;
         return (
-            <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="rounded-xl border border-gray-700/60 bg-surface-1 p-4 sm:p-5">
+            <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-[180px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-4 sm:p-5">
                 <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}{breakdown.overvalued + breakdown.undervalued > 0 ? <InfoTip label={t('watchlist.page.overview.riskTitle')}><p>{t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote })}</p></InfoTip> : null}</h2>
                 <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-base">
                     <span className="font-semibold text-red-300">{t('watchlist.page.overview.overvalued', { count: breakdown.overvalued })}</span>
@@ -470,7 +470,7 @@ export default async function WatchlistPage({
             </section>
         );
     };
-    const overviewSlot = <div aria-hidden="true" className="min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1" />;
+    const overviewSlot = <div aria-hidden="true" className="min-h-[180px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1" />;
     const overviewStreamEl = metricSort
         ? overviewEl(monitorData)
         : <Suspense fallback={overviewSlot}><MonitorStockStream promise={overviewMonitorPromise} render={overviewEl} /></Suspense>;
