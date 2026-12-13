@@ -133,7 +133,7 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByText(/Escenario base proyectado · FY2025/)).toBeVisible();
         // ROIC lleva glosario enfocable, fuera del enlace de la fila.
         const roicLabel = screen.getByText('ROIC (modelo, proyectado) / WACC');
-        expect(roicLabel.closest('[tabindex]')).not.toBeNull();
+        expect(roicLabel.closest('button')).not.toBeNull();
         expect(roicLabel.closest('a')).toBeNull();
     });
 

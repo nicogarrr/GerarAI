@@ -5,7 +5,7 @@
  * Ejecución: node --experimental-strip-types --test scripts/duplicados-visuales-guard.test.ts
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const glance = readFileSync('components/research/QuickGlancePanel.tsx', 'utf8');
@@ -68,7 +68,52 @@ test('el aviso de filas futuras de Insider sale una sola vez en la pagina', () =
 
 test('Insider por ticker no duplica Senales y Filings en la vista principal', () => {
     const signalsView = readFileSync('components/insider/InsiderSignalsView.tsx', 'utf8');
-    // Con senales visibles el detalle de filings va plegado a un toque;
-    // sin senales se abre porque es lo unico que hay que ensenar.
-    assert.match(signalsView, /<details open=\{signals\.length === 0\}>/);
+    // Una sola vista: las señales son insignias sobre su filing y solo
+    // las que no casan con un filing cargado salen como fila propia; no
+    // hay segunda lista plegada que repita las mismas operaciones.
+    assert.match(signalsView, /unmatchedSignals/);
+    assert.doesNotMatch(signalsView, /<details/);
+});
+
+// --- Menú superior duplicado (orden de Nicolás 2026-12-13 01:35) ---
+// Una sola navegación: lateral en escritorio, cajón en móvil. Ninguna
+// barra superior puede repetir destinos que ya están en el menú lateral.
+const rootLayout = readFileSync('app/(root)/layout.tsx', 'utf8');
+const constants = readFileSync('lib/constants.ts', 'utf8');
+const breadcrumbs = readFileSync('components/layout/Breadcrumbs.tsx', 'utf8');
+const guidedTour = readFileSync('components/GuidedTour.tsx', 'utf8');
+const brainPanelSrc = readFileSync('components/brain/GlobalBrainPanel.tsx', 'utf8');
+
+test('no hay menú superior que duplique el lateral (SectionNav/HubNav/tab-bars de hub)', () => {
+    for (const gone of [
+        'components/layout/SectionNav.tsx',
+        'app/(root)/inversores/_components/HubNav.tsx',
+        'app/(root)/inversores/_components/HubLayout.tsx',
+        'app/(root)/inversores/layout.tsx',
+        'app/(root)/insider/layout.tsx',
+        'app/(root)/ownership/layout.tsx',
+        'components/portfolio/PortfolioRiskTabs.tsx',
+        'components/market/MarketsHubTabs.tsx',
+    ]) assert.equal(existsSync(gone), false, `${gone} duplica el menú lateral`);
+    assert.doesNotMatch(rootLayout, /SectionNav|HubNav/);
+});
+
+test('el menú lateral no repite ningún destino y conserva los del antiguo menú superior', () => {
+    const navBlock = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));
+    const hrefs = [...navBlock.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
+    assert.equal(new Set(hrefs).size, hrefs.length, `href duplicado en NAV_SECTIONS: ${hrefs}`);
+    for (const href of ['/portfolio/intelligence', '/risk', '/taxes', '/calendar', '/mercados', '/temas', '/cuellos', '/inversores', '/ownership', '/research/news', '/track-record']) {
+        assert.ok(hrefs.includes(href), `${href} se perdió al quitar el menú superior`);
+    }
+});
+
+test('las migas no repiten el título de la página (última miga = H1)', () => {
+    assert.match(breadcrumbs, /buildCrumbs\(pathname\)\.slice\(0, -1\)/);
+    assert.match(breadcrumbs, /crumbs\.length < 2/);
+});
+
+test('el onboarding no solapa el Cerebro: tarjeta a la izquierda y panel acortado', () => {
+    assert.match(guidedTour, /current\.key === 'cerebro' \? 'md:left-/);
+    assert.match(brainPanelSrc, /tourActive/);
+    assert.match(brainPanelSrc, /bottom-\[calc\(17\.5rem/);
 });

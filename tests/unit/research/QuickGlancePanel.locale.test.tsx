@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 const cookie = vi.hoisted(() => ({ locale: 'en' as string | undefined }));
 vi.mock('next/headers', () => ({
     cookies: async () => ({ get: (name: string) => (name === 'gerarai_locale' && cookie.locale ? { value: cookie.locale } : undefined) }),
+    headers: async () => ({ get: () => null }),
 }));
 vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
