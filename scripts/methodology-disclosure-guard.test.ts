@@ -57,15 +57,14 @@ test('risk: orientación, alcance y límites tras la (i) del título', () => {
     assert.match(esRisk.methodology.noRiskMeasures, /Esta página no calcula volatilidad, drawdown ni VaR/);
 });
 
-test('portfolio Resumen: banner sin frase de arquitectura, enlaces intactos', () => {
+test('portfolio Resumen: sin fila de enlaces de riesgo (viven en el menú lateral)', () => {
     const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
     assert.ok(!tabs.includes('están fuera de la cartera: en su propia'), 'la app no se explica a sí misma en el banner');
-    // El subtítulo vive en el diccionario i18n (carril C); el código lo referencia por clave.
-    assert.match(tabs, /portfolio\.tabs\.riskLinksTitle/);
-    assert.equal(esPortfolio.tabs.riskLinksTitle, 'Riesgo y exposiciones, en detalle:');
-    // Los dos enlaces de navegación se mantienen.
-    assert.match(tabs, /href="\/portfolio\/intelligence"/);
-    assert.match(tabs, /href="\/risk"/);
+    // Navegación única (2026-12-13): Inteligencia/Exposiciones/Estrés/What-If
+    // son hijos de Cartera en el menú; el Resumen no los repite.
+    assert.doesNotMatch(tabs, /portfolio\.tabs\.riskLinksTitle/);
+    assert.doesNotMatch(tabs, /href="\/portfolio\/intelligence"/);
+    assert.doesNotMatch(tabs, /href="\/risk"/);
 });
 
 test('risk: el kicker no duplica el H1', () => {
