@@ -9,15 +9,25 @@ import re
 from datetime import date
 from difflib import SequenceMatcher
 
+from app.services.research_quality import document_change_signals
+
 SECTION_LABELS = {
     "risk_factors": "Factores de riesgo",
     "guidance": "Perspectivas y guidance",
     "related_parties": "Partes relacionadas",
+    "liquidity_debt": "Liquidez y deuda",
+    "accounting_policies": "Políticas contables",
+    "legal_proceedings": "Procedimientos legales",
+    "internal_controls": "Controles internos",
 }
 _HEADINGS = {
     "risk_factors": re.compile(r"^(?:item\s+1a[.\s:-]*|\d+[.\s]*)?(?:risk factors|factores de riesgo)\s*[.:]?\s*$", re.I),
     "guidance": re.compile(r"^(?:\d+[.\s]*)?(?:guidance|outlook|business outlook|financial outlook|perspectivas|previsiones)\s*[.:]?\s*$", re.I),
     "related_parties": re.compile(r"^(?:(?:note|nota|item)\s+\d+[.\s:-]*|\d+[.\s]*)?(?:related[- ]party (?:transactions|disclosures)|related parties|transacciones con partes (?:relacionadas|vinculadas)|partes (?:relacionadas|vinculadas))\s*[.:]?\s*$", re.I),
+    "liquidity_debt": re.compile(r"^(?:(?:note|nota|item)\s+\d+[.\s:-]*|\d+[.\s]*)?(?:liquidity and capital resources|liquidity|indebtedness|debt|borrowings|liquidez y recursos de capital|liquidez|endeudamiento|deuda)\s*[.:]?\s*$", re.I),
+    "accounting_policies": re.compile(r"^(?:(?:note|nota|item)\s+\d+[.\s:-]*|\d+[.\s]*)?(?:significant accounting policies|critical accounting (?:policies|estimates)|summary of significant accounting policies|pol[ií]ticas contables(?: significativas)?|estimaciones contables cr[ií]ticas)\s*[.:]?\s*$", re.I),
+    "legal_proceedings": re.compile(r"^(?:item\s+3[.\s:-]*|\d+[.\s]*)?(?:legal proceedings|contingencies|procedimientos legales|litigios|contingencias)\s*[.:]?\s*$", re.I),
+    "internal_controls": re.compile(r"^(?:item\s+9a[.\s:-]*|\d+[.\s]*)?(?:controls and procedures|internal control over financial reporting|controles y procedimientos|controles? internos?)\s*[.:]?\s*$", re.I),
 }
 _ITEM = re.compile(r"^(?:item\s+\d+[a-z]?[.\s:-]|(?:note|nota)\s+\d+[.\s:-])", re.I)
 _GUIDANCE = re.compile(r"\b(?:guidance|outlook|forecast|expects? (?:revenue|sales|earnings)|previsiones|perspectivas)\b", re.I)
@@ -116,9 +126,21 @@ def compare_sections(current: list[dict], previous: list[dict], *, limit: int = 
             if len(changes) < limit:
                 changes.append({"kind": {"replace": "modified", "insert": "added", "delete": "removed"}[tag],
                                 "before": before[i:j][:5], "after": after[k:l][:5],
-                                "quotes_truncated": j - i > 5 or l - k > 5})
+                                "quotes_truncated": j - i > 5 or l - k > 5,
+                                # Triaje de lectura (cifras/negación/vocabulario),
+                                # nunca materialidad financiera.
+                                "signals": document_change_signals(
+                                    [u["text"] for u in before[i:j]],
+                                    [u["text"] for u in after[k:l]],
+                                )})
+        priorities = [c["signals"]["priority"] for c in changes]
         result.append({"section": key, "label": label, "status": "changed" if count else "unchanged",
-                       "changes": changes, "change_count": count, "truncated": count > limit})
+                       "changes": changes, "change_count": count, "truncated": count > limit,
+                       "reading_priority": (
+                           "alta" if "alta" in priorities
+                           else "media" if "media" in priorities
+                           else "baja" if priorities else None
+                       )})
     return {"status": "changed" if any(s["status"] == "changed" for s in result)
             else "unchanged" if all(s["status"] == "unchanged" for s in result) else "partial",
             "method": "derived_text_diff", "label": "Comparación textual, no materialidad financiera",
