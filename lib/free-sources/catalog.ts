@@ -35,6 +35,8 @@ export const FREE_SOURCES: readonly FreeSource[] = [
     { id: 'eurostat', name: 'Eurostat', horizons: ['largo'], cadence: 'mensual/trimestral', license: 'reuso libre con atribución', keyless: true, wired: false },
     { id: 'sec-edgar', name: 'SEC EDGAR', horizons: ['corto', 'medio', 'largo'], cadence: 'al presentarse el filing', license: 'dominio público federal, acceso justo', keyless: true, wired: false },
     { id: 'cftc-cot', name: 'CFTC Commitments of Traders', horizons: ['corto', 'medio'], cadence: 'semanal', license: 'dominio público federal', keyless: true, wired: false },
+    { id: 'bis', name: 'BIS Data Portal', horizons: ['corto', 'medio', 'largo'], cadence: 'diario/mensual según serie', license: 'uso libre citando BIS, sin cargo extra', keyless: true, wired: false },
+    { id: 'gdelt', name: 'GDELT (metadatos de noticias)', horizons: ['corto', 'medio'], cadence: 'descubrimiento, sin SLA', license: 'uso libre con cita y enlace; no el texto del medio', keyless: true, wired: false },
     { id: 'kraken-coinbase', name: 'Kraken + Coinbase (cripto)', horizons: ['intradia', 'corto'], cadence: 'lectura al consultar', license: 'términos de cada exchange; uso personal', keyless: true, wired: false },
 ];
 
