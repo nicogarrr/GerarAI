@@ -61,14 +61,17 @@ def test_upsert_is_idempotent_and_counts(db):
     ]
     assert all(r is not None for r in rows)
     first = upsert_rows(db, rows, commit=True)
-    assert first == {"inserted": 2, "updated": 0, "skipped": 0}
+    assert first == {"inserted": 2, "updated": 0, "skipped": 0,
+                     "skipped_stale": 0, "discrepancies": []}
     second = upsert_rows(db, rows, commit=True)
-    assert second == {"inserted": 0, "updated": 0, "skipped": 0}
+    assert second == {"inserted": 0, "updated": 0, "skipped": 0,
+                      "skipped_stale": 0, "discrepancies": []}
     # Cambio real -> updated.
     changed = dict(rows[0])
     changed["sector"] = "Tech Changed"
     third = upsert_rows(db, [changed], commit=True)
-    assert third == {"inserted": 0, "updated": 1, "skipped": 0}
+    assert third == {"inserted": 0, "updated": 1, "skipped": 0,
+                     "skipped_stale": 0, "discrepancies": []}
     assert db.scalar(select(InstrumentReference).where(
         InstrumentReference.ticker_normalized == "AAPL")).sector == "Tech Changed"
 
@@ -92,7 +95,7 @@ def test_unique_ticker_and_figi_index(db):
 def test_upsert_update_never_overwrites_known_value_with_none(db):
     """Lista 11.4: una reingesta sin FIGI/ISIN no puede borrar el ya conocido."""
     full = normalize_row(
-        {"symbol": "ACME", "name": "Acme", "sector": "Industrials", "isin": "US001",
+        {"symbol": "ACME", "name": "Acme", "sector": "Industrials", "isin": "US5949181045",
          "figi": "BBG000ACME1", "currency": "USD"},
         as_of=AS_OF,
     )
@@ -107,19 +110,21 @@ def test_upsert_update_never_overwrites_known_value_with_none(db):
 
     row = db.scalar(select(InstrumentReference).where(InstrumentReference.ticker_normalized == "ACME"))
     assert row.figi == "BBG000ACME1", "un None entrante nunca borra un FIGI conocido"
-    assert row.isin == "US001", "un None entrante nunca borra un ISIN conocido"
+    assert row.isin == "US5949181045", "un None entrante nunca borra un ISIN conocido"
     assert row.sector == "Industrials", "un None entrante nunca borra el sector conocido"
     assert row.name == "Acme Corp", "los valores no nulos si actualizan"
-    assert result == {"inserted": 0, "updated": 1, "skipped": 0}
+    assert result == {"inserted": 0, "updated": 1, "skipped": 0,
+                      "skipped_stale": 0, "discrepancies": []}
 
 
 def test_upsert_update_with_only_nulls_counts_no_change(db):
     full = normalize_row(
-        {"symbol": "ACME", "name": "Acme", "sector": "Industrials", "isin": "US001",
+        {"symbol": "ACME", "name": "Acme", "sector": "Industrials", "isin": "US5949181045",
          "figi": "BBG000ACME1", "currency": "USD"},
         as_of=AS_OF,
     )
     upsert_rows(db, [full], commit=True)
     only_nulls = {"ticker_normalized": "ACME", "sector": None, "figi": None}
     result = upsert_rows(db, [only_nulls], commit=True)
-    assert result == {"inserted": 0, "updated": 0, "skipped": 0}
+    assert result == {"inserted": 0, "updated": 0, "skipped": 0,
+                      "skipped_stale": 0, "discrepancies": []}
