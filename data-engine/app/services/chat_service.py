@@ -3258,6 +3258,33 @@ class ChatService:
         # ajenas para apoyarlo).
         page_payload = context_echo
         if ticker:
+            # Contexto permanente: empresa + cartera + vista + última
+            # decisión, en cada turno de empresa (no solo si se pregunta por
+            # la cartera o el diario). Determinista, sin LLM; si falla, el
+            # turno sigue sin él en vez de romperse.
+            permanent_context = None
+            try:
+                from app.services.brain_permanent_context import build_permanent_context
+
+                focus_company = company if company is not None and company.ticker == ticker else resolve_company(db, ticker)
+                permanent_context = build_permanent_context(
+                    db,
+                    company=focus_company,
+                    page=page_context,
+                    view=page.view if page is not None else None,
+                )
+                if permanent_context["lines"]:
+                    baseline.sources.append({
+                        "type": "brain_permanent_context",
+                        "id": (permanent_context["decision"] or {}).get("id") or ticker,
+                        "title": "Tu contexto: cartera, vista y decisión",
+                        "url": "/portfolio",
+                        "text": " ".join(permanent_context["lines"]),
+                    })
+            except Exception:  # noqa: BLE001 — el contexto nunca rompe el chat
+                logger.warning("permanent context failed", exc_info=True)
+                db.rollback()
+                permanent_context = None
             response = await synthesis.synthesize(
                 question=question,
                 ticker=ticker,
@@ -3265,6 +3292,7 @@ class ChatService:
                 db=db,
                 enable_debate=enable_debate,
                 page=page_payload,
+                permanent_context=permanent_context,
             )
         else:
             response = await synthesis.synthesize_general(
