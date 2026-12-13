@@ -145,22 +145,53 @@ describe('InsiderSignalsView: nombre accesible del formulario de búsqueda', () 
         expect(screen.queryByRole('table')).not.toBeInTheDocument();
     });
 
-    it('señales: etiquetas, importes USD, formulario, enlace SEC solo https', () => {
+    it('señales sin filing cargado: etiquetas, importes USD, formulario, enlace SEC solo https', () => {
         render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals()} initialFilings={filings([])} />);
-        const table = screen.getByRole('table');
-        const rows = within(table).getAllByRole('row');
-        expect(rows).toHaveLength(4);
-        expect(within(rows[1]).getByText('Enmienda 4/A')).toBeInTheDocument();
-        expect(within(rows[1]).getByText('filing conjunto')).toBeInTheDocument();
-        expect(within(rows[1]).getByRole('link', { name: /Ver filing SEC/ })).toHaveAttribute('href', 'https://sec.gov/f1');
-        expect(within(rows[1]).getByText('500.000 US$')).toBeInTheDocument();
-        expect(within(rows[2]).getByText('Form 4')).toBeInTheDocument();
-        expect(within(rows[2]).getByText('2.000.000 US$')).toBeInTheDocument();
+        const rows = screen.getAllByRole('listitem');
+        expect(rows).toHaveLength(3);
+        expect(within(rows[0]).getByText('Enmienda 4/A')).toBeInTheDocument();
+        expect(within(rows[0]).getByText('filing conjunto')).toBeInTheDocument();
+        expect(within(rows[0]).getByRole('link', { name: /Ver filing SEC/ })).toHaveAttribute('href', 'https://sec.gov/f1');
+        expect(within(rows[0]).getByText('500.000 US$')).toBeInTheDocument();
+        expect(within(rows[1]).getByText('Form 4')).toBeInTheDocument();
+        expect(within(rows[1]).getByText('2.000.000 US$')).toBeInTheDocument();
         // http:// no se enlaza
-        expect(within(rows[2]).queryByRole('link')).not.toBeInTheDocument();
-        expect(within(rows[3]).getByText('raro')).toBeInTheDocument();
+        expect(within(rows[1]).queryByRole('link')).not.toBeInTheDocument();
+        expect(within(rows[2]).getByText('raro')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'ASTS' })).toHaveAttribute('href', '/research/ASTS');
         expect(screen.getByText(/3 señales/)).toBeInTheDocument();
+    });
+
+    it('una sola vista: la señal de un filing cargado es insignia, no fila duplicada', () => {
+        const result = signals({
+            source: 'persisted', status: 'partial',
+            signals: [{
+                signal: 'big_buy', insider: 'Cisneros Adriana', date: '2026-11-20', value: 1025400.8,
+                accession_number: 'acc-1', detail: 'Cisneros Adriana compra $1,025,401', form: '4',
+            }],
+        } as Partial<InsiderSignalsResult>);
+        const list = [filing(1, {
+            filing_date: '2026-11-24',
+            transactions: [{ insider: 'Cisneros Adriana', role: 'director', code: 'P', shares: 43564, price: 23.54, value: 1025400.8, tx_date: '2026-11-20' }],
+        } as Partial<InsiderFilingEntry>)];
+        render(<InsiderSignalsView initialTicker="ASTS" initialResult={result} initialFilings={filings(list)} />);
+        expect(screen.getAllByText('Gran compra')).toHaveLength(1);
+        expect(screen.queryByText(/compra \$1,025,401/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/muestra/i)).not.toBeInTheDocument();
+        expect(screen.getByText(/43\.564 acc\./)).toBeInTheDocument();
+    });
+
+    it('nota convertible: principal y conversión, nunca acciones por precio agregado', () => {
+        const list = [filing(1, {
+            transactions: [{
+                insider: 'Vodafone Ventures Ltd', role: '10% owner', code: 'P', is_derivative: true,
+                security_title: '5.5% Convertible Note due 2034', shares: 25000000, price: null,
+                value: 25000000, aggregate_principal: true, conversion_price: 5.75, underlying_shares: 4347826,
+            }],
+        } as Partial<InsiderFilingEntry>)];
+        render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({ signals: [] })} initialFilings={filings(list)} />);
+        expect(screen.getByText(/25\.000\.000 US\$ de principal · conversión a 5,75 US\$ · 4\.347\.826 acc\. subyacentes/)).toBeInTheDocument();
+        expect(screen.queryByText(/625/)).not.toBeInTheDocument();
     });
 
     it('señales sin fecha de lectura no inventan fecha', () => {
@@ -182,7 +213,7 @@ describe('InsiderSignalsView: nombre accesible del formulario de búsqueda', () 
             filing(3, { transactions: [], filing_date: null }),
         ];
         render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals()} initialFilings={filings(list)} />);
-        expect(screen.getByText('Filings persistidos · 3')).toBeInTheDocument();
+        expect(screen.queryByText('Filings persistidos · 3')).not.toBeInTheDocument();
         expect(screen.getByText('Enmienda')).toBeInTheDocument();
         expect(screen.getByText(/derivado/)).toBeInTheDocument();
         expect(screen.getByText(/plan 10b5-1/)).toBeInTheDocument();
@@ -254,10 +285,10 @@ it('declares persisted counts instead of presenting saved filings as live reads'
 });
 
 
-it('explica la cobertura no comprobada de la muestra guardada', () => {
+it('sin aviso de muestra: la lectura guardada es la vista normal', () => {
     render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({ source: 'persisted', status: 'partial', signals: [] })} initialFilings={filings([])} />);
-    expect(screen.getByText(/cobertura completa no está verificada/i)).toBeInTheDocument();
-    expect(screen.getByText(/no se detectaron señales de compra en la muestra disponible/i)).toBeInTheDocument();
+    expect(screen.queryByText(/muestra/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/no se detectaron señales de compra recientes/i)).toBeInTheDocument();
     expect(screen.queryByText(/últimos filings/i)).not.toBeInTheDocument();
 });
 
