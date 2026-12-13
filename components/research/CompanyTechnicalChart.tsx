@@ -46,17 +46,17 @@ function readingLines(t: TranslateFn, trend: ReturnType<typeof structure>) {
     return trend === 'Alcista' ? t('research.chart.structureUp') : trend === 'Bajista' ? t('research.chart.structureDown') : t('research.chart.structureMixed');
 }
 
-export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyMarketSnapshot }) {
+export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' }: { snapshot: CompanyMarketSnapshot; defaultRange?: CompanyChartRange; defaultChartType?: 'line' | 'candles' }) {
     const t = useT();
     const fmt = useFormat();
     const { formatMarketDate, formatNumber } = fmt;
     const [retry, setRetry] = useState(0);
-    const [range, setRange] = useState<CompanyChartRange>('1M');
-    const [chartType, setChartType] = useState<'line' | 'candles'>('line');
+    const [range, setRange] = useState<CompanyChartRange>(defaultRange);
+    const [chartType, setChartType] = useState<'line' | 'candles'>(defaultChartType);
     const daily = useMemo(() => normalizeChartPriceUnits(cleanBars(snapshot.history), { ticker: snapshot.ticker, currency: snapshot.currency, candleCurrency: snapshot.historyCurrency }), [snapshot.history, snapshot.ticker, snapshot.currency, snapshot.historyCurrency]);
     const bars = daily.bars;
     const [remote, setRemote] = useState<{ range: CompanyChartRange; data: CompanyChartHistory } | null>(null);
-    const [requestState, setRequestState] = useState<'loading' | 'ready' | 'error'>('ready');
+    const [requestState, setRequestState] = useState<'loading' | 'ready' | 'error'>(defaultRange === '1D' || defaultRange === '5D' ? 'loading' : 'ready');
     const localRange = range === '1M' || range === '6M' || range === 'YTD' || range === '1A';
     const localRangeBars = useMemo(
         () => localRange ? rangeBars(bars, range as '1M' | '6M' | 'YTD' | '1A') : [],

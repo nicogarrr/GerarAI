@@ -6,6 +6,8 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { getRiskDashboard, type RiskDashboardRecord } from '@/lib/actions/risk.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { horizonDefaults } from '@/lib/profile/horizon';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +52,7 @@ export default async function RiskPage() {
                 </div>
             </header>
 
-            <RiskDashboardView initialDashboard={dashboard} />
+            <RiskDashboardView initialDashboard={dashboard} autoRefreshMinutes={horizonDefaults(await requireAuthenticatedUser().then((u) => u.tradingHorizon).catch(() => null)).reviewMinutes} />
         </main>
     );
 }

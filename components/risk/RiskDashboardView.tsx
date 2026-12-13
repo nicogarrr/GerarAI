@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Briefcase, Gauge } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +18,8 @@ import { getRiskDashboard } from '@/lib/actions/risk.actions';
 
 interface RiskDashboardViewProps {
     initialDashboard: DataRecord | null;
+    /** Auto-refresco según horizonte (minutos); null = solo manual. */
+    autoRefreshMinutes?: number | null;
 }
 
 function extractPositions(dashboard: DataRecord | null): DataRecord[] {
@@ -282,7 +284,7 @@ function alertKey(alert: DataRecord): string {
     return `${subject}#${String(alert.threshold ?? '')}`;
 }
 
-export default function RiskDashboardView({ initialDashboard }: RiskDashboardViewProps) {
+export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes = null }: RiskDashboardViewProps) {
     const t = useT();
     const f = useFormat();
     const [dashboard, setDashboard] = useState(initialDashboard);
@@ -294,6 +296,14 @@ export default function RiskDashboardView({ initialDashboard }: RiskDashboardVie
         setDashboard(initialDashboard);
     }
 
+    const refreshRef = useRef<(() => Promise<unknown>) | null>(null);
+    useEffect(() => {
+        if (!autoRefreshMinutes) return;
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible') void refreshRef.current?.().catch(() => undefined);
+        }, autoRefreshMinutes * 60_000);
+        return () => window.clearInterval(timer);
+    }, [autoRefreshMinutes]);
     const refreshDashboard = async () => {
         // Una única respuesta actualiza resumen, alertas, posiciones y divisa.
         // Si falla, no sustituimos el snapshot anterior por datos vacíos.
@@ -301,6 +311,7 @@ export default function RiskDashboardView({ initialDashboard }: RiskDashboardVie
         setDashboard(next);
         return humanizeRiskDashboard(t, f, headlineRecord(next));
     };
+    useEffect(() => { refreshRef.current = refreshDashboard; });
     const positions = extractPositions(dashboard);
     const alerts = extractAlerts(dashboard);
     // Cartera nueva (valor 0 y sin posiciones): siguiente paso claro en vez de un «sin datos».

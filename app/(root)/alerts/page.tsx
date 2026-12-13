@@ -7,6 +7,7 @@ import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { horizonDefaults } from '@/lib/profile/horizon';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,8 +21,11 @@ export default async function AlertsPage() {
     // La copia guardada de alertas pertenece a la sesión de esta pestaña: sin
     // sesión no hay clave y el gestor muestra su error de sesión como hoy.
     let userId: string | null = null;
+    let horizon = null;
     try {
-        userId = (await requireAuthenticatedUser()).id;
+        const user = await requireAuthenticatedUser();
+        userId = user.id;
+        horizon = user.tradingHorizon;
     } catch {
         userId = null;
     }
@@ -41,7 +45,7 @@ export default async function AlertsPage() {
                 }
             />
 
-            <AlertsManager userId={userId} deliveryChannels={<DeliveryChannelsPanel />} />
+            <AlertsManager userId={userId} deliveryChannels={<DeliveryChannelsPanel />} defaultAlertType={horizonDefaults(horizon).alertType} />
         </main>
     );
 }
