@@ -98,6 +98,20 @@ export default async function InsiderPage({ searchParams }: PageProps) {
         }
     }
 
+    // El histórico abarca todos los emisores y el agregado solo las empresas
+    // seguidas. Sin identificadores comunes el máximo es una cota inferior,
+    // no el total de operaciones distintas. Ambas cifras las calcula el motor.
+    const excluded = Math.max(operations?.excluded_future_rows ?? 0, feed?.excluded_future_rows ?? 0);
+    let futureNotice: string | null = null;
+    if (!ticker && excluded > 0) {
+        const count = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES').format(excluded);
+        const inFeed = (feed?.excluded_future_rows ?? 0) > 0;
+        const inOperations = (operations?.excluded_future_rows ?? 0) > 0;
+        if (inFeed && inOperations) futureNotice = t('insider.header.excludedFutureRows', { count });
+        else if (inFeed) futureNotice = t('insider.feed.excludedFutureRows', { count });
+        else futureNotice = t('insider.operations.excludedFutureRows', { count });
+    }
+
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6 overflow-x-clip">
             {ticker ? (
@@ -112,16 +126,8 @@ export default async function InsiderPage({ searchParams }: PageProps) {
             <header className="border-b border-gray-800 pb-4">
                 <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{t('insider.header.title')}</h1>
             </header>
-            {/* Aviso unico (orden Nicolas 2026-12-13): las operaciones con
-                fecha futura excluidas se avisaban dos veces en esta misma
-                pagina (agregado por empresa y feed). Una sola linea bajo la
-                cabecera, con el mayor de los dos conteos: el agregado cubre
-                365 dias y el feed su ventana, asi que no se suman (seria
-                contar dos veces las mismas filas). */}
-            {!ticker && Math.max(operations?.excluded_future_rows ?? 0, feed?.excluded_future_rows ?? 0) > 0 ? (
-                <p role="status" className="-mt-3 text-xs text-amber-300">
-                    {t('insider.operations.excludedFutureRows', { count: new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: 0 }).format(Math.max(operations?.excluded_future_rows ?? 0, feed?.excluded_future_rows ?? 0)) })}
-                </p>
+            {futureNotice ? (
+                <p role="status" className="-mt-3 text-sm text-amber-300">{futureNotice}</p>
             ) : null}
 
             <InsiderSignalsView

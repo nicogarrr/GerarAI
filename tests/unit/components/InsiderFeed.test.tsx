@@ -151,9 +151,10 @@ describe('InsiderFeed', () => {
     });
 
 
-    it('declara las operaciones futuras excluidas del feed', () => {
+    it('el feed no repite el aviso único de fechas futuras de /insider', () => {
         render(<InsiderFeed feed={feed({ excluded_future_rows: 2 })} side="all" days={90} />);
-        expect(screen.getByRole('status')).toHaveTextContent('2 operaciones con fecha futura excluidas del feed observado; no entran en los totales.');
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.queryByText(/fecha futura/i)).toBeNull();
     });
 
     it('sin exclusiones no pinta aviso', () => {
