@@ -7,7 +7,6 @@ import { AppError } from '@/lib/types/errors';
 
 import type { FundHolders } from '@/lib/research/fund-holders';
 import type { ActivityFilter, InstitutionalActivity, InstitutionalHolders } from '@/lib/research/institutional-holders';
-import type { InvestorVideo } from '@/lib/ui/youtube-video';
 
 import type { ManagerChanges, OwnershipProvenance } from './ownership.actions';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
@@ -67,6 +66,20 @@ export type PublicProfile = {
   /** Pie de fuentes calculado por el backend según el origen real de cada hecho. */
   provenance_note: string;
   links: { label: string; url: string }[];
+};
+
+/**
+ * Vídeo del RSS server-side. La superficie de vídeos se retiró de la UI
+ * (2026-12-13, vacía en 34 de 37 inversores); el campo sigue en la API
+ * (contrato aditivo) y el tipo se queda para no mentir sobre el payload.
+ */
+export type InvestorVideo = {
+  video_id: string;
+  title: string;
+  published_at: string;
+  channel_name: string;
+  channel_url: string;
+  channel_kind: 'personal_confirmed' | 'firm_confirmed' | 'archive';
 };
 
 export type InvestorDetail = InvestorSummary & {
