@@ -79,6 +79,7 @@ cuando cambia un esquema, una URL o una serie (pendiente, ver abajo).
 | `esef` | Paquetes ESEF europeos | sin clave, sin límite publicado | ingesta periódica | `esef_snapshot` (snapshot local) | **sí** | ingesta desde snapshot o sin documentos nuevos |
 | `cnmv` | Hechos relevantes y cortos (ES) | sin clave, sin límite publicado | diaria | ninguno | no | sin hechos nuevos, fallo registrado |
 | `esma_firds` | Identidad ISIN/MIC/venue/LEI UE (testigo, tras flag) | sin clave, sin límite publicado; atribución a ESMA | full semanal + delta diario a caché local; apagado por defecto | ninguno | no | flag apagado o sin testigo, error explícito; discrepancias «en revisión» |
+| `fr_inpi` | Cuentas consolidadas públicas francesas por SIREN | sin clave; 50.000/día observadas, no garantizadas | solo CLI, apagado; caché local 6 h, vacíos 15 min | ninguno | no | distingue falta de datos, cuota, caída y contrato inválido |
 | `fca_nsm` | Documentos regulados (UK) | sin clave, sin límite publicado | periódica | ninguno | no | sin documentos nuevos, fallo registrado |
 | `companies_house` | Filings de empresas británicas | clave según plan; verificar | periódica | ninguno | no | sin filings nuevos, fallo registrado |
 | `house_ptr` | Operaciones de congresistas (US) | sin clave, sin límite publicado | cada 6 h | ninguno | no | sin disclosures nuevas, fallo registrado |
@@ -90,6 +91,25 @@ cuando cambia un esquema, una URL o una serie (pendiente, ver abajo).
 | `subtel` | Decretos de telecomunicaciones (CL) | sin clave, sin límite publicado | diaria (24 h) | ninguno | no | sin decretos nuevos, fallo registrado |
 | `nasdaq` | Calendario de resultados | sin clave, sin límite publicado | bajo demanda | ninguno | no | sin calendario, con aviso |
 | `finra` | Volumen corto diario y posición quincenal | sin clave, sin límite publicado | diaria / quincenal | ninguno | no | sin datos de cortos, con aviso |
+
+### Francia: contraste manual, no fuente automática de valoración
+
+Desde `data-engine`: `GERARAI_FR_INPI_ENABLED=1 python -m app.services.fr_inpi_evidence 775670417`.
+Usar solo un SIREN contrastado con el [registro francés](https://annuaire-entreprises.data.gouv.fr/entreprise/775670417).
+Sin mapeo por ticker, escritura en base de datos, Cerebro, RAG ni UI.
+
+[Ratios Financiers (BCE / INPI)](https://www.data.gouv.fr/datasets/ratios-financiers-bce-inpi),
+Ministères économiques et financiers (DGE), RNCS / INPI. La
+[licencia Etalab 2.0](https://www.data.gouv.fr/pages/legal/licences/etalab-2-0)
+admite redistribución, también comercial, citando la fuente y su última
+actualización (`dataset_modified`, no la fecha de consulta). El 13-12-2026
+el portal indicaba 15-09-2026, sin frecuencia comprometida. Dos consultas
+por SIREN en frío: metadatos y registros. Respetar las cabeceras de cuota.
+
+Solo último cierre público consolidado ([tipo K del INPI](https://www.inpi.fr/sites/default/files/doc_tech_comptes_annuels_avril_2021_v1.8.pdf#page=8)).
+Los importes en EUR son los originales, no verificados contra las cuentas
+auditadas. Un cero queda señalado como `unverified_zero`; un nulo o un campo
+ausente no se convierte en cero ni se sustituye por el año anterior.
 
 ## Cripto
 

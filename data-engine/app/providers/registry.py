@@ -462,6 +462,16 @@ PROVIDER_INVENTORY += (
         health_key=None,  # pendiente de alta en data_source_health al activar el flag
     ),
     ProviderCard(
+        key="fr_inpi", name="DGE (RNCS / INPI, Francia)",
+        area="filings", provides="Ingresos y resultado neto de cuentas consolidadas públicas por SIREN, en EUR",
+        quota_limit="sin clave; X-RateLimit-Limit observado: 50.000/día, no garantizado",
+        cadence_ttl="solo CLI, GERARAI_FR_INPI_ENABLED apagado por defecto; caché 6 h (vacíos 15 min)",
+        fallback="ninguno", if_down="distingue no_data, rate_limited, unavailable e invalid_data",
+        stale_policy="sin cadencia garantizada; cierre, modificación del conjunto y consulta separados",
+        source="app/services/connectors/fr_inpi.py",
+        health_key=None,  # sin sondeo ni tráfico de fondo
+    ),
+    ProviderCard(
         key="fca_nsm", name="FCA National Storage Mechanism",
         area="filings", provides="Documentos regulados (Reino Unido)",
         quota_limit="sin clave, sin límite publicado",
