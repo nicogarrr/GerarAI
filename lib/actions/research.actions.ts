@@ -670,6 +670,16 @@ export type ResearchDecisionJournalEntry = {
   decision: string;
   rationale: string;
   what_must_be_true: string[];
+  /** Memoria verificable congelada al decidir (legado: listas vacías). */
+  risks?: string[];
+  invalidation_conditions?: string[];
+  outcome?: {
+    verdict: 'confirmed' | 'refuted' | 'mixed' | 'inconclusive';
+    note: string;
+    reviewed_at: string;
+    price_at_review: number | null;
+    return_since_decision_pct: number | null;
+  } | null;
   price: number | null;
   status: string;
   metadata: Record<string, unknown>;
@@ -1103,10 +1113,13 @@ export async function createResearchDecision(ticker: string, formData: FormData)
   const normalizedTicker = ticker.toUpperCase();
   const decision = String(formData.get('decision') ?? '').trim();
   const rationale = String(formData.get('rationale') ?? '').trim();
-  const whatMustBeTrue = String(formData.get('what_must_be_true') ?? '')
+  const lines = (name: string) => String(formData.get(name) ?? '')
     .split(/\r?\n/)
     .map((item) => item.trim())
     .filter(Boolean);
+  const whatMustBeTrue = lines('what_must_be_true');
+  const risks = lines('risks');
+  const invalidationConditions = lines('invalidation_conditions');
   if (!['buy', 'hold', 'trim', 'sell', 'watch', 'avoid'].includes(decision)) {
     throw new ValidationError('Selecciona una decisión válida', 'decision');
   }
@@ -1122,6 +1135,8 @@ export async function createResearchDecision(ticker: string, formData: FormData)
       decision,
       rationale,
       what_must_be_true: whatMustBeTrue,
+      risks,
+      invalidation_conditions: invalidationConditions,
       ...(transactionId ? { transaction_id: transactionId } : {}),
     },
   );
@@ -1139,6 +1154,27 @@ export async function linkResearchDecisionTrade(ticker: string, entryId: number,
   await researchRequest(
     `/api/companies/${encodeURIComponent(normalizedTicker)}/decision-journal/${entryId}/transaction`,
     { method: 'PUT', body: JSON.stringify({ transaction_id: raw === '' ? null : Number(raw) }) },
+  );
+  revalidatePath(`/research/${normalizedTicker}`);
+}
+
+/** PUT /api/companies/{ticker}/decision-journal/{id}/outcome: registra el
+ * resultado al revisar la decisión contra su hipótesis; no la reescribe. */
+export async function recordResearchDecisionOutcome(ticker: string, entryId: number, formData: FormData) {
+  await requireAuthenticatedUser();
+  const normalizedTicker = ticker.toUpperCase();
+  const verdict = String(formData.get('verdict') ?? '').trim();
+  const note = String(formData.get('note') ?? '').trim();
+  if (!['confirmed', 'refuted', 'mixed', 'inconclusive'].includes(verdict)) {
+    throw new ValidationError('Selecciona un resultado válido', 'verdict');
+  }
+  if (note.length < 5) {
+    throw new ValidationError('Explica el resultado con al menos 5 caracteres', 'note');
+  }
+  if (!Number.isInteger(entryId) || entryId <= 0) throw new ValidationError('Entrada no válida', 'entry_id');
+  await researchRequest(
+    `/api/companies/${encodeURIComponent(normalizedTicker)}/decision-journal/${entryId}/outcome`,
+    { method: 'PUT', body: JSON.stringify({ verdict, note }) },
   );
   revalidatePath(`/research/${normalizedTicker}`);
 }
