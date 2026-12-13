@@ -13,8 +13,6 @@
     "sourceNote": "Source: SEC, Form 13F (EDGAR). Quarterly, with up to a 45-day lag; US long positions only. Values in dollars as filed. Other holdings: source and date on each profile."
   },
   "nav": {
-    "aria": "Investors sections",
-    "investors": "Investors",
     "learn": "Learn"
   },
   "sync": {
@@ -27,12 +25,40 @@
     "aria": "Pagination",
     "pageOf": "Page {page} of {total}"
   },
+  "videos": {
+    "metaTitle": "Investor videos",
+    "title": "Videos",
+    "channelsLink": "Investing channels",
+    "notFound": "Investor not found.",
+    "select": "Pick an investor.",
+    "backToList": "Back to the investor list",
+    "empty": "There are zero verified videos for this investor.",
+    "seeChannels": "See investing channels",
+    "archive": "Archive, source not confirmed",
+    "source": "Source:",
+    "watchOnYoutube": "Watch on YouTube"
+  },
+  "channels": {
+    "title": "Investing channels",
+    "description": "Investing YouTube channels with a direct link, source and check date.",
+    "back": "Back to Learn",
+    "sectionInversion": "Investing and finance",
+    "sectionNegocio": "Business and technology",
+    "sectionReferencia": "English-language references",
+    "sectionEmpresa": "Companies",
+    "spanish": "Spanish",
+    "english": "English"
+  },
   "learn": {
     "metaTitle": "Learn - GerarAI",
     "title": "Learn",
-    "description": "Key investing concepts.",
+    "description": "Investing concepts and channels.",
     "concepts": "Concepts",
-    "conceptsText": "The key ideas of value investing, explained."
+    "conceptsText": "The key ideas of value investing, explained.",
+    "channels": "Channels",
+    "channelsText": "Analysis channels worth following.",
+    "videos": "Videos",
+    "videosText": "Talks and interviews from the investors you follow."
   },
   "letters": {
     "metaTitle": "Investor letters",
@@ -261,7 +287,8 @@
     "posiciones": "Portfolio",
     "distribucion": "Allocation",
     "cambios": "Latest changes",
-    "cartas": "Letters"
+    "cartas": "Letters",
+    "videos": "Videos"
   },
   "portfolio": {
     "aria": "Declared portfolio",
