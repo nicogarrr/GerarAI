@@ -22,6 +22,9 @@ const PUBLIC_PATHS = new Set([
     '/estado',
     '/privacidad',
     '/terminos',
+    // Enlazada desde privacidad y términos: sin esto el enlace legal
+    // expulsaba al visitante sin cuenta a /sign-in (auditoría r34).
+    '/cookies',
     '/sign-in',
     '/sign-up',
     // Pantalla de estado tras el alta (autoSignIn=false) o el acceso
