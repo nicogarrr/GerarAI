@@ -4,7 +4,14 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from app.services.product_metrics import EventRow, actor_key, summarize, validate_event
+from app.services.product_metrics import (
+    EVENT_PROPS,
+    ONBOARDING_STEP_BY_EVENT,
+    EventRow,
+    actor_key,
+    summarize,
+    validate_event,
+)
 
 TODAY = date(2026, 12, 12)
 
@@ -123,3 +130,18 @@ def test_embudo_onboarding_y_retencion_por_activacion():
     assert out["onboarding_funnel_first_time"]["alertas"] == 0
     assert out["retention_by_activation"]["activated"]["d7"]["rate"] == 1.0
     assert out["retention_by_activation"]["not_activated"]["d7"]["rate"] == 0.0
+
+
+def test_pasos_onboarding_derivados_de_acciones_reales():
+    # Cada paso del embudo tiene una accion real que lo completa y el
+    # paso derivado siempre esta en la allowlist (nunca texto libre).
+    assert set(ONBOARDING_STEP_BY_EVENT.values()) == EVENT_PROPS[
+        "onboarding_step_completed"
+    ]["step"]
+    for event, step in ONBOARDING_STEP_BY_EVENT.items():
+        assert event in EVENT_PROPS
+        assert validate_event("onboarding_step_completed", {"step": step}) == {
+            "step": step
+        }
+    # Sin recursion: el propio evento de paso no deriva otro paso.
+    assert "onboarding_step_completed" not in ONBOARDING_STEP_BY_EVENT

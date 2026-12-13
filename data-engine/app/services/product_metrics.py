@@ -33,7 +33,11 @@ Definiciones exactas (dia = dia natural Europe/Madrid):
 - Primera decision: primer decision_saved; % de activados que llegan
   a ella y minutos medianos desde el primer evento.
 - Embudo onboarding: actores distintos por paso completado
-  (onboarding_step_completed.step), primera vez por actor y paso.
+  (onboarding_step_completed.step), primera vez por actor y paso. El
+  paso se deriva en el servidor de la accion real que lo completa
+  (ONBOARDING_STEP_BY_EVENT): importar/sincronizar cartera, seguir un
+  valor, ver el brief, publicar tesis y crear la primera alerta. No
+  depende de que la tarjeta de primeros pasos acierte a emitirlo.
 - Retencion Dn: de la cohorte cuyo primer evento fue el dia D (o
   account_created si existe), % activo exactamente el dia D+n. Las
   cohortes inmaduras (D+n > hoy) no entran en el denominador.
@@ -73,6 +77,18 @@ EVENT_PROPS: dict[str, dict[str, frozenset[str]]] = {
 }
 
 ACTIVATION_EVENTS = ("portfolio_reconciled", "thesis_published")
+
+# Accion real -> paso de onboarding que completa. Derivar en el servidor
+# (unico punto de ingesta, record_event) evita que el embudo diga cero
+# porque una tarjeta del frontend no emitio: si la accion ocurrio, el
+# paso esta hecho, lo haya hecho desde la tarjeta o desde otra pantalla.
+ONBOARDING_STEP_BY_EVENT: dict[str, str] = {
+    "portfolio_reconciled": "cartera",
+    "watchlist_item_added": "seguir",
+    "daily_brief_viewed": "brief",
+    "thesis_published": "tesis",
+    "alert_created": "alertas",
+}
 
 
 class EventRow(NamedTuple):
@@ -125,7 +141,45 @@ def record_event(
     )
     db.add(row)
     db.commit()
+    _emit_onboarding_step_once(db, tenant_id=tenant_id, user_id=user_id, event=event)
     return row
+
+
+def _emit_onboarding_step_once(
+    db: Session, *, tenant_id: int | None, user_id: str, event: str
+) -> None:
+    """Primera vez que la accion ocurre, marca su paso de onboarding.
+
+    Best-effort: el evento principal ya hizo commit; medir el embudo
+    nunca rompe la accion medida. Sin recursion: onboarding_step_completed
+    no esta en el mapa.
+    """
+    step = ONBOARDING_STEP_BY_EVENT.get(event)
+    if step is None:
+        return
+    try:
+        existing = (
+            db.query(ProductEvent.props)
+            .filter(
+                ProductEvent.actor_key == actor_key(user_id),
+                ProductEvent.event == "onboarding_step_completed",
+            )
+            .all()
+        )
+        if any((props or {}).get("step") == step for (props,) in existing):
+            return
+        db.add(
+            ProductEvent(
+                tenant_id=tenant_id,
+                actor_key=actor_key(user_id),
+                event="onboarding_step_completed",
+                props={"step": step},
+                occurred_at=datetime.now(UTC),
+            )
+        )
+        db.commit()
+    except Exception:  # noqa: BLE001 - la medicion es secundaria
+        db.rollback()
 
 
 def emit_product_event(db: Session, event: str, props: dict | None = None) -> None:
