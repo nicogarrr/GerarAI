@@ -102,6 +102,10 @@ export interface GlobalBrainPanelProps {
     setMessages: React.Dispatch<React.SetStateAction<BrainMessage[]>>;
     onClose: () => void;
     onClearKnowledge: () => void;
+    /** Tour guiado en marcha: el panel se acorta (móvil) / estrecha
+        (escritorio) para no quedar bajo la tarjeta del tour, que en el
+        paso Cerebro convive con este panel abierto. */
+    tourActive?: boolean;
 }
 
 type ContextEcho = {
@@ -119,7 +123,7 @@ type ContextEcho = {
  * La pastilla identifica la página abierta, no demuestra qué datos usó el
  * servidor. El chat general puede recibir además una vista permitida.
  */
-export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDetail, messages, setMessages, onClose, onClearKnowledge }: GlobalBrainPanelProps) {
+export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDetail, messages, setMessages, onClose, onClearKnowledge, tourActive = false }: GlobalBrainPanelProps) {
     const t = useT();
     const sourcePrefix = useId();
     const sourceIndex = useMemo(() => conversationCitations(messages, sourcePrefix), [messages, sourcePrefix]);
@@ -608,7 +612,12 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
               // sin transparencia; con /95 la barra inferior se veía detrás
               // del campo de texto (informe UX 29-oct, punto 9).
               'top-[calc(1rem+env(safe-area-inset-top))] bottom-[calc(1rem+env(safe-area-inset-bottom))] left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] w-auto h-auto bg-surface-1'
-            : 'inset-x-2 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[560px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)] lg:w-[640px]'
+            : tourActive
+              // Con el tour en marcha la tarjeta vive abajo (móvil) o a la
+              // izquierda (escritorio): el panel deja ese sitio libre en
+              // vez de quedar tapado por ella (solape onboarding/Cerebro).
+              ? 'inset-x-2 bottom-[calc(17.5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[380px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)]'
+              : 'inset-x-2 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[560px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)] lg:w-[640px]'
             }`}
         >
             <DialogPortalContainerProvider value={portalContainer}>
