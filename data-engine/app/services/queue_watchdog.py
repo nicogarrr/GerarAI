@@ -26,9 +26,10 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -164,7 +165,18 @@ class QueueSample:
     no_consumer: bool = False
 
 
-def _in_flight_count(client: Any, *, namespace: str, queue: str, now_ms: float) -> int:
+def _live_workers(client: Any, *, namespace: str, now_ms: float) -> list[Any]:
+    """Workers con heartbeat fresco: UNA lectura por tick, no por cola.
+
+    Antes cada cola repetia el ZRANGEBYSCORE de heartbeats (16 colas = 16
+    lecturas identicas por tick, mas un SCARD suelto por worker y cola)."""
+    heartbeats = f"{namespace}:__heartbeats__"
+    return list(client.zrangebyscore(
+        heartbeats, now_ms - worker_heartbeat_timeout_ms(), "+inf"))
+
+
+def _in_flight_count(client: Any, *, namespace: str, queue: str, now_ms: float,
+                     live_workers: list[Any] | None = None) -> int:
     """Mensajes fetched-sin-ack de workers con heartbeat fresco sobre la cola.
 
     El broker Redis de dramatiq mueve cada id al set
@@ -182,12 +194,14 @@ def _in_flight_count(client: Any, *, namespace: str, queue: str, now_ms: float) 
     bajo el techo duro de edad. Sin esta senal el watchdog marcaba
     "atascada" cualquier cola cuyos jobs duran mas que max_age.
     """
-    heartbeats = f"{namespace}:__heartbeats__"
-    live = client.zrangebyscore(heartbeats, now_ms - worker_heartbeat_timeout_ms(), "+inf")
-    total = 0
+    live = live_workers if live_workers is not None else _live_workers(
+        client, namespace=namespace, now_ms=now_ms)
+    if not live:
+        return 0
+    pipe = client.pipeline()
     for worker in live:
-        total += int(client.scard(f"{namespace}:__acks__.{_as_str(worker)}.{queue}"))
-    return total
+        pipe.scard(f"{namespace}:__acks__.{_as_str(worker)}.{queue}")
+    return sum(int(count) for count in pipe.execute())
 
 
 def _kpi_consumer_absent(client: Any, *, namespace: str, now_ms: float) -> bool:
@@ -279,26 +293,16 @@ def _ready_head_age(client: Any, base: str, queue: str, now_ms: float) -> float 
 _IN_FLIGHT_RESAMPLE_DELAY_SECONDS = 2.0
 
 
-def _in_flight_count_confirmed(client: Any, *, namespace: str, queue: str,
-                               depth: int, ready_age_seconds: float | None,
-                               now_ms: float) -> int:
-    first = _in_flight_count(client, namespace=namespace, queue=queue, now_ms=now_ms)
-    # Solo se confirma el 0 cuando la cola es candidata a atascada (cabeza
-    # sobre el umbral): en el resto el valor no decide nada y no se paga la
-    # pausa en cada tick ni en cada cola.
-    if first > 0 or depth <= 0 or ready_age_seconds is None \
-            or ready_age_seconds < max_age_seconds():
-        return first
-    time.sleep(_IN_FLIGHT_RESAMPLE_DELAY_SECONDS)
-    second = _in_flight_count(client, namespace=namespace, queue=queue,
-                              now_ms=time.time() * 1000)
-    return max(first, second)
-
-
 def sample_queues(client: Any, *, namespace: str = "dramatiq", queues: tuple[str, ...] = DEFAULT_QUEUES,
                   now_ms: float | None = None) -> list[QueueSample]:
     """Profundidad (msgs + DQ.msgs) y edad de la cabeza ready por cola."""
     now_ms = now_ms if now_ms is not None else time.time() * 1000
+    # Heartbeats una vez por tick para todas las colas (antes: una lectura
+    # identica por cola). La confirmacion de un 0 candidato tambien se paga
+    # UNA vez por tick: antes cada cola candidata dormia su propia pausa en
+    # serie (16 colas candidatas = 32 s de actor bloqueado reteniendo el
+    # lease del tick); ahora una sola pausa y re-lectura de las candidatas.
+    live = _live_workers(client, namespace=namespace, now_ms=now_ms)
     samples = []
     for queue in queues:
         base = f"{namespace}:{queue}"
@@ -310,10 +314,25 @@ def sample_queues(client: Any, *, namespace: str = "dramatiq", queues: tuple[str
         samples.append(QueueSample(queue=queue, depth=depth, deadletter=deadletter,
                                    no_consumer=no_consumer,
                                    ready_age_seconds=ready_age,
-                                   in_flight=_in_flight_count_confirmed(
+                                   in_flight=_in_flight_count(
                                        client, namespace=namespace, queue=queue,
-                                       depth=depth, ready_age_seconds=ready_age,
-                                       now_ms=now_ms)))
+                                       now_ms=now_ms, live_workers=live)))
+    # Solo se confirma el 0 cuando la cola es candidata a atascada (cabeza
+    # sobre el umbral): en el resto el valor no decide nada y no se paga la
+    # pausa en cada tick ni en cada cola.
+    candidates = [i for i, s in enumerate(samples)
+                  if s.in_flight == 0 and s.depth > 0
+                  and s.ready_age_seconds is not None
+                  and s.ready_age_seconds >= max_age_seconds()]
+    if candidates:
+        time.sleep(_IN_FLIGHT_RESAMPLE_DELAY_SECONDS)
+        live = _live_workers(client, namespace=namespace, now_ms=time.time() * 1000)
+        for i in candidates:
+            second = _in_flight_count(client, namespace=namespace,
+                                      queue=samples[i].queue,
+                                      now_ms=time.time() * 1000, live_workers=live)
+            if second > samples[i].in_flight:
+                samples[i] = replace(samples[i], in_flight=second)
     return samples
 
 
@@ -326,6 +345,11 @@ def load_previous(client: Any, queue: str) -> dict[str, float] | None:
         previous = {"ts": float(data["ts"]), "depth": float(data["depth"])}
         if "deadletter" in data:
             previous["deadletter"] = float(data["deadletter"])
+        # NaN/inf en la muestra (JSON los acepta) envenenarian las
+        # comparaciones: toda comparacion con NaN es False y el atasco o la
+        # rafaga se afirmarian o negarian sin medida. Corrupta = primera vez.
+        if not all(math.isfinite(value) for value in previous.values()):
+            return None
         return previous
     except (KeyError, TypeError, ValueError):
         return None
@@ -377,23 +401,37 @@ def detect_stuck(samples: list[QueueSample], previous: dict[str, dict[str, float
     return stuck
 
 
+# Ventana maxima para llamar "rafaga" al crecimiento de la dead-letter:
+# tres ticks del scheduler (5 min). Con el watchdog parado 25 min, 10
+# mensajes acumulados a goteo no son una rafaga de un tick; sin ventana se
+# alertaba igual y degradaba readiness al reanudar. La muestra se rebasea
+# en sample_tick de todos modos, asi que no se pierde la siguiente rafaga.
+DEADLETTER_GROWTH_MAX_WINDOW_SECONDS = 900.0
+
+
 def detect_deadletter_growth(samples: list[QueueSample],
                              previous: dict[str, dict[str, float] | None],
-                             *, threshold: int) -> list[dict[str, Any]]:
+                             *, threshold: int, now: float) -> list[dict[str, Any]]:
     """Colas cuya dead-letter crecio >= threshold desde el tick anterior.
 
     Sin muestra previa (o muestra antigua sin el campo) no se afirma nada:
-    el acumulado historico no es una rafaga. Funcion pura.
+    el acumulado historico no es una rafaga. Tampoco si la muestra previa
+    es mas vieja que la ventana de rafaga (watchdog parado: el crecimiento
+    pudo ser a goteo) o futura (reloj): no hay ventana medida. Funcion pura.
     """
     growth = []
     for sample in samples:
         prev = previous.get(sample.queue)
         if prev is None or "deadletter" not in prev:
             continue
+        window = now - prev["ts"]
+        if not math.isfinite(window) or window < 0 \
+                or window > DEADLETTER_GROWTH_MAX_WINDOW_SECONDS:
+            continue
         delta = sample.deadletter - int(prev["deadletter"])
         if delta >= threshold:
             growth.append({"queue": sample.queue, "deadletter": sample.deadletter,
-                           "growth": delta})
+                           "growth": delta, "window_seconds": round(window, 1)})
     return growth
 
 
@@ -405,7 +443,8 @@ def sample_tick(client: Any, *, namespace: str, queues: tuple[str, ...], now: da
     stuck = detect_stuck(samples, previous, max_age=max_age_seconds(),
                          hard_max_age=hard_max_age_seconds(), now=now.timestamp())
     deadletter_growth = detect_deadletter_growth(
-        samples, previous, threshold=deadletter_growth_threshold())
+        samples, previous, threshold=deadletter_growth_threshold(),
+        now=now.timestamp())
     for sample in samples:
         save_sample(client, sample.queue, ts=now.timestamp(), depth=sample.depth,
                     deadletter=sample.deadletter)
@@ -427,12 +466,25 @@ def tick_result(client: Any, *, namespace: str, queues: tuple[str, ...], now: da
         result["sampled"] = True
         return result
     raw = client.get(_RESULT_KEY)
+    deferred = {"ts": now.timestamp(), "queues": 0, "stuck": [],
+                "deadletter_growth": [], "sampled": False, "deferred": True}
     if raw is None:
         # El muestreador aun no publica (tick en curso): este tenant alertara
         # en el siguiente tick; el fingerprint por dia lo mantiene idempotente.
-        return {"ts": now.timestamp(), "queues": 0, "stuck": [],
-                "deadletter_growth": [], "sampled": False, "deferred": True}
-    result = json.loads(raw)
+        return deferred
+    try:
+        result = json.loads(raw)
+        age = now.timestamp() - float(result["ts"])
+    except (ValueError, KeyError, TypeError):
+        # Resultado corrupto: diferir, no tumbar el tick entero a fail-open.
+        return deferred
+    # Solo se reutiliza el resultado DE ESTE tick. Si el muestreador murio
+    # tras tomar el lease, el resultado cacheado es del tick anterior (TTL
+    # 900 s > lease 240 s) y reutilizarlo alertaba con datos caducados
+    # (atasco ya resuelto o rafaga ya avisada) como si fueran de ahora.
+    # Un ts futuro mas alla del skew tampoco es de este tick.
+    if not math.isfinite(age) or age > tick_lock_seconds or age < -60:
+        return deferred
     result["sampled"] = False
     return result
 
@@ -507,7 +559,8 @@ def emit_queue_stuck_alerts(
                 title=f"Dead-letter de {item['queue']} creciendo",
                 message=(
                     f"La dead-letter de la cola {item['queue']} crecio en "
-                    f"{item['growth']} mensajes desde el tick anterior "
+                    f"{item['growth']} mensajes en "
+                    f"{item.get('window_seconds', 300):.0f} s "
                     f"(acumulado {item['deadletter']}): hay un actor o una fuente "
                     "agotando reintentos en rafaga. Inspeccionar la XQ de la cola."
                 ),
