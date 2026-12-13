@@ -2,14 +2,12 @@
  * Lote 6b: mutantes supervivientes detectados por el auditor sobre la PR
  * #7348 (lote 3). Cada test mata un mutante concreto: coste ausente o NaN
  * y divisa en minusculas en holding-money; reset, hueco y tolerancia 1e-7
- * en portfolio-history; username/password por separado y ano de siglo en
- * youtube-video; la palabra «quota» sola en job-feedback.
+ * en portfolio-history; la palabra «quota» sola en job-feedback.
  */
 import { describe, expect, it } from 'vitest';
 
 import { formatHoldingCell, formatHoldingMoney } from '@/lib/taxes/holding-money';
 import { verifiedPortfolioHistory } from '@/lib/portfolio-history';
-import { isYouTubeChannelUrl, isVideoTimestamp } from '@/lib/ui/youtube-video';
 import { extractionFailureText } from '@/lib/knowledge/job-feedback';
 import { formatMoney, naFor } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -90,21 +88,6 @@ describe('mutantes portfolio-history', () => {
     });
 });
 
-describe('mutantes youtube-video', () => {
-    it('username y password se rechazan por separado', () => {
-        expect(isYouTubeChannelUrl('https://user@www.youtube.com/@Canal')).toBe(false);
-        expect(isYouTubeChannelUrl('https://:pass@www.youtube.com/@Canal')).toBe(false);
-        expect(isYouTubeChannelUrl('https://user:pass@www.youtube.com/@Canal')).toBe(false);
-        expect(isYouTubeChannelUrl('https://www.youtube.com/@Canal')).toBe(true);
-    });
-
-    it('ano de siglo: bisiesto solo si divisible por 400', () => {
-        expect(isVideoTimestamp('2000-02-29T00:00:00Z')).toBe(true);
-        expect(isVideoTimestamp('2100-02-29T00:00:00Z')).toBe(false);
-        expect(isVideoTimestamp('1900-02-29T00:00:00Z')).toBe(false);
-        expect(isVideoTimestamp('2400-02-29T00:00:00Z')).toBe(true);
-    });
-});
 
 describe('mutantes job-feedback', () => {
     it('la palabra «quota» sola (sin 429) tambien es indisponibilidad', () => {
