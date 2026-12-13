@@ -2,7 +2,10 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 const routing = vi.hoisted(() => ({ pending: false }));
 vi.mock('next/link',()=>({default:({children,...props}:React.AnchorHTMLAttributes<HTMLAnchorElement>)=><a {...props}>{children}</a>, useLinkStatus: () => ({ pending: routing.pending })}));
-vi.mock('next/headers',()=>({cookies:async()=>({get:()=>undefined})}));
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => undefined }),
+    headers: async () => new Headers(),
+}));
 import { NewsEventsFlow, eventDateText } from '@/components/research/NewsEventsFlow';
 
 // Cobertura de ramas del flujo (puerta >=85% por archivo): paginación ficha vs

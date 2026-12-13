@@ -3,18 +3,21 @@ import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ preparing: vi.fn(), locale: 'es' }));
+const mocks = vi.hoisted(() => ({ preparing: vi.fn(), locale: '', language: '' }));
 vi.mock('@/lib/research/news-preparing', () => ({ getNewsPreparing: (t: string) => mocks.preparing(t) }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (mocks.locale === 'en' ? { value: 'en' } : undefined) }) }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => mocks.locale ? { value: mocks.locale } : undefined }),
+  headers: async () => new Headers(mocks.language ? { 'Accept-Language': mocks.language } : {}),
+}));
 vi.mock('@/components/research/DcaPreparingRefresh', () => ({ default: () => <span data-testid="refresh" /> }));
 import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 
-function expectBothNewsNotices(source: string): void {
-  expect(source.match(/<NewsPreparingNotice\s/g)?.length ?? 0).toBe(2);
+function expectSingleNewsNotice(source: string): void {
+  expect(source.match(/<NewsPreparingNotice\s/g)?.length ?? 0).toBe(1);
 }
 
 describe('NewsPreparingNotice', () => {
-  beforeEach(() => { mocks.preparing.mockReset(); mocks.locale = 'es'; });
+  beforeEach(() => { mocks.preparing.mockReset(); mocks.locale = ''; mocks.language = ''; });
 
   it('con la petición de noticias pendiente dice «preparando» y se recarga sola', async () => {
     mocks.preparing.mockResolvedValue(true);
@@ -26,7 +29,19 @@ describe('NewsPreparingNotice', () => {
     expect(mocks.preparing).toHaveBeenCalledWith('ABCD');
   });
 
-  it('en inglés dice «Preparing…»', async () => {
+  it.each([
+    ['en-GB,en;q=0.9', 'Preparing this company'],
+    ['fr-FR', 'Preparando las noticias'],
+    ['', 'Preparando las noticias'],
+  ])('sin cookie negocia Accept-Language o aplica el español por defecto: %s', async (language, message) => {
+    mocks.language = language;
+    mocks.preparing.mockResolvedValue(true);
+    render(await NewsPreparingNotice({ ticker: 'ABCD', fallback: null }));
+    expect(screen.getByTestId('news-preparing')).toHaveTextContent(message);
+  });
+
+  it('la preferencia de idioma prevalece sobre la cabecera', async () => {
+    mocks.language = 'es';
     mocks.locale = 'en';
     mocks.preparing.mockResolvedValue(true);
     render(await NewsPreparingNotice({ ticker: 'ABCD', fallback: null }));
@@ -41,15 +56,21 @@ describe('NewsPreparingNotice', () => {
     expect(screen.queryByTestId('refresh')).not.toBeInTheDocument();
   });
 
-  it('acepta JSX en varias líneas pero sigue exigiendo las dos instancias', () => {
-    expectBothNewsNotices('<NewsPreparingNotice ticker="A" /><NewsPreparingNotice\n ticker="B" />');
-    expectBothNewsNotices('<NewsPreparingNotice\r\n ticker="A" /><NewsPreparingNotice\t ticker="B" />');
-    expect(() => expectBothNewsNotices('<NewsPreparingNotice\n ticker="A" />')).toThrow();
-    expect(() => expectBothNewsNotices('<NewsPreparingNoticeOther /><NewsPreparingNoticeOther />')).toThrow();
+  it('acepta JSX multilínea, pero detecta un aviso ausente o duplicado', () => {
+    expectSingleNewsNotice('<NewsPreparingNotice\n ticker="A" />');
+    expectSingleNewsNotice('<NewsPreparingNotice\r\n ticker="A" />');
+    expect(() => expectSingleNewsNotice('<NewsPreparingNoticeOther />')).toThrow();
+    expect(() => expectSingleNewsNotice('<NewsPreparingNotice ticker="A" /><NewsPreparingNotice\n ticker="B" />')).toThrow();
   });
 
-  it('la ficha lo usa en «Últimas noticias» y en la sección de noticias vacías', () => {
+  it('mantiene una sola lista y un solo aviso en el archivo de Fuentes, sin repetirlos en Resumen (#7771)', () => {
     const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-    expectBothNewsNotices(page);
+    expectSingleNewsNotice(page);
+    expect(page.match(/<NewsEventsFlow\s/g)).toHaveLength(1);
+    expect(page).toMatch(/optionalSection\('noticias', [^\n]*buildNoticiasSection\)/);
+    const archive = page.slice(page.indexOf('const buildNoticiasSection'), page.indexOf('<NewsEventsFlow'));
+    expectSingleNewsNotice(archive);
+    expect(archive).toContain('!fichaNewsError && newsEvents.length === 0 && newsPage === 1');
+    expect(archive).toContain('getNewsPreparing(ticker)');
   });
 });
