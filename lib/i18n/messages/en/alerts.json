@@ -52,6 +52,8 @@
     "channelTypeOnlyApp": "This alert type only arrives in the app: news and earnings have no external channel",
     "channelUnknown": "Not checked: this channel's status could not be read",
     "channelsLoading": "Checking your channels…",
+    "channelsUnavailable": "We could not check your channels. Check them again before saving this alert.",
+    "retryChannels": "Check channels again",
     "channelsError": "We could not check your channels. If you create the alert, we cannot confirm which external channels will notify you.",
     "repeatPrice": "It fires every time the condition holds, at most once an hour while it keeps holding.",
     "repeatEvent": "News and earnings: once per new event.",

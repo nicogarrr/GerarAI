@@ -395,6 +395,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const channelsData = deliverySettled ? channelResult.data : null;
     const channelsChecked = (deliverySettled && overviewSettled) || expiredChannelCheck === channelCheck;
     const channelsLoadError = channelsChecked && (channelsData === null || telegram === null);
+    // Relee únicamente el estado de canales, sin perder el formulario,
+    // reenviar una mutación ni aceptar la respuesta de una apertura anterior.
+    const retryChannels = () => setChannelCheck(check => check + 1);
     const openCreateDialog = () => {
         if (!mayMutate()) return;
         setChannelCheck(check => check + 1);
@@ -1085,6 +1088,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 alertType={formData.type}
                                 blocking={createAllOff}
                                 onGoToChannels={goToChannels}
+                                onRetryChannels={retryChannels}
                             />
                             {createError ? (
                                 <div
@@ -1144,6 +1148,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     alertType={editData.type}
                                     blocking={false}
                                     onGoToChannels={goToChannels}
+                                    onRetryChannels={retryChannels}
                                 />
                                 {editError ? (
                                     <div
