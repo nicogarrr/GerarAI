@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useT } from '@/lib/i18n/client';
+import { moderateCompanyPost } from '@/lib/actions/company-forum.actions';
 import {
   moderateThesisComment,
   type ThesisModerationItem,
@@ -17,12 +18,14 @@ const REASON_KEYS: Record<string, 'reasonSpam' | 'reasonAbuse' | 'reasonFalseDat
 };
 
 /**
- * Cola de moderación de comentarios de tesis: solo el propietario (el
+ * Cola de moderación de tesis o foro (acciones y listas independientes): solo el propietario (el
  * backend da 403 al resto y la página lo dice). Restaurar deja el comentario
  * visible y desarma los reportes previos; retirar lo borra para siempre.
  * Las acciones son del backend; aquí solo se quita la fila al confirmarse.
  */
-export function ThesisModerationQueue({ items }: { items: ThesisModerationItem[] }) {
+export function ThesisModerationQueue({ items, forum = false }: {
+  items: (ThesisModerationItem & { ticker?: string })[]; forum?: boolean;
+}) {
   const t = useT();
   const [queue, setQueue] = useState(items);
   const [pendingId, setPendingId] = useState<number | null>(null);
@@ -33,7 +36,10 @@ export function ThesisModerationQueue({ items }: { items: ThesisModerationItem[]
     if (pendingId !== null) return;
     setPendingId(id);
     setError(null);
-    const result = await moderateThesisComment(id, action);
+    const moderate = forum ? moderateCompanyPost : moderateThesisComment;
+    const result = await moderate(id, action).catch(() => ({
+      ok: false as const, status: null, message: t('ui.rootError.unexpected'),
+    }));
     if (result.ok) {
       setQueue((prev) => prev.filter((item) => item.id !== id));
       setConfirmingRemoveId(null);
@@ -43,17 +49,18 @@ export function ThesisModerationQueue({ items }: { items: ThesisModerationItem[]
     setPendingId(null);
   };
 
+  const scope = forum ? 'forum-moderation' : 'thesis-moderation';
   return (
-    <div data-testid="thesis-moderation">
+    <div data-testid={scope}>
       {queue.length === 0 ? (
-        <p className="text-sm text-gray-400" data-testid="thesis-moderation-empty">{t('ui.thesisModeration.empty')}</p>
+        <p className="text-sm text-gray-400" data-testid={`${scope}-empty`}>{t(forum ? 'research.forum.reviewEmpty' : 'ui.thesisModeration.empty')}</p>
       ) : (
-        <ul className="space-y-3" data-testid="thesis-moderation-list">
+        <ul className="space-y-3" data-testid={`${scope}-list`}>
           {queue.map((item) => (
-            <li key={item.id} className="rounded-lg border border-gray-800 p-3" data-testid={`thesis-moderation-${item.id}`}>
-              <p className="whitespace-pre-line text-sm text-gray-200">{item.body}</p>
+            <li key={item.id} className="rounded-lg border border-gray-800 p-3" data-testid={`${scope}-${item.id}`}>
+              <p className="whitespace-pre-line text-sm text-gray-200 [overflow-wrap:anywhere]">{item.body}</p>
               <p className="mt-1 text-xs text-gray-500">
-                {t('ui.thesisModeration.company', { id: item.company_id })}
+                {item.ticker ?? t('ui.thesisModeration.company', { id: item.company_id })}
                 {Object.keys(item.reports).length > 0
                   ? ` · ${Object.entries(item.reports)
                       .map(([reason, count]) => `${t(`ui.thesisCommunity.${REASON_KEYS[reason] ?? 'reasonOther'}`)} ${count}`)
@@ -66,9 +73,9 @@ export function ThesisModerationQueue({ items }: { items: ThesisModerationItem[]
                   disabled={pendingId !== null}
                   onClick={() => act(item.id, 'restore')}
                   className="flex min-h-11 items-center rounded-lg border border-teal-700 px-4 text-sm font-medium text-teal-200 hover:border-teal-500 disabled:opacity-50"
-                  data-testid={`thesis-moderation-restore-${item.id}`}
+                  data-testid={`${scope}-restore-${item.id}`}
                 >
-                  {t('ui.thesisModeration.restore')}
+                  {t(forum && !item.hidden_reason ? 'research.forum.dismiss' : 'ui.thesisModeration.restore')}
                 </button>
                 {confirmingRemoveId === item.id ? (
                   <>
@@ -78,7 +85,7 @@ export function ThesisModerationQueue({ items }: { items: ThesisModerationItem[]
                       disabled={pendingId !== null}
                       onClick={() => act(item.id, 'remove')}
                       className="flex min-h-11 items-center rounded-lg border border-red-800 px-3 text-sm text-red-300 disabled:opacity-50"
-                      data-testid={`thesis-moderation-remove-yes-${item.id}`}
+                      data-testid={`${scope}-remove-yes-${item.id}`}
                     >
                       {t('ui.thesisModeration.removeYes')}
                     </button>
@@ -96,7 +103,7 @@ export function ThesisModerationQueue({ items }: { items: ThesisModerationItem[]
                     disabled={pendingId !== null}
                     onClick={() => setConfirmingRemoveId(item.id)}
                     className="flex min-h-11 items-center rounded-lg border border-gray-700 px-4 text-sm text-gray-300 hover:border-gray-500 disabled:opacity-50"
-                    data-testid={`thesis-moderation-remove-${item.id}`}
+                    data-testid={`${scope}-remove-${item.id}`}
                   >
                     {t('ui.thesisModeration.remove')}
                   </button>
@@ -107,7 +114,7 @@ export function ThesisModerationQueue({ items }: { items: ThesisModerationItem[]
         </ul>
       )}
       {error ? (
-        <p role="alert" className="mt-3 text-sm text-red-300" data-testid="thesis-moderation-error">{error}</p>
+        <p role="alert" className="mt-3 text-sm text-red-300" data-testid={`${scope}-error`}>{error}</p>
       ) : null}
     </div>
   );
