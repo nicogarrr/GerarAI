@@ -416,9 +416,12 @@ async def _live_news_answer(company: Company) -> ChatResponse | None:
     sources: list[dict] = []
     for title, url, seen_at, domain in items:
         if seen_at is not None:
-            stamp = _date_en(seen_at) if english else _fecha_es(seen_at)
+            stamp = (
+                f"first detected {_date_en(seen_at)}; publication date not verified"
+                if english else f"primera detección: {_fecha_es(seen_at)}; fecha de publicación no verificada"
+            )
         else:
-            stamp = "undated" if english else "sin fecha"
+            stamp = "no detection date" if english else "sin fecha de detección"
         domain_part = f" - {domain}" if domain else ""
         lines.append(f"- '{title}'{domain_part}, {stamp} (GDELT).")
         sources.append({"type": "live_news", "id": url, "title": f"{company.ticker}: {title}", "url": url})

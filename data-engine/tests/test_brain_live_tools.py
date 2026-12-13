@@ -231,7 +231,9 @@ def test_live_news_relevant_dated_and_sourced(db, monkeypatch):
     assert "Vodafone sube" not in response.answer
     assert "衛星" not in response.answer
     assert response.answer.count("BlueBird 7") == 1
-    assert "sin fecha" in response.answer
+    assert "sin fecha de detección" in response.answer
+    assert "primera detección:" in response.answer
+    assert "fecha de publicación no verificada" in response.answer
     assert "GDELT" in response.answer
     assert {source["url"] for source in response.sources} == {
         "https://example.com/a", "https://example.es/b", "https://example.com/c"}
@@ -671,3 +673,20 @@ def test_full_english_notice_text_is_exact(db, monkeypatch):
         "did not answer or returned nothing usable). What follows is stored data, not live."
     )
     assert answer.startswith(expected + "\n")
+
+
+
+def test_live_news_english_marks_first_detection_not_publication(db, monkeypatch):
+    from app.services import brain_live_tools
+
+    monkeypatch.setattr(brain_live_tools, "_english", lambda: True)
+    company(db, "ASTS", "AST SpaceMobile")
+    patch_news(monkeypatch, {"articles": [
+        {"title": "ASTS signs deal", "url": "https://example.com/one", "seendate": "20270115T100000Z"},
+        {"title": "ASTS updates guidance", "url": "https://example.com/two"},
+    ]})
+    response = asyncio.run(answer_live_question(db, "noticias ASTS"))
+    assert response is not None
+    assert "first detected" in response.answer
+    assert "publication date not verified" in response.answer
+    assert "no detection date" in response.answer
