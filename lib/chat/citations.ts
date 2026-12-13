@@ -91,6 +91,25 @@ export function toChatCitations(
 
 export interface PortfolioChatCitation extends ChatCitation {
     url: string | null;
+    library_passage?: { knowledge_document_id: number; chunk_id: number; chunk_index: number };
+}
+
+/** Keep only matching SQL coordinates, never a URL supplied by a saved passage.
+ * The reader rechecks access, document, chunk and offset against live rows. */
+function withLibraryPassage(citation: PortfolioChatCitation, value: unknown): PortfolioChatCitation {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return citation;
+    if (!citation.url?.startsWith('/knowledge?document=')) return citation;
+    const { knowledge_document_id, chunk_id, chunk_index, retrieval_origin } = value as Record<string, unknown>;
+    if (knowledge_document_id == null) return citation; // Legacy, document-only.
+    if (typeof knowledge_document_id !== 'number' || !Number.isSafeInteger(knowledge_document_id) || knowledge_document_id < 1
+        || citation.url !== `/knowledge?document=${knowledge_document_id}`) return { ...citation, url: null };
+    // Only hydrated SQL rows carry two matching numeric chunk IDs. A vector
+    // point or graph reference is not interchangeable, even with a similar ID.
+    if (retrieval_origin != null || /^(knowledge_rag(_v2)?|graph_?rag)$/i.test(citation.source_type ?? '')
+        || typeof chunk_id !== 'number' || !Number.isSafeInteger(chunk_id) || chunk_id < 1
+        || typeof chunk_index !== 'number' || !Number.isSafeInteger(chunk_index) || chunk_index < 0
+        || citation.chunk_id !== chunk_id || citation.locator !== `knowledge_chunk:${chunk_id}`) return citation;
+    return { ...citation, library_passage: { knowledge_document_id, chunk_id, chunk_index } };
 }
 
 /** Bound and validate citations both at the render edge and when restored. */
@@ -117,7 +136,9 @@ export function sanitizePortfolioChatCitations(value: unknown, limit = 24): Port
                 if (['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed.href;
             } catch { /* malformed: render as text */ }
         }
-        out.push({ document: c.document.trim(), locator, source_type, chunk_id, page, url });
+        out.push(withLibraryPassage(
+            { document: c.document.trim(), locator, source_type, chunk_id, page, url }, c.library_passage,
+        ));
     }
     return out;
 }
@@ -164,14 +185,14 @@ export function toPortfolioChatCitations(sources: ChatSource[] | undefined | nul
                 if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) url = parsed.href;
             } catch { /* Missing or malformed URL: show provenance without a link. */ }
         }
-        return {
+        return withLibraryPassage({
             chunk_id: existing?.chunk_id ?? source.id,
             document: existing?.document ?? source.title,
             page: existing?.page ?? null,
             locator: existing?.locator ?? `${source.type}:${String(source.id)}`,
             source_type: existing?.source_type ?? source.type,
             url,
-        };
+        }, source.type === 'knowledge_chunk' ? source : null);
     });
 }
 
