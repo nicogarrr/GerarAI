@@ -123,7 +123,7 @@ def test_required_probe_has_its_own_executor():
     # Y el wiring lo usa de verdad.
     import inspect
 
-    source = inspect.getsource(main_module.health_ready)
+    source = inspect.getsource(main_module._health_ready_once)
     assert "_HEALTH_REQUIRED_EXECUTOR" in source
 
 
@@ -353,3 +353,49 @@ def test_queues_status_from_watchdog_result():
     bad_growth = json.dumps({"ts": now - 60, "queues": 16, "stuck": [],
                              "deadletter_growth": "sec"})
     assert main_module._queues_status(bad_growth, now=now) == "error:queue_watchdog_bad_result"
+
+
+def test_queues_status_ts_no_finito_o_futuro_no_afirma_ok():
+    """r31: ts NaN/inf o futuro daba age no-caducada y afirmaba ok siempre."""
+    import json
+
+    now = 1_000_000.0
+    for ts in (float("nan"), float("inf"), now + 3600):
+        raw = json.dumps({"ts": ts, "queues": 16, "stuck": []})
+        assert main_module._queues_status(raw, now=now) == \
+            "error:queue_watchdog_bad_result"
+
+
+def test_ready_concurrente_coalesce_en_una_ronda(monkeypatch):
+    """r31: N llamadas concurrentes = una ronda de sondas, no N encoladas
+    en executors pequenos perdiendo su deadline sin haber corrido."""
+    import threading
+    import time
+
+    calls = []
+    lock = threading.Lock()
+
+    def _counting(name):
+        def probe(_settings):
+            with lock:
+                calls.append(name)
+            time.sleep(0.05)
+            return "ok"
+        return probe
+
+    for probe in ("_probe_database", "_probe_redis", "_probe_qdrant",
+                  "_probe_minio", "_probe_pool", "_probe_queues", "_probe_llm"):
+        monkeypatch.setattr(main_module, probe, _counting(probe))
+
+    async def _burst():
+        return await asyncio.gather(
+            *(main_module.health_ready() for _ in range(8)))
+
+    responses = asyncio.run(_burst())
+    assert all(r.status_code == 200 for r in responses)
+    assert sorted(calls) == sorted(
+        ["_probe_database", "_probe_redis", "_probe_qdrant", "_probe_minio",
+         "_probe_pool", "_probe_queues", "_probe_llm"])
+    # Sin cache tras completar: la llamada secuencial siguiente sondea fresco.
+    asyncio.run(main_module.health_ready())
+    assert len(calls) == 14

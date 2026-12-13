@@ -725,7 +725,13 @@ def _queues_status(raw, *, now: float | None = None) -> str:
         stuck = result["stuck"]
     except (ValueError, KeyError, TypeError):
         return "error:queue_watchdog_bad_result"
-    if (now if now is not None else time.time()) - ts > _QUEUE_WATCHDOG_MAX_AGE_SECONDS:
+    age = (now if now is not None else time.time()) - ts
+    # ts NaN/inf (JSON los acepta) o futuro: la comparacion de caducidad
+    # daba False y un resultado corrupto o de un reloj adelantado afirmaba
+    # "ok" para siempre. Sin edad medida y plausible no se afirma salud.
+    if not math.isfinite(age) or age < -60:
+        return "error:queue_watchdog_bad_result"
+    if age > _QUEUE_WATCHDOG_MAX_AGE_SECONDS:
         return "error:queue_watchdog_stale"
     if not isinstance(stuck, list):
         return "error:queue_watchdog_bad_result"
@@ -807,6 +813,16 @@ async def _run_health_probe(name: str, probe, settings, executor=None) -> tuple[
         return name, f"error:{type(exc).__name__}"
 
 
+# Single-flight de readiness: el healthcheck de Docker, el vigilante de
+# despliegue y cualquier monitor externo pueden coincidir; sin coalescer,
+# cada llamada concurrente encolaba su propia ronda de 7 sondas en
+# executors de 1-6 hilos y las rondas encoladas perdian su deadline de 1 s
+# sin haber corrido (error:TimeoutError con las dependencias sanas, justo
+# bajo contencion). Las llamadas concurrentes comparten UNA ronda; no hay
+# cache tras completarla: la siguiente llamada secuencial sondea fresco.
+_READY_INFLIGHT: "asyncio.Task[tuple[int, dict]] | None" = None
+
+
 @app.get("/health/ready")
 async def health_ready():
     """Readiness concurrente: la BD es la única dependencia hard-required local.
@@ -830,6 +846,21 @@ async def health_ready():
     caída es 200 + ``degraded``, así el healthcheck Docker (que mira el
     código) no marca el contenedor unhealthy por una dependencia opcional.
     """
+    global _READY_INFLIGHT
+    task = _READY_INFLIGHT
+    if task is None or task.done() or task.get_loop() is not asyncio.get_running_loop():
+        task = asyncio.ensure_future(_health_ready_once())
+        _READY_INFLIGHT = task
+    try:
+        status_code, content = await asyncio.shield(task)
+    finally:
+        if _READY_INFLIGHT is task and task.done():
+            _READY_INFLIGHT = None
+    return JSONResponse(status_code=status_code, content=content)
+
+
+async def _health_ready_once() -> tuple[int, dict]:
+    """Una ronda de sondas de readiness: (codigo HTTP, cuerpo)."""
     settings = get_settings()
     # La BD va a un executor propio: es la unica que puede tirar el 503, y no
     # puede quedarse sin hilo por culpa de las opcionales.
@@ -858,12 +889,7 @@ async def health_ready():
     # si las hard-required responden (ver docstring).
     all_ok = all(value == "ok" for value in checks.values())
 
-    from fastapi.responses import JSONResponse
-
-    return JSONResponse(
-        status_code=200 if ready else 503,
-        content={
-            "status": "ready" if ready and all_ok else "degraded",
-            "checks": checks,
-        },
-    )
+    return 200 if ready else 503, {
+        "status": "ready" if ready and all_ok else "degraded",
+        "checks": checks,
+    }
