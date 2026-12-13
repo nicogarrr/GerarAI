@@ -32,7 +32,7 @@ sys.exit(2)
 
 
 class BackupTests(unittest.TestCase):
-    def run_case(self, mode='ok', keep='1', free='100000', verify='full'):
+    def run_case(self, mode='ok', keep='1', free='100000', verify='full', seed_retention=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -52,10 +52,20 @@ class BackupTests(unittest.TestCase):
             (backup / name).write_bytes(gzip.compress(b'old'))
             (backup / (name + '.verified')).write_text('strict_restore=ok\n')
         (backup / 'pg-daily-unverified.sql.gz').write_bytes(b'leave me')
+        if seed_retention:
+            import time
+            old = time.time() - 30 * 86400
+            for day in ('01', '02', '03', '04'):
+                f = backup / f'pg-daily-202611{day}T050000-1.sql.gz'
+                f.write_bytes(b'unverified old')
+                (backup / (f.name + '.sha256')).write_text('x')
+                os.utime(f, (old, old))
+            (backup / 'pg-daily.log').write_bytes(b'x' * 4096)
         env = dict(os.environ, PATH=str(binpath)+':'+os.environ['PATH'],
                    BACKUP_DIR=str(backup), LOCKFILE=str(root / 'lock'),
                    BACKUP_KEEP=keep, BACKUP_VERIFY=verify, MOCK_MODE=mode,
-                   CALLS=str(root / 'calls'))
+                   CALLS=str(root / 'calls'),
+                   BACKUP_LOG_MAX_BYTES='1024')
         result = subprocess.run(['bash', str(SCRIPT)], env=env, capture_output=True, text=True)
         calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
         return result, backup, calls
@@ -105,6 +115,22 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(list(backup.glob('*.verified-light'))), 1)
         self.assertIn('VERIFY_FULL_DEFERRED', (backup / 'pg-daily.log').read_text())
+
+    def test_unverified_retention_and_log_bound(self):
+        result, backup, calls = self.run_case(seed_retention=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        remaining = sorted(p.name for p in backup.glob('pg-daily-202611*.sql.gz'))
+        # Newest 2 unverified kept as failure evidence; older-than-14d
+        # beyond that removed with their sha256. The untimestamped
+        # legacy file is never touched.
+        self.assertEqual(remaining, ['pg-daily-20261103T050000-1.sql.gz',
+                                     'pg-daily-20261104T050000-1.sql.gz'])
+        self.assertEqual(len(list(backup.glob('pg-daily-202611*.sha256'))), 2)
+        self.assertTrue((backup / 'pg-daily-unverified.sql.gz').exists())
+        # Oversized log rotated to a single .1 generation.
+        self.assertTrue((backup / 'pg-daily.log.1').exists())
+        log = backup / 'pg-daily.log'
+        self.assertTrue(not log.exists() or log.stat().st_size < 4096)
 
     def test_invalid_retention_stops_early(self):
         result, _, calls = self.run_case(keep='0')
