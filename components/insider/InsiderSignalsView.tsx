@@ -407,11 +407,15 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
             )}
             {initialTicker && initialFilings && initialFilings.status === 'ok' && initialFilings.filings.length > 0 ? (
                 <Card>
-                    <CardHeader className="border-b border-gray-700/50 pb-4">
-                        <CardTitle className="text-lg font-semibold text-gray-100">
-                            {ti('insider.filings.title', { count: String(initialFilings.total ?? initialFilings.count) })}
-                        </CardTitle>
-                    </CardHeader>
+                    {/* Senales y Filings repetian las mismas operaciones en la
+                        misma pantalla (queja Nicolas, ASTS 2026-12-13): con
+                        senales visibles, el detalle de filings queda plegado
+                        a un toque; sin senales se abre, porque es lo unico
+                        que hay que ensenar. */}
+                    <details open={signals.length === 0}>
+                    <summary className="flex min-h-11 cursor-pointer items-center px-5 py-4 text-lg font-semibold text-gray-100 sm:px-6">
+                        {ti('insider.filings.title', { count: String(initialFilings.total ?? initialFilings.count) })}
+                    </summary>
                     <CardContent className="pt-4">
                         <ul className="space-y-2">
                             {visibleFilings.map((filing) => (
@@ -488,6 +492,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                             />
                         </div>
                     </CardContent>
+                    </details>
                 </Card>
             ) : null}
         </div>
