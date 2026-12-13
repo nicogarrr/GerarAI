@@ -45,7 +45,7 @@ describe('paper trading de Pro Picks en inglés', () => {
         const data = { trades: [], score: { groups: [{ horizon: 'short', currency: 'USD', wins: 2, closed: 3, losses: 1, flat: 0, hit_rate: 0.6667, realized_pnl: '10', unrealized_pnl: '0', missing_marks: 0, realized_pnl_net: '9', closed_net: 3, closed_distorted: 0 }] } } as never;
         render(<PaperTradingContent data={data} locale="en" />);
         expect(screen.getByRole('heading', { name: 'AI paper results' })).toBeInTheDocument();
-        expect(screen.getByText('66.67%')).toBeInTheDocument();
+        expect(screen.getByText('66.67% (n=3)')).toBeInTheDocument();
         expect(screen.getByText('3 of 3')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Generate paper proposals' })).toBeInTheDocument();
         expect(screen.getByText('Calibration not available. Conviction cannot be evaluated with this data.')).toBeInTheDocument();
