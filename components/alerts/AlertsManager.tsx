@@ -327,7 +327,7 @@ function AlertFormFields({
     );
 }
 
-function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; deliveryChannels?: ReactNode }) {
+function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_above' }: { userId?: string | null; deliveryChannels?: ReactNode; defaultAlertType?: AlertType }) {
     const cache = usePrivateViewCache();
     const cardT = useT();
     const cardLocale = useLocale();
@@ -403,7 +403,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
     const [formData, setFormData] = useState<CreateAlertInput>(() => {
         const symbol = searchParams.get('symbol');
         if (!symbol) {
-            return { symbol: '', type: 'price_above', condition: { operator: '>', value: '' } };
+            return { symbol: '', type: defaultAlertType, condition: { operator: '>', value: '' } };
         }
         const type = searchParams.get('type');
         return {
@@ -1560,11 +1560,11 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
  * `useSearchParams` exige Suspense en el árbol del cliente; el contenido real
  * vive en AlertsManager y aquí se envuelve para cumplir el contrato de Next.
  */
-export default function AlertsManagerWithSuspense({ userId, deliveryChannels }: { userId?: string | null; deliveryChannels?: ReactNode }) {
+export default function AlertsManagerWithSuspense({ userId, deliveryChannels, defaultAlertType }: { userId?: string | null; deliveryChannels?: ReactNode; defaultAlertType?: AlertType }) {
     const t = useT();
     return (
         <Suspense fallback={<div className="py-8 text-center text-gray-500">{t('common.states.loadingAlerts')}</div>}>
-            <AlertsManager key={userId ?? 'anonymous'} userId={userId} deliveryChannels={deliveryChannels} />
+            <AlertsManager key={userId ?? 'anonymous'} userId={userId} deliveryChannels={deliveryChannels} defaultAlertType={defaultAlertType} />
         </Suspense>
     );
 }
