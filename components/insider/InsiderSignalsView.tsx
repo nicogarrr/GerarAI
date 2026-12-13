@@ -13,7 +13,6 @@ import { Pagination } from '@/components/ui/pagination';
 import { clampPage, pageCount } from '@/lib/ux/pagination';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatRecordValue, type DataRecord } from '@/components/data/RecordViews';
 import type { InsiderFilingsResult, InsiderSignalsResult } from '@/lib/actions/insider.actions';
 import { loadMoreInsiderFilings } from '@/lib/actions/insider.actions';
@@ -168,6 +167,147 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
         ? durableReadCopy(initialFilings, f.locale)
         : null;
 
+    // Una sola vista: las señales son insignias sobre su filing, no una
+    // segunda lista que repite las mismas operaciones. Solo las señales sin
+    // filing cargado (cluster, o fuera de la página) salen como fila propia,
+    // dentro de la misma tarjeta.
+    const loadedAccessions = new Set(filings.map((filing) => filing.accession_number));
+    const signalMatchesFiling = (signal: DataRecord) =>
+        typeof signal.accession_number === 'string' &&
+        loadedAccessions.has(signal.accession_number) &&
+        filings.some(
+            (filing) =>
+                filing.accession_number === signal.accession_number &&
+                filing.transactions.some((tx) => !signal.insider || tx.insider === signal.insider),
+        );
+    const unmatchedSignals = signals.filter((signal) => !signalMatchesFiling(signal));
+    const signalsForFiling = (accession: string) =>
+        signals.filter((signal) => signal.accession_number === accession && signalMatchesFiling(signal));
+    const hasFilings = Boolean(
+        initialTicker && initialFilings && initialFilings.status === 'ok' && initialFilings.filings.length > 0,
+    );
+
+    const signalRow = (signal: DataRecord) => (
+        <li key={signalKey(signal)} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-gray-700/50 bg-gray-900/50 p-3 text-sm">
+            <Badge variant={signalTone(signal.signal)} title={signalTooltip(typeof signal.signal === 'string' ? signal.signal : null, f.locale)}>
+                {signalLabel(typeof signal.signal === 'string' ? signal.signal : null, f.locale)}
+            </Badge>
+            <span className="text-xs text-gray-500">{filingDateText(f, signal.date ?? signal.window_start)}</span>
+            <span className="text-gray-200">
+                {formatRecordValue(signal.insider ?? (Array.isArray(signal.insiders) ? signal.insiders.join(', ') : null))}
+                {signal.officer_title ?? signal.role ? (
+                    <span className="block text-xs text-gray-500">
+                        {insiderRole(
+                            typeof signal.role === 'string' ? signal.role : null,
+                            typeof signal.officer_title === 'string' ? signal.officer_title : null, f.locale
+                        )}
+                    </span>
+                ) : null}
+            </span>
+            <span className="font-semibold text-gray-100">{moneyText(f, signal.value ?? signal.total_value)}</span>
+            <span className="w-full text-sm text-gray-400">{formatRecordValue(signal.detail, ti)}</span>
+            {formBadge(ti, signal.form) ? <Badge variant="outline">{formBadge(ti, signal.form)!.label}</Badge> : null}
+            {signal.multi_reporter === true ? <span className="text-xs text-gray-500">{ti('insider.multiReporter')}</span> : null}
+            {secLink(signal.source_url) ? (
+                <a href={secLink(signal.source_url)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs text-teal-300 hover:text-teal-200 hover:underline sm:min-h-0">
+                    {ti('insider.viewSecFiling')} <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                </a>
+            ) : null}
+        </li>
+    );
+
+    const filingsSection = hasFilings ? (
+        <>
+                <ul className="space-y-2">
+                    {visibleFilings.map((filing) => (
+                        <li key={filing.accession_number} className="rounded-lg border border-gray-800 p-3 text-sm">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                {typeof filing.form === 'string' && filing.form ? (
+                                    // «Form 4» como en las señales; la enmienda
+                                    // lleva su propio badge al lado, sin duplicar.
+                                    <Badge variant="outline">{ti('insider.formBadge.form', { form: filing.form })}</Badge>
+                                ) : null}
+                                {filing.is_amendment ? <Badge>{ti('insider.filings.amendment')}</Badge> : null}
+                                {signalsForFiling(filing.accession_number).map((signal) => (
+                                    <Badge key={signalKey(signal)} variant={signalTone(signal.signal)} title={signalTooltip(typeof signal.signal === 'string' ? signal.signal : null, f.locale)}>
+                                        {signalLabel(typeof signal.signal === 'string' ? signal.signal : null, f.locale)}
+                                    </Badge>
+                                ))}
+                                <span className="font-mono text-gray-300">
+                                    {filingDateText(f, filing.filing_date)}
+                                </span>
+                                {secLink(filing.source_url) ? (
+                                    <a
+                                        href={secLink(filing.source_url)!}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex min-h-11 items-center gap-1 text-xs text-teal-300 hover:text-teal-200 hover:underline sm:min-h-0"
+                                    >
+                                        {ti('insider.viewSecFiling')} <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                                    </a>
+                                ) : null}
+                            </div>
+                            {filing.transactions.length > 0 ? (
+                                <ul className="mt-2 space-y-1">
+                                    {filing.transactions.map((tx, index) => (
+                                        <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs" key={index}>
+                                            <span className="font-semibold text-gray-100">{insiderName(tx.insider)}</span>
+                                            <span className="text-gray-400">{insiderRole(tx.role, tx.officer_title, f.locale)}</span>
+                                            <span className={tx.code === 'P' ? 'text-teal-300' : tx.code === 'S' ? 'text-red-400' : 'text-gray-400'}>
+                                                {insiderCodeLabel(tx.code, ti)}
+                                                {tx.is_derivative ? ` · ${ti('insider.derivative')}` : ''}
+                                                {tx.security_title ? ` · ${tx.security_title}` : ''}
+                                                {tx.rule_10b5_1 ? ` · ${ti('insider.plan10b51')}` : ''}
+                                            </span>
+                                            {filing.form === 'PDMR' ? <span className="text-amber-300">{ti(tx.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</span> : null}
+                                            {tx.aggregate_principal ? (
+                                                        <span className="tabular-nums text-gray-300">
+                                                            {ti('insider.principal', { value: moneyText(f, tx.value) })}
+                                                            {tx.conversion_price ? ` · ${ti('insider.conversion', { price: moneyText(f, tx.conversion_price) })}` : ''}
+                                                            {tx.underlying_shares ? ` · ${ti('insider.underlying', { n: f.formatNumber(tx.underlying_shares, { maximumFractionDigits: 0 }) })}` : ''}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="tabular-nums text-gray-300">{ti('insider.shares', { n: f.formatNumber(tx.shares ?? null, { maximumFractionDigits: 0 }) })}</span>
+                                                    )}
+                                            {filing.form !== 'PDMR' && !tx.aggregate_principal && tx.price !== null && tx.price !== undefined ? (
+                                                <span className="tabular-nums text-gray-300">{moneyText(f, tx.price)}</span>
+                                            ) : null}
+                                            {filing.form !== 'PDMR' && !tx.aggregate_principal && tx.value !== null && tx.value !== undefined && !(tx.value === 0 && tx.code !== 'P' && tx.code !== 'S') ? (
+                                                <span className="tabular-nums text-gray-100">{moneyText(f, tx.value)}</span>
+                                            ) : null}
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="mt-2 text-xs text-gray-500">{ti('insider.filings.noTransactions')}</p>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                <div className="mt-4 flex flex-col gap-2 text-xs text-gray-500">
+                    <span className="text-center">
+                        {ti('insider.filings.showing', {
+                            from: (filingsPageNow - 1) * FILINGS_PAGE_SIZE + 1,
+                            to: (filingsPageNow - 1) * FILINGS_PAGE_SIZE + visibleFilings.length,
+                            total: filingsTotal,
+                        })}
+                    </span>
+                    {filingsError ? (
+                        <span className="text-center text-red-400" role="alert">
+                            {ti('insider.filings.loadMoreError')}
+                        </span>
+                    ) : null}
+                    <Pagination
+                        busy={filingsLoading}
+                        label={ti('insider.filings.paginationLabel')}
+                        onPageChange={(target) => void goToFilingsPage(target)}
+                        page={filingsPageNow}
+                        pages={filingsPages}
+                    />
+                </div>
+        </>
+    ) : null;
+
     return (
         <div className="grid w-full min-w-0 grid-cols-1 gap-6">
             <form aria-label={ti('insider.searchFormAria')} onSubmit={handleSearch} className="flex w-full max-w-md items-start gap-2">
@@ -252,11 +392,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                 // ok y partial: las señales parseadas son reales; partial las
                 // muestra con su aviso de cobertura incompleta.
                 <>
-                    {initialResult.source === 'persisted' ? (
-                        <p role="status" className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
-                            {ti('insider.savedSignalsSample')}
-                        </p>
-                    ) : initialResult.status === 'partial' ? (
+                    {initialResult.status === 'partial' && initialResult.source !== 'persisted' ? (
                         <p className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
                             {(initialResult.filings_failed ?? 0) > 0 ? (
                                 <>
@@ -278,221 +414,54 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                             {persistedSourceCopy(initialTicker, initialResult, (v) => countText(f, v), f.locale)}
                         </p>
                     ) : null}
-                    {signals.length === 0 ? (
-                        <p className="rounded-lg border border-dashed border-gray-800 p-6 text-sm text-gray-500">
-                            {initialTicker}: {initialResult.source === 'persisted' ? ti('insider.noSavedSignals') : (
-                                <>{ti('insider.noSignals')} ({analyzedCountCopy(initialResult.status, initialResult, (v) => countText(f, v), f.locale)}).</>
-                            )}
-                        </p>
-                    ) : (
-                <Card>
-                    <CardHeader className="flex flex-col gap-3 space-y-0 border-b border-gray-700/50 pb-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3">
-                            <Users aria-hidden="true" className="h-5 w-5 text-teal-400" />
-                            <div>
-                                <CardTitle className="text-lg font-semibold text-gray-100">
-                                    {ti('insider.signals.title')} ·{' '}
-                                    {/* Enlace inline aislado dentro del título: pseudo-expansión
-                                        before:-inset-y-3.5/-x-1.5 (patrón de /temas). La caja del enlace
-                                        mide ~20px (Auditoría 18-nov-2026, Chrome): con -inset-y-2 el área
-                                        efectiva medida era 36px y con -inset-y-3 ~43px por el redondeo de
-                                        borde del barrido; ±14px dan ~48px medidos. No hay otro destino
-                                        interactivo en la cabecera (encima padding p-6, debajo descripción
-                                        no interactiva). */}
-                                    <Link
-                                        href={`/research/${encodeURIComponent(initialTicker)}`}
-                                        className="relative font-mono text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-3.5 before:content-[''] hover:text-teal-200 hover:underline"
-                                    >
-                                        {initialTicker}
-                                    </Link>
-                                </CardTitle>
-                                <CardDescription className="mt-0.5 text-sm text-gray-500">
-                                    {ti('insider.signals.description', {
-                                        signals: f.formatCount(signals.length, ti('insider.signals.unit'), ti('insider.signals.unitPlural')),
-                                        buys: countText(f, initialResult.buy_count),
-                                        scanned: countText(f, initialResult.filings_scanned),
-                                        // La clave ya trae el prefijo «datos al {date}»: se pasa la fecha
-                                        // formateada a pelo; ti('signals.asOf') la duplicaba («datos al Datos al»).
-                                        date: formatFetchedAt(f, (initialResult.provenance as Record<string, unknown> | undefined)?.fetched_at ?? initialResult.fetched_at, ti),
-                                    })}
-                                </CardDescription>
+                    <Card>
+                        <CardHeader className="flex flex-col gap-3 space-y-0 border-b border-gray-700/50 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-center gap-3">
+                                <Users aria-hidden="true" className="h-5 w-5 text-teal-400" />
+                                <div>
+                                    <CardTitle className="text-lg font-semibold text-gray-100">
+                                        {ti('insider.signals.title')} ·{' '}
+                                        <Link
+                                            href={`/research/${encodeURIComponent(initialTicker)}`}
+                                            className="relative font-mono text-teal-300 before:absolute before:-inset-x-1.5 before:-inset-y-3.5 before:content-[''] hover:text-teal-200 hover:underline"
+                                        >
+                                            {initialTicker}
+                                        </Link>
+                                    </CardTitle>
+                                    <CardDescription className="mt-0.5 text-sm text-gray-500">
+                                        {ti('insider.signals.description', {
+                                            signals: f.formatCount(signals.length, ti('insider.signals.unit'), ti('insider.signals.unitPlural')),
+                                            buys: countText(f, initialResult.buy_count),
+                                            scanned: countText(f, initialResult.filings_scanned ?? filingsTotal),
+                                            date: formatFetchedAt(f, (initialResult.provenance as Record<string, unknown> | undefined)?.fetched_at ?? initialResult.fetched_at, ti),
+                                        })}
+                                    </CardDescription>
+                                </div>
                             </div>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            <Badge>cluster</Badge>
-                            <Badge variant="outline">C-suite</Badge>
-                        </div>
-                    </CardHeader>
-                    <CardContent className="min-w-0 pt-4">
-                        {/* Una sola tabla responsiva (decisión de diseño, 2026-11-14): fila
-                            tarjeta debajo de md, fila de tabla desde md; una señal = una fila. */}
-                        <Table className="block md:table" regionLabel={ti('insider.signals.tableRegion')}>
-                            <TableCaption className="sr-only">{ti('insider.signals.tableCaption')}</TableCaption>
-                            <TableHeader className="hidden md:table-header-group">
-                                <TableRow className="border-gray-700 hover:bg-transparent">
-                                    <TableHead className="text-xs font-semibold uppercase text-gray-500">{ti('insider.signal')}</TableHead>
-                                    <TableHead className="text-xs font-semibold uppercase text-gray-500">{ti('insider.date')}</TableHead>
-                                    <TableHead className="text-xs font-semibold uppercase text-gray-500">{ti('insider.insider')}</TableHead>
-                                    <TableHead className="text-right text-xs font-semibold uppercase text-gray-500">{ti('insider.value')}</TableHead>
-                                    <TableHead className="text-xs font-semibold uppercase text-gray-500">{ti('insider.detail')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody className="block space-y-3 md:table-row-group md:space-y-0">
-                                {signals.map((signal) => (
-                                    <TableRow key={signalKey(signal)} className="grid grid-cols-2 gap-x-3 gap-y-1 break-words rounded-lg border border-gray-700/50 bg-gray-900/50 p-3 md:table-row md:gap-0 md:rounded-none md:border-0 md:border-b md:bg-transparent md:p-0">
-                                        <TableCell className="self-center p-0 md:table-cell md:px-3 md:py-2">
-                                            <span className="block text-xs text-gray-500 md:hidden">{ti('insider.signal')}</span>
-                                            <Badge
-                                                variant={signalTone(signal.signal)}
-                                                title={signalTooltip(typeof signal.signal === 'string' ? signal.signal : null, f.locale)}
-                                            >
-                                                {signalLabel(typeof signal.signal === 'string' ? signal.signal : null, f.locale)}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell className="self-center p-0 text-right text-xs text-gray-500 md:table-cell md:px-3 md:py-2 md:text-left md:text-sm md:text-gray-300">
-                                            <span className="block text-xs text-gray-500 md:hidden">{ti('insider.date')}</span>
-                                            {filingDateText(f, signal.date ?? signal.window_start)}
-                                        </TableCell>
-                                        <TableCell className="col-span-2 p-0 text-sm text-gray-200 md:table-cell md:px-3 md:py-2">
-                                            <span className="block text-xs text-gray-500 md:hidden">{ti('insider.insider')}</span>
-                                            {formatRecordValue(signal.insider)}
-                                            {signal.officer_title ?? signal.role ? (
-                                                <span className="block text-xs text-gray-500">
-                                                    {/* Mismo mapa de cargos que el feed: aquí salía el título SEC en crudo (Tester 6). */}
-                                                    {insiderRole(
-                                                        typeof signal.role === 'string' ? signal.role : null,
-                                                        typeof signal.officer_title === 'string' ? signal.officer_title : null, f.locale
-                                                    )}
-                                                </span>
-                                            ) : null}
-                                        </TableCell>
-                                        <TableCell className="p-0 text-sm font-semibold text-gray-100 md:table-cell md:px-3 md:py-2 md:text-right">
-                                            <span className="block text-xs font-normal text-gray-500 md:hidden">{ti('insider.value')}</span>
-                                            {moneyText(f, signal.value ?? signal.total_value)}
-                                        </TableCell>
-                                        <TableCell className="col-span-2 p-0 text-sm text-gray-400 md:table-cell md:max-w-md md:px-3 md:py-2">
-                                            <span className="block text-xs text-gray-500 md:hidden">{ti('insider.detail')}</span>
-                                            <span className="line-clamp-3">{formatRecordValue(signal.detail, ti)}</span>
-                                            <span className="mt-1 flex flex-wrap items-center gap-2">
-                                                {formBadge(ti, signal.form) ? (
-                                                    <Badge variant="outline">{formBadge(ti, signal.form)!.label}</Badge>
-                                                ) : null}
-                                                {signal.multi_reporter === true ? (
-                                                    <span className="text-xs text-gray-500">{ti('insider.multiReporter')}</span>
-                                                ) : null}
-                                                {secLink(signal.source_url) ? (
-                                                    // Táctil móvil 44px (medido en prod 18-nov-2026: ~16px). Mismo
-                                                    // patrón en el enlace SEC de la lista de filings de abajo.
-                                                    // sm:min-h-0 devuelve el ritmo denso de escritorio.
-                                                    <a
-                                                        href={secLink(signal.source_url)!}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex min-h-11 items-center gap-1 text-xs text-teal-300 hover:text-teal-200 hover:underline sm:min-h-0"
-                                                    >
-                                                        {ti('insider.viewSecFiling')} <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                                                    </a>
-                                                ) : null}
-                                            </span>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-
-                    </CardContent>
-                </Card>
-                    )}
+                        </CardHeader>
+                        <CardContent className="min-w-0 pt-4">
+                            {unmatchedSignals.length ? (
+                                <ul className="mb-4 space-y-2">{unmatchedSignals.map(signalRow)}</ul>
+                            ) : null}
+                            {hasFilings ? filingsSection : signals.length === 0 ? (
+                                <p className="text-sm text-gray-500">
+                                    {initialTicker}: {initialResult.source === 'persisted' ? ti('insider.noSavedSignals') : (
+                                        <>{ti('insider.noSignals')} ({analyzedCountCopy(initialResult.status, initialResult, (v) => countText(f, v), f.locale)}).</>
+                                    )}
+                                </p>
+                            ) : null}
+                        </CardContent>
+                    </Card>
                 </>
             )}
-            {initialTicker && initialFilings && initialFilings.status === 'ok' && initialFilings.filings.length > 0 ? (
+            {hasFilings && !(initialResult && !['unavailable', 'degraded'].includes(initialResult.status)) ? (
                 <Card>
-                    {/* Senales y Filings repetian las mismas operaciones en la
-                        misma pantalla (queja Nicolas, ASTS 2026-12-13): con
-                        senales visibles, el detalle de filings queda plegado
-                        a un toque; sin senales se abre, porque es lo unico
-                        que hay que ensenar. */}
-                    <details open={signals.length === 0}>
-                    <summary className="flex min-h-11 cursor-pointer items-center px-5 py-4 text-lg font-semibold text-gray-100 sm:px-6">
-                        {ti('insider.filings.title', { count: String(initialFilings.total ?? initialFilings.count) })}
-                    </summary>
-                    <CardContent className="pt-4">
-                        <ul className="space-y-2">
-                            {visibleFilings.map((filing) => (
-                                <li key={filing.accession_number} className="rounded-lg border border-gray-800 p-3 text-sm">
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                        {typeof filing.form === 'string' && filing.form ? (
-                                            // «Form 4» como en las señales; la enmienda
-                                            // lleva su propio badge al lado, sin duplicar.
-                                            <Badge variant="outline">{ti('insider.formBadge.form', { form: filing.form })}</Badge>
-                                        ) : null}
-                                        {filing.is_amendment ? <Badge>{ti('insider.filings.amendment')}</Badge> : null}
-                                        <span className="font-mono text-gray-300">
-                                            {filingDateText(f, filing.filing_date)}
-                                        </span>
-                                        {secLink(filing.source_url) ? (
-                                            <a
-                                                href={secLink(filing.source_url)!}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex min-h-11 items-center gap-1 text-xs text-teal-300 hover:text-teal-200 hover:underline sm:min-h-0"
-                                            >
-                                                {ti('insider.viewSecFiling')} <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                                            </a>
-                                        ) : null}
-                                    </div>
-                                    {filing.transactions.length > 0 ? (
-                                        <ul className="mt-2 space-y-1">
-                                            {filing.transactions.map((tx, index) => (
-                                                <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs" key={index}>
-                                                    <span className="font-semibold text-gray-100">{insiderName(tx.insider)}</span>
-                                                    <span className="text-gray-400">{insiderRole(tx.role, tx.officer_title, f.locale)}</span>
-                                                    <span className={tx.code === 'P' ? 'text-teal-300' : tx.code === 'S' ? 'text-red-400' : 'text-gray-400'}>
-                                                        {insiderCodeLabel(tx.code, ti)}
-                                                        {tx.is_derivative ? ` · ${ti('insider.derivative')}` : ''}
-                                                        {tx.security_title ? ` · ${tx.security_title}` : ''}
-                                                        {tx.rule_10b5_1 ? ` · ${ti('insider.plan10b51')}` : ''}
-                                                    </span>
-                                                    {filing.form === 'PDMR' ? <span className="text-amber-300">{ti(tx.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</span> : null}
-                                                    <span className="tabular-nums text-gray-300">{ti('insider.shares', { n: f.formatNumber(tx.shares ?? null, { maximumFractionDigits: 0 }) })}</span>
-                                                    {filing.form !== 'PDMR' && tx.price !== null && tx.price !== undefined ? (
-                                                        <span className="tabular-nums text-gray-300">{moneyText(f, tx.price)}</span>
-                                                    ) : null}
-                                                    {filing.form !== 'PDMR' && tx.value !== null && tx.value !== undefined && !(tx.value === 0 && tx.code !== 'P' && tx.code !== 'S') ? (
-                                                        <span className="tabular-nums text-gray-100">{moneyText(f, tx.value)}</span>
-                                                    ) : null}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : (
-                                        <p className="mt-2 text-xs text-gray-500">{ti('insider.filings.noTransactions')}</p>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                        <div className="mt-4 flex flex-col gap-2 text-xs text-gray-500">
-                            <span className="text-center">
-                                {ti('insider.filings.showing', {
-                                    from: (filingsPageNow - 1) * FILINGS_PAGE_SIZE + 1,
-                                    to: (filingsPageNow - 1) * FILINGS_PAGE_SIZE + visibleFilings.length,
-                                    total: filingsTotal,
-                                })}
-                            </span>
-                            {filingsError ? (
-                                <span className="text-center text-red-400" role="alert">
-                                    {ti('insider.filings.loadMoreError')}
-                                </span>
-                            ) : null}
-                            <Pagination
-                                busy={filingsLoading}
-                                label={ti('insider.filings.paginationLabel')}
-                                onPageChange={(target) => void goToFilingsPage(target)}
-                                page={filingsPageNow}
-                                pages={filingsPages}
-                            />
-                        </div>
-                    </CardContent>
-                    </details>
+                    <CardHeader className="border-b border-gray-700/50 pb-4">
+                        <CardTitle className="text-lg font-semibold text-gray-100">
+                            {ti('insider.filings.title', { count: String(initialFilings!.total ?? initialFilings!.count) })}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-4">{filingsSection}</CardContent>
                 </Card>
             ) : null}
         </div>
