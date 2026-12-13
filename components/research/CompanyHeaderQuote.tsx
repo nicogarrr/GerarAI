@@ -40,8 +40,12 @@ export function CompanyHeaderQuote({
     snapshot,
     initialQuote,
     compact = false,
+    defaultRange,
+    defaultChartType,
 }: {
     snapshot: CompanyMarketSnapshot;
+    defaultRange?: '1D' | '5D' | '1M' | '1A';
+    defaultChartType?: 'line' | 'candles';
     /** Vistas secundarias: solo precio y variación; la franja OHLC y el gráfico viven en Resumen. */
     compact?: boolean;
     /** Lectura de cotizacion lanzada en servidor al conocer el listado (nunca rechaza: null = fallo). */
@@ -232,7 +236,7 @@ export function CompanyHeaderQuote({
                     ))}
                 </dl>
             </div>}
-            {compact ? null : <CompanyTechnicalWorkspace snapshot={snapshot} />}
+            {compact ? null : <CompanyTechnicalWorkspace snapshot={snapshot} defaultRange={defaultRange} defaultChartType={defaultChartType} />}
         </div>
     );
 }
