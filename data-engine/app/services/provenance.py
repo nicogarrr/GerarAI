@@ -79,12 +79,28 @@ FRESHNESS_THRESHOLDS_S: dict[str, int] = {
 }
 
 
+# Clock skew tolerated before a future fetched_at stops being "fresh":
+# beyond it the timestamp itself is not trustworthy provenance.
+FUTURE_SKEW_TOLERANCE_S = 300
+
+
 def coverage_for_age(source_family: str, fetched_at: datetime, *, partial: bool = False, empty: bool = False) -> Coverage:
-    """Compute the honest coverage state for data fetched at ``fetched_at``."""
+    """Compute the honest coverage state for data fetched at ``fetched_at``.
+
+    Antiguedad honesta: a naive ``fetched_at`` (the DB convention here) is
+    read as UTC instead of crashing the aware/naive subtraction; a fetch
+    time in the future beyond clock skew is STALE, never fresh -- its
+    provenance clock cannot be trusted. STALE wins over PARTIAL: partial
+    data that is also old must not hide its age behind the partial label.
+    """
     if empty:
         return Coverage.UNAVAILABLE
-    if partial:
-        return Coverage.PARTIAL
+    if fetched_at.tzinfo is None:
+        fetched_at = fetched_at.replace(tzinfo=UTC)
     threshold = FRESHNESS_THRESHOLDS_S.get(source_family, FRESHNESS_THRESHOLDS_S["default"])
     age = (datetime.now(UTC) - fetched_at).total_seconds()
-    return Coverage.STALE if age > threshold else Coverage.OK
+    if age < -FUTURE_SKEW_TOLERANCE_S or age > threshold:
+        return Coverage.STALE
+    if partial:
+        return Coverage.PARTIAL
+    return Coverage.OK
