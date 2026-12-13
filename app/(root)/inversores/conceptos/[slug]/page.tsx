@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -33,13 +34,14 @@ export default async function ConceptPage({ params, searchParams }: Props) {
       tabIndex={-1}
       className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8 overflow-x-clip"
     >
-      <Link
-        className="text-sm text-teal-300 hover:underline"
-        href="/inversores/conceptos"
-      >
-        {t('investors.concepts.title')}
-      </Link>
       <header className="flex flex-col gap-3">
+        <Link
+          className="inline-flex min-h-11 self-start items-center gap-2 text-sm text-teal-300 hover:underline md:hidden"
+          href="/inversores/conceptos"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          {t('investors.concepts.title')}
+        </Link>
         <h1 className="text-3xl font-semibold text-gray-100">
           {concept.title}
         </h1>

@@ -89,6 +89,8 @@ export type NavItem = {
    * /discover siguen usando `labelKey`.
    */
   searchAliasKey?: TranslationKey;
+  /** Subárbol que navega desde este destino aunque su URL histórica sea hermana. */
+  subtree?: string;
   children?: NavItem[];
 };
 
@@ -191,7 +193,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/mercados', labelKey: 'nav.items.panoramaMercado', icon: Globe },
           { href: '/inversores', labelKey: 'nav.items.inversores', icon: UsersRound },
           { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark },
-          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap },
+          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap, subtree: '/inversores/conceptos' },
           { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass },
           { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank },
           { href: '/temas', labelKey: 'nav.items.temas', icon: Layers },
@@ -379,6 +381,14 @@ export function flattenNavItems(sections: NavSection[] = ROUTE_CATALOG): NavItem
   );
 }
 
+const menuItems = flattenNavItems(NAV_SECTIONS);
+const subtreeOwners = menuItems.filter((item) => item.subtree);
+
+/** Comparte el padre visible entre menú y migas; conserva la URL de cada ficha. */
+export function navSubtreeOwner(pathname: string): NavItem | undefined {
+  return subtreeOwners.find(({ subtree }) => subtree && (pathname === subtree || pathname.startsWith(subtree + '/')));
+}
+
 /**
  * Un href esta activo si es el destino del menu (principal o hijo) mas
  * largo que coincide con la ruta: en /portfolio/intelligence se enciende
@@ -389,8 +399,9 @@ export function flattenNavItems(sections: NavSection[] = ROUTE_CATALOG): NavItem
  */
 export function isNavItemActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
-  const menuItems = flattenNavItems(NAV_SECTIONS);
   if (menuItems.some((item) => item.href === href)) {
+    const owner = navSubtreeOwner(pathname);
+    if (owner) return owner.href === href;
     const longest = menuItems
       .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
       .sort((a, b) => b.href.length - a.href.length)[0];

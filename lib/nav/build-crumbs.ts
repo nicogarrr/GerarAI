@@ -1,5 +1,5 @@
 // @ts-expect-error TS5097: extensión explícita para node --experimental-strip-types (guards).
-import { flattenNavItems, NAV_SECTIONS, ROUTE_CATALOG, type NavItem } from '../constants.ts';
+import { flattenNavItems, navSubtreeOwner, NAV_SECTIONS, ROUTE_CATALOG, type NavItem } from '../constants.ts';
 import type { TranslationKey } from '@/lib/i18n/messages';
 
 /** Nombre canonico de cada hub: el del menu lateral (NAV_SECTIONS). */
@@ -124,7 +124,10 @@ export function buildCrumbs(pathname: string): Crumb[] {
   if (crumbParent && crumbParent.href !== anchor.href) {
     crumbs.push({ href: crumbParent.href, labelKey: canonicalNameKey(crumbParent.href) ?? crumbParent.labelKey });
   }
-  crumbs.push({ href: anchor.href, labelKey: canonicalNameKey(anchor.href) ?? anchor.labelKey });
+  // Los conceptos son hijos de Aprender en la interfaz, no del listado de
+  // inversores. Los segmentos siguientes mantienen su URL original.
+  const visibleAnchor = navSubtreeOwner(pathname) ?? anchor;
+  crumbs.push({ href: visibleAnchor.href, labelKey: canonicalNameKey(visibleAnchor.href) ?? visibleAnchor.labelKey });
 
   // Segmentos restantes: hijo declarado del nav, sub-ruta con nombre o el
   // propio identificador (ticker, screenId).
