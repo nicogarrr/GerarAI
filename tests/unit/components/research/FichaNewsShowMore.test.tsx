@@ -32,7 +32,10 @@ describe('FichaNewsShowMore', () => {
         // Los literales equivalen a FICHA_NEWS_SHOW_MORE_MOBILE+1 y
         // _DESKTOP+1 (Tailwind no genera clases interpoladas; los valores de
         // las constantes los fija tests/unit/ficha-news-display.test.ts).
-        expect(section?.className).toContain('[&>div>table>tbody>tr:nth-of-type(n+4)]:hidden');
+        // El selector de móvil sin límite de ancho también ocultaba la 4.ª y la 5.ª
+        // en escritorio, donde ni siquiera hay botón para recuperarlas.
+        expect(section).toHaveClass('max-md:[&>div>table>tbody>tr:nth-of-type(n+4)]:hidden');
+        expect(section).not.toHaveClass('[&>div>table>tbody>tr:nth-of-type(n+4)]:hidden');
         expect(section?.className).toContain('md:[&>div>table>tbody>tr:nth-of-type(n+6)]:hidden');
         expect(section).toHaveAttribute('data-expanded', 'false');
     });

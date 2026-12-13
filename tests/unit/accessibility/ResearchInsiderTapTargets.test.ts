@@ -70,7 +70,7 @@ describe('ChangesSinceVisit: «Marcar como leído» a 44px en móvil', () => {
 });
 
 describe('NewsEventsFlow: píldora «Revisar» a 44px en móvil', () => {
-    it('min-h real con salida md:min-h-0 (vecinos interactivos: sin pseudo)', () => {
-        expect(flow).toContain('inline-flex min-h-11 items-center rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200 md:min-h-0');
+    it('min-h real hasta que quepan las columnas (vecinos interactivos: sin pseudo)', () => {
+        expect(flow).toContain('inline-flex min-h-11 items-center rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200 md:@2xl:min-h-0');
     });
 });

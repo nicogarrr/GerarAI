@@ -390,14 +390,13 @@ export async function NewsEventsFlow({
         {/* F176: sin contain, Chrome propaga el overflow horizontal de la
             tabla al documento entero (zoom-out y recorte en movil) aunque la
             region ya scrolla por dentro; layout+paint lo contiene aqui. */}
-        {/* Tabla responsiva UNICA (2026-11-14): un evento = una fila; en movil
-            la fila es tarjeta con etiquetas md:hidden por celda y el titular
-            sale completo (la tabla de 5 columnas lo cortaba en pantallas
-            estrechas). */}
-        <div aria-label={t('research.flow.regionAria')} className="scroll-affordance-x overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}>
-          <table className="block w-full text-left text-sm md:table md:min-w-[650px]">
+        {/* Una sola fila por evento. En tablet con la barra lateral abierta
+            puede haber menos de 650 px útiles aunque el viewport sea md.
+            Solo pasamos de tarjeta a columnas cuando caben en la región. */}
+        <div aria-label={t('research.flow.regionAria')} className="@container scroll-affordance-x overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}>
+          <table className="block w-full text-left text-sm md:@2xl:table md:@2xl:min-w-[650px]">
             <caption className="sr-only">{t('research.flow.caption')}</caption>
-            <thead className="hidden text-xs uppercase text-gray-500 md:table-header-group">
+            <thead className="hidden text-xs uppercase text-gray-500 md:@2xl:table-header-group">
               <tr>
                 <th className="border-b border-gray-800 py-2" scope="col">{t('research.flow.colTicker')}</th>
                 <th className="border-b border-gray-800 px-3 py-2" scope="col">{t('research.flow.colDate')}</th>
@@ -406,11 +405,11 @@ export async function NewsEventsFlow({
                 <th className="border-b border-gray-800 px-3 py-2" scope="col">{t('research.flow.colStatus')}</th>
               </tr>
             </thead>
-            <tbody className="block space-y-3 md:table-row-group md:space-y-0">
+            <tbody className="block space-y-3 md:@2xl:table-row-group md:@2xl:space-y-0">
               {events.map((event) => (
-                <tr key={event.id} className="block break-words rounded-lg border border-gray-800 bg-black/20 p-3 align-top md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:bg-transparent md:p-0 md:last:border-0">
-                  <th className="flex flex-wrap items-center gap-x-2 text-left text-sm font-semibold md:table-cell md:w-28 md:min-w-28 md:py-2.5" scope="row">
-                    <span className="block basis-full text-xs font-normal normal-case text-gray-500 md:hidden">{t('research.flow.colTicker')}</span>
+                <tr key={event.id} className="block break-words rounded-lg border border-gray-800 bg-black/20 p-3 align-top md:@2xl:table-row md:@2xl:rounded-none md:@2xl:border-0 md:@2xl:border-b md:@2xl:border-gray-900 md:@2xl:bg-transparent md:@2xl:p-0 md:@2xl:last:border-0">
+                  <th className="flex flex-wrap items-center gap-x-2 text-left text-sm font-semibold md:@2xl:table-cell md:@2xl:w-28 md:@2xl:min-w-28 md:@2xl:py-2.5" scope="row">
+                    <span className="block basis-full text-xs font-normal normal-case text-gray-500 md:@2xl:hidden">{t('research.flow.colTicker')}</span>
                     {event.ticker ? (
                       <Link
                         className="inline-flex min-h-11 min-w-11 items-center text-teal-300 hover:text-teal-200"
@@ -439,27 +438,27 @@ export async function NewsEventsFlow({
                       <CoverageChip event={event} t={t} />
                     </div>
                   </th>
-                  <td className="block min-w-0 text-gray-400 md:table-cell md:min-w-[120px] md:px-3 md:py-2.5">
-                    <span className="block text-xs text-gray-500 md:hidden">{t('research.flow.colDate')}</span>
+                  <td className="block min-w-0 text-gray-400 md:@2xl:table-cell md:@2xl:min-w-[120px] md:@2xl:px-3 md:@2xl:py-2.5">
+                    <span className="block text-xs text-gray-500 md:@2xl:hidden">{t('research.flow.colDate')}</span>
                     {event.date_source === 'source' ? <div data-testid="news-relative-date">{formatTimeAgo(event.date, Date.now(), locale)}</div> : null}
                     <div className="mt-0.5 text-xs text-gray-500">{eventDateText(event.date, locale)}</div>
                     <DateNotes event={event} t={t} />
                   </td>
-                  <td className="block text-gray-300 md:table-cell md:max-w-[420px] md:px-3 md:py-2.5">
-                    <span className="block text-xs text-gray-500 md:hidden">{t('research.flow.colHeadline')}</span>
+                  <td className="block text-gray-300 md:@2xl:table-cell md:@2xl:max-w-[420px] md:@2xl:px-3 md:@2xl:py-2.5">
+                    <span className="block text-xs text-gray-500 md:@2xl:hidden">{t('research.flow.colHeadline')}</span>
                     <NewsHeadline event={event} />
                     <NewsSummary event={event} />
                     <div className="mt-1 text-xs text-gray-500">{event.source || naFor(locale)}<PrimarySourceChip event={event} t={t} /></div>
                   </td>
-                  <td className="block md:table-cell md:px-3 md:py-2.5 md:text-center">
-                    <span className="block text-left text-xs text-gray-500 md:hidden">{t('research.flow.colMateriality')}</span>
+                  <td className="block md:@2xl:table-cell md:@2xl:px-3 md:@2xl:py-2.5 md:@2xl:text-center">
+                    <span className="block text-left text-xs text-gray-500 md:@2xl:hidden">{t('research.flow.colMateriality')}</span>
                     <MaterialityIndicator score={event.materiality_score} t={t} />
                     <div className="mt-1">
                       <ImpactBadge direction={event.impact_direction} eventType={event.event_type} t={t} locale={locale} />
                     </div>
                   </td>
-                  <td className="block text-gray-300 md:table-cell md:py-2.5">
-                    <span className="block text-xs text-gray-500 md:hidden">{t('research.flow.colStatus')}</span>
+                  <td className="block text-gray-300 md:@2xl:table-cell md:@2xl:py-2.5">
+                    <span className="block text-xs text-gray-500 md:@2xl:hidden">{t('research.flow.colStatus')}</span>
                     {event.requires_update ? (
                       event.ticker ? (
                         <Link
@@ -467,9 +466,9 @@ export async function NewsEventsFlow({
                           // Medido a 375 px (29-nov-2026): la píldora quedaba en
                           // ~18 px de alto. min-h real, no pseudo: la celda tiene
                           // vecinos interactivos (mismo criterio que la lista de
-                          // eventos del gráfico, 18-nov-2026). md:min-h-0 devuelve
+                          // eventos del gráfico, 18-nov-2026). md:@2xl:min-h-0 devuelve
                           // el ritmo denso de escritorio.
-                          className="inline-flex min-h-11 items-center rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200 md:min-h-0"
+                          className="inline-flex min-h-11 items-center rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200 md:@2xl:min-h-0"
                           href={reviewHref(event.ticker)}
                         >
                           {t('research.flow.review')}
@@ -485,11 +484,11 @@ export async function NewsEventsFlow({
                 </tr>
               ))}
               {!events.length ? (
-                <tr className="block md:table-row">
-                  <td className="block p-0 md:table-cell" colSpan={5}>
+                <tr className="block md:@2xl:table-row">
+                  <td className="block p-0 md:@2xl:table-cell" colSpan={5}>
                     <EmptyState
                       action={<EmptyLink href="/knowledge?tab=subir">{t('research.flow.emptyAction')}</EmptyLink>}
-                      className="rounded-lg border border-gray-800 p-4 md:rounded-none md:border-0 md:p-6"
+                      className="rounded-lg border border-gray-800 p-4 md:@2xl:rounded-none md:@2xl:border-0 md:@2xl:p-6"
                       description={lane === 'macro' ? t('research.flow.emptyMacroDescription') : t('research.flow.emptyLaneDescription')}
                       title={
                         lane === 'para-ti' && !portfolioTickers.length && !watchlistTickers.length
