@@ -16228,6 +16228,49 @@
         "title": "PortfolioAttributionPositionOut",
         "type": "object"
       },
+      "PortfolioBenchmarkComponentOut": {
+        "properties": {
+          "asset_class": {
+            "title": "Asset Class",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "total_return": {
+            "title": "Total Return",
+            "type": "boolean"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "label",
+          "weight",
+          "currency",
+          "asset_class",
+          "region",
+          "total_return"
+        ],
+        "title": "PortfolioBenchmarkComponentOut",
+        "type": "object"
+      },
       "PortfolioBenchmarkOut": {
         "properties": {
           "alpha_annualized": {
@@ -16252,6 +16295,11 @@
             ],
             "title": "Benchmark Annualized"
           },
+          "benchmark_id": {
+            "default": "sp500",
+            "title": "Benchmark Id",
+            "type": "string"
+          },
           "benchmark_twr": {
             "anyOf": [
               {
@@ -16263,6 +16311,13 @@
             ],
             "title": "Benchmark Twr"
           },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioBenchmarkComponentOut"
+            },
+            "title": "Components",
+            "type": "array"
+          },
           "information_ratio": {
             "anyOf": [
               {
@@ -16273,6 +16328,33 @@
               }
             ],
             "title": "Information Ratio"
+          },
+          "kind": {
+            "default": "single",
+            "enum": [
+              "single",
+              "blend",
+              "custom"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "methodology": {
+            "default": "",
+            "title": "Methodology",
+            "type": "string"
+          },
+          "missing_components": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Components",
+            "type": "array"
           },
           "observations": {
             "title": "Observations",
@@ -26489,7 +26571,7 @@
         "type": "object"
       },
       "ThesisHistoryValuationOut": {
-        "description": "Valor razonable persistido en esa versión; withheld_reason lo marca archivado.",
+        "description": "Valor razonable persistido en esa versi\u00f3n; withheld_reason lo marca archivado.",
         "properties": {
           "base_value": {
             "anyOf": [
@@ -106688,6 +106770,24 @@
               "minimum": 1,
               "title": "Years",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Benchmark"
             }
           },
           {
