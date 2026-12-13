@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useRef, useState } from 'react';
+import { use, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { extendedQuoteLabel, quoteDate, quoteTime, quoteSessionDate, type ExtendedQuote } from '@/lib/market/extended-quote';
@@ -42,8 +42,16 @@ export function CompanyHeaderQuote({
     compact = false,
     defaultRange,
     defaultChartType,
+    children,
 }: {
     snapshot: CompanyMarketSnapshot;
+    /**
+     * Ranura entre el precio y la tira OHLC/gráfico: la jerarquía de la
+     * primera pantalla es identidad → precio → decisión → detalle. La
+     * decisión compacta (<xl) vive aquí para no empujar el precio bajo el
+     * primer viewport ni quedar ella bajo el gráfico.
+     */
+    children?: ReactNode;
     defaultRange?: '1D' | '5D' | '1M' | '1A';
     defaultChartType?: 'line' | 'candles';
     /** Vistas secundarias: solo precio y variación; la franja OHLC y el gráfico viven en Resumen. */
@@ -214,6 +222,7 @@ export function CompanyHeaderQuote({
                     {useFallback || (settled && !showPrice) ? <p className="mt-1 text-sm text-gray-400">{t('research.headerQuote.liveUnavailable')}</p> : null}
                 </div>
             </div>
+            {children}
             {compact ? null : <div className="min-w-0 max-w-full">
                 <dl className="grid min-w-0 grid-cols-2 gap-x-3 border-y border-gray-800 sm:grid-cols-4 sm:gap-x-0 sm:divide-x sm:divide-gray-800" data-testid="company-metric-strip">
                     {(useFallback ? [
