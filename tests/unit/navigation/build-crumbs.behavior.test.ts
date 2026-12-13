@@ -13,8 +13,10 @@ describe('breadcrumb route behaviour', () => {
 
     it.each([
         ['/research/news', ['nav.items.inicio', 'nav.research', 'nav.items.noticias']],
-        ['/research/sources', ['nav.items.inicio', 'nav.research', 'nav.items.fuentes']],
-        ['/inversores/canales', ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.canales']],
+        // /research/sources ya no es pestaña (redirect a la ficha): sin
+        // entrada en el catálogo, la miga ancla en Research y el segmento
+        // sobrante se humaniza.
+        ['/research/sources', ['nav.items.inicio', 'nav.research', 'Sources']],
         // Grafo sin entrada en el catálogo (A12 en vivo: roto de forma
         // determinista, enlace quitado): sin ancla, solo Inicio.
         ['/knowledge-graph', ['nav.items.inicio']],
@@ -31,11 +33,14 @@ describe('breadcrumb route behaviour', () => {
         expect(labels(path as string)).toEqual(expected);
     });
 
-    it('routes a cross-hub parent to the actual library, never the URL parent', () => {
-        const crumbs = buildCrumbs('/inversores/canales');
-        expect(crumbs[1]).toMatchObject({ href: '/knowledge', labelKey: 'nav.items.knowledge' });
-        expect(crumbs.at(-1)?.href).toBe('/inversores/canales');
-        expect(crumbs.some((crumb) => crumb.href === '/inversores')).toBe(false);
+    it('retired investor routes anchor on Inversores, never on the library', () => {
+        // /inversores/canales y /videos redirigen (next.config.ts); si alguna
+        // miga se pintara, su ancla es /inversores, no Biblioteca.
+        for (const path of ['/inversores/canales', '/inversores/videos']) {
+            const crumbs = buildCrumbs(path);
+            expect(crumbs[1]).toMatchObject({ href: '/inversores', labelKey: 'nav.items.inversores' });
+            expect(crumbs.some((crumb) => crumb.href === '/knowledge')).toBe(false);
+        }
     });
 
     it('keeps ticker casing and cumulative hrefs for unknown research children', () => {
