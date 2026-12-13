@@ -265,7 +265,16 @@ describe('excepciones públicas sondas de observabilidad: propiedades exigidas',
         it(`${rel}: existe, sin sesión/cookies y con coalescing anti-amplificación`, () => {
             assert.ok(source, `falta la sonda pública ${rel}`);
             assert.doesNotMatch(source, /requireAuthenticatedUser|cookies\(|researchIdentityHeaders/);
-            assert.match(source, /cachedPublicProbe\(/, 'sin coalescing/caché de sonda');
+            // backend-status delega la sonda en lib/system/backend-status-probe
+            // (r33: /estado la espera en servidor compartiendo la caché); el
+            // coalescing se audita donde vive, no en el envoltorio HTTP.
+            const probeSource = rel === 'app/api/backend-status/route.ts'
+                ? readFileSync(join(root, 'lib', 'system', 'backend-status-probe.ts'), 'utf8')
+                : source;
+            assert.match(probeSource, /cachedPublicProbe\(/, 'sin coalescing/caché de sonda');
+            if (rel === 'app/api/backend-status/route.ts') {
+                assert.match(source, /getBackendStatusProbe\(/, 'la ruta no usa la sonda compartida');
+            }
             assert.match(source, /export const dynamic = 'force-dynamic'/);
             assert.match(source, /'Cache-Control': 'no-store'/);
             assert.doesNotMatch(source, /export (async function|const) (POST|PUT|PATCH|DELETE)/);
@@ -279,7 +288,7 @@ describe('excepciones públicas sondas de observabilidad: propiedades exigidas',
         assert.match(dataSources, /AGGREGATED_STATUSES/);
         // El proxy nunca reenvía credenciales del cliente al backend.
         assert.doesNotMatch(dataSources, /request\.headers/);
-        const backendStatus = files.find((f) => f.rel === 'app/api/backend-status/route.ts')?.source ?? '';
+        const backendStatus = readFileSync(join(root, 'lib', 'system', 'backend-status-probe.ts'), 'utf8');
         assert.match(backendStatus, /VERSION_PATTERN/, 'versión pública sin lista blanca');
     });
 });

@@ -3,17 +3,24 @@
 import { useEffect, useState } from 'react';
 
 import { useT } from '@/lib/i18n/client';
+import type { BackendStatus } from '@/lib/system/backend-status-probe';
 
-type Status = 'loading' | 'ok' | 'degraded' | 'down' | 'unknown';
+type Status = 'loading' | BackendStatus | 'unknown';
 
 /**
- * Estado público del servicio: lee la sonda ya existente
- * (/api/backend-status, cacheada 5 s en servidor) y la traduce a lenguaje
- * llano. Sin datos internos: solo operativo/degradado/caído.
+ * Estado público del servicio: traduce la sonda a lenguaje llano. Sin
+ * datos internos: solo operativo/degradado/caído.
+ *
+ * `initialStatus` viene resuelto del servidor (/estado espera la sonda
+ * compartida), así el primer pintado ya dice el estado real en vez de
+ * «Comprobando…». Al montar se refresca contra /api/backend-status
+ * (cacheada 5 s en servidor) por si el estado cambió tras el SSR; si el
+ * refresco falla, se conserva el estado del servidor en vez de degradar
+ * a «desconocido» lo que el servidor sí supo.
  */
-export default function ServiceStatus() {
+export default function ServiceStatus({ initialStatus }: { initialStatus?: BackendStatus }) {
     const t = useT();
-    const [status, setStatus] = useState<Status>('loading');
+    const [status, setStatus] = useState<Status>(initialStatus ?? 'loading');
 
     useEffect(() => {
         let cancelled = false;
@@ -24,13 +31,13 @@ export default function ServiceStatus() {
                 if (body?.status === 'ok') setStatus('ok');
                 else if (body?.status === 'degraded') setStatus('degraded');
                 else if (body?.status === 'down' || res.status === 503) setStatus('down');
-                else setStatus('unknown');
+                else if (!initialStatus) setStatus('unknown');
             })
             .catch(() => {
-                if (!cancelled) setStatus('unknown');
+                if (!cancelled && !initialStatus) setStatus('unknown');
             });
         return () => { cancelled = true; };
-    }, []);
+    }, [initialStatus]);
 
     const label = {
         loading: t('help.status.loading'),

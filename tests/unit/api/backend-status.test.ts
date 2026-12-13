@@ -8,6 +8,7 @@ vi.hoisted(() => {
 });
 
 import { GET } from '@/app/api/backend-status/route';
+import { getBackendStatus } from '@/lib/system/backend-status-probe';
 import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
 
 const fetchMock = vi.fn();
@@ -104,5 +105,33 @@ describe('/api/backend-status: version y motivo', () => {
         );
         const res = await GET();
         expect(await res.json()).toEqual({ status: 'ok' });
+    });
+});
+
+// r33: /estado espera la misma sonda en el servidor para pintar el estado
+// real en el HTML inicial (antes solo «Comprobando…» hasta montar el
+// cliente). getBackendStatus nunca rechaza: caído es 'down', no excepción.
+describe('getBackendStatus: estado en lenguaje llano para SSR de /estado', () => {
+    it('backend ok -> ok', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ok', database: 'ok', schema: [] }));
+        await expect(getBackendStatus()).resolves.toBe('ok');
+    });
+
+    it('backend degradado -> degraded', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'degraded', database: 'error:X', schema: [] }));
+        await expect(getBackendStatus()).resolves.toBe('degraded');
+    });
+
+    it('backend sin red -> down, sin rechazar', async () => {
+        fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+        await expect(getBackendStatus()).resolves.toBe('down');
+    });
+
+    it('comparte la caché de 5 s con /api/backend-status: una sola sonda', async () => {
+        fetchMock.mockResolvedValue(upstream(200, { status: 'ok', database: 'ok', schema: [] }));
+        await expect(getBackendStatus()).resolves.toBe('ok');
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });
