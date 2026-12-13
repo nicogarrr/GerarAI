@@ -45,7 +45,7 @@ export default async function CriptoPage() {
     if (senalesRes.status === 'fulfilled') senales = senalesRes.value;
     if (informeRes.status === 'fulfilled') informe = informeRes.value;
     return (
-        <main className="mx-auto w-full max-w-3xl">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('markets.cripto.title')}<InfoTip label={t('markets.cripto.title')}><p>{t('markets.cripto.intro')}</p></InfoTip></h1>
             <div className="mt-6 flex flex-col gap-8">
                 <FearGreedSection
