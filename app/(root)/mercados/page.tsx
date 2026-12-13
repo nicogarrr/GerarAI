@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -5,9 +6,12 @@ import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
 import { getFreeIndicators } from '@/lib/actions/free-sources.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { horizonDefaults } from '@/lib/profile/horizon';
+import { horizonDefaults, type TradingHorizon } from '@/lib/profile/horizon';
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
 import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import type { Formatters } from '@/lib/format';
+import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 export const dynamic = 'force-dynamic';
@@ -32,22 +36,66 @@ const MODULE_LINKS: Record<string, { href: string; labelKey: TranslationKey }> =
     taxes: { href: '/taxes', labelKey: 'markets.horizon.modules.taxes' },
 };
 
-export default async function MercadosPage() {
-    const t = await getT();
-    const fmt = await getFormat();
-    // Si Yahoo falla ahora, el panel arranca vacio y reintenta solo al minuto:
-    // el error inicial nunca deja la pagina en blanco.
+/**
+ * Fuentes gratuitas sin clave tras flag (apagado por defecto): si el
+ * flag está apagado o una fuente falla, no se pinta ninguna cifra.
+ * Sección diferida: sus tres lecturas externas (hasta 8 s cada una) ya
+ * no bloquean la cabecera ni el panel de cotizaciones.
+ */
+async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHorizon | null; t: TranslateFn; fmt: Formatters }) {
+    const free = await getFreeIndicators(horizon).catch(() => ({ enabled: false, indicators: [] }));
+    if (!free.enabled) return null;
+    return (
+        <section aria-label={t('markets.horizon.freeTitle')} className="mb-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
+            <h2 className="text-sm font-semibold text-gray-200">{t('markets.horizon.freeTitle')}</h2>
+            <ul className="mt-2 space-y-1 text-sm text-gray-300">
+                {free.indicators.map((item) => (
+                    <li key={item.id} className="flex flex-wrap justify-between gap-2">
+                        <span>{t(item.labelKey as TranslationKey)}</span>
+                        <span className="tabular-nums">
+                            {item.unit === 'percent'
+                                ? fmt.formatPercent(item.value, { fromRatio: false })
+                                : item.unit === 'usd'
+                                    ? fmt.formatMoneyCompact(item.value, 'USD')
+                                    : fmt.formatNumber(item.value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
+                            {' · '}{item.date}{' · '}{item.source}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            {free.indicators.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-400">{t('markets.horizon.freeNone')}</p>
+            ) : null}
+        </section>
+    );
+}
+
+/**
+ * Panel de cotizaciones diferido tras Suspense: la ronda a Yahoo (con la
+ * caché SWR normalmente instantánea; en frío, segundos) llega en streaming
+ * sin retener cabecera ni accesos. Si Yahoo falla ahora, el panel arranca
+ * vacío y reintenta solo al minuto: el error inicial nunca deja la página
+ * en blanco.
+ */
+async function LiveMarketsSection() {
     const initial = await getLiveMarkets().catch(() => null);
-    // El horizonte ordena los accesos de cada perfil (intradía: alertas,
-    // paper y riesgo primero; largo: tesis, DCA y fiscalidad). Orden, no
-    // exclusión: todo sigue accesible desde el menú.
-    const horizon = await requireAuthenticatedUser().then((u) => u.tradingHorizon).catch(() => null);
+    return <LiveMarketsPanel initial={initial} />;
+}
+
+export default async function MercadosPage() {
+    // i18n y sesión en paralelo (antes: cadena secuencial t → formato →
+    // Yahoo → sesión → fuentes gratuitas reteniendo el primer byte).
+    const [t, fmt, horizon] = await Promise.all([
+        getT(),
+        getFormat(),
+        // El horizonte ordena los accesos de cada perfil (intradía: alertas,
+        // paper y riesgo primero; largo: tesis, DCA y fiscalidad). Orden, no
+        // exclusión: todo sigue accesible desde el menú.
+        requireAuthenticatedUser().then((u) => u.tradingHorizon).catch(() => null),
+    ]);
     const modules = horizonDefaults(horizon).primaryModules
         .map((id) => MODULE_LINKS[id])
         .filter(Boolean);
-    // Fuentes gratuitas sin clave tras flag (apagado por defecto): si el
-    // flag está apagado o una fuente falla, no se pinta ninguna cifra.
-    const free = await getFreeIndicators(horizon).catch(() => ({ enabled: false, indicators: [] }));
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <PageHeader
@@ -61,30 +109,20 @@ export default async function MercadosPage() {
                     </Link>
                 ))}
             </nav>
-            {free.enabled ? (
-                <section aria-label={t('markets.horizon.freeTitle')} className="mb-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
-                    <h2 className="text-sm font-semibold text-gray-200">{t('markets.horizon.freeTitle')}</h2>
-                    <ul className="mt-2 space-y-1 text-sm text-gray-300">
-                        {free.indicators.map((item) => (
-                            <li key={item.id} className="flex flex-wrap justify-between gap-2">
-                                <span>{t(item.labelKey as TranslationKey)}</span>
-                                <span className="tabular-nums">
-                                    {item.unit === 'percent'
-                                        ? fmt.formatPercent(item.value, { fromRatio: false })
-                                        : item.unit === 'usd'
-                                            ? fmt.formatMoneyCompact(item.value, 'USD')
-                                            : fmt.formatNumber(item.value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
-                                    {' · '}{item.date}{' · '}{item.source}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                    {free.indicators.length === 0 ? (
-                        <p className="mt-2 text-sm text-gray-400">{t('markets.horizon.freeNone')}</p>
-                    ) : null}
-                </section>
-            ) : null}
-            <LiveMarketsPanel initial={initial} />
+            <Suspense fallback={null}>
+                <FreeIndicatorsSection horizon={horizon} t={t} fmt={fmt} />
+            </Suspense>
+            <Suspense
+                fallback={(
+                    <div aria-busy="true" aria-label={t('common.states.loading')} className="mt-4 space-y-2" role="status">
+                        <Skeleton className="h-4 w-48" />
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-64 w-full" />
+                    </div>
+                )}
+            >
+                <LiveMarketsSection />
+            </Suspense>
         </main>
     );
 }

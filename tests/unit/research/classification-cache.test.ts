@@ -47,9 +47,16 @@ describe('cachedClassification', () => {
             const cache = new RequestCache();
             const load = vi.fn(async () => ok());
             await cachedClassification(1, ['A'], load, cache, 60);
-            vi.advanceTimersByTime(59_000);
+            vi.advanceTimersByTime(47_000);
             await cachedClassification(1, ['A'], load, cache, 60);
             expect(load).toHaveBeenCalledTimes(1);
+            // Precálculo: pasado el 80% del TTL (48 s) una lectura dispara
+            // el recálculo en fondo sin bloquear; al llegar el TTL ya está
+            // recalculado y no hay una tercera carga.
+            vi.advanceTimersByTime(12_000);
+            await cachedClassification(1, ['A'], load, cache, 60);
+            expect(load).toHaveBeenCalledTimes(2);
+            await vi.advanceTimersByTimeAsync(0);
             vi.advanceTimersByTime(2_000);
             await cachedClassification(1, ['A'], load, cache, 60);
             expect(load).toHaveBeenCalledTimes(2);
@@ -71,18 +78,47 @@ describe('limpieza y constantes', () => {
     it('el TTL por defecto es 60 s', () => {
         expect(CLASSIFICATION_TTL_SECONDS).toBe(60);
     });
-    it('purga entradas caducadas (>=120 s) de otras claves y conserva las vigentes', async () => {
+    it('purga entradas agotada su ventana stale y conserva las vigentes', async () => {
         vi.useFakeTimers();
         try {
             const cache = new RequestCache();
             const load = vi.fn(async () => ok());
             await cachedClassification(1, ['OLD'], load, cache);
+            // Dentro de la ventana stale (TTL 60 + 600) la entrada se retiene
+            // para servirla al instante mientras se recalcula: no se purga.
             vi.advanceTimersByTime(121_000);
             await cachedClassification(2, ['NEW'], load, cache);
-            await cachedClassification(2, ['NEW'], load, cache);
-            expect(load).toHaveBeenCalledTimes(2);
             const internal = (cache as unknown as { cache: Map<string, unknown> }).cache;
+            expect(internal.size).toBe(2);
+            // Agotada la ventana stale, la limpieza oportunista sí purga.
+            vi.advanceTimersByTime(600_000);
+            await cachedClassification(2, ['NEW'], load, cache);
             expect(internal.size).toBe(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+    it('caducada: sirve la clasificación anterior al instante y recalcula en fondo (SWR)', async () => {
+        vi.useFakeTimers();
+        try {
+            const cache = new RequestCache();
+            type Classification = { snapshots: Record<string, number>; unreadable: Set<string> };
+            let resolveRefresh!: (value: Classification) => void;
+            const load = vi.fn<() => Promise<Classification>>()
+                .mockResolvedValueOnce({ snapshots: { A: 1 }, unreadable: new Set<string>() })
+                .mockReturnValueOnce(new Promise<Classification>((resolve) => { resolveRefresh = resolve; }));
+            const first = await cachedClassification(1, ['A'], load, cache, 60);
+            expect(first.snapshots).toEqual({ A: 1 });
+            vi.advanceTimersByTime(61_000);
+            // No bloquea los 5,7-14,9 s del recálculo: anterior al instante.
+            const stale = await cachedClassification(1, ['A'], load, cache, 60);
+            expect(stale.snapshots).toEqual({ A: 1 });
+            expect(load).toHaveBeenCalledTimes(2);
+            resolveRefresh({ snapshots: { A: 2 }, unreadable: new Set<string>() });
+            await vi.advanceTimersByTimeAsync(0);
+            const fresh = await cachedClassification(1, ['A'], load, cache, 60);
+            expect(fresh.snapshots).toEqual({ A: 2 });
+            expect(load).toHaveBeenCalledTimes(2);
         } finally {
             vi.useRealTimers();
         }
