@@ -27,7 +27,7 @@
     "metaDescription": "GerarAI turns company research into traceable, versioned theses: every claim keeps its source and every outcome reviews your forecast.",
     "ogTitle": "GerarAI: company research with traceable sources and versioned theses",
     "ogDescription": "Every claim keeps its source, every thesis has a version and every outcome checks your forecast. Public methodology.",
-    "kicker": "Fundamental investment Research OS",
+    "kicker": "Evidence-led investing, whatever your horizon",
     "titlePre": "",
     "titleHighlight": "Traceable",
     "titlePost": " theses that get checked against reality",
@@ -43,14 +43,8 @@
     "devicePc": "View on desktop",
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone",
-    "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources."
-  },
-  "tour": {
-    "title": "Explore GerarAI before signing in",
-    "product": "What you can do",
-    "journey": "The journey",
-    "transparency": "How to read the data",
-    "pricing": "View plans"
+    "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources.",
+    "accessNote": "We email you when your account is ready. No card required."
   },
   "product": {
     "kicker": "The full investment loop",

@@ -36,10 +36,10 @@ describe('landing: recorrido tesis viva + cartera reconciliada', () => {
         expect(all).not.toMatch(/rentabilidad garantizada|guaranteed returns|bate al mercado|beat the market|ganarás|you will earn/i);
     });
 
-    it('la sección existe en el componente y el tour la enlaza', () => {
+    it('la sección existe sin nav duplicada previa a la captura', () => {
         const src = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
         expect(src).toContain('id="landing-journey"');
-        expect(src).toContain('href="#landing-journey"');
-        expect(es.tour.journey).toBe('El recorrido');
+        expect(src).not.toContain('landing-tour-title');
+        expect(es.journey.kicker).toBe('El recorrido');
     });
 });
