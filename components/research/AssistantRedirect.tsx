@@ -22,7 +22,7 @@ export function AssistantRedirect({ ticker, reviewId }: { ticker?: string; revie
         router.replace(href);
     }, [router, href, ticker, reviewId]);
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-1 py-4 sm:px-4 sm:py-6">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 py-4 sm:py-6">
             <p className="text-sm text-gray-400">
                 {t('research.assistantRedirect.moved')}{' '}
                 <Link className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href={href}>{t('research.assistantRedirect.continue')}</Link>
