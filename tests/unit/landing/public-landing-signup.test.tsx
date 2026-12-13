@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ open: false, locale: 'es' as 'es' | 'en' }));
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => state.open }));
@@ -27,24 +27,14 @@ describe('PublicLanding: registro abierto o cerrado', () => {
         for (const link of screen.getAllByRole('link', { name: cta })) expect(link).toHaveAttribute('href', '/sign-up');
         expect((await generateMetadata()).openGraph).toMatchObject({ locale: locale === 'es' ? 'es_ES' : 'en_US' });
     });
-    it.each([['es', undefined], ['es', '1'], ['en', undefined], ['en', '1']] as const)(
-        'el recorrido %s respeta PRICING_PAGE_ENABLED=%s', async (locale, pricingFlag) => {
-            state.locale = locale;
-            vi.stubEnv('PRICING_PAGE_ENABLED', pricingFlag);
-            const { container } = render(await PublicLanding());
-            const { tour } = locale === 'es' ? es : en;
-            const nav = within(screen.getByRole('navigation', { name: tour.title }));
-            expect(nav.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-                [tour.product, '#landing-product'],
-                [tour.journey, '#landing-journey'],
-                [tour.transparency, '#landing-transparency'],
-                ...(pricingFlag === '1' ? [[tour.pricing, '/precios']] : []),
-            ]);
-            for (const id of ['landing-product', 'landing-journey', 'landing-transparency']) {
-                expect(container.querySelectorAll(`section#${id} h2`)).toHaveLength(1);
-            }
-        },
-    );
+    it.each(['es', 'en'] as const)('sin nav duplicada previa a la captura (%s)', async (locale) => {
+        state.locale = locale;
+        const { container } = render(await PublicLanding());
+        expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+        for (const id of ['landing-product', 'landing-journey', 'landing-transparency']) {
+            expect(container.querySelectorAll(`section#${id} h2`)).toHaveLength(1);
+        }
+    });
     it('el FAQ no afirma precio, invitación ni condiciones no verificadas', () => {
         expect(helpEs.faqs.item0.answer).toContain('La pantalla de acceso indica');
         expect(helpEn.faqs.item0.answer).toContain('The access page shows');
