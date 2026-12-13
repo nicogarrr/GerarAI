@@ -17,7 +17,7 @@ export type ProductModule = {
  */
 export const productModules: ProductModule[] = [
     { icon: FileSearch, title: 'Evidencia', description: 'Cada hecho y afirmación conserva su fuente.' },
-    { icon: Database, title: 'Modelo a largo plazo', description: 'Motores y supuestos adaptados a cada empresa.' },
+    { icon: Database, title: 'Modelo según tu plazo', description: 'Motores y supuestos adaptados a cada empresa y a tu horizonte: intradía, corto, medio o largo.' },
     { icon: GitBranch, title: 'Expectativa frente a realidad', description: 'Cada resultado revisa su previsión.' },
 ];
 
