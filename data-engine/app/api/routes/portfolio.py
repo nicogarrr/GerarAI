@@ -65,6 +65,7 @@ from app.schemas.api import (
 )
 from app.schemas.pagination import PageInfo, PaginatedResponse
 from app.services.async_bridge import run_from_any_context
+from app.services.benchmark_catalog import BenchmarkSpecError
 from app.services.audit_service import record_audit_event
 from app.services.company_resolver import resolve_company
 from app.services.connectors.ibkr import IBKRFlexClient
@@ -688,11 +689,24 @@ def portfolio_summary(db: Session = Depends(get_db)) -> dict:
 @router.get("/intelligence", response_model=PortfolioIntelligenceOut, response_model_exclude_unset=True)
 def portfolio_intelligence(
     years: int = Query(default=5, ge=1, le=20),
+    benchmark: str | None = Query(default=None, max_length=64),
     db: Session = Depends(get_db),
 ) -> dict:
+    """Analítica de cartera; ``benchmark`` elige la referencia de comparación.
+
+    Preset del catálogo (``msci_world``, ``global_60_40``…) o combinación a
+    medida (``custom:URTH:70,IEAG.AS:30``). Sin parámetro, S&P 500 como
+    siempre. Una referencia inválida es 422: nunca se mide contra otro
+    índice en silencio.
+    """
     # GC ciclico en pausa durante el calculo (misma respuesta; ver app/core/gc_pause.py).
     with gc_paused():
-        return PortfolioIntelligenceService().build(db, years=years)
+        try:
+            return PortfolioIntelligenceService().build(db, years=years, benchmark=benchmark)
+        except BenchmarkSpecError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from exc
 
 
 class WhatIfRequest(BaseModel):
