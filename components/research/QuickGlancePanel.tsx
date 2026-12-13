@@ -165,7 +165,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       })
       : null;
     const analystNotes = [
-      recorrido !== null ? t('research.glance.meanUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }) }) : null,
+      recorrido !== null && livePrice !== null ? t('research.glance.meanUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }), price: formatPrice(livePrice, analystTarget.currency) }) : null,
       firms > 0 ? firmsDate : null,
     ].filter((note): note is string => note !== null);
     rows.push(
