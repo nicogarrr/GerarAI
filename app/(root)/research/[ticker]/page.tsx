@@ -144,6 +144,7 @@ import { companyTypeLabel, etiquetaTierFuente,
 import { Button } from '@/components/ui/button';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Panel } from '@/components/ui/panel';
 import { PagedList } from '@/components/ui/pagination';
 import { Stat } from '@/components/ui/stat';
@@ -171,6 +172,7 @@ import {
   getResearchValuationWorkspace,
   importResearchDocumentFile,
   importResearchDocumentUrl,
+  importResearchSource,
   refreshCompanyResearchModel,
   type ResearchCalculatedMetric,
   type ResearchLongTermModel,
@@ -2048,13 +2050,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     ]);
     return (
       <div className="space-y-6">
-        <details className="rounded-lg border border-gray-800 bg-surface-1 p-4" data-testid="add-source">
+        <details className="rounded-lg border border-gray-800 bg-surface-1 p-4" data-testid="add-source" id="anadir-fuente">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{t('research.fichaAddSource')}</summary>
           <div className="mt-4">
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Panel title={t('research.fichaUploadPrimarySource')}><MutationForm aria-label={t('research.fichaUploadFormAria')} action={importResearchDocumentFile} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocUploaded')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><FileUploadInput name="file" required /><Button type="submit">{t('research.fichaUpload')}</Button></MutationForm></Panel>
           <Panel title={t('research.fichaImportFromUrl')}><MutationForm aria-label={t('research.fichaImportUrlFormAria')} action={importResearchDocumentUrl} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocImported')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocUrlLabel')}<Input className="min-h-11" name="url" type="url" placeholder="https://..." required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocSourceTypeLabel')}<Input className="min-h-11" name="source_type" placeholder="sec_filing / investor_relations" defaultValue="url" /></label><Button type="submit">{t('research.fichaImport')}</Button></MutationForm></Panel>
         </div>
+        <div className="mt-6"><Panel title={t('research.sourcesPage.pasteText')}><MutationForm aria-label={t('research.sourcesPage.pasteFormAria')} action={importResearchSource} className="grid grid-cols-1 gap-3" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedSource')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.colTitle')}<Input className="min-h-11" name="title" placeholder={t('research.sourcesPage.titleExample')} required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.sourceType')}<select id="manual-source-type" name="source_type" defaultValue="manual_upload" className="h-11 min-w-0 max-w-full rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 sm:text-sm"><option value="manual_upload">{t('research.sourcesPage.optUserText')}</option><option value="manual_transcript">{t('research.sourcesPage.typeTranscript')}</option><option value="company_ir">{t('research.sourcesPage.typeCompanyIr')}</option></select></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fPeriod')}<Input className="min-h-11" name="period" placeholder={t('research.sourcesPage.periodExample')} /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fUrl')}<Input className="min-h-11" name="source_url" placeholder="https://..." /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fText')}<Textarea className="min-h-[180px] border-gray-800 bg-black/30 text-gray-200 focus-visible:ring-teal-500" name="text" placeholder={t('research.sourcesPage.textPlaceholder')} required /></label><Button className="w-full sm:w-fit" type="submit">{t('research.sourcesPage.importSource')}</Button></MutationForm></Panel></div>
           </div>
         </details>
         {/* F249: las fichas enlazan a la fuente primaria cuando el
@@ -2096,7 +2099,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             />
           ) : (
             <EmptyState
-              action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=fuentes`}>{t('research.fichaImportFirstDoc')}</EmptyLink>}
+              action={<EmptyLink href="#anadir-fuente">{t('research.fichaImportFirstDoc')}</EmptyLink>}
               title={t('research.fichaNoDocsIngested')}
             />
           )}
