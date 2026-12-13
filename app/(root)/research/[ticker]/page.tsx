@@ -32,6 +32,7 @@ import CompanyActionsMenu from '@/components/research/CompanyActionsMenu';
 import { BrainAskForm, ThesisAudioPlayer, ThesisExportMenu, TranscriptPdfButton } from '@/components/research/FichaViewLazy';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
 import { collapseVersionHistory, versionHistoryBadges } from '@/lib/research/version-history';
+import { FairValueHistoryPanel } from '@/components/research/FairValueHistoryPanel';
 import { ListingStaleBanner } from '@/components/research/ListingStaleBanner';
 import { formatPeerValue, peerMedianText } from '@/lib/research/peer-format';
 import { groupClaimsByVersion } from '@/lib/research/claim-groups';
@@ -1640,6 +1641,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             </span>
           </summary>
           <div className="mt-4">
+            <FairValueHistoryPanel versions={data.history} currency={company.currency} locale={locale} />
             {data.historyDetail.history.length === 0 ? (
               <EmptyState title={t('research.fichaNoVersionHistory')} />
             ) : (
