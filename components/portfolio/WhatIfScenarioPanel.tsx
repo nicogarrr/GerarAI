@@ -9,6 +9,8 @@ import {
     type PortfolioWhatIfScenario,
 } from '@/lib/actions/portfolio.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
+import { whatIfDecimal } from '@/lib/portfolio/what-if-decimal';
 import type { WhatIfHolding } from '@/components/portfolio/WhatIfSimulator';
 
 type ScenarioKind = 'currency' | 'concentration' | 'rates';
@@ -19,13 +21,22 @@ type ScenarioKind = 'currency' | 'concentration' | 'rates';
  * Muestra qué posiciones explican el impacto, cuáles quedan sin datos y
  * qué supuesto se usó; las contribuciones suman el total al céntimo.
  */
-export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHolding[] }) {
+export default function WhatIfScenarioPanel({ holdings, baseCurrency }: { holdings: WhatIfHolding[]; baseCurrency: string }) {
+    if (holdings.length === 0) return null;
+    // Es exposición a la divisa mayor (GBp/GBX → GBP), no conversión de precios.
+    const base = chartPriceUnit(baseCurrency?.trim().toUpperCase())?.currency;
+    const currencies = [...new Set(holdings
+        .map((h) => chartPriceUnit(h.nativeCurrency?.trim().toUpperCase())?.currency)
+        .filter((code): code is string => !!base && !!code && code !== base))].sort();
+    return <ScenarioInputs key={[base, ...currencies].join(':')} currencies={currencies} />;
+}
+
+function ScenarioInputs({ currencies }: { currencies: string[] }) {
     const ti = useT();
     const f = useFormat();
-    const currencies = [...new Set(holdings.map((h) => h.nativeCurrency.toUpperCase()))].sort();
-    const [kind, setKind] = useState<ScenarioKind>('currency');
-    const [currency, setCurrency] = useState(currencies.find((c) => c !== 'EUR') ?? currencies[0] ?? '');
-    const [shock, setShock] = useState('-10');
+    const [kind, setKind] = useState<ScenarioKind>(currencies.length ? 'currency' : 'concentration');
+    const [currency, setCurrency] = useState(currencies[0] ?? '');
+    const [shock, setShock] = useState(currencies.length ? '-10' : '-30');
     const [result, setResult] = useState<PortfolioWhatIfScenario | null>(null);
     // Igual que el simulador de jugada: cambiar el choque marca el
     // resultado caducado en vez de dejarlo pasar por el nuevo.
@@ -33,15 +44,26 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
     const [error, setError] = useState<string | null>(null);
     const [isRunning, setIsRunning] = useState(false);
 
-    if (holdings.length === 0) return null;
+    const complete = result?.coverage.complete && result.coverage.sin_datos.length === 0;
+
+    function markEdited() {
+        setError(null);
+        setResultStale(true);
+    }
 
     async function handleRun() {
         setError(null);
         setResult(null);
         setResultStale(false);
-        const value = Number(shock.replace(',', '.'));
-        if (!Number.isFinite(value) || value === 0 || (kind !== 'currency' && value > 0 && kind === 'concentration')) {
-            setError(ti('portfolio.whatIf.scenario.failed'));
+        const value = whatIfDecimal(shock, 4);
+        // Mismos extremos que portfolio_scenario._validate; no se envía un choque nulo.
+        if (value === null || value === 0
+            || (kind === 'currency' && (!currency || value <= -100 || value > 200))
+            || (kind === 'concentration' && (value <= -100 || value >= 0))
+            || (kind === 'rates' && Math.abs(value) > 10)) {
+            setError(kind === 'rates' ? ti('portfolio.whatIf.scenario.rangeRates')
+                : kind === 'concentration' ? ti('portfolio.whatIf.scenario.rangeConcentration')
+                    : ti('portfolio.whatIf.scenario.rangeCurrency'));
             return;
         }
         setIsRunning(true);
@@ -77,11 +99,11 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                             const next = e.target.value as ScenarioKind;
                             setKind(next);
                             setShock(next === 'concentration' ? '-30' : next === 'rates' ? '1' : '-10');
-                            setResultStale(true);
+                            markEdited();
                         }}
                         className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                     >
-                        <option value="currency">{ti('portfolio.whatIf.scenario.kindCurrency')}</option>
+                        <option value="currency" disabled={!currencies.length}>{ti('portfolio.whatIf.scenario.kindCurrency')}</option>
                         <option value="concentration">{ti('portfolio.whatIf.scenario.kindConcentration')}</option>
                         <option value="rates">{ti('portfolio.whatIf.scenario.kindRates')}</option>
                     </select>
@@ -91,7 +113,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.scenario.currency')}</span>
                         <select
                             value={currency}
-                            onChange={(e) => { setCurrency(e.target.value); setResultStale(true); }}
+                            onChange={(e) => { setCurrency(e.target.value); markEdited(); }}
                             className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             {currencies.map((c) => (
@@ -110,7 +132,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                         type="text"
                         inputMode="decimal"
                         value={shock}
-                        onChange={(e) => { setShock(e.target.value); setResultStale(true); }}
+                        onChange={(e) => { setShock(e.target.value); markEdited(); }}
                     />
                     <span className="mt-1 block text-xs text-gray-400">
                         {kind === 'currency' && ti('portfolio.whatIf.scenario.hintCurrency')}
@@ -143,7 +165,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                         <div>
                             <dt className="text-gray-400">{ti('portfolio.whatIf.scenario.totalImpact')}</dt>
                             <dd className="font-medium">
-                                {result.total_impact_base == null
+                                {!complete || result.total_impact_base == null
                                     ? ti('portfolio.whatIf.noData')
                                     : `${money(result.total_impact_base)} (${pct(result.total_impact_pct)})`}
                             </dd>
@@ -193,7 +215,12 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                             {ti('portfolio.whatIf.scenario.sinDatos')} ({result.coverage.sin_datos.join(', ')})
                         </p>
                     )}
-                    {result.reconciliation.difference_base != null && (
+                    {!complete && result.reconciliation.sum_contributions_base != null && (
+                        <p className="text-sm text-amber-300">
+                            {ti('portfolio.whatIf.scenario.partialImpact', { sum: money(result.reconciliation.sum_contributions_base) })}
+                        </p>
+                    )}
+                    {complete && result.reconciliation.difference_base != null && (
                         <p className="text-xs text-gray-400">
                             {ti('portfolio.whatIf.scenario.reconciliation', {
                                 sum: money(result.reconciliation.sum_contributions_base),

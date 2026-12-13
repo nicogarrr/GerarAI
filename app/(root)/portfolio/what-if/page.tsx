@@ -61,7 +61,7 @@ export default async function PortfolioWhatIfPage() {
         </div>
       </header>
       <WhatIfSimulator holdings={holdings} />
-      <WhatIfScenarioPanel holdings={holdings} />
+      <WhatIfScenarioPanel holdings={holdings} baseCurrency={summary.baseCurrency} />
     </main>
   );
 }
