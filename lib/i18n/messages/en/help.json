@@ -141,6 +141,7 @@
   "searchClear": "Clear search",
   "journeysTitle": "Guided journeys",
   "journeysSubtitle": "Each journey ends on the real screen where it happens, in three steps.",
+  "journeysStepsToggle": "See the 3 steps",
   "glossaryListTitle": "Glossary",
   "journeys": {
     "importar": {
