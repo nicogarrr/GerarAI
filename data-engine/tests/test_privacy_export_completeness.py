@@ -14,11 +14,16 @@ from sqlalchemy.orm import Session
 from app.core.database import Base
 from app.models import (
     CalendarFeedToken,
+    Company,
     DcaAlertSettings,
     EmailPreference,
     IBKRConnection,
+    TelegramPreference,
     Tenant,
     ThesisInvestorFollow,
+    ThesisVersion,
+    ThesisWatchEvent,
+    ThesisWatchItem,
     UserEmailBinding,
 )
 from app.services.privacy_service import (
@@ -64,9 +69,43 @@ def test_settings_and_consents_travel_without_secrets_or_other_users(monkeypatch
         db.flush()
         # Fila de otro tenant (se inserta en su contexto): nunca debe viajar.
         db.info["tenant_id"] = other.id
-        db.add(DcaAlertSettings(tenant_id=other.id, up_min_level=4, down_max_level=4))
+        db.add_all(
+            [
+                DcaAlertSettings(tenant_id=other.id, up_min_level=4, down_max_level=4),
+                TelegramPreference(
+                    tenant_id=other.id, user_id="other-user",
+                    quiet_start="03:00", quiet_end="04:00",
+                ),
+            ]
+        )
         db.flush()
         db.info["tenant_id"] = tenant.id
+        company = Company(
+            ticker="ACME", name="Acme", exchange="NASDAQ",
+            company_type="standard", valuation_model="standard_dcf",
+        )
+        db.add(company)
+        db.flush()
+        version = ThesisVersion(
+            tenant_id=tenant.id, company_id=company.id,
+            thesis_markdown="tesis", executive_summary="resumen",
+        )
+        db.add(version)
+        db.flush()
+        watch_item = ThesisWatchItem(
+            tenant_id=tenant.id, company_id=company.id,
+            thesis_version_id=version.id, watch_key="hito-1",
+            label="Primer lanzamiento", state="en_curso",
+        )
+        db.add(watch_item)
+        db.flush()
+        db.add(
+            ThesisWatchEvent(
+                tenant_id=tenant.id, company_id=company.id,
+                watch_item_id=watch_item.id, evidence_identity="ev-1",
+                quote="cita exacta", decision="mantener",
+            )
+        )
         db.add_all(
             [
                 DcaAlertSettings(tenant_id=tenant.id, up_min_level=2, down_max_level=1),
@@ -86,6 +125,11 @@ def test_settings_and_consents_travel_without_secrets_or_other_users(monkeypatch
                     tenant_id=tenant.id, user_id="u1",
                     followed_tenant_id=other.id, followed_user_id="other-user",
                 ),
+                TelegramPreference(
+                    tenant_id=tenant.id, user_id="u1",
+                    quiet_start="23:00", quiet_end="08:00",
+                    timezone="Europe/Madrid", max_per_hour=5,
+                ),
             ]
         )
         db.flush()
@@ -102,7 +146,15 @@ def test_settings_and_consents_travel_without_secrets_or_other_users(monkeypatch
     assert data["user_email_bindings"][0]["address"] == "u1@example.com"
     assert data["calendar_feed_tokens"][0]["scope"] == "followed"
     assert data["ibkr_connections"][0]["account_id"] == "U123"
+    # Preferencias de Telegram y seguimiento de hitos: ajustes y decisiones
+    # del titular, viajan; la fila de otro tenant (03:00) no.
+    assert len(data["telegram_preferences"]) == 1
+    assert data["telegram_preferences"][0]["quiet_start"] == "23:00"
+    assert data["telegram_preferences"][0]["max_per_hour"] == 5
+    assert data["thesis_watch_items"][0]["watch_key"] == "hito-1"
+    assert data["thesis_watch_items"][0]["state"] == "en_curso"
+    assert data["thesis_watch_events"][0]["decision"] == "mantener"
     dumped = json.dumps(data)
     for forbidden in ("cipher-do-not-export", "h" * 64, "other-user", "token_hash",
-                      "followed_user_id", "followed_tenant_id"):
+                      "followed_user_id", "followed_tenant_id", "03:00"):
         assert forbidden not in dumped

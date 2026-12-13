@@ -83,6 +83,7 @@ from app.models import (
     StrategyLabPreregistration,
     TaxReport,
     TelegramChatBinding,
+    TelegramPreference,
     Tenant,
     TenantLLMSettings,
     TenantProviderSettings,
@@ -99,6 +100,8 @@ from app.models import (
     ThesisShareLink,
     ThesisVersion,
     ThesisVote,
+    ThesisWatchEvent,
+    ThesisWatchItem,
     Transaction,
     UserEmailBinding,
     ValuationAssumption,
@@ -218,6 +221,7 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("email_preferences", EmailPreference),
     ("user_email_bindings", UserEmailBinding),
     ("telegram_chat_bindings", TelegramChatBinding),
+    ("telegram_preferences", TelegramPreference),
     ("calendar_feed_tokens", CalendarFeedToken),
     ("thesis_share_links", ThesisShareLink),
     ("alert_deliveries", AlertDelivery),
@@ -242,6 +246,12 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("valuation_assumptions", ValuationAssumption),
     ("analyst_notes", AnalystNote),
     ("strategy_lab_preregistrations", StrategyLabPreregistration),
+    # Seguimiento de hitos de la tesis viva: el item deriva de la version
+    # publicada, pero su estado y la decision del usuario sobre cada
+    # evidencia (decision/decided_at) no se recalculan desde el resto del
+    # export; sin secretos en ninguna de las dos tablas.
+    ("thesis_watch_items", ThesisWatchItem),
+    ("thesis_watch_events", ThesisWatchEvent),
 )
 
 # Tablas con tenant_id que NO viajan en el export, con el motivo. El test de
