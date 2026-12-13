@@ -15,8 +15,9 @@ describe('KnowledgeHubTabs', () => {
         expect(screen.getByRole('link', { name: 'Biblioteca' })).toHaveAttribute('href', '/knowledge');
     });
 
-    it('Fuentes esta integrada en el hub de Biblioteca', () => {
+    it('no ofrece el antiguo inventario global como una pestaña de Biblioteca', () => {
         render(<KnowledgeHubTabs />);
-        expect(screen.getByRole('link', { name: 'Fuentes' })).toHaveAttribute('href', '/research/sources');
+        const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+        expect(hrefs).toEqual(['/knowledge', '/inversores/aprender', '/knowledge-graph']);
     });
 });
