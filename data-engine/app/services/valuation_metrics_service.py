@@ -45,7 +45,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import CalculatedMetric, Company, FinancialFact, MarketPrice
 from app.services.connectors.base import UpstreamRateLimited
 from app.services.price_units import close_in_company_currency, price_in_currency
@@ -110,9 +110,9 @@ def default_dividend_fetcher(symbol: str) -> list[dict[str, Any]] | None:
             qty = Decimal(str(round(float(amount), 6)))
         except (TypeError, ValueError, InvalidOperation):
             continue
-        if not qty.is_finite() or qty < 0:
+        if not qty.is_finite() or qty < 0 or not isinstance(idx, (datetime, date)):
             continue
-        event = {"date": idx.date().isoformat(), "amount": str(qty)}
+        event = {"date": idx.date().isoformat() if isinstance(idx, datetime) else idx.isoformat(), "amount": str(qty)}
         if unit:
             event["currency"] = unit
         events.append(event)
@@ -205,6 +205,8 @@ def _book_value_per_share(
     ).all()
     by_metric: dict[str, tuple[int, Decimal, str, str, str | None, date | None]] = {}
     for metric, fy, value, unit, source_type, period, filed in rows:
+        if fy is None:
+            continue
         by_metric.setdefault(
             metric, (fy, Decimal(str(value)), unit or "", source_type or "", period, filed)
         )
@@ -322,7 +324,7 @@ _NUMERIC_24_8_LIMIT = Decimal("1e16")
 def _upsert_metric(
     db: Session,
     *,
-    tenant_id: int,
+    tenant_id: int | None,
     company_id: int,
     metric: str,
     value: Decimal,
@@ -418,7 +420,7 @@ def compute_valuation_metrics(
         dividend_fetcher = default_dividend_fetcher
     if finnhub_yield_fetcher is None:
         finnhub_yield_fetcher = default_finnhub_yield_fetcher
-    tenant_id = db.info.get("tenant_id")
+    tenant_id = session_tenant_id(db)
     stats: dict[str, Any] = {
         METRIC_PB: 0,
         METRIC_YIELD: 0,
