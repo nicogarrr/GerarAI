@@ -37,7 +37,7 @@ export default async function ShortsPage({ params, searchParams }: { params: Pro
     <Panel title={data?.source ?? t('research.publicShorts.noData')}>
       {!result ? <p>{t('research.publicShorts.readError')}</p> : <>
         <p className="mb-3 text-sm text-gray-400">{t('research.publicShorts.lastLookup', { date: result.fetched_at ? formatUserDateTime(result.fetched_at) : NA })}</p>
-        {result.reason && <p role="status" className="mb-3 text-amber-300">{shortsText(result.reason, locale)}</p>}
+        {result.reason && <p role="status" className="mb-3 text-gray-400">{shortsText(result.reason, locale)}</p>}
         {data && <>
           <p className="mb-4 text-sm text-gray-400">{shortsText(data.note, locale)}</p>
           <a href={data.source_url} target="_blank" rel="noopener noreferrer" className="text-teal-300">{t('research.publicShorts.officialSource', { source: data.source })}</a>
