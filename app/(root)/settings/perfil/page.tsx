@@ -4,7 +4,7 @@ import { getPortfolioCurrencySettings } from '@/lib/actions/portfolio-settings.a
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getAuth } from '@/lib/better-auth/auth';
-import { headers as nextHeaders } from 'next/headers';
+import { cookies, headers as nextHeaders } from 'next/headers';
 import SettingsNav from '@/components/settings/SettingsNav';
 import SectionRetry from '@/components/settings/SectionRetry';
 import { withSettingsTimeout } from '@/lib/settings/with-timeout';
@@ -13,6 +13,8 @@ import BaseCurrencyForm from '@/components/settings/BaseCurrencyForm';
 import LanguageForm from '@/components/settings/LanguageForm';
 import UsernameForm from '@/components/settings/UsernameForm';
 import HorizonForm from '@/components/settings/HorizonForm';
+import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
+import { EXPERIENCE_MODE_COOKIE } from '@/lib/ui/experience-mode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -39,6 +41,7 @@ export default async function SettingsProfilePage() {
   // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
   // SectionRetry. La sesión (auth local) no lleva techo: no va al backend.
   const currency = await withSettingsTimeout(getPortfolioCurrencySettings().catch(() => null));
+  const experienceMode = (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value ?? null;
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
@@ -46,6 +49,9 @@ export default async function SettingsProfilePage() {
       <SettingsNav />
       <Panel title={t('settings.language.title')} description={t('settings.language.description')}>
         <LanguageForm />
+      </Panel>
+      <Panel title={t('settings.experience.title')} description={t('settings.experience.description')}>
+        <ExperienceModeForm initial={experienceMode} />
       </Panel>
       <Panel title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />
