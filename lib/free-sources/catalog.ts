@@ -10,8 +10,11 @@
  *   BCE reutilizables citando «Source: ECB statistics». No es cotización
  *   en vivo: se publica una vez por día laborable.
  * - DBnomics: sin clave, pero cada serie conserva los términos de su
- *   proveedor original; por eso queda catalogada y NO se sirve hasta
- *   verificar serie a serie.
+ *   proveedor original; solo se sirve la serie verificada FMI WEO
+ *   (deuda pública % PIB ESP/DEU, último año cerrado) tras flag propio,
+ *   porque el reuso comercial del FMI pide permiso previo.
+ * - BIS: tipos oficiales WS_CBPOL tras flag propio (cláusula comercial:
+ *   citar al BIS y sin cargo adicional a los usuarios).
  * - ESEF (ESMA/OAM): integración parcial previa en backend; el reuso de
  *   filings por canal/dataset no está validado, así que queda catalogada
  *   y NO se sirve desde este catálogo.
@@ -40,12 +43,12 @@ export interface FreeSource {
 export const FREE_SOURCES: readonly FreeSource[] = [
     { id: 'treasury-fiscal', ...esSourceCopy.treasuryFiscal, horizons: ['medio', 'largo'], keyless: true, wired: true },
     { id: 'frankfurter-ecb', ...esSourceCopy.frankfurterEcb, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: true },
-    { id: 'dbnomics', ...esSourceCopy.dbnomics, horizons: ['medio', 'largo'], keyless: true, wired: false },
+    { id: 'dbnomics', ...esSourceCopy.dbnomics, horizons: ['medio', 'largo'], keyless: true, wired: true },
     { id: 'ecb-data', ...esSourceCopy.ecbData, horizons: ['medio', 'largo'], keyless: true, wired: true },
     { id: 'eurostat', ...esSourceCopy.eurostat, horizons: ['largo'], keyless: true, wired: true },
     { id: 'sec-edgar', ...esSourceCopy.secEdgar, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: false },
     { id: 'cftc-cot', ...esSourceCopy.cftcCot, horizons: ['corto', 'medio'], keyless: true, wired: false },
-    { id: 'bis', ...esSourceCopy.bis, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: false },
+    { id: 'bis', ...esSourceCopy.bis, horizons: ['medio', 'largo'], keyless: true, wired: true },
     { id: 'esef', ...esSourceCopy.esef, horizons: ['medio', 'largo'], keyless: true, wired: false },
     { id: 'gdelt', ...esSourceCopy.gdelt, horizons: ['corto', 'medio'], keyless: true, wired: false },
     { id: 'kraken-coinbase', ...esSourceCopy.krakenCoinbase, horizons: ['intradia', 'corto'], keyless: true, wired: false },

@@ -4270,6 +4270,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/macro-calendar/bis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bis Indicators
+         * @description Tipos oficiales EE. UU./Reino Unido/zona euro (BIS WS_CBPOL) con fuente y fecha; N/D con aviso.
+         */
+        get: operations["bis_indicators_api_macro_calendar_bis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/macro-calendar/bls": {
         parameters: {
             query?: never;
@@ -4342,6 +4362,26 @@ export interface paths {
          * @description Efectos oficiales del CPI-U sobre el total: mensual ajustado y anual sin ajustar.
          */
         get: operations["cpi_effects_api_macro_calendar_cpi_effects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/macro-calendar/dbnomics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dbnomics Indicators
+         * @description Deuda publica bruta de Espana y Alemania, ultimo ano cerrado (FMI WEO via DBnomics); N/D con aviso.
+         */
+        get: operations["dbnomics_indicators_api_macro_calendar_dbnomics_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -30864,6 +30904,50 @@ export interface operations {
             };
         };
     };
+    bis_indicators_api_macro_calendar_bis_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bls_indicators_api_macro_calendar_bls_get: {
         parameters: {
             query?: never;
@@ -30997,6 +31081,50 @@ export interface operations {
         };
     };
     cpi_effects_api_macro_calendar_cpi_effects_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dbnomics_indicators_api_macro_calendar_dbnomics_get: {
         parameters: {
             query?: never;
             header?: {

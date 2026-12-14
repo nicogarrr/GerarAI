@@ -71,13 +71,12 @@ def test_pendientes_de_alta_en_salud_declarados() -> None:
     # Los huecos conocidos no se esconden: la ficha existe con
     # health_key=None y este test pinea la lista para que dar de alta
     # un circuito sea quitar una fila, no descubrir el hueco.
+    # bde/ine/esma_firds dados de alta en salud en P4 (circuito existe
+    # aunque su flag siga apagado: la caída deja de ser invisible).
     assert {card.key for card in providers_without_health_circuit()} == {
         "marketstack",
-        "esma_firds",  # tras flag apagado; alta en salud al activarlo
         "fr_inpi",  # solo CLI con activación expresa; sin trabajadores ni sondeo
         "llm",
-        "ine",  # tras flag apagado; alta en salud al activarlo
-        "bde",  # tras flag apagado; alta en salud al activarlo
     }
 
 

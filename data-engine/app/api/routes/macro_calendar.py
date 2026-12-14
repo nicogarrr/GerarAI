@@ -13,10 +13,12 @@ from app.core.local_date import local_today
 from app.core.ui_errors import ui_error
 from app.services import (
     bea_macro_service,
+    bis_macro_service,
     bls_cpi_effects_service,
     bls_macro_service,
     census_macro_service,
     cot_macro_service,
+    dbnomics_macro_service,
     ecb_macro_service,
     eurostat_macro_service,
     fed_liquidity_service,
@@ -152,6 +154,18 @@ async def ecb_indicators(subset: Literal["mro"] | None = None) -> dict:
     if subset == "mro":
         return await ecb_macro_service.get_ecb_indicators(mro_only=True)
     return await ecb_macro_service.get_ecb_indicators()
+
+
+@router.get("/bis")
+async def bis_indicators() -> dict:
+    """Tipos oficiales EE. UU./Reino Unido/zona euro (BIS WS_CBPOL) con fuente y fecha; N/D con aviso."""
+    return await bis_macro_service.get_bis_indicators()
+
+
+@router.get("/dbnomics")
+async def dbnomics_indicators() -> dict:
+    """Deuda publica bruta de Espana y Alemania, ultimo ano cerrado (FMI WEO via DBnomics); N/D con aviso."""
+    return await dbnomics_macro_service.get_dbnomics_indicators()
 
 
 @router.get("/8k")

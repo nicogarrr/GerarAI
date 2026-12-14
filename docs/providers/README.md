@@ -38,6 +38,8 @@ sin tocar el registro**: la tabla se genera a partir de él.
 | `cot_cftc` | Posicionamiento en 6 futuros | sin clave, sin límite publicado | semanal; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `oecd` | Paro armonizado (ES/DE/FR/UK/MX) | sin clave, sin límite publicado | periódica oficial; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `worldbank` | PIB, población, inflación, comercio | sin clave, sin límite publicado | anual; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
+| `bis` | Tipos oficiales EE. UU./Reino Unido/zona euro (WS_CBPOL) | sin clave, sin límite publicado | diaria; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
+| `dbnomics` | Deuda pública % PIB ESP/DEU, último año cerrado (FMI WEO) | sin clave, sin límite publicado | WEO semestral; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `fred` | Series FRED | clave según plan; verificar en fred.stlouisfed.org | por serie; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `fomc_calendar` | Calendario de reuniones FOMC | sin clave, sin límite publicado | por reunión | ninguno | no | sin calendario, con aviso |
 | `bls_calendar` | Calendario de publicaciones BLS | sin clave, sin límite publicado | por dato | ninguno | no | sin calendario, con aviso |

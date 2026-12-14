@@ -265,6 +265,37 @@ MACRO_SOURCES: tuple[MacroSourceSpec, ...] = (
             r"(?:espa[nñ]a|alemania|francia|reino\s+unido|m[eé]xico)",
         ),
     ),
+    # P4: BIS y DBnomics (FMI WEO) tras flag de licencia en el panel; en el
+    # Cerebro responden solo a su pregunta directa (panorama=False), nunca
+    # al panorama general ni al pack de evidencia.
+    MacroSourceSpec(
+        id="bis",
+        nombre="BIS (Banco de Pagos Internacionales)",
+        fetcher="app.services.bis_macro_service:get_bis_indicators",
+        ambitos=("cerebro",),
+        panorama=False,
+        keywords=(
+            r"bis\b",
+            r"banco\s+de\s+pagos\s+internacionales",
+            r"bank\s+for\s+international\s+settlements",
+            r"tipos?\s+oficial(?:es)?\s+(?:seg[uú]n\s+el\s+)?bis",
+        ),
+    ),
+    MacroSourceSpec(
+        id="dbnomics",
+        nombre="FMI WEO vía DBnomics",
+        fetcher="app.services.dbnomics_macro_service:get_dbnomics_indicators",
+        ambitos=("cerebro",),
+        panorama=False,
+        keywords=(
+            r"dbnomics",
+            r"\bfmi\b",
+            r"fondo\s+monetario\s+internacional",
+            r"\bimf\b",
+            r"world\s+economic\s+outlook",
+            r"deuda\s+p[uú]blica\s+(?:de\s+)?(?:espa[nñ]a|alemania)\s+(?:seg[uú]n\s+el\s+)?(?:fmi|imf)",
+        ),
+    ),
 )
 
 #: Regex de "dame el panorama macro" SIN geografía: invoca todas las
@@ -540,6 +571,37 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
         ),
         terms_url="https://www.bls.gov/developers/",
         atribucion_obligatoria="no",
+    ),
+    KeylessSourceSpec(
+        id="bis",
+        nombre="BIS Data Portal (WS_CBPOL)",
+        base_url="https://stats.bis.org/api/v2",
+        auth_mode="none",
+        license_note=(
+            "API SDMX sin clave; terminos del BIS (data.bis.org/help/legal, "
+            "leidos 2026-12-14): uso sin restriccion citando al BIS, sin "
+            "sugerir respaldo, traduccion declarada no oficial y, en "
+            "producto comercial, sin cargo adicional a los usuarios. Por "
+            "esa clausula el panel va tras flag propio apagado."
+        ),
+        terms_url="https://data.bis.org/help/legal",
+        atribucion_obligatoria="si",
+    ),
+    KeylessSourceSpec(
+        id="dbnomics",
+        nombre="DBnomics (espejo; serie FMI WEO verificada)",
+        base_url="https://api.db.nomics.world/v22",
+        auth_mode="none",
+        license_note=(
+            "API sin clave, pero DBnomics no concede derechos: cada serie "
+            "conserva los terminos de su proveedor. Solo se sirve la serie "
+            "verificada IMF/WEO GGXWDG_NGDP (ESP/DEU); terminos del FMI: "
+            "reuso con cita 'Source: International Monetary Fund, World "
+            "Economic Outlook Database' y permiso previo para reuso "
+            "comercial (copyright@imf.org). Panel tras flag propio apagado."
+        ),
+        terms_url="https://www.imf.org/en/About/copyright-and-terms",
+        atribucion_obligatoria="si",
     ),
 )
 
