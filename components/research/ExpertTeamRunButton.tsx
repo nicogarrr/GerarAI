@@ -11,6 +11,7 @@ import {
     type ExpertTeamJob,
 } from '@/lib/actions/expert-thesis.actions';
 import { useT } from '@/lib/i18n/client';
+import { knownQuotaBlock } from '@/lib/ai/availability-reason';
 
 const POLL_MS = 4000;
 const MAX_POLL_DELAY_MS = 30_000;
@@ -28,6 +29,10 @@ export default function ExpertTeamRunButton({ ticker, hasRun }: { ticker: string
     // pausa el clic encolaba una corrida condenada a fallar y el fallo salía
     // genérico, sin decir que la IA está en pausa ni cuándo vuelve.
     const availability = useAiAvailability('thesis');
+    // Misma puerta fail-fast que generar tesis: con la cuota agotada
+    // conocida no se encola el panel aunque el degradado traiga respaldo;
+    // el aviso de pausa (una vez, deduplicado) dice cuándo vuelve.
+    const canStart = availability.canStart && !knownQuotaBlock(availability.status);
     const router = useRouter();
     const [job, setJob] = useState<ExpertTeamJob | null>(null);
     const [error, setError] = useState(false);
@@ -61,9 +66,10 @@ export default function ExpertTeamRunButton({ ticker, hasRun }: { ticker: string
 
     const start = () => startTransition(async () => {
         setError(false);
-        if (!availability.canStart) return;
+        if (!canStart) return;
         // Preflight fresco: una comprobación anterior al breaker no autoriza.
-        if (!await availability.refresh()) return;
+        const check = await availability.refreshStatus();
+        if (check.kind !== 'known' || !check.status.can_start || knownQuotaBlock(check.status)) return;
         try {
             setJob(await startExpertTeamJob(ticker));
         } catch {
@@ -73,10 +79,10 @@ export default function ExpertTeamRunButton({ ticker, hasRun }: { ticker: string
 
     return (
         <div className="mt-4 space-y-1" data-testid="expert-team-run">
-            <AiAvailabilityNotice availability={availability} />
+            <AiAvailabilityNotice availability={availability} dedupePriority={1} failFastQuota />
             <Button
                 className="w-fit"
-                disabled={pending || active || !availability.canStart}
+                disabled={pending || active || !canStart}
                 onClick={start}
                 type="button"
                 variant={hasRun ? 'outline' : 'default'}
