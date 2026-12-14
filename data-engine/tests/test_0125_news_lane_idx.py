@@ -3,6 +3,7 @@ y alineacion del predicado literal de la ruta con el del indice."""
 
 from __future__ import annotations
 
+import pytest
 import sqlalchemy as sa
 from alembic.config import Config
 
@@ -54,6 +55,17 @@ def test_0125_predicado_de_la_ruta_es_literal_y_cubre_los_indexados() -> None:
     for lane in _NEWS_LANES_INDEXADOS:
         sql = str(_lane_predicado(lane).compile(compile_kwargs={"literal_binds": True}))
         assert sql == f"(news_events.metadata ->> 'news_lane') = '{lane}'"
+        assert _lane_predicado(lane).compile().params == {}
+
+
+def test_0125_predicado_rechaza_carril_fuera_de_la_lista() -> None:
+    """Allow-list real: un assert se elimina con python -O y un f-string
+    interpolaria el valor en el SQL."""
+    from app.api.routes.news import _lane_predicado
+
+    for lane in ("empresa", "social", "macro' OR '1'='1"):
+        with pytest.raises(ValueError, match="carril no indexado"):
+            _lane_predicado(lane)
 
 
 def test_0125_no_recrea_el_indice_macro_de_0120() -> None:
