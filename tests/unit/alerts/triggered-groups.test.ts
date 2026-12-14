@@ -24,7 +24,8 @@ describe('groupTriggeredAlerts', () => {
     // La cabecera cuenta por severidad: una crítica no etiqueta todo el grupo.
     expect(groups[0].severityCounts).toEqual({ medium: 1, critical: 1 });
     expect(groups[2].severityCounts).toEqual({ low: 2 });
-    expect(groups[0].items.map((i) => i.id)).toEqual([2, 3]);
+    // Dentro de la empresa también se lee antes la crítica abierta.
+    expect(groups[0].items.map((i) => i.id)).toEqual([3, 2]);
     expect(groups[2].items).toHaveLength(2);
   });
 
@@ -113,12 +114,29 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(displaySeverity(news({ severity: 'high' }))).toBe('medium');
     expect(hasVerifiableHeadline(news())).toBe(false);
   });
-  it('conserva la severidad con URL fuente, titular o formulario SEC', () => {
-    expect(displaySeverity(news({ sourceUrl: 'https://example.com/noticia' }))).toBe('critical');
+  it.each(['critical', 'high'])('una URL no acredita el titular ni borra la prioridad original (%s)', (severity) => {
+    const pending = news({ severity, sourceUrl: 'https://example.com/noticia', eventHeadline: '  ', publicSourceHeadline: ' ' });
+    expect(hasVerifiableHeadline(pending)).toBe(false);
+    expect(displaySeverity(pending)).toBe('medium');
+    expect(countActionableTriggered([pending])).toBe(0);
+    expect(triageTriggeredView([pending]).visible).toEqual([pending]);
+    expect(pending.severity).toBe(severity);
+  });
+  it('conserva la severidad con titular o formulario SEC', () => {
     expect(displaySeverity(news({ eventHeadline: 'Titular real' }))).toBe('critical');
     expect(displaySeverity(news({ publicSourceHeadline: 'Titular público' }))).toBe('critical');
     expect(displaySeverity(news({ eventForm: '8-K' }))).toBe('critical');
     expect(displaySeverity({ ...news(), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados' })).toBe('critical');
+  });
+  it('la noticia sin titular no sustituye al disparo acreditado de las mismas 24 h', () => {
+    const pending = news({ sourceUrl: 'https://example.com/noticia', triggeredAt: '2026-12-14T11:00:00Z' });
+    const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales' });
+    const now = Date.parse('2026-12-14T12:00:00Z');
+    expect(pickTodayTriggeredAlert([pending, verified], now)).toEqual({ item: verified, recentCount: 2 });
+    expect(pickTodayTriggeredAlert([pending, { ...verified, triggeredAt: '2026-12-10T10:00:00Z' }], now))
+      .toEqual({ item: pending, recentCount: 1 });
+    expect(triageTriggeredView([pending, verified])).toEqual({ visible: [verified], actionableCount: 1, hiddenCount: 1 });
+    expect(triageTriggeredView([pending, verified], true).visible).toEqual([verified, pending]);
   });
   it('no degrada alertas que no son de noticia ni severidades bajas', () => {
     expect(displaySeverity(alert(2, 'critical', 'NVDA', 'price'))).toBe('critical');

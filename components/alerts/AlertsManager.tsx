@@ -47,7 +47,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
-import { countActionableTriggered, dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, triageTriggeredView } from '@/lib/alerts/triggered-groups';
+import { dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, triageTriggeredView } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
@@ -391,7 +391,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // misma definición que el badge), máximo creíble visible; el resto
     // de lo traído queda tras «ver el resto», sin borrar ni resolver nada.
     const [showAllTriggered, setShowAllTriggered] = useState(false);
-    const triggeredView = triageTriggeredView(dedupeTriggeredAlerts(triggered), showAllTriggered);
+    const distinctTriggered = dedupeTriggeredAlerts(triggered);
+    const triggeredView = triageTriggeredView(distinctTriggered, showAllTriggered);
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
      *  formulario y para el aviso de canales de la lista. Se carga al montar
      *  compartiendo la GET en vuelo del panel de abajo (fetchDeliveryChannels
@@ -1321,18 +1322,18 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         <InfoTip label={ti('alerts.triggered.title')}>
                             {ti('alerts.triggered.severityInfo')}
                         </InfoTip>
-                        {countActionableTriggered(dedupeTriggeredAlerts(triggered)) > 0 ? (
+                        {triggeredView.actionableCount > 0 ? (
                             <span className="inline-flex items-center rounded-full border border-red-800 bg-red-950/40 px-2.5 py-0.5 text-sm font-medium text-red-200">
-                                {ti('alerts.triggered.actionableCount', { count: countActionableTriggered(dedupeTriggeredAlerts(triggered)) })}
+                                {ti('alerts.triggered.actionableCount', { count: triggeredView.actionableCount })}
                             </span>
                         ) : null}
                     </h3>
                     {(() => {
-                        const openItems = dedupeTriggeredAlerts(triggered)
-                            .filter((item) => item.status !== 'resolved');
+                        const openItems = distinctTriggered.filter((item) => item.status !== 'resolved');
                         if (openItems.length === 0) return null;
+                        const severities = openItems.map(displaySeverity);
                         const counts = (['critical', 'high', 'medium', 'low', 'info'] as const)
-                            .map((severity) => [severity, openItems.filter((item) => displaySeverity(item) === severity).length] as const)
+                            .map((severity) => [severity, severities.filter((level) => level === severity).length] as const)
                             .filter(([, n]) => n > 0);
                         const keys = {
                             critical: 'alerts.triggered.groupSeverityCritical',
@@ -1354,22 +1355,24 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         {groupTriggeredAlerts(triggeredView.visible).map((group) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
-                              {group.ticker ?? ti('alerts.triggered.groupGeneral')}
+                              {group.ticker ?? ti('alerts.triggered.groupGeneral')}{' '}
                               <span className="font-normal text-gray-400">
                                 {([
                                     ['critical', 'alerts.triggered.groupSeverityCritical'],
                                     ['high', 'alerts.triggered.groupSeverityHigh'],
                                     ['medium', 'alerts.triggered.groupSeverityMedium'],
                                     ['low', 'alerts.triggered.groupSeverityLow'],
+                                    ['info', 'alerts.triggered.groupSeverityInfo'],
                                   ] as const)
                                   .filter(([severity]) => (group.severityCounts[severity] ?? 0) > 0)
                                   .map(([severity, key]) => `${ti(key)} ×${group.severityCounts[severity]}`)
                                   .join(' · ')}
-                                {' · '}{ti('alerts.triggered.groupCount', { count: group.items.length })}
                               </span>
                             </h4>
                             <div className="mt-2 space-y-2">
-                        {group.items.map((item) => (
+                        {group.items.map((item) => {
+                            const severity = displaySeverity(item);
+                            return (
                             <div
                                 key={item.id}
                                 className="surface-card rounded-lg border border-gray-700/50 bg-surface-2 p-3"
@@ -1377,9 +1380,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <p className="text-base font-semibold text-gray-100">{alertCardCopy(item, cardT, cardLocale).heading}</p>
-                                        {displaySeverity(item) === 'critical' || displaySeverity(item) === 'high' ? (
-                                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm ${displaySeverity(item) === 'critical' ? 'border-red-800 text-red-200' : 'border-teal-800 text-teal-200'}`}>
-                                                {ti(displaySeverity(item) === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}
+                                        {severity === 'critical' || severity === 'high' ? (
+                                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm ${severity === 'critical' ? 'border-red-800 text-red-200' : 'border-teal-800 text-teal-200'}`}>
+                                                {ti(severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}
                                             </span>
                                         ) : null}
                                         {item.status === 'acknowledged' ? (
@@ -1481,7 +1484,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     </Button>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
                             </div>
                           </section>
                         ))}

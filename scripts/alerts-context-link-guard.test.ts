@@ -15,7 +15,8 @@ test('F300: las tarjetas de alerta de /inicio enlazan al contexto de la alerta',
 });
 
 test('F300: si hay documento fuente también se enlaza', () => {
-    assert.match(overview, /\{item\.sourceUrl && \(/);
+    assert.match(overview, /const sourceLink = item\.sourceUrl && \(/);
+    assert.match(overview, /href=\{item\.sourceUrl\}/);
     assert.match(overview, /home\.alerts\.openDocument/);
     const dict = JSON.parse(readFileSync('lib/i18n/messages/es/home.json', 'utf8'));
     assert.equal(dict.alerts.openDocument, 'Abrir documento');

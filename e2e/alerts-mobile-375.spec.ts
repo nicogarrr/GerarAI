@@ -19,7 +19,8 @@ test("/alerts a 375px: sin scroll horizontal y sin elementos salidos del viewpor
   const doc = await page.evaluate(() => ({
     anchoDocumento: document.documentElement.scrollWidth,
     anchoCuerpo: document.body.scrollWidth,
-    viewport: window.innerWidth,
+    // En móvil, innerWidth puede crecer con el contenido que desborda.
+    viewport: document.documentElement.clientWidth,
   }));
   expect(doc.anchoDocumento).toBeLessThanOrEqual(doc.viewport);
   expect(doc.anchoCuerpo).toBeLessThanOrEqual(doc.viewport);
@@ -31,7 +32,7 @@ test("/alerts a 375px: sin scroll horizontal y sin elementos salidos del viewpor
     for (const el of Array.from(document.querySelectorAll("body *"))) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      if (r.right > window.innerWidth + 1 || r.left < -1) {
+      if (r.right > document.documentElement.clientWidth + 1 || r.left < -1) {
         const tag = el.tagName.toLowerCase();
         const cls = (el.getAttribute("class") ?? "").slice(0, 60);
         mal.push(`${tag}.${cls} [${Math.round(r.left)}, ${Math.round(r.right)}]`);
@@ -40,6 +41,31 @@ test("/alerts a 375px: sin scroll horizontal y sin elementos salidos del viewpor
     return mal.slice(0, 10);
   });
   expect(salidos).toEqual([]);
+});
+
+test("/alerts en inglés: se pueden leer y elegir ambos cruces sin ensanchar la pantalla", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "gerarai_locale", value: "en", url: baseURL! }]);
+  await page.goto("/alerts");
+  const direction = page.locator("#compound-cross-direction");
+  await expect(direction).toContainText("Bullish:");
+  const checkFit = async () => {
+    const sizes = await direction.evaluate((node) => {
+      const label = node.querySelector('[data-slot="select-value"]')!;
+      return {
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        clipped: label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1,
+      };
+    });
+    expect(sizes.overflow).toBeLessThanOrEqual(1);
+    expect(sizes.clipped).toBe(false);
+  };
+  await checkFit();
+  await direction.tap();
+  const bearish = page.getByRole("option", { name: /Bearish:/ });
+  await expect(bearish).toBeInViewport({ ratio: 0.99 });
+  await bearish.tap();
+  await expect(direction).toContainText("Bearish:");
+  await checkFit();
 });
 
 test("/alerts a 375px: crear alerta abre un diálogo que cabe en el viewport", async ({ page }) => {

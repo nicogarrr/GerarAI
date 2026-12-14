@@ -84,7 +84,7 @@ function LeafFields({
 }) {
     const ti = useT();
     return (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {!hideKind && (
             <div>
                 <Label htmlFor={`${idPrefix}-kind`} className="text-gray-300">
@@ -117,10 +117,13 @@ function LeafFields({
                             onValueChange={(direction: 'up' | 'down') =>
                                 onChange({ ...leaf, direction })}
                         >
-                            <SelectTrigger id={`${idPrefix}-direction`} className={fieldClass}>
+                            <SelectTrigger
+                                id={`${idPrefix}-direction`}
+                                className={`${fieldClass} min-h-11 text-left whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none`}
+                            >
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
                                 <SelectItem value="up">{ti('alerts.compound.directionUp')}</SelectItem>
                                 <SelectItem value="down">{ti('alerts.compound.directionDown')}</SelectItem>
                             </SelectContent>

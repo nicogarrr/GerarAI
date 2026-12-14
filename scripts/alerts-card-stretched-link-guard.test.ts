@@ -4,8 +4,9 @@
  * (after:absolute after:inset-0 sobre la tarjeta relative), el CTA
  * secundario por encima (relative z-10) con su propio destino, sin enlaces
  * anidados ni roles duplicados. El destino principal lo decide
- * alertCardDestination: investigación del ticker > documento fuente > no
- * navegable. Desde #8300 el destino del ticker es la tarjeta decidible de
+ * alertCardDestination: en noticias pendientes se lee primero la fuente;
+ * en las demás prima la investigación del ticker si lo hay.
+ * Desde #8300 el destino del ticker es la tarjeta decidible de
  * «Qué ha cambiado» (?view=fuentes#cambios, o #thesis-alert-<id> con id),
  * no la vista de tesis a secas: aterrizar sin botones de decisión era el fallo.
  * Ejecución: node --experimental-strip-types --test scripts/alerts-card-stretched-link-guard.test.ts
@@ -32,7 +33,7 @@ void test('el destino principal prioriza la investigación del ticker', () => {
 
 void test('la tarjeta estira exactamente un enlace y protege el secundario', () => {
     const source: string = readFileSync(new URL('../components/PersonalizedOverview.tsx', import.meta.url), 'utf8');
-    const cardsStart = source.indexOf('publishableTriggered.map');
+    const cardsStart = source.indexOf('cardTriggered.map');
     assert.ok(cardsStart > -1);
     const cardsEnd = source.indexOf('})}', source.indexOf('</article>', cardsStart));
     const block = source.slice(cardsStart, cardsEnd);
@@ -41,13 +42,12 @@ void test('la tarjeta estira exactamente un enlace y protege el secundario', () 
     assert.match(block, /alertCardDestination\(item\)/);
     assert.match(block, /destination \? 'relative border-gray-700\/50 bg-surface-2 transition-colors hover:border-teal-700\/60 hover:bg-surface-1'/);
 
-    // El enlace de investigación (siempre interno) va estirado.
-    const researchLink = block.slice(block.indexOf('home.alerts.reviewThesis') - 400, block.indexOf('home.alerts.reviewThesis'));
-    assert.match(researchLink, /after:absolute after:inset-0/);
-
-    // El documento fuente va estirado SOLO cuando no hay ticker (es entonces
-    // el destino principal); con ticker queda por encima como secundario.
-    assert.match(block, /item\.ticker \? 'relative z-10' : "after:absolute after:inset-0/);
+    // Los dos enlaces se intercambian el área estirada, nunca la comparten.
+    assert.match(block, /const primary = "after:absolute after:inset-0/);
+    assert.match(block, /const secondary = 'relative z-10'/);
+    assert.match(block, /const sourceFirst = pending \|\| !item\.ticker/);
+    assert.match(block, /sourceFirst \? .*secondary.* : .*primary/);
+    assert.match(block, /sourceFirst \? primary : secondary/);
 
     // Sin roles ni handlers que dupliquen la navegación del enlace real.
     assert.ok(!block.includes('role="link"'), 'sin role=link duplicado: el enlace estirado ya es el control');

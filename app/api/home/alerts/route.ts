@@ -1,15 +1,11 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import {
-    getRecentTriggeredAlerts,
-    getUserAlerts,
-    type Alert,
-    type TriggeredAlertDelivery,
-} from '@/lib/actions/alerts.actions';
+import { getRecentTriggeredAlerts, getUserAlerts } from '@/lib/actions/alerts.actions';
 import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
 import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import { getPushStatus } from '@/lib/actions/push.actions';
 import { summarizeAlertChannels, type AlertChannelSummary } from '@/lib/alerts/channel-status';
+import type { HomeAlerts } from '@/lib/home/read-section';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
 
@@ -34,7 +30,7 @@ async function getHandler() {
     const timer = createServerTimer();
     await requireAuthenticatedUser();
     timer.lap('auth');
-    return sectionResponse(
+    return sectionResponse<HomeAlerts>(
         () => Promise.all([
             getUserAlerts(),
             getRecentTriggeredAlerts(3),
@@ -62,7 +58,7 @@ async function getHandler() {
                 channels,
             };
         }),
-        { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[], channels: null },
+        { rules: [], total: 0, triggered: [], channels: null },
         timer,
     );
 }
