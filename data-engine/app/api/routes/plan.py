@@ -255,8 +255,11 @@ def savings_projection(
     annual_return: Annotated[float | None, Query(ge=-0.99, le=1)] = None,
     dividend_yield: Annotated[float, Query(ge=0, le=0.5)] = 0.03,
     inflation: Annotated[float, Query(ge=-0.99, le=1)] = 0.02,
+    volatility: Annotated[float, Query(ge=0, le=2)] = 0.15,
+    goal: Annotated[float | None, Query(gt=0, le=1e12)] = None,
 ) -> dict:
     """Read-only preview or canonical illustration of the existing savings plan."""
     from app.services.savings_projection import savings_contract
     return savings_contract(db, monthly=monthly, years=years, currency=currency,
-        annual_return=annual_return, dividend_yield=dividend_yield, inflation=inflation)
+        annual_return=annual_return, dividend_yield=dividend_yield, inflation=inflation,
+        volatility=volatility, goal=goal)
