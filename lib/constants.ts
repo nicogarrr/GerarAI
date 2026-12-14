@@ -140,8 +140,6 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       {
         // Explorar (antes «Descubrir»): encontrar empresas e ideas.
-        // Biblioteca (/knowledge) NO vuelve: salió del menú por decisión
-        // de Nico (2026-12-12) y se llega desde Cerebro, buscador y grafo.
         href: '/discover',
         labelKey: 'nav.items.discover',
         icon: Filter,
@@ -168,6 +166,8 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       {
         // Investigación (antes «Research» en la interfaz en español).
+        // Biblioteca vuelve al lateral como hija de este hub (orden de
+        // Nicolás, 2026-12-14; revierte su salida del menú de 2026-12-12).
         href: '/research',
         labelKey: 'nav.research',
         icon: FileSearch,
@@ -175,6 +175,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper },
           { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
           { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: History },
+          { href: '/knowledge', labelKey: 'nav.items.knowledge', icon: BookOpen },
         ],
       },
       {
@@ -269,7 +270,7 @@ export const ROUTE_CATALOG: NavSection[] = [
         href: '/knowledge',
         labelKey: 'nav.items.knowledge',
         icon: BookOpen,
-        hub: '/knowledge',
+        hub: '/research',
         // Sin hijo /knowledge-graph (A12 en vivo): el Grafo rompe de forma
         // determinista (dos intentos, siempre el error con referencia
         // 1174495047) y su enlace se quita del menú, de las migas y del
