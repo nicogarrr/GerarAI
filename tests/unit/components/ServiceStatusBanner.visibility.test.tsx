@@ -1,50 +1,149 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { OnlineBanner } from '@/components/OnlineBanner';
 import { ServiceStatusBanner } from '@/components/system/ServiceStatusBanner';
+import { createTranslator } from '@/lib/i18n/translate';
 
-/**
- * Equipo 4 (resiliencia): la banda de estado sondeaba /api/backend-status
- * cada 60 s también con la pestaña oculta, a diferencia del resto de
- * sondeos (LiveMarketsPanel, WatchlistRefreshButton, ManualDemoPanel).
- * En red floja eso es gasto de datos y batería sin nadie mirando.
- */
-describe('ServiceStatusBanner: sondeo solo con la pestaña visible', () => {
-    let visibility: DocumentVisibilityState = 'visible';
+const t = createTranslator('es');
+const labels = {
+    degraded: t('help.status.degraded'),
+    unknown: t('help.status.unknown'),
+    details: t('help.status.link'),
+};
+
+const retry = () => screen.getByRole('button', { name: 'Reintentar' });
+
+/** El aviso global y /estado comparten sonda. Una comprobación parcial
+ * no significa que el motor se haya caído o que el navegador esté sin red. */
+describe('ServiceStatusBanner', () => {
+    let visibility: DocumentVisibilityState;
+    const probe = vi.fn<typeof fetch>();
+    const show = async () => {
+        await act(async () => { render(<ServiceStatusBanner {...labels} />); });
+    };
 
     beforeEach(() => {
         vi.useFakeTimers();
         visibility = 'visible';
-        Object.defineProperty(document, 'visibilityState', {
-            configurable: true,
-            get: () => visibility,
-        });
-        vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: 'down' }, { status: 503 })));
+        vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+        vi.stubGlobal('fetch', probe.mockReset());
     });
 
     afterEach(() => {
         vi.useRealTimers();
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });
 
     it('oculta no sondea; al volver a visible comprueba al instante', async () => {
-        render(<ServiceStatusBanner />);
-        await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
-        expect(fetch).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('status')).toBeInTheDocument();
+        probe.mockImplementation(async () => Response.json({ status: 'down' }, { status: 503 }));
+        await show();
+        expect(probe).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('status')).toHaveTextContent(t('ui.system.maintenanceBanner'));
 
         visibility = 'hidden';
         await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
-        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(probe).toHaveBeenCalledTimes(1);
 
         visibility = 'visible';
-        await act(async () => {
-            document.dispatchEvent(new Event('visibilitychange'));
-            await Promise.resolve();
-        });
-        expect(fetch).toHaveBeenCalledTimes(2);
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(probe).toHaveBeenCalledTimes(2);
 
         await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(probe).toHaveBeenCalledTimes(3);
+    });
+
+    it('si la pestaña se abre oculta no gasta red y cancela el sondeo al desmontar', async () => {
+        visibility = 'hidden';
+        const pending = Promise.withResolvers<Response>();
+        probe.mockReturnValueOnce(pending.promise);
+        const { unmount } = render(<ServiceStatusBanner {...labels} />);
+        expect(probe).not.toHaveBeenCalled();
+        visibility = 'visible';
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(probe).toHaveBeenCalledTimes(1);
+        const signal = probe.mock.calls[0][1]?.signal;
+        expect(signal?.aborted).toBe(false);
+        unmount();
+        expect(signal?.aborted).toBe(true);
+        await act(async () => { pending.resolve(Response.json({ status: 'degraded' })); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(probe).toHaveBeenCalledTimes(1);
+    });
+
+    it('HTTP 200 degradado no anuncia una caída, enlaza al detalle y se retira al recuperar', async () => {
+        probe.mockResolvedValueOnce(Response.json({ status: 'degraded', reason: 'providers' }))
+            .mockResolvedValueOnce(Response.json({ status: 'ok' }));
+        await show();
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent(labels.degraded);
+        expect(status).not.toHaveTextContent(/no responde|Fallo detectado|providers/);
+        expect(screen.getByRole('link', { name: labels.details })).toHaveAttribute('href', '/estado');
+        await act(async () => { fireEvent.click(retry()); });
+        expect(probe).toHaveBeenCalledTimes(2);
+        expect(status).toBeEmptyDOMElement();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('reserva la hora a una caída real y la reinicia tras un estado parcial', async () => {
+        probe.mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
+            .mockResolvedValueOnce(Response.json({ status: 'degraded' }))
+            .mockResolvedValueOnce(Response.json({ status: 'down' }, { status: 503 }));
+        await show();
+        const status = screen.getByRole('status');
+        const first = status.textContent;
+        expect(first).toContain('Fallo detectado');
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(status).toHaveTextContent(labels.degraded);
+        expect(status).not.toHaveTextContent('Fallo detectado');
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(status).toHaveTextContent('Fallo detectado');
+        expect(status.textContent).not.toBe(first);
+    });
+
+    it('un error de red o una respuesta ilegible no se convierten en una caída confirmada', async () => {
+        probe.mockRejectedValueOnce(new TypeError('network'))
+            .mockResolvedValueOnce(new Response('not JSON'));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.unknown);
+        await act(async () => { fireEvent.click(retry()); });
+        expect(screen.getByRole('status')).toHaveTextContent(labels.unknown);
+    });
+
+    it('el reintento conserva el foco y no se solapa con otro clic ni con el sondeo', async () => {
+        const pending = Promise.withResolvers<Response>();
+        probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }))
+            .mockReturnValueOnce(pending.promise);
+        await show();
+        const button = retry();
+        button.focus();
+        fireEvent.click(button);
+        expect(button).toHaveAttribute('aria-busy', 'true');
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(button);
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(probe).toHaveBeenCalledTimes(2);
+        await act(async () => { pending.resolve(Response.json({ status: 'down' }, { status: 503 })); });
+        expect(button).toHaveAttribute('aria-busy', 'false');
+        expect(button).toHaveFocus();
+        expect(screen.getByRole('status')).toHaveTextContent('Fallo detectado');
+    });
+
+    it('sin red solo avisa OnlineBanner; al reconectar revalida sin esperar un minuto', async () => {
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }));
+        await act(async () => { render(<><OnlineBanner /><ServiceStatusBanner {...labels} /></>); });
+        expect(screen.getByRole('status')).toHaveTextContent('Sin conexión');
+        expect(probe).not.toHaveBeenCalled();
+        online.mockReturnValue(true);
+        await act(async () => { window.dispatchEvent(new Event('online')); });
+        expect(probe).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(labels.degraded)).toBeInTheDocument();
+        online.mockReturnValue(false);
+        await act(async () => { window.dispatchEvent(new Event('offline')); });
+        expect(screen.getByRole('status')).toHaveTextContent('Sin conexión');
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 });

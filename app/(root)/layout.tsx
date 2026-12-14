@@ -95,9 +95,15 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 DOM en vez de medido por JS. */}
             <div className="shell-sticky sticky top-0 z-50">
                 <OnlineBanner />
-                <ServiceStatusBanner />
                 <Header user={user} />
             </div>
+            {/* El aviso de servicio no tapa el menú al hacer scroll. Traducir
+                aquí evita cargar toda Ayuda en el navegador de cada ruta. */}
+            <ServiceStatusBanner
+                degraded={t('help.status.degraded')}
+                unknown={t('help.status.unknown')}
+                details={t('help.status.link')}
+            />
 
             <div className="flex flex-1 items-start">
                 {/* Sidebar lee la query (pestaña DCA en /propicks): Suspense
