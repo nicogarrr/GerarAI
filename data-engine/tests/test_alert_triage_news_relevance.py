@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.api.routes.alerts import list_alerts, open_alerts_count
+from app.api.routes.alerts import alert_inbox, list_alerts, open_alerts_count
 from app.api.routes.news import news_events
 from app.models.entities import Base, Company, NewsEvent, ResearchAlert
 from app.services.alert_triage import TriageRow, triage
@@ -291,3 +291,97 @@ def test_lista_lleva_titular_y_fuente_declarada(db):
     assert len(listed) == 1
     assert listed[0].event_headline == "Nvidia confirma restricción de exportaciones"
     assert (listed[0].metadata or {}).get("source_name") == "Reuters"
+
+
+def _news_notice(db, company, event, kind, severity, key, *, url=None):
+    now = datetime.now(UTC)
+    event.date = now - timedelta(hours=1)
+    metadata = {"news_event_id": event.id}
+    if url is not None:
+        metadata["source_url"] = url
+    alert = ResearchAlert(
+        company_id=company.id, alert_type=kind, severity=severity, status="open",
+        title="Revisión necesaria: noticia material", message="m", fingerprint=f"review-{key}",
+        channels=["in_app"], last_triggered_at=now, metadata_=metadata,
+    )
+    db.add(alert)
+    db.flush()
+    return alert.id
+
+
+@pytest.mark.parametrize("kind,severity", [
+    ("news_potential_invalidation", "critical"),
+    ("news_material_positive", "high"),
+])
+def test_material_review_and_tracked_notice_keep_the_priority_of_one_source(db, kind, severity):
+    company = _company(db, "NVDA", "NVIDIA Corp")
+    event = _news(db, company, "Nvidia revisa su previsión de resultados",
+                  url="https://example.test/guidance?doc=1")
+    review_id = _news_notice(db, company, event, kind, severity, "material")
+    _news_notice(db, company, event, "tracked_news", "medium", "copy",
+                 url="https://example.test/guidance?utm_source=feed&doc=1")
+    db.commit()
+
+    counts = open_alerts_count(db=db)
+    assert counts.open == getattr(counts, severity) == 1
+    page = alert_inbox(db=db, priority_only=False)
+    assert page.open_count == counts and page.total == len(page.items) == 1
+    item = page.items[0]
+    assert (item.id, item.severity, item.metadata["grouped_count"]) == (review_id, severity, 1)
+    assert item.event_headline == event.title and item.source_url == event.url
+    assert [row.id for row in list_alerts(db=db, limit=3)] == [review_id]
+    assert db.query(ResearchAlert).count() == 2
+    assert not db.new and not db.dirty and not db.deleted
+
+
+@pytest.mark.parametrize("kind", ["news_potential_invalidation", "news_material_positive"])
+def test_material_review_applies_news_relevance_but_keeps_primary_and_manual_evidence(db, kind):
+    company = _company(db, "NVDA", "NVIDIA Corp")
+    keep = set()
+    for key, title, source in (
+        ("other", "Fastenal revisa su previsión de resultados", "Reuters"),
+        ("ad", "Is Nvidia stock a buy right now?", "Motley Fool"),
+        ("filing", "Nuevo informe trimestral del emisor", "SEC"),
+        ("manual", "Nuevo informe del analista", "manual"),
+    ):
+        event = _news(db, company, title, source=source, url=f"https://example.test/report?doc={key}")
+        row_id = _news_notice(db, company, event, kind, "high", key)
+        if key in ("filing", "manual"):
+            keep.add(row_id)
+    db.commit()
+
+    counts = open_alerts_count(db=db)
+    assert counts.open == counts.high == 2
+    page = alert_inbox(db=db)
+    assert page.open_count == counts and page.total == 2
+    assert {row.id for row in page.items} == keep
+    assert {row.id for row in list_alerts(db=db, ticker="NVDA", limit=3)} == keep
+    assert db.query(ResearchAlert).filter_by(status="open").count() == 4
+    assert not db.new and not db.dirty and not db.deleted
+
+
+def test_triage_covers_every_news_producer_and_legacy_news_alert():
+    from app.services.alert_triage import TRIAGED_NEWS_TYPES
+    from app.services.news_identity import NEWS_ALERT_TYPES
+
+    assert {*NEWS_ALERT_TYPES, "news_alert"} == TRIAGED_NEWS_TYPES
+
+
+def test_opposite_reviews_without_document_cannot_merge_on_title_alone():
+    rows = triage([
+        _row(i, alert_type=kind, source_url=None, source_name="Reuters")
+        for i, kind in enumerate(("news_potential_invalidation", "news_material_positive"), 1)
+    ], NOW)
+    assert len(rows) == 2
+
+
+def test_material_review_with_unreadable_link_has_no_invented_url(db):
+    company = _company(db, "NVDA", "NVIDIA Corp")
+    article = _news(db, company, "Nvidia revisa su previsión de resultados", url="https://[incomplete")
+    _news_notice(db, company, article, "news_potential_invalidation", "critical", "broken-link")
+    db.commit()
+
+    counts = open_alerts_count(db=db)
+    assert (counts.open, counts.critical, counts.high) == (1, 0, 1)
+    item, = alert_inbox(db=db).items
+    assert item.source_url is None and item.metadata["source_name"] == "Reuters"

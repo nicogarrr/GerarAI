@@ -71,6 +71,11 @@ PLAUSIBILITY_BAND = (0.2, 5.0)
 MAX_ACTIONABLE_PER_COMPANY = 3
 _PRICE_TYPES = frozenset({"price_above", "price_below", "price_change"})
 
+# La ingesta y las revisiones pueden registrar un mismo artículo.
+# news_alert se conserva para filas antiguas, no es un productor nuevo.
+_DIRECTIONAL_REVIEWS = frozenset({"news_potential_invalidation", "news_material_positive"})
+TRIAGED_NEWS_TYPES = frozenset({"tracked_news", "news_material_update", "news", "news_alert", *_DIRECTIONAL_REVIEWS})
+
 _GENERIC_TITLES = frozenset({
     "alerta", "alert", "revision necesaria", "revisión necesaria",
     "noticia material", "sin titulo", "sin título",
@@ -270,7 +275,7 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
 
 def _family(alert_type: str) -> str:
     value = (alert_type or "").lower()
-    if value in ("tracked_news", "news_material_update", "news", "news_alert"):
+    if value in TRIAGED_NEWS_TYPES:
         return "news"
     if value.startswith("insider"):
         return "insider"
@@ -375,6 +380,10 @@ def dedup_key(row: TriageRow) -> tuple:
         return (company, "news", row.news_event_id)
     headline = normalize_headline(_evidence_headline(row))
     if headline:
+        # Un titular sin enlace ni evento común no prueba que una revisión
+        # positiva y una posible invalidación sean la misma decisión.
+        if row.alert_type in _DIRECTIONAL_REVIEWS:
+            family = row.alert_type
         return (company, family, "headline", headline)
     return (company, family, "id", row.id)
 
