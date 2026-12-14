@@ -268,8 +268,7 @@ export default function ServiceStatus({
                                 <span className="text-gray-200">{componentStateLabel(t, transition.status)}</span>
                                 <span>{t('help.status.transitionSince', { when: formatWhen(transition.at) })}</span>
                             </li>
-                            );
-                        })}
+                        ))}
                     </ul>
                 </div>
             ) : null}
