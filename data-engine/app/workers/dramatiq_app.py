@@ -5808,6 +5808,24 @@ def backfill_watchlist_theses(tenant_id: int | None = None, user_id: str | None 
         return _handle_actor_error("backfill_watchlist_theses", exc, tenant_id=tenant_id)
 
 
+@dramatiq.actor(max_retries=1, time_limit=600_000)
+@_coalesce_on_success("sweep_tracked_valuations", 20 * 3600, ("tenant_id",))
+def sweep_tracked_valuations(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
+    """Persiste la valoración determinista (sin LLM) de cartera/watchlist
+    sin valor justo fresco: el lote de las listas solo lee corridas
+    persistidas y la tesis puede estar bloqueada sin cuota del Cerebro."""
+    from app.services.valuation_coverage import sweep_tracked_valuations as sweep
+
+    try:
+        db = _session(tenant_id, user_id)
+        try:
+            return {"actor": "sweep_tracked_valuations", **sweep(db)}
+        finally:
+            db.close()
+    except Exception as exc:
+        return _handle_actor_error("sweep_tracked_valuations", exc, tenant_id=tenant_id)
+
+
 @dramatiq.actor(max_retries=1, time_limit=REVIEW_THESES_TIME_LIMIT_MS)
 # La continuacion por deadline lleva start_after: entra en la clave y
 # "partial" (truncado con continuacion encolada) conserva el claim, para que
