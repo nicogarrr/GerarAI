@@ -21,6 +21,9 @@ describe('groupTriggeredAlerts', () => {
       'ticker:NVDA', 'type:daily_digest', 'ticker:MSFT',
     ]);
     expect(groups[0].severity).toBe('critical');
+    // La cabecera cuenta por severidad: una crítica no etiqueta todo el grupo.
+    expect(groups[0].severityCounts).toEqual({ medium: 1, critical: 1 });
+    expect(groups[2].severityCounts).toEqual({ low: 2 });
     expect(groups[0].items.map((i) => i.id)).toEqual([2, 3]);
     expect(groups[2].items).toHaveLength(2);
   });
