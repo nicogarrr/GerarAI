@@ -163,7 +163,12 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                                     <td data-private-amount className="px-3 py-2">{position.quantity === null ? '—' : f.formatNumber(position.quantity, { maximumFractionDigits: 4 })}</td>
                                     <td data-private-amount className="px-3 py-2">{money(position.value_base)}</td>
                                     <td className="px-3 py-2">{pct(position.weight_pct)}</td>
-                                    <td data-private-amount className="px-3 py-2">{money(position.unrealized_base)}</td>
+                                    {/* Sin coste verificado: guion discreto, como en Cartera; con coste, G/P y su % sobre el coste. */}
+                                    <td data-private-amount className="px-3 py-2">
+                                        {position.unrealized_base === null
+                                            ? '—'
+                                            : `${money(position.unrealized_base)}${position.unrealized_pct === null ? '' : ` (${pct(position.unrealized_pct)})`}`}
+                                    </td>
                                     <td data-private-amount className="px-3 py-2 text-xs">
                                         {position.brokers.map((b) => `${b.source}${b.portfolio_name ? ` (${b.portfolio_name})` : ''}: ${money(b.value_base)}`).join(' · ')}
                                     </td>
