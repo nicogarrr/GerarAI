@@ -11,6 +11,7 @@ import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
+import PortfolioXray from '@/components/portfolio/PortfolioXray';
 import { InfoTip } from '@/components/ui/info-tip';
 import { windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
@@ -76,7 +77,7 @@ const PortfolioWealth = dynamic(() => import('@/components/portfolio/PortfolioWe
 const ManualNetWorthPanel = dynamic(() => import('@/components/portfolio/ManualNetWorthPanel'), { loading: TabFallback });
 
 import { Wallet, LayoutDashboard, Briefcase, TrendingUp, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
-import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType } from '@/lib/actions/portfolio.actions';
+import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType, PortfolioXray as PortfolioXrayType } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
@@ -101,6 +102,7 @@ type Props = {
     dividends: PortfolioStream<PortfolioDividendProjection | null>;
     moves: PortfolioStream<PortfolioMovesDigest | null>;
     wealth?: PortfolioStream<PortfolioWealthType | null>;
+    xray?: PortfolioStream<PortfolioXrayType | null>;
     userId: string;
     partialMessage?: Promise<string | null>;
     /** Índice compacto del hub Cartera (HubChildren): sus hijos del lateral,
@@ -256,7 +258,7 @@ function normalizeTab(value: string | null): PortfolioTab {
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
 }
 
-export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), userId, partialMessage, hubIndex }: Props) {
+export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), xray = Promise.resolve({ value: null, error: null }), userId, partialMessage, hubIndex }: Props) {
     const ti = useT();
     const f = useFormat();
     const searchParams = useSearchParams();
@@ -425,6 +427,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 <TabsContent value="resumen" className="mt-0">
                     <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} />
                     {dailyDecision}
+                    <Suspense fallback={null}>
+                        <Stream promise={xray} render={(result) => <PortfolioXray xray={result.value} />} />
+                    </Suspense>
                     {/* Métricas en fila */}
                     {summaryMetrics}
 
