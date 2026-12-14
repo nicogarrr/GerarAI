@@ -467,27 +467,23 @@ export function isNavItemActive(
 }
 
 /**
- * Activo para la barra inferior movil (5 hubs): ademas del destino exacto,
- * el hub se enciende en las paginas hijas del menu (/mercados enciende
- * «Explorar», /portfolio/intelligence enciende «Cartera»), porque ahi no
- * se ven los hijos. Otra pestaña inferior exacta no enciende este hub.
+ * Activo para la barra inferior movil (5 pestañas): ademas del destino
+ * exacto, la pestaña se enciende en las paginas de su hub
+ * (/portfolio/intelligence enciende «Cartera»), porque ahi no se ven los
+ * hijos. Otra pestaña inferior exacta no enciende esta.
+ *
+ * Los hubs sin pestaña propia (Mercados, Estrategia, Comunidad) NO
+ * encienden ninguna: antes Comunidad encendia «Explorar» y Estrategia
+ * «Cartera», un activo falso que decia estar en otra seccion. Sin activo
+ * es honesto; el hub se lee en el titulo y en el menu. Lo mismo para
+ * destinos de apoyo (/help, /settings).
  */
-// Hubs sin pestaña inferior propia -> pestaña que encienden en móvil.
-// Sin esto, Mercados/Estrategia/Comunidad dejaban la barra sin activo.
-const MOBILE_TAB_FOR_HUB: Record<string, string> = {
-  '/mercados': '/discover',
-  '/propicks/estrategias': '/portfolio',
-  '/comunidad': '/discover',
-};
-
 export function isNavHubActive(pathname: string, href: string): boolean {
   if (isNavItemActive(pathname, href)) return true;
-  // Solo suprime el hub si la ruta es otra pestaña inferior exacta: un hub
-  // sin pestaña propia (Mercados, Estrategia) enciende la pestaña de su
-  // sección del catálogo en vez de dejar la barra sin ningún activo.
+  // Solo suprime el hub si la ruta es otra pestaña inferior exacta
+  // (/watchlist no enciende «Explorar», su hub de catalogo).
   if (MOBILE_TAB_ITEMS.some((item) => item.href === pathname)) return false;
-  const hub = sectionForRoute(pathname);
-  return hub === href || (hub !== null && MOBILE_TAB_FOR_HUB[hub] === href);
+  return sectionForRoute(pathname) === href;
 }
 
 /**
