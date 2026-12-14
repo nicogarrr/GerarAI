@@ -13,7 +13,7 @@ function Tabs({
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn("flex min-w-0 max-w-full flex-col gap-2", className)}
       {...props}
     />
   )
@@ -28,7 +28,9 @@ function Tabs({
  * flex-wrap que partia en dos filas (Mercado, paper-trading, ProPicks),
  * scroll sin indicio (Ayuda con scrollbar-hide) o scroll con indicio
  * (Cartera/Renta). Los consumidores ya no deben pasar flex-wrap,
- * overflow-* ni scrollbar-hide: solo margenes/ancho.
+ * overflow-* ni scrollbar-hide: solo margenes/ancho. Raíz y envoltorio
+ * con min-w-0: sin él, en un padre flex/grid la barra empujaba más allá
+ * del hueco y quedaba cortada en vez de desplazar (auditoría 2026-12-14).
  */
 function TabsList({
   className,
@@ -72,7 +74,7 @@ function TabsList({
   }, [update])
 
   return (
-    <div className="relative max-w-full">
+    <div className="relative w-full min-w-0 max-w-full">
       <TabsPrimitive.List
         ref={listRef}
         data-slot="tabs-list"
