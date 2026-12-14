@@ -403,6 +403,25 @@ def _company_lots(rows: list[tuple[Position, Company]]) -> dict[int, tuple[Compa
     return groups
 
 
+def _weights_by_ticker(
+    rows: list[tuple[Position, Company]], weights: dict[int, float]
+) -> dict[str, float]:
+    """Peso por ticker sumando empresas que comparten símbolo.
+
+    Dos empresas distintas pueden compartir ticker en mercados/divisas
+    distintos: sobrescribir con el último lote subestimaba la exposición
+    en concentración, look-through y X-ray. Cada empresa cuenta una vez
+    aunque tenga lotes en varias cuentas (``weights`` ya va por empresa).
+    """
+    by_ticker: dict[str, float] = {}
+    seen: set[int] = set()
+    for _position, company in rows:
+        if company.id in weights and company.id not in seen:
+            seen.add(company.id)
+            by_ticker[company.ticker] = by_ticker.get(company.ticker, 0.0) + weights[company.id]
+    return by_ticker
+
+
 def _complete_total(values: Iterable[Decimal | None]) -> float | None:
     total = Decimal(0)
     for value in values:
@@ -630,9 +649,7 @@ class PortfolioIntelligenceService:
         mean_horizon_coverage = (
             round(100 * fmean(share for share, _ in horizon_coverages), 1) if rows else 100.0
         )
-        weights_by_ticker = {
-            company.ticker: weights[company.id] for _, company in rows if company.id in weights
-        }
+        weights_by_ticker = _weights_by_ticker(rows, weights)
         # Look-through ETF/fondos: solo fondos con fuente oficial de holdings
         # (EtfHolding del emisor). Sin holdings frescos no se inventa
         # exposición: el fondo queda declarado caducado/sin_datos.
@@ -1958,10 +1975,18 @@ class PortfolioIntelligenceService:
                     # never silently counted as zero exposure.
                     continue
             weight = value / total_value if total_value else 0
-            exposures["sectors"][company.sector] += weight
-            country = company.domicile_country or EXCHANGE_COUNTRY.get(company.exchange.upper(), "Unknown")
+            # Sin sector declarado es «Unknown», nunca una clave None que en
+            # JSON se convierte en "null" y desaparece de las reglas.
+            exposures["sectors"][company.sector or "Unknown"] += weight
+            country = company.domicile_country or EXCHANGE_COUNTRY.get(
+                (company.exchange or "").upper(), "Unknown"
+            )
             exposures["countries"][country] += weight
-            exposures["currencies"][position.currency] += weight
+            # La exposición económica es por divisa ISO principal: GBp y GBP
+            # (o usd y USD) son la misma exposición y partirla subestima la
+            # concentración por divisa que vigila el X-ray.
+            currency = normalize_currency(position.currency)[0] or "Unknown"
+            exposures["currencies"][currency] += weight
             for factor in company.factor_tags:
                 exposures["factors"][factor] += weight
         return {key: dict(value) for key, value in exposures.items()}
