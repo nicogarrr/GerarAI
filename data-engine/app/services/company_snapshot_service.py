@@ -100,10 +100,17 @@ class CompanySnapshotService:
         )
         shared_thesis = False
         if thesis is None or thesis.status != "published":
-            shared_map, own_ids = self._published_theses_by_scope(db, [int(company.id)])
-            # La publicada propia (aunque sea anterior) gana a la compartida.
-            shared = None if int(company.id) in own_ids else shared_map.get(int(company.id))
-            if shared is not None:
+            shared_map, own_map = self._published_theses_by_scope(db, [int(company.id)])
+            # La publicada propia (aunque sea anterior al borrador nuevo)
+            # gana a la compartida y al borrador: el snapshot es la vista
+            # publicada. Antes own_ids solo bloqueaba la compartida y el
+            # borrador tapaba la publicada propia («Tesis sin publicar» y
+            # margen indicativo en casi todo el indice, auditoria 14-dic).
+            own = own_map.get(int(company.id))
+            shared = shared_map.get(int(company.id))
+            if own is not None:
+                thesis = own
+            elif shared is not None:
                 thesis = shared
                 shared_thesis = True
         model = db.scalar(
@@ -181,17 +188,17 @@ class CompanySnapshotService:
         theses = self._latest_by_company(
             db, ThesisVersion, company_ids, desc(ThesisVersion.version)
         )
-        shared_theses, own_published = self._published_theses_by_scope(db, company_ids)
+        shared_theses, own_theses = self._published_theses_by_scope(db, company_ids)
         shared_ids: set[int] = set()
         for company_id in company_ids:
             current = theses.get(company_id)
-            if (
-                (current is None or current.status != "published")
-                and company_id in shared_theses
-                and company_id not in own_published
-            ):
-                theses[company_id] = shared_theses[company_id]
-                shared_ids.add(company_id)
+            if current is None or current.status != "published":
+                # Publicada propia > compartida > borrador (ver build()).
+                if company_id in own_theses:
+                    theses[company_id] = own_theses[company_id]
+                elif company_id in shared_theses:
+                    theses[company_id] = shared_theses[company_id]
+                    shared_ids.add(company_id)
         models = self._latest_by_company(
             db, FundamentalModelVersion, company_ids, desc(FundamentalModelVersion.version)
         )
@@ -437,12 +444,12 @@ class CompanySnapshotService:
     @staticmethod
     def _published_theses_by_scope(
         db: Session, company_ids: list[int]
-    ) -> tuple[dict[int, ThesisVersion], set[int]]:
-        """(última publicada por empresa de cualquier tenant, empresas con publicada PROPIA).
+    ) -> tuple[dict[int, ThesisVersion], dict[int, ThesisVersion]]:
+        """(última publicada por empresa de cualquier tenant, última publicada PROPIA).
 
-        Una sola query: el segundo valor sale de las mismas filas (las del
+        Una sola query: el segundo mapa sale de las mismas filas (las del
         tenant activo), sin leer nada más. La publicada propia, aunque sea
-        anterior, gana a la compartida.
+        anterior a un borrador nuevo, gana a la compartida y al borrador.
 
         La investigación sobre empresas públicas se comparte; la cartera,
         watchlist, notas y alertas no. Se pide el escape explícito del filtro
@@ -450,7 +457,7 @@ class CompanySnapshotService:
         de otro workspace.
         """
         if not company_ids:
-            return {}, set()
+            return {}, {}
         own_tenant = session_tenant_id(db)
         # UNA fila (la ultima publicada) por empresa, con los payloads grandes
         # diferidos: antes se traian TODAS las versiones publicadas de TODOS los
@@ -465,11 +472,18 @@ class CompanySnapshotService:
                     order_by=[desc(ThesisVersion.version), desc(ThesisVersion.created_at)],
                 )
                 .label("rank_"),
-                # Publicada PROPIA en CUALQUIER version (no solo la ultima), en
-                # la misma query: maximo de la ventana por empresa.
-                func.max(case((ThesisVersion.tenant_id == own_tenant, 1), else_=0))
-                .over(partition_by=ThesisVersion.company_id)
-                .label("own_"),
+                # Ultima publicada PROPIA por empresa, en la misma query:
+                # ventana ordenada poniendo primero las del tenant activo.
+                func.row_number()
+                .over(
+                    partition_by=ThesisVersion.company_id,
+                    order_by=[
+                        desc(case((ThesisVersion.tenant_id == own_tenant, 1), else_=0)),
+                        desc(ThesisVersion.version),
+                        desc(ThesisVersion.created_at),
+                    ],
+                )
+                .label("own_rank_"),
             )
             .where(
                 ThesisVersion.company_id.in_(company_ids),
@@ -479,14 +493,28 @@ class CompanySnapshotService:
         )
         aliased_thesis = aliased(ThesisVersion, ranked)
         rows = db.execute(
-            select(aliased_thesis, ranked.c.own_)
-            .where(ranked.c.rank_ == 1)
+            select(aliased_thesis, ranked.c.rank_)
+            .where(
+                (ranked.c.rank_ == 1)
+                | (
+                    (ranked.c.own_rank_ == 1)
+                    & (aliased_thesis.tenant_id == own_tenant)
+                )
+            )
             .options(*CompanySnapshotService._defer_payloads(ThesisVersion, aliased_thesis))
             .execution_options(include_all_tenants=True)
         ).all()
-        out: dict[int, ThesisVersion] = {int(row[0].company_id): row[0] for row in rows}
-        own: set[int] = (
-            {int(row[0].company_id) for row in rows if row[1]} if own_tenant is not None else set()
+        out: dict[int, ThesisVersion] = {
+            int(row[0].company_id): row[0] for row in rows if row[1] == 1
+        }
+        own: dict[int, ThesisVersion] = (
+            {
+                int(row[0].company_id): row[0]
+                for row in rows
+                if row[0].tenant_id == own_tenant
+            }
+            if own_tenant is not None
+            else {}
         )
         return out, own
 
@@ -717,11 +745,21 @@ class CompanySnapshotService:
             score = min(score, 59)
         elif counts["claims"] == 0:
             score = min(score, 69)
+        # Coherencia indice/ficha (auditoria 14-dic): «Capas 100/100» no
+        # puede convivir con sector sin dato ni con una tesis sin publicar.
+        # La clasificacion no es una capa de research, pero sin ella la
+        # ficha no esta completa; y un borrador no es una tesis publicada.
+        classification_missing = not (company.sector or "").strip() and not (
+            company.industry or ""
+        ).strip()
+        thesis_unpublished = thesis is not None and thesis.status != "published"
+        if classification_missing or thesis_unpublished:
+            score = min(score, 89)
         if counts["documents"] == counts["facts"] == counts["claims"] == 0:
             health_status = "empty"
         elif review_required:
             health_status = "review_required"
-        elif missing or counts["claims"] == 0:
+        elif missing or counts["claims"] == 0 or classification_missing or thesis_unpublished:
             # Sin afirmaciones el score queda topado (<=69): la etiqueta debe
             # acompañar al numero; "healthy" con nota topada era contradictorio.
             health_status = "incomplete"
