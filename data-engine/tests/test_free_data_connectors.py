@@ -93,6 +93,7 @@ def test_sec_edgar_tolerates_429_with_backoff_then_succeeds(monkeypatch):
 
 def test_sec_edgar_recent_filings_filters_10k_10q():
     payload = {
+        "cik": "0000320193",
         "filings": {
             "recent": {
                 "accessionNumber": ["0000320193-24-000123", "0000320193-24-000100"],
@@ -119,6 +120,7 @@ def test_sec_edgar_recent_filings_filters_10k_10q():
 
 def test_sec_edgar_get_fundamentals_picks_first_reporting_tag():
     facts = {
+        "cik": 320193,
         "entityName": "Apple Inc.",
         "facts": {
             "us-gaap": {
@@ -150,6 +152,7 @@ def test_sec_edgar_get_fundamentals_picks_first_reporting_tag():
         },
     }
     submissions = {
+        "cik": "0000320193",
         "filings": {
             "recent": {
                 "accessionNumber": [],

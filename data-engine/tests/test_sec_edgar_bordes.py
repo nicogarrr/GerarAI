@@ -382,6 +382,7 @@ def test_get_json_403_y_mirror_caido(
 def test_recent_filings_corta_al_llegar_al_limite(monkeypatch):
     """420: con mas filings que el limite, el bucle corta y devuelve justo el limite."""
     payload = {
+        "cik": "0000320193",
         "filings": {
             "recent": {
                 "accessionNumber": ["a1", "a2", "a3"],
@@ -399,3 +400,23 @@ def test_recent_filings_corta_al_llegar_al_limite(monkeypatch):
     monkeypatch.setattr(sec_edgar, "_get_json", _get)
     items = _run(sec_edgar.recent_filings("320193", limit=2))
     assert [i["accession_number"] for i in items] == ["a1", "a2"]
+
+
+@pytest.mark.parametrize("value", [None, "0000789019", 789019, "x320193", True])
+def test_submissions_and_companyfacts_reject_unverified_issuer(monkeypatch, value):
+    async def fake_get(url, client=None, **kwargs):
+        return {"cik": value, "filings": {"recent": {}}, "facts": {}}
+
+    monkeypatch.setattr(sec_edgar, "_get_json", fake_get)
+    with pytest.raises(ValueError, match="payload CIK"):
+        _run(sec_edgar.recent_filings("320193"))
+    with pytest.raises(ValueError, match="payload CIK"):
+        _run(sec_edgar.company_facts("320193"))
+
+
+def test_limit_zero_does_not_make_a_submissions_request(monkeypatch):
+    async def fake_get(*args, **kwargs):
+        raise AssertionError("no network for zero limit")
+
+    monkeypatch.setattr(sec_edgar, "_get_json", fake_get)
+    assert _run(sec_edgar.recent_filings("320193", limit=0)) == []
