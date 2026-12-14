@@ -22,7 +22,8 @@ ACTORES_EXTERNOS = [
     "backfill_sec_fundamentals",      # SEC EDGAR
     "backfill_company_price_history",  # proveedor de precios
     "enqueue_deep_price_backfills",    # Yahoo, lote diario de backfills 2y
-    "ingest_benchmark_etfs",          # Tiingo BYOK + FRED, sin cron
+    "ingest_benchmark_etfs",          # Tiingo BYOK, sin cron
+    "ingest_dtb3_daily",              # FRED publico, diario programado
     "ingest_twelvedata_fx",           # Twelve Data BYOK, sin cron
 ]
 
