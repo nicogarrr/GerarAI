@@ -83,7 +83,7 @@
     "q3": "¿Qué puede salir mal?",
     "gainExplain": "Compras hoy a {current} y, si el trato se cierra, recibes {cash} por acción: {perShare} más por acción. Por cada 1.000 $ invertidos serían unos {per1000} $ de ganancia antes de comisiones e impuestos.",
     "annualizedExplain": "Si cerrara en la fecha estimada ({date}, es una estimación, no una promesa), esa ganancia equivaldría a un {pct} anual.",
-    "noAnnualized": "No hay fecha estimada de cierre con día concreto en el documento, así que no anualizamos: sería inventar el plazo.",
+    "noAnnualized": "No hay fecha estimada de cierre con día concreto en el documento, así que no se anualiza: el plazo no puede determinarse.",
     "conditionsIntro": "El trato no está cerrado hasta que se cumplan estas condiciones declaradas en el documento oficial:",
     "conditionsNone": "El documento oficial no detalla condiciones concretas que hayamos podido verificar. Eso no significa que no existan: lee el documento enlazado.",
     "conditionAccionistas": "Los accionistas de la empresa comprada deben aprobar el trato.",
