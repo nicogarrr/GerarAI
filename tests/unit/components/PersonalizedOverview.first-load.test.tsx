@@ -77,7 +77,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('una petición por sección en paralelo, ninguna server action suelta', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         const urls = fetchMock.mock.calls.map((call) => String(call[0]));
         expect(urls).toContain('/api/home/portfolio');
@@ -90,7 +90,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('cada sección pinta en cuanto llega: cartera no espera a la watchlist', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         // La watchlist sigue colgada: cartera y alertas responden ya.
         respond('/api/home/portfolio', { data: summary, error: null });
@@ -106,7 +106,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('alertas: el contador usa el total del endpoint aunque solo lleguen 3 reglas', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         const rule = (id: string, symbol: string) => ({ _id: id, symbol, type: 'news', condition: { value: 1 } });
         respond('/api/home/portfolio', { data: summary, error: null });
@@ -131,7 +131,7 @@ describe('PersonalizedOverview primera carga', () => {
     };
 
     it('conserva reglas de tesis y reglas antiguas sin confundirlas con un fallo de alertas', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/alerts', {
             data: { rules: [
@@ -149,7 +149,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('alertas con disparadas: el pie «N reglas activas» usa el total, no las 3 recibidas', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', {
@@ -164,7 +164,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('stepper «posición o alerta»: el recuento de alertas usa el total aunque lleguen menos reglas', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', {
@@ -178,7 +178,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('Reintentar alertas repite solo su GET y muestra el total del endpoint', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], total: 0, triggered: [] }, error: 'ui.sectionError.generic' });
@@ -199,7 +199,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('alertas: respuesta sin total (forma antigua) cuenta las reglas recibidas', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [{ _id: 'a', symbol: 'AAA', type: 'news', condition: { value: 1 } }], triggered: [] }, error: null });
@@ -209,7 +209,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('el error de una sección se queda en su sección', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: 'ui.sectionError.generic' });
@@ -222,7 +222,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('oportunidades se piden APARTE tras el primer pintado, nunca en las secciones rápidas', async () => {
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         // Regression: en su día las oportunidades viajaban DENTRO del primer
         // POST (sondeo DCF ~7 s medidos en prod) y retenían el pintado de
@@ -237,7 +237,7 @@ describe('PersonalizedOverview primera carga', () => {
     });
 
     it('cambio de cuenta relanza todas las secciones y descarta la respuesta tardía de la anterior', async () => {
-        const { rerender } = render(<PersonalizedOverview userId="u1" />);
+        const { rerender } = render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
@@ -246,7 +246,7 @@ describe('PersonalizedOverview primera carga', () => {
 
         // Mismo componente, otra cuenta: todas las secciones se relanzan.
         // Regresión medida por el auditor: solo cartera recargaba.
-        rerender(<PersonalizedOverview userId="u2" />);
+        rerender(<PersonalizedOverview userId="u2" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
         // Las lecturas de la cuenta anterior se abortan al cambiar de cuenta.
@@ -265,7 +265,7 @@ describe('PersonalizedOverview primera carga', () => {
     it('shows cached balance with an error and keeps it after a failed retry', async () => {
         const stored = JSON.stringify({ summary, fetchedAt: '2026-11-16T01:00:00Z' });
         localStorage.setItem('gerarai:home-portfolio:u1', stored);
-        render(<PersonalizedOverview userId="u1" />);
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
         // Inicio ya no pinta el desglose de Cartera: el total vive directo en
         // la tarjeta, así que se acota por su encabezado, no por ancestros.
@@ -287,9 +287,9 @@ describe('PersonalizedOverview primera carga', () => {
 
     it('account change without a cache removes prior balance before the new response', async () => {
         localStorage.setItem('gerarai:home-portfolio:u1', JSON.stringify({ summary, fetchedAt: '2026-11-16T01:00:00Z' }));
-        const ui = render(<PersonalizedOverview userId="u1" />);
+        const ui = render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
-        ui.rerender(<PersonalizedOverview userId="u2" />);
+        ui.rerender(<PersonalizedOverview userId="u2" initialLayout="v1:completa:tmpsalcwon:" />);
         expect(screen.queryByText(/5\.000,00\s*€/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Guardado de/)).not.toBeInTheDocument();
         expect(screen.getAllByText(/Cargando/).length).toBeGreaterThan(0);
