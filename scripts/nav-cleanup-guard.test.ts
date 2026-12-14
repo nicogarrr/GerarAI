@@ -95,7 +95,6 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/search': 'página-herramienta del buscador global, se abre desde el header',
     // /inversores/mas-compradas y /inversores/solape ya no existen: son
     // vistas de /ownership (decision de Nico, WhatsApp 2026-10-20 00:59).
-    '/inversores/cartas': 'archivo por autor; las cartas individuales enlazan el archivo o la ficha del inversor',
     '/inversores/conceptos': 'se accede desde Aprender; las migas y el menú conservan ese contexto',
     '/research/sources': 'redirect de compatibilidad a la ficha (Datos y fuentes) o al índice de empresas',
     '/politicos': 'redirect de compatibilidad a /insider#politicos (la lista es una sección de Insiders; Nico 2026-11-08: sin pestañas nuevas)',
@@ -129,7 +128,7 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/deals': 'tras el flag PUBLIC_DEALS_ENABLED (apagado por defecto, la pagina declara seccion no activada): catalogarla la anunciaria en buscador/migas antes de activarla; catalogar al encender el flag',
 };
 
-const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge', '/alerts']);
+const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge', '/alerts', '/mercados', '/propicks/estrategias', '/comunidad']);
 
 test('toda ruta estática de app/(root) está en el ROUTE_CATALOG o excepción documentada', () => {
     const routes = listRoutes('app/(root)', '')
@@ -144,11 +143,11 @@ test('toda ruta estática de app/(root) está en el ROUTE_CATALOG o excepción d
 });
 
 test('todo href del ROUTE_CATALOG existe como página (root o pública)', () => {
-    const missing = catalogHrefs.filter(
-        (href) =>
-            !existsSync(join('app/(root)', href, 'page.tsx')) &&
-            !existsSync(join('app/(public)', href, 'page.tsx')),
-    );
+    const missing = catalogHrefs.filter((href) => {
+        const path = href.split('?')[0]; // pestañas del buscador: /portfolio?tab=movimientos
+        return !existsSync(join('app/(root)', path, 'page.tsx')) &&
+            !existsSync(join('app/(public)', path, 'page.tsx'));
+    });
     assert.deepEqual(missing, [], `entradas del catálogo sin página: ${missing.join(', ')}`);
 });
 
