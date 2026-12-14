@@ -22,9 +22,9 @@
     "submit": "Buscar"
   },
   "searchFormAria": "Buscar un valor",
-  "partialRead": "Lectura parcial: una de las fuentes no respondió. Reintenta la búsqueda.",
+  "partialRead": "No se pudo leer el histórico.",
   "technicalDetail": "Detalle técnico: {detail}",
-  "loadError": "No se pudieron cargar las señales de {ticker}. Reintenta más tarde.",
+  "loadError": "No se pudieron cargar las señales de {ticker}.",
   "notSecFiler": "{ticker}: no es un emisor SEC estadounidense (sin CIK en EDGAR), así que no tiene señales insider Form 4.",
   "degraded": {
     "readFailureNote": "Es un fallo de lectura, no una ausencia de actividad insider.",
@@ -36,7 +36,7 @@
     "title": "Señales",
     "unit": "señal",
     "unitPlural": "señales",
-    "description": "{signals} · {buys} compras · {scanned} filings · datos al {date}"
+    "description": "{signals} · Compras: {buys} · Filings: {scanned} · datos al {date}"
   },
   "formBadge": {
     "form": "Form {form}",

@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ExternalLink, Search, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { Pagination } from '@/components/ui/pagination';
 import { clampPage, pageCount } from '@/lib/ux/pagination';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
@@ -357,30 +358,33 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                 </Button>
             </form>
 
-            {/* Solo fallos que afectan a la lectura, no telemetría del monitor. */}
-            {initialTicker ? (
-                <div className="flex flex-wrap items-center gap-2">
-                    {(!initialResult || !initialFilings) ? (
-                        <span className="text-xs text-gray-400">{ti('insider.partialRead')}</span>
-                    ) : null}
-                    {durable ? (
-                        <span className="max-w-xl text-xs leading-5 text-gray-400">
-                            {durable.header}
-                            {durable.detail ? (
-                                <span className="block text-gray-400/80">
-                                    {ti('insider.technicalDetail', { detail: durable.detail })}
-                                </span>
-                            ) : null}
-                        </span>
-                    ) : null}
+            {initialTicker && (!initialResult || !initialFilings || durable) ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700/60 bg-surface-1 px-4 py-2">
+                    <div className="min-w-0 flex-1 basis-64 text-sm text-gray-300" role="alert">
+                        {!initialResult ? (
+                            <p>{ti('insider.loadError', { ticker: initialTicker })}</p>
+                        ) : !initialFilings ? (
+                            <p>{ti('insider.filings.paginationLabel')} · {ti('insider.partialRead')}</p>
+                        ) : null}
+                        {durable ? (
+                            <p>
+                                {durable.header}
+                                {durable.detail ? (
+                                    <span className="block text-xs text-gray-400">
+                                        {ti('insider.technicalDetail', { detail: durable.detail })}
+                                    </span>
+                                ) : null}
+                            </p>
+                        ) : null}
+                    </div>
+                    <ResearchRetryButton
+                        className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}
+                        label={ti('common.actions.retry')}
+                    />
                 </div>
             ) : null}
 
-            {!initialTicker ? null : !initialResult ? (
-                <p className="rounded-lg border border-red-900/50 bg-red-950/20 p-6 text-sm text-red-200">
-                    {ti('insider.loadError', { ticker: initialTicker })}
-                </p>
-            ) : initialResult.source === 'persisted' && ['unavailable', 'degraded'].includes(initialResult.status) ? (
+            {!initialTicker || !initialResult ? null : initialResult.source === 'persisted' && ['unavailable', 'degraded'].includes(initialResult.status) ? (
                 <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-sm text-gray-300">
                     {initialResult.status === 'degraded' ? ti('insider.savedSignalsReadFailed') : ti('insider.savedSignalsUnavailable')}
                 </p>
@@ -464,7 +468,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                                         {ti('insider.signals.description', {
                                             signals: f.formatCount(signals.length, ti('insider.signals.unit'), ti('insider.signals.unitPlural')),
                                             buys: countText(f, initialResult.buy_count),
-                                            scanned: countText(f, initialResult.filings_scanned ?? filingsTotal),
+                                            scanned: countText(f, initialResult.filings_scanned ?? (initialFilings?.status === 'ok' ? filingsTotal : null)),
                                             date: formatFetchedAt(f, (initialResult.provenance as Record<string, unknown> | undefined)?.fetched_at ?? initialResult.fetched_at, ti),
                                         })}
                                     </CardDescription>
@@ -489,8 +493,9 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
             {hasFilings && !(initialResult && !['unavailable', 'degraded'].includes(initialResult.status)) ? (
                 <Card>
                     <CardHeader className="border-b border-gray-700/50 pb-4">
-                        <CardTitle className="text-lg font-semibold text-gray-100">
-                            {ti('insider.filings.title', { count: String(initialFilings!.total ?? initialFilings!.count) })}
+                        <CardTitle className="flex flex-wrap items-baseline justify-between gap-x-3 text-base font-semibold text-gray-100">
+                            <span>{ti('insider.filings.title', { count: countText(f, filingsTotal) })}</span>
+                            <span className="font-mono text-sm text-gray-300">{initialTicker}</span>
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="pt-4">{filingsSection}</CardContent>
