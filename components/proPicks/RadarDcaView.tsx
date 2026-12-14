@@ -162,13 +162,27 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                     )}
                     {item.signal_date && <span className="text-gray-500"> · {t('propicks.radarDca.signal', { date: item.signal_date })}</span>}
                 </div>
-                {(item.drawdown != null || (item.sma_gap != null && item.sma_gap > 0)) && (
+                {(item.drawdown != null || (item.sma_gap != null && item.sma_gap > 0)
+                    || item.margin_of_safety != null
+                    || (item.suggested_amount != null && item.suggested_amount > 0)) && (
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-400">
                         {item.drawdown != null && (
                             <span>{t('propicks.radarDca.drawdown', { value: formatPct(item.drawdown, locale) })}</span>
                         )}
                         {item.sma_gap != null && item.sma_gap > 0 && (
                             <span>{t('propicks.radarDca.belowSma', { value: formatPct(item.sma_gap, locale) })}</span>
+                        )}
+                        {/* Margen e importe solo con dato real: sin valoración
+                            o fuera del plan no se pinta «0 %» ni «0,00 €». */}
+                        {item.margin_of_safety != null && (
+                            <span>{t('propicks.radarDca.margin', { value: formatPct(item.margin_of_safety, locale) })}</span>
+                        )}
+                        {item.suggested_amount != null && item.suggested_amount > 0 && (
+                            <span className="font-medium text-teal-300">
+                                {t('propicks.radarDca.suggested', {
+                                    amount: dcaPrice(item.suggested_amount, { currency: item.suggested_currency }, locale) ?? '—',
+                                })}
+                            </span>
                         )}
                     </div>
                 )}
