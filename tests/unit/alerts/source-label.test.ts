@@ -26,3 +26,14 @@ describe('alertSourceLabel', () => {
     expect(alertSourceLabel({ ...base, sourceUrl: 'no es url' })).toBeNull();
   });
 });
+
+describe('alertSourceLabel: fuente declarada', () => {
+  it('el nombre declarado manda sobre el dominio; SEC EDGAR no se pisa', () => {
+    expect(alertSourceLabel({ ...base, sourceUrl: 'https://www.reuters.com/x', sourceName: 'Reuters' }))
+      .toBe('Reuters');
+    expect(alertSourceLabel({ ...base, sourceName: 'CNMV' })).toBe('CNMV');
+    expect(alertSourceLabel({ ...base, sourceUrl: 'https://www.sec.gov/x', sourceName: 'SEC', eventForm: '8-K' }))
+      .toBe('SEC EDGAR (8-K)');
+    expect(alertSourceLabel({ ...base, sourceName: '  ' })).toBeNull();
+  });
+});
