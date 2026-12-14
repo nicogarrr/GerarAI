@@ -59,8 +59,11 @@ export function FinancialGoalsPanel() {
           {t('research.goals.title')}
         </h2>
         <p className="mt-1 text-sm text-gray-400">{t('research.goals.description')}</p>
+        {/* El aviso va fuera del alta plegada: dentro, un fallo de lectura
+            quedaba invisible y el panel parecia simplemente vacio. */}
+        {notice ? <p role="status" className="mt-1 text-sm text-teal-300">{notice}</p> : null}
       </div>
-      {goals === null || goals.length === 0 ? (
+      {goals === null ? null : goals.length === 0 ? (
         <p className="text-sm text-gray-400">{t('research.goals.empty')}</p>
       ) : (
         <ul className="grid gap-3">
@@ -166,7 +169,6 @@ export function FinancialGoalsPanel() {
         <button type="submit" className={primary} disabled={busy || !title.trim() || !target}>
           {t('research.goals.create')}
         </button>
-        <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
       </form>
       </details>
     </section>
