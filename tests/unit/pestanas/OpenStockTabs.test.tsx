@@ -116,4 +116,70 @@ describe('Pestañas de acciones y listas con nombre', () => {
         expect(localStorage.getItem(keys('two'))).toBe('[]');
         expect(localStorage.getItem(keys('one'))).toContain('AAA');
     });
+
+    it('cuenta los símbolos distintos y no guarda una lista recortada ni pierde el borrador', () => {
+        render(<OpenStockTabs userId="demo" />);
+        fireEvent.click(newList());
+        const values = Array.from({ length: 50 }, (_, i) => 'SYM' + i);
+        const over = [...values, 'MSFT'].join(', ');
+        fireEvent.change(name(), { target: { value: 'Rentas' } });
+        fireEvent.change(symbols(), { target: { value: over } });
+        const create = workspace().getByRole('button', { name: 'Crear lista' });
+        expect(symbols()).toHaveAccessibleDescription(/51 de 50 símbolos distintos/);
+        expect(symbols()).toHaveAttribute('aria-invalid', 'true');
+        expect(create).toBeDisabled();
+        fireEvent.submit(workspace().getByRole('form'));
+        expect(localStorage.getItem(keys('demo'))).toBe('[]');
+        fireEvent.keyDown(symbols(), { key: 'Escape' });
+        fireEvent.click(newList());
+        expect(name()).toHaveValue('Rentas');
+        expect(symbols()).toHaveValue(over);
+        fireEvent.change(symbols(), { target: { value: [...values, ' sym0  ', 'SYM1'].join(',') } });
+        expect(symbols()).toHaveAccessibleDescription(/50 de 50 símbolos distintos/);
+        expect(symbols()).not.toHaveAttribute('aria-invalid', 'true');
+        fireEvent.click(workspace().getByRole('button', { name: 'Crear lista' }));
+        expect(JSON.parse(localStorage.getItem(keys('demo'))!)).toEqual([
+            expect.objectContaining({ titulo: 'Rentas', tickers: values }),
+        ]);
+    });
+
+    it('al alcanzar las 12 pestañas permite cerrar una y completar la lista sin repetir los campos', () => {
+        const tabs = Array.from({ length: 12 }, (_, i) => ({
+            id: 'tab-' + i, tipo: 'accion', titulo: 'SYM' + i, tickers: ['SYM' + i],
+        }));
+        localStorage.setItem(keys('demo'), JSON.stringify(tabs));
+        render(<OpenStockTabs userId="demo" />);
+        fireEvent.click(newList());
+        fireEvent.change(name(), { target: { value: 'Rentas' } });
+        fireEvent.change(symbols(), { target: { value: 'MSFT' } });
+        expect(name()).toHaveAccessibleDescription(/12 de 12 pestañas abiertas/);
+        const create = workspace().getByRole('button', { name: 'Crear lista' });
+        expect(create).toBeDisabled();
+        fireEvent.submit(workspace().getByRole('form'));
+        expect(localStorage.getItem(keys('demo'))).toBe(JSON.stringify(tabs));
+        fireEvent.click(workspace().getByRole('button', { name: 'Cerrar la pestaña SYM0' }));
+        expect(name()).toHaveValue('Rentas');
+        expect(symbols()).toHaveValue('MSFT');
+        expect(create).toBeEnabled();
+        fireEvent.click(create);
+        expect(workspace().getByRole('button', { name: /^Rentas/ })).toHaveFocus();
+        expect(JSON.parse(localStorage.getItem(keys('demo'))!)).toHaveLength(12);
+    });
+
+    it('una lista completa no ofrece añadir el símbolo actual hasta que haya espacio', () => {
+        route.pathname = '/research/MSFT';
+        route.ticker = 'MSFT';
+        const values = Array.from({ length: 50 }, (_, i) => 'SYM' + i);
+        localStorage.setItem(keys('demo'), JSON.stringify([{ tipo: 'lista', id: 'one', titulo: 'Rentas', tickers: values }]));
+        render(<OpenStockTabs userId="demo" />);
+        fireEvent.click(workspace().getByRole('button', { name: /^Rentas/ }));
+        const panel = workspace().getByRole('group', { name: 'Rentas' });
+        expect(panel).toHaveAccessibleDescription(/50 símbolos.*añadir MSFT/);
+        expect(within(panel).queryByRole('button', { name: /Añadir MSFT/ })).toBeNull();
+        fireEvent.click(within(panel).getByRole('button', { name: /Cerrar la pestaña SYM0 / }));
+        fireEvent.click(within(panel).getByRole('button', { name: /Añadir MSFT/ }));
+        expect(panel).not.toHaveAttribute('aria-describedby');
+        expect(within(panel).getAllByRole('link')).toHaveLength(50);
+        expect(within(panel).getAllByRole('link', { name: 'MSFT' })).toHaveLength(1);
+    });
 });
