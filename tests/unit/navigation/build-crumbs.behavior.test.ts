@@ -13,9 +13,10 @@ describe('breadcrumb route behaviour', () => {
 
     it.each([
         ['/research/news', ['nav.items.inicio', 'nav.research', 'nav.items.noticias']],
-        // Grafo sin entrada en el catálogo (A12 en vivo: roto de forma
-        // determinista, enlace quitado): sin ancla, solo Inicio.
-        ['/knowledge-graph', ['nav.items.inicio']],
+        // Grafo sin entrada en el catálogo (se enlaza solo desde las
+        // pestañas de Biblioteca, A22): el subárbol de Biblioteca da las
+        // migas Inicio > Investigación > Biblioteca, no solo «Inicio».
+        ['/knowledge-graph', ['nav.items.inicio', 'nav.research', 'nav.items.knowledge']],
         ['/portfolio', ['nav.items.inicio', 'nav.items.resumen']],
         ['/portfolio/intelligence', ['nav.items.inicio', 'nav.items.inteligencia']],
         ['/calendar/resultados', ['nav.items.inicio', 'nav.items.calendario', 'nav.subroutes.resultados']],
