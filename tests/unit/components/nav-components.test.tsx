@@ -15,7 +15,7 @@ afterEach(() => {
     window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
 });
 
-vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname() }));
+vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname(), useSearchParams: () => new URLSearchParams() }));
 
 import NavItems from '@/components/NavItems';
 import BottomNav from '@/components/layout/BottomNav';
