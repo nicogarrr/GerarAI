@@ -246,7 +246,10 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
 
     statements.clear()
     badge = open_alerts_count(db=db)
-    assert badge.open == badge.high == 2100
+    # Triaje: máximo tres accionables por empresa; el resto de hechos
+    # sigue abierto como medium (no se oculta ni se resuelve).
+    assert badge.open == 2100
+    assert (badge.high, badge.medium) == (3, 2097)
     assert len(statements) == 3  # proyección, empresa y noticia
 
     statements.clear()
