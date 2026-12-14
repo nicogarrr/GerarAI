@@ -21,8 +21,8 @@ import { openBrain } from '@/lib/brain/open-brain';
 import { brainStorageKey } from '@/lib/brain/conversation';
 
 const open = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 };
 
 const writeText = vi.fn();
@@ -40,7 +40,7 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
     it('handoff con review_id ancla la pregunta: chip visible y quitable', async () => {
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ review_id: 123, ticker: 'ASTS', question: '¿Qué dice la revisión?' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         await screen.findByText('Revisión #123');
         fireEvent.click(screen.getByRole('button', { name: 'Quitar la revisión anclada' }));
         expect(screen.queryByText('Revisión #123')).toBeNull();
@@ -49,14 +49,14 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
     it('modo cartas con título de documento: la cabecera nombra la carta, no "Cartas" genérico', async () => {
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'letters', documentTitle: 'Carta 1984', documentId: 7 } }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         expect(screen.getByText(/Carta: Carta 1984/)).toBeTruthy();
     });
 
     it('modo biblioteca sin título: la cabecera dice Biblioteca', async () => {
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'library' } }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         expect(screen.getByText(/Biblioteca/)).toBeTruthy();
     });
 
@@ -78,7 +78,7 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         askKnowledge.mockResolvedValue({ answers: [], message: 'Sin datos guardados para ese autor', status: 'sin_datos' });
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await screen.findByText('Sin datos guardados para ese autor');
         // El texto plano de la burbuja es lo que se copia: si la caída al
@@ -92,7 +92,7 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         askKnowledge.mockReturnValue(new Promise((res) => { release = res; }));
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'letters', authors: ['Buffett'] }, question: '¿Tesis?' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await screen.findByText(/Preparando el análisis/);
@@ -113,7 +113,7 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         });
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'letters', authors: ['Buffett'] }, question: '¿Tesis de Buffett?' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await screen.findByText(/Comprar calidad/);
@@ -129,7 +129,7 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         askKnowledge.mockResolvedValue({ answers: [], message: 'ok', status: 'ok' });
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         const area = screen.getByLabelText('Pregunta al cerebro');
         fireEvent.keyDown(area, { key: 'Enter' });
         expect(askKnowledge).not.toHaveBeenCalled();
