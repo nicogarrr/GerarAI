@@ -18,6 +18,7 @@ import {
 } from '@/lib/actions/home-overview.actions';
 import { sectionErrorKey } from '@/lib/section-error';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import type { AlertChannelSummary } from '@/lib/alerts/channel-status';
 import {
     isAlertsSection,
     isPortfolioSection,
@@ -93,7 +94,7 @@ function settle<T>(promise: Promise<T>, fallback: T): Promise<{ data: T; error: 
 
 export interface HomeSections {
     portfolio: { summary: PortfolioSummary | null; loading: boolean; error: string | null; staleAt: string | null };
-    alerts: { rules: HomeAlertRule[]; total: number; triggered: TriggeredAlertDelivery[]; loading: boolean; error: string | null; staleAt: string | null };
+    alerts: { rules: HomeAlertRule[]; total: number; triggered: TriggeredAlertDelivery[]; channels: AlertChannelSummary | null; loading: boolean; error: string | null; staleAt: string | null };
     watchlist: { items: HomeWatchlistItem[]; total: number; loading: boolean; error: string | null; staleAt: string | null };
     opportunities: { items: HomeOpportunity[]; dcfScope: DcfScope | null; loading: boolean; error: string | null };
     /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
@@ -161,6 +162,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
     // Total de reglas activas: el endpoint del inicio solo manda las 3 que se pintan.
     const [alertsTotal, setAlertsTotal] = useState(0);
     const [triggeredAlerts, setTriggeredAlerts] = useState<TriggeredAlertDelivery[]>([]);
+    const [alertChannels, setAlertChannels] = useState<AlertChannelSummary | null>(null);
     const lastGoodAlerts = useRef<{ data: HomeAlerts; fetchedAt: string } | null>(null);
     // ISO del dato cacheado que se está mostrando (null = dato fresco del fetch).
     const [alertsStaleAt, setAlertsStaleAt] = useState<string | null>(null);
@@ -273,12 +275,14 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
                     setAlerts(cached.data.rules);
                     setAlertsTotal(cached.data.total ?? cached.data.rules.length);
                     setTriggeredAlerts(cached.data.triggered);
+                    setAlertChannels(cached.data.channels ?? null);
                     setAlertsStaleAt(cached.fetchedAt);
                     setAlertsLoading(false);
                 } else {
                     setAlerts([]);
                     setAlertsTotal(0);
                     setTriggeredAlerts([]);
+                    setAlertChannels(null);
                     setAlertsStaleAt(null);
                     setAlertsLoading(true);
                 }
@@ -287,7 +291,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             // la lectura se resuelve (el éxito lo borra con setAlertsError(null)
             // al final; el fallo lo sustituye).
             if (retryTokens.alerts === 0) setAlertsError(null);
-            const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [] }, controller.signal);
+            const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [], channels: null }, controller.signal);
             if (!active) return;
             if (!result.error) {
                 // Solo el dato real y fresco sustituye al cacheado y se guarda;
@@ -296,6 +300,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
                 setAlerts(result.data.rules);
                 setAlertsTotal(result.data.total ?? result.data.rules.length);
                 setTriggeredAlerts(result.data.triggered);
+                setAlertChannels(result.data.channels ?? null);
                 setAlertsStaleAt(null);
                 writeCachedAlerts(userId, result.data);
                 setAlertsError(null);
@@ -303,6 +308,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
                 setAlerts(result.data.rules);
                 setAlertsTotal(result.data.total ?? result.data.rules.length);
                 setTriggeredAlerts(result.data.triggered);
+                setAlertChannels(result.data.channels ?? null);
                 setAlertsError(result.error);
             } else {
                 // Con caché visible el aviso de error va sobre el dato guardado,
@@ -501,7 +507,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
 
     return {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading && enabled.portfolio, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading && enabled.alerts, error: alertsError, staleAt: alertsStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, loading: alertsLoading && enabled.alerts, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading && enabled.watchlist, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading && enabled.opportunities, error: opportunitiesError },
         thesisTickers,
