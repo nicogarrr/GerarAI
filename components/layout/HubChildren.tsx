@@ -45,12 +45,12 @@ export async function HubChildren({
   if (compact) {
     return (
       <nav aria-label={hub ? t(hub.labelKey) : undefined}>
-        <ul className="flex flex-wrap gap-2">
+        <ul className="flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0">
           {items.map(({ href, labelKey, icon: Icon }) => (
-            <li key={href}>
+            <li key={href} className="shrink-0">
               <Link
                 href={href}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-1 px-3 text-sm text-gray-200 transition-colors hover:border-teal-500/40 hover:text-teal-300"
+                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg border border-gray-700/60 bg-surface-1 px-3 text-sm text-gray-200 transition-colors hover:border-teal-500/40 hover:text-teal-300"
               >
                 <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
                 {t(labelKey)}

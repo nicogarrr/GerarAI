@@ -74,7 +74,24 @@ export function MarketIndicesGrid({
     const displayDay = (key: string) => fmt.formatMarketDate(key, {
         day: 'numeric', month: 'short', ...(spansYears ? { year: 'numeric' } : {}),
     });
+    // Fuente y corte visibles en la propia rejilla (Inicio, Explorar y
+    // Descubrir comparten foto): contrastarla con Mercados no debe exigir
+    // abrir la (i). Corte = observacion mas reciente, Madrid como en
+    // /mercados; sin hora conocida, solo la fuente, nunca una heredada.
+    const cutEpoch = rows.reduce<number | null>((latest, item) => (
+        typeof item.priceAsOf === 'number' && Number.isFinite(item.priceAsOf) && item.priceAsOf > 0
+            ? Math.max(latest ?? 0, item.priceAsOf)
+            : latest
+    ), null);
+    const cutLabel = cutEpoch !== null
+        ? t('home.market.sourceCut', {
+            time: new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+            }).format(cutEpoch * 1000),
+        })
+        : t('home.market.source');
     return (
+        <>
         <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-gray-700/60 bg-gray-700/40 sm:grid-cols-3 xl:grid-cols-5">
             {rows.map((index) => {
                 const change = Number.isFinite(index.changePercent) ? index.changePercent : null;
@@ -125,5 +142,7 @@ export function MarketIndicesGrid({
                 );
             })}
         </ul>
+        <p data-testid="market-source-cut" className="mt-1.5 text-xs tabular-nums text-gray-500">{cutLabel}</p>
+        </>
     );
 }

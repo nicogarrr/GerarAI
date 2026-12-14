@@ -87,7 +87,10 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
           </Link>
         </p>
         {/* El tour ya no sale solo al entrar; desde aquí se vuelve a ver
-            cuando uno quiera (?tour=1). */}
+            cuando uno quiera (?tour=1). Solo con sesión: ambos enlaces
+            llevan a /inicio y a una visita anónima la dejaban en el
+            formulario de acceso sin aviso (Ayuda consciente de sesión). */}
+        {signedIn ? (<>
         <p className="mt-2 text-base text-gray-400">
           <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
             {t('help.tourReplay')}
@@ -101,6 +104,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
           </Link>
         </p>
         <p className="mt-1 text-sm leading-6 text-gray-500">{t('help.tourNote')}</p>
+        </>) : null}
         {/* Esta página es pública, pero casi todos los módulos que documenta
             viven dentro de la app. Se avisa aquí para que nadie pulse un enlace
             y se encuentre de golpe con el formulario de acceso. */}

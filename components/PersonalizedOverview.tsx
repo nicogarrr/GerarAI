@@ -457,7 +457,9 @@ function PortfolioCardSkeleton() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {Array.from({ length: 4 }).map((_, index) => (
-                        <Skeleton className="h-11 w-full" key={index} />
+                        // En móvil dos filas: cuatro huecos de posición
+                        // hacían la tarjeta enorme y vacía mientras carga.
+                        <Skeleton className={index >= 2 ? 'hidden h-11 w-full sm:block' : 'h-11 w-full'} key={index} />
                     ))}
                 </div>
             </div>

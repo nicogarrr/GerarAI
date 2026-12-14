@@ -27,7 +27,7 @@
         "lastFailed": " · la última actualización falló; se reintenta cada minuto",
         "refresh": "Actualizar ahora",
         "groupEmpty": "No hay datos disponibles ahora. Se reintenta cada minuto.",
-        "footer": "Hora del proveedor en Madrid. Un dato antiguo puede deberse al cierre del mercado o a un retraso de la fuente. El panel se actualiza cada minuto. No son datos oficiales de mercado ni sirven para operar con garantías.",
+        "footer": "Yahoo Finance. Hora del proveedor en Madrid. Un dato antiguo puede deberse al cierre del mercado o a un retraso de la fuente. El panel se actualiza cada minuto. No son datos oficiales de mercado ni sirven para operar con garantías.",
         "tableCaption": "Cotizaciones: {group}",
         "columns": {
             "instrument": "Instrumento",
