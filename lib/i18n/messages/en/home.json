@@ -158,10 +158,10 @@
   },
   "changes": {
     "title": "What changed today",
+    "decision": "Today's decision",
     "alertNoticeAt": "Alert time: {time}",
     "alerts24h": "{n} in 24 h",
     "alerts24hAtLeast": "at least {n} in 24 h",
-    "noAlertsTriggered": "No alerts triggered yet",
     "watchlistMover": "Watchlist · biggest move",
     "watchlistMoverSnapshot": "{symbol} {value}",
     "watchlistMoverText": "{symbol} {value} today",
@@ -220,7 +220,6 @@
     "noQuoteProviderTimedOut": "No quote: the provider did not respond in time",
     "noQuoteError": "The quote could not be loaded",
     "noQuoteUnavailable": "No quote available right now",
-    "nameUnavailable": "Name unavailable",
     "cachedAt": "Saved at {time}"
   },
   "sections": {
