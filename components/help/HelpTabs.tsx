@@ -105,7 +105,7 @@ export default function HelpTabs() {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('help.searchPlaceholder')}
-          className="min-h-12 w-full rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus:outline-none"
+          className="min-h-12 w-full rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring"
         />
         <h2 className="mt-8 text-2xl font-semibold text-gray-100">{t('help.journeysTitle')}</h2>
         <p className="mt-2 text-base leading-7 text-gray-400">{t('help.journeysSubtitle')}</p>
