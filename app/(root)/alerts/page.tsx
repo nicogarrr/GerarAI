@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { CalendarDays, Cable, ChevronDown } from 'lucide-react';
 import AlertsManager from '@/components/alerts/AlertsManager';
+import PortfolioXray from '@/components/portfolio/PortfolioXray';
+import { getPortfolioXray } from '@/lib/actions/portfolio.actions';
 import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 import { PageHeader } from '@/components/ui/page-header';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -67,7 +70,20 @@ export default async function AlertsPage() {
                 </Popover>
             </div>
 
+            {userId ? (
+                <Suspense fallback={null}>
+                    <PortfolioXraySection />
+                </Suspense>
+            ) : null}
             <AlertsManager userId={userId} deliveryChannels={<DeliveryChannelsPanel />} defaultAlertType={horizonDefaults(horizon).alertType} />
         </main>
     );
+}
+
+/** X-ray de cartera en lectura: la misma evaluación que la tarjeta de
+ * Cartera, sin crear alertas persistidas. En streaming para no retrasar
+ * Alertas; un fallo simplemente no pinta la sección. */
+async function PortfolioXraySection() {
+    const xray = await getPortfolioXray().catch(() => null);
+    return <PortfolioXray xray={xray} variant="alerts" />;
 }
