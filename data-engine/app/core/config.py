@@ -626,6 +626,19 @@ class Settings(BaseSettings):
     asistenta_lectura_enabled: bool = False
     asistenta_lectura_secret: str | None = Field(default=None, repr=False)
     asistenta_resumen_secret: str | None = Field(default=None, repr=False)
+    # Servidor MCP de solo lectura (POST /api/mcp): APAGADO por defecto.
+    # Encenderlo exige token propio >=32; sin token responde 503 y con el
+    # flag apagado 404. La cartera exige un segundo permiso explicito
+    # (flag + tenant declarado en servidor): el cliente nunca elige cuenta.
+    # Env: MCP_SOLO_LECTURA_ENABLED / MCP_SOLO_LECTURA_TOKEN /
+    # MCP_SOLO_LECTURA_CARTERA_ENABLED / MCP_SOLO_LECTURA_CARTERA_TENANT_ID /
+    # MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE / MCP_SOLO_LECTURA_ALLOWED_ORIGIN.
+    mcp_solo_lectura_enabled: bool = False
+    mcp_solo_lectura_token: str | None = Field(default=None, repr=False)
+    mcp_solo_lectura_cartera_enabled: bool = False
+    mcp_solo_lectura_cartera_tenant_id: int | None = None
+    mcp_solo_lectura_rate_limit_per_minute: int = Field(default=60, ge=1, le=600)
+    mcp_solo_lectura_allowed_origin: str | None = None
     telegram_enabled: bool = False
     telegram_bot_token: str | None = Field(default=None, repr=False)
     # Nombre publico del bot (sin @) para abrirlo desde Ajustes. No es secreto.
@@ -714,15 +727,6 @@ class Settings(BaseSettings):
     # Telegram/push se anaden solo con la suscripcion "earnings" activa.
     earnings_alerts_enabled: bool = False
     earnings_alert_channels: str = "in_app,email"
-    # Briefings de sesión (apertura, mediodía, cierre) y resumen semanal del
-    # lunes. Apagado por defecto: el scheduler no registra el job, no se
-    # emite ninguna alerta y no hay llamada al modelo. Encender con
-    # SESSION_BRIEFINGS_ENABLED=true y reiniciar el proceso (el scheduler lee
-    # el flag al arrancar). Cada usuario lo activa además en Alertas.
-    # Festivos y medios días salen del calendario de la bolsa (XNYS, XMAD,
-    # XLON). El resumen del lunes usa el LLM ya configurado, tope 480 tokens,
-    # caché de respuestas y una llamada por usuario y semana.
-    session_briefings_enabled: bool = False
     # Langfuse Cloud EU shadow tracing (stage 3): SOLO observabilidad.
     # Apagado por defecto; nunca es fuente de verdad de negocio (eso es
     # Postgres). Sin payloads: solo metadatos de la allowlist. Muestreo del
@@ -1268,6 +1272,7 @@ class Settings(BaseSettings):
             ("TELEGRAM_WEBHOOK_SECRET", self.telegram_webhook_secret),
             ("ASISTENTA_LECTURA_SECRET", self.asistenta_lectura_secret),
             ("ASISTENTA_RESUMEN_SECRET", self.asistenta_resumen_secret),
+            ("MCP_SOLO_LECTURA_TOKEN", self.mcp_solo_lectura_token),
             ("VAPID_PRIVATE_KEY", self.vapid_private_key),
             ("SMTP_PASSWORD", self.smtp_password),
         ):
