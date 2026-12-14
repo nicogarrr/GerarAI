@@ -456,7 +456,17 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         priceSeries.applyOptions({ autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
             const info = original();
             if (!info || !info.priceRange || !extra.length) return info;
-            return { ...info, priceRange: { minValue: Math.min(info.priceRange.minValue, ...extra), maxValue: Math.max(info.priceRange.maxValue, ...extra) } };
+            // Solo entran en la escala las líneas cercanas al tramo visible
+            // (hasta ±60 % de su amplitud): un valor justo u objetivo muy
+            // lejano aplastaba la serie de precios contra un borde y el
+            // gráfico dejaba de leerse (NVDA, auditoría 6,2/10). La línea
+            // lejana sigue existiendo fuera de escala; su cifra exacta va
+            // en la tarjeta de decisión y la tabla de niveles.
+            const { minValue, maxValue } = info.priceRange;
+            const span = Math.max(maxValue - minValue, Math.abs(maxValue) * 0.01, 1e-9);
+            const near = extra.filter((value) => Number.isFinite(value) && value >= minValue - span * 0.6 && value <= maxValue + span * 0.6);
+            if (!near.length) return info;
+            return { ...info, priceRange: { minValue: Math.min(minValue, ...near), maxValue: Math.max(maxValue, ...near) } };
         } });
         const timeOf = (bar: CompanyChartBar) => (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time;
         current.line.setData(candleMode ? [] : bars.map((bar) => ({ time: timeOf(bar), value: bar.close })));
