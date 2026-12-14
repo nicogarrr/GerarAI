@@ -9,6 +9,13 @@ const server = createServer((req, res) => {
   let body = '';
   req.on('data', chunk => { body += chunk; });
   req.on('end', () => {
+    // Prelectura de disponibilidad (fail-fast de cuota): sin bloqueo, el
+    // chat sigue su curso normal contra /api/chat.
+    if (req.url?.startsWith('/api/settings/llm/availability')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null }));
+      return;
+    }
     assert.equal(req.url, '/api/chat');
     assert.equal(req.headers['x-cavaai-user'], 'contract-test-user');
     assert.equal(JSON.parse(body).question, 'Que es el per?');
