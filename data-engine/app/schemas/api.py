@@ -2866,6 +2866,14 @@ class ThesisHistoryValuationOut(BaseModel):
     withheld_reason: str | None
 
 
+class ThesisReviewOut(BaseModel):
+    """Decision registrada sobre una version: resultado y fecha, sin actor."""
+
+    result: str
+    decided_at: str
+    via: str
+
+
 class ThesisHistoryItemOut(BaseModel):
     id: int
     version: int
@@ -2877,6 +2885,41 @@ class ThesisHistoryItemOut(BaseModel):
     updated_at: str
     valuation: ThesisHistoryValuationOut
     diff: ThesisHistoryDiffOut | None
+    # None si no hay decision registrada para esa version (no se inventa).
+    review: ThesisReviewOut | None = None
+
+
+class ThesisChangePreviewChangeOut(BaseModel):
+    kind: Literal["value", "period", "source"]
+    metric: str
+    period: str
+    unit: str
+    source_type: str
+    before: float | int | str | None
+    after: float | int | str | None
+    material: bool
+    affected_claim_ids: list[int]
+    stale_claim_ids: list[int]
+
+
+class ThesisChangePreviewClaimOut(BaseModel):
+    id: int
+    statement: str
+    stale: bool
+
+
+class ThesisChangePreviewOut(BaseModel):
+    """«Que cambio y por que» frente a la publicada, antes de regenerar."""
+
+    ticker: str
+    data_type: str
+    published_version_id: int | None
+    published_version: int | None
+    # recorded | not_recorded (sin foto: no se reconstruye) | no_published
+    baseline: str
+    material_change: bool
+    changes: list[ThesisChangePreviewChangeOut]
+    affected_claims: list[ThesisChangePreviewClaimOut]
 
 
 class ThesisHistoryOut(BaseModel):
