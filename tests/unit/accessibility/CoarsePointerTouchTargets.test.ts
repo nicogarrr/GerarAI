@@ -26,7 +26,11 @@ describe('objetivos tactiles con puntero grueso', () => {
 
     it('el foco no queda tapado por la barra inferior fija en movil (WCAG 2.4.11)', () => {
         const css = src('app/globals.css');
-        expect(css).toMatch(/@media \(max-width: 47\.99rem\) \{\s*html:has\(nav\[data-bottom-nav\]\) \{\s*scroll-padding-bottom: calc\(4\.5rem \+ env\(safe-area-inset-bottom\)\);/);
+        // El hueco vive en una variable compartida con el layout: barra
+        // (3.5rem) + 1rem + safe-area = los mismos 4.5rem + safe-area.
+        expect(css).toMatch(/@media \(max-width: 47\.99rem\) \{\s*html:has\(nav\[data-bottom-nav\]\) \{\s*scroll-padding-bottom: var\(--bottom-nav-clearance\);/);
+        expect(css).toContain('--bottom-nav-h: 3.5rem;');
+        expect(css).toContain('--bottom-nav-clearance: calc(var(--bottom-nav-h) + 1rem + env(safe-area-inset-bottom, 0px));');
         const nav = src('components/layout/BottomNav.tsx');
         expect(nav).toContain('data-bottom-nav');
         // La barra solo existe por debajo de md: el hueco no debe aplicarse en escritorio.
