@@ -83,7 +83,7 @@ export default async function EstrategiasPage() {
                 <div data-testid="audit-error">
                     <DegradedState
                         title={t('propicks.audit.loadError')}
-                        description={t('common.states.errorHint')}
+                        description={t('propicks.audit.loadErrorHint')}
                         retryLabel={t('common.actions.retry')}
                     />
                 </div>
