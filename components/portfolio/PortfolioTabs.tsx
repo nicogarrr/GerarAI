@@ -496,7 +496,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                 <PortfolioForecast forecast={result.value} ti={ti} f={f} />
                             </>
                         ) : (
-                            <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+                            <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
                                 {ti('portfolio.tabs.forecastError')}
                             </p>
                         )} />
@@ -508,7 +508,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         <Stream promise={dividends} render={(result) => result.value ? (
                             <PortfolioDividends projection={result.value} userId={userId} ti={ti} f={f} />
                         ) : (
-                            <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+                            <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
                                 {ti('portfolio.tabs.dividendsError')}
                             </p>
                         )} />
@@ -554,7 +554,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         <Stream promise={wealth} render={(result) => result.value ? (
                             <PortfolioWealth initial={result.value} />
                         ) : (
-                            <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+                            <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
                                 {ti('portfolio.wealth.loadError')}
                             </p>
                         )} />
