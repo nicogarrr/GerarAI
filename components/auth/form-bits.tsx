@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
  *  enlace de restablecimiento inválido): misma caja y tipografía. */
 export function AuthFormNotice({ title, children }: { title: ReactNode; children: ReactNode }) {
     return (
-        <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-100">
+        <div className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-200">
             <p className="font-medium">{title}</p>
             <p className="mt-1">{children}</p>
         </div>
