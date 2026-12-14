@@ -46,6 +46,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
+import { groupTriggeredAlerts } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
@@ -1303,8 +1304,24 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     <h3 className="text-base font-semibold text-gray-100">
                         {ti('alerts.triggered.title')}
                     </h3>
-                    <div className="mt-2 space-y-2">
-                        {triggered.map((item) => (
+                    <div className="mt-2 space-y-4">
+                        {groupTriggeredAlerts(triggered).map((group) => (
+                          <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
+                            <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
+                              {group.ticker ?? ti('alerts.triggered.groupGeneral')}
+                              <span className="font-normal text-gray-400">
+                                {group.severity === 'critical'
+                                  ? ti('alerts.triggered.groupSeverityCritical')
+                                  : group.severity === 'high'
+                                    ? ti('alerts.triggered.groupSeverityHigh')
+                                    : group.severity === 'low'
+                                      ? ti('alerts.triggered.groupSeverityLow')
+                                      : ti('alerts.triggered.groupSeverityMedium')}
+                                {' · '}{ti('alerts.triggered.groupCount', { count: group.items.length })}
+                              </span>
+                            </h4>
+                            <div className="mt-2 space-y-2">
+                        {group.items.map((item) => (
                             <div
                                 key={item.id}
                                 className="surface-card rounded-lg border border-gray-700/50 bg-surface-2 p-3"
@@ -1411,6 +1428,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     </Button>
                                 </div>
                             </div>
+                        ))}
+                            </div>
+                          </section>
                         ))}
                     </div>
                 </div>

@@ -35,5 +35,12 @@
     "confirmTitle": "Descargar para Obsidian",
     "confirmDescription": "¿Descargar tus tesis y datos de cartera en un archivo ZIP en este dispositivo?",
     "confirmLabel": "Descargar"
+  },
+  "monthly": {
+    "title": "Informe mensual",
+    "description": "Markdown con la variación de valor del mes (incluye aportaciones, no es rentabilidad), alertas y objetivos. Si no hay snapshots, lo declara.",
+    "monthLabel": "Mes",
+    "download": "Descargar informe",
+    "unavailable": "El informe mensual no está disponible ahora."
   }
 }

@@ -32,7 +32,8 @@
     "aiModel": "Modelo de IA",
     "settings": "Ajustes",
     "security": "Seguridad",
-    "signOut": "Cerrar sesión"
+    "signOut": "Cerrar sesión",
+    "privacyMode": "Modo privacidad: ocultar importes"
   },
   "error": {
     "title": "Algo salió mal",

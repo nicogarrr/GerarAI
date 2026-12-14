@@ -103,7 +103,7 @@ export default function PortfolioSummary({ summary }: Props) {
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]">
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-teal-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
-        <p className="text-3xl sm:text-4xl font-bold text-gray-50 tracking-tight tabular-nums break-words">
+        <p data-private-amount className="text-3xl sm:text-4xl font-bold text-gray-50 tracking-tight tabular-nums break-words">
           {nothingYet ? ti('common.na') : format(summary.totalValue)}
         </p>
         {nothingYet ? emptyNote : (
@@ -129,7 +129,7 @@ export default function PortfolioSummary({ summary }: Props) {
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-blue-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.costTitle')}</p>
-        <p className="text-xl sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
+        <p data-private-amount className="text-xl sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
           {noData ? ti('common.na') : format(summary.totalCost)}
         </p>
         {isEmpty ? emptyNote : noData ? noDataReasonBlock : (
@@ -144,7 +144,7 @@ export default function PortfolioSummary({ summary }: Props) {
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-purple-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.gainTitle')}</p>
-        <p className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
+        <p data-private-amount className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
           {noData
             ? ti('common.na')
             : f.formatMoney(summary.totalGain, summary.baseCurrency, {

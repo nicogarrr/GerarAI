@@ -31,6 +31,8 @@ export function CompanyForum({ ticker, initial, username }: Props) {
   const [feed, setFeed] = useState(initial.ok ? initial.data : null);
   const [alias, setAlias] = useState(username);
   const [draft, setDraft] = useState('');
+  const [attachThesis, setAttachThesis] = useState(false);
+  const [evidenceUrl, setEvidenceUrl] = useState('');
   const [target, setTarget] = useState<ForumPreview | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [error, setError] = useState<string | null>(initial.ok ? null : initial.message);
@@ -105,7 +107,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
     const body = draft.trim();
     if (!feed || !body || !alias) return;
     return run(async () => {
-      const result = await publishCompanyPost(ticker, body, replying?.id ?? null, alias);
+      const result = await publishCompanyPost(ticker, body, replying?.id ?? null, alias, { attachThesis, evidenceUrl });
       if (!result.ok) {
         // Nunca convertir una respuesta fallida en un comentario suelto.
         setError(result.message);
@@ -118,6 +120,8 @@ export function CompanyForum({ ticker, initial, username }: Props) {
       setTarget(null);
       setPrompt(null);
       setDraft('');
+      setAttachThesis(false);
+      setEvidenceUrl('');
       setNotice(t('research.forum.posted'));
     });
   }
@@ -199,6 +203,20 @@ export function CompanyForum({ ticker, initial, username }: Props) {
               rows={3} maxLength={280} disabled={busy} value={draft} onChange={event => setDraft(event.target.value)}
               placeholder={t('research.forum.prompt', { ticker })} />
             <p id="forum-help" className="mt-1 text-xs leading-5 text-gray-400">{t('research.forum.help')}</p>
+            <div className="mt-3 flex flex-col gap-2">
+              <label className="inline-flex min-h-11 items-center gap-2 text-sm text-gray-300">
+                <input type="checkbox" checked={attachThesis} disabled={busy}
+                  onChange={event => setAttachThesis(event.target.checked)} />
+                {t('research.forum.attachThesis', { ticker })}
+              </label>
+              <label className="text-sm text-gray-300">
+                {t('research.forum.evidenceLabel')}
+                <input type="url" inputMode="url" value={evidenceUrl} disabled={busy}
+                  maxLength={500} placeholder={t('research.forum.evidencePlaceholder')}
+                  className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400"
+                  onChange={event => setEvidenceUrl(event.target.value)} />
+              </label>
+            </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <span id="forum-counter" className="text-xs tabular-nums text-gray-400">{draft.length}/280</span>
               <button type="submit" className={primary} disabled={busy || !alias || !draft.trim()}>
@@ -228,7 +246,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
         />
       )}
       {feed && feed.posts.length > 0 && (
-        <PostList posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}
+        <PostList ticker={ticker} posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}
           reply={reply} load={load} remove={remove} report={report} vote={vote} />
       )}
       {feed?.next_before && <button className={action} type="button" disabled={busy}
@@ -237,7 +255,8 @@ export function CompanyForum({ ticker, initial, username }: Props) {
   );
 }
 
-function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote }: {
+function PostList({ ticker, posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote }: {
+  ticker: string;
   posts: ForumPost[];
   inThread: boolean;
   busy: boolean;
@@ -285,6 +304,22 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
               </blockquote>
             )}
             <p className="mt-2 text-base leading-6 text-gray-100">{post.body}</p>
+            {(post.thesis_version != null || post.evidence_url) && (
+              <p className="mt-1 flex flex-wrap gap-x-3 text-sm">
+                {post.thesis_version != null && (
+                  <a className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"
+                    href={`/research/${encodeURIComponent(ticker)}/tesis`}>
+                    {t('research.forum.linkedThesis', { version: post.thesis_version })}
+                  </a>
+                )}
+                {post.evidence_url && (
+                  <a className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"
+                    href={post.evidence_url} target="_blank" rel="noopener noreferrer nofollow">
+                    {t('research.forum.evidence')}
+                  </a>
+                )}
+              </p>
+            )}
             {post.hidden && <p className="mt-1 text-sm text-amber-300">{t('ui.thesisCommunity.hiddenMine')}</p>}
             <div className="-mx-2 mt-1 flex flex-wrap items-center gap-x-2">
               {!post.hidden && !inThread && <button type="button" className={action} disabled={busy}

@@ -282,6 +282,13 @@
         display: none;
     }
 
+    /* Modo privacidad (P6): desenfoca los importes marcados para compartir
+       pantalla. Solo presentacion: porcentajes y precios siguen visibles. */
+    html[data-privacy-mode="on"] [data-private-amount] {
+        filter: blur(8px);
+        user-select: none;
+    }
+
     /*
      * Ancho de contenido. Deliberadamente MAS estrecho que Tailwind (1280px):
      * dentro de una fila flex con el sidebar, `max-w-screen-2xl` descentraba el

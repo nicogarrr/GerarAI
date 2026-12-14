@@ -6,6 +6,7 @@ consultan posiciones, versiones de tesis ni el directorio de cuentas.
 """
 import re
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlparse
 
 from sqlalchemy import and_, case, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
@@ -17,6 +18,7 @@ from app.models import (
     CompanyPostReport,
     CompanyPostVote,
     Tenant,
+    ThesisVersion,
 )
 from app.services import thesis_comments as community
 from app.services.company_resolver import resolve_company
@@ -99,9 +101,64 @@ def _active_sanction(db: Session, tenant_id: int, user_id: str,
     return db.scalar(query)
 
 
+def _thesis_versions(db: Session, rows: list[CompanyPost]) -> dict[int, int]:
+    """Número de versión de las tesis vinculadas, en bloque. Solo tesis
+    publicadas: si la vinculada dejó de estarlo, el vínculo no se muestra
+    (nunca se expone una tesis sin publicar ni su tenant)."""
+    ids = {row.thesis_version_id for row in rows if row.thesis_version_id}
+    if not ids:
+        return {}
+    return dict(db.execute(
+        select(ThesisVersion.id, ThesisVersion.version).where(
+            ThesisVersion.id.in_(ids), ThesisVersion.status == "published")
+        .execution_options(include_all_tenants=True)
+    ).all())
+
+
+def _validate_evidence_url(raw: str | None) -> str | None:
+    if raw is None or not raw.strip():
+        return None
+    url = raw.strip()
+    parsed = urlparse(url)
+    if (len(url) > 500 or parsed.scheme != "https" or not parsed.hostname
+            or parsed.username or parsed.password
+            or any(ch.isspace() for ch in url)):
+        raise CommentError(422, "La evidencia debe ser un enlace https válido.")
+    return url
+
+
+def _validate_thesis_link(db: Session, company: Company,
+                          thesis_version_id: int | None,
+                          attach_thesis: bool = False) -> int | None:
+    if thesis_version_id is None and attach_thesis:
+        # «Vincular la tesis publicada»: la última publicada de la empresa
+        # (propia o compartida en solo lectura), resuelta en servidor.
+        thesis = db.scalar(
+            select(ThesisVersion).where(
+                ThesisVersion.company_id == company.id,
+                ThesisVersion.status == "published")
+            .order_by(ThesisVersion.version.desc(), ThesisVersion.id.desc())
+            .limit(1).execution_options(include_all_tenants=True))
+        if thesis is None:
+            raise CommentError(422, "No hay tesis publicada para esta empresa.")
+        return thesis.id
+    if thesis_version_id is None:
+        return None
+    thesis = db.scalar(
+        select(ThesisVersion).where(
+            ThesisVersion.id == thesis_version_id,
+            ThesisVersion.company_id == company.id,
+            ThesisVersion.status == "published")
+        .execution_options(include_all_tenants=True))
+    if thesis is None:
+        raise CommentError(422, "La tesis vinculada no está publicada para esta empresa.")
+    return thesis.id
+
+
 def _item(row: CompanyPost, actor: tuple[int, str], parent: CompanyPost | None,
           *, reported: bool = False, replies: int = 0, helpful: int = 0,
-          voted: bool = False, author_points: int = 0) -> dict:
+          voted: bool = False, author_points: int = 0,
+          thesis_version: int | None = None) -> dict:
     mine = (row.tenant_id, row.user_id) == actor
     return {
         **_preview(row),
@@ -117,6 +174,8 @@ def _item(row: CompanyPost, actor: tuple[int, str], parent: CompanyPost | None,
         "voted": voted,
         "author_points": author_points,
         "author_level": _level(author_points),
+        "thesis_version": thesis_version,
+        "evidence_url": row.evidence_url,
     }
 
 
@@ -153,6 +212,7 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
         CompanyPost.status == "visible",
     ).group_by(CompanyPost.reply_to_id).execution_options(include_all_tenants=True)).all()) if ids else {}
     helpful, voted, points = _vote_context(db, actor, page)
+    thesis_versions = _thesis_versions(db, page)
     return {
         "ticker": company.ticker,
         "parent": _preview(parent) if parent else None,
@@ -160,7 +220,8 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
                         reported=row.id in reported,
                         replies=counts.get(row.id, 0),
                         helpful=helpful.get(row.id, 0), voted=row.id in voted,
-                        author_points=points.get((row.tenant_id, row.user_id), 0))
+                        author_points=points.get((row.tenant_id, row.user_id), 0),
+                        thesis_version=thesis_versions.get(row.thesis_version_id))
                   for row in page],
         "next_before": page[-1].id if len(rows) > PAGE_SIZE else None,
     }
@@ -184,13 +245,17 @@ def _vote_context(db: Session, actor: tuple[int, str], page: list[CompanyPost]):
     return helpful, voted, points
 
 
-def publish(db: Session, ticker: str, body: str, reply_to: int | None) -> dict:
+def publish(db: Session, ticker: str, body: str, reply_to: int | None,
+            thesis_version_id: int | None = None, evidence_url: str | None = None,
+            attach_thesis: bool = False) -> dict:
     actor = community._identity(db)
     username = db.info.get("username")
     if not username:
         raise CommentError(403, "Elige un nombre de usuario para comentar.")
     text = community.validate_body(body)
     company = _company(db, ticker)
+    thesis_link = _validate_thesis_link(db, company, thesis_version_id, attach_thesis)
+    evidence = _validate_evidence_url(evidence_url)
     _lock_actor(db, actor[0])
     sanction = _active_sanction(db, actor[0], actor[1])
     if sanction is not None:
@@ -209,11 +274,13 @@ def publish(db: Session, ticker: str, body: str, reply_to: int | None) -> dict:
     if count >= MAX_POSTS_PER_DAY:
         raise CommentError(429, "Demasiados comentarios hoy.")
     row = CompanyPost(company_id=company.id, reply_to_id=reply_to, is_reply=parent is not None,
-                      user_id=actor[1], author_username=username, body=text)
+                      user_id=actor[1], author_username=username, body=text,
+                      thesis_version_id=thesis_link, evidence_url=evidence)
     db.add(row)
     db.flush()
     result = _item(row, actor, parent,
-                   author_points=_points(db, {actor}).get(actor, 0))
+                   author_points=_points(db, {actor}).get(actor, 0),
+                   thesis_version=_thesis_versions(db, [row]).get(row.thesis_version_id))
     db.commit()
     return result
 
@@ -222,6 +289,7 @@ def _erase(row: CompanyPost) -> None:
     # El hueco conserva la referencia de respuestas ajenas y la cuota; ni
     # cuerpo ni alias sobreviven al borrado. El borrado de cuenta purga la fila.
     row.status, row.body, row.author_username = "removed", "", ""
+    row.thesis_version_id, row.evidence_url = None, None
 
 
 def remove_own(db: Session, ticker: str, post_id: int) -> dict:
@@ -454,7 +522,7 @@ def moderate(db: Session, post_id: int, action: str) -> dict:
             until = datetime.now(UTC) + timedelta(days=SANCTION_DAYS)
             current = _active_sanction(db, row.tenant_id, row.user_id, cross_tenant=True)
             if current is not None:
-                current.until = max(current.until, until)
+                current.until = max(community._aware(current.until), until)
                 current.post_id = post_id
                 suspended_until = current.until
             else:
@@ -523,6 +591,7 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
     ).all() if tickers else []
     context_rows = {row.id: row for row, _ticker in recent_rows + followed_recent_rows}
     helpful, _voted, points = _vote_context(db, actor, list(context_rows.values()))
+    thesis_versions = _thesis_versions(db, list(context_rows.values()))
 
     def hub_post(row: CompanyPost, ticker: str) -> dict:
         author_points = points.get((row.tenant_id, row.user_id), 0)
@@ -533,6 +602,8 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
             "helpful": helpful.get(row.id, 0),
             "author_points": author_points,
             "author_level": _level(author_points),
+            "thesis_version": thesis_versions.get(row.thesis_version_id),
+            "evidence_url": row.evidence_url,
         }
 
     recent = [hub_post(row, ticker) for row, ticker in recent_rows]

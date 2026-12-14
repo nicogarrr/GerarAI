@@ -3870,6 +3870,62 @@ class CompanyPost(TenantOwnedMixin, Base, TimestampMixin):
     author_username: Mapped[str] = mapped_column(String(20))
     body: Mapped[str] = mapped_column(String(280))
     status: Mapped[str] = mapped_column(String(20), default="visible")
+    # P6: publicación vinculada a una tesis PUBLICADA de la misma empresa
+    # (propia o compartida en solo lectura) y/o a una evidencia externa
+    # https. Nunca a una posición ni a una tesis sin publicar: el servicio
+    # lo valida al publicar y el borrado limpia ambos vínculos.
+    thesis_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="SET NULL"), nullable=True, index=True)
+    evidence_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class SharedList(TenantOwnedMixin, Base, TimestampMixin):
+    """Lista compartible / cartera modelo (P6): foto congelada de símbolos
+    y, en carteras modelo, pesos en porcentaje. Nunca importes, cantidades
+    ni costes: el peso es lo único que sale de la cartera del autor.
+
+    El enlace es un secreto portador como el de tesis: solo se guarda su
+    SHA-256 y revocar deja la URL en 404. ``visibility=community`` la lista
+    además en la biblioteca de Comunidad para miembros; ``link`` solo la
+    abre quien tiene la URL. Copiarla añade símbolos a la watchlist de
+    quien copia, nunca posiciones.
+    """
+    __tablename__ = "shared_lists"
+    __table_args__ = (
+        Index("ix_shared_lists_owner", "tenant_id", "user_id", "created_at"),
+        Index("ix_shared_lists_community", "visibility", "revoked_at", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    author_username: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(20))  # watchlist | model
+    title: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(String(280), default="")
+    visibility: Mapped[str] = mapped_column(String(20), default="link")  # link | community
+    items: Mapped[list] = mapped_column(JSON, default=list)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FinancialGoal(TenantOwnedMixin, Base, TimestampMixin):
+    """Objetivo financiero con progreso declarado (P6).
+
+    ``current_amount`` lo declara el usuario: no se deduce de la cartera
+    (una cartera puede financiar varios objetivos y fingir la asignación
+    sería inventar). El progreso es current/target, acotado a [0, 1] solo
+    para pintar; el importe real se muestra tal cual.
+    """
+    __tablename__ = "financial_goals"
+    __table_args__ = (
+        Index("ix_financial_goals_owner", "tenant_id", "user_id", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    title: Mapped[str] = mapped_column(String(120))
+    target_amount: Mapped[Decimal] = mapped_column(Numeric(24, 2))
+    current_amount: Mapped[Decimal] = mapped_column(Numeric(24, 2), default=Decimal("0"))
+    currency: Mapped[str] = mapped_column(String(10), default="EUR")
+    target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class CompanyPostReport(TenantOwnedMixin, Base, TimestampMixin):

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { InfoTip } from '@/components/ui/info-tip';
 import Link from 'next/link';
 import ExportView from '@/components/export/ExportView';
+import { MonthlyReportCard } from '@/components/export/MonthlyReportCard';
 import ObsidianVaultCard from '@/components/export/ObsidianVaultCard';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -28,6 +29,8 @@ export default async function ExportPage() {
                     </p>
                 </div>
             </header>
+
+            <MonthlyReportCard />
 
             <ExportView />
 

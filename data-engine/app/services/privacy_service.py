@@ -52,6 +52,7 @@ from app.models import (
     DriverAssumptionVersion,
     EmailPreference,
     ExpectationReview,
+    FinancialGoal,
     FundamentalAssumption,
     FxConversion,
     IBKRConnection,
@@ -84,6 +85,7 @@ from app.models import (
     ResearchReview,
     ResearchSession,
     SavedScreen,
+    SharedList,
     StrategyLabPreregistration,
     TaxReport,
     TelegramChatBinding,
@@ -264,6 +266,10 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # reconstruyen desde el estado actual), asi que viaja como el resto del
     # historico del titular. Sin secretos en la tabla.
     ("recommendation_snapshots", RecommendationSnapshot),
+    # P6: listas compartibles/carteras modelo (sin token_hash: sensible) y
+    # objetivos financieros declarados por el titular.
+    ("shared_lists", SharedList),
+    ("financial_goals", FinancialGoal),
 )
 
 # Tablas con tenant_id que NO viajan en el export, con el motivo. El test de

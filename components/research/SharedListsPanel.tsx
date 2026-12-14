@@ -1,0 +1,225 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+
+import {
+  createSharedList, getCommunityLists, getMySharedLists, revokeSharedList,
+  type SharedList,
+} from '@/lib/actions/shared-lists.actions';
+import { useFormat, useT } from '@/lib/i18n/client';
+
+const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
+const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
+const ghost = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
+
+function ListRow({ list, onRevoke }: {
+  list: SharedList;
+  onRevoke?: (id: number) => void;
+}) {
+  const t = useT();
+  const f = useFormat();
+  const total = list.items_total ?? list.items.length;
+  return (
+    <li className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-base font-semibold text-gray-100">{list.title}</span>
+        <span className="text-xs text-gray-400">
+          {list.kind === 'model'
+            ? t('research.sharedLists.kindModelBadge')
+            : t('research.sharedLists.kindWatchlistBadge')}
+          {' · '}{t('research.sharedLists.itemsCount', { count: total })}
+          {' · '}{t('research.sharedLists.byAuthor', { author: list.author })}
+        </span>
+      </div>
+      {list.description && (
+        <p className="mt-1 text-sm text-gray-400">{list.description}</p>
+      )}
+      <p className="mt-2 text-sm text-gray-300">
+        {list.items.slice(0, 8).map((item) => item.weight_pct !== null
+          && item.weight_pct !== undefined
+          ? `${item.symbol} ${t('research.sharedLists.weight', {
+            weight: f.formatNumber(item.weight_pct, { maximumFractionDigits: 1 }),
+          })}`
+          : item.symbol).join(' · ')}
+      </p>
+      {onRevoke && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-gray-400">
+            {list.revoked
+              ? t('research.sharedLists.revoked')
+              : t('research.sharedLists.active')}
+          </span>
+          {!list.revoked && (
+            <button type="button" className={ghost} onClick={() => onRevoke(list.id)}>
+              {t('research.sharedLists.revoke')}
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function SharedListsPanel() {
+  const t = useT();
+  const [mine, setMine] = useState<SharedList[] | null>(null);
+  const [library, setLibrary] = useState<SharedList[] | null>(null);
+  const [kind, setKind] = useState<'watchlist' | 'model'>('model');
+  const [visibility, setVisibility] = useState<'link' | 'community'>('link');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [link, setLink] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function refresh() {
+    const [mineResult, libraryResult] = await Promise.all([
+      getMySharedLists(), getCommunityLists(),
+    ]);
+    setMine(mineResult.ok ? mineResult.data : null);
+    setLibrary(libraryResult.ok ? libraryResult.data : null);
+    if (!mineResult.ok && !libraryResult.ok) {
+      setNotice(t('research.sharedLists.unavailable'));
+    }
+  }
+  useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function create() {
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    setNotice(null);
+    const result = await createSharedList({
+      kind, title: title.trim(), description: description.trim(), visibility,
+    });
+    setBusy(false);
+    if (!result.ok || !result.data.token) {
+      setNotice(t('research.sharedLists.unavailable'));
+      return;
+    }
+    setLink(`${window.location.origin}/l/${result.data.token}`);
+    setNotice(t('research.sharedLists.created'));
+    setTitle('');
+    setDescription('');
+    void refresh();
+  }
+
+  async function revoke(id: number) {
+    const result = await revokeSharedList(id);
+    if (result.ok) void refresh();
+    else setNotice(t('research.sharedLists.unavailable'));
+  }
+
+  return (
+    <section aria-labelledby="shared-lists-title" className="space-y-4">
+      <div>
+        <h2 id="shared-lists-title" className="text-base font-semibold text-gray-100">
+          {t('research.sharedLists.title')}
+        </h2>
+        <p className="mt-1 text-sm text-gray-400">
+          {t('research.sharedLists.description')}
+        </p>
+      </div>
+      <form
+        className="space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4"
+        onSubmit={(event) => { event.preventDefault(); void create(); }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm text-gray-300">
+            {t('research.sharedLists.titleLabel')}
+            <input
+              className={input} value={title} maxLength={120} required
+              placeholder={t('research.sharedLists.titlePlaceholder')}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <label className="text-sm text-gray-300">
+            {t('research.sharedLists.descriptionLabel')}
+            <input
+              className={input} value={description} maxLength={280}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-4 text-sm text-gray-300">
+          <label className="inline-flex min-h-11 items-center gap-2">
+            <input type="radio" name="list-kind" checked={kind === 'model'}
+              onChange={() => setKind('model')} />
+            {t('research.sharedLists.kindModel')}
+          </label>
+          <label className="inline-flex min-h-11 items-center gap-2">
+            <input type="radio" name="list-kind" checked={kind === 'watchlist'}
+              onChange={() => setKind('watchlist')} />
+            {t('research.sharedLists.kindWatchlist')}
+          </label>
+          <label className="inline-flex min-h-11 items-center gap-2">
+            <input type="radio" name="list-visibility" checked={visibility === 'link'}
+              onChange={() => setVisibility('link')} />
+            {t('research.sharedLists.visibilityLink')}
+          </label>
+          <label className="inline-flex min-h-11 items-center gap-2">
+            <input type="radio" name="list-visibility" checked={visibility === 'community'}
+              onChange={() => setVisibility('community')} />
+            {t('research.sharedLists.visibilityCommunity')}
+          </label>
+        </div>
+        <button type="submit" className={primary} disabled={busy || !title.trim()}>
+          {t('research.sharedLists.create')}
+        </button>
+        {link && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={link} prefetch={false}
+              className="min-w-0 break-all text-sm text-teal-300 underline">
+              {link}
+            </Link>
+            <button
+              type="button" className={ghost}
+              onClick={async () => {
+                await navigator.clipboard.writeText(link).catch(() => undefined);
+                setNotice(t('research.sharedLists.copied'));
+              }}
+            >
+              {t('research.sharedLists.copyLink')}
+            </button>
+            <Link href={link} prefetch={false} className={ghost}>
+              {t('research.sharedLists.openList')}
+            </Link>
+          </div>
+        )}
+        <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
+      </form>
+
+      <div>
+        <h3 className="text-sm font-semibold text-gray-100">
+          {t('research.sharedLists.mine')}
+        </h3>
+        {mine === null || mine.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-400">
+            {t('research.sharedLists.emptyMine')}
+          </p>
+        ) : (
+          <ul className="mt-2 grid gap-3">
+            {mine.map((list) => (
+              <ListRow key={list.id} list={list} onRevoke={(id) => void revoke(id)} />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold text-gray-100">
+          {t('research.sharedLists.library')}
+        </h3>
+        {library === null || library.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-400">
+            {t('research.sharedLists.libraryEmpty')}
+          </p>
+        ) : (
+          <ul className="mt-2 grid gap-3">
+            {library.map((list) => <ListRow key={list.id} list={list} />)}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}

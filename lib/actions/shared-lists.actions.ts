@@ -1,0 +1,100 @@
+'use server';
+
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { jsonBody, researchRequest } from '@/lib/research/client';
+import type { components } from '@/lib/research/openapi.generated';
+
+export type SharedList = components['schemas']['SharedListOut'];
+export type FinancialGoal = components['schemas']['GoalOut'];
+
+type Result<T> = { ok: true; data: T } | { ok: false };
+
+async function run<T>(task: () => Promise<T>): Promise<Result<T>> {
+  try {
+    await requireAuthenticatedUser();
+    return { ok: true, data: await task() };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function createSharedList(input: {
+  kind: 'watchlist' | 'model';
+  title: string;
+  description: string;
+  visibility: 'link' | 'community';
+}) {
+  return run(() => researchRequest<SharedList>('/api/community/lists', {
+    method: 'POST', body: jsonBody(input), retryOnRateLimit: false,
+  }));
+}
+
+export async function getMySharedLists() {
+  return run(async () => {
+    const data = await researchRequest<{ lists: SharedList[] }>(
+      '/api/community/lists/mine', { fast: true, retryOnTimeout: false });
+    if (!Array.isArray(data?.lists)) throw new Error('shared lists');
+    return data.lists;
+  });
+}
+
+export async function getCommunityLists() {
+  return run(async () => {
+    const data = await researchRequest<{ lists: SharedList[] }>(
+      '/api/community/lists/community', { fast: true, retryOnTimeout: false });
+    if (!Array.isArray(data?.lists)) throw new Error('community lists');
+    return data.lists;
+  });
+}
+
+export async function revokeSharedList(id: number) {
+  return run(() => researchRequest(`/api/community/lists/${id}/revoke`, {
+    method: 'POST',
+  }));
+}
+
+export async function copySharedList(token: string) {
+  return run(() => researchRequest<{ added: number; already: number; title: string }>(
+    `/api/community/lists/by-token/${encodeURIComponent(token)}/copy`,
+    { method: 'POST', retryOnRateLimit: false }));
+}
+
+export async function getFinancialGoals() {
+  return run(async () => {
+    const data = await researchRequest<{ goals: FinancialGoal[] }>(
+      '/api/community/goals', { fast: true, retryOnTimeout: false });
+    if (!Array.isArray(data?.goals)) throw new Error('goals');
+    return data.goals;
+  });
+}
+
+export async function createFinancialGoal(input: {
+  title: string;
+  target_amount: number;
+  current_amount: number;
+  target_date: string | null;
+}) {
+  return run(() => researchRequest<FinancialGoal>('/api/community/goals', {
+    method: 'POST',
+    body: jsonBody({ ...input, currency: 'EUR' }),
+    retryOnRateLimit: false,
+  }));
+}
+
+export async function updateFinancialGoal(id: number, currentAmount: number) {
+  return run(() => researchRequest<FinancialGoal>(`/api/community/goals/${id}`, {
+    method: 'PATCH', body: jsonBody({ current_amount: currentAmount }),
+  }));
+}
+
+export async function deleteFinancialGoal(id: number) {
+  return run(() => researchRequest(`/api/community/goals/${id}`, {
+    method: 'DELETE',
+  }));
+}
+
+export async function getMonthlyReport(month: string) {
+  return run(() => researchRequest<{ month: string; markdown: string }>(
+    `/api/community/monthly-report?month=${encodeURIComponent(month)}`,
+    { fast: true, retryOnTimeout: false }));
+}

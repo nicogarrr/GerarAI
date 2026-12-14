@@ -492,6 +492,17 @@ app.include_router(
     dependencies=[Depends(enforce_public_thesis_rate_limit)],
 )
 
+# Lista compartible publica por token (P6): mismo patron que la tesis
+# publica; el resto de /api/community sigue autenticado.
+from app.api.routes.shared_lists import public_router as shared_list_public_router  # noqa: E402
+
+app.include_router(
+    shared_list_public_router,
+    prefix="/api/community",
+    tags=["community"],
+    dependencies=[Depends(enforce_public_thesis_rate_limit)],
+)
+
 # Diagnostico de memoria: fuera de la firma Research OS (lo invoca el operador
 # dentro del contenedor) pero con flag apagada = 404, token propio y limite por IP.
 from app.api.routes.memory_diagnostics import router as memory_diagnostics_router  # noqa: E402
