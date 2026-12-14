@@ -131,6 +131,10 @@ BLOCK_LABELS_ES = {
     "portfolio": "cartera",
 }
 
+#: Versión de pesos/reglas del motor. La foto diaria la congela: si cambian
+#: los pesos, se sube la versión y la validación histórica no mezcla épocas.
+ENGINE_VERSION = "rec-v1"
+
 VERDICTS = ("estudiar", "vigilar", "no_prioritaria", "sin_base")
 
 VERDICT_LABEL_ES = {
@@ -271,6 +275,13 @@ class Recommendation:
     confidence_blocks_present: list[str] = field(default_factory=list)
     confidence_cap: float | None = None
     confidence_cap_reason: str | None = None
+    # Contexto congelable por la foto diaria (no cambia la puntuación):
+    # tesis/valoración/precio tal como estaban al emitir la señal.
+    engine_version: str = ENGINE_VERSION
+    thesis_version: int | None = None
+    thesis_status: str | None = None
+    thesis_as_of: str | None = None
+    price_as_of: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -285,6 +296,7 @@ class Recommendation:
             "confidence_blocks_total": len(DATA_BLOCKS),
             "confidence_cap": self.confidence_cap,
             "confidence_cap_reason": self.confidence_cap_reason,
+            "engine_version": self.engine_version,
             "upside_pct": self.upside_pct,
             "fair_value": self.fair_value,
             "price": self.price,
@@ -796,6 +808,10 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             confidence_blocks_present=present_blocks,
             confidence_cap=confidence_cap,
             confidence_cap_reason=confidence_cap_reason,
+            thesis_version=inp.thesis_version,
+            thesis_status=inp.thesis_status,
+            thesis_as_of=inp.thesis_as_of,
+            price_as_of=inp.price_as_of or None,
         )
 
     score = int(sum(components.values()))
@@ -867,6 +883,10 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         confidence_blocks_present=present_blocks,
         confidence_cap=confidence_cap,
         confidence_cap_reason=confidence_cap_reason,
+        thesis_version=inp.thesis_version,
+        thesis_status=inp.thesis_status,
+        thesis_as_of=inp.thesis_as_of,
+        price_as_of=inp.price_as_of or None,
     )
 
 
