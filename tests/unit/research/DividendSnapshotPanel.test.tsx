@@ -7,6 +7,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) => (name === 'gerarai_locale' && cookie.locale ? { value: cookie.locale } : undefined),
   }),
+  headers: async () => new Headers(),
 }));
 
 // jsdom no implementa matchMedia y Panel lo usa (useMediaQuery).
