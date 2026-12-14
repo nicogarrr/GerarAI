@@ -53,6 +53,9 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                     {audit.market ? (
                         <li>{t('propicks.audit.market', { name: audit.market.name, v: num(audit.market.sharpe) })}</li>
                     ) : null}
+                    {audit.segmentStability && audit.segmentStability.segments > 0 ? (
+                        <li>{t('propicks.audit.segmentStability', { pct: pct(audit.segmentStability.positiveFraction), segments: audit.segmentStability.segments, worst: num(audit.segmentStability.worstSharpe) })}</li>
+                    ) : null}
                     {audit.delay ? (
                         <li>{t('propicks.audit.delay', { base: num(audit.delay.baseSharpe), delayed: num(audit.delay.delaySharpe) })}</li>
                     ) : null}
