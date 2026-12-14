@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('horizon macro reads', () => {
     it('does not authenticate or call providers when disabled or ineligible', async () => {
-        vi.stubEnv('FREE_SOURCES_ENABLED', '');
+        vi.stubEnv('FREE_SOURCES_ENABLED', '0');
         vi.stubEnv('FREE_SOURCES_ECB_MRO_ENABLED', '1');
         expect(await getOfficialMacroForHorizon('largo')).toEqual([]);
         vi.stubEnv('FREE_SOURCES_ENABLED', '1');
