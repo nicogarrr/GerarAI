@@ -712,7 +712,9 @@ export function formatTimeAgo(
 /** Margen de seguridad para mostrar. MoS = (valor esperado - precio)/valor esperado, el estándar de Graham
  *  (no el potencial valor/precio - 1; base explícita en la UI): con un escenario base
  *  no positivo el numero (p. ej. -249 %) no es interpretable, asi que se muestra N/D
- *  en vez de un porcentaje que parece un dato. */
+ *  en vez de un porcentaje que parece un dato. Por debajo de -100 % (precio
+ *  más del doble del valor) se acota a «≤ -100 %»: el extremo exacto no
+ *  aporta y se lee como imposible. */
 export function marginOfSafetyDisplay(
     margin: number | string | null | undefined,
     base: number | string | null | undefined,
@@ -721,7 +723,8 @@ export function marginOfSafetyDisplay(
     const baseNum = typeof base === 'string' ? Number(base) : base;
     if (baseNum !== null && baseNum !== undefined && !Number.isNaN(baseNum) && baseNum <= 0) return naFor(locale);
     const m = typeof margin === 'string' ? Number(margin) : margin;
-    if (m === null || m === undefined || Number.isNaN(m)) return naFor(locale);
+    if (m === null || m === undefined || Number.isNaN(m) || !Number.isFinite(m)) return naFor(locale);
+    if (m < -1) return `≤ ${formatPercent(-1, {}, naFor(locale), locale)}`;
     return formatPercent(m, {}, naFor(locale), locale);
 }
 
