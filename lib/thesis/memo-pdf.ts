@@ -485,7 +485,8 @@ export type MemoChart = {
   type: 'bar' | 'line';
   title: string;
   labels: string[];
-  series: Array<{ name: string; values: number[] }>;
+  /** null = punto sin dato: hueco en el gráfico, nunca barra/punto a cero. */
+  series: Array<{ name: string; values: Array<number | null> }>;
   unit: string;
 };
 
@@ -512,10 +513,23 @@ export function parseMemoChart(raw: string): MemoChart | null {
     if (!item || typeof item !== 'object') return null;
     const entry = item as Record<string, unknown>;
     if (!Array.isArray(entry.values) || entry.values.length !== labels.length) return null;
-    const values = entry.values.map((value) => Number(value));
-    if (values.some((value) => !Number.isFinite(value))) return null;
+    // null es «sin dato» y viaja como hueco; cualquier otra cosa que no sea
+    // un número finito (o su texto numérico) invalida el bloque. Antes
+    // Number(null)/Number('') daban 0 y el PDF pintaba un cero inventado.
+    const values: Array<number | null> = [];
+    for (const value of entry.values) {
+      if (value === null) { values.push(null); continue; }
+      const parsed = typeof value === 'number'
+        ? value
+        : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
+      if (!Number.isFinite(parsed)) return null;
+      values.push(parsed);
+    }
     series.push({ name: String(entry.name ?? ''), values });
   }
+  // Sin ningún punto con dato no hay gráfico que pintar: se omite el bloque
+  // en vez de dibujar ejes sobre ceros inventados.
+  if (series.every((entry) => entry.values.every((value) => value === null))) return null;
   return {
     type: chart.type,
     title: typeof chart.title === 'string' ? chart.title : '',
@@ -555,7 +569,7 @@ function renderChart(
   const plotW = width - 70;
   const plotY = top + (chart.title ? (layout.readable ? 30 : 24) : 6);
   const plotH = layout.chartPlotHeight;
-  const all = chart.series.flatMap((entry) => entry.values);
+  const all = chart.series.flatMap((entry) => entry.values.filter((value): value is number => value !== null));
   let lo = Math.min(0, ...all);
   let hi = Math.max(0, ...all);
   if (hi === lo) hi = lo + 1;
@@ -586,6 +600,17 @@ function renderChart(
       chart.series.forEach((entry, si) => {
         const value = entry.values[gi];
         const x = groupX + si * barW;
+        if (value === null) {
+          // Hueco declarado: sin barra y, en serie única, «N/D» donde iría
+          // la cifra (nunca una barra a cero que parezca un dato).
+          if (chart.series.length === 1) {
+            doc.font('Helvetica-Bold').fontSize(layout.chartAxisPt).fillColor(MUTED).text(
+              locale === 'en' ? 'N/A' : 'N/D', x - 8, yFor(0) - 11,
+              { width: barW + 16, align: 'center' },
+            );
+          }
+          return;
+        }
         const y = yFor(Math.max(value, 0));
         const h = Math.max(1, Math.abs(yFor(value) - yFor(0)));
         doc.rect(x + 1, value >= 0 ? y : yFor(0), barW - 2, h)
@@ -607,14 +632,20 @@ function renderChart(
   } else {
     chart.series.forEach((entry, si) => {
       const color = CHART_COLORS[si % CHART_COLORS.length];
+      // La línea se corta en los huecos: unir a través de un null (o bajar
+      // a cero) inventaría el tramo que falta.
+      let penDown = false;
       entry.values.forEach((value, gi) => {
+        if (value === null) { penDown = false; return; }
         const x = plotX + gi * groupW + groupW / 2;
         const y = yFor(value);
-        if (gi === 0) doc.moveTo(x, y);
+        if (!penDown) doc.moveTo(x, y);
         else doc.lineTo(x, y);
+        penDown = true;
       });
       doc.lineWidth(1.8).strokeColor(color).stroke();
       entry.values.forEach((value, gi) => {
+        if (value === null) return;
         const x = plotX + gi * groupW + groupW / 2;
         doc.circle(x, yFor(value), 2.6).fill(color);
       });
