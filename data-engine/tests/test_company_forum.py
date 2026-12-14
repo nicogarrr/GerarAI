@@ -24,6 +24,7 @@ SECRET = "forum-test" * 6
 NVDA = "/api/discussion/NVDA/posts"
 MSFT = "/api/discussion/MSFT/posts"
 REVIEW = "/api/discussion/review"
+HUB = "/api/discussion/hub"
 TEXT = "¿El margen actual es sostenible si el coste de energía sube?"
 REPLY = "Miraría antes el último flujo de caja de explotación."
 
@@ -224,3 +225,30 @@ def test_migration_additive_and_non_destructive(sessions):
         with pytest.raises(RuntimeError, match="publicaciones"):
             migration.downgrade()
         assert db.scalar(sa.select(CompanyPost.body)) == TEXT
+
+
+def test_hub_aggregates_followed_active_and_recent_without_hidden(api, sessions):
+    assert api(HUB, actor=None).status_code == 401
+    empty = api(HUB, alias=None)
+    assert empty.headers["cache-control"] == "private, no-store"
+    assert empty.json() == {"recent": [], "active": [], "followed": []}
+    root = api(data={"body": TEXT}).json()
+    api(data={"body": REPLY, "reply_to": root["id"]}, actor="account-b", alias="norte")
+    api(MSFT, {"body": "¿Qué dato cambiaría tu opinión sobre MSFT?"}, actor="account-b", alias="norte")
+    hub = api(HUB, actor="account-c", alias=None, params={"tickers": "NVDA,ZZZZ"}).json()
+    assert [p["ticker"] for p in hub["recent"]] == ["MSFT", "NVDA", "NVDA"]
+    assert hub["recent"][1]["is_reply"] and not any(p["mine"] for p in hub["recent"])
+    assert hub["active"][0] == {
+        "ticker": "NVDA", "posts_30d": 2, "authors_30d": 2,
+        "last_at": hub["active"][0]["last_at"],
+    }
+    assert [(f["ticker"], f["posts_30d"], f["posts_total"]) for f in hub["followed"]] == [("NVDA", 2, 2)]
+    assert not any(key in str(hub) for key in ("account-", "tenant", "user_id", "email"))
+    # Oculto por reportes: fuera del hub aunque siga visible para su autor.
+    for actor in ("account-c", "account-d", "account-e"):
+        api(f"{NVDA}/{root['id']}/report", {"reason": "spam"}, actor=actor, alias=actor[-1] * 3)
+    hub = api(HUB, params={"tickers": "NVDA"}).json()
+    assert [p["id"] for p in hub["recent"]] == [root["id"] + 2, root["id"] + 1]
+    assert hub["followed"][0]["posts_total"] == 1
+    assert api(HUB, params={"tickers": "no es ticker"}).status_code == 422
+    assert api(HUB, params={"tickers": ",".join(f"T{i}" for i in range(51))}).status_code == 422
