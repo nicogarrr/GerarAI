@@ -14,9 +14,9 @@ export function AstsBankSupplement({ ticker, locale, t }: { ticker: string; loca
     ['satellites', t('research.astsBankSupplement.satellites')],
   ] as const;
   return (
-    <section aria-labelledby="asts-bank-title" className="my-8 min-w-0 max-w-full space-y-4 rounded-xl border border-amber-800/60 p-4 text-sm text-gray-200" data-testid="asts-bank-supplement">
+    <section aria-labelledby="asts-bank-title" className="my-8 min-w-0 max-w-full space-y-4 rounded-xl border border-gray-700/60 p-4 text-sm text-gray-200" data-testid="asts-bank-supplement">
       <h2 id="asts-bank-title" className="text-xl font-semibold">{t('research.astsBankSupplement.title')}</h2>
-      <p role="note" className="text-amber-200">{t('research.astsBankSupplement.warning')}</p>
+      <p role="note" className="text-gray-300">{t('research.astsBankSupplement.warning')}</p>
       <p className="text-xs text-gray-400">{t('research.astsBankSupplement.dates')}</p>
       <p>{t('research.astsBankSupplement.table')}</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
