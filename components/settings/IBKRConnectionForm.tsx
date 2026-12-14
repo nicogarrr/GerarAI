@@ -102,7 +102,7 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
       </div>
       <details className="rounded-lg border border-gray-800 px-4 py-2 text-sm">
         <summary className="min-h-11 cursor-pointer py-3 text-teal-300">{t('settings.ibkr.howTitle')}</summary>
-        <p className="mt-3 font-medium text-amber-200">{t('settings.ibkr.webOnly')}</p>
+        <p className="mt-3 font-medium text-gray-300">{t('settings.ibkr.webOnly')}</p>
         <ol className="mt-3 list-decimal space-y-3 pl-5 text-gray-300">
           <li>{t('settings.ibkr.step1')}</li>
           <li>{t('settings.ibkr.step2')}</li>
@@ -152,7 +152,7 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
         </div>
       )}
       {confirmDisconnect ? (
-        <div role="alert" className="space-y-3 rounded-lg border border-amber-600/50 p-3 text-sm text-gray-300">
+        <div role="alert" className="space-y-3 rounded-lg border border-gray-600/50 p-3 text-sm text-gray-300">
           <p>{t('settings.ibkr.disconnectWarning')}</p>
           <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void disconnect()}>{t('settings.ibkr.confirmDisconnect')}</Button><Button variant="outline" disabled={busy} onClick={() => setConfirmDisconnect(false)}>{t('settings.ibkr.cancel')}</Button></div>
         </div>
