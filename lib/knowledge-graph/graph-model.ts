@@ -1,4 +1,5 @@
 import type { TranslationKey } from '../i18n/t';
+import esGraph from '../i18n/messages/es/knowledgeGraph.json' with { type: 'json' };
 /**
  * Modelo puro del grafo de conocimiento (D2b).
  *
@@ -409,9 +410,9 @@ export type DetailField = {
 };
 
 /** Un campo ausente lleva su motivo: «N/D» solo, sin explicación, es una respuesta inutil. */
-function field(key: string, labelKey: TranslationKey, value: string | null, absent: string, absentKey: TranslationKey, t?: (key: TranslationKey) => string): DetailField {
+function field(key: string, labelKey: TranslationKey, value: string | null, absentKey: `knowledgeGraph.detail.absentReason.${keyof typeof esGraph.detail.absentReason}`, t?: (key: TranslationKey) => string): DetailField {
   const trimmed = typeof value === 'string' ? value.trim() : '';
-  return trimmed ? { key, labelKey, value: trimmed } : { key, labelKey, value: '', absent: t ? t(absentKey) : absent };
+  return trimmed ? { key, labelKey, value: trimmed } : { key, labelKey, value: '', absent: t ? t(absentKey) : esGraph.detail.absentReason[absentKey.slice('knowledgeGraph.detail.absentReason.'.length) as keyof typeof esGraph.detail.absentReason] };
 }
 
 /**
@@ -425,15 +426,15 @@ export function describeDetail(scene: Scene, nodeId: number, t?: (key: Translati
   const node = scene.nodeById.get(nodeId);
   if (!node) return [];
   const fields: DetailField[] = [
-    field('id', 'knowledgeGraph.detail.fields.id', `#${node.id}`, 'El backend no devolvio identificador para este nodo.', 'knowledgeGraph.detail.absentReason.id', t),
-    field('label', 'knowledgeGraph.detail.fields.label', node.label, 'El backend no devolvio etiqueta para este nodo.', 'knowledgeGraph.detail.absentReason.label', t),
-    field('type', 'knowledgeGraph.detail.fields.type', node.type, 'El backend no devolvio tipo para este nodo.', 'knowledgeGraph.detail.absentReason.type', t),
-    field('key', 'knowledgeGraph.detail.fields.key', node.key, 'El grafo no guarda clave propia para este tipo de nodo.', 'knowledgeGraph.detail.absentReason.key', t),
-    field('entityType', 'knowledgeGraph.detail.fields.entityType', node.entityType, 'Este nodo no esta enlazado con una entidad de otra tabla.', 'knowledgeGraph.detail.absentReason.entity', t),
-    field('entityId', 'knowledgeGraph.detail.fields.entityId', node.entityId === null ? null : String(node.entityId), 'Este nodo no esta enlazado con una entidad de otra tabla.', 'knowledgeGraph.detail.absentReason.entity', t),
-    field('confidence', 'knowledgeGraph.detail.fields.confidence', node.confidence === null ? null : `${Math.round(node.confidence * 100)}%`, 'El grafo no guarda confianza para este nodo.', 'knowledgeGraph.detail.absentReason.confidence', t),
-    field('degree', 'knowledgeGraph.detail.fields.degree', `${node.degree}`, 'Sin aristas incidentes: el grafo no relaciona este nodo con ninguno.', 'knowledgeGraph.detail.absentReason.degree', t),
-    field('description', 'knowledgeGraph.detail.fields.description', node.description, 'El grafo no guarda descripción para este tipo de nodo.', 'knowledgeGraph.detail.absentReason.description', t),
+    field('id', 'knowledgeGraph.detail.fields.id', `#${node.id}`, 'knowledgeGraph.detail.absentReason.id', t),
+    field('label', 'knowledgeGraph.detail.fields.label', node.label, 'knowledgeGraph.detail.absentReason.label', t),
+    field('type', 'knowledgeGraph.detail.fields.type', node.type, 'knowledgeGraph.detail.absentReason.type', t),
+    field('key', 'knowledgeGraph.detail.fields.key', node.key, 'knowledgeGraph.detail.absentReason.key', t),
+    field('entityType', 'knowledgeGraph.detail.fields.entityType', node.entityType, 'knowledgeGraph.detail.absentReason.entity', t),
+    field('entityId', 'knowledgeGraph.detail.fields.entityId', node.entityId === null ? null : String(node.entityId), 'knowledgeGraph.detail.absentReason.entity', t),
+    field('confidence', 'knowledgeGraph.detail.fields.confidence', node.confidence === null ? null : `${Math.round(node.confidence * 100)}%`, 'knowledgeGraph.detail.absentReason.confidence', t),
+    field('degree', 'knowledgeGraph.detail.fields.degree', `${node.degree}`, 'knowledgeGraph.detail.absentReason.degree', t),
+    field('description', 'knowledgeGraph.detail.fields.description', node.description, 'knowledgeGraph.detail.absentReason.description', t),
   ];
   const attributes = Object.entries(node.attributes).filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '');
   if (!attributes.length) {
@@ -441,7 +442,7 @@ export function describeDetail(scene: Scene, nodeId: number, t?: (key: Translati
       key: 'attributes',
       labelKey: 'knowledgeGraph.detail.fields.attributes',
       value: '',
-      absent: t ? t('knowledgeGraph.detail.absentReason.attributes') : 'El backend no devolvio atributos para este nodo.',
+      absent: t ? t('knowledgeGraph.detail.absentReason.attributes') : esGraph.detail.absentReason.attributes,
     });
   } else {
     for (const [name, value] of attributes) {
@@ -510,12 +511,13 @@ export function serializeSvg(scene: Scene, options: ExportOptions = {}): string 
   const minY = exportBounds ? exportBounds.minY - SCENE_MARGIN : 0;
   const width = exportBounds ? exportBounds.maxX - exportBounds.minX + SCENE_MARGIN * 2 : 1;
   const height = exportBounds ? exportBounds.maxY - exportBounds.minY + SCENE_MARGIN * 2 : 1;
+  const title = escapeXml(options.title ?? esGraph.canvas.roleDescription);
   const parts: string[] = [];
   parts.push(`<?xml version="1.0" encoding="UTF-8"?>`);
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${Math.round(width)}" height="${Math.round(height)}" role="img" aria-label="${escapeXml(options.title ?? 'Grafo de conocimiento')}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${Math.round(width)}" height="${Math.round(height)}" role="img" aria-label="${title}">`,
   );
-  parts.push(`<title>${escapeXml(options.title ?? 'Grafo de conocimiento')}</title>`);
+  parts.push(`<title>${title}</title>`);
   parts.push(`<g stroke="${EDGE_COLOR}" fill="none">`);
   for (const edge of edges) {
     const from = nodes.find((node) => node.id === edge.from);
@@ -545,10 +547,10 @@ function round(value: number): number {
  * antes el volcado serializaba la escena recortada a MAX_SCENE_NODES: los
  * nodos y aristas ocultos NUNCA llegaban al fichero que los prometia.
  */
-export function exportFullGraph(graph: GraphPayload, kind: 'svg' | 'json', options: { selectedId?: number | null } = {}): string {
+export function exportFullGraph(graph: GraphPayload, kind: 'svg' | 'json', options: Pick<ExportOptions, 'selectedId' | 'title'> = {}): string {
   const scene = buildScene(graph, { maxNodes: Number.MAX_SAFE_INTEGER });
   return kind === 'svg'
-    ? serializeSvg(scene, { keep: null, selectedId: options.selectedId ?? null })
+    ? serializeSvg(scene, { keep: null, selectedId: options.selectedId ?? null, title: options.title })
     : serializeJson(scene, { keep: null });
 }
 
@@ -599,7 +601,7 @@ export function searchNodes(scene: Scene, query: string, limit = 8): SceneNode[]
 
 /**
  * Display label only; persisted type keys and filters stay unchanged.
- * Sin `t` devuelve el literal ES de siempre (guards y scripts puros); con `t`
+ * Sin `t` usa el diccionario ES (guards y scripts puros); con `t`
  * (getT()/useT()) usa las claves knowledgeGraph.nodeType.* del locale activo.
  */
 const NODE_TYPE_KEYS = {
@@ -612,15 +614,11 @@ const NODE_TYPE_KEYS = {
 
 export function graphNodeTypeLabel(type: string, t?: (key: TranslationKey) => string): string {
   const normalized = type.toLowerCase();
-  if (t && Object.hasOwn(NODE_TYPE_KEYS, normalized)) {
-    return t(NODE_TYPE_KEYS[normalized as keyof typeof NODE_TYPE_KEYS]);
+  if (Object.hasOwn(NODE_TYPE_KEYS, normalized)) {
+    const key = NODE_TYPE_KEYS[normalized as keyof typeof NODE_TYPE_KEYS];
+    return t ? t(key) : esGraph.nodeType[key.slice('knowledgeGraph.nodeType.'.length) as keyof typeof esGraph.nodeType];
   }
-  const labels: Record<string, string> = {
-    company: 'Empresa', principle: 'Principio', author: 'Autor',
-    decision: 'Decisión', decision_lesson: 'Lección', kpi: 'Indicador',
-    risk: 'Riesgo', concept: 'Concepto', case_study: 'Caso de estudio',
-  };
-  return labels[normalized] ?? type.replaceAll('_', ' ');
+  return type.replaceAll('_', ' ');
 }
 
 /**
@@ -628,7 +626,7 @@ export function graphNodeTypeLabel(type: string, t?: (key: TranslationKey) => st
  * tarjetas móviles y los vecinos pintaban el identificador crudo en inglés
  * («applies_to», «owns_stake»…): texto bruto interno en la vista principal.
  * Mismo patrón que graphNodeTypeLabel: claves knowledgeGraph.edgeType.* con
- * `t`, literal ES sin `t`, y un tipo nuevo se humaniza (guiones bajos →
+ * `t`, diccionario ES sin `t`, y un tipo nuevo se humaniza (guiones bajos →
  * espacios) en vez de salir en snake_case. La clave persistida no cambia.
  */
 const EDGE_TYPE_KEYS = {
@@ -641,14 +639,9 @@ const EDGE_TYPE_KEYS = {
 
 export function graphEdgeTypeLabel(type: string, t?: (key: TranslationKey) => string): string {
   const normalized = type.toLowerCase();
-  if (t && Object.hasOwn(EDGE_TYPE_KEYS, normalized)) {
-    return t(EDGE_TYPE_KEYS[normalized as keyof typeof EDGE_TYPE_KEYS]);
+  if (Object.hasOwn(EDGE_TYPE_KEYS, normalized)) {
+    const key = EDGE_TYPE_KEYS[normalized as keyof typeof EDGE_TYPE_KEYS];
+    return t ? t(key) : esGraph.edgeType[key.slice('knowledgeGraph.edgeType.'.length) as keyof typeof esGraph.edgeType];
   }
-  const labels: Record<string, string> = {
-    increases: 'Aumenta', authored: 'Autor de', applies_to: 'Se aplica a',
-    about_company: 'Sobre la empresa', produced_lesson: 'Produjo la lección',
-    evidence_for: 'Evidencia para', tracks_kpi: 'Sigue el indicador',
-    exposed_to: 'Expuesta a', peer_of: 'Comparable de', owns_stake: 'Participación en',
-  };
-  return labels[normalized] ?? type.replaceAll('_', ' ');
+  return type.replaceAll('_', ' ');
 }

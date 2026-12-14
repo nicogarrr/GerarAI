@@ -1,10 +1,5 @@
 {
   "searchPlaceholder": "Ticker",
-  "signal": "Señal",
-  "insider": "Insider",
-  "date": "Fecha",
-  "value": "Valor",
-  "detail": "Detalle",
   "savedSignalsUnavailable": "No hay transacciones guardadas disponibles para este emisor. No se hizo una consulta en vivo.",
   "savedSignalsReadFailed": "No se pudieron leer las señales guardadas. No se hizo una consulta en vivo.",
   "noSavedSignals": "No se detectaron señales de compra recientes.",
@@ -38,9 +33,7 @@
     "title": "Señales",
     "unit": "señal",
     "unitPlural": "señales",
-    "description": "{signals} · {buys} compras · {scanned} filings · datos al {date}",
-    "tableRegion": "Señales insider del ticker",
-    "tableCaption": "Compras insider registradas: tipo de señal, persona, fecha, importe y detalle con enlace al filing de la SEC."
+    "description": "{signals} · {buys} compras · {scanned} filings · datos al {date}"
   },
   "formBadge": {
     "form": "Form {form}",

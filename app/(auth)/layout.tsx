@@ -8,7 +8,7 @@ import {redirect} from "next/navigation";
 import {getAuth} from "@/lib/better-auth/auth";
 import {GerarAIWordmark} from "@/components/GerarAIWordmark";
 import {LineChart} from "lucide-react";
-import {productChain, productModules} from "@/lib/config/product";
+import {productModules} from "@/lib/config/product";
 import {getT} from "@/lib/i18n/server";
 
 // Forzar renderizado dinámico porque usa headers() para verificar sesión
@@ -78,17 +78,17 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
                     <div className="mb-6 flex items-start justify-between gap-4">
                         <div>
                             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-300">{t('auth.layout.workspaceLabel')}</p>
-                            <h2 className="mt-2 text-2xl font-semibold text-white">{productChain}</h2>
+                            <h2 className="mt-2 text-2xl font-semibold text-white">{t('auth.layout.productChain')}</h2>
                         </div>
                         <LineChart aria-hidden="true" className="h-7 w-7 text-teal-300"/>
                     </div>
                     <div className="grid gap-3">
-                        {productModules.map(({icon: ItemIcon, title, description}) => (
-                                <div className="flex gap-4 rounded-lg border border-gray-700/50 bg-gray-800/50 p-4" key={title}>
+                        {productModules.map(({icon: ItemIcon, titleKey, descriptionKey}) => (
+                                <div className="flex gap-4 rounded-lg border border-gray-700/50 bg-gray-800/50 p-4" key={titleKey}>
                                     <ItemIcon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-teal-300"/>
                                     <div>
-                                        <p className="font-medium text-gray-100">{title}</p>
-                                        <p className="mt-1 text-sm leading-6 text-gray-400">{description}</p>
+                                        <p className="font-medium text-gray-100">{t(titleKey)}</p>
+                                        <p className="mt-1 text-sm leading-6 text-gray-400">{t(descriptionKey)}</p>
                                     </div>
                                 </div>
                         ))}

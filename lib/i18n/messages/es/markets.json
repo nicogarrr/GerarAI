@@ -326,6 +326,58 @@
         "treasuryAvgRate": "Tipo medio de la deuda del Tesoro USA",
         "treasuryDebt": "Deuda pública total USA",
         "ecbEurUsd": "EUR/USD referencia BCE",
+        "sourceCopy": {
+            "treasuryFiscal": {
+                "name": "US Treasury Fiscal Data",
+                "cadence": "diario/mensual",
+                "license": "libre sin restricción, también comercial"
+            },
+            "frankfurterEcb": {
+                "name": "Frankfurter · tipos BCE",
+                "cadence": "diario laborable ~16:00 CET",
+                "license": "MIT + reuso BCE citando la fuente"
+            },
+            "dbnomics": {
+                "name": "DBnomics",
+                "cadence": "según proveedor",
+                "license": "ODbL + términos del proveedor original"
+            },
+            "ecbData": {
+                "name": "BCE Data Portal",
+                "cadence": "diario/mensual",
+                "license": "reuso libre citando la fuente"
+            },
+            "eurostat": {
+                "name": "Eurostat",
+                "cadence": "mensual/trimestral",
+                "license": "reuso libre con atribución"
+            },
+            "secEdgar": {
+                "name": "SEC EDGAR",
+                "cadence": "al presentarse el filing",
+                "license": "dominio público federal, acceso justo"
+            },
+            "cftcCot": {
+                "name": "CFTC Commitments of Traders",
+                "cadence": "semanal",
+                "license": "dominio público federal"
+            },
+            "bis": {
+                "name": "BIS Data Portal",
+                "cadence": "diario/mensual según serie",
+                "license": "uso libre citando BIS, sin cargo extra"
+            },
+            "gdelt": {
+                "name": "GDELT (metadatos de noticias)",
+                "cadence": "descubrimiento, sin SLA",
+                "license": "uso libre con cita y enlace; no el texto del medio"
+            },
+            "krakenCoinbase": {
+                "name": "Kraken + Coinbase (cripto)",
+                "cadence": "lectura al consultar",
+                "license": "términos de cada exchange; uso personal"
+            }
+        },
         "modules": {
             "mercados": "Mercados",
             "alerts": "Alertas",

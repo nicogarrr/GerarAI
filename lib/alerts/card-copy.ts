@@ -1,6 +1,8 @@
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
+// @ts-expect-error TS5097: explicit extension for the Node strip-types guards.
+import { isDailyDigestSessionGap } from './daily-digest.ts';
 
 export type AlertCardCopy = {
     heading: string;
@@ -135,8 +137,8 @@ export function dailyDigestSummary(
     const movers = covered
         .filter((item) => item.pct !== 0)
         .sort((a, b) => Math.abs(b.pct ?? 0) - Math.abs(a.pct ?? 0));
-    const gaps = items.filter((item) => item.status === 'hueco de sesión');
-    const noData = items.filter((item) => !(item.status === 'disponible' && item.pct !== null) && item.status !== 'hueco de sesión');
+    const gaps = items.filter((item) => isDailyDigestSessionGap(item.status));
+    const noData = items.filter((item) => !(item.status === 'disponible' && item.pct !== null) && !isDailyDigestSessionGap(item.status));
     const pctFormat = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', {
         style: 'percent', signDisplay: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2,
     });

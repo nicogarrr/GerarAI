@@ -10,7 +10,6 @@
     "subtitle": "Weights, concentration (top 1 and top 5) and exposure by sector and position, with the alerts and the threshold that triggers them."
   },
   "methodology": {
-    "title": "Scope and limits",
     "noRiskMeasures": "This page does not calculate volatility, drawdown or VaR: those measures live in Portfolio intelligence.",
     "detailPre": "For per-position detail, see the portfolio. For volatility, drawdown, VaR and measured performance, ",
     "linkIntelligence": "Portfolio intelligence",

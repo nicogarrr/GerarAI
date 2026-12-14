@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error Node strip types requires explicit TS extension.
-import { buildScene, describeDetail, graphEdgeTypeLabel, graphNodeTypeLabel } from '../lib/knowledge-graph/graph-model.ts';
+import { buildScene, describeDetail, serializeSvg, graphEdgeTypeLabel, graphNodeTypeLabel } from '../lib/knowledge-graph/graph-model.ts';
 test('graph types have Spanish display labels without changing their keys', () => {
   assert.equal(graphNodeTypeLabel('COMPANY'), 'Empresa');
   assert.equal(graphNodeTypeLabel('company'), 'Empresa');
@@ -90,4 +90,13 @@ test('no raw edge type badge in the graph page or the neighbor panel', () => {
   const canvas = readFileSync('components/knowledge-graph/KnowledgeGraphCanvas.tsx', 'utf8');
   assert.doesNotMatch(canvas, /\{row\.type\}<\/Badge>/);
   assert.match(canvas, /graphEdgeTypeLabel\(row\.type, t\)/);
+});
+
+test('SVG metadata preserves the ES fallback and escapes a localized caller title', () => {
+  const scene = buildScene({ nodes: [], edges: [], node_count: 0, edge_count: 0 });
+  const en = JSON.parse(readFileSync('lib/i18n/messages/en/knowledgeGraph.json', 'utf8')).canvas.roleDescription;
+  assert.match(serializeSvg(scene), /<title>Grafo de conocimiento<\/title>/);
+  const svg = serializeSvg(scene, { title: `${en} <&>` });
+  assert.match(svg, /<title>Knowledge graph &lt;&amp;&gt;<\/title>/);
+  assert.match(svg, /aria-label="Knowledge graph &lt;&amp;&gt;"/);
 });

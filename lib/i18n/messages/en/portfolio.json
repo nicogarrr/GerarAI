@@ -168,9 +168,6 @@
     "gainSinceBuy": "P/L since purchase:",
     "noChart": "There is no continuous series of verifiable valuations yet: incomplete snapshots are not drawn.",
     "rebuildReset": "Rebuild: series restarted on {date}. Cumulative performance (TWR) starts again from 0 on that date; earlier data was a series reconstructed from positions only.",
-    "riskLinksTitle": "Risk and exposures, in detail:",
-    "riskLinkIntelligence": "Risk and performance",
-    "riskLinkExposures": "Exposures",
     "forecastTitle": "Current portfolio valuation",
     "forecastLowCoverage": "This forecast only covers {pct} of your portfolio: the rest has no published thesis in force and is not included in the calculation.",
     "forecastError": "The forecast could not be loaded. Try again in a few seconds.",
@@ -937,6 +934,21 @@
     "myPortfolio": "My portfolio",
     "filterFormAria": "Analyze a company's historical stress"
   },
+  "benchmarkComponentLabels": {
+    "euroAggregate": "Euro aggregate bonds (IEAG)",
+    "globalEurHedged": "Global bonds, EUR-hedged (AGGH)",
+    "usAggregate": "US aggregate bonds (AGG)",
+    "treasuryLong": "US Treasuries, 20+ years (TLT)",
+    "treasuryIntermediate": "US Treasuries, 7–10 years (IEF)",
+    "investmentGrade": "US investment-grade corporate bonds (LQD)",
+    "highYield": "US high-yield corporate bonds (HYG)",
+    "inflationLinked": "US inflation-protected bonds (TIP)",
+    "emergingDollar": "Emerging-market debt in USD (EMB)",
+    "treasuryBills": "US Treasury bills, 1–3 months (BIL)",
+    "gold": "Gold (GLD)",
+    "commodities": "Commodities (DBC)",
+    "usRealEstate": "US listed real estate (VNQ)"
+  },
   "intelligence": {
     "metaTitle": "Portfolio intelligence",
     "metaDescription": "Historical portfolio performance and risk: TWR, XIRR, maximum drawdown, volatility, VaR, correlations and attribution, with explicit data coverage and limitations. Concentrations are under Portfolio exposures.",
@@ -966,7 +978,6 @@
     "subtitleLink": "Exposures",
     "yearsLabel": "Analysis period (years)",
     "apply": "Apply",
-    "stressLink": "Historical stress · 2008 / 2020 / 2022",
     "twrExactTitle": "Daily TWR with portfolio history",
     "twrIndicativeTitle": "Historical simulation of your current positions",
     "twrExactBody": "The TWR chains {n} complete daily returns with persisted positions, cash, FX and external flows.",
@@ -1298,13 +1309,6 @@
       "reconciliation": "Reconciliation: contributions add up to {sum} and the total impact is {total}."
     },
     "helpJourney": "How to read a What-If scenario"
-  },
-  "riskTabs": {
-    "aria": "Portfolio risk sections",
-    "exposures": "Exposures & X-Ray",
-    "performance": "Performance & correlation",
-    "stress": "Historical stress",
-    "whatIf": "What-If simulator"
   },
   "wealth": {
     "title": "Consolidated wealth",

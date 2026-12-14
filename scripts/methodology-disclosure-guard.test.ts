@@ -47,7 +47,6 @@ test('propicks: explicación y metodología tras la (i) del título, copy ínteg
 test('risk: orientación, alcance y límites tras la (i) del título', () => {
     // Orden 2026-12-13: explicación a la viñeta (i); sustituye subtítulo+pliegue.
     assert.match(risk, /<InfoTip label=\{t\('risk\.header\.title'\)\}>/);
-    assert.equal(esRisk.methodology.title, 'Alcance y límites');
     assert.match(risk, /risk\.header\.subtitle/);
     assert.ok(!/<p className="mt-2 max-w-2xl/.test(risk), 'queda el subtítulo suelto en risk');
     assert.match(esRisk.header.subtitle, /Pesos, concentración \(top 1 y top 5\)/);
