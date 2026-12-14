@@ -152,7 +152,7 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
         if_down="flag apagado o sin cifra, error explícito (fail-closed)",
         stale_policy=STALE_MACRO,
         source="app/services/connectors/bde.py",
-        health_key=None,  # pendiente de alta en data_source_health al activar el flag
+        health_key="bde",
     ),
     ProviderCard(
         key="eurostat", name="Eurostat",
@@ -172,7 +172,7 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
         fallback="ninguno", if_down="flag apagado o sin cifra, error explícito (fail-closed)",
         stale_policy=STALE_MACRO,
         source="app/services/connectors/ine.py",
-        health_key=None,  # pendiente de alta en data_source_health al activar el flag
+        health_key="ine",
     ),
     ProviderCard(
         key="bls", name="Bureau of Labor Statistics",
@@ -233,6 +233,26 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
         stale_policy=STALE_MACRO,
         source="app/services/connectors/worldbank.py",
         health_key="worldbank",
+    ),
+    ProviderCard(
+        key="bis", name="BIS (WS_CBPOL)",
+        area="macro", provides="Tipos oficiales de bancos centrales (EE. UU./Reino Unido/zona euro)",
+        quota_limit="sin clave, sin límite publicado",
+        cadence_ttl="publicación oficial diaria; lectura en vivo bajo demanda, caché 6 h",
+        fallback="ninguno", if_down="sin cifra, estado no_disponible con aviso literal",
+        stale_policy=STALE_MACRO,
+        source="app/services/connectors/bis_sdmx.py",
+        health_key="bis",
+    ),
+    ProviderCard(
+        key="dbnomics", name="DBnomics (serie FMI WEO verificada)",
+        area="macro", provides="Deuda pública bruta % PIB, último año cerrado (España/Alemania, FMI WEO)",
+        quota_limit="sin clave, sin límite publicado",
+        cadence_ttl="WEO semestral (abril/octubre); lectura en vivo bajo demanda, caché 24 h",
+        fallback="ninguno", if_down="sin cifra, estado no_disponible con aviso literal",
+        stale_policy=STALE_MACRO,
+        source="app/services/connectors/dbnomics.py",
+        health_key="dbnomics",
     ),
     ProviderCard(
         key="fred", name="FRED (St. Louis Fed)",
@@ -461,7 +481,7 @@ PROVIDER_INVENTORY += (
         fallback="ninguno", if_down="flag apagado o sin testigo, error explícito (fail-closed); el mapa no se corrige en silencio",
         stale_policy=STALE_DOCUMENTOS,
         source="app/services/connectors/esma_firds.py",
-        health_key=None,  # pendiente de alta en data_source_health al activar el flag
+        health_key="esma_firds",
     ),
     ProviderCard(
         key="fr_inpi", name="DGE (RNCS / INPI, Francia)",
