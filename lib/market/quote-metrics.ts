@@ -2,7 +2,7 @@
 type QuoteInput = {
     source?: 'Finnhub' | 'Yahoo Finance';
     t?: number | null;
-    o?: number; h?: number; l?: number; pc?: number;
+    o?: number | null; h?: number | null; l?: number | null; pc?: number | null;
 };
 
 export function datedQuoteMetrics(quote: QuoteInput | null, quoteUsable: boolean) {
