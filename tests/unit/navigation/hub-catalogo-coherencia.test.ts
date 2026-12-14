@@ -55,7 +55,10 @@ describe('coherencia hub del menú ↔ hub del catálogo', () => {
             const active = MOBILE_TAB_ITEMS.filter((tab) => isNavHubActive(item.href, tab.href));
             // La pestaña exacta manda (Watchlist); si no, el hub solo si tiene
             // pestaña propia. Mercados/Estrategia/Comunidad y apoyo: ninguna.
-            const expected = tabHrefs.has(item.href)
+            // Alertas tampoco: campana propia en cabecera, no enciende Cartera.
+            const expected = item.href === '/alerts'
+                ? []
+                : tabHrefs.has(item.href)
                 ? [item.href]
                 : item.hub != null && tabHrefs.has(item.hub)
                     ? [item.hub]
