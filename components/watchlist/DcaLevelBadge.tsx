@@ -6,7 +6,7 @@ import type { DcaSignalItem } from '@/lib/dca/types';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import { readableInk } from '@/lib/dca/readable-ink';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { dcaDataAge, dcaMissingBadge, dcaPrice, dcaRsi, dcaSignalMetric, dcaStaleText, dcaStatusLabel } from '@/lib/dca/format';
+import { dcaDataAge, dcaLiveTime, dcaMarketDay, dcaMissingBadge, dcaQuote, dcaRsi, dcaSignalMetric, dcaStaleText, dcaStatusLabel } from '@/lib/dca/format';
 
 interface DcaLevelBadgeProps {
     item: DcaSignalItem | undefined;
@@ -45,11 +45,8 @@ export default function DcaLevelBadge({ item, signalMonths, compact = false }: D
     const staleText = stale ? dcaStaleText(age, t) : null;
     const metric = dcaSignalMetric(state, signalMonths, t, locale);
     const rsi = dcaRsi(state.metrics?.rsi, locale);
-    const close = dcaPrice(state.close, state, locale);
-    const livePrice = state.close_kind === 'live' ? dcaPrice(state.live_price ?? null, state, locale) : null;
-    const liveTime = state.close_kind === 'live' && state.live_at
-        ? `${new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' }).format(new Date(state.live_at))} ET`
-        : null;
+    const close = open ? dcaQuote(state.close, state, locale) : null;
+    const livePrice = open && state.close_kind === 'live' ? dcaQuote(state.live_price, state, locale) : null;
     const LIVE_SESSION_KEYS = {
         pre: 'watchlist.dca.badge.liveSession.pre',
         regular: 'watchlist.dca.badge.liveSession.regular',
@@ -60,11 +57,11 @@ export default function DcaLevelBadge({ item, signalMonths, compact = false }: D
         ? t('watchlist.dca.badge.liveLevel', {
             session: t(LIVE_SESSION_KEYS[liveSession]),
             price: livePrice,
-            time: liveTime ?? '—',
+            time: dcaLiveTime(state.live_at, locale),
         })
         : null;
-    const prices = (['2x', '3x', '4x'] as const)
-        .map((key) => ({ key, value: dcaPrice(state.level_prices?.[key], state, locale) }))
+    const prices = !open ? [] : (['2x', '3x', '4x'] as const)
+        .map((key) => ({ key, value: dcaQuote(state.level_prices?.[key], state, locale) }))
         .filter((entry) => entry.value);
     const badge = (
         <Tooltip open={open} onOpenChange={setOpen}>
@@ -91,8 +88,11 @@ export default function DcaLevelBadge({ item, signalMonths, compact = false }: D
                 onPointerDownOutside={(event) => { if (triggerRef.current?.contains(event.target as Node)) event.preventDefault(); }}
             >
                 <p className="font-semibold">{dcaEngineText(state.zone, t)}</p>
-                <p>{t('watchlist.dca.badge.status', { status: dcaStatusLabel(state.status, t), period: state.period })}</p>
-                {close ? <p>{t('watchlist.dca.badge.settledClose', { close, date: state.signal_date })}</p> : null}
+                <p>{t('watchlist.dca.badge.status', {
+                    status: dcaStatusLabel(state.status, t),
+                    period: open ? dcaMarketDay(state.period + '-01', locale, { month: 'short', year: 'numeric' }) : '',
+                })}</p>
+                {close ? <p>{t('watchlist.dca.badge.settledClose', { close, date: dcaMarketDay(state.signal_date, locale) })}</p> : null}
                 {state.close_kind === 'live' && liveLine ? <p data-testid="dca-badge-live">{liveLine}</p> : null}
                 {metric ? <p>{metric.label}: {metric.value}</p> : null}
                 {rsi ? <p>{t('watchlist.dca.badge.monthlyRsi', { rsi })}</p> : null}

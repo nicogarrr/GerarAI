@@ -4,7 +4,7 @@ import { intlLocale, type Locale } from '../i18n/locale.ts';
 // @ts-expect-error TS5097: idem
 import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.ts';
 // @ts-expect-error TS5097: idem
-import { currencySymbolEs, formatPrice, isValidCurrencyCode } from '../format.ts';
+import { currencySymbolEs, formatMarketDate, formatMarketDateTime, formatPrice, isValidCurrencyCode } from '../format.ts';
 
 /** Traductor del idioma elegido; por defecto el español de referencia. */
 export type DcaT = (key: TranslationKey, vars?: TranslationVars) => string;
@@ -62,6 +62,37 @@ export function dcaPrice(value: number | null | undefined, unit: DcaCurrency | s
     const label = typeof unit === 'string' ? unit : unit?.currency_label ?? null;
     const number = formatPrice(value, '', { useGrouping: 'auto' }, undefined, locale);
     return label ? `${number} ${label}` : number;
+}
+
+/** Una cotización o umbral debe ser positivo. En importes y rentabilidades sí existe el cero. */
+export function dcaQuote(value: number | null | undefined, unit: DcaCurrency, locale: Locale): string | null {
+    return typeof value === 'number' && value > 0 ? dcaPrice(value, unit, locale) : null;
+}
+
+function isMarketDay(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const day = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
+}
+
+/** Un cierre es un día de calendario, no la medianoche UTC del día anterior en Nueva York. */
+export function dcaMarketDay(day: string, locale: Locale, options?: Intl.DateTimeFormatOptions): string {
+    return isMarketDay(day) ? formatMarketDate(day, options, '—', locale) : '—';
+}
+
+/** El estado trae ISO con zona; la tarjeta, segundos Unix. Sin zona no se adivina la hora del dispositivo. */
+export function dcaLiveTime(value: string | number | null | undefined, locale: Locale): string {
+    let instant: number;
+    if (typeof value === 'number') {
+        instant = value * 1000;
+    } else if (typeof value === 'string' && isMarketDay(value.slice(0, 10))
+        && /^T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value.slice(10))) {
+        instant = Date.parse(value);
+    } else {
+        return '—';
+    }
+    if (!Number.isFinite(instant) || instant <= 0 || instant >= Date.UTC(10000, 0, 1)) return '—';
+    return formatMarketDateTime(instant, undefined, '—', locale) + ' ET';
 }
 
 /** Unidad para «Precios en …»: el símbolo de la app («US$», «€», «p») o la etiqueta del backend. */

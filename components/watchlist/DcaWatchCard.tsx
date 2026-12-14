@@ -2,7 +2,7 @@ import type { DcaWatchCardData } from '@/lib/dca/types';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import { readableInk } from '@/lib/dca/readable-ink';
 import { createFormatters } from '@/lib/format';
-import { dcaPrice } from '@/lib/dca/format';
+import { dcaLiveTime, dcaMarketDay, dcaQuote } from '@/lib/dca/format';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
@@ -62,24 +62,23 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
     const f = createFormatters(locale);
     const pct = (v: number | null | undefined, sign = false) => (v === null || v === undefined ? '—' : f.formatPercent(v, { fromRatio: true, digits: 1, signDisplay: sign ? 'always' : 'auto' }));
     // Mismo formato de importe que el resto de la app («413,96 US$»), con el helper compartido de lib/dca/format.
-    const price = (v: number | null | undefined) => dcaPrice(v, data, locale) ?? '—';
+    const price = (v: number | null | undefined) => dcaQuote(v, data, locale) ?? '—';
     const cur = data.current;
     const change = data.last_change;
     const why = data.why;
     const risk = data.risk;
     const live = data.live;
-    // Hora de mercado (ET), con zona explicita: formatDateTime usaria la zona del proceso y romperia SSR/hidratacion.
-    const liveTime = live?.used && live.timestamp ? f.formatMarketDateTime(new Date(live.timestamp * 1000), { hour: '2-digit', minute: '2-digit' }) : null;
-    const liveLine = live?.used
+    const livePrice = live?.used ? dcaQuote(live.price, data, locale) : null;
+    const liveLine = live?.used && livePrice
         ? ti(live.session === 'pre' ? 'watchlist.dcaCard.livePre' : live.session === 'post' ? 'watchlist.dcaCard.livePost' : 'watchlist.dcaCard.liveRegular', {
-            price: price(live.price),
-            time: liveTime ?? '—',
+            price: livePrice,
+            time: dcaLiveTime(live.timestamp, locale),
         })
         : null;
     // Mercado cerrado ("closed") no es un dato que falte: el cierre es lo más fresco.
     const liveWarning = live && !live.used && live.reason !== 'closed'
         ? ti(live.reason === 'currency_mismatch' || live.reason === 'out_of_band' ? 'watchlist.dcaCard.liveDiscarded' : 'watchlist.dcaCard.liveMissing', {
-            date: f.formatDate(cur.signal_date),
+            date: dcaMarketDay(cur.signal_date, locale),
         })
         : null;
     return (
@@ -125,7 +124,7 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
                         change: pct(change.change, true),
                         from: dcaEngineText(change.from.label, ti),
                         price: price(change.close),
-                        date: f.formatDate(change.signal_date),
+                        date: dcaMarketDay(change.signal_date, locale),
                     })}
                 </p>
             ) : <p className="text-xs text-gray-400">{ti('watchlist.dcaCard.noChange')}</p>}
