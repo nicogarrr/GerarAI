@@ -52,20 +52,26 @@ export function FinancialGoalsPanel() {
   const money = (value: number, currency: string) =>
     f.formatMoney(value, currency, { maximumFractionDigits: 0 });
 
+  const isEmpty = goals !== null && goals.length === 0;
   return (
-    <section aria-labelledby="financial-goals-title" className="space-y-4">
+    <section aria-labelledby="financial-goals-title" className={isEmpty ? 'space-y-2' : 'space-y-4'}>
       <div>
-        <h2 id="financial-goals-title" className="text-base font-semibold text-gray-100">
+        {/* Sin objetivos, una sola fila: título y vacío juntos, sin
+            descripción ni bloque fantasma ocupando la pantalla. */}
+        <h2 id="financial-goals-title" className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-gray-100">
           {t('research.goals.title')}
+          {isEmpty ? (
+            <span className="text-sm font-normal text-gray-400">{t('research.goals.empty')}</span>
+          ) : null}
         </h2>
-        <p className="mt-1 text-sm text-gray-400">{t('research.goals.description')}</p>
+        {goals !== null && goals.length > 0 ? (
+          <p className="mt-1 text-sm text-gray-400">{t('research.goals.description')}</p>
+        ) : null}
         {/* El aviso va fuera del alta plegada: dentro, un fallo de lectura
             quedaba invisible y el panel parecia simplemente vacio. */}
         {notice ? <p role="status" className="mt-1 text-sm text-teal-300">{notice}</p> : null}
       </div>
-      {goals === null ? null : goals.length === 0 ? (
-        <p className="text-sm text-gray-400">{t('research.goals.empty')}</p>
-      ) : (
+      {goals === null || goals.length === 0 ? null : (
         <ul className="grid gap-3">
           {goals.map((goal) => {
             const pct = goal.progress_pct ?? 0;

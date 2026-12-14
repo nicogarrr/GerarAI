@@ -48,7 +48,9 @@
     "emptyPlan": "Tu plan de inversión",
     "emptyBacktest": "Probar una estrategia (backtest)",
     "emptyReady": "Los datos están listos ({sessions} sesiones comunes, {from}–{to}), pero la auditoría todavía no se ha ejecutado. Cuando corra, aquí verás cada veredicto con sus comprobaciones y sus fallos.",
-    "emptyMissing": "Todavía no hay auditoría: falta {series} en el panel (8 ETF y el tipo a corto plazo DTB3, la letra del Tesoro a 3 meses). Sin el panel completo no se calcula ningún veredicto; cuando la serie esté ingerida, la auditoría podrá ejecutarse.",
+    "emptyMissing": "Todavía no hay auditoría: falta {series}.",
+    "emptyMissingInfo": "El panel reúne 8 ETF y DTB3, el tipo a corto plazo de la letra del Tesoro a 3 meses. Sin el panel completo no se calcula ningún veredicto, así que no se muestra ninguna rentabilidad ni comparación entre estrategias. Cuando la serie que falta esté ingerida, la auditoría podrá ejecutarse y aquí aparecerán los veredictos con sus comprobaciones y sus fallos.",
+    "emptyMissingInfoDtb3": "El panel reúne 8 ETF y DTB3, el tipo a corto plazo de la letra del Tesoro a 3 meses. Los 8 ETF ya están; falta solo DTB3. Sin el panel completo no se calcula ningún veredicto, así que no se muestra ninguna rentabilidad ni comparación entre estrategias. Cuando DTB3 esté ingerida, la auditoría podrá ejecutarse y aquí aparecerán los veredictos con sus comprobaciones y sus fallos.",
     "emptyCommonDates": "Todavía no hay auditoría: las series no comparten sesiones suficientes para comparar estrategias."
   },
   "follow": "Seguir",
