@@ -234,7 +234,9 @@
     "potential": "{value} upside",
     "fairUnknown": "Fair value (currency {na}): {value}",
     "source": "Source: {label}",
-    "topN": "The {limit} with the most potential out of {total}; refine the rest in \"Refine with the Screener\"."
+    "topN": "Showing {limit} of {total}. Sorted by freshness, published valuation, then upside.",
+    "expand": "Show all opportunities",
+    "collapse": "Show top opportunities"
   },
   "dcf": {
     "scopeOk": "The first {probed} screener candidates (market cap > {cap}), no sector filter.",

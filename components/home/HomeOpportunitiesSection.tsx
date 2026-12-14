@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { isValidCurrencyCode } from '@/lib/format';
 import {
     DCF_CANDIDATE_LIMIT,
@@ -51,7 +51,8 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
     const t = useT();
     const { formatCompact, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
     const locale = useLocale();
-    const visibleOpportunities = opportunities.slice(0, OPPORTUNITY_TILE_LIMIT);
+    const [expanded, setExpanded] = useState(false);
+    const visibleOpportunities = expanded ? opportunities : opportunities.slice(0, OPPORTUNITY_TILE_LIMIT);
 
     // Cadena de ifs en vez de ternarios anidados en JSX: el texto `) : error ? (`
     // entre etiquetas lo cuenta la heurística de check-i18n como copy en español.
@@ -115,9 +116,13 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
                 </div>
                 {/* Recortar la parrilla no puede callar lo que queda fuera. */}
                 {opportunities.length > OPPORTUNITY_TILE_LIMIT && (
-                    <p className="mt-4 text-xs text-gray-500">
-                        {t('home.opportunities.topN', { limit: OPPORTUNITY_TILE_LIMIT, total: opportunities.length })}
-                    </p>
+                    <div className="mt-4 text-sm">
+                        {!expanded && <p className="text-gray-400">{t('home.opportunities.topN', { limit: OPPORTUNITY_TILE_LIMIT, total: opportunities.length })}</p>}
+                        <button type="button" className="min-h-11 text-teal-300 underline underline-offset-2"
+                            aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+                            {expanded ? t('home.opportunities.collapse') : t('home.opportunities.expand')}
+                        </button>
+                    </div>
                 )}
             </>
         );

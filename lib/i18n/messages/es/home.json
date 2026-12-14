@@ -234,7 +234,9 @@
     "potential": "{value} potencial",
     "fairUnknown": "Valor justo (divisa {na}): {value}",
     "source": "Fuente: {label}",
-    "topN": "Las {limit} con más potencial de {total}; las demás se afinan en «Afinar con el Screener»."
+    "topN": "Mostramos {limit} de {total}. Priorizamos vigencia, valoración publicada y después potencial.",
+    "expand": "Ver todas las oportunidades",
+    "collapse": "Mostrar las principales"
   },
   "dcf": {
     "scopeOk": "Las {probed} primeras candidatas del screener (market cap > {cap}), sin filtro de sector.",

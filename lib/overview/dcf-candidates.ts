@@ -54,3 +54,14 @@ export function dcfEmptyNote(t: TranslateFn, scope: DcfScope): string {
     const vars = { evaluated: scope.evaluated, min: DCF_MIN_UPSIDE_PCT, failed: scope.failed };
     return scope.failed > 0 ? t('home.dcf.noneAboveWithFailures', vars) : t('home.dcf.noneAbove', vars);
 }
+
+
+/** Una estimación antigua no desplaza una valoración vigente por tener más potencial. */
+export function compareOpportunities(
+    a: { upside: number; publishable?: boolean; stale?: boolean },
+    b: { upside: number; publishable?: boolean; stale?: boolean },
+): number {
+    return Number(a.stale === true) - Number(b.stale === true)
+        || Number(b.publishable === true) - Number(a.publishable === true)
+        || b.upside - a.upside;
+}

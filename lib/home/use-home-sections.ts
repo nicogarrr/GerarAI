@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
     DCF_CANDIDATE_LIMIT,
     summarizeDcfProbe,
+    compareOpportunities,
     type DcfScope,
 } from '@/lib/overview/dcf-candidates';
 import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
@@ -423,7 +424,7 @@ export function useHomeSections(userId: string): HomeSections {
             setOpportunities(results
                 .map((result) => result.opportunity)
                 .filter((op): op is HomeOpportunity => op !== null)
-                .sort((a, b) => b.upside - a.upside));
+                .sort(compareOpportunities));
             setDcfScope(summarizeDcfProbe(results));
             setOpportunitiesError(null);
             setOpportunitiesLoading(false);
