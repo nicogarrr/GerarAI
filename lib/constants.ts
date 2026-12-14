@@ -29,6 +29,7 @@ import {
   Layers,
   Lightbulb,
   LineChart,
+  MessagesSquare,
   Newspaper,
   PiggyBank,
   Receipt,
@@ -103,15 +104,16 @@ export type NavSection = {
 
 export const NAV_SECTIONS: NavSection[] = [
   {
-    // Navegación principal por hubs (2026-12-14): seis destinos de primer
-    // nivel —Inicio, Cartera, Explorar, Mercados, Investigación y
-    // Estrategia— en vez de tres secciones tituladas (Principal/Análisis/
+    // Navegación principal por hubs (2026-12-14): siete destinos de
+    // primer nivel —Inicio, Cartera, Explorar, Mercados, Investigación,
+    // Estrategia y Comunidad— en vez de tres secciones tituladas (Principal/Análisis/
     // Señales) con 11 destinos planos. Sin título de sección: los hubs se
     // leen solos y el título era ruido. Los 31 destinos de antes siguen
     // todos en el menú, ahora como hijos de su hub; ningún href se pierde
-    // ni se duplica. Comunidad queda fuera a propósito hasta que exista
-    // una ruta hub real: hoy solo hay foro por ficha
-    // (/research/[ticker]/foro) y enlazar «Comunidad» a otra cosa sería
+    // ni se duplica. Comunidad es el séptimo hub desde que existe su
+    // ruta real /comunidad (foro por cotizada agregado desde la
+    // watchlist + salto por ticker); antes quedaba fuera a propósito
+    // porque solo había foro por ficha y enlazarla a otra cosa sería
     // prometer una sección que no existe (ver
     // docs/UX_NAVEGACION_PRINCIPAL_CHECKLIST.md).
     items: [
@@ -142,7 +144,7 @@ export const NAV_SECTIONS: NavSection[] = [
         labelKey: 'nav.items.discover',
         icon: Filter,
         children: [
-          { href: '/screener', labelKey: 'nav.screener', icon: LineChart, subtree: '/screeners' },
+          { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
           { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
           { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
           { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
@@ -186,6 +188,9 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank },
         ],
       },
+      // Comunidad: hub del foro por cotizada. Sin hijos: cada foro vive
+      // en su ficha (/research/[ticker]/foro) y el hub los agrega.
+      { href: '/comunidad', labelKey: 'nav.items.comunidad', icon: MessagesSquare },
     ],
   },
 ];
@@ -317,6 +322,14 @@ export const ROUTE_CATALOG: NavSection[] = [
     ],
   },
   {
+    // Comunidad: hub propio (septimo destino principal). En el catalogo
+    // para migas y buscador; su hub es ella misma, como /inicio.
+    titleKey: 'nav.sections.principal',
+    items: [
+      { href: '/comunidad', labelKey: 'nav.items.comunidad', icon: MessagesSquare, hub: '/comunidad', descriptionKey: 'nav.descriptions.comunidad' },
+    ],
+  },
+  {
     // Un solo destino: sin titulo de seccion visible (showsNavSectionTitle),
     // se acabo el duplicado «Mi plan»/«Plan» (quick win UX 3). Sin hub: /plan
     // es destino propio y NO enciende «Cartera» en la barra inferior
@@ -343,19 +356,16 @@ export const ROUTE_CATALOG: NavSection[] = [
 ];
 
 /**
- * Barra inferior movil: 5 destinos, nada mas, en el orden del recorrido de
- * inversion: Inicio -> Explorar (ideas) -> Investigacion (analizar/decidir)
- * -> Watchlist (seguir) -> Cartera (lo que tienes). Antes Watchlist y
- * Cartera iban antes que Investigacion, al reves del recorrido (#8696,
- * reconciliado sobre los hubs actuales). El resto del arbol sigue en el
- * menu lateral (icono de menu de la cabecera).
+ * Barra inferior movil: 5 destinos, nada mas. El resto del arbol sigue en el
+ * menu lateral (icono de menu de la cabecera). Cada href existe en NAV_SECTIONS
+ * o es la ruta del asistente.
  */
 export const MOBILE_TAB_ITEMS: NavItem[] = [
   { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
   { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
-  { href: '/research', labelKey: 'nav.research', icon: FileSearch },
   { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
   { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
+  { href: '/research', labelKey: 'nav.research', icon: FileSearch },
 ];
 
 /** Aplana el arbol a una lista de rutas, para buscar un href puntual. */
@@ -430,12 +440,7 @@ export function sectionForRoute(pathname: string): string | null {
   const anchor = flattenNavItems()
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
-  if (anchor) return anchor.hub ?? null;
-  // Subarbol con URL hermana (detalle de filtro guardado /screeners/[id]):
-  // hereda el hub del destino visible que lo navega, sin lista paralela.
-  const owner = navSubtreeOwner(pathname);
-  if (!owner) return null;
-  return flattenNavItems().find((item) => item.href === owner.href)?.hub ?? null;
+  return anchor?.hub ?? null;
 }
 
 /** Encabezado de seccion visible solo si la seccion aporta mas de un destino. */
