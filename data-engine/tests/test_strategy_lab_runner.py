@@ -54,7 +54,10 @@ def _sembrar(db, n=1500, *, omitir=(), tbill=True, adj_none=()):
     if tbill:
         for i, d in enumerate(dias):
             if i % 10 != 9:  # huecos de un dia: se arrastran
-                db.add(BenchmarkPrice(symbol="DTB3", date=d, close=Decimal("2.0"), adj_close=Decimal("2.0"),
+                # DTB3 real: tipo % anual en close, adj_close NULL (lo exige
+                # el validador de ingesta). Sembrarlo con adj_close era un
+                # estado imposible que enmascaraba el filtro del panel.
+                db.add(BenchmarkPrice(symbol="DTB3", date=d, close=Decimal("2.0"), adj_close=None,
                                       source="fred"))
     db.commit()
     return dias
@@ -72,8 +75,52 @@ class TestCargarPanel:
         assert out["estado"] == "datos_pendientes" and out["faltan"] == ["GLD", "DTB3"]
 
     def test_cierre_sin_ajustar_no_cuenta_como_dato(self, db):
+        # Solo DTB3 (tipo, sin ajustar) se lee de close; un ETF con close
+        # pero sin adj_close sigue ausente en panel y resumen.
         _sembrar(db, 300, adj_none=("TLT",))
         assert rn.cargar_panel(db)["faltan"] == ["TLT"]
+        resumen = rn.panel_resumen(db)
+        assert resumen["faltan"] == ["TLT"] and resumen["series"]["DTB3"]["sesiones"] == 270
+
+    def test_dtb3_ingerido_sin_adj_close_cuenta_como_presente(self, db):
+        """Regresión ingesta→panel: DTB3 entra por el camino real de FRED
+        (close=% anual, adj_close=NULL) y ni cargar_panel ni panel_resumen
+        pueden decir que falta. Antes ambos filtraban adj_close IS NOT NULL
+        y Estrategia decía faltan=["DTB3"] aunque la tabla estuviera llena."""
+        from app.services import benchmark_etf_ingest as ingest
+
+        dias = _sembrar(db, 300, tbill=False)
+        assert rn.cargar_panel(db)["faltan"] == ["DTB3"]
+        assert rn.panel_resumen(db)["faltan"] == ["DTB3"]
+
+        csv_fred = "observation_date,DTB3\n" + "".join(
+            f"{d.isoformat()},4.25\n" for d in dias)
+        out = ingest.ingest_dtb3(
+            db, fred_fetcher=lambda start: ingest.parse_fred_csv(csv_fred),
+            today=dias[-1])
+        assert out["status"] == "ok" and out["series"][0]["rows_written"] == 300
+        filas = db.scalars(select(BenchmarkPrice).where(
+            BenchmarkPrice.symbol == "DTB3")).all()
+        assert len(filas) == 300
+        assert all(f.adj_close is None and f.close == Decimal("4.25") for f in filas)
+
+        panel = rn.cargar_panel(db)
+        assert panel["estado"] == "ok" and panel["fechas"] == dias
+        assert panel["tipos"]["TBILL"] == [0.0425] * 300
+        resumen = rn.panel_resumen(db)
+        assert resumen["estado"] == "listo" and resumen["faltan"] == []
+        assert resumen["sesiones_comunes"] == 300
+        assert resumen["series"]["DTB3"] == {
+            "sesiones": 300, "desde": dias[0].isoformat(), "hasta": dias[-1].isoformat()}
+
+    def test_dtb3_se_lee_de_close_no_de_adj_close(self, db):
+        # Una fila heredada con adj_close no debe mandar: el tipo es close.
+        dias = _sembrar(db, 40, tbill=False)
+        for d in dias:
+            db.add(BenchmarkPrice(symbol="DTB3", date=d, close=Decimal("2.0"),
+                                  adj_close=Decimal("99"), source="fred"))
+        db.commit()
+        assert rn.cargar_panel(db)["tipos"]["TBILL"] == [0.02] * 40
 
     def test_panel_comun_y_tbill_en_decimal(self, db):
         dias = _sembrar(db, 300)
@@ -112,7 +159,7 @@ class TestCargarPanel:
     def test_tbill_posterior_a_todas_las_fechas_no_vale(self, db):
         dias = _sembrar(db, 20, tbill=False)
         db.add(BenchmarkPrice(symbol="DTB3", date=dias[-1] + timedelta(days=30), close=Decimal("2"),
-                              adj_close=Decimal("2"), source="fred"))
+                              adj_close=None, source="fred"))
         db.commit()
         out = rn.cargar_panel(db)
         assert out["estado"] == "datos_pendientes" and out["faltan"] == ["fechas_comunes"]
@@ -128,7 +175,7 @@ class TestCargarPanel:
                 px = Decimal(100 + i + k)
                 db.add(BenchmarkPrice(symbol=sym, date=d, close=px, adj_close=px, source="t"))
         for d, v in ((D0, "2.0"), (D0 + timedelta(days=30), "3.0")):
-            db.add(BenchmarkPrice(symbol="DTB3", date=d, close=Decimal(v), adj_close=Decimal(v), source="fred"))
+            db.add(BenchmarkPrice(symbol="DTB3", date=d, close=Decimal(v), adj_close=None, source="fred"))
         db.commit()
         out = rn.cargar_panel(db)
         # hueco 0 y 7 dias se quedan; 8, 9 y 20 se descartan (3, contados de uno en uno); tras descartar
