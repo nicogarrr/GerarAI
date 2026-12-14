@@ -13,12 +13,12 @@ const bisUs = { id: 'tipo_oficial_eeuu_bis', fuente: 'BIS', dataset: 'WS_CBPOL',
 const debtEs = { id: 'deuda_publica_espana_fmi', fuente: 'FMI (WEO) vía DBnomics', dataset: 'WEO:2026-10', geo: 'ESP', unidad: '% del PIB', periodo: '2025', estado: 'ok', valor: 100.5, consultado_en: '2026-12-13T23:03:00+00:00' };
 
 describe('official macro rollout', () => {
-    it('both sources are opt-in behind the master switch and only for medium/long horizons', () => {
-        expect(officialMacroProviders('largo', {})).toEqual([]);
-        expect(officialMacroProviders('largo', { FREE_SOURCES_ENABLED: '1' })).toEqual([]);
+    it('ECB/Eurostat on by default, master/own emergency off, medium/long only; BIS/DBnomics opt-in', () => {
+        expect(officialMacroProviders('largo', {})).toEqual(['ecb', 'eurostat']);
+        expect(officialMacroProviders('largo', { FREE_SOURCES_ENABLED: '1' })).toEqual(['ecb', 'eurostat']);
         expect(officialMacroProviders('medio', { ...env, FREE_SOURCES_ENABLED: '0' })).toEqual([]);
         for (const horizon of ['intradia', 'corto', null, undefined, 'bad']) expect(officialMacroProviders(horizon, env)).toEqual([]);
-        expect(officialMacroProviders('medio', { ...env, FREE_SOURCES_ECB_MRO_ENABLED: 'true' })).toEqual(['eurostat']);
+        expect(officialMacroProviders('medio', { ...env, FREE_SOURCES_ECB_MRO_ENABLED: '0' })).toEqual(['eurostat']);
         expect(officialMacroProviders('largo', env)).toEqual(['ecb', 'eurostat']);
         const all = { ...env, FREE_SOURCES_BIS_POLICY_RATES_ENABLED: '1', FREE_SOURCES_DBNOMICS_IMF_ENABLED: '1' };
         expect(officialMacroProviders('largo', all)).toEqual(['ecb', 'eurostat', 'bis', 'dbnomics']);
