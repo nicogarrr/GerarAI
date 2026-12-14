@@ -33,6 +33,12 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact
+from app.services.bank_sector import (
+    BANK_CORE_METRICS,
+    BANK_INAPPLICABLE_DETAIL,
+    BANK_INAPPLICABLE_FLAGS,
+    is_bank_company,
+)
 
 # Umbrales (documentados en cada flag):
 TATA_ALERT = 0.10  # Beneish TATA tipico de manipuladores > ~0.10
@@ -73,6 +79,10 @@ _INSTANT_METRICS = (
 )
 # shares_diluted es un promedio ponderado (duration) pero se guarda por FY.
 _EXTRA_METRICS = ("shares_diluted",)
+# Métricas del modelo sectorial bancario (bank_sector.py): ratios que la
+# ingesta/KPI puede guardar como fact; si no están, el flag sale
+# sin_datos con el hueco declarado, nunca completo por omisión.
+_BANK_METRICS = tuple(metric for metric, _ in BANK_CORE_METRICS)
 
 
 def _is_annual(fact: FinancialFact) -> bool:
@@ -176,6 +186,174 @@ def _ratio(num: Decimal, den: Decimal) -> float | None:
     return float(num / den)
 
 
+def _bank_ratio_fact(per, metric: str):
+    """(fact anual más reciente, valor en decimal) de un ratio bancario.
+
+    Los ratios se guardan en decimal (0,13) o en porcentaje (13) según la
+    fuente: >1,5 solo puede ser porcentaje y se pasa a decimal. Sin fact
+    anual, (None, None): N/D declarado por el llamador.
+    """
+    years = per(metric)
+    if not years:
+        return None, None
+    fact = years[max(years)]
+    value = float(fact.value)
+    if abs(value) > 1.5:
+        value = value / 100.0
+    return fact, value
+
+
+def _bank_flags(per, by_metric) -> list[dict[str, Any]]:
+    """Flags bancarios: CET1, morosidad, ROTE/ROE, eficiencia y NIM."""
+    out: list[dict[str, Any]] = []
+
+    cet1_fact, cet1 = _bank_ratio_fact(per, "cet1_ratio")
+    out.append(
+        _flag(
+            "cet1_ratio",
+            "Solvencia (ratio CET1)",
+            "capital CET1 / activos ponderados por riesgo",
+            status="sin_datos" if cet1 is None else ("alerta" if cet1 < 0.105 else "ok"),
+            value=cet1,
+            threshold=0.105,
+            inputs={"cet1_ratio": _input(cet1_fact)} if cet1_fact else {},
+            missing=[] if cet1 is not None else ["cet1_ratio"],
+            detail=None if cet1 is not None else "Sin CET1 ingerido: la solvencia del banco queda N/D, no completa.",
+        )
+    )
+
+    npl_fact, npl = _bank_ratio_fact(per, "nonperforming_loan_ratio")
+    out.append(
+        _flag(
+            "nonperforming_loan_ratio",
+            "Morosidad (NPL)",
+            "préstamos dudosos / cartera de crédito",
+            status="sin_datos" if npl is None else ("alerta" if npl > 0.05 else "ok"),
+            value=npl,
+            threshold=0.05,
+            inputs={"nonperforming_loan_ratio": _input(npl_fact)} if npl_fact else {},
+            missing=[] if npl is not None else ["nonperforming_loan_ratio"],
+            detail=None if npl is not None else "Sin ratio de morosidad ingerido: la calidad del crédito queda N/D.",
+        )
+    )
+
+    # ROTE si está; si no, ROE calculado de facts del mismo ejercicio y
+    # etiquetado como tal (nunca ROTE disfrazado).
+    rote_fact, rote = _bank_ratio_fact(per, "return_on_tangible_equity")
+    if rote is not None:
+        out.append(
+            _flag(
+                "return_on_tangible_equity",
+                "Rentabilidad sobre capital tangible (ROTE)",
+                "beneficio neto / capital tangible medio",
+                status="alerta" if rote < 0 else "ok",
+                value=rote,
+                threshold=0.0,
+                inputs={"return_on_tangible_equity": _input(rote_fact)},
+            )
+        )
+    else:
+        roe_years = _aligned(
+            {"net_income": per("net_income"), "total_equity": per("total_equity")},
+            ("net_income", "total_equity"),
+            1,
+        )
+        if roe_years is None:
+            out.append(
+                _flag(
+                    "return_on_tangible_equity",
+                    "Rentabilidad sobre capital tangible (ROTE)",
+                    "beneficio neto / capital tangible medio",
+                    status="sin_datos",
+                    missing=["return_on_tangible_equity", "net_income+total_equity (ROE)"],
+                    threshold=0.0,
+                    detail="Sin ROTE ni beneficio/capital para el ROE: rentabilidad N/D.",
+                )
+            )
+        else:
+            ni = per("net_income")[roe_years[0]]
+            equity = per("total_equity")[roe_years[0]]
+            roe = _ratio(ni.value, equity.value)
+            out.append(
+                _flag(
+                    "return_on_tangible_equity",
+                    "Rentabilidad sobre capital (ROE; ROTE N/D)",
+                    "beneficio neto / capital total (mismo ejercicio)",
+                    status="sin_datos" if roe is None else ("alerta" if roe < 0 else "ok"),
+                    value=roe,
+                    threshold=0.0,
+                    inputs={"net_income": _input(ni), "total_equity": _input(equity)},
+                    missing=["return_on_tangible_equity"],
+                    detail="ROTE no ingerido: se muestra el ROE calculado, etiquetado como ROE.",
+                )
+            )
+
+    eff_fact, efficiency = _bank_ratio_fact(per, "efficiency_ratio")
+    if efficiency is None:
+        eff_years = _aligned(
+            {"sga_expense": per("sga_expense"), "revenue": per("revenue")},
+            ("sga_expense", "revenue"),
+            1,
+        )
+        if eff_years is not None:
+            sga = per("sga_expense")[eff_years[0]]
+            revenue = per("revenue")[eff_years[0]]
+            efficiency = _ratio(sga.value, revenue.value)
+            out.append(
+                _flag(
+                    "efficiency_ratio",
+                    "Ratio de eficiencia (calculado)",
+                    "gastos de explotación / ingresos (mismo ejercicio)",
+                    status="sin_datos" if efficiency is None else ("alerta" if efficiency > 0.65 else "ok"),
+                    value=efficiency,
+                    threshold=0.65,
+                    inputs={"sga_expense": _input(sga), "revenue": _input(revenue)},
+                    missing=["efficiency_ratio"],
+                    detail="Ratio reportado no ingerido: calculado de gastos/ingresos reportados.",
+                )
+            )
+    if efficiency is not None and eff_fact is not None:
+        out.append(
+            _flag(
+                "efficiency_ratio",
+                "Ratio de eficiencia",
+                "gastos de explotación / ingresos",
+                status="alerta" if efficiency > 0.65 else "ok",
+                value=efficiency,
+                threshold=0.65,
+                inputs={"efficiency_ratio": _input(eff_fact)},
+            )
+        )
+    elif efficiency is None:
+        out.append(
+            _flag(
+                "efficiency_ratio",
+                "Ratio de eficiencia",
+                "gastos de explotación / ingresos",
+                status="sin_datos",
+                missing=["efficiency_ratio", "sga_expense+revenue"],
+                threshold=0.65,
+                detail="Sin ratio de eficiencia ni gastos/ingresos alineados: N/D.",
+            )
+        )
+
+    nim_fact, nim = _bank_ratio_fact(per, "net_interest_margin")
+    out.append(
+        _flag(
+            "net_interest_margin",
+            "Margen de intereses (NIM)",
+            "margen de intereses / activos rentables medios",
+            status="sin_datos" if nim is None else ("alerta" if nim <= 0 else "ok"),
+            value=nim,
+            threshold=0.0,
+            inputs={"net_interest_margin": _input(nim_fact)} if nim_fact else {},
+            missing=[] if nim is not None else ["net_interest_margin"],
+            detail=None if nim is not None else "Sin margen de intereses ingerido: N/D.",
+        )
+    )
+    return out
+
+
 def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
     """Red flags contables de la empresa con los dos ultimos FY comunes.
 
@@ -183,7 +361,7 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
     Cada flag computa con inputs del mismo ejercicio o declara sin_datos
     con los huecos.
     """
-    metrics = _DURATION_METRICS + _INSTANT_METRICS + _EXTRA_METRICS
+    metrics = _DURATION_METRICS + _INSTANT_METRICS + _EXTRA_METRICS + _BANK_METRICS
     stmt = select(FinancialFact).where(
         *tenant_filters(db, FinancialFact),
         FinancialFact.company_id == company.id,
@@ -618,9 +796,46 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
         )
     )
 
+    # --- Modelo sectorial bancario (auditoría 2026-12-14, SAN) ---
+    # En un banco los flags industriales no miden lo que dicen (OCF/FCF
+    # se mueven con depósitos y crédito; no hay margen bruto): salen
+    # no_aplica con el motivo y entran los bancarios. Sin CET1/NPL/etc.
+    # el bloque declara sin_datos y el resumen NO dice completo.
+    bank = is_bank_company(company)
+    bank_missing: list[str] = []
+    if bank:
+        for flag in flags:
+            if flag["key"] in BANK_INAPPLICABLE_FLAGS:
+                flag["status"] = "no_aplica"
+                flag["value"] = None
+                flag["missing_inputs"] = []
+                flag["detail"] = BANK_INAPPLICABLE_DETAIL
+        flags.extend(_bank_flags(per, by_metric))
+        bank_missing = [
+            label
+            for metric, label in BANK_CORE_METRICS
+            if not by_metric.get(metric)
+            and not (metric == "return_on_tangible_equity" and by_metric.get("net_income") and by_metric.get("total_equity"))
+            and not (metric == "efficiency_ratio" and by_metric.get("sga_expense") and by_metric.get("revenue"))
+        ]
+
     alerts = sum(1 for flag in flags if flag["status"] == "alerta")
     return {
         "ticker": company.ticker,
+        "sector_model": {
+            "key": "bank" if bank else "generic",
+            # Completo solo si están todas las métricas núcleo del
+            # sector; en genérico no se afirma completitud sectorial.
+            "complete": (not bank_missing) if bank else None,
+            "missing_core_metrics": bank_missing,
+            "note": (
+                "Faltan métricas núcleo bancarias: "
+                + ", ".join(bank_missing)
+                + ". Sin ellas el análisis del banco no está completo."
+                if bank and bank_missing
+                else None
+            ),
+        },
         "flags": flags,
         "summary": {
             "total": len(flags),
