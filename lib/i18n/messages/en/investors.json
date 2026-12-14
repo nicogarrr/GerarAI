@@ -48,7 +48,9 @@
     "noPublicationDate": "Publication date not recorded",
     "titleSays": "the title says {year}",
     "noAuthor": "No author",
-    "source": "Source: GerarAI library. The letters are investment doctrine, not company data. When no publication date is recorded we say so; the year in the title is only a hint."
+    "source": "Source: GerarAI library. The letters are investment doctrine, not company data. When no publication date is recorded we say so; the year in the title is only a hint.",
+    "authors": "Authors",
+    "orderNote": "Most recent first, by publication date or by the year in the title when no date is recorded."
   },
   "reader": {
     "metaTitle": "Read letter",
