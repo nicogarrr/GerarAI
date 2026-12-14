@@ -5,6 +5,7 @@ const headerStore = new Map<string, string>();
 
 vi.mock('next/headers', () => ({
     headers: async () => ({ get: (name: string) => headerStore.get(name.toLowerCase()) ?? null }),
+    cookies: async () => ({ get: () => undefined }),
 }));
 
 vi.mock('next/navigation', () => ({
