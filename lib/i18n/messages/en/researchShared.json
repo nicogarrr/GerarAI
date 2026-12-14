@@ -62,7 +62,8 @@
     "reachNone": "Base rate N/A: {reason}.",
     "reconcileNote": "The margin compares the current price with fair value; the reverse DCF asks what growth would justify the market price used, with its date. They are different questions: a high margin does not contradict high required growth.",
     "inferencePending": "Assumptions pending inference: when the model has quota again they will be estimated from already-ingested sources and labelled as inferred, with their basis and date. They are never presented as official data.",
-    "marginOutOfBand": "The price is far from fair value (outside the 0.2x–5x band): the margin does not read as a signal. Fair value and its method stay visible."
+    "marginOutOfBand": "The price is far from fair value (outside the 0.2x–5x band): the margin does not read as a signal. Fair value and its method stay visible.",
+    "marginNotPublishable": "The fair value is indicative (not publishable): the labelled figure is shown, with no derived margin or upside."
   },
   "translate": {
     "reason": {
@@ -185,8 +186,8 @@
     "ovVix": "VIX (regime)"
   },
   "canonicalFairValue": {
-    "statusPublishable": "Publishable",
-    "statusIndicative": "Indicative",
+    "statusPublishable": "Publishable fair value",
+    "statusIndicative": "Indicative fair value",
     "statusStale": "Stale",
     "statusNoData": "No data",
     "provOfficial": "official source",
