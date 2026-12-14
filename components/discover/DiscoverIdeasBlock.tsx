@@ -27,7 +27,7 @@ export default async function DiscoverIdeasBlock() {
 
     if (!fetch.ok) {
         return (
-            <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+            <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
                 <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">
                     <span>{t('discover.ideas.unavailable')}</span>{' '}
@@ -40,7 +40,7 @@ export default async function DiscoverIdeasBlock() {
     const view = deriveUnifiedViewState(fetch.result);
     if (view.state === 'error') {
         return (
-            <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+            <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
                 <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">
                     <span>{t('discover.ideas.unavailable')}</span>{' '}
@@ -57,8 +57,8 @@ export default async function DiscoverIdeasBlock() {
     const partial = view.state === 'partial';
 
     return (
-        <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
                     <h2 id="discover-ideas-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.ideas.subtitle')}</p>
@@ -79,7 +79,7 @@ export default async function DiscoverIdeasBlock() {
             ) : (
                 <ol className="divide-y divide-gray-700/40">
                     {rows.map((row) => (
-                        <li key={row.instrumentId} className="flex items-start justify-between gap-3 py-3.5">
+                        <li key={row.instrumentId} className="flex items-start justify-between gap-3 py-2.5">
                             <div className="flex min-w-0 items-start gap-2">
                                 <div className="min-w-0">
                                     <Link className="relative text-base font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(row.ticker)}`}>
@@ -91,7 +91,7 @@ export default async function DiscoverIdeasBlock() {
                                 </div>
                             </div>
                             <div className="shrink-0 text-right text-sm">
-                                <p className="text-base font-semibold tabular-nums text-gray-100">
+                                <p className="text-xl font-bold tabular-nums text-gray-100">
                                     {row.marginOfSafety === null
                                         ? t('discover.ideas.missing')
                                         : t('discover.ideas.margin', { pct: fmt.formatPercent(row.marginOfSafety, { digits: 1, signDisplay: 'always' }) })}

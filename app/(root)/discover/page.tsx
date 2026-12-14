@@ -47,11 +47,11 @@ export default async function Discover() {
   // y que el esqueleto de la ficha de research.
   return (
     <main id="content" className="mx-auto max-w-6xl xl:max-w-[1600px]">
-      <header className="mb-8 border-b border-gray-700/50 pb-6">
+      <header className="mb-5 border-b border-gray-700/50 pb-4">
         <h1 className="text-4xl font-bold tracking-tight text-gray-100">{t('discover.title')}</h1>
       </header>
 
-      <div className="mb-8 flex flex-col gap-4">
+      <div className="mb-5 flex flex-col gap-3">
         <Suspense fallback={<DiscoverPending t={t} title={t('propicks.page.title')} />}>
           <DiscoverRecommendations />
         </Suspense>
@@ -64,18 +64,18 @@ export default async function Discover() {
       </div>
 
       <section aria-labelledby="discover-tools-title">
-        <h2 id="discover-tools-title" className="mb-4 text-xl font-semibold text-gray-100">{t('discover.tools.title')}</h2>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <h2 id="discover-tools-title" className="mb-3 text-xl font-semibold text-gray-100">{t('discover.tools.title')}</h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {tools.map(({ href, labelKey, descriptionKey, icon: Icon }) => (
-            <Link key={href} href={href} className="surface-card group rounded-xl border border-gray-700/60 bg-surface-1 p-5 transition-all hover:border-teal-500/40 hover:bg-surface-2/60">
-              <div className="mb-4 flex items-center justify-between">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-teal-500/20 bg-teal-500/10">
+            <Link key={href} href={href} className="surface-card group rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/60">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-500/20 bg-teal-500/10">
                   <Icon aria-hidden="true" className="h-4.5 w-4.5 text-teal-300" />
                 </span>
-                <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-300" />
+                <h3 className="min-w-0 flex-1 text-lg font-semibold tracking-tight text-gray-100">{t(labelKey)}</h3>
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-300" />
               </div>
-              <h3 className="text-lg font-semibold tracking-tight text-gray-100">{t(labelKey)}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-gray-400">{descriptionKey ? t(descriptionKey) : null}</p>
+              <p className="mt-2 text-sm leading-relaxed text-gray-400">{descriptionKey ? t(descriptionKey) : null}</p>
             </Link>
           ))}
         </div>
