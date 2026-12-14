@@ -28,6 +28,7 @@ export type FinancialHealth = {
 export type ValuationSummary = {
   ticker: string;
   fair_value: { value: number | null; currency: string | null; label: string; as_of: string | null; publishable: boolean; stale: boolean; reason?: string | null; missing_inputs?: string[]; warnings?: string[] };
+  inference_pending?: boolean;
   reverse_dcf: { status: string; required_revenue_growth: number | null; as_of: string | null; source: string; market_price: number | null; model_version_id: number | null; reason?: string | null; base_rate_check?: BaseRateCheck | null };
   health: FinancialHealth;
   /** Empresa que quema caja: tasas base medidas (data-engine app/valuation/cash_burn_base_rate.py). */
@@ -46,13 +47,19 @@ export function baseRateText(rate: ValuationSummary['base_rate'], locale: string
  * Only evaluable inside the engine plausibility band V/P in [0.2, 5]
  * (same band as screener context metrics, valuation levels and
  * recommendations): outside it the fair value is not a readable signal
- * (AMD -779,5 % at 0,11x, PRM +96 % at 27x) and the card says
- * "No evaluable" instead of an absurd extreme. Inside the band the
- * margin can still pass -100 % (price over twice fair value, CRM
- * -128 %): display is bounded at -100 % (see boundedSafetyMargin).
+ * (AMD -779,5 % at 0,11x, PRM +96 % at 27x) and the card shows a discreet
+ * dash with the reason behind the (i), never "No evaluable" in large.
+ * Inside the band the margin can still pass -100 % (price over twice
+ * fair value, CRM -128 %): display is bounded at -100 %.
+ *
+ * An indicative (non-publishable) fair value — pre-revenue scenarios or
+ * inferred assumptions, e.g. ASTS/RKLB/ONDS/KRKNF — still yields a
+ * margin: hiding it behind "No evaluable" was the bug (14-dic-2026).
+ * The value itself carries the indicative/inferred label where it is
+ * decided, so the margin inherits that confidence, never official.
  */
 export function safetyMargin(price: number | null, currency: string | null, fair: ValuationSummary['fair_value']): number | null {
-  if (!fair.publishable || !fair.value || !Number.isFinite(fair.value) || fair.value <= 0 || price == null || !Number.isFinite(price) || price <= 0) return null;
+  if (!fair.value || !Number.isFinite(fair.value) || fair.value <= 0 || price == null || !Number.isFinite(price) || price <= 0) return null;
   // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Comparar en
   // mayúsculas igualaba 1.500 p con un valor justo de 15 £ (margen −9.900 %).
   // El precio se pasa a la unidad mayor; el valor justo debe venir ya en ella.
