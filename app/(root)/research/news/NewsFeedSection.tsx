@@ -21,7 +21,9 @@ export async function NewsFeedSection({ lane, ticker, page, tickerContextPromise
 }) {
   const t = await getT();
   const retryParams = new URLSearchParams();
-  if (lane) retryParams.set('lane', lane);
+  // Sin carril = «Todas» explícita: el defecto de la página es «Para ti» y
+  // un reintento no debe cambiar de carril en silencio.
+  retryParams.set('lane', lane ?? 'todas');
   if (ticker) retryParams.set('ticker', ticker);
   if (page > 1) retryParams.set('pagina', String(page));
   const retryQuery = retryParams.toString();
