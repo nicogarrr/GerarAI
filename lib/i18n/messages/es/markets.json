@@ -27,6 +27,9 @@
         "lastFailed": " · la última actualización falló; se reintenta cada minuto",
         "refresh": "Actualizar ahora",
         "groupEmpty": "No hay datos disponibles ahora. Se reintenta cada minuto.",
+        "searchLabel": "Buscar en esta lista de mercados",
+        "searchPlaceholder": "Buscar por nombre o símbolo…",
+        "searchEmpty": "Sin resultados para «{query}» en esta lista.",
         "footer": "Yahoo Finance. Hora del proveedor en Madrid. Un dato antiguo puede deberse al cierre del mercado o a un retraso de la fuente. El panel se actualiza cada minuto. No son datos oficiales de mercado ni sirven para operar con garantías.",
         "tableCaption": "Cotizaciones: {group}",
         "columns": {
@@ -287,6 +290,8 @@
         "marketTitle": "Mercado cripto",
         "marketNote": "Ranking por volumen de las últimas 24 h en Kraken, con el precio de Coinbase Exchange como contraste.",
         "marketPrice": "Precio (Kraken)",
+        "marketChange": "Variación hoy",
+        "marketChangeHint": "Último precio frente a la apertura de hoy en Kraken; porcentaje calculado por GerarAI a partir de ambos datos de Kraken.",
         "marketVolume": "Volumen 24 h (inferido)",
         "marketVolumeHint": "Inferido: volumen de la moneda en 24 h por su precio medio ponderado (VWAP) de 24 h, ambos de Kraken.",
         "marketContrast": "Contraste (Coinbase)",
@@ -432,6 +437,7 @@
         "lideres": "Mayores subidas",
         "rezagados": "Mayores bajadas",
         "volatilidad": "Volatilidad (VIX)",
+        "vixRiesgo": "sube cuando crece la volatilidad",
         "actualizado": "Dato más reciente del proveedor: {time} (hora de Madrid)",
         "sinDatos": "Todavía no hay índices con cambio medible en esta sesión. La lectura aparecerá en cuanto el proveedor publique cotizaciones con cierre de referencia.",
         "verMercados": "Ver todos los mercados"

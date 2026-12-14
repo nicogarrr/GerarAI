@@ -27,6 +27,9 @@
         "lastFailed": " · the last update failed; retrying every minute",
         "refresh": "Refresh now",
         "groupEmpty": "Data is not available right now. Retrying every minute.",
+        "searchLabel": "Search this markets list",
+        "searchPlaceholder": "Search by name or symbol…",
+        "searchEmpty": "No results for “{query}” in this list.",
         "footer": "Yahoo Finance. Provider timestamps are shown in Madrid time. Older quotes may reflect a market close or a feed delay. The panel refreshes every minute. This is not official market data and is not meant for trading with guarantees.",
         "tableCaption": "Quotes: {group}",
         "columns": {
@@ -287,6 +290,8 @@
         "marketTitle": "Crypto market",
         "marketNote": "Ranking by 24 h volume on Kraken, with the Coinbase Exchange price as a cross-check.",
         "marketPrice": "Price (Kraken)",
+        "marketChange": "Change today",
+        "marketChangeHint": "Last price versus today's open on Kraken; percentage calculated by GerarAI from both Kraken figures.",
         "marketVolume": "24 h volume (inferred)",
         "marketVolumeHint": "Inferred: the coin's 24 h volume times its 24 h volume-weighted average price (VWAP), both from Kraken.",
         "marketContrast": "Cross-check (Coinbase)",
@@ -432,6 +437,7 @@
         "lideres": "Largest gains",
         "rezagados": "Largest falls",
         "volatilidad": "Volatility (VIX)",
+        "vixRiesgo": "rises when volatility grows",
         "actualizado": "Latest provider data: {time} (Madrid time)",
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
         "verMercados": "See all markets"

@@ -108,6 +108,8 @@ def build_items(
             "volumen_procedencia": "SIN_DATOS",
             "precio_contraste_usd": None,
             "divergencia_pct": None,
+            "variacion_pct": None,
+            "variacion_procedencia": "SIN_DATOS",
             "estado": "sin_datos",
             "aviso": f"Kraken no devuelve {coin.simbolo}. No se muestra ninguna cifra.",
         }
@@ -122,6 +124,14 @@ def build_items(
             estado="ok",
             aviso=None,
         )
+        # Variacion de hoy: ultimo precio frente a la apertura de hoy de
+        # Kraken (campo "o"). INFERIDO: la calcula GerarAI, no la publica
+        # Kraken como porcentaje. Sin apertura, queda sin cifra.
+        if quote.apertura:
+            base["variacion_pct"] = round(
+                (quote.precio - quote.apertura) / quote.apertura * 100, 3
+            )
+            base["variacion_procedencia"] = "INFERIDO"
         other = contraste.get(coin.simbolo) if contraste else None
         if other is not None:
             div = (other - quote.precio) / quote.precio * 100

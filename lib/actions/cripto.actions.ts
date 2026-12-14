@@ -44,6 +44,9 @@ export type CriptoMarketItem = {
     volumen_procedencia: 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
     precio_contraste_usd: number | null;
     divergencia_pct: number | null;
+    /** Variación de hoy %: último precio vs apertura de hoy de Kraken (INFERIDO). */
+    variacion_pct?: number | null;
+    variacion_procedencia?: 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
     estado: 'ok' | 'sin_datos';
     aviso: string | null;
 };

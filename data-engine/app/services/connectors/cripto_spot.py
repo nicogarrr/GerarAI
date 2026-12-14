@@ -69,6 +69,9 @@ class CriptoSpotError(Exception):
 class KrakenQuote:
     precio: float  # ultimo precio en USD
     volumen_usd_24h: float  # INFERIDO: volumen base 24 h x VWAP 24 h
+    # Apertura de hoy en USD (campo "o" del ticker de Kraken); None si la
+    # fila no la trae: sin apertura no se inventa variacion.
+    apertura: float | None = None
 
 
 def _positive(raw: Any, what: str) -> float:
@@ -99,9 +102,15 @@ def parse_kraken(payload: dict[str, Any]) -> dict[str, KrakenQuote]:
             precio = _positive(row["c"][0], f"{coin.simbolo} precio")
             volume = _positive(row["v"][1], f"{coin.simbolo} volumen")
             vwap = _positive(row["p"][1], f"{coin.simbolo} vwap")
+            apertura_raw = row.get("o")
+            apertura = (
+                _positive(apertura_raw, f"{coin.simbolo} apertura")
+                if apertura_raw is not None
+                else None
+            )
         except (KeyError, IndexError, TypeError) as exc:
             raise CriptoSpotError(f"fila Ticker invalida para {coin.simbolo}") from exc
-        quotes[coin.simbolo] = KrakenQuote(precio=precio, volumen_usd_24h=volume * vwap)
+        quotes[coin.simbolo] = KrakenQuote(precio=precio, volumen_usd_24h=volume * vwap, apertura=apertura)
     return quotes
 
 

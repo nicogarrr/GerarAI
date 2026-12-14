@@ -52,6 +52,10 @@ const priceFormatter = (unit: LiveQuote['unit'], decimals: number, locale: Local
         currency: unit === 'index' || unit === 'cruz' || unit === 'USC' || unit === 'GBp' ? undefined : unit,
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
+        // Miles siempre agrupados en es-ES (6.500,00), como formatNumber:
+        // el defecto de Intl no agrupa 4 cifras y la lista mezclaba
+        // «6500» con «25.000» en la misma columna.
+        useGrouping: 'always',
     });
 
 // Mismo formato de 24 h y día/mes/año en es-ES y en-GB. No crear un
@@ -105,7 +109,8 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
             </tr>
         );
     }
-    const changeClass = changeToneClass(quote.changePercent);
+    // VIX: subir es más volatilidad (riesgo), no positivo: tono invertido.
+    const changeClass = changeToneClass(quote.changePercent, quote.symbol === '^VIX');
     // Edad contra el reloj actual (no contra el momento de la descarga): si
     // los refrescos fallan y se conserva el último dato bueno, el rótulo sigue
     // creciendo en vez de quedar congelado. nowMs es null hasta montar para no
@@ -195,6 +200,9 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
     // Reloj del rótulo de antigüedad: null hasta montar (hidratación); luego
     // late cada 30 s para que «hace N min» envejezca aunque fallen los refrescos.
     const [nowMs, setNowMs] = useState<number | null>(null);
+    // Buscador visible de la lista larga: filtra la pestaña activa por
+    // nombre traducido o símbolo, sin acentos ni mayúsculas.
+    const [query, setQuery] = useState('');
     useEffect(() => {
         const tickClock = () => setNowMs(Date.now());
         tickClock();
@@ -282,7 +290,6 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
     const refreshing = loadingGroups.has(active);
     const fetchedAt = activeEntry && validTime(activeEntry.fetchedAt) ? activeEntry.fetchedAt : 0;
     const fetchedDay = fetchedAt ? dayFormatter.format(fetchedAt) : null;
-    const earlier = fetchedDay && nowMs && fetchedDay !== dayFormatter.format(nowMs);
     return (
         <div className="mt-4">
             <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
@@ -292,12 +299,23 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                         : fetchedAt
                             ? t('markets.live.updatedAt', { time: timeFormatter.format(fetchedAt) })
                             : t('markets.live.noTime')}
-                    {earlier ? ` · ${fetchedDay}` : ''}
+                    {fetchedDay ? ` · ${fetchedDay}` : ''}
                     {failedGroups.has(active) && activeEntry ? t('markets.live.lastFailed') : ''}
                 </span>
                 <Button className="min-w-11" variant="ghost" size="sm" onClick={() => void loadGroup(active, true)} disabled={refreshing} aria-label={t('markets.live.refresh')}>
                     <RefreshCcw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                 </Button>
+            </div>
+            <div className="mt-3">
+                <label className="sr-only" htmlFor="mercados-buscador">{t('markets.live.searchLabel')}</label>
+                <input
+                    id="mercados-buscador"
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={t('markets.live.searchPlaceholder')}
+                    className="min-h-11 w-full rounded-lg border border-gray-800 bg-surface-1 px-3 text-sm text-gray-100 placeholder:text-gray-500 focus:border-teal-400/50 focus:outline-none"
+                />
             </div>
             <Tabs value={active} onValueChange={selectTab} className="mt-3 min-w-0">
                 {/* Móvil: etiquetas largas («Acciones Europa», «Materias
@@ -317,13 +335,23 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     // pestaña: filas N/D con identidad, como un grupo vacío.
                     // Sin ningún dato en el panel manda el aviso de proveedor.
                     const showRows = Boolean(entry) || (attempted && hasAnyData);
-                    const rows = showRows ? resolveGroupRows(tab.key, entry?.quotes ?? []) : [];
+                    const allRows = showRows ? resolveGroupRows(tab.key, entry?.quotes ?? []) : [];
+                    const needle = query.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    const rows = needle
+                        ? allRows.filter(({ spec }) => {
+                            const haystack = `${t(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey])} ${spec.symbol}`
+                                .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                            return haystack.includes(needle);
+                        })
+                        : allRows;
                     const groupFetchedAt = entry && validTime(entry.fetchedAt) ? entry.fetchedAt : 0;
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
                             <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p></InfoTip></span>
                             {!entry && loadingGroups.has(tab.key) ? (
                                 <p role="status" className="py-2 text-sm text-gray-400">{t('common.states.loading')}</p>
+                            ) : showRows && needle && rows.length === 0 ? (
+                                <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.searchEmpty', { query: query.trim() })}</p>
                             ) : showRows && !rows.some(({ quote }) => quote !== null) ? (
                                 <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.groupEmpty')}</p>
                             ) : null}

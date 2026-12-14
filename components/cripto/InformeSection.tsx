@@ -12,9 +12,11 @@ export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult |
             <h2 id="cripto-informe-title" className="text-xl font-semibold text-gray-100">
                 {ti('markets.cripto.paperTitle')}
             </h2>
-            <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.paperNote')}</p>
+            {data !== null && data.status !== 'restricted' ? (
+                <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.paperNote')}</p>
+            ) : null}
             {data === null || data.status === 'restricted' ? (
-                <p role="status" className="mt-4 text-sm text-gray-400">
+                <p role="status" className="mt-1 text-sm text-gray-400">
                     {data !== null && data.status === 'restricted'
                         ? ti('markets.cripto.paperRestricted')
                         : ti('markets.cripto.paperEmpty')}

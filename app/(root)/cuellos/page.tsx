@@ -161,7 +161,7 @@ function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: Trans
         </ul>
       ) : null}
       <p className="mt-3 text-xs text-gray-500">
-        {t('bottlenecks.page.discoveryMeta', { date: fmt.formatUserDate(item.created_at), model: item.model })}{' '}
+        {t('bottlenecks.page.discoveryMeta', { date: fmt.formatUserDate(item.created_at) })}{' '}
         {item.theme_last_seen ? fmt.formatUserDate(item.theme_last_seen) : fmt.na}
       </p>
     </li>

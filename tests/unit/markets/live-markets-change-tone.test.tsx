@@ -32,13 +32,15 @@ describe('tono de la variación en Mercados en directo', () => {
         // El panel solo pinta los specs fijos del grupo: se usan símbolos reales.
         const { container } = render(
             <LiveMarketsPanel
-                initial={panel([quote('^GSPC', 0.004), quote('^IXIC', 0.005), quote('^DJI', -0.005), quote('^RUT', null)])}
+                initial={panel([quote('^GSPC', 0.004), quote('^IXIC', 0.005), quote('^DJI', -0.005), quote('^RUT', null), quote('^VIX', 2.5)])}
             />,
         );
 
         // La celda de variación es la única con pl-2; otras columnas también usan grises.
         expect(container.querySelectorAll('td.pl-2.text-gray-500')).toHaveLength(2);
         expect(container.querySelectorAll('td.pl-2.text-good')).toHaveLength(1);
-        expect(container.querySelectorAll('td.pl-2.text-bad')).toHaveLength(1);
+        // DJI en negativo y VIX en positivo: subir la volatilidad es
+        // riesgo, así que el VIX lleva tono malo, no verde.
+        expect(container.querySelectorAll('td.pl-2.text-bad')).toHaveLength(2);
     });
 });

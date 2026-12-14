@@ -10,10 +10,17 @@ import type { ResumenSlot } from '@/lib/market/resumenes-sesion';
  * no gasta cuota. Si el Cerebro está en pausa se muestra el motivo tal
  * cual lo declara el servidor, con la fecha de vuelta si se conoce.
  */
-export function ResumenIA({ slot }: { slot: ResumenSlot }) {
+export function ResumenIA({ slot, pausaInicial = null }: {
+    slot: ResumenSlot;
+    /** Pausa ya conocida al cargar (sonda de disponibilidad): se declara
+        de entrada, sin invitar a generar para descubrirla. */
+    pausaInicial?: { resetsAt: string | null } | null;
+}) {
     const t = useT();
     const fmt = useFormat();
-    const [resultado, setResultado] = useState<GenerarResumenResult | null>(null);
+    const [resultado, setResultado] = useState<GenerarResumenResult | null>(
+        pausaInicial ? { estado: 'en_pausa', reason: 'quota', resetsAt: pausaInicial.resetsAt } : null,
+    );
     const [generando, setGenerando] = useState(false);
 
     async function generar() {

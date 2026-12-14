@@ -10,6 +10,8 @@ import { RESUMENES_HORARIO, resumenMomento } from '@/lib/market/resumenes-sesion
 import { changeToneClass } from '@/lib/format';
 import { PageHeader } from '@/components/ui/page-header';
 import { ResumenIA } from '@/components/markets/ResumenIA';
+import { getAiAvailability } from '@/lib/actions/ai-availability.actions';
+import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,11 +29,18 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function ResumenesPage() {
     if (!isResumenesSesionEnabled()) notFound();
-    const [t, fmt, snapshot] = await Promise.all([
+    const [t, fmt, snapshot, disponibilidad] = await Promise.all([
         getT(),
         getFormat(),
         getLiveMarketGroup('indice').catch(() => null),
+        // Sonda sin gasto de cuota: si la IA está degradada/en pausa se
+        // declara al entrar, no tras pulsar «generar». Si la sonda falla
+        // (null) no se afirma nada y el botón sigue disponible.
+        getAiAvailability('analysis').catch(() => null),
     ]);
+    const pausaInicial = disponibilidad && !disponibilidad.can_start
+        ? { resetsAt: disponibilidad.resets_at }
+        : null;
     const pulso = pulsoHoy(snapshot?.groups[0]?.quotes ?? []);
     const momento = resumenMomento(new Date());
     const vigente = momento.vigente ?? 'preapertura';
@@ -77,19 +86,65 @@ export default async function ResumenesPage() {
                 {pulso.tono === 'sin_datos' ? (
                     <p className="mt-3 text-sm leading-relaxed text-gray-400">{t('markets.hoy.sinDatos')}</p>
                 ) : (
-                    <p className="mt-3 text-sm leading-relaxed text-gray-200">
-                        {t(`markets.hoy.tono.${pulso.tono}`)}
-                        {' · '}
-                        {t('markets.hoy.amplitudDetalle', { suben: pulso.suben, medidos: pulso.medidos })}
-                        {' · '}
-                        {t('markets.hoy.mediana')}{' '}
-                        <span className={`font-medium tabular-nums ${changeToneClass(pulso.medianaPct)}`}>
-                            {fmt.formatPercent(pulso.medianaPct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                        </span>
-                    </p>
+                    <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-gray-200">
+                        <p>
+                            {t(`markets.hoy.tono.${pulso.tono}`)}
+                            {' · '}
+                            {t('markets.hoy.amplitudDetalle', { suben: pulso.suben, medidos: pulso.medidos })}
+                            {' · '}
+                            {t('markets.hoy.mediana')}{' '}
+                            <span className={`font-medium tabular-nums ${changeToneClass(pulso.medianaPct)}`}>
+                                {fmt.formatPercent(pulso.medianaPct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                            </span>
+                        </p>
+                        {pulso.lideres.length ? (
+                            <p className="text-gray-300">
+                                {t('markets.hoy.lideres')}:{' '}
+                                {pulso.lideres.map((quote) => (
+                                    <span key={quote.symbol} className="tabular-nums">
+                                        {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
+                                        <span className={changeToneClass(quote.changePercent)}>
+                                            {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                        </span>{' · '}
+                                    </span>
+                                ))}
+                            </p>
+                        ) : null}
+                        {pulso.rezagados.length ? (
+                            <p className="text-gray-300">
+                                {t('markets.hoy.rezagados')}:{' '}
+                                {pulso.rezagados.map((quote) => (
+                                    <span key={quote.symbol} className="tabular-nums">
+                                        {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
+                                        <span className={changeToneClass(quote.changePercent)}>
+                                            {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                        </span>{' · '}
+                                    </span>
+                                ))}
+                            </p>
+                        ) : null}
+                        {pulso.vix ? (
+                            <p className="text-gray-300">
+                                {t('markets.hoy.volatilidad')}:{' '}
+                                <span className="tabular-nums">
+                                    {fmt.formatNumber(pulso.vix.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                                    <span className={changeToneClass(pulso.vix.changePercent, true)}>
+                                        {fmt.formatPercent(pulso.vix.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                    </span>
+                                </span>
+                            </p>
+                        ) : null}
+                        {pulso.actualizadoEn !== null ? (
+                            <p className="text-gray-400">
+                                {t('markets.hoy.actualizado', {
+                                    time: fmt.formatUserDateTime(pulso.actualizadoEn * 1000),
+                                })}
+                            </p>
+                        ) : null}
+                    </div>
                 )}
             </section>
-            <ResumenIA slot={vigente} />
+            <ResumenIA slot={vigente} pausaInicial={pausaInicial} />
             <p className="mt-6">
                 <Link href="/hoy" className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200">
                     {t('markets.resumenes.verHoy')}

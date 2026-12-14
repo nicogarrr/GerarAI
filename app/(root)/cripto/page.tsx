@@ -58,6 +58,7 @@ export default async function CriptoPage() {
                     ti={t}
                     fmt={{
                         price: (usd) => f.formatPrice(usd, 'USD'),
+                        percent: (pct) => f.formatPercent(pct, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                         volume: (usd) => f.formatMoneyCompact(usd, 'USD'),
                         dateTime: (iso) => f.formatDateTime(iso, {
                             day: 'numeric', month: 'short', year: 'numeric',

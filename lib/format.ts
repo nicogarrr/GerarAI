@@ -465,9 +465,13 @@ export function changeDirection(changePct: number | null): ChangeDirection {
  * neutro («text-gray-500», como el N/D): nunca un 0,00 % en verde o en rojo.
  * Misma frontera que el «displayed zero is neutral» de formatPercent.
  */
-export function changeToneClass(changePct: number | null): string {
+export function changeToneClass(changePct: number | null, invert = false): string {
   const direction = changeDirection(changePct);
-  return direction === 'neutral' ? 'text-gray-500' : direction === 'up' ? 'text-good' : 'text-bad';
+  if (direction === 'neutral') return 'text-gray-500';
+  // Semántica de riesgo (VIX): subir es más volatilidad, no una buena
+  // noticia; el tono se invierte sin tocar el signo pintado.
+  const good = invert ? direction === 'down' : direction === 'up';
+  return good ? 'text-good' : 'text-bad';
 }
 
 /**
