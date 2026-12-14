@@ -285,5 +285,16 @@
     "observed": "observado en tu historial.",
     "insufficient": "sin datos suficientes todavía.",
     "cohort": "{name}: {paired} emparejadas de {simulated} simuladas frente a {real} reales."
+  },
+  "equityCurve": {
+    "title": "Curva de capital",
+    "methodLabel": "Cómo se calcula la curva de capital",
+    "method": "Patrimonio simulado tras cada operación registrada. Las posiciones se valoran al último precio que introdujiste para cada instrumento, sin cotizaciones de mercado, así que entre operaciones la curva no se mueve. Cada divisa va por separado, sin conversión.",
+    "chartLabel": "Evolución del capital simulado en {currency}",
+    "endEquity": "Capital en {currency}",
+    "change": "Variación total",
+    "maxDrawdown": "Caída máxima",
+    "operations": "Operaciones",
+    "skipped": "{count} operaciones no cuadran con el saldo o la posición y no se han aplicado a la curva."
   }
 }
