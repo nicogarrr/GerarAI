@@ -1,5 +1,6 @@
 import type { CriptoMarketItem, CriptoMarketResult } from '@/lib/actions/cripto.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import { changeToneClass } from '@/lib/format';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 const esT: TiFn = t;
@@ -8,6 +9,7 @@ type Fmt = {
     price: (usd: number) => string;
     volume: (usd: number) => string;
     dateTime: (iso: string) => string;
+    percent?: (pct: number) => string;
 };
 
 function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: Fmt }) {
@@ -19,8 +21,18 @@ function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: F
                     {item.rank !== null ? `${item.rank}. ` : ''}{item.nombre} ({item.simbolo})
                 </span>
                 {hasData ? (
-                    <span className="text-lg font-semibold text-gray-100" title={ti('markets.cripto.marketPrice')}>
+                    <span className="text-lg font-semibold tabular-nums text-gray-100" title={ti('markets.cripto.marketPrice')}>
                         {fmt.price(item.precio_usd as number)}
+                        {item.variacion_pct !== null && item.variacion_pct !== undefined ? (
+                            <span
+                                className={`ml-2 text-sm font-medium ${changeToneClass(item.variacion_pct)}`}
+                                title={ti('markets.cripto.marketChangeHint')}
+                            >
+                                {fmt.percent
+                                    ? fmt.percent(item.variacion_pct)
+                                    : `${item.variacion_pct > 0 ? '+' : ''}${item.variacion_pct.toFixed(2).replace('.', ',')} %`}
+                            </span>
+                        ) : null}
                     </span>
                 ) : (
                     <span className="text-sm text-gray-400">{ti('markets.cripto.marketNoFigure')}</span>
@@ -33,6 +45,14 @@ function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: F
                             {ti('markets.cripto.marketVolume')}
                         </dt>
                         <dd>{fmt.volume(item.volumen_usd_24h as number)}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-400" title={ti('markets.cripto.marketChangeHint')}>{ti('markets.cripto.marketChange')}</dt>
+                        <dd className={`tabular-nums ${item.variacion_pct !== null && item.variacion_pct !== undefined ? changeToneClass(item.variacion_pct) : 'text-gray-400'}`}>
+                            {item.variacion_pct !== null && item.variacion_pct !== undefined
+                                ? (fmt.percent ? fmt.percent(item.variacion_pct) : `${item.variacion_pct.toFixed(2).replace('.', ',')} %`)
+                                : ti('markets.cripto.paperNoData')}
+                        </dd>
                     </div>
                     <div>
                         <dt className="text-xs text-gray-400">{ti('markets.cripto.marketContrast')}</dt>
