@@ -104,7 +104,7 @@ def _snapshot(tenant_id: int, company: Company, **kw) -> RecommendationSnapshot:
         confidence_blocks_present=["fair_value", "price"],
         engine_version=ENGINE_VERSION,
         price_at_snapshot=Decimal("100"),
-        horizons=svc._initial_horizons(DAY),
+        horizons=[dict(h, quote_currency="USD") for h in svc._initial_horizons(DAY)],
         outcome="too_early",
         counts_toward_hit_rate=False,
         revision=1,
@@ -123,7 +123,7 @@ def test_puntuacion_3m_con_exceso_vs_spy_y_sin_lookahead():
     bench = _series(DAY, 200, lambda i: 500 + i * 0.5)  # ~+9 % al 3M
     out = svc.score_snapshot(
         snapshot_day=DAY, price_at_snapshot=100.0, prices=prices,
-        benchmark_prices=bench, today=date(2026, 4, 10),
+        benchmark_prices=bench, quote_currency="USD", today=date(2026, 4, 10),
     )
     by = {h["horizon"]: h for h in out["horizons"]}
     assert by["3M"]["status"] == "matured"
@@ -136,7 +136,7 @@ def test_puntuacion_3m_con_exceso_vs_spy_y_sin_lookahead():
     after = [PriceRow(day=date(2026, 4, 14) + timedelta(days=i), close=1.0) for i in range(30)]
     again = svc.score_snapshot(
         snapshot_day=DAY, price_at_snapshot=100.0, prices=prices + after,
-        benchmark_prices=bench, today=date(2026, 12, 31),
+        benchmark_prices=bench, quote_currency="USD", today=date(2026, 12, 31),
     )
     assert {h["horizon"]: h for h in again["horizons"]}["3M"] == by["3M"]
 
@@ -201,8 +201,8 @@ def test_foto_diaria_idempotente_guarda_sin_base_y_no_reescribe(monkeypatch):
 
     def fake_followed(db):
         return {
-            tickers[0]: {"company": SimpleNamespace(id=ids[0]), "origin": "cartera"},
-            tickers[1]: {"company": SimpleNamespace(id=ids[1]), "origin": "watchlist"},
+            tickers[0]: {"company": SimpleNamespace(id=ids[0], currency="USD"), "origin": "cartera"},
+            tickers[1]: {"company": SimpleNamespace(id=ids[1], currency="EUR"), "origin": "watchlist"},
         }
 
     def fake_recommend(db, companies):
@@ -372,7 +372,7 @@ def test_api_history_aislada_por_tenant_y_no_es_un_ticker(env):
     ja, jb = ra.json(), rb.json()
     assert ja["status"] == "ready" and ja["snapshots"] == 1
     assert ja["by_verdict"]["estudiar"]["3M"]["samples"] == 1
-    assert ja["by_verdict"]["estudiar"]["3M"]["median_excess_return"] == 0.1
+    assert ja["by_verdict"]["estudiar"]["3M"]["median_excess_return"] is None
     assert jb["status"] == "pending" and jb["snapshots"] == 1
     assert jb["by_verdict"]["estudiar"]["3M"]["samples"] == 0
     assert jb["first_maturity_date"] == "2026-04-05"
@@ -384,3 +384,23 @@ def test_api_history_sin_fotos_no_data(env):
     assert body["status"] == "no_data" and body["snapshots"] == 0
     assert body["first_maturity_date"] is None
     assert set(body["by_verdict"]) == {"estudiar", "vigilar", "no_prioritaria", "sin_base"}
+
+@pytest.mark.parametrize("currency, shift, adjusted, reason", [
+    ("EUR", 0, False, "currency_mismatch"),
+    (None, 0, False, "unknown_currency"),
+    ("USD", 1, False, "missing"),
+    ("USD", 0, True, "missing_adjustment"),
+])
+def test_excess_requires_same_currency_dates_and_basis(currency, shift, adjusted, reason):
+    end = svc.add_months(DAY, 3)
+    result = svc.score_snapshot(
+        snapshot_day=DAY, price_at_snapshot=100, today=end + timedelta(days=1),
+        quote_currency=currency,
+        prices=[PriceRow(DAY, 100, adj_close=90 if adjusted else None),
+                PriceRow(end, 120, adj_close=108 if adjusted else None)],
+        benchmark_prices=[PriceRow(DAY, 500), PriceRow(end + timedelta(days=shift), 510)],
+    )
+    h = next(item for item in result["horizons"] if item["horizon"] == "3M")
+    assert h["realized_return"] == pytest.approx(0.2)
+    assert h["benchmark_status"] == reason
+    assert h["excess_return"] is None
