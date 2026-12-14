@@ -29,6 +29,8 @@ EXPECTED_IDS = {
     "macro_calendar",
     "bde",
     "bis",
+    "boe",
+    "bundesbank",
     "dbnomics",
 }
 
@@ -83,6 +85,8 @@ def test_el_catalogo_no_toca_el_enrutado_macro_del_cerebro():
         "oecd",
         "worldbank",
         "bis",
+        "boe",
+        "bundesbank",
         "dbnomics",
     ]
     assert [s.id for s in sources_for_question("paro de la zona euro")] == ["eurostat"]
