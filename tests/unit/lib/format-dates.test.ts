@@ -344,6 +344,10 @@ describe('marginOfSafetyDisplay', () => {
     it('margen null devuelve N/D', () => {
         expect(marginOfSafetyDisplay(null, 100, 'es')).toBe('N/D');
     });
+    it('margen por debajo de -100 % se acota, no se muestra el extremo', () => {
+        expect(marginOfSafetyDisplay(-7.795, 100, 'es')).toMatch(/^≤ -100/);
+        expect(marginOfSafetyDisplay(-0.085, 100, 'es')).toMatch(/-8,5/);
+    });
 });
 
 describe('formatCompanyName', () => {
