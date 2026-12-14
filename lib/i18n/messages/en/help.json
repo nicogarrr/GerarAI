@@ -280,6 +280,9 @@
       "storage": "File storage",
       "pool": "Database connections",
       "queues": "Background jobs",
+      "news": "News ingestion",
+      "notifications": "Notifications",
+      "providers": "Data providers",
       "embeddings": "Search index",
       "llm": "Artificial intelligence"
     },
@@ -287,6 +290,7 @@
     "helpLink": "Go to Help and contact",
     "link": "See the service status",
     "checkedAt": "Last checked: {when}.",
+    "lastRunAt": "Last run: {when} (Madrid time).",
     "historyTitle": "Recent history",
     "uptime": "Operational in {percent} of {checks} checks since {since}.",
     "uptimeNote": "In-memory record of the current web process: it resets on every deploy and only logs real checks, so it describes this window, not an availability commitment.",
