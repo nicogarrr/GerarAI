@@ -95,10 +95,28 @@ describe('getCompanyMarketSnapshot', () => {
     it('fuera de sesión -> cierre datado de /api/market/changes con su fecha y divisa', async () => {
         quoteSymbolFor.mockReturnValue('CGEO.L');
         getStockQuote.mockResolvedValue({ c: 3.2, d: -0.05, dp: -1.5, t: 1777000000, kind: 'close' });
-        fetchDatedChanges.mockResolvedValue({ 'CGEO.L': { price: 3.18, change: -0.02, changePercent: -0.82, previousClose: 3.2, currency: 'GBp', date: '2026-10-16' } });
+        fetchDatedChanges.mockResolvedValue({ 'CGEO.L': { price: 3.18, change: -0.02, changePercent: -0.82, previousClose: 3.2, currency: 'GBp', date: '2026-10-27' } });
         const snap = await getCompanyMarketSnapshot('CGEO.L');
-        expect(snap.quote).toMatchObject({ price: 3.18, changePercent: -0.82, priceKind: 'close', priceAsOf: '2026-10-16' });
+        expect(snap.quote).toMatchObject({ price: 3.18, changePercent: -0.82, priceKind: 'close', priceAsOf: '2026-10-27' });
         expect(snap.currency).toBe('GBp'); // la divisa del dato datado, no la del perfil
+    });
+
+    it('cierre datado viejo (20-nov) no pisa el cierre de sesión de la cotización (MSFT)', async () => {
+        quoteSymbolFor.mockReturnValue('MSFT');
+        // Cotización Yahoo de cierre con la fecha exacta de su vela.
+        getStockQuote.mockResolvedValue({ c: 500, d: 5, dp: 1, t: null, kind: 'close', closeDate: '2026-12-11' });
+        fetchDatedChanges.mockResolvedValue({ MSFT: { price: 480, change: -2, changePercent: -0.4, previousClose: 482, currency: 'USD', date: '2026-11-20' } });
+        const snap = await getCompanyMarketSnapshot('MSFT');
+        expect(snap.quote).toMatchObject({ price: 500, changePercent: 1, priceKind: 'close', priceAsOf: '2026-12-11' });
+    });
+
+    it('sin cotización, un cierre datado viejo no pisa la última vela fechada', async () => {
+        quoteSymbolFor.mockReturnValue('MSFT');
+        getStockQuote.mockResolvedValue(null);
+        fetchDatedChanges.mockResolvedValue({ MSFT: { price: 480, change: -2, changePercent: -0.4, previousClose: 482, currency: 'USD', date: '2026-11-20' } });
+        normalizeChartCandles.mockReturnValue([{ date: '2026-12-11', close: 500 }]);
+        const snap = await getCompanyMarketSnapshot('MSFT');
+        expect(snap.quote).toMatchObject({ price: 500, priceKind: 'close', priceAsOf: '2026-12-11', change: null, changePercent: null });
     });
 
     it('sin cotización usable -> último cierre de vela CON su fecha; sin velas -> null', async () => {

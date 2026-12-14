@@ -184,6 +184,24 @@ def test_single_ticker_computes_engine_live_only_when_thesis_is_not_enough(db, m
     assert calls == []  # tesis vigente: el motor no se paga
 
 
+def test_live_engine_value_is_dated_by_its_price_not_by_today(db, monkeypatch):
+    """Precio guardado del 20-nov: la lectura no se etiqueta «de hoy»."""
+    company = _company(db, "MSFTX")
+    db.commit()
+    price_date = TODAY - timedelta(days=24)
+
+    class StalePriceValuation:
+        def value_company(self, _db, _company):
+            return {"expected_value": 120.0, "publishable": True, "value_currency": "USD",
+                    "value_per_share_basis": "ordinary_share",
+                    "trace": {"price_as_of": price_date.isoformat()}}
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", StalePriceValuation)
+    out = fvs.resolve_fair_value(db, company, live=True, today=TODAY)
+    assert out["value"] == 120.0 and out["source"] == "motor"
+    assert out["as_of"] == price_date.isoformat()
+
+
 def test_single_ticker_engine_failure_degrades_to_no_value(db, monkeypatch):
     _company(db, "BROKEN")
     db.commit()

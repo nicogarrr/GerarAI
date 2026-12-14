@@ -149,28 +149,37 @@ export async function getCompanyMarketSnapshot(ticker: string): Promise<CompanyM
     const lastClose = history.at(-1) ?? null;
     // Fuera de sesión, precio, cambio y % salen del mismo cierre oficial datado
     // que Movers, Mercado y watchlist; en sesión manda la cotización en vivo.
-    const dated = quoteLive ? undefined : (await fetchDatedChanges([normalized]))[normalized];
+    const datedRaw = quoteLive ? undefined : (await fetchDatedChanges([normalized]))[normalized];
+    // Fecha del cierre de la propia cotización: timestamp Finnhub o la fecha
+    // exacta de la vela Yahoo (closeDate, cd del backend). Nunca se le
+    // atribuye la fecha de otra serie.
+    const quoteCloseDate = quoteUsable
+        ? quote?.t
+            ? sessionDateEt(quote.t)
+            : quote?.closeDate ?? null
+        : null;
+    // El cierre datado de BD solo manda si no es más viejo que el cierre de
+    // la cotización ni que la última vela: un cierre guardado del 20-nov no
+    // puede pisar un cierre de sesión más reciente y presentarse como el
+    // precio vigente de la ficha (MSFT, 14-dic-2026). Sin fecha, el datado
+    // tampoco gana a una vela fechada.
+    const dated = datedRaw && (
+        (!quoteCloseDate || (datedRaw.date !== null && datedRaw.date >= quoteCloseDate))
+        && (quoteUsable || !lastClose || (datedRaw.date !== null && datedRaw.date >= lastClose.date))
+    ) ? datedRaw : undefined;
     const price = dated ? dated.price : quoteUsable ? livePrice : lastClose?.close ?? null;
     // La variación del proveedor describe ESA cotización (misma fuente y
     // payload, en vivo o en cierre fechado); sin cotización usable NO se
     // mezcla con el cierre de vela.
     const change = dated ? dated.change : quoteUsable ? quote?.d ?? null : null;
     const changePercent = dated ? dated.changePercent : quoteUsable ? quote?.dp ?? null : null;
-    // Fecha del cierre: SOLO del timestamp de la propia cotización
-    // (Finnhub). El fallback Yahoo no trae fecha de vela: NO se le atribuye
-    // la de otra serie (la de getCandles podria no ser la del c) - queda
-    // null y la cabecera rotula "precio de fecha desconocida" (F358,
-    // exigencia del auditor). El fallback a vela (sin cotización) sí fecha
-    // con su propia vela, que es el mismo dato que se muestra.
     const priceAsOf = quoteLive
         ? null
         : dated
           ? dated.date
           : quoteUsable
-          ? quote?.t
-            ? sessionDateEt(quote.t)
-            : null
-          : lastClose?.date ?? null;
+            ? quoteCloseDate
+            : lastClose?.date ?? null;
     const metrics = datedQuoteMetrics(quote, quoteUsable);
     return {
         ticker: normalized,

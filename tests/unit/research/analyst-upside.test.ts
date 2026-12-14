@@ -19,6 +19,20 @@ describe('headerPriceOf', () => {
     });
 });
 
+describe('headerPriceOf: frescura de sesión', () => {
+    // Lunes 2026-12-14 15:00 UTC = 10:00 ET, sesión abierta; el último
+    // cierre exigible es el del viernes 2026-12-11.
+    const now = Date.UTC(2026, 11, 14, 15, 0);
+    it('una cotización del 20-nov no es el precio de hoy (MSFT)', () => {
+        expect(headerPriceOf(q({ trading_date: '2026-11-20' }), now)).toBeNull();
+        expect(headerPriceOf(q({ timestamp: Date.UTC(2026, 10, 20, 21, 0) / 1000 }), now)).toBeNull();
+    });
+    it('el cierre del viernes sigue valiendo el lunes', () => {
+        expect(headerPriceOf(q({ trading_date: '2026-12-11' }), now)).toEqual({ price: 31.29, currency: 'USD' });
+        expect(headerPriceOf(q({ trading_date: '2026-12-14' }), now)).toEqual({ price: 31.29, currency: 'USD' });
+    });
+});
+
 describe('analystPrice: un solo precio', () => {
     it('ASTS: la cabecera (31,29) gana al precio de referencia del backend (30,82)', () => {
         expect(analystPrice('USD', 30.82, q({}))).toEqual({ price: 31.29, basis: 'header' });
