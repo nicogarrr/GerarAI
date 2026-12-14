@@ -32,6 +32,24 @@ def test_parse_drift_raises_honestly():
         parse_oir_results("")
 
 
+def test_dia_sin_hechos_sin_lista_vacia_no_es_deriva():
+    """Desde ~2026-12 (medido en vivo el 2026-12-14, dias=2 en fin de semana)
+    un dia sin hechos renderiza el aviso wucSinDatos_divAviso y NO la <ul>
+    vacia: debe devolver [] y no marcar la fuente como caida."""
+    html = """<html><body>
+    <div id="ctl00_ContentPrincipal_wucSinDatos_divAviso" class="msgAviso">
+      <p> No se han encontrado datos disponibles </p>
+    </div>
+    </body></html>"""
+    assert parse_oir_results(html) == []
+
+
+def test_dia_sin_hechos_con_lista_vacia_sigue_valiendo():
+    """El formato anterior (ul vacia, verificado 2026-10-31) sigue aceptado."""
+    html = '<html><body><ul id="listaElementosPrimernivel"></ul></body></html>'
+    assert parse_oir_results(html) == []
+
+
 def test_mapping_exact_forms_resolve():
     assert resolve_issuer("ITX").nif == "A-15075062"
     assert resolve_issuer("itx.mc").ticker == "ITX"

@@ -65,6 +65,13 @@ def parse_oir_results(page_html: str) -> list[dict]:
         container = tree.xpath('//ul[@id="listaElementosPrimernivel"]')
         if container:
             return []
+        # Desde ~2026-12 (medido en vivo el 2026-12-14) un dia sin hechos ya no
+        # renderiza la <ul> vacia: sale <div id="...wucSinDatos_divAviso"> con
+        # "No se han encontrado datos disponibles". Ese aviso explicito tambien
+        # es dia vacio legitimo; sin el ni la lista, la estructura ha cambiado.
+        aviso = tree.xpath('//div[contains(@id, "wucSinDatos_divAviso")]')
+        if any("No se han encontrado" in node.text_content() for node in aviso):
+            return []
         raise CNMVParseError("results list container not found (page structure changed)")
     filings: list[dict] = []
     for block in blocks:
