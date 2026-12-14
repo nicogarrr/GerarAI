@@ -7,6 +7,7 @@ from app.api.routes import (
     analyst_notes,
     analyst_report,
     audit,
+    behavior,
     bottlenecks,
     cache,
     calendar,
@@ -87,6 +88,7 @@ from app.api.routes import (
 
 api_router = APIRouter()
 api_router.include_router(audit.router, tags=["audit"])
+api_router.include_router(behavior.router, prefix="/behavior", tags=["behavior"])
 api_router.include_router(sim_vs_real.router, prefix="/behavior", tags=["behavior"])
 api_router.include_router(bottlenecks.router, prefix="/bottlenecks", tags=["bottlenecks"])
 api_router.include_router(cache.router, prefix="/cache", tags=["cache"])
