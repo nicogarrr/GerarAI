@@ -36,8 +36,24 @@ export default async function CookiesPage() {
                 <p>{t('landing.cookies.legalNote')}</p>
             </div>
 
+            <section className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4" aria-label={t('landing.cookies.summaryTitle')}>
+                <h2 className="text-base font-semibold text-gray-100">{t('landing.cookies.summaryTitle')}</h2>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-200">
+                    <li>{t('landing.cookies.summary1')}</li>
+                    <li>{t('landing.cookies.summary2')}</li>
+                    <li>{t('landing.cookies.summary3')}</li>
+                </ul>
+                <nav aria-label={t('landing.cookies.tocAria')} className="mt-3">
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#cookies-s1">{t('landing.cookies.s1.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#cookies-s2">{t('landing.cookies.s2.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#cookies-s3">{t('landing.cookies.s3.title')}</a></li>
+                    </ul>
+                </nav>
+            </section>
+
             <article className="mt-8 space-y-6 text-sm leading-7 text-gray-300">
-                <section>
+                <section id="cookies-s1" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s1.title')}</h2>
                     <p>{t('landing.cookies.s1.p')}</p>
                     <div className="mt-4 overflow-x-auto rounded-lg border border-gray-700/60">
@@ -65,7 +81,7 @@ export default async function CookiesPage() {
                     </div>
                 </section>
 
-                <section>
+                <section id="cookies-s2" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s2.title')}</h2>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>{t('landing.cookies.s2.i1')}</li>
@@ -74,7 +90,7 @@ export default async function CookiesPage() {
                     </ul>
                 </section>
 
-                <section>
+                <section id="cookies-s3" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s3.title')}</h2>
                     <p>{t('landing.cookies.s3.p')}</p>
                 </section>

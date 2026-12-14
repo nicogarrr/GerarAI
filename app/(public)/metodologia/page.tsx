@@ -229,8 +229,11 @@ export default async function MetodologiaPage() {
         .
       </p>
 
-      <nav aria-label={t('landing.metodologia.tocAria')} className="flex flex-wrap gap-2">
+      {/* Índice fijo: acompaña la lectura sin tapar el contenido; en móvil
+          es una fila desplazable, no un bloque que empuja la página. */}
+      <nav aria-label={t('landing.metodologia.tocAria')} className="sticky top-[calc(var(--safe-top)+4.75rem)] z-40 -mx-1 flex gap-2 overflow-x-auto rounded-full border border-gray-800/80 bg-gray-900/90 p-1.5 backdrop-blur sm:top-[calc(var(--safe-top)+5rem)]">
         {[
+          ['#capas', t('landing.metodologia.layers.title')],
           ['#fuentes', t('landing.metodologia.sourcesTitle')],
           ['#motores', t('landing.metodologia.engines.title')],
           ['#propicks', t('landing.metodologia.propicks.title')],
@@ -238,14 +241,33 @@ export default async function MetodologiaPage() {
           ['#foso', t('landing.metodologia.moat.title')],
           ['#limites', t('landing.metodologia.limits.title')],
           ['#costes', t('landing.metodologia.costs.title')],
+          ['#ejemplo', t('landing.metodologia.example.title')],
+          ['#anexo', t('landing.metodologia.annex.title')],
         ].map(([href, label]) => (
-          <a key={href} href={href} className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm font-medium text-gray-200 transition-colors hover:border-teal-500 hover:text-teal-300">
+          <a key={href} href={href} className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border border-gray-700 px-4 text-sm font-medium text-gray-200 transition-colors hover:border-teal-500 hover:text-teal-300">
             {label}
           </a>
         ))}
       </nav>
 
-      <section id="fuentes" className="min-w-0 scroll-mt-24">
+      <section id="capas" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+        <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.layers.title')}</h2>
+        <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.metodologia.layers.intro')}</p>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
+          {[
+            [t('landing.metodologia.layers.evidenceTitle'), t('landing.metodologia.layers.evidenceText')],
+            [t('landing.metodologia.layers.modelTitle'), t('landing.metodologia.layers.modelText')],
+            [t('landing.metodologia.layers.thesisTitle'), t('landing.metodologia.layers.thesisText')],
+          ].map(([title, text]) => (
+            <article className="min-w-0 rounded-lg border border-gray-800 bg-black/30 p-4 break-words" key={title}>
+              <h3 className="font-semibold text-teal-300">{title}</h3>
+              <p className="mt-1 text-sm leading-6 text-gray-400">{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="fuentes" className="min-w-0 scroll-mt-32">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Database className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.sourcesTitle')}</h2>
@@ -451,6 +473,43 @@ export default async function MetodologiaPage() {
               <p className="mt-2 text-sm leading-6 text-gray-400">{cost.text}</p>
             </article>
           ))}
+        </div>
+      </section>
+
+      <section id="ejemplo" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+        <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.example.title')}</h2>
+        <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.metodologia.example.intro')}</p>
+        <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-6 text-gray-300">
+          <li>{t('landing.metodologia.example.step1')}</li>
+          <li>{t('landing.metodologia.example.step2')}</li>
+          <li>{t('landing.metodologia.example.step3')}</li>
+          <li>{t('landing.metodologia.example.step4')}</li>
+        </ol>
+        <p className="mt-4 text-sm leading-6 text-gray-400">{t('landing.metodologia.example.note')}</p>
+      </section>
+
+      <details id="anexo" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100">
+          {t('landing.metodologia.annex.title')}
+        </summary>
+        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-gray-400">
+          <li>{t('landing.metodologia.annex.dcf')}</li>
+          <li>{t('landing.metodologia.annex.reverse')}</li>
+          <li>{t('landing.metodologia.annex.provenance')}</li>
+          <li>{t('landing.metodologia.annex.pit')}</li>
+        </ul>
+      </details>
+
+      <section className="min-w-0 rounded-xl border border-teal-900/60 bg-teal-950/20 p-4 sm:p-5">
+        <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.cta.title')}</h2>
+        <p className="mt-2 text-sm leading-6 text-gray-300">{t('landing.metodologia.cta.text')}</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button asChild className="h-11">
+            <Link href="/sign-up">{t('landing.metodologia.cta.signUp')}</Link>
+          </Button>
+          <Button asChild className="h-11" variant="outline">
+            <Link href="/help">{t('landing.metodologia.cta.help')}</Link>
+          </Button>
         </div>
       </section>
 

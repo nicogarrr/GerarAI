@@ -28,8 +28,32 @@ export default async function TermsPage() {
                 <p>{t('landing.terminos.legalNote')}</p>
             </div>
 
+            <section className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4" aria-label={t('landing.terminos.summaryTitle')}>
+                <h2 className="text-base font-semibold text-gray-100">{t('landing.terminos.summaryTitle')}</h2>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-200">
+                    <li>{t('landing.terminos.summary1')}</li>
+                    <li>{t('landing.terminos.summary2')}</li>
+                    <li>{t('landing.terminos.summary3')}</li>
+                </ul>
+                <nav aria-label={t('landing.terminos.tocAria')} className="mt-3">
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s1">{t('landing.terminos.s1.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s2">{t('landing.terminos.s2.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s3">{t('landing.terminos.s3.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s4">{t('landing.terminos.s4.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s5">{t('landing.terminos.s5.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s6">{t('landing.terminos.s6.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s7">{t('landing.terminos.s7.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s8">{t('landing.terminos.s8.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s9">{t('landing.terminos.s9.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s10">{t('landing.terminos.s10.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#terminos-s11">{t('landing.terminos.s11.title')}</a></li>
+                    </ul>
+                </nav>
+            </section>
+
             <article className="mt-8 space-y-6 text-sm leading-7 text-gray-300">
-                <section>
+                <section id="terminos-s1" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s1.title')}</h2>
                     <p>
                         {t('landing.terminos.s1.pPre')}{' '}
@@ -40,7 +64,7 @@ export default async function TermsPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s2" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s2.title')}</h2>
                     <p>
                         {t('landing.terminos.s2.p1')}
@@ -50,7 +74,7 @@ export default async function TermsPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s3" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s3.title')}</h2>
                     <p>
                         {t('landing.terminos.s3.pPre')}{' '}
@@ -60,7 +84,7 @@ export default async function TermsPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s4" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s4.title')}</h2>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>{t('landing.terminos.s4.i1')}</li>
@@ -70,7 +94,7 @@ export default async function TermsPage() {
                     </ul>
                 </section>
 
-                <section>
+                <section id="terminos-s5" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s5.title')}</h2>
                     <p>
                         {t('landing.terminos.s5.pPre')}{' '}
@@ -79,7 +103,7 @@ export default async function TermsPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s6" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s6.title')}</h2>
                     <p>
                         {t('landing.terminos.s6.pPre')}
@@ -95,14 +119,14 @@ export default async function TermsPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s7" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s7.title')}</h2>
                     <p>
                         {t('landing.terminos.s7.p')}
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s8" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s8.title')}</h2>
                     <p>
                         {t('landing.terminos.s8.pPre')}{' '}
@@ -114,20 +138,20 @@ export default async function TermsPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s9" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s9.title')}</h2>
                     <p>
                         {t('landing.terminos.s9.p')}
                     </p>
                 </section>
 
-                <section>
+                <section id="terminos-s10" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s10.title')}</h2>
                     <p>
                         {t('landing.terminos.s10.p')}
                     </p>
                 </section>
-                <section>
+                <section id="terminos-s11" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s11.title')}</h2>
                     <p>{t('landing.terminos.s11.p1')}</p>
                     <p>{t('landing.terminos.s11.p2')}</p>
@@ -138,7 +162,9 @@ export default async function TermsPage() {
                 {t('landing.terminos.footer.pre')}{' '}
                 <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.footer.link')}</Link>{' '}
                 ·{' '}
-                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/cookies">{t('landing.terminos.footer.cookies')}</Link>.
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/cookies">{t('landing.terminos.footer.cookies')}</Link>{' '}
+                ·{' '}
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/metodologia">{t('landing.privacidad.footer.methodology')}</Link>.
             </p>
         </main>
     );

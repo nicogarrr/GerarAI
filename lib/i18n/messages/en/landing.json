@@ -5,7 +5,9 @@
     "help": "Help",
     "privacy": "Privacy",
     "terms": "Terms",
-    "ariaLabel": "GerarAI pages"
+    "ariaLabel": "GerarAI pages",
+    "cookies": "Cookies",
+    "status": "Status"
   },
   "shell": {
     "skipLink": "Skip to content",
@@ -385,6 +387,38 @@
       "ruleBreadth": "Breadth matters: leaving 'limited evidence' takes at least 2 scoreable evidence references with enough average confidence, and having few references penalizes the score until 5 are reached.",
       "ruleCeiling": "Confidence is capped: no amount of evidence ever declares full certainty.",
       "ruleNotEvaluable": "Without enough evidence, the category is declared not evaluable and left out of the aggregate: it is never shown as a 0."
+    },
+    "layers": {
+      "title": "Three layers: evidence, model and thesis",
+      "intro": "Every number you see belongs to one of these three layers, and the layer is declared next to the figure.",
+      "evidenceTitle": "1. Evidence",
+      "evidenceText": "Facts reported by a primary source or an identified provider, with their date: filings, timestamped prices and documents. With no verifiable data, it shows as unavailable.",
+      "modelTitle": "2. Model",
+      "modelText": "Calculations over the evidence with visible assumptions (growth, margin, WACC): scenarios and sensitivities, not facts. Changing an assumption changes the result, and the app recalculates it in front of you.",
+      "thesisTitle": "3. Thesis",
+      "thesisText": "Your written expectation with catalysts, dates and what would invalidate it. When new facts arrive, the thesis is checked against them: expectation versus reality."
+    },
+    "example": {
+      "title": "Worked example: DCF with round numbers",
+      "intro": "Illustrative example with a fictitious company and round numbers, to follow the arithmetic end to end. It is not a real company or a recommendation.",
+      "step1": "Initial free cash flow (FCF): 100. It grows 10% a year for 5 years: 110, 121, 133, 146 and 161.",
+      "step2": "Discounting at a 10% WACC, each year is worth 100 today: the present value of the 5 years adds up to 500.",
+      "step3": "Terminal value: year-6 FCF (177) with 2.5% perpetual growth and 10% WACC → 177 / (0.10 − 0.025) = 2,362; discounted to today, 1,467.",
+      "step4": "Enterprise value: 500 + 1,467 = 1,967. Minus net debt of 200 → 1,767 for shareholders; over 100 shares, 17.67 per share.",
+      "note": "In the app, every assumption (growth, FCF margin, WACC, net debt, shares) comes from the company evidence or is declared as your assumption, and the Bear / Base / Bull scenarios move those assumptions in plain sight."
+    },
+    "annex": {
+      "title": "Technical annex",
+      "dcf": "FCFF DCF: value = Σ FCF_t/(1+WACC)^t + discounted terminal value, with terminal value = FCF_{n+1}/(WACC − g).",
+      "reverse": "Reverse DCF: solves for the growth the current price already discounts, with the same WACC and margin; it asks what has to go right to justify the price.",
+      "provenance": "Provenance: every figure is labelled official (primary source or identified provider, dated), estimated (declared calculation or scenario) or no data (unavailable, never filled in).",
+      "pit": "Point-in-time: backtests only use information available at each simulated date; details and limits are in the limits section of this page."
+    },
+    "cta": {
+      "title": "See it with your companies",
+      "text": "Create your account or request access to apply this methodology to your portfolio and your theses.",
+      "signUp": "Create account or request access",
+      "help": "Read the help"
     }
   },
   "privacidad": {
@@ -462,7 +496,12 @@
       "mid": "and the",
       "methodology": "methodology",
       "cookies": "cookie policy"
-    }
+    },
+    "summaryTitle": "In short",
+    "tocAria": "Privacy policy index",
+    "summary1": "We process your account, portfolio, thesis and document data to provide the service you request.",
+    "summary2": "Some context may be sent to language-model and data providers; they are listed in section 4.",
+    "summary3": "You can exercise your rights of access, rectification, erasure, restriction, portability and objection from section 6."
   },
   "terminos": {
     "metaTitle": "Terms of use",
@@ -531,7 +570,12 @@
       "title": "11. Paid plans (prepared, not yet active)",
       "p1": "Today GerarAI is a free invitation-only beta and nothing is charged. The planned plans are Free, Core (€9.99/month or €99/year) and Pro (€19.99/month or €199/year), prices excluding VAT. When billing is enabled we will give advance notice and update these terms before charging anyone.",
       "p2": "Once billing is active: payment will be processed by Stripe, the subscription will renew automatically at the end of each period unless cancelled beforehand from your account, you may cancel at any time and keep the plan until the end of the paid period, and if you are a consumer you will have a 14-day right of withdrawal as provided by law, with the exceptions for digital content and services that you will be asked to accept expressly before paying. None of this makes GerarAI financial advice: it is a research tool and decisions are yours."
-    }
+    },
+    "summaryTitle": "In short",
+    "tocAria": "Terms of use index",
+    "summary1": "GerarAI is an educational research tool: it is not a broker or financial advice, and decisions are yours.",
+    "summary2": "The service is provided as available, with external provider data that may arrive delayed or with gaps.",
+    "summary3": "Today it is a free invite-only beta; paid plans are prepared but not active (section 11)."
   },
   "cookies": {
     "metaTitle": "Cookies",
@@ -572,6 +616,11 @@
       "privacy": "privacy policy",
       "mid": "and the",
       "terms": "terms of use"
-    }
+    },
+    "summaryTitle": "In short",
+    "tocAria": "Cookie policy index",
+    "summary1": "We only use necessary technical cookies: session, language, experience mode and sidebar state.",
+    "summary2": "We use no advertising or cross-site tracking cookies, and we do not sell browsing data.",
+    "summary3": "You can delete or block them in your browser; if you block the technical ones, the session will not persist."
   }
 }

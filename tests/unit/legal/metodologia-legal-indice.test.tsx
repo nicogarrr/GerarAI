@@ -1,0 +1,53 @@
+import { prerender } from 'react-dom/static';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => ({ value: 'es' }) }),
+}));
+
+import MetodologiaPage from '@/app/(public)/metodologia/page';
+import PrivacyPage from '@/app/(public)/privacidad/page';
+import TermsPage from '@/app/(public)/terminos/page';
+import CookiesPage from '@/app/(public)/cookies/page';
+
+async function renderHtml(page: React.ReactElement) {
+  const { prelude } = await prerender(page);
+  return new Response(prelude).text();
+}
+
+describe('Frente C: metodología y legales con índice y resumen', () => {
+  it('/metodologia: índice fijo, tres capas, ejemplo resuelto, anexo y CTA de registro', async () => {
+    const html = await renderHtml(await MetodologiaPage());
+    expect(html).toContain('sticky top-[calc(var(--safe-top)+4.75rem)]');
+    expect(html).toContain('Tres capas: evidencia, modelo y tesis');
+    expect(html).toContain('id="capas"');
+    expect(html).toContain('Ejemplo resuelto: DCF con cifras redondas');
+    expect(html).toContain('17,67 por acción');
+    expect(html).toContain('Anexo técnico');
+    expect(html).toContain('href="/sign-up"');
+  });
+
+  it('/privacidad: resumen de tres líneas e índice con anclas a cada sección', async () => {
+    const html = await renderHtml(await PrivacyPage());
+    expect(html).toContain('En resumen');
+    for (let i = 1; i <= 8; i += 1) {
+      expect(html).toContain(`href="#privacidad-s${i}"`);
+      expect(html).toContain(`id="privacidad-s${i}"`);
+    }
+  });
+
+  it('/terminos: resumen, índice y enlace a metodología', async () => {
+    const html = await renderHtml(await TermsPage());
+    expect(html).toContain('En resumen');
+    expect(html).toContain('href="#terminos-s11"');
+    expect(html).toContain('id="terminos-s11"');
+    expect(html).toContain('href="/metodologia"');
+  });
+
+  it('/cookies: resumen e índice; la validación pendiente no se cierra sin constar', async () => {
+    const html = await renderHtml(await CookiesPage());
+    expect(html).toContain('En resumen');
+    expect(html).toContain('href="#cookies-s1"');
+    expect(html).toContain('pendiente de validación por el titular');
+  });
+});

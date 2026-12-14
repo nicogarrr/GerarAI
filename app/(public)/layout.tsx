@@ -76,6 +76,14 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
         { href: '/terminos', label: t('landing.nav.terms') },
     ];
 
+    // El pie lleva además Cookies y Estado; la cabecera se queda con los
+    // enlaces principales para no saturar la navegación.
+    const footerLinks = [
+        ...legalLinks,
+        { href: '/cookies', label: t('landing.nav.cookies') },
+        { href: '/estado', label: t('landing.nav.status') },
+    ];
+
     const signUpOpen = isPublicSignUpOpen() && !signedIn;
 
     return (
@@ -135,7 +143,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         </p>
                     </div>
                     <nav aria-label={t('landing.footer.navAria')} className="flex flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-end">
-                        {legalLinks.map((link) => (
+                        {footerLinks.map((link) => (
                             <Link key={link.href} href={link.href} className="inline-flex min-h-11 items-center public-footer-link">
                                 {link.label}
                             </Link>
