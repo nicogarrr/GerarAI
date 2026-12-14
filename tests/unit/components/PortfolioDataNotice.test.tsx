@@ -86,3 +86,52 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
   expect(screen.queryByText(/días por detrás/)).not.toBeInTheDocument();
  });
 });
+
+describe('PortfolioDataNotice: linaje de precios', () => {
+ const lineageQuality: PortfolioDataQuality = {
+  ...quality,
+  position_dates: ['2026-12-11'], cash_dates: ['2026-12-11'],
+  cost_review_positions: 0,
+  lineage: {
+   price_levels: { market: 5, trade_average: 0, carried_forward: 1, missing: 1 },
+   affected_total: 2,
+   affected: [
+    {
+     ticker: 'OLD', level: 'carried_forward', action: 'refresh_quote',
+     provider: 'Yahoo Finance', dataset: 'quotes', source: 'yahoo_finance',
+     license_class: 'personal_use_only', observed_at: '2026-12-02',
+     published_at: null, fetched_at: '2026-12-02',
+     freshness: { status: 'stale', age_days: 9, stale_after_days: 4 },
+     attribution: 'Yahoo Finance', commercial_use_allowed: false,
+     redistribution_allowed: false, export_allowed: false,
+    },
+    {
+     ticker: 'NON', level: 'missing', action: 'refresh_quote',
+     provider: 'Registro manual', dataset: 'quotes', source: 'manual',
+     license_class: 'user_own', observed_at: '2026-12-11',
+     published_at: null, fetched_at: null,
+     freshness: { status: 'fresh', age_days: 0, stale_after_days: 4 },
+     attribution: null, commercial_use_allowed: true,
+     redistribution_allowed: true, export_allowed: true,
+    },
+   ],
+   sources: [],
+   export_blocked_fields: [
+    { field: 'market_price', provider: 'Yahoo Finance', license_class: 'personal_use_only', reason: 'personal_use_only' },
+   ],
+  },
+ };
+ it('una línea compacta con el conteo y el detalle tras la (i)', () => {
+  render(<PortfolioDataNotice quality={lineageQuality} mode="warnings" />);
+  expect(screen.getByTestId('portfolio-freshness-line')).toHaveTextContent(/2 precios por revisar/);
+  expect(screen.queryByText(/precio arrastrado/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+  expect(screen.getByText(/OLD: precio arrastrado de una sesión anterior · Yahoo Finance · 2 dic 2026/)).toBeInTheDocument();
+  expect(screen.getByText(/NON: sin precio vigente/)).toBeInTheDocument();
+  expect(screen.getByText(/uso personal o sin derechos de redistribución acreditados/)).toBeInTheDocument();
+ });
+ it('sin afectadas no añade texto a la línea', () => {
+  render(<PortfolioDataNotice quality={{ ...lineageQuality, lineage: { ...lineageQuality.lineage!, affected_total: 0, affected: [], export_blocked_fields: [] } }} mode="warnings" />);
+  expect(screen.getByTestId('portfolio-freshness-line')).not.toHaveTextContent(/por revisar/);
+ });
+});

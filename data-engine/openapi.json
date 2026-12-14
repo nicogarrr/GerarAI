@@ -4872,6 +4872,41 @@
         "title": "CustomMetricCreate",
         "type": "object"
       },
+      "DataLineageFreshnessOut": {
+        "properties": {
+          "age_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Days"
+          },
+          "stale_after_days": {
+            "title": "Stale After Days",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "fresh",
+              "stale",
+              "missing"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "age_days",
+          "stale_after_days"
+        ],
+        "title": "DataLineageFreshnessOut",
+        "type": "object"
+      },
       "Datum": {
         "additionalProperties": false,
         "properties": {
@@ -9001,6 +9036,34 @@
           "label"
         ],
         "title": "ExpertThesisVerdictOut",
+        "type": "object"
+      },
+      "ExportBlockedFieldOut": {
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "license_class": {
+            "title": "License Class",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "provider",
+          "license_class",
+          "reason"
+        ],
+        "title": "ExportBlockedFieldOut",
         "type": "object"
       },
       "ExtendedQuote": {
@@ -18056,6 +18119,16 @@
             ],
             "title": "Latest Snapshot Date"
           },
+          "lineage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioLineageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "missing_cost_positions": {
             "title": "Missing Cost Positions",
             "type": "integer"
@@ -19271,6 +19344,120 @@
         "title": "PortfolioLedgerPositionOut",
         "type": "object"
       },
+      "PortfolioLineageOut": {
+        "properties": {
+          "affected": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPriceLineageOut"
+            },
+            "title": "Affected",
+            "type": "array"
+          },
+          "affected_total": {
+            "title": "Affected Total",
+            "type": "integer"
+          },
+          "export_blocked_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ExportBlockedFieldOut"
+            },
+            "title": "Export Blocked Fields",
+            "type": "array"
+          },
+          "price_levels": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Price Levels",
+            "type": "object"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioLineageSourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "price_levels",
+          "affected_total",
+          "affected",
+          "sources",
+          "export_blocked_fields"
+        ],
+        "title": "PortfolioLineageOut",
+        "type": "object"
+      },
+      "PortfolioLineageSourceOut": {
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "commercial_use_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Use Allowed"
+          },
+          "export_allowed": {
+            "title": "Export Allowed",
+            "type": "boolean"
+          },
+          "license_class": {
+            "title": "License Class",
+            "type": "string"
+          },
+          "positions": {
+            "title": "Positions",
+            "type": "integer"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "redistribution_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redistribution Allowed"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "provider",
+          "license_class",
+          "attribution",
+          "commercial_use_allowed",
+          "redistribution_allowed",
+          "export_allowed",
+          "positions"
+        ],
+        "title": "PortfolioLineageSourceOut",
+        "type": "object"
+      },
       "PortfolioLookthroughFundOut": {
         "properties": {
           "covered_pct": {
@@ -20159,6 +20346,151 @@
           "price"
         ],
         "title": "PortfolioPriceInput",
+        "type": "object"
+      },
+      "PortfolioPriceLineageOut": {
+        "description": "Posici\u00f3n cuyo precio no es cotizaci\u00f3n de mercado vigente.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "commercial_use_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Use Allowed"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "export_allowed": {
+            "title": "Export Allowed",
+            "type": "boolean"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/DataLineageFreshnessOut"
+          },
+          "level": {
+            "enum": [
+              "market",
+              "trade_average",
+              "carried_forward",
+              "missing"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "license_class": {
+            "title": "License Class",
+            "type": "string"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "redistribution_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redistribution Allowed"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          }
+        },
+        "required": [
+          "ticker",
+          "level",
+          "action",
+          "provider",
+          "dataset",
+          "source",
+          "license_class",
+          "observed_at",
+          "published_at",
+          "fetched_at",
+          "freshness",
+          "attribution",
+          "commercial_use_allowed",
+          "redistribution_allowed",
+          "export_allowed"
+        ],
+        "title": "PortfolioPriceLineageOut",
         "type": "object"
       },
       "PortfolioPriceUpdateOut": {

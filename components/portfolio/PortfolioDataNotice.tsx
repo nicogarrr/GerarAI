@@ -50,8 +50,14 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
     if (!quality || quality.status === 'no_portfolio') return null;
     const { stale, unknown, positionsDate, cashDate } = cashFreshness(quality);
     const costReview = (quality.cost_review_positions ?? 0) > 0;
+    // Linaje de precios: solo suma texto a la línea si hay posiciones
+    // afectadas; el detalle (nivel, proveedor, fecha, acción) va tras la (i).
+    const lineage = quality.lineage ?? null;
+    const lineageAffected = lineage?.affected_total ?? 0;
+    const lineageBlockedProviders = [...new Set((lineage?.export_blocked_fields ?? []).map((item) => item.provider))];
     const hasWarnings = stale !== null || unknown || quality.missing_cost_positions > 0
-        || quality.position_sources.includes('screenshot_confirmed') || costReview;
+        || quality.position_sources.includes('screenshot_confirmed') || costReview
+        || lineageAffected > 0 || lineageBlockedProviders.length > 0;
     if (mode === 'warnings' && !hasWarnings && !positionsDate) return null;
 
     const staleWarning = stale ? (
@@ -82,6 +88,32 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
                 {ti('portfolio.dataNotice.screenshotLine2')}
                 {ti('portfolio.dataNotice.screenshotLine3')}
             </p>}
+            {lineageAffected > 0 && lineage && <>
+                <p>{ti('portfolio.dataNotice.lineageIntro')}</p>
+                {lineage.affected.slice(0, 8).map((row) => (
+                    <p key={`${row.ticker ?? ''}-${row.level}-${row.observed_at ?? ''}`}>
+                        {ti('portfolio.dataNotice.lineageRow', {
+                            ticker: row.ticker ?? '—',
+                            level: ti(row.level === 'trade_average'
+                                ? 'portfolio.dataNotice.levelTradeAverage'
+                                : row.level === 'carried_forward'
+                                    ? 'portfolio.dataNotice.levelCarriedForward'
+                                    : 'portfolio.dataNotice.levelMissing'),
+                            provider: row.provider,
+                            date: row.observed_at ? f.formatDate(row.observed_at) : ti('portfolio.dataNotice.dateUnavailable'),
+                            action: ti(row.action === 'verify_valuation_hold'
+                                ? 'portfolio.dataNotice.actionVerifyHold'
+                                : 'portfolio.dataNotice.actionRefreshQuote'),
+                        })}
+                    </p>
+                ))}
+                {lineageAffected > Math.min(8, lineage.affected.length) && (
+                    <p>{ti('portfolio.dataNotice.lineageMore', { n: lineageAffected - Math.min(8, lineage.affected.length) })}</p>
+                )}
+            </>}
+            {lineageBlockedProviders.length > 0 && (
+                <p>{ti('portfolio.dataNotice.lineageExportBlocked', { providers: lineageBlockedProviders.join(', ') })}</p>
+            )}
         </>
     );
     const details = (
@@ -112,10 +144,15 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
             : positionsDate
                 ? ti('portfolio.dataNotice.freshnessPositionsOnly', { positions: f.formatDate(positionsDate) })
                 : ti('portfolio.dataNotice.freshnessUnknownShort');
+    const lineageSuffix = lineageAffected > 0
+        ? ` · ${lineageAffected === 1
+            ? ti('portfolio.dataNotice.lineageOne')
+            : ti('portfolio.dataNotice.lineageMany', { n: lineageAffected })}`
+        : '';
     return (
         <div className="mb-4 text-sm text-gray-400" role="note">
             <p className="flex items-center gap-1" data-testid="portfolio-freshness-line">
-                <span>{line}</span>
+                <span>{line}{lineageSuffix}</span>
                 {hasWarnings ? (
                     <InfoTip label={ti('portfolio.dataNotice.detailTitle')}>{warningDetail}</InfoTip>
                 ) : null}

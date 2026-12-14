@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.routes.portfolio import _trade_price_fallbacks
+from app.core.config import get_settings
 from app.core.csv_safe import csv_safe_cell as _csv_cell
 from app.core.database import get_db
 from app.core.local_date import local_today
@@ -30,6 +31,7 @@ from app.models import (
     ThesisVersion,
     Transaction,
 )
+from app.services.data_lineage import apply_export_guard, latest_quotes, terms_for_source
 from app.services.ibkr_cost_reconciliation import mask_cost_under_review, reconcile_ibkr_costs
 from app.services.investment_plan_service import InvestmentPlanService
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
@@ -96,6 +98,16 @@ def export_year(
     # IBKR pendiente de conciliar no se exporta como dato.
     quote_fallbacks = _trade_price_fallbacks(db, position_list)
     cost_checks = reconcile_ibkr_costs(db, position_list)
+    # Linaje de derechos: el precio y sus derivados (valor y plusvalía)
+    # heredan la licencia de su fuente. Con DATA_LINEAGE_V2 activo, los
+    # campos de uso personal o sin derechos acreditados salen a None y se
+    # declaran en el bloque data_lineage; sin el flag pasan intactos y el
+    # bloqueo se declara igual. Cantidad y coste son datos del usuario y
+    # nunca se bloquean.
+    lineage_enforced = bool(get_settings().data_lineage_v2)
+    quotes = latest_quotes(db, sorted({p.company_id for p in position_list}))
+    lineage_blocked: dict[tuple[str, str, str], dict] = {}
+    lineage_attributions: set[str] = set()
     position_rows = []
     for p, company in positions:
         held = bool(p.valuation_hold_reason)
@@ -128,6 +140,35 @@ def export_year(
         mask_cost_under_review(row, cost_checks.get(p.id))
         review = row.pop("cost_reconciliation", None)
         row["cost_review_status"] = review.get("status") if review else None
+        quote = quotes.get(p.company_id)
+        price_source = quote.source if quote is not None else p.source
+        terms = terms_for_source(price_source)
+        row["price_source"] = price_source
+        row["price_provider"] = terms.provider
+        row["price_license_class"] = terms.license_class
+        row["price_observed_at"] = (
+            quote.date.isoformat() if quote is not None else row["as_of"]
+        )
+        if terms.attribution:
+            lineage_attributions.add(terms.attribution)
+        row, blocked = apply_export_guard(
+            row,
+            dict.fromkeys(
+                (
+                    "market_price",
+                    "market_value_native",
+                    "market_value_base",
+                    "unrealized_pnl_native",
+                    "unrealized_pnl_base",
+                ),
+                price_source,
+            ),
+            enforce=lineage_enforced,
+        )
+        for item in blocked:
+            lineage_blocked.setdefault(
+                (item["field"], item["provider"], item["reason"]), item
+            )
         position_rows.append(row)
     journal_rows = []
     entries = db.scalars(
@@ -276,6 +317,14 @@ def export_year(
         "plan_contributions": contributions,
         "tax": tax,
         "journal_entries": journal_rows,
+        "data_lineage": {
+            "export_guard_enforced": lineage_enforced,
+            "blocked_fields": sorted(
+                lineage_blocked.values(),
+                key=lambda item: (item["field"], item["provider"]),
+            ),
+            "attributions": sorted(lineage_attributions),
+        },
     }
 
     if format in ("xlsx", "zip"):

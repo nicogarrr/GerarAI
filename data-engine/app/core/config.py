@@ -147,6 +147,12 @@ class Settings(BaseSettings):
     eia_api_key: str | None = None
 
     app_env: str = "local"
+    # Linaje de datos (DATA_LINEAGE_V2): la superficie de lectura
+    # (procedencia, nivel de precio, licencia) es visible sin flag porque
+    # es de solo lectura. El flag gobierna solo el bloqueo de campos sin
+    # derechos en la exportación, que cambia su contenido: apagado por
+    # defecto, encender con DATA_LINEAGE_V2=true.
+    data_lineage_v2: bool = False
     # Huecos de deuda neta / acciones con Yahoo (no oficial) al preparar tesis.
     yahoo_bridge_gaps_enabled: bool = True
     # Contraste EDGAR vs Yahoo: graba el testigo Yahoo de fundamentales

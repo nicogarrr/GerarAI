@@ -11322,6 +11322,18 @@ export interface components {
              */
             unit: string;
         };
+        /** DataLineageFreshnessOut */
+        DataLineageFreshnessOut: {
+            /** Age Days */
+            age_days: number | null;
+            /** Stale After Days */
+            stale_after_days: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "fresh" | "stale" | "missing";
+        };
         /** Datum */
         Datum: {
             /** Asof */
@@ -12675,6 +12687,17 @@ export interface components {
              * @default
              */
             rationale: string;
+        };
+        /** ExportBlockedFieldOut */
+        ExportBlockedFieldOut: {
+            /** Field */
+            field: string;
+            /** License Class */
+            license_class: string;
+            /** Provider */
+            provider: string;
+            /** Reason */
+            reason: string;
         };
         /** ExtendedQuote */
         ExtendedQuote: {
@@ -15667,6 +15690,7 @@ export interface components {
             latest_pricing_coverage: number | null;
             /** Latest Snapshot Date */
             latest_snapshot_date: string | null;
+            lineage?: components["schemas"]["PortfolioLineageOut"] | null;
             /** Missing Cost Positions */
             missing_cost_positions: number;
             /** Position Dates */
@@ -16027,6 +16051,40 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** PortfolioLineageOut */
+        PortfolioLineageOut: {
+            /** Affected */
+            affected: components["schemas"]["PortfolioPriceLineageOut"][];
+            /** Affected Total */
+            affected_total: number;
+            /** Export Blocked Fields */
+            export_blocked_fields: components["schemas"]["ExportBlockedFieldOut"][];
+            /** Price Levels */
+            price_levels: {
+                [key: string]: number;
+            };
+            /** Sources */
+            sources: components["schemas"]["PortfolioLineageSourceOut"][];
+        };
+        /** PortfolioLineageSourceOut */
+        PortfolioLineageSourceOut: {
+            /** Attribution */
+            attribution: string | null;
+            /** Commercial Use Allowed */
+            commercial_use_allowed: boolean | null;
+            /** Export Allowed */
+            export_allowed: boolean;
+            /** License Class */
+            license_class: string;
+            /** Positions */
+            positions: number;
+            /** Provider */
+            provider: string;
+            /** Redistribution Allowed */
+            redistribution_allowed: boolean | null;
+            /** Source */
+            source: string;
+        };
         /** PortfolioLookthroughFundOut */
         PortfolioLookthroughFundOut: {
             /** Covered Pct */
@@ -16254,6 +16312,44 @@ export interface components {
             price: number | string;
             /** Ticker */
             ticker: string;
+        };
+        /**
+         * PortfolioPriceLineageOut
+         * @description Posición cuyo precio no es cotización de mercado vigente.
+         */
+        PortfolioPriceLineageOut: {
+            /** Action */
+            action: string;
+            /** Attribution */
+            attribution: string | null;
+            /** Commercial Use Allowed */
+            commercial_use_allowed: boolean | null;
+            /** Dataset */
+            dataset: string;
+            /** Export Allowed */
+            export_allowed: boolean;
+            /** Fetched At */
+            fetched_at: string | null;
+            freshness: components["schemas"]["DataLineageFreshnessOut"];
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "market" | "trade_average" | "carried_forward" | "missing";
+            /** License Class */
+            license_class: string;
+            /** Observed At */
+            observed_at: string | null;
+            /** Provider */
+            provider: string;
+            /** Published At */
+            published_at: string | null;
+            /** Redistribution Allowed */
+            redistribution_allowed: boolean | null;
+            /** Source */
+            source: string | null;
+            /** Ticker */
+            ticker: string | null;
         };
         /** PortfolioPriceUpdateOut */
         PortfolioPriceUpdateOut: {

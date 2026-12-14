@@ -885,7 +885,18 @@
     "freshnessLine": "Data as of {positions} · cash as of {cash}",
     "freshnessPositionsOnly": "Data as of {positions}",
     "freshnessUnknownShort": "Data dates to check",
-    "detailTitle": "Data quality"
+    "detailTitle": "Data quality",
+    "lineageOne": "1 price to check",
+    "lineageMany": "{n} prices to check",
+    "lineageIntro": "Prices that are not a current market quote:",
+    "lineageRow": "{ticker}: {level} · {provider} · {date}. {action}",
+    "levelTradeAverage": "price from your own trades",
+    "levelCarriedForward": "price carried forward from an earlier session",
+    "levelMissing": "no current price",
+    "actionRefreshQuote": "Refresh prices or import the broker statement.",
+    "actionVerifyHold": "Check the valuation hold on the position.",
+    "lineageMore": "And {n} more positions in the same situation.",
+    "lineageExportBlocked": "Prices from {providers} are for personal use or have no verified redistribution rights; quantity and cost are your own data."
   },
   "breakdown": {
     "positionsGross": "Positions (gross)",
