@@ -8,7 +8,8 @@
     "openScreener": "Ver screener",
     "unavailable": "No se pudieron cargar los índices ahora mismo. El resto del inicio sigue disponible.",
     "empty": "Sin datos de índices en este momento.",
-    "changeMissing": "Variación N/D"
+    "changeMissing": "Variación N/D",
+    "note": "Yahoo Finance, la misma foto que Mercados y Explorar: precio en vivo contra el cierre de la sesión anterior. Junto a cada índice va la fecha de sesión y la hora del corte (Madrid); si difiere en minutos de otra pantalla, es la caché, no otra métrica."
   },
   "news": {
     "title": "Noticias destacadas",
