@@ -435,7 +435,7 @@ export default async function CommunityHubPage() {
             {t('research.forum.hubAlertsTitle')}
           </h2>
           <p className="min-w-0 flex-1 text-sm text-gray-400">
-            {activeAlerts === 1 ? t('research.forum.hubAlertsSummaryOne') : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+            {t('research.forum.hubAlertsSummary', { count: activeAlerts })}
           </p>
           <Link
             className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
