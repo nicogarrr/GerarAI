@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getStrategyVerdicts } from '@/lib/actions/strategy-lab.actions';
 import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
 import { parseStrategyAudits } from '@/lib/research/strategy-audit';
-import { getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
 
 export const dynamic = 'force-dynamic';
@@ -22,10 +22,52 @@ export default async function EstrategiasPage() {
     } catch {
         failed = true;
     }
+    const f = await getFormat();
+    const nd = t('propicks.audit.nd');
+    const num = (v: number | null) => (v === null ? nd : f.formatNumber(v, { maximumFractionDigits: 2 }));
+    const pct = (v: number | null) => (v === null ? nd : f.formatPercent(v));
+    // Último veredicto por estrategia (la lista llega más reciente primero),
+    // ordenado por Sharpe con el riesgo y la consistencia a la vista.
+    const latest = [...new Map(audits.map((a) => [a.key, a])).values()].sort(
+        (a, b) => (a.metrics.sharpe === null ? 1 : 0) - (b.metrics.sharpe === null ? 1 : 0)
+            || (b.metrics.sharpe ?? 0) - (a.metrics.sharpe ?? 0),
+    );
     return (
         <main className="mx-auto w-full max-w-4xl space-y-4">
             <h1 className="flex items-center gap-1 text-xl font-semibold">{t('propicks.audit.title')}<InfoTip label={t('propicks.audit.title')}><p>{t('propicks.audit.intro')}</p></InfoTip></h1>
             <p className="text-xs text-amber-300">{t('propicks.audit.dataCaveat')}</p>
+            {latest.length > 0 ? (
+                <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
+                    <h2 className="text-lg font-semibold">{t('propicks.audit.comparison')}</h2>
+                    <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
+                    <div className="mt-3 overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                            <thead>
+                                <tr className="text-zinc-400">
+                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colStrategy')}</th>
+                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colSharpe')}</th>
+                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colReturn')}</th>
+                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colVol')}</th>
+                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colDd')}</th>
+                                    <th className="py-1 font-medium">{t('propicks.audit.colConsistency')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {latest.map((a) => (
+                                    <tr key={a.key} className="border-t border-zinc-800">
+                                        <td className="py-1.5 pr-3 font-medium">{a.key}</td>
+                                        <td className="py-1.5 pr-3">{num(a.metrics.sharpe)}</td>
+                                        <td className="py-1.5 pr-3">{pct(a.metrics.annualReturn)}</td>
+                                        <td className="py-1.5 pr-3">{pct(a.metrics.vol)}</td>
+                                        <td className="py-1.5 pr-3">{pct(a.metrics.maxDrawdown)}</td>
+                                        <td className="py-1.5">{pct(a.metrics.positiveMonths)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            ) : null}
             {failed ? (
                 <p className="text-sm text-red-400" data-testid="audit-error">{t('propicks.audit.loadError')}</p>
             ) : audits.length === 0 ? (
