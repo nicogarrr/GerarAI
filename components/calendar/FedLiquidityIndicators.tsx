@@ -37,7 +37,7 @@ export function FedLiquidityIndicatorRow({ item, ti = esT, valueLabel, updatedLa
                 <p className="text-xs text-gray-400">{ti(names.unit)} · {ti('calendar.macro.fedPeriod', { period: observedLabel })}</p>
             ) : null}
             {item.estado === 'desfasado' && hasValue ? (
-                <p role="status" className="text-xs text-amber-300">{ti('calendar.macro.fedStale')}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.fedStale')}</p>
             ) : null}
             {hasValue && item.id === 'fed_liquidez_neta' ? (
                 <p className="text-xs text-gray-400">{ti('calendar.macro.fedCalculation')}</p>
