@@ -80,7 +80,9 @@
     "evidenceLabel": "Evidence (https link, optional)",
     "evidencePlaceholder": "https://…",
     "linkedThesis": "Thesis v{version}",
-    "evidence": "Evidence"
+    "evidence": "Evidence",
+    "hubAlertsSummaryOne": "You have 1 active alert.",
+    "hubShowRest": "Show the rest of your followed companies ({count})"
   },
   "community": {
     "me": "Your reputation",
@@ -94,7 +96,9 @@
     "suspended": "Your account is paused in the forum until {date}. You can read, but not post.",
     "howItWorks": "Reputation adds up the “helpful” votes your visible comments receive. Reports hide comments and the owner moderates: no links, personal data or return promises.",
     "you": "You",
-    "postsCount": "{count} comments"
+    "postsCount": "{count} comments",
+    "postsCountOne": "1 comment",
+    "myPostsOne": "1 visible comment"
   },
   "fichaTerminalEmpty": "No financial terminal data yet: it loads with the company's financials.",
   "fichaDirectivaEmpty": "No management commitments recorded yet.",
