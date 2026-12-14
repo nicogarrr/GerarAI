@@ -72,7 +72,7 @@ export async function getCompanyForum(ticker: string, before: number | null = nu
   });
 }
 
-export async function publishCompanyPost(ticker: string, body: string, replyTo: number | null, expectedAlias: string) {
+export async function publishCompanyPost(ticker: string, body: string, replyTo: number | null, expectedAlias: string, options: { attachThesis?: boolean; evidenceUrl?: string } = {}) {
   return run<ForumPost>(async (username) => {
     // Si la sesión cambió desde la vista previa, no publicar como otra persona.
     // El alias NUNCA se manda en el cuerpo: lo obtiene el motor de la sesión.
@@ -81,8 +81,18 @@ export async function publishCompanyPost(ticker: string, body: string, replyTo: 
     }
     if (replyTo !== null && !validId(replyTo)) throw new AppError('reply', 'INPUT', 404);
     if (typeof body !== 'string' || !body.trim() || body.length > 280) throw new AppError('body', 'INPUT', 422);
+    const evidenceUrl = options.evidenceUrl?.trim() || null;
+    if (evidenceUrl && (evidenceUrl.length > 500 || !evidenceUrl.startsWith('https://'))) {
+      throw new AppError('evidence', 'INPUT', 422);
+    }
     return researchRequest<ForumPost>(url(ticker), {
-      method: 'POST', body: jsonBody({ body, reply_to: replyTo }), retryOnRateLimit: false,
+      method: 'POST',
+      body: jsonBody({
+        body, reply_to: replyTo,
+        attach_thesis: options.attachThesis === true,
+        evidence_url: evidenceUrl,
+      }),
+      retryOnRateLimit: false,
     });
   });
 }
