@@ -29,9 +29,9 @@ describe('Cerebro: jerarquía legible sin ruido duplicado', () => {
 
     it('aviso de pausa a 14 px y la jerga solo como title del botón', () => {
         const s = src('components/ai/AiAvailabilityNotice.tsx');
-        expect(s).toContain('text-sm leading-6 text-amber-100');
+        expect(s).toContain('text-sm leading-6 text-gray-200');
         expect(s).toContain("title={t('brain.aiAvailability.localOnly')}");
-        expect(s).not.toContain('text-amber-100/70">{t(');
+        expect(s).not.toContain('text-gray-200/70">{t(');
     });
 
     it('el FAB tapa menos: 48 px pegado a la esquina, pista a 14 px', () => {
