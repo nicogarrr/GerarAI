@@ -70,6 +70,58 @@ export function countActionableTriggered(alerts: TriggeredGroupable[]): number {
   }).length;
 }
 
+/** Máximo creíble visible por defecto: una lista de trabajo, no un volcado. */
+export const TRIAGE_DEFAULT_MAX = 15;
+
+export type TriggeredTriageView<T extends TriggeredGroupable> = {
+  /** Lo que se pinta: accionables primero, agrupables por empresa/hecho. */
+  visible: T[];
+  /** Cuántas de las traídas quedan tras «ver el resto» (0 si se ve todo). */
+  hiddenCount: number;
+  /** Crítica/alta sin triar entre las traídas (misma definición que el badge). */
+  actionableCount: number;
+};
+
+function isActionable(item: TriggeredGroupable): boolean {
+  const severity = displaySeverity(item);
+  return (severity === 'critical' || severity === 'high')
+    && item.status !== 'acknowledged'
+    && item.status !== 'resolved'
+    && item.status !== 'snoozed';
+}
+
+/**
+ * Vista por defecto de «Últimos disparos» (auditoría 2026-12-14: 4.559
+ * abiertas, 14 críticas y 264 altas; pintar todo lo traído mezclaba lo
+ * accionable con medium/low/info ya decaídas y con lo ya descartado).
+ * Por defecto solo lo accionable —crítica/alta con evidencia y sin
+ * triar, la misma definición que cuenta el badge de la campana—,
+ * ordenado por severidad y disparo reciente, con un máximo creíble
+ * visible. Sin nada accionable se enseñan las 5 sin cerrar más
+ * recientes para no dejar la sección muda. El resto no se borra ni se
+ * resuelve: queda tras «ver el resto» (`showAll`), y `hiddenCount`
+ * dice cuántas de las traídas se están plegando, sin fingir que son
+ * todas las abiertas del sistema.
+ */
+export function triageTriggeredView<T extends TriggeredGroupable>(
+  alerts: T[],
+  showAll = false,
+): TriggeredTriageView<T> {
+  const at = (item: T) => Date.parse(item.triggeredAt ?? item.createdAt) || 0;
+  const sorted = [...alerts].sort((a, b) =>
+    Number(isActionable(b)) - Number(isActionable(a))
+    || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
+    || at(b) - at(a)
+    || b.id - a.id);
+  const actionableCount = sorted.filter(isActionable).length;
+  if (showAll) return { visible: sorted, hiddenCount: 0, actionableCount };
+  const actionable = sorted.filter(isActionable);
+  const visible = actionable.length > 0
+    ? actionable.slice(0, TRIAGE_DEFAULT_MAX)
+    : sorted.filter((item) => item.status !== 'resolved').slice(0, 5);
+  return { visible, hiddenCount: sorted.length - visible.length, actionableCount };
+}
+
 export type TriggeredGroup<T extends TriggeredGroupable> = {
   key: string;
   /** Ticker del contexto, o null para grupos por tipo. */

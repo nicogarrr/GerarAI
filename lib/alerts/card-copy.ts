@@ -65,10 +65,15 @@ const sourceForm = (alert: Pick<TriggeredAlertDelivery, 'eventForm'>) =>
     /^(?:10-K|10-Q|8-K|20-F|6-K)$/.test(alert.eventForm ?? '') ? alert.eventForm : null;
 
 /** Use the source field first; legacy tracked-news titles use the ES/EN producer prefixes. */
-export function alertSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'eventForm'>): string | null {
+export function alertSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'publicSourceHeadline' | 'eventForm'>): string | null {
     if (!alert.alert_type.includes('news') || sourceForm(alert)) return null;
     const explicit = alert.eventHeadline?.trim();
     if (explicit) return explicit;
+    // El titular público verificado por el backend es el mismo titular de
+    // la fuente: Inicio lo ignoraba y enseñaba «sin titular» (o solo la
+    // severidad) en críticas que sí lo traían (auditoría 2026-12-14).
+    const publicHeadline = alert.publicSourceHeadline?.trim();
+    if (publicHeadline) return publicHeadline;
     if (alert.alert_type !== 'tracked_news') return null;
     return /^(?:Noticia sobre|News about) [^:]+:\s*(.+)$/i.exec(alert.title.trim())?.[1].trim() || null;
 }
@@ -82,12 +87,12 @@ export function alertSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_t
  * (con empresa o sin ella) y el texto honesto sin titular en caso contrario;
  * con formulario SEC el resumen es el del formulario y aquí no hay titular.
  */
-export function alertSummaryIsSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'eventForm'>): boolean {
+export function alertSummaryIsSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'publicSourceHeadline' | 'eventForm'>): boolean {
     return alertSourceHeadline(alert) !== null;
 }
 
 /** A news alert without either a source link or a source headline is not shown. */
-export function alertCardIsPublishable(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'eventForm' | 'sourceUrl'>): boolean {
+export function alertCardIsPublishable(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'publicSourceHeadline' | 'eventForm' | 'sourceUrl'>): boolean {
     return !alert.alert_type.includes('news') || Boolean(alert.sourceUrl?.trim() || alertSourceHeadline(alert));
 }
 

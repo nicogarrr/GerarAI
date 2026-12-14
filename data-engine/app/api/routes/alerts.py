@@ -748,13 +748,16 @@ def list_alerts(
         out.source_url = _safe_http_url(metadata.get("source_url")) or (
             _safe_http_url(event.url) if event else None
         )
-        if alert.alert_type in ("tracked_news", "news_material_update", "news"):
+        # news_alert es el mismo hecho de noticia con otro productor:
+        # excluirlo dejaba críticas de Inicio sin titular aunque el
+        # evento enlazado lo traía (auditoría 2026-12-14).
+        if alert.alert_type in ("tracked_news", "news_material_update", "news", "news_alert"):
             meta_headline = metadata.get("event_headline") or metadata.get("headline")
             title = ((event.title if event else "") or "").strip()
             if not title and isinstance(meta_headline, str):
                 title = meta_headline.strip()
             out.event_headline = title or None
-        if event and alert.alert_type in ("tracked_news", "news_material_update", "news"):
+        if event and alert.alert_type in ("tracked_news", "news_material_update", "news", "news_alert"):
             event_metadata = event.metadata_ or {}
             source_headline = event_metadata.get("source_headline")
             source_url = _safe_http_url(event.url)
@@ -774,6 +777,12 @@ def list_alerts(
             if source in ("source", "gdelt_first_seen"):
                 out.event_date = event.date
                 out.event_date_source = source
+        # Fuente declarada (nombre, no solo dominio): la del evento
+        # enlazado o la que el productor dejó en metadata. Sin ninguna
+        # no se inventa; la UI cae al dominio de source_url o lo dice.
+        declared_source = (event.source if event else None) or metadata.get("source")
+        if isinstance(declared_source, str) and declared_source.strip():
+            out.metadata["source_name"] = declared_source.strip()[:80]
         if alert.status == "snoozed" and _snooze_expired(alert.snoozed_until, now):
             out.status = "open"
             out.snoozed_until = None

@@ -9,6 +9,8 @@ export type AlertSourceLabelInput = {
     sourceUrl: string | null;
     eventForm: string | null;
     eventDateSource: string | null;
+    /** Nombre de la fuente tal como lo declara el backend (Reuters, CNMV…). */
+    sourceName?: string | null;
 };
 
 const SEC_FORM = /^(?:10-K|10-Q|8-K|20-F|6-K)$/;
@@ -29,6 +31,11 @@ export function alertSourceLabel(alert: AlertSourceLabelInput): string | null {
     if (host === 'sec.gov' || host?.endsWith('.sec.gov')) {
         return form ? `SEC EDGAR (${form})` : 'SEC EDGAR';
     }
+    // Fuente declarada por el backend antes que el dominio: «Reuters» se
+    // lee; «reuters.com» es la URL disfrazada de fuente. Sin nombre
+    // declarado se cae al dominio comprobable, nunca se inventa.
+    const declared = alert.sourceName?.trim();
+    if (declared) return form ? `${declared} (${form})` : declared;
     if (host) return form ? `${host} (${form})` : host;
     if (form) return `SEC (${form})`;
     // GDELT solo consta como fecha de primera detección, no como editor:

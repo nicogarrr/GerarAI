@@ -207,3 +207,57 @@ def test_narrativa_solo_piezas_relevantes_sin_repetir():
     ]
     rows = news_context(items, NOW, ticker="NVDA", company_name="NVIDIA Corp")
     assert [r["id"] for r in rows] == ["news:1", "news:5"]
+
+
+def test_relevancia_sin_doble_conteo_ni_cita_al_final():
+    # «Banco Santander» dos veces no son 4 menciones: frase y palabra no
+    # cuentan doble, y dos apariciones no hacen protagonista.
+    assert not company_is_relevant(
+        "SAN", "Banco Santander SA",
+        headline="La banca europea sube con fuerza",
+        summary="Banco Santander cotiza plano. Banco Santander lidera el volumen.",
+    )
+    # Review ajena que cita a la empresa solo al final del resumen
+    # (Nintendo→NVDA heredada): tres menciones tardías no la hacen suya.
+    relleno = "La consola se agota en tiendas y el catálogo crece. " * 6
+    assert not company_is_relevant(
+        "NVDA", "NVIDIA Corp",
+        headline="Nintendo Switch 2 review: la consola que todos quieren",
+        summary=relleno + "El chip es de Nvidia. Nvidia lo fabrica. Nvidia lo vende.",
+    )
+    # Protagonista en el lead sí entra aunque el titular sea genérico.
+    assert company_is_relevant(
+        "NVDA", "NVIDIA Corp",
+        headline="Los chips de IA baten récords de demanda",
+        summary="Nvidia lidera la demanda. Nvidia amplía capacidad. Nvidia firma acuerdos.",
+    )
+    assert is_promotional_noise(
+        headline="Nvidia stock: buy, sell or hold after earnings?", text="", source="",
+    )
+    assert is_promotional_noise(
+        headline="3 reasons to buy Nvidia before the split", text="", source="",
+    )
+    assert not is_promotional_noise(
+        headline="Analysts raise Nvidia price target after earnings", text="", source="Reuters",
+    )
+
+
+def test_lista_lleva_titular_y_fuente_declarada(db):
+    """news_alert con evento enlazado: titular y nombre de fuente viajan
+    a la lista (Inicio enseñaba la crítica sin titular ni fuente)."""
+    nvda = _company(db, "NVDA", "NVIDIA Corp")
+    event = _news(db, nvda, "Nvidia confirma restricción de exportaciones",
+                  source="Reuters", url="https://reuters.example/nvda")
+    db.add(ResearchAlert(
+        company_id=nvda.id, alert_type="news_alert", severity="critical",
+        status="open", title="NVDA alerta de noticia", message="m",
+        fingerprint="fp-news-alert", channels=["in_app"],
+        last_triggered_at=NOW - timedelta(hours=1),
+        metadata_={"news_event_id": event.id,
+                   "source_url": "https://reuters.example/nvda"},
+    ))
+    db.commit()
+    listed = list_alerts(ticker=None, status=None, include_snoozed=False, limit=10, db=db)
+    assert len(listed) == 1
+    assert listed[0].event_headline == "Nvidia confirma restricción de exportaciones"
+    assert (listed[0].metadata or {}).get("source_name") == "Reuters"

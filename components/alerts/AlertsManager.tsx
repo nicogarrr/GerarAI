@@ -47,7 +47,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
-import { countActionableTriggered, dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts } from '@/lib/alerts/triggered-groups';
+import { countActionableTriggered, dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, triageTriggeredView } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
@@ -387,6 +387,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [telegram, setTelegram] = useState<TelegramStatus | null>(null);
     const [overviewSettled, setOverviewSettled] = useState(false);
     const [triggered, setTriggered] = useState<TriggeredAlertDelivery[]>([]);
+    // Triaje por defecto: solo lo accionable (crítica/alta sin triar, la
+    // misma definición que el badge), máximo creíble visible; el resto
+    // de lo traído queda tras «ver el resto», sin borrar ni resolver nada.
+    const [showAllTriggered, setShowAllTriggered] = useState(false);
+    const triggeredView = triageTriggeredView(dedupeTriggeredAlerts(triggered), showAllTriggered);
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
      *  formulario y para el aviso de canales de la lista. Se carga al montar
      *  compartiendo la GET en vuelo del panel de abajo (fetchDeliveryChannels
@@ -1346,7 +1351,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         );
                     })()}
                     <div className="mt-2 space-y-4">
-                        {groupTriggeredAlerts(dedupeTriggeredAlerts(triggered)).map((group) => (
+                        {groupTriggeredAlerts(triggeredView.visible).map((group) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
                               {group.ticker ?? ti('alerts.triggered.groupGeneral')}
@@ -1481,6 +1486,20 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                           </section>
                         ))}
                     </div>
+                    {triggeredView.hiddenCount > 0 || showAllTriggered ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-expanded={showAllTriggered}
+                            onClick={() => setShowAllTriggered((value) => !value)}
+                            className="mt-3 min-h-[44px] px-3 text-sm sm:min-h-11"
+                        >
+                            {showAllTriggered
+                                ? ti('alerts.triggered.showActionableOnly')
+                                : ti('alerts.triggered.showRest', { count: triggeredView.hiddenCount })}
+                        </Button>
+                    ) : null}
                 </div>
             ) : null}
             {loading ? (
