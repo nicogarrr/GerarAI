@@ -27,7 +27,7 @@ describe('getFreeIndicators', () => {
     });
 
     it('does not call providers with the flag off', async () => {
-        vi.stubEnv('FREE_SOURCES_ENABLED', undefined);
+        vi.stubEnv('FREE_SOURCES_ENABLED', '0');
         await expect(getFreeIndicators('medio')).resolves.toEqual({ enabled: false, indicators: [] });
         expect(request).not.toHaveBeenCalled();
     });
