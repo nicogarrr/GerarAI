@@ -35,22 +35,30 @@ import PortfolioAllocationChart, { COLORS } from '@/components/portfolio/Portfol
 describe('PortfolioNavChart', () => {
     const data = [{ date: '2026-01-01', value: 100 }, { date: '2026-01-02', value: 110 }];
 
-    it('usa verde si la cartera es positiva y rojo si no', () => {
-        render(<PortfolioNavChart data={data} positive />);
-        expect(cap.area?.stroke).toBe('#14b8a6');
-        render(<PortfolioNavChart data={data} positive={false} />);
-        expect(cap.area?.stroke).toBe('#ef4444');
+    it.each([
+        { values: [100, 80, 110], color: '#14b8a6' },
+        { values: [100, 120, 90], color: '#ef4444' },
+        { values: [0, 5], color: '#14b8a6' },
+        { values: [5, 0], color: '#ef4444' },
+        { values: [100, 120, 100], color: '#a1a1aa' },
+        { values: [100], color: '#a1a1aa' },
+        { values: [], color: '#a1a1aa' },
+    ])('usa solo los extremos visibles: $values → $color', ({ values, color }) => {
+        const series = values.map((value, i) => ({ date: '2026-01-0' + (i + 1), value }));
+        const { queryByText } = render(<PortfolioNavChart data={series} />);
+        expect(cap.area?.stroke).toBe(color);
+        if (series.length < 2) expect(queryByText(/^(Sube|Baja|Sin cambio)$/)).toBeNull();
     });
 
     it('el tooltip formatea el valor en la divisa base indicada', () => {
-        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        render(<PortfolioNavChart data={data} currency="EUR" />);
         const [text, label] = cap.tooltip!.formatter(1234.5);
         expect(text).toMatch(/1\.234,50\s?€/);
         expect(label).toBe('Valor');
     });
 
     it('por defecto formatea en USD', () => {
-        render(<PortfolioNavChart data={data} positive />);
+        render(<PortfolioNavChart data={data} />);
         expect(cap.tooltip!.formatter(10)[0]).toContain('$');
     });
 });

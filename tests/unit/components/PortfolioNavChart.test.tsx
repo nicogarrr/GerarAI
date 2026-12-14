@@ -30,18 +30,18 @@ const data = [
 
 describe('PortfolioNavChart', () => {
     it('renderiza el gráfico de área con los puntos del NAV', async () => {
-        const { container } = render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        const { container } = render(<PortfolioNavChart data={data} currency="EUR" />);
         await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
     });
     it('A15: el gráfico se anuncia con resumen textual (inicio, fin, mínimo, máximo)', () => {
-        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        render(<PortfolioNavChart data={data} currency="EUR" />);
         const chart = screen.getByRole('img');
         expect(chart.getAttribute('aria-label')).toContain('Gráfico del valor de la cartera');
         expect(chart.getAttribute('aria-label')).toContain('2026-10-01');
         expect(chart.getAttribute('aria-label')).toContain('2026-10-03');
     });
     it('a11y: la serie completa va en tabla sr-only (el tooltip es solo hover)', () => {
-        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        render(<PortfolioNavChart data={data} currency="EUR" />);
         const table = screen.getByRole('table');
         expect(table.className).toContain('sr-only');
         expect(screen.getByRole('columnheader', { name: 'Fecha' })).toBeTruthy();
@@ -50,7 +50,7 @@ describe('PortfolioNavChart', () => {
         expect(table.querySelectorAll('tbody tr')).toHaveLength(3);
     });
     it('la misma tabla se puede consultar sin hover y volver al gráfico sin cambiar la serie', () => {
-        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        render(<PortfolioNavChart data={data} currency="EUR" />);
         const button = screen.getByRole('button', { name: 'Ver tabla' });
         const table = screen.getByRole('table');
         expect(button).toHaveAttribute('aria-controls', table.id);
@@ -70,16 +70,27 @@ describe('PortfolioNavChart', () => {
         expect(screen.getByRole('img')).toHaveAccessibleName(/2026-10-01/);
     });
     it('a11y: el SVG de Recharts no es un stop de Tab sin nombre', async () => {
-        const { container } = render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        const { container } = render(<PortfolioNavChart data={data} currency="EUR" />);
         await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
         expect(container.querySelector('[tabindex="0"]')).toBeNull();
         expect(container.querySelector('[role="application"]')).toBeNull();
     });
-    it('en positivo el trazo es teal y en negativo rojo', async () => {
-        const up = render(<PortfolioNavChart data={data} positive />);
-        await waitFor(() => expect(up.container.querySelector('linearGradient stop')).toHaveAttribute('stop-color', '#14b8a6'));
-        up.unmount();
-        const down = render(<PortfolioNavChart data={data} positive={false} />);
-        await waitFor(() => expect(down.container.querySelector('linearGradient stop')).toHaveAttribute('stop-color', '#ef4444'));
+    it('el texto y el trazo siguen el primer y último valor del periodo, no los extremos interiores', async () => {
+        const { container, rerender } = render(<PortfolioNavChart data={data} />);
+        const stop = () => container.querySelector('linearGradient stop');
+        await waitFor(() => expect(stop()).toHaveAttribute('stop-color', '#ef4444'));
+        expect(screen.getByText('Baja')).toBeVisible();
+
+        rerender(<PortfolioNavChart data={data.slice(0, 2)} />);
+        expect(stop()).toHaveAttribute('stop-color', '#14b8a6');
+        expect(screen.getByText('Sube')).toBeVisible();
+
+        const flat = [...data.slice(0, 2), { ...data[2], value: data[0].value }];
+        rerender(<PortfolioNavChart data={flat} />);
+        expect(stop()).toHaveAttribute('stop-color', '#a1a1aa');
+        expect(screen.getByText('Sin cambio')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver tabla' }));
+        expect(screen.getByText('Sin cambio')).toBeVisible();
+        expect(screen.getAllByRole('rowheader')).toHaveLength(3);
     });
 });

@@ -14,19 +14,32 @@ export type NavPoint = {
 
 type Props = {
     data: NavPoint[];
-    positive: boolean;
     /** Divisa base de la cartera (la misma que el resumen). */
     currency?: string;
 };
 
+// La dirección del saldo no es la rentabilidad ni la ganancia desde la
+// compra: una aportación o retirada también puede mover esta serie.
+function visibleTrend(data: NavPoint[], ti: ReturnType<typeof useT>) {
+    const first = data[0]?.value;
+    const last = data.at(-1)?.value;
+    if (data.length < 2 || first == null || last == null || !Number.isFinite(first) || !Number.isFinite(last)) {
+        return null;
+    }
+    if (last > first) return { color: '#14b8a6', arrow: '↑', label: ti('portfolio.navChart.higher') };
+    if (last < first) return { color: '#ef4444', arrow: '↓', label: ti('portfolio.navChart.lower') };
+    return { color: '#a1a1aa', arrow: '→', label: ti('portfolio.navChart.unchanged') };
+}
+
 /** Gráfico de área del NAV (carga diferida: recharts no va al bundle inicial). */
-export default function PortfolioNavChart({ data, positive, currency = 'USD' }: Props) {
+export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
     const [showTable, setShowTable] = useState(false);
     const tableId = useId();
     const ti = useT();
     const reducedMotion = useReducedMotion();
     const f = useFormat();
-    const color = positive ? '#14b8a6' : '#ef4444';
+    const trend = visibleTrend(data, ti);
+    const color = trend?.color ?? '#a1a1aa';
     const values = data.map((point) => point.value);
     const minimum = Math.min(...values);
     const maximum = Math.max(...values);
@@ -43,7 +56,13 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
         : undefined;
     return <div className="flex h-full w-full min-w-0 flex-col">
         <div className="flex shrink-0 items-center justify-between gap-2 text-sm">
-            <span className="font-medium text-gray-300">{currency}</span>
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-gray-300">
+                <span>{currency}</span>
+                {trend && <span className="inline-flex items-center gap-1">
+                    <span aria-hidden="true">{trend.arrow}</span>
+                    <span>{trend.label}</span>
+                </span>}
+            </span>
             <button type="button" className="inline-flex min-h-11 items-center rounded-sm px-1 text-teal-300 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-teal-300"
                 aria-expanded={showTable} aria-controls={tableId} onClick={() => setShowTable((shown) => !shown)}>
                 {ti(showTable ? 'portfolio.navChart.showChart' : 'portfolio.navChart.showTable')}

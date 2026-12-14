@@ -196,7 +196,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod }: { promise: P
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentValue }: { promise: Props['scores']; chartPeriod: string; totalGain: number | null; baseCurrency: string; currentValue: number }) {
+function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores, error: scoresError } = use(promise);
@@ -237,7 +237,7 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentVa
             // Justo bajo el pliegue a 390px (top 864px medido): recharts no
             // se descarga hasta que el gráfico asoma al viewport.
             <LazyMount className="h-full" rootMargin="400px" fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavChartLoading />} />}>
-                <PortfolioNavChart data={chartData} positive={totalGain !== null && totalGain >= 0} currency={baseCurrency} />
+                <PortfolioNavChart data={chartData} currency={baseCurrency} />
             </LazyMount>
             )}
         </div>
@@ -462,12 +462,12 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     {/* Métricas en fila */}
                     {summaryMetrics}
 
-                    {/* Grid: gráfico de rendimiento + distribución */}
+                    {/* Grid: valor de la cartera + distribución */}
                     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-                        {/* Panel Izquierdo: Gráfico de Rendimiento */}
+                        {/* Panel Izquierdo: Valor de la cartera */}
                         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-6">
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
-                                <h2 className="flex items-center gap-1 text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}<InfoTip label={ti('portfolio.tabs.chartTitle')}><p>{ti('portfolio.tabs.noChartShort')}</p></InfoTip></h2>
+                                <h2 className="flex items-center gap-1 text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}<InfoTip label={ti('portfolio.tabs.chartTitle')}><p>{ti('portfolio.navChart.help')}</p></InfoTip></h2>
                                 <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavPeriodButtonsFallback />} />}>
                                     <NavPeriodButtons promise={scores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} />
                                 </Suspense>
@@ -485,7 +485,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                             {/* Gráfico de área + aviso de reconstrucción */}
                             <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
-                                <NavChartBody promise={scores} chartPeriod={chartPeriod} totalGain={summary.totalGain} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} />
+                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} />
                             </Suspense>
                         </div>
 
