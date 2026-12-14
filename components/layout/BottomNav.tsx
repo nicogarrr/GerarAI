@@ -24,7 +24,7 @@ export default function BottomNav() {
             data-bottom-nav
             className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-800 bg-gray-950/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur md:hidden"
         >
-            <ul className="mx-auto grid max-w-md grid-cols-5">
+            <ul className="mx-auto grid h-[var(--bottom-nav-h)] max-w-md grid-cols-5">
                 {MOBILE_TAB_ITEMS.map((item) => {
                     const active = isNavHubActive(pathname, item.href);
                     return (
@@ -32,7 +32,7 @@ export default function BottomNav() {
                             <IntentLink
                                 href={item.href}
                                 aria-current={active ? (isNavItemExact(pathname, item.href) ? 'page' : 'true') : undefined}
-                                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 font-medium transition-colors ${
+                                className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-0.5 font-medium transition-colors ${
                                     active
                                         ? 'text-teal-300 before:absolute before:top-0 before:h-0.5 before:w-6 before:rounded-full before:bg-teal-400'
                                         : 'text-gray-500 hover:text-gray-300'

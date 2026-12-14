@@ -662,12 +662,15 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 rellena mientras haya burbujas esperando el chunk de markdown y
                 se vacía al terminar (un solo anuncio por episodio de carga). */}
             <div role="status" className="sr-only">{markdownLoadingCount > 0 ? t('brain.answerLoading') : ''}</div>
-            {/* Móvil (<sm): una sola fila de 60 px con áreas táctiles de 44 px; el
-                título y la pastilla de página se abrevian a la vista pero conservan
-                el texto completo para lectores de pantalla. Con selector abierto se reserva su ancho y
-                se ajustan los espacios sin recortar las etiquetas. */}
-            <CardHeader className="shrink-0 gap-1 space-y-0 px-2 py-2 sm:gap-0 sm:space-y-1.5 sm:p-4 border-b border-indigo-500/20 flex flex-row items-center justify-between bg-indigo-900/20">
-                <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 sm:flex-initial sm:gap-2">
+            {/* Móvil (<sm): áreas táctiles de 44 px; el título y la pastilla de
+                página se abrevian a la vista pero conservan el texto completo
+                para lectores de pantalla. La cabecera ENVUELVE (flex-wrap): con
+                flex-nowrap la suma icono+título+«Ticker»+pastilla+3 acciones
+                (44 px cada una) superaba los 390 px y el botón de cerrar
+                salía recortado fuera del panel. Ahora la pastilla baja a su
+                propia línea antes de empujar las acciones fuera. */}
+            <CardHeader className="shrink-0 gap-x-1 gap-y-1 space-y-0 px-2 py-2 sm:gap-y-1.5 sm:p-4 border-b border-indigo-500/20 flex flex-row flex-wrap items-center justify-between bg-indigo-900/20">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:flex-initial sm:gap-2">
                     <BrainGlassesIcon className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9" />
                     <CardTitle as="h2" id="global-brain-title" className="shrink-0 text-base font-semibold sm:text-lg">
                         <span aria-hidden="true" className="sm:hidden">{t('brain.panel.titleShort')}</span>
@@ -697,7 +700,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         </button>
                     )}
                     {reviewId ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200">
+                        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200">
                             {t('brain.panel.review', { id: reviewId })}
                             <button type="button" aria-label={t('brain.panel.removeReviewAria')} onClick={() => setReviewId(undefined)} className="inline-flex min-h-11 min-w-11 items-center justify-center text-indigo-400 hover:text-indigo-200 sm:min-h-0 sm:min-w-0">×</button>
                         </span>
@@ -708,7 +711,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                 href={viewingHref}
                                 data-testid="brain-page-context"
                                 title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
-                                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 min-w-0 max-w-28 rounded-full sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
+                                className="inline-flex min-h-11 min-w-0 max-w-full items-center justify-center gap-1 rounded-full min-[480px]:max-w-28 sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
                             >
                                 {viewingContent}
                             </Link>
@@ -716,7 +719,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             <span
                                 data-testid="brain-page-context"
                                 title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
-                                className="inline-flex min-w-0 shrink items-center gap-1 max-w-28 truncate rounded-full border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 sm:max-w-64"
+                                className="inline-flex min-w-0 max-w-full items-center gap-1 truncate rounded-full min-[480px]:max-w-28 border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 sm:max-w-64"
                             >
                                 {viewingContent}
                             </span>
