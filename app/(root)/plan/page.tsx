@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import PlanView from '@/components/plan/PlanView';
+import { ObjetivosFireCard } from '@/components/plan/ObjetivosFireCard';
+import { isObjetivosFireEnabled } from '@/lib/config/objetivos-fire';
 import { PlanCachedView } from '@/components/plan/PlanCachedView';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getPlan, getPlanContributionSplit, getPlanContributions, getPlanCurrencyContractEnabled, getPlanDrift } from '@/lib/actions/plan.actions';
@@ -70,6 +72,24 @@ export default async function PlanPage() {
 
             </header>
 
+            {isObjetivosFireEnabled() && drift && typeof drift.portfolio_value_base === 'number' ? (
+                <ObjetivosFireCard
+                    patrimonio={drift.portfolio_value_base}
+                    currency={typeof drift.base_currency === 'string' ? drift.base_currency : 'EUR'}
+                    aportacionMensualInicial={
+                        plan && typeof plan.monthly_contribution === 'number' &&
+                        (plan.monthly_contribution_currency == null ||
+                            String(plan.monthly_contribution_currency).toUpperCase() ===
+                                String(drift.base_currency ?? '').toUpperCase())
+                            ? plan.monthly_contribution
+                            : 0
+                    }
+                    horizonteAnosInicial={
+                        plan && typeof plan.horizon_years === 'number' ? plan.horizon_years : 20
+                    }
+                    deviations={Array.isArray(drift.deviations) ? drift.deviations : []}
+                />
+            ) : null}
             <PlanView
                 initialPlan={plan}
                 initialContributions={contributions}

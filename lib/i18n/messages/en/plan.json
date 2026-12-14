@@ -207,5 +207,33 @@
     "confirmDescription": "Only this plan record is deleted. Your portfolio and transactions are untouched."
   },
   "emptyNext": "In the meantime",
-  "emptyForecast": "Forecast"
+  "emptyForecast": "Forecast",
+  "objetivos": {
+    "title": "Goals and rebalancing",
+    "assumptionsLabel": "Calculation assumptions",
+    "assumptions": "Research with editable assumptions, not financial advice. The target is annual spending divided by the withdrawal rate. The projection assumes constant monthly contributions and a constant annual return before inflation and taxes; scenarios subtract and add 2 points to that return. Rebalancing shows the amount that would bring each weight to its target within its band; it places no orders.",
+    "annualSpend": "Annual spending ({currency})",
+    "withdrawalRate": "Withdrawal rate (%)",
+    "monthlyContribution": "Monthly contribution ({currency})",
+    "expectedReturn": "Assumed annual return (%)",
+    "horizonYears": "Horizon (years)",
+    "target": "Target wealth",
+    "progress": "Progress",
+    "reached": "Target reached with current wealth",
+    "remaining": "{amount} to go",
+    "requiredMonthly": "Required monthly contribution",
+    "yearsToTarget": "Years to target",
+    "beyondHorizon": "Over 100",
+    "scenario": "Return scenario",
+    "projected": "Projected wealth",
+    "invalidInputs": "Check the assumptions: positive spending and horizon, withdrawal rate between 0 and 10%.",
+    "rebalanceTitle": "Rebalancing to target weights",
+    "asset": "Asset",
+    "currentWeight": "Current weight",
+    "targetWeight": "Target weight",
+    "adjustment": "Adjustment to target",
+    "withinBand": "Within band",
+    "buy": "Buy",
+    "sell": "Sell"
+  }
 }

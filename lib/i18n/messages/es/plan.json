@@ -207,5 +207,33 @@
     "confirmDescription": "Se borra solo este registro del plan. No toca tu cartera ni tus movimientos."
   },
   "emptyNext": "Mientras tanto",
-  "emptyForecast": "Previsión"
+  "emptyForecast": "Previsión",
+  "objetivos": {
+    "title": "Objetivos y rebalanceo",
+    "assumptionsLabel": "Supuestos del cálculo",
+    "assumptions": "Investigación con supuestos editables, no asesoramiento financiero. El objetivo es el gasto anual dividido por la tasa de retirada. La proyección supone aportaciones mensuales constantes y una rentabilidad anual constante antes de inflación e impuestos; los escenarios restan y suman 2 puntos a esa rentabilidad. El rebalanceo muestra el importe que acercaría cada peso a su objetivo dentro de su banda; no emite órdenes.",
+    "annualSpend": "Gasto anual ({currency})",
+    "withdrawalRate": "Tasa de retirada (%)",
+    "monthlyContribution": "Aportación mensual ({currency})",
+    "expectedReturn": "Rentabilidad anual supuesta (%)",
+    "horizonYears": "Horizonte (años)",
+    "target": "Patrimonio objetivo",
+    "progress": "Progreso",
+    "reached": "Objetivo alcanzado con el patrimonio actual",
+    "remaining": "Faltan {amount}",
+    "requiredMonthly": "Aportación mensual necesaria",
+    "yearsToTarget": "Años hasta el objetivo",
+    "beyondHorizon": "Más de 100",
+    "scenario": "Escenario de rentabilidad",
+    "projected": "Patrimonio proyectado",
+    "invalidInputs": "Revisa los supuestos: gasto y horizonte positivos, tasa de retirada entre 0 y 10 %.",
+    "rebalanceTitle": "Rebalanceo a pesos objetivo",
+    "asset": "Activo",
+    "currentWeight": "Peso actual",
+    "targetWeight": "Peso objetivo",
+    "adjustment": "Ajuste al objetivo",
+    "withinBand": "Dentro de banda",
+    "buy": "Comprar",
+    "sell": "Vender"
+  }
 }
