@@ -21,7 +21,6 @@
  *
  * Módulo PURO: sin imports de servidor, para probarlo con node --test.
  */
-// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import type { LiveQuoteSpec } from './live-quotes.ts';
 
 /**

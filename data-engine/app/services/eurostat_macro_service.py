@@ -21,7 +21,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from app.core.local_date import local_today
@@ -37,7 +37,7 @@ MAX_AGE_DAYS_QUARTERLY = 160
 # Cache corta DECLARADA (no medida): Eurostat actualiza paro y PIB como mucho una vez al dia,
 # y cada carga de la pagina hacia 2 llamadas. Solo se guardan respuestas buenas; un fallo no.
 CACHE_TTL_SECONDS = 6 * 3600
-_cache: dict[str, tuple[float, EurostatSeries]] = {}
+_cache: dict[str, tuple[float, EurostatSeries, str]] = {}
 
 
 def clear_cache() -> None:
@@ -180,7 +180,7 @@ def build_indicator(spec: IndicatorSpec, series: EurostatSeries, today: date) ->
         avisos.append(
             f"Eurostat aún no publica {period_text(newest.period)}; se muestra {period_text(last.period)}."
         )
-    if end is None or (today - end).days > limit:
+    if end is None or end > today or (today - end).days > limit:
         estado = "desfasado"
         avisos.append(f"Dato desfasado: el último periodo publicado es {period_text(last.period)}.")
     return {
@@ -216,6 +216,8 @@ async def get_eurostat_indicators(
     client: EurostatClient | None = None,
     today: date | None = None,
     monotonic: Callable[[], float] = time.monotonic,
+    *,
+    unemployment_only: bool = False,
 ) -> dict[str, Any]:
     client = client or EurostatClient()
     today = today or local_today()
@@ -223,15 +225,19 @@ async def get_eurostat_indicators(
     async def one(spec: IndicatorSpec) -> dict[str, Any]:
         hit = _cache.get(spec.id)
         if hit is not None and 0 <= monotonic() - hit[0] < CACHE_TTL_SECONDS:
-            return build_indicator(spec, hit[1], today)
+            item = build_indicator(spec, hit[1], today)
+            return {**item, "consultado_en": hit[2]} if unemployment_only else item
         try:
             series = await client.series(spec.dataset, geo=spec.geo, since=spec.since, filters=spec.filters)
         except (EurostatError, UpstreamRateLimited):
             return _unavailable(spec, "Eurostat no responde ahora mismo. No se muestra ninguna cifra.")
-        _cache[spec.id] = (monotonic(), series)
-        return build_indicator(spec, series, today)
+        fetched_at = datetime.now(UTC).isoformat()
+        _cache[spec.id] = (monotonic(), series, fetched_at)
+        item = build_indicator(spec, series, today)
+        return {**item, "consultado_en": fetched_at} if unemployment_only else item
 
-    indicators = list(await asyncio.gather(*(one(s) for s in SPECS)))
+    specs = tuple(s for s in SPECS if s.dataset == "une_rt_m") if unemployment_only else SPECS
+    indicators = list(await asyncio.gather(*(one(s) for s in specs)))
     shown = sum(1 for i in indicators if i["estado"] in ("ok", "desfasado"))
     status = (
         "ok"

@@ -127,6 +127,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
         ageSeconds: age,
         sameDay: timed && day === dayFormatter.format(reference),
     });
+    const publishedDelay = publishedDelayMinutes(spec);
     const session = sessionLabel(quote.session, t);
     return (
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
@@ -137,15 +138,15 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     {day && day !== dayFormatter.format(reference) ? (
                         <span className="block text-amber-300">{t('markets.live.earlierDate', { date: day })}</span>
                     ) : null}
-                    {delayState === 'older-than-published' ? (
+                    {delayState === 'older-than-published' && publishedDelay !== null ? (
                         <span className="block text-amber-300">
                             {t('markets.live.olderThanPublished')}
                             {/* Detalle accesible de la clase esperada: la etiqueta visible
                                 solo habla de edad; la clase publicada va en texto oculto. */}
                             <span className="sr-only">
-                                {publishedDelayMinutes(spec) === 0
+                                {publishedDelay === 0
                                     ? ` ${t('markets.live.expectedImmediate')}`
-                                    : ` ${t('markets.live.expectedMinutes', { minutes: publishedDelayMinutes(spec) })}`}
+                                    : ` ${t('markets.live.expectedMinutes', { minutes: publishedDelay })}`}
                             </span>
                         </span>
                     ) : null}

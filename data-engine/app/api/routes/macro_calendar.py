@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -64,8 +65,12 @@ async def macro_events(
 
 
 @router.get("/eurostat")
-async def eurostat_indicators() -> dict:
+async def eurostat_indicators(
+    subset: Literal["unemployment"] | None = None,
+) -> dict:
     """Paro y PIB del area euro (Eurostat) con fuente y fecha del dato; N/D con aviso."""
+    if subset == "unemployment":
+        return await eurostat_macro_service.get_eurostat_indicators(unemployment_only=True)
     return await eurostat_macro_service.get_eurostat_indicators()
 
 
@@ -142,8 +147,10 @@ async def cot_indicators() -> dict:
 
 
 @router.get("/ecb")
-async def ecb_indicators() -> dict:
+async def ecb_indicators(subset: Literal["mro"] | None = None) -> dict:
     """Tipo del BCE, Euribor 3M y bono AAA a 10 anos con fuente y periodo; N/D con aviso."""
+    if subset == "mro":
+        return await ecb_macro_service.get_ecb_indicators(mro_only=True)
     return await ecb_macro_service.get_ecb_indicators()
 
 
