@@ -37,7 +37,7 @@ describe('fetchDeliveryChannels', () => {
             fetchDeliveryChannels(),
         ]);
         expect(spy).toHaveBeenCalledTimes(1);
-        expect(spy).toHaveBeenCalledWith('/api/alerts/delivery-channels', { cache: 'no-store' });
+        expect(spy).toHaveBeenCalledWith('/api/alerts/delivery-channels', { cache: 'no-store', signal: expect.any(AbortSignal) });
         expect(a).toEqual(DATA);
         expect(b).toBe(a); // misma promesa compartida, mismo objeto
         expect(c).toBe(a);
@@ -48,6 +48,20 @@ describe('fetchDeliveryChannels', () => {
         vi.stubGlobal('fetch', spy);
         await fetchDeliveryChannels();
         await fetchDeliveryChannels();
+        expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('una comprobación antes de escribir no reutiliza una lectura anterior aún en vuelo', async () => {
+        let finish!: (value: Response) => void;
+        const older = new Promise<Response>(resolve => { finish = resolve; });
+        const fresh = { ...DATA, telegramConfigured: false };
+        const spy = vi.fn().mockReturnValueOnce(older).mockResolvedValueOnce(okResponse(fresh));
+        vi.stubGlobal('fetch', spy);
+        const first = fetchDeliveryChannels();
+        const check = fetchDeliveryChannels({ fresh: true });
+        finish(okResponse(DATA));
+        await expect(first).resolves.toEqual(DATA);
+        await expect(check).resolves.toEqual(fresh);
         expect(spy).toHaveBeenCalledTimes(2);
     });
 

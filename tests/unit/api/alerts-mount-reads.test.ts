@@ -160,6 +160,7 @@ describe('GET /api/alerts/delivery-channels', () => {
         h.requireAuthenticatedUser.mockRejectedValue(new AuthenticationError());
         const res = await channelsGET();
         expect(res.status).toBe(401);
+        expect(h.getTelegramStatus).not.toHaveBeenCalled();
         expect(h.getTelegramSubscriptions).not.toHaveBeenCalled();
         expect(h.getEmailAlertStatus).not.toHaveBeenCalled();
         expect(h.getPushStatus).not.toHaveBeenCalled();
@@ -169,7 +170,7 @@ describe('GET /api/alerts/delivery-channels', () => {
         const res = await channelsGET();
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({
-            data: { telegramSubs: subs, emailStatus, pushStatus },
+            data: { telegramConfigured: true, telegramSubs: subs, emailStatus, pushStatus },
             error: null,
         });
         expect(res.headers.get('Cache-Control')).toBe('no-store');
@@ -179,7 +180,15 @@ describe('GET /api/alerts/delivery-channels', () => {
         h.getEmailAlertStatus.mockRejectedValue(new Error('smtp down'));
         const res = await channelsGET();
         expect(await res.json()).toEqual({
-            data: { telegramSubs: subs, emailStatus: null, pushStatus },
+            data: { telegramConfigured: true, telegramSubs: subs, emailStatus: null, pushStatus },
+            error: null,
+        });
+    });
+
+    it('no confunde un fallo del estado de Telegram con un servidor apagado', async () => {
+        h.getTelegramStatus.mockRejectedValue(new Error('offline'));
+        expect(await (await channelsGET()).json()).toEqual({
+            data: { telegramConfigured: null, telegramSubs: subs, emailStatus, pushStatus },
             error: null,
         });
     });

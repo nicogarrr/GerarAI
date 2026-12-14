@@ -3,6 +3,8 @@ import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import type { PushStatus } from '@/lib/actions/push.actions';
 
 export type DeliveryChannelsData = {
+    /** Configuración del servidor; ausente en la ruta anterior, null si falló la consulta. */
+    telegramConfigured?: boolean | null;
     telegramSubs: TelegramSubscription[] | null;
     emailStatus: EmailAlertStatus | null;
     pushStatus: PushStatus | null;
@@ -29,9 +31,11 @@ export const DELIVERY_CHANNELS_TIMEOUT_MS = 15_000;
  *  7-dic-2026: la página encadenaba 6 POSTs, ~3,4 s). Lanza ante error de
  *  sección, HTTP o timeout; un canal ausente llega como null y lo trata su
  *  componente, como el catch que cada uno ya tenía. */
-export function fetchDeliveryChannels(): Promise<DeliveryChannelsData> {
-    if (!inflight) {
-        inflight = (async () => {
+export function fetchDeliveryChannels({ fresh = false } = {}): Promise<DeliveryChannelsData> {
+    // Antes de activar preferencias no sirve una petición iniciada antes
+    // del clic: el usuario podría haber desvinculado el chat en otra pestaña.
+    if (!inflight || fresh) {
+        const request: Promise<DeliveryChannelsData> = (async () => {
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), DELIVERY_CHANNELS_TIMEOUT_MS);
             try {
@@ -48,7 +52,10 @@ export function fetchDeliveryChannels(): Promise<DeliveryChannelsData> {
             } finally {
                 clearTimeout(timeout);
             }
-        })().finally(() => { inflight = null; });
+        })().finally(() => {
+            if (inflight === request) inflight = null;
+        });
+        inflight = request;
     }
     return inflight;
 }

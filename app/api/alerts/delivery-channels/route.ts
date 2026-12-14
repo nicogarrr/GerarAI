@@ -1,6 +1,6 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
+import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
 import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import { getPushStatus } from '@/lib/actions/push.actions';
 import { sectionResponse } from '@/lib/home/section-response';
@@ -17,16 +17,19 @@ async function getHandler() {
     const timer = createServerTimer();
     await requireAuthenticatedUser();
     timer.lap('auth');
-    return sectionResponse(
+    return sectionResponse<DeliveryChannelsData>(
         async () => {
-            const [telegramSubs, emailStatus, pushStatus] = await Promise.all([
+            const [telegramStatus, telegramSubs, emailStatus, pushStatus] = await Promise.all([
+                // Misma lectura por usuario que /overview; un chat guardado
+                // no acredita la configuración del servidor ni una entrega.
+                getTelegramStatus().catch(() => null),
                 getTelegramSubscriptions().catch(() => null),
                 getEmailAlertStatus().catch(() => null),
                 getPushStatus().catch(() => null),
             ]);
-            return { telegramSubs, emailStatus, pushStatus };
+            return { telegramConfigured: telegramStatus?.configured ?? null, telegramSubs, emailStatus, pushStatus };
         },
-        { telegramSubs: null, emailStatus: null, pushStatus: null } as DeliveryChannelsData,
+        { telegramConfigured: null, telegramSubs: null, emailStatus: null, pushStatus: null },
         timer,
     );
 }
