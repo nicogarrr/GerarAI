@@ -29,7 +29,8 @@ const CARRILES = [
 
 function carrilHref(lane: NewsLane, ticker?: string | null): string {
   const query = new URLSearchParams();
-  if (lane) query.set('lane', lane);
+  // «Todas» explícita: sin lane la página entra por «Para ti» por defecto.
+  query.set('lane', lane ?? 'todas');
   if (ticker) query.set('ticker', ticker);
   const text = query.toString();
   return text ? `/research/news?${text}` : '/research/news';
@@ -56,7 +57,7 @@ const PAGER_OFF = 'inline-flex min-h-11 min-w-11 items-center rounded-lg border 
 
 function newsPageHref(lane: NewsLane, page: number, ticker?: string | null): string {
   const query = new URLSearchParams();
-  if (lane) query.set('lane', lane);
+  query.set('lane', lane ?? 'todas');
   if (ticker) query.set('ticker', ticker);
   if (page > 1) query.set('pagina', String(page));
   const text = query.toString();
