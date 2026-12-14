@@ -86,6 +86,42 @@ describe('hub de Comunidad', () => {
     expect(estrategiaPage).toContain('<FinancialGoalsPanel />');
   });
 
+  it('listas compartibles: el alta va plegada, no domina Comunidad sin listas', () => {
+    const sharedLists = readFileSync(
+      join(process.cwd(), 'components/research/SharedListsPanel.tsx'), 'utf8',
+    );
+    expect(sharedLists).toContain('shared-lists-create-details');
+  });
+
+  it('estrategia sin veredictos: vacío discriminante y objetivos plegados', () => {
+    const estrategiaPage = readFileSync(
+      join(process.cwd(), 'app/(root)/propicks/estrategias/page.tsx'), 'utf8',
+    );
+    expect(estrategiaPage).toContain('parseStrategyPanel');
+    expect(estrategiaPage).toContain('emptyReady');
+    expect(estrategiaPage).toContain('emptyMissing');
+    const goals = readFileSync(
+      join(process.cwd(), 'components/research/FinancialGoalsPanel.tsx'), 'utf8',
+    );
+    expect(goals).toContain('goals-create-details');
+  });
+
+  it('grafo sin nodos: fila compacta sin stats a cero ni tabla de relaciones vacía', () => {
+    const grafoPage = readFileSync(
+      join(process.cwd(), 'app/(root)/knowledge-graph/page.tsx'), 'utf8',
+    );
+    expect(grafoPage).toContain('knowledge-graph-empty');
+    expect(grafoPage).toContain('knowledge-graph-no-edges');
+    expect(grafoPage).not.toContain('p-10 text-center');
+  });
+
+  it('cartera de Inicio compacta: total y G/P en una fila de cifras', () => {
+    const overview = readFileSync(
+      join(process.cwd(), 'components/PersonalizedOverview.tsx'), 'utf8',
+    );
+    expect(overview).toContain('home-portfolio-compact');
+  });
+
   it('tiene etiqueta y textos del hub en es y en', () => {
     expect(navEs.items.comunidad).toBe('Comunidad');
     expect(navEn.items.comunidad).toBe('Community');

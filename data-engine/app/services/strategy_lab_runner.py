@@ -18,7 +18,7 @@ import hashlib
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.benchmark_price import BenchmarkPrice
@@ -79,6 +79,48 @@ def cargar_panel(db: Session) -> dict[str, Any]:
     ).hexdigest()
     return {"estado": "ok", "fechas": fechas, "precios": precios, "tipos": {"TBILL": tbill},
             "huella": huella, "descartadas_tbill": descartadas, "avisos": list(AVISOS)}
+
+
+def panel_resumen(db: Session) -> dict[str, Any]:
+    """Estado del panel sin cargarlo entero: qué series hay y cuántas
+    sesiones comparten los 8 ETFs. Solo agregados SQL (la página de
+    Estrategia lo usa para explicar un vacío sin fingir una auditoría:
+    faltan series concretas o los datos están listos y falta correrla).
+    """
+    simbolos = (*ETFS_8, TBILL_SYMBOL)
+    filas = db.execute(
+        select(BenchmarkPrice.symbol, func.count(), func.min(BenchmarkPrice.date),
+               func.max(BenchmarkPrice.date))
+        .where(BenchmarkPrice.symbol.in_(simbolos), BenchmarkPrice.adj_close.isnot(None))
+        .group_by(BenchmarkPrice.symbol)
+    ).all()
+    series = {s: {"sesiones": 0, "desde": None, "hasta": None} for s in simbolos}
+    for sym, n, desde, hasta in filas:
+        series[sym] = {"sesiones": int(n),
+                       "desde": desde.isoformat() if desde else None,
+                       "hasta": hasta.isoformat() if hasta else None}
+    faltan = [s for s in simbolos if series[s]["sesiones"] == 0]
+    comunes = 0
+    desde_comun = hasta_comun = None
+    if not faltan:
+        sub = (
+            select(BenchmarkPrice.date)
+            .where(BenchmarkPrice.symbol.in_(ETFS_8), BenchmarkPrice.adj_close.isnot(None))
+            .group_by(BenchmarkPrice.date)
+            .having(func.count(func.distinct(BenchmarkPrice.symbol)) == len(ETFS_8))
+            .subquery()
+        )
+        n, desde_comun, hasta_comun = db.execute(
+            select(func.count(), func.min(sub.c.date), func.max(sub.c.date))
+        ).one()
+        comunes = int(n or 0)
+    listo = not faltan and comunes > 0
+    return {"estado": "listo" if listo else "datos_pendientes",
+            "faltan": faltan if faltan else ([] if comunes else ["fechas_comunes"]),
+            "sesiones_comunes": comunes,
+            "desde": desde_comun.isoformat() if desde_comun else None,
+            "hasta": hasta_comun.isoformat() if hasta_comun else None,
+            "series": series}
 
 
 def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],

@@ -222,3 +222,31 @@ export function parseStrategyAudits(payload: unknown): StrategyAudit[] {
     if (!Array.isArray(list)) return [];
     return list.map(parseStrategyAudit).filter((x): x is StrategyAudit => x !== null);
 }
+
+/** Estado del panel de datos cuando aún no hay veredictos: distingue
+ * «faltan series» de «datos listos, auditoría sin correr». Null si el
+ * payload no lo trae o no es fiable (la página cae al vacío genérico). */
+export type StrategyPanel = {
+    ready: boolean;
+    missing: string[];
+    commonSessions: number | null;
+    from: string | null;
+    to: string | null;
+};
+
+export function parseStrategyPanel(payload: unknown): StrategyPanel | null {
+    const panel = rec(rec(payload)?.panel);
+    if (!panel) return null;
+    const missing = Array.isArray(panel.faltan)
+        ? panel.faltan.filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+        : [];
+    const sessions = finiteOrNull(panel.sesiones_comunes);
+    if (panel.estado !== 'listo' && panel.estado !== 'datos_pendientes') return null;
+    return {
+        ready: panel.estado === 'listo' && missing.length === 0,
+        missing,
+        commonSessions: sessions !== null && sessions >= 0 ? Math.trunc(sessions) : null,
+        from: strOrNull(panel.desde),
+        to: strOrNull(panel.hasta),
+    };
+}

@@ -132,8 +132,14 @@ export function FinancialGoalsPanel() {
           })}
         </ul>
       )}
+      {/* El alta va plegada: un formulario de 4 campos siempre abierto
+          dominaba Estrategia incluso sin objetivos. Un toque lo abre. */}
+      <details className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-2" data-testid="goals-create-details">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+          {t('research.goals.create')}
+        </summary>
       <form
-        className="grid gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:grid-cols-2"
+        className="grid gap-3 pb-2 pt-1 sm:grid-cols-2"
         onSubmit={(event) => { event.preventDefault(); void create(); }}
       >
         <label className="text-sm text-gray-300">
@@ -162,6 +168,7 @@ export function FinancialGoalsPanel() {
         </button>
         <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
       </form>
+      </details>
     </section>
   );
 }

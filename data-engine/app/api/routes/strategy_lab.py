@@ -24,7 +24,7 @@ from app.models.strategy_lab_verdict import StrategyLabVerdict
 from app.services.strategy_lab_comparison import compare_verdicts
 from app.services.strategy_lab_data_quality import ticker_report, universe_report
 from app.services.strategy_lab_prereg import registrar
-from app.services.strategy_lab_runner import VERSION, cargar_panel, ejecutar_lote
+from app.services.strategy_lab_runner import VERSION, cargar_panel, ejecutar_lote, panel_resumen
 from app.services.strategy_lab_universe import point_in_time_universe
 
 router = APIRouter()
@@ -63,7 +63,12 @@ def _verdict_rows(db: Session, limit: int) -> list[dict]:
 async def verdicts(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)) -> dict:
     """Veredictos guardados, el mas reciente primero. Solo lectura; nada se recalcula."""
     rows = await run_in_threadpool(_verdict_rows, db, limit)
-    return {"count": len(rows), "verdicts": rows}
+    if rows:
+        return {"count": len(rows), "verdicts": rows}
+    # Sin veredictos, la página necesita distinguir «faltan datos» de
+    # «datos listos, auditoría sin correr»: el resumen del panel lo dice
+    # con series y sesiones reales, sin ejecutar nada.
+    return {"count": 0, "verdicts": [], "panel": await run_in_threadpool(panel_resumen, db)}
 
 
 @router.get("/comparison")

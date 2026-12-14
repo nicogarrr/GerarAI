@@ -132,7 +132,9 @@
     "isolatedHint": "Estos nodos existen pero ninguna relación los une al resto todavía. Se pliegan para que el dibujo enseñe la parte conectada.",
     "sparseTitle": "El grafo aún tiene pocas relaciones",
     "sparseHint": "Las relaciones salen de tus datos: sector e industria de cada empresa, comparables, indicadores seguidos, decisiones, lecciones y principios. Pulsa «Sincronizar grafo» para reconstruirlo con lo que ya tienes guardado.",
-    "allTypes": "Todos los tipos"
+    "allTypes": "Todos los tipos",
+    "emptyCompact": "El grafo todavía no tiene nodos con estos filtros. Sincronízalo o quita el filtro para ver las relaciones guardadas.",
+    "noEdgesCompact": "Nodos sin relaciones entre ellos con estos filtros."
   },
   "nodeType": {
     "company": "Empresa",

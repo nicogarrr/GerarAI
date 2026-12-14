@@ -28,7 +28,34 @@ def _res(dsr=0.9):
 
 
 def test_verdicts_vacio(db):
-    assert asyncio.run(route.verdicts(20, db)) == {"count": 0, "verdicts": []}
+    out = asyncio.run(route.verdicts(20, db))
+    assert out["count"] == 0 and out["verdicts"] == []
+    # El vacío discrimina: sin series, el panel nombra las 9 que faltan.
+    assert out["panel"]["estado"] == "datos_pendientes"
+    assert out["panel"]["faltan"] == ["SPY", "EFA", "EEM", "VNQ", "TLT", "IEF", "GLD", "DBC", "DTB3"]
+    assert out["panel"]["sesiones_comunes"] == 0
+
+
+def test_verdicts_vacio_con_datos_listos(db):
+    from tests.test_strategy_lab_runner import _sembrar
+
+    dias = _sembrar(db, 300)
+    out = asyncio.run(route.verdicts(20, db))
+    assert out["count"] == 0
+    panel = out["panel"]
+    assert panel["estado"] == "listo" and panel["faltan"] == []
+    assert panel["sesiones_comunes"] == 300
+    assert panel["desde"] == dias[0].isoformat() and panel["hasta"] == dias[-1].isoformat()
+    assert panel["series"]["SPY"]["sesiones"] == 300
+
+
+def test_verdicts_vacio_falta_una_serie(db):
+    from tests.test_strategy_lab_runner import _sembrar
+
+    _sembrar(db, 300, omitir=("GLD",))
+    panel = asyncio.run(route.verdicts(20, db))["panel"]
+    assert panel["estado"] == "datos_pendientes" and panel["faltan"] == ["GLD"]
+    assert panel["series"]["SPY"]["sesiones"] == 300
 
 
 def test_verdicts_orden_limite_y_campos(db):
@@ -65,7 +92,8 @@ def test_post_runs_escribe_solo_en_el_tenant_de_la_sesion(db):
     assert {r.tenant_id for r in db.scalars(select(StrategyLabVerdict)).all()} == {1}
     assert asyncio.run(route.verdicts(20, db))["count"] == 3
     db.info["tenant_id"] = 2
-    assert asyncio.run(route.verdicts(20, db)) == {"count": 0, "verdicts": []}
+    vacio = asyncio.run(route.verdicts(20, db))
+    assert vacio["count"] == 0 and vacio["verdicts"] == []
     db.info["tenant_id"] = 1
 
 

@@ -22,16 +22,6 @@ interface PortfolioScoresProps {
     loadError?: string | null;
 }
 
-// Columnas según cuántos indicadores hay: con uno solo, una caja en una
-// rejilla de cinco dejaba media pantalla vacía y se leía como un error.
-const GRID_COLS: Record<number, string> = {
-    1: 'sm:grid-cols-1 sm:max-w-xs',
-    2: 'sm:grid-cols-2',
-    3: 'sm:grid-cols-3',
-    4: 'sm:grid-cols-4',
-    5: 'sm:grid-cols-5',
-};
-
 export default function PortfolioScores({ scores, loadError }: PortfolioScoresProps) {
     const ti = useT();
     const f = useFormat();
@@ -105,30 +95,52 @@ export default function PortfolioScores({ scores, loadError }: PortfolioScoresPr
                     </>
                 ) : (
                     <>
-                        <div className={`grid grid-cols-2 gap-4 ${GRID_COLS[present.length] ?? 'sm:grid-cols-5'}`}>
+                        {/* Filas, no cajas: cinco cajas con icono y cifra
+                            grande ocupaban media pantalla para cinco números
+                            comparables. Cada fila: factor, barra 0-100 y
+                            valor; la lectura discriminante (más fuerte y
+                            más débil) va en una línea encima. */}
+                        {(() => {
+                            const scored = present.filter((item) => !item.isPercent);
+                            if (scored.length < 2) return null;
+                            const sorted = [...scored].sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+                            const strong = sorted[0];
+                            const weak = sorted[sorted.length - 1];
+                            return (
+                                <p className="mb-2 text-sm text-gray-300" data-testid="portfolio-scores-strongest-weakest">
+                                    {ti('portfolio.scoresExtra.strongestWeakest', {
+                                        strong: strong.label,
+                                        strongValue: f.formatNumber(strong.value, { maximumFractionDigits: 0 }),
+                                        weak: weak.label,
+                                        weakValue: f.formatNumber(weak.value, { maximumFractionDigits: 0 }),
+                                    })}
+                                </p>
+                            );
+                        })()}
+                        <ul className="divide-y divide-gray-800">
                             {present.map((item) => {
                                 const display = portfolioScoreDisplay(item.value, item.isPercent);
                                 if (display.kind === 'no-data') return null;
                                 return (
-                                    <div key={item.key} className="text-center p-3 bg-gray-900/50 rounded-lg">
-                                        <item.icon className={`h-6 w-6 mx-auto mb-2 ${item.color}`} />
-                                        <div className="text-2xl font-bold text-gray-100">
+                                    <li key={item.key} className="flex min-h-11 items-center gap-3 py-1.5">
+                                        <item.icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${item.color}`} />
+                                        <span className="w-36 shrink-0 text-sm text-gray-300 sm:w-44">{item.label}</span>
+                                        {display.isPercent ? (
+                                            <span className="min-w-0 flex-1" aria-hidden="true" />
+                                        ) : (
+                                            <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-800" aria-hidden="true">
+                                                <span className={`block h-full rounded-full ${item.bar}`} style={{ width: `${Math.max(0, Math.min(100, display.value))}%` }} />
+                                            </span>
+                                        )}
+                                        <span className="shrink-0 text-base font-bold tabular-nums text-gray-100">
                                             {display.isPercent
                                                 ? f.formatPercent(display.value, { fromRatio: false, digits: 2, signDisplay: 'always' })
                                                 : <>{f.formatNumber(display.value, { maximumFractionDigits: 0 })}<span className="text-sm font-medium text-gray-400">/100</span></>}
-                                        </div>
-                                        {/* La escala, visible: la barra sitúa la banda
-                                            entre 0 y 100 sin leer la explicación. */}
-                                        {display.isPercent ? null : (
-                                            <div className="mx-auto mt-2 h-1.5 max-w-28 overflow-hidden rounded-full bg-gray-800" aria-hidden="true">
-                                                <div className={`h-full rounded-full ${item.bar}`} style={{ width: `${Math.max(0, Math.min(100, display.value))}%` }} />
-                                            </div>
-                                        )}
-                                        <div className="mt-2 text-sm text-gray-400">{item.label}</div>
-                                    </div>
+                                        </span>
+                                    </li>
                                 );
                             })}
-                        </div>
+                        </ul>
                         {missingLines}
                     </>
                 )}

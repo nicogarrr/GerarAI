@@ -360,9 +360,27 @@ export default function RadarDcaView() {
             )}
 
             {!loading && !error && result && result.items.length === 0 && (
-                <Card className="p-6 text-sm text-gray-400">
-                    {t('propicks.radarDca.empty')}
-                </Card>
+                // Vacío discriminante: no es lo mismo «tus filtros lo tapan»
+                // que «no hay barrido» o «nadie está en zona». Cada caso dice
+                // su causa y, si hay filtros, la acción de quitarlos.
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2" data-testid="radar-dca-empty">
+                    <p className="min-w-0 flex-1 text-sm text-gray-400">
+                        {result.coverage.evaluated === 0
+                            ? t('propicks.radarDca.emptyNoSweep')
+                            : (level !== null || sector !== '' || outsideTracked || qualityClear)
+                                ? t('propicks.radarDca.emptyFiltered')
+                                : t('propicks.radarDca.emptyUniverse')}
+                    </p>
+                    {(level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && (
+                        <Button
+                            className="min-h-[44px] shrink-0"
+                            variant="outline"
+                            onClick={() => updateFilters({ level: null, sector: '', outsideTracked: false, qualityClear: false })}
+                        >
+                            {t('propicks.radarDca.clearFilters')}
+                        </Button>
+                    )}
+                </div>
             )}
 
             {!loading && !error && result && result.items.length > 0 && (
