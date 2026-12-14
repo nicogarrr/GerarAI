@@ -166,8 +166,12 @@ export default async function InsiderPage({ searchParams }: PageProps) {
                     />
                     {!ticker ? (
                         <>
-                            <InsiderOperationsView days={365} result={operations} />
+                            {/* Pestañas y filtros arriba controlan este feed:
+                                va justo debajo, no tras el agregado anual
+                                (365 días fijos, sin filtrar por lado/periodo),
+                                que quedaba entre los filtros y lo filtrado. */}
                             <InsiderFeed days={days} feed={feed} showFilters={false} side={side} />
+                            <InsiderOperationsView days={365} result={operations} />
                         </>
                     ) : null}
                 </>
