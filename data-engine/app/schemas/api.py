@@ -2186,6 +2186,11 @@ class PortfolioPositionItemOut(BaseModel):
     holding_days: int | None
     fiscal_bucket: Literal["corto_plazo", "largo_plazo"] | None
     quote_missing: bool
+    # Procedencia del precio de valoracion: fuente y hora de registro del
+    # cierre de market_prices en la fecha as_of. Null si el precio no viene
+    # de un cierre registrado (marca de operacion o sin fila).
+    price_source: str | None = None
+    price_registered_at: str | None = None
     # "last_sell": el precio es el de una venta ejecutada y la G/P es una
     # estimación observable; None: sin cotización y sin marca publicable.
     pnl_basis: Literal["last_sell"] | None
@@ -2803,6 +2808,9 @@ class ScreenerRealItemOut(BaseModel):
     priceAsOf: float | None
     priceTimestampKind: Literal["daily_candle_open", "quote"]
     priceDate: str | None
+    # Procedencia del precio de ESTA fila: la cabecera de la pagina no puede
+    # declarar una fuente unica si el proveedor activo cambia por fila.
+    priceSource: str | None = None
     currency: str | None
     change: float | None
     changePercent: float | None
