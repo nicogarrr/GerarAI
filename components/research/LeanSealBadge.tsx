@@ -129,7 +129,7 @@ export function ExpertRivalAssumptions({
                                     </span>
                                 </>
                             ) : (
-                                <span className="text-amber-300">{t('research.rivalAssumptions.unverified')}</span>
+                                <span className="text-gray-400">{t('research.rivalAssumptions.unverified')}</span>
                             )}
                         </li>
                     );
