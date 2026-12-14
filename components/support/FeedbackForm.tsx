@@ -87,16 +87,16 @@ export default function FeedbackForm() {
                 <p role="status" className="mt-3 text-sm text-teal-300">{t('help.feedback.sent')}</p>
             ) : null}
             {state === 'auth' ? (
-                <p role="alert" className="mt-3 text-sm text-amber-300">
+                <p role="alert" className="mt-3 text-sm text-gray-400">
                     {t('help.feedback.authRequired')}{' '}
                     <Link href="/sign-in" className="underline">{t('help.feedback.signIn')}</Link>
                 </p>
             ) : null}
             {state === 'unavailable' ? (
-                <p role="alert" className="mt-3 text-sm text-amber-300">{t('help.feedback.unavailable')}</p>
+                <p role="alert" className="mt-3 text-sm text-gray-400">{t('help.feedback.unavailable')}</p>
             ) : null}
             {state === 'limited' ? (
-                <p role="alert" className="mt-3 text-sm text-amber-300">{t('help.feedback.limited')}</p>
+                <p role="alert" className="mt-3 text-sm text-gray-400">{t('help.feedback.limited')}</p>
             ) : null}
             {state === 'failed' ? (
                 <p role="alert" className="mt-3 text-sm text-red-300">{t('help.feedback.failed')}</p>
