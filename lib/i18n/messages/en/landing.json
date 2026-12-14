@@ -132,7 +132,7 @@
     "metaTitle": "Reset password",
     "metaDescription": "How to recover access to your GerarAI account.",
     "h1": "Reset password",
-    "bodyConfigured": "If your account has an associated email, we will send you a one-time link. For security we do not confirm whether an email is registered.",
+    "bodyConfigured": "If your account has an associated email, we will send you a one-time link that expires in 1 hour. If it does not arrive within a few minutes, check your spam or junk folder. For security we do not confirm whether an email is registered.",
     "bodyUnconfigured": "This deployment has no outgoing mail configured, so we cannot send you any reset link. If you are already signed in, change your password from Security; if you cannot sign in, use the support channel."
   },
   "resetPassword": {
