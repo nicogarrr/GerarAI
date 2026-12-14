@@ -435,5 +435,42 @@
         "actualizado": "Dato más reciente del proveedor: {time} (hora de Madrid)",
         "sinDatos": "Todavía no hay índices con cambio medible en esta sesión. La lectura aparecerá en cuanto el proveedor publique cotizaciones con cierre de referencia.",
         "verMercados": "Ver todos los mercados"
+    },
+    "resumenes": {
+        "metaTitle": "Resúmenes de sesión",
+        "metaDescription": "Resumen del mercado antes de la apertura, a mediodía, al cierre y semanal, con el pulso de índices y redacción IA opcional.",
+        "description": "Cuatro momentos en hora de Madrid: antes de la apertura europea, a mediodía con los futuros de Estados Unidos, al cierre y el domingo con el balance semanal. El resumen de datos sale del pulso de índices de Mercados; la redacción IA se genera solo cuando la pides y, si el Cerebro está en pausa, se declara el motivo y la fecha de vuelta.",
+        "vigente": "Resumen vigente",
+        "siguiente": "Siguiente: {slot} a las {hora} (hora de Madrid)",
+        "siguienteManana": "Siguiente: {slot} mañana a las {hora} (hora de Madrid)",
+        "slots": {
+            "preapertura": {
+                "nombre": "Antes de la apertura",
+                "detalle": "Cómo viene el día: Asia, futuros y referencias de la jornada."
+            },
+            "mediodia": {
+                "nombre": "Mediodía",
+                "detalle": "Europa en marcha y futuros de Estados Unidos antes de su apertura."
+            },
+            "cierre": {
+                "nombre": "Cierre",
+                "detalle": "Balance de la sesión europea y estadounidense."
+            },
+            "semanal": {
+                "nombre": "Semanal",
+                "detalle": "Balance de la semana y referencias de la semana entrante."
+            }
+        },
+        "diasLaborables": "Lunes a viernes",
+        "domingo": "Domingo",
+        "datosTitulo": "Resumen de datos",
+        "iaTitulo": "Redacción IA",
+        "iaGenerar": "Generar redacción IA",
+        "iaGenerando": "Generando…",
+        "iaEnPausa": "La redacción IA está en pausa. El resumen de datos sigue disponible.",
+        "iaVuelve": "Vuelve el {date}.",
+        "iaError": "No se ha podido generar la redacción. Inténtalo de nuevo más tarde.",
+        "iaFuentes": "Fuentes citadas: {count}",
+        "verHoy": "Ver el pulso de hoy"
     }
 }

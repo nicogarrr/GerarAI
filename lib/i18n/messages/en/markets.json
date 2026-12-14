@@ -435,5 +435,42 @@
         "actualizado": "Latest provider data: {time} (Madrid time)",
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
         "verMercados": "See all markets"
+    },
+    "resumenes": {
+        "metaTitle": "Session briefings",
+        "metaDescription": "Market briefing before the open, at midday, at the close and weekly, with the index pulse and optional AI write-up.",
+        "description": "Four moments in Madrid time: before the European open, at midday with US futures, at the close, and on Sunday with the weekly balance. The data briefing comes from the Markets index pulse; the AI write-up is generated only when you ask for it and, if the Brain is paused, the reason and return date are stated.",
+        "vigente": "Current briefing",
+        "siguiente": "Next: {slot} at {hora} (Madrid time)",
+        "siguienteManana": "Next: {slot} tomorrow at {hora} (Madrid time)",
+        "slots": {
+            "preapertura": {
+                "nombre": "Before the open",
+                "detalle": "How the day is shaping up: Asia, futures and the session's key references."
+            },
+            "mediodia": {
+                "nombre": "Midday",
+                "detalle": "Europe under way and US futures before their open."
+            },
+            "cierre": {
+                "nombre": "Close",
+                "detalle": "Balance of the European and US sessions."
+            },
+            "semanal": {
+                "nombre": "Weekly",
+                "detalle": "Balance of the week and key references for the week ahead."
+            }
+        },
+        "diasLaborables": "Monday to Friday",
+        "domingo": "Sunday",
+        "datosTitulo": "Data briefing",
+        "iaTitulo": "AI write-up",
+        "iaGenerar": "Generate AI write-up",
+        "iaGenerando": "Generating…",
+        "iaEnPausa": "The AI write-up is paused. The data briefing remains available.",
+        "iaVuelve": "It returns on {date}.",
+        "iaError": "The write-up could not be generated. Please try again later.",
+        "iaFuentes": "Sources cited: {count}",
+        "verHoy": "See today's pulse"
     }
 }
