@@ -72,11 +72,11 @@ export async function getCompanyForum(ticker: string, before: number | null = nu
   });
 }
 
-export async function publishCompanyPost(ticker: string, body: string, replyTo: number | null, expectedAlias: string, options: { attachThesis?: boolean; evidenceUrl?: string } = {}) {
+export async function publishCompanyPost(ticker: string, body: string, replyTo: number | null, expectedUsername: string, options: { attachThesis?: boolean; evidenceUrl?: string } = {}) {
   return run<ForumPost>(async (username) => {
     // Si la sesión cambió desde la vista previa, no publicar como otra persona.
-    // El alias NUNCA se manda en el cuerpo: lo obtiene el motor de la sesión.
-    if (!username || !validateUsername(username).ok || username !== expectedAlias) {
+    // El username NUNCA se manda en el cuerpo: lo obtiene el motor de la sesión.
+    if (!username || !validateUsername(username).ok || username !== expectedUsername) {
       throw new AppError('username', 'INPUT', 403);
     }
     if (replyTo !== null && !validId(replyTo)) throw new AppError('reply', 'INPUT', 404);

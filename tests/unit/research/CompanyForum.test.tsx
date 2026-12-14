@@ -39,21 +39,27 @@ function renderForum(data: ForumFeed | null = feed, username: string | null = 's
 beforeEach(() => vi.resetAllMocks());
 
 describe('Foro por empresa', () => {
-  it('sin alias deja leer y elegirlo, pero no publica hasta confirmar de forma explícita', async () => {
-    other.updateUsername.mockResolvedValue({ ok: true, username: 'sur' });
-    forum.publishCompanyPost.mockResolvedValue(ok({ ...reply, reply_to: null, is_reply: false }));
+  it('sin username deja leer, manda a Ajustes a elegirlo y no publica (sin alias de foro)', async () => {
     renderForum(feed, null);
     expect(screen.getByRole('article').textContent).toContain('@norte');
+    expect(screen.getByText(/Aún no tienes nombre de usuario/)).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Elegir mi nombre de usuario' });
+    expect(link.getAttribute('href')).toBe('/settings/perfil');
+    // Sin formulario de alias dentro del foro: solo el cuadro del comentario.
+    expect(screen.queryByRole('textbox', { name: 'Nombre de usuario' })).toBeNull();
     edit(reply.body);
     expect(button('Publicar')).toHaveProperty('disabled', true);
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Nombre de usuario' }), { target: { value: 'sur' } });
-    fireEvent.click(button('Guardar'));
-    await screen.findByText(/Publicas como @sur/);
     expect(forum.publishCompanyPost).not.toHaveBeenCalled();
+  });
+
+  it('con username publica como @username, sin paso de alias', async () => {
+    forum.publishCompanyPost.mockResolvedValue(ok({ ...reply, reply_to: null, is_reply: false }));
+    renderForum(feed, 'sur');
+    expect(screen.getByText(/Publicas como @sur/)).toBeTruthy();
+    edit(reply.body);
     fireEvent.click(button('Publicar'));
     await screen.findByText('Comentario publicado.');
-    expect(forum.publishCompanyPost).toHaveBeenCalledWith('NVDA', reply.body, null, 'sur');
-    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+    expect(forum.publishCompanyPost).toHaveBeenCalledWith('NVDA', reply.body, null, 'sur', { attachThesis: false, evidenceUrl: '' });
   });
 
   it('mantiene el destino al actualizar o fallar y no redirige un borrador a otro hilo', async () => {
@@ -62,7 +68,7 @@ describe('Foro por empresa', () => {
       .mockResolvedValueOnce(ok(reply));
     renderForum();
     fireEvent.click(button('Responder'));
-    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /Comentario sobre/ }));
     edit(reply.body);
     fireEvent.click(button('Respuestas (1)'));
     expect(screen.getByRole('alert').textContent).toContain('borrador');
@@ -71,10 +77,10 @@ describe('Foro por empresa', () => {
     await waitFor(() => expect(button('Publicar respuesta')).toHaveProperty('disabled', false));
     fireEvent.click(button('Publicar respuesta'));
     await screen.findByText('Comentario retirado');
-    expect(screen.getByRole('textbox')).toHaveProperty('value', reply.body);
+    expect(screen.getByRole('textbox', { name: /Comentario sobre/ })).toHaveProperty('value', reply.body);
     fireEvent.click(button('Publicar respuesta'));
     await screen.findByText('Comentario publicado.');
-    expect(forum.publishCompanyPost).toHaveBeenLastCalledWith('NVDA', reply.body, post.id, 'sur');
+    expect(forum.publishCompanyPost).toHaveBeenLastCalledWith('NVDA', reply.body, post.id, 'sur', { attachThesis: false, evidenceUrl: '' });
     expect(button('Respuestas (2)')).toBeTruthy();
   });
 

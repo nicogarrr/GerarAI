@@ -82,7 +82,7 @@ describe('lote 17: estado de cuenta en /sign-in/email (hook before)', () => {
 });
 
 describe('lote 17: alta (databaseHooks.user.create)', () => {
-    it('username elegido en el alta arranca el cooldown (usernameChangedAt)', async () => {
+    it('username elegido al crear la cuenta se sella (usernameChangedAt)', async () => {
         const res = await post('/sign-up/email', { ...input, username: 'lote17user' });
         expect(res.status).toBe(200);
         expect(records.user[0].username).toBe('lote17user');
