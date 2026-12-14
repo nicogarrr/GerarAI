@@ -20322,6 +20322,16 @@
             "title": "Excluded",
             "type": "array"
           },
+          "factor_risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskMatrixFactorRiskOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "portfolio": {
             "anyOf": [
               {
@@ -24521,6 +24531,112 @@
         "title": "RiskMatrixExcludedOut",
         "type": "object"
       },
+      "RiskMatrixFactorOut": {
+        "properties": {
+          "factor": {
+            "title": "Factor",
+            "type": "integer"
+          },
+          "loadings": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Loadings",
+            "type": "object"
+          },
+          "portfolio_exposure": {
+            "title": "Portfolio Exposure",
+            "type": "number"
+          },
+          "portfolio_variance_share": {
+            "title": "Portfolio Variance Share",
+            "type": "number"
+          },
+          "variance_share_universe": {
+            "title": "Variance Share Universe",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor",
+          "variance_share_universe",
+          "portfolio_variance_share",
+          "portfolio_exposure",
+          "loadings"
+        ],
+        "title": "RiskMatrixFactorOut",
+        "type": "object"
+      },
+      "RiskMatrixFactorRiskOut": {
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "diversification_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diversification Ratio"
+          },
+          "effective_bets": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Bets"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/RiskMatrixFactorOut"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "parametric_var": {
+            "$ref": "#/components/schemas/RiskMatrixParametricVarOut"
+          },
+          "portfolio_vol_annualized": {
+            "title": "Portfolio Vol Annualized",
+            "type": "number"
+          },
+          "stress_scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/RiskMatrixStressScenarioOut"
+            },
+            "title": "Stress Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "method",
+          "portfolio_vol_annualized",
+          "effective_bets",
+          "diversification_ratio",
+          "factors",
+          "stress_scenarios",
+          "parametric_var",
+          "assumptions"
+        ],
+        "title": "RiskMatrixFactorRiskOut",
+        "type": "object"
+      },
       "RiskMatrixGridOut": {
         "properties": {
           "matrix": {
@@ -24553,6 +24669,38 @@
           "matrix"
         ],
         "title": "RiskMatrixGridOut",
+        "type": "object"
+      },
+      "RiskMatrixParametricVarOut": {
+        "properties": {
+          "component_share_1d_99": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Component Share 1D 99",
+            "type": "object"
+          },
+          "horizons": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "title": "Horizons",
+            "type": "object"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "horizons",
+          "component_share_1d_99"
+        ],
+        "title": "RiskMatrixParametricVarOut",
         "type": "object"
       },
       "RiskMatrixPortfolioOut": {
@@ -24675,6 +24823,59 @@
           "fx_mode"
         ],
         "title": "RiskMatrixPositionOut",
+        "type": "object"
+      },
+      "RiskMatrixStressScenarioOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "portfolio_return": {
+            "title": "Portfolio Return",
+            "type": "number"
+          },
+          "position_returns": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Position Returns",
+            "type": "object"
+          },
+          "vol_annualized_scenario": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vol Annualized Scenario"
+          },
+          "vol_multiplier_vs_current": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vol Multiplier Vs Current"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "portfolio_return",
+          "position_returns"
+        ],
+        "title": "RiskMatrixStressScenarioOut",
         "type": "object"
       },
       "RiskMatrixWarningOut": {
