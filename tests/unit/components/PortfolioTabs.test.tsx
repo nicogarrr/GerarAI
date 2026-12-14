@@ -201,7 +201,8 @@ describe('PortfolioTabs contenido', () => {
 
     it('sin base de coste valida: no presenta el valor neto como beneficio', async () => {
         await renderTabs({ summary: summary({ holdings: [{ symbol: 'A', cost: 0, value: 10000, gain: 10000, gainPercent: 0 }] }) });
-        expect(screen.getByText(/Rentabilidad no disponible: falta una base de coste válida/)).toBeInTheDocument();
+        expect(screen.queryByText(/Rentabilidad no disponible/)).not.toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('N/D');
         expect(screen.queryByText(/\+25,00/)).not.toBeInTheDocument();
     });
 
@@ -222,7 +223,8 @@ describe('PortfolioTabs contenido', () => {
 
     it('sin serie historica: no dibuja grafico y lo explica', async () => {
         await renderTabs();
-        expect(screen.getByText(/Aún no hay una serie continua/)).toBeInTheDocument();
+        expect(screen.getByText(/Sin serie verificable todavía/)).toBeInTheDocument();
+        expect(screen.queryByText(/Aún no hay una serie continua/)).not.toBeInTheDocument();
         expect(screen.queryByTestId('nav-chart')).not.toBeInTheDocument();
     });
 
@@ -303,7 +305,8 @@ describe('PortfolioTabs: cabecera con coste pendiente de revisión', () => {
     it('sin ninguna posición valorada no muestra «G/P desde compra» y dice el motivo', async () => {
         // El coste en revisión llega enmascarado a 0 desde el backend.
         await renderTabs({ summary: summary({ holdings: [{ symbol: 'A', cost: 0, value: 10000, gain: 0, gainPercent: 0, fxMissing: true, costReviewMessage: 'Divisa del coste sin verificar' }] }) });
-        expect(screen.getByText(/Rentabilidad pendiente de revisión/)).toBeInTheDocument();
+        expect(screen.getByText(/Coste por verificar/)).toBeInTheDocument();
+        expect(screen.queryByText(/Rentabilidad pendiente de revisión/)).not.toBeInTheDocument();
         expect(screen.queryByText(/G\/P desde compra/)).toBeNull();
     });
     it('con posiciones valoradas muestra la G/P parcial, igual que Inicio (A21)', async () => {
