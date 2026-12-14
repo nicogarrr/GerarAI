@@ -13,17 +13,17 @@ import es from '@/lib/i18n/messages/es/screener.json';
 import en from '@/lib/i18n/messages/en/screener.json';
 
 describe('screenRankingFormulaLabel', () => {
-    it('métrica conocida: etiqueta legible + slug reconocible (es)', () => {
-        expect(screenRankingFormulaLabel('market_cap', 'es')).toBe('Capitalización bursátil (market_cap)');
+    it('métrica conocida: solo etiqueta legible, sin slug interno (es)', () => {
+        expect(screenRankingFormulaLabel('market_cap', 'es')).toBe('Capitalización bursátil');
     });
-    it('métrica conocida: etiqueta legible + slug reconocible (en)', () => {
-        expect(screenRankingFormulaLabel('market_cap', 'en')).toBe('Market capitalization (market_cap)');
+    it('métrica conocida: solo etiqueta legible, sin slug interno (en)', () => {
+        expect(screenRankingFormulaLabel('market_cap', 'en')).toBe('Market capitalization');
     });
     it('fórmula libre: se muestra tal cual, nunca reinterpretada', () => {
         expect(screenRankingFormulaLabel('roic - wacc', 'es')).toBe('roic - wacc');
     });
     it('recorta espacios del valor del backend', () => {
-        expect(screenRankingFormulaLabel('  market_cap  ', 'es')).toBe('Capitalización bursátil (market_cap)');
+        expect(screenRankingFormulaLabel('  market_cap  ', 'es')).toBe('Capitalización bursátil');
     });
     it('vacío: N/D honesto, nunca una insignia vacía', () => {
         expect(screenRankingFormulaLabel('', 'es')).toBe('N/D');
