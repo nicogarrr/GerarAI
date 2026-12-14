@@ -50,7 +50,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
     <div
       data-slot="table-region"
       data-dense={dense ? "" : undefined}
-      className={cn("group/table scroll-affordance-x relative w-full min-w-0 overflow-x-auto", regionClassName)}
+      className={cn("group/table scroll-affordance-x relative w-full min-w-0 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-400", regionClassName)}
       {...(regionLabel
         ? { role: "region", "aria-label": regionLabel, tabIndex: 0 }
         : null)}
@@ -61,7 +61,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
       <table
         ref={ref}
         role="table"
-        className={cn("w-full caption-bottom text-sm leading-6", className)}
+        className={cn("w-full caption-bottom text-sm leading-6 tabular-nums", className)}
         {...props}
       />
     </div>
