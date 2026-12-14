@@ -54,6 +54,8 @@ export function DocumentsList({ documents }: { documents: DocumentRow[] }) {
   const view = expanded || !collapsible
     ? paginate(filtered, page, PAGE)
     : { items: filtered.slice(0, PREVIEW), page: 1, pages: 1 };
+  const withSourceLink = documents.filter((d) => d.url).length;
+  const withoutSourceLink = documents.length - withSourceLink;
   const seenGlosses = new Set<TranslationKey>();
   const glossFor = (d: DocumentRow): string | null => {
     const match = FORM_GLOSSES.find((form) => form.pattern.test(`${d.type} ${d.title}`));
@@ -63,8 +65,8 @@ export function DocumentsList({ documents }: { documents: DocumentRow[] }) {
   };
   return (
     <div>
-      <p className="mb-3 text-sm text-gray-300">{t('research.documentsList.summary', { count: documents.length })}</p>
-      {expanded && documents.length > PAGE ? (
+      <p className="mb-3 text-sm text-gray-300">{t('research.documentsList.summary', { count: documents.length })} · {t('research.documentsList.withSourceLink', { count: withSourceLink })}{withoutSourceLink > 0 ? <> · <span className="text-amber-300">{t('research.documentsList.withoutSourceLink', { count: withoutSourceLink })}</span></> : null}</p>
+      {expanded ? (
         <input
           aria-label={t('research.documentsList.searchAria')}
           className="mb-3 h-11 w-full rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 placeholder:text-gray-500 sm:h-10 sm:text-sm"
@@ -84,8 +86,9 @@ export function DocumentsList({ documents }: { documents: DocumentRow[] }) {
                   <FileText className="h-4 w-4 text-teal-300" />
                   {d.url ? <a className="inline-flex min-h-11 items-center font-medium text-gray-200 underline decoration-gray-700 underline-offset-4 transition hover:text-teal-200" href={d.url} rel="noopener noreferrer" target="_blank">{d.title}</a> : <span className="font-medium text-gray-200">{d.title}</span>}
                   <Badge variant="outline">{d.tier}</Badge>
+                  {d.url ? null : <Badge variant="outline">{t('research.documentsList.noSourceLink')}</Badge>}
                 </div>
-                <p className="mt-2 text-xs text-gray-500">{d.type}{gloss ? ` (${gloss})` : ''} · {d.published}</p>
+                <p className="mt-2 text-sm text-gray-400">{d.type}{gloss ? ` (${gloss})` : ''} · {d.published}</p>
               </div>
             );
           })}
