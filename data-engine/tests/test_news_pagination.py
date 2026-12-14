@@ -132,3 +132,32 @@ def _client_with_db():
 
     app.dependency_overrides[get_db] = _override_db
     return TestClient(app), db
+
+
+def test_initial_chunk_dimensionado_a_la_pagina():
+    """Portada (limit=11) no barre 200 filas: primer chunk ~3x la pagina,
+    con suelo 32 y techo _SCAN_CHUNK para peticiones grandes/offset alto."""
+    assert news_module._initial_chunk(11, 0) == 33
+    assert news_module._initial_chunk(11, 10) == 63
+    assert news_module._initial_chunk(1, 0) == 32
+    assert news_module._initial_chunk(100, 0) == news_module._SCAN_CHUNK
+    assert news_module._initial_chunk(11, 500) == news_module._SCAN_CHUNK
+
+
+def test_feed_solo_trae_columnas_que_lee():
+    """load_only: el SELECT del feed no trae entidades completas (JSON de
+    factores de Company, affected_*/dedup_key de NewsEvent)."""
+    from sqlalchemy import event
+
+    client, db = _client_with_db()
+    statements = []
+    event.listen(db.get_bind(), "before_cursor_execute",
+                 lambda conn, cursor, statement, parameters, context, executemany: statements.append(statement))
+    body = client.get("/api/news", params={"limit": 2}).json()
+    assert len(body) == 2
+    selects = [s for s in statements if "FROM news_events" in s and "SELECT" in s]
+    assert selects
+    joined = " ".join(selects)
+    assert "companies.factor_tags" not in joined
+    assert "news_events.affected_thesis" not in joined
+    assert "news_events.dedup_key" not in joined
