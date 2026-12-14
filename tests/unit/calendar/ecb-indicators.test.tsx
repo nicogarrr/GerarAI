@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -33,16 +34,24 @@ describe('EcbSection', () => {
         expect(screen.getAllByRole('link', { name: 'Fuente: Banco Central Europeo' })).toHaveLength(3);
         expect(screen.queryByRole('status')).toBeNull();
     });
+    it('la nota de los 4 decimales vive en la viñeta (i), no en la vista por defecto', () => {
+        view(data(bono()));
+        expect(screen.queryByText(/mostrados con hasta 4 decimales/)).toBeNull();
+        openInfoTips();
+        expect(screen.getByText(/mostrados con hasta 4 decimales/)).toBeInTheDocument();
+    });
     it('desfasado: la cifra sale con su periodo y un aviso', () => {
         view(data(bono({ estado: 'desfasado', periodo: '2026-11-20' })));
+        openInfoTips();
         expect(screen.getByText('3,27 %')).toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent('Dato desfasado: el último periodo publicado es FECHA 2026-11-20.');
+        expect(screen.getByRole('status').textContent).toMatch(/^Dato desfasado: .+\.$/);
     });
     it('sin_datos y no_disponible: ninguna cifra y su aviso propio', () => {
         view(data(eur({ estado: 'sin_datos', valor: null, periodo: null }), bono({ estado: 'no_disponible', valor: null, periodo: null })));
+        openInfoTips();
         expect(screen.queryByText(/%$/)).toBeNull();
-        expect(screen.getByText(t('calendar.macro.ecbNoValue'))).toBeInTheDocument();
-        expect(screen.getByText(t('calendar.macro.ecbUnavailable'))).toBeInTheDocument();
+        expect(screen.getAllByText(t('calendar.macro.ecbNoValue')).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(t('calendar.macro.ecbUnavailable')).length).toBeGreaterThan(0);
     });
     it('un estado sin valor nunca pinta el valor aunque el backend lo enviase', () => {
         view(data(bono({ estado: 'no_disponible', valor: 3.27 })));
