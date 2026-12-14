@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getStrategyVerdicts } from '@/lib/actions/strategy-lab.actions';
 import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
+import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
 import { parseStrategyAudits } from '@/lib/research/strategy-audit';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
@@ -41,6 +42,11 @@ export default async function EstrategiasPage() {
                 Estrategia del lateral. Sin nota interna de cobertura:
                 lo que no está verificado no se le cuenta al usuario. */}
             <HubChildren hubHref="/propicks/estrategias" />
+            {/* Objetivos financieros: tu plan antes que las estrategias
+                auditadas. Vivían en Comunidad, donde no pintaban nada;
+                el buscador los encuentra como «Objetivos financieros»
+                (searchAliasKey en el catálogo). */}
+            <FinancialGoalsPanel />
             {latest.length > 0 ? (
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
                     <h2 className="text-lg font-semibold">{t('propicks.audit.comparison')}</h2>
