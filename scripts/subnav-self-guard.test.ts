@@ -54,6 +54,6 @@ test('Alertas vive bajo el hub Cartera y en la campana, sin copia', () => {
     assert.equal(primary.filter((item) => item.href === '/alerts').length, 0);
     assert.ok(primary.find((item) => item.href === '/portfolio')?.children?.some((item) => item.href === '/alerts'));
     assert.equal(menu.filter((item) => item.href === '/alerts').length, 1);
-    assert.equal(catalog.find((item) => item.href === '/alerts')?.hub, '/alerts');
+    assert.equal(catalog.find((item) => item.href === '/alerts')?.hub, '/portfolio');
     assert.match(readFileSync('components/layout/HeaderAlertsLink.tsx', 'utf8'), /href="\/alerts" aria-current=\{current \? 'page' : undefined\}/);
 });
