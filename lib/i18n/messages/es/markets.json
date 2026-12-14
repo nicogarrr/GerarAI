@@ -472,5 +472,9 @@
         "iaError": "No se ha podido generar la redacción. Inténtalo de nuevo más tarde.",
         "iaFuentes": "Fuentes citadas: {count}",
         "verHoy": "Ver el pulso de hoy"
+    },
+    "provenance": {
+        "label": "Hora y fuente del precio",
+        "help": "Fecha y hora del dato que ves y proveedor que lo registró. La misma cifra lleva la misma hora y la misma fuente en Inicio, Cartera, la ficha y el explorador de acciones cuando leen el mismo cierre."
     }
 }
