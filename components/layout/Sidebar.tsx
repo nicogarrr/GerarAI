@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import IntentLink from '@/components/layout/IntentLink';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp } from 'lucide-react';
 import { isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem } from '@/lib/constants';
 
-import { SIDEBAR_COLLAPSED_COOKIE } from '@/lib/ui/sidebar-preference';
+import { isSidebarToggleShortcut, SIDEBAR_COLLAPSED_COOKIE } from '@/lib/ui/sidebar-preference';
 import { useT } from '@/lib/i18n/client';
 
 /**
@@ -35,13 +35,34 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
     const toggleHub = (href: string) =>
         setHubOverride({ path: pathname, hub: openHub === href ? null : href });
 
-    const toggle = () => {
-        setCollapsed((prev) => {
-            const next = !prev;
-            document.cookie = `${SIDEBAR_COLLAPSED_COOKIE}=${next ? '1' : '0'};path=/;max-age=31536000;samesite=lax`;
-            return next;
-        });
-    };
+    const toggle = useCallback(() => {
+        const next = !collapsed;
+        setCollapsed(next);
+        document.cookie = `${SIDEBAR_COLLAPSED_COOKIE}=${next ? '1' : '0'};path=/;max-age=31536000;samesite=lax`;
+    }, [collapsed]);
+
+    // Ctrl+B / Cmd+B pliega y despliega el lateral (patrón de
+    // satnaing/shadcn-admin). Escribiendo en un campo no dispara: ahí
+    // Ctrl+B es negrita en editores y el atajo no debe robar la tecla.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!isSidebarToggleShortcut(event)) return;
+            const target = event.target;
+            if (
+                target instanceof HTMLElement &&
+                (target.isContentEditable ||
+                    target.tagName === 'INPUT' ||
+                    target.tagName === 'TEXTAREA' ||
+                    target.tagName === 'SELECT')
+            ) {
+                return;
+            }
+            event.preventDefault();
+            toggle();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [toggle]);
 
     return (
         <aside
@@ -51,9 +72,10 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
             <div className="flex items-center px-2 pt-2 pb-1">
                 <button
                     onClick={toggle}
-                    title={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
+                    title={`${collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')} (Ctrl+B)`}
                     aria-label={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
                     aria-expanded={!collapsed}
+                    aria-keyshortcuts="Control+B"
                     className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300 ${collapsed ? 'mx-auto' : 'ml-auto'}`}
                 >
                     {collapsed ? <ChevronsRight aria-hidden="true" className="h-4 w-4" /> : <ChevronsLeft aria-hidden="true" className="h-4 w-4" />}
