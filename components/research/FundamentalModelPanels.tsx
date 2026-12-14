@@ -585,12 +585,12 @@ export function DecisionAndRealityPanel({
               {entry.outcome ? (
                 <p className="mt-1 text-xs leading-5 text-teal-200">
                   <span>{ti('research.journal.outcomeLabel')}</span>{' '}
-                  {ti({
+                  {ti(({
                     confirmed: 'research.journal.outcomeConfirmed',
                     refuted: 'research.journal.outcomeRefuted',
                     mixed: 'research.journal.outcomeMixed',
                     inconclusive: 'research.journal.outcomeInconclusive',
-                  }[entry.outcome.verdict])}
+                  } as const)[entry.outcome.verdict])}
                   {' — '}{entry.outcome.note}
                   {entry.outcome.return_since_decision_pct !== null && entry.outcome.return_since_decision_pct !== undefined
                     ? ` (${entry.outcome.return_since_decision_pct.toLocaleString(locale === 'es' ? 'es-ES' : 'en-US', { signDisplay: 'exceptZero' })} %)` : ''}
