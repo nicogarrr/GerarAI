@@ -25,7 +25,7 @@ export default async function ShortsSummary({ ticker }: { ticker: string }) {
               date: result.fetched_at ? fmt.formatUserDateTime(result.fetched_at) : na,
             })}
           </p>
-          {result.reason ? <p role="status" className="text-sm text-amber-300">{shortsText(result.reason, fmt.locale)}</p> : null}
+          {result.reason ? <p role="status" className="text-sm text-gray-400">{shortsText(result.reason, fmt.locale)}</p> : null}
           {data ? (
             data.source === 'CNMV' ? (
               <p className="text-lg text-gray-100">
