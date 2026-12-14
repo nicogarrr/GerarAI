@@ -331,16 +331,14 @@
   },
   "username": {
     "title": "Username",
-    "description": "Public on your community comments. One change every 30 days.",
+    "description": "Public on your community comments. You can change it whenever you like if the new one is free.",
     "current": "Your current username: {username}",
     "missing": "You don't have a username yet: choose one to comment with it.",
     "placeholder": "Choose your username",
     "emptyHint": "Type a username to save.",
     "unchangedHint": "That's the username you already have: type a different one to save.",
     "save": "Save",
-    "saved": "Username saved.",
-    "cooldown": "You can only change it once every 30 days. Next change: {date}.",
-    "cooldownShort": "You can only change your username once every 30 days."
+    "saved": "Username saved."
   },
   "horizon": {
     "title": "Your horizon",
