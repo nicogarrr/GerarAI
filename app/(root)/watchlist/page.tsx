@@ -906,7 +906,7 @@ export default async function WatchlistPage({
                                                             {t('watchlist.page.overview.high52')}
                                                         </Badge>
                                                     ) : tag.kind === 'earnings-soon' ? (
-                                                        <Badge key={tag.kind} variant="outline" className="ml-1 border-purple-800/60 px-2.5 py-1 text-sm font-normal text-purple-300/90" title={monitor?.next_earnings_date ? formatMarketDate(monitor.next_earnings_date) : undefined}>
+                                                        <Badge key={tag.kind} variant="outline" className="ml-1 border-purple-400/60 px-2.5 py-1 text-sm font-normal text-purple-200" title={monitor?.next_earnings_date ? formatMarketDate(monitor.next_earnings_date) : undefined}>
                                                             {tag.days === 0 ? t('watchlist.page.overview.earningsToday') : tag.days === 1 ? t('watchlist.page.overview.earningsTomorrow') : t('watchlist.page.overview.earningsInDays', { days: tag.days })}
                                                         </Badge>
                                                     ) : null)}</>;

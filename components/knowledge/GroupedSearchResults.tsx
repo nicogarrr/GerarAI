@@ -44,7 +44,7 @@ export function GroupedSearchResults({
       <div className="text-sm font-semibold text-gray-100">
         {t('search.resultsFor', { count: formatNumber(groups.length, { maximumFractionDigits: 0 }, undefined, locale), query })}
         {total > results.length ? (
-          <span className="ml-2 text-xs font-normal text-gray-500">
+          <span className="ml-2 text-sm font-normal text-gray-400">
             {t('search.rankingNote')}
           </span>
         ) : null}
@@ -61,11 +61,11 @@ export function GroupedSearchResults({
             {group.results.slice(0, preview).map((result) => (
               <div className="min-w-0" key={`${result.entity_type}-${result.entity_id}`}>
                 <p className="line-clamp-5 whitespace-pre-wrap text-sm leading-6 text-gray-300">{result.text}</p>
-                <p className="mt-1 text-xs text-gray-500">{sourceTierDisplay(result.source_tier, t)}</p>
+                <p className="mt-1 text-sm text-gray-400">{sourceTierDisplay(result.source_tier, t)}</p>
               </div>
             ))}
           </div>
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-400">
             <Link className="inline-flex min-h-11 min-w-11 items-center rounded-md text-teal-300 underline underline-offset-2 hover:text-teal-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400" href={`/search?q=${encodeURIComponent(query)}`}>
               {t('knowledge.searchAll')}
             </Link>

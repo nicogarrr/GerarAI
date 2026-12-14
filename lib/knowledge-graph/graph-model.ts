@@ -59,7 +59,7 @@ export type GraphPayload = {
  */
 export const NODE_TYPE_COLORS: Record<string, string> = {
   company: '#14b8a6',
-  principle: '#8b5cf6',
+  principle: '#c4b5fd', // violet-300: el 500 (#8b5cf6) daba 4,49:1 sobre surface-1 y 4,18:1 sobre surface-2 como texto (cifra por tipo); el 300 da >9:1
   author: '#a78bfa',
   decision: '#3b82f6',
   decision_lesson: '#22c55e',

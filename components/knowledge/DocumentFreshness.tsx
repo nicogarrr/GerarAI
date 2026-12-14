@@ -59,7 +59,7 @@ export function DocumentFreshness({
       ? t('knowledge.freshnessStaleReason', { date: formatDate(staleReferenceDate, undefined, undefined, locale) })
       : null;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-400">
       <span>{t('knowledge.freshnessIngested', { date: formatDate(ingestedAt, undefined, undefined, locale) })}</span>
       {chunks ? (
         <>
@@ -72,7 +72,7 @@ export function DocumentFreshness({
       {stale ? (
         <>
           <Badge
-            className="border-gray-700 text-gray-400"
+            className="border-gray-700 text-gray-300"
             title={t('knowledge.freshnessStaleTitle', { date: formatDate(staleReferenceDate, undefined, undefined, locale) })}
             variant="outline"
           >

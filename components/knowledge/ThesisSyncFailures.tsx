@@ -42,7 +42,7 @@ export function ThesisSyncFailures({ jobs, locale, t }: ThesisSyncFailuresProps)
                     ? t('knowledge.thesisSyncJob', { ticker, version })
                     : t('knowledge.jobTask', { id: job.id })}
                 </div>
-                <div className="mt-1 text-xs text-gray-500">
+                <div className="mt-1 text-sm text-gray-400">
                   {formatDate(job.created_at, undefined, undefined, locale)}
                   {errorText ? <> · {errorText}</> : null}
                 </div>

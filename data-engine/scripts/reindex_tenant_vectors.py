@@ -10,6 +10,14 @@ Uso:
     python scripts/reindex_tenant_vectors.py --tenant-id 1 --target v2
     python scripts/reindex_tenant_vectors.py --tenant-id 1 --target v2 --dry-run
     python scripts/reindex_tenant_vectors.py --tenant-id 1 --target v2 --verify-only
+    python scripts/reindex_tenant_vectors.py --tenant-id 1 --missing-only --dry-run
+    python scripts/reindex_tenant_vectors.py --tenant-id 1 --missing-only
+
+--missing-only repara sin borrar el indice: indexa solo los documentos con
+chunks sin punto en Qdrant (lo ingerido con CAVAAI_ENABLE_VECTOR_INGEST
+apagado, «0 de N fragmentos buscables»). Idempotente; --limit-documents
+acota el lote. Sin --missing-only se hace el rebuild completo de siempre
+(borra los puntos del tenant y regenera: necesario al cambiar de dims).
 
 Objetivos (--target):
     legacy  la coleccion historica con los settings actuales (default;
@@ -192,6 +200,17 @@ def main() -> None:
         help="no toca Qdrant: muestra objetivo, coleccion, modelo, dims y chunks.",
     )
     parser.add_argument(
+        "--missing-only",
+        action="store_true",
+        help="no borra el indice: indexa solo documentos con chunks sin punto (idempotente).",
+    )
+    parser.add_argument(
+        "--limit-documents",
+        type=int,
+        default=None,
+        help="con --missing-only, maximo de documentos a indexar en esta corrida.",
+    )
+    parser.add_argument(
         "--verify-only",
         action="store_true",
         help="no reindexa: solo verifica puntos/dims del tenant en la coleccion objetivo.",
@@ -209,7 +228,7 @@ def main() -> None:
         # que digan los settings (RAG_COLLECTION o la historica).
         collection = RAGIndex()._collection()
         if args.dry_run:
-            print(json.dumps({
+            payload = {
                 "tenant_id": tenant.id,
                 "target": args.target,
                 "collection": collection,
@@ -217,7 +236,12 @@ def main() -> None:
                 "dense_dims": overrides.get("dims") or "settings actuales",
                 "chunks": count_db_chunks(db, tenant.id),
                 "dry_run": True,
-            }, indent=2, default=str))
+            }
+            if args.missing_only:
+                payload["missing"] = RAGIndex().backfill_missing_documents(
+                    db, limit_documents=args.limit_documents, dry_run=True
+                )
+            print(json.dumps(payload, indent=2, default=str))
             return
         status = RAGIndex().status()
         if not status.get("configured"):
@@ -233,6 +257,21 @@ def main() -> None:
             ))
             if not verification["match"]:
                 raise SystemExit(f"Verificacion fallida: {verification.get('error')}.")
+            return
+        if args.missing_only:
+            result = RAGIndex().backfill_missing_documents(
+                db, limit_documents=args.limit_documents
+            )
+            print(json.dumps(
+                {"tenant_id": tenant.id, "target": args.target, **result},
+                indent=2, default=str,
+            ))
+            if result.get("errors"):
+                raise SystemExit(f"Backfill con {len(result['errors'])} errores.")
+            if args.limit_documents is None and result.get("chunks_missing_after"):
+                raise SystemExit(
+                    f"Quedan {result['chunks_missing_after']} chunks sin indexar."
+                )
             return
         result = RAGIndex().rebuild_tenant(db)
         verification = verify_tenant_index(db, tenant.id, collection)
