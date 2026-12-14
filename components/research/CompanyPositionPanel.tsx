@@ -39,12 +39,12 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
     const { holding, weightPercent, positionsAsOf } = context;
     const base = holding.baseCurrency;
     const native = holding.nativeCurrency;
-    const valueKnown = !holding.valueMissing && !holding.valuationHold;
+    const valueKnown = !holding.valueMissing && !holding.valuationHold && holding.value !== null;
     // Coste nativo (precio medio en la divisa del valor) y coste en divisa base
     // son dos datos distintos: si solo falta el tipo de cambio histórico de una
     // compra, el coste medio sigue siendo conocido y no se rotula «desconocido».
-    const nativeCostKnown = !holding.costReviewMessage && holding.avgPrice > 0;
-    const costKnown = nativeCostKnown && holding.cost > 0;
+    const nativeCostKnown = !holding.costReviewMessage && holding.avgPrice !== null && holding.avgPrice > 0;
+    const costKnown = nativeCostKnown && holding.cost !== null && holding.cost > 0 && holding.gain !== null;
     const value = valueKnown ? money(fmt, holding.value, base) : null;
     const estimatedFromSale = holding.quoteMissing === true && holding.pnlBasis === 'last_sell';
     const gain = valueKnown && costKnown && (!holding.quoteMissing || estimatedFromSale) ? money(fmt, holding.gain, base) : null;
@@ -58,7 +58,7 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
     // coste medio sigue visible, rotulado, en la fila de detalle.
     const boughtVsToday = nativeCostKnown && !holding.valuationHold && !holding.quoteMissing
         && holding.currentPrice !== null && holding.currentPrice > 0
-        ? t('research.positionPanel.boughtVsToday', { avg: nativePrice(holding.avgPrice), current: nativePrice(holding.currentPrice) })
+        ? t('research.positionPanel.boughtVsToday', { avg: nativePrice(holding.avgPrice as number), current: nativePrice(holding.currentPrice) })
         : null;
     return <Panel density="compact" descriptionMode="inline" description={asOf ? t('research.positionPanel.asOf', { date: asOf }) : t('research.positionPanel.noDate')} title={t('research.positionPanel.title')}>
         {/* Cifra principal: cuánto vale hoy y cuánto pesa en la cartera. */}
@@ -77,7 +77,7 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
         <dl className="mt-3">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 <dt className="text-sm text-gray-500">{t('research.positionPanel.unrealizedGain')}</dt>
-                <dd className={`text-lg font-semibold tabular-nums ${gain === null ? 'text-gray-100' : holding.gain > 0 ? 'text-emerald-300' : holding.gain < 0 ? 'text-red-300' : 'text-gray-100'}`}>
+                <dd className={`text-lg font-semibold tabular-nums ${gain === null || holding.gain === null ? 'text-gray-100' : holding.gain > 0 ? 'text-emerald-300' : holding.gain < 0 ? 'text-red-300' : 'text-gray-100'}`}>
                     {gain ? `${gain} (${formatPercent(holding.gainPercent, { fromRatio: false, signDisplay: 'always' })})` : NA}
                 </dd>
                 {nativeGain ? <dd className="text-sm tabular-nums text-gray-400">{t('research.positionPanel.nativeGain', { amount: nativeGain, currency: native })}</dd> : null}
@@ -97,7 +97,7 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
         <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-gray-700/60 pt-3 text-sm">
             <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.positionPanel.shares')}</dt><dd className="font-medium tabular-nums text-gray-200">{formatNumber(holding.quantity, { maximumFractionDigits: 6 })}</dd></div>
             {boughtVsToday === null ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.positionPanel.avgCost')}</dt><dd className="font-medium tabular-nums text-gray-200">
-                {holding.costReviewMessage ? t('research.positionPanel.inReview') : !nativeCostKnown ? NA : nativePrice(holding.avgPrice)}
+                {holding.costReviewMessage ? t('research.positionPanel.inReview') : !nativeCostKnown || holding.avgPrice === null ? NA : nativePrice(holding.avgPrice)}
             </dd></div> : null}
             {holding.firstBuyDate ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.positionPanel.firstBuy')}</dt><dd className="font-medium tabular-nums text-gray-200">{formatDate(holding.firstBuyDate)}</dd></div> : null}
         </dl>
