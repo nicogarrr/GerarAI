@@ -370,6 +370,17 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                     description={t('plan.emptyGuide')}
                     action={readOnly ? undefined : <PlanSetupButton initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
                 />
+                {/* Sin plan la página no queda en un vacío con un botón:
+                    salidas reales que no necesitan plan creado. */}
+                <nav aria-label={t('plan.emptyNext')} className="flex flex-wrap items-center gap-3 text-sm">
+                    <span className="text-gray-500">{t('plan.emptyNext')}:</span>
+                    <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/dca">
+                        {t('nav.items.oportunidadesDca')}
+                    </Link>
+                    <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/portfolio?tab=prevision">
+                        {t('plan.emptyForecast')}
+                    </Link>
+                </nav>
             </div>
         );
     }
