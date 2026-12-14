@@ -67,3 +67,9 @@ it('declara las copias del mismo hecho agrupadas por el triaje', () => {
     render(<TriggeredAlertEvidence item={{ ...item, groupedCount: 2 }} t={createTranslator('es')} locale="es" />);
     expect(screen.getByTestId('alert-grouped-copies')).toHaveTextContent('3 copias del mismo hecho, agrupadas');
 });
+
+it('sin titular ni texto propio no pinta un desplegable vacío', () => {
+    render(<TriggeredAlertEvidence item={{ ...item, title: '', message: '', severity: 'medium', eventHeadline: null, publicSourceHeadline: null }} t={createTranslator('es')} locale="es" />);
+    expect(screen.getByText(/no trae titular verificable/)).toBeVisible();
+    expect(screen.queryByText('Ver detalles de la alerta')).not.toBeInTheDocument();
+});

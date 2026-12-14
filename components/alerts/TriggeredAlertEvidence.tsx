@@ -19,6 +19,10 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
     const eventSource = safeHttpUrl(item.sourceUrl);
     const sourceLabel = alertSourceLabel(item);
     const publicHeadline = eventSource ? item.publicSourceHeadline?.trim() : null;
+    const showOriginalSeverity = (declared === 'critical' || declared === 'high') && displaySeverity(item) !== declared;
+    // Sin titular ni texto propio, el desplegable quedaba como caja oscura
+    // vacía: solo se pinta si dentro hay algo que leer.
+    const showDetails = showOriginalSeverity || copy.technical.trim() !== '';
 
     return <>
         {publicHeadline
@@ -57,12 +61,14 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
                 </Link>
             ) : null}
         </div>
+        {showDetails ? (
         <details className="mt-1 text-xs text-gray-400">
             <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
-            {(declared === 'critical' || declared === 'high') && displaySeverity(item) !== declared ? (
+            {showOriginalSeverity ? (
                 <p>{t('brain.library.original')}: {t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
             ) : null}
-            <p className="whitespace-pre-wrap break-words">{copy.technical}</p>
+            {copy.technical.trim() ? <p className="whitespace-pre-wrap break-words">{copy.technical}</p> : null}
         </details>
+        ) : null}
     </>;
 }

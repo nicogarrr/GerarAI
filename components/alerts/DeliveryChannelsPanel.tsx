@@ -224,7 +224,7 @@ export default function DeliveryChannelsPanel() {
                                 {ti('alerts.deliveryChannels.telegramTitle')}
                             </h2>
                             {!telegramLoaded ? (
-                                <p aria-hidden="true" className="h-5" data-testid="telegram-loading-space" />
+                                <p role="status" className="h-5 text-sm text-gray-400" data-testid="telegram-loading-space">{ti('alerts.deliveryChannels.telegramReading')}</p>
                             ) : telegramChatId && telegramSubs ? (
                                 <>
                                     <p className="text-sm text-gray-400">
