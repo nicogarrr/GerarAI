@@ -27,12 +27,16 @@ router = APIRouter()
 
 class RecommendationHorizonSummary(BaseModel):
     samples: int
+    distinct_companies: int
     few_samples: bool
     median_realized_return: float | None
     excess_samples: int
+    excess_distinct_companies: int
     median_excess_return: float | None
     beat_benchmark_rate: float | None
+    beat_benchmark_rate_ci95: list[float] | None
     negative_rate: float | None
+    negative_rate_ci95: list[float] | None
 
 
 class RecommendationHistoryResponse(BaseModel):

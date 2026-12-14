@@ -307,8 +307,12 @@ def test_relleno_no_toca_la_senal_y_agrega_por_veredicto_y_cubo(monkeypatch):
     assert payload["status"] == "ready" and payload["snapshots"] == 2
     estudiar = payload["by_verdict"]["estudiar"]["3M"]
     assert estudiar["samples"] == 1 and estudiar["few_samples"] is True
+    assert estudiar["distinct_companies"] == 1
+    assert estudiar["excess_distinct_companies"] == 1
     assert estudiar["median_realized_return"] > 0
     assert estudiar["beat_benchmark_rate"] == 1.0
+    # n=1 no prueba acierto: el IC95 de Wilson sigue siendo anchísimo.
+    assert estudiar["beat_benchmark_rate_ci95"][0] < 0.25
     sin_base = payload["by_verdict"]["sin_base"]["3M"]
     assert sin_base["samples"] == 1 and sin_base["negative_rate"] == 1.0
     # Cubos: el 82 cae en 80+; sin_base (score nulo) no entra en ningún cubo.

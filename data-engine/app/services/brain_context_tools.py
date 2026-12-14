@@ -508,7 +508,12 @@ def recommendation_results_answer(db: Session, question: str) -> ChatResponse:
                 text += " Sin comparación válida con SPY."
             else:
                 text += (f" Superó a SPY en el {_pct(rate)} de las "
-                         f"{summary['excess_samples']} observaciones comparables.")
+                         f"{summary['excess_samples']} observaciones comparables "
+                         f"({summary['excess_distinct_companies']} empresas distintas")
+                ci = summary.get("beat_benchmark_rate_ci95")
+                if ci:
+                    text += f"; intervalo de confianza 95 %: {_pct(ci[0])}–{_pct(ci[1])}"
+                text += ")."
             lines.append(text)
     if len(lines) == 1:
         lines.append("Todavía no hay resultados medibles para ese horizonte.")

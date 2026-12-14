@@ -23218,6 +23218,28 @@
             ],
             "title": "Beat Benchmark Rate"
           },
+          "beat_benchmark_rate_ci95": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beat Benchmark Rate Ci95"
+          },
+          "distinct_companies": {
+            "title": "Distinct Companies",
+            "type": "integer"
+          },
+          "excess_distinct_companies": {
+            "title": "Excess Distinct Companies",
+            "type": "integer"
+          },
           "excess_samples": {
             "title": "Excess Samples",
             "type": "integer"
@@ -23259,6 +23281,20 @@
             ],
             "title": "Negative Rate"
           },
+          "negative_rate_ci95": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Rate Ci95"
+          },
           "samples": {
             "title": "Samples",
             "type": "integer"
@@ -23266,12 +23302,16 @@
         },
         "required": [
           "samples",
+          "distinct_companies",
           "few_samples",
           "median_realized_return",
           "excess_samples",
+          "excess_distinct_companies",
           "median_excess_return",
           "beat_benchmark_rate",
-          "negative_rate"
+          "beat_benchmark_rate_ci95",
+          "negative_rate",
+          "negative_rate_ci95"
         ],
         "title": "RecommendationHorizonSummary",
         "type": "object"
