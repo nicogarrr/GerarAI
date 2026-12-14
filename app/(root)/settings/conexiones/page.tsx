@@ -9,6 +9,7 @@ import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
 import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
+import DataSourcesHealthPanel from '@/components/settings/DataSourcesHealthPanel';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
 
 export const dynamic = 'force-dynamic';
@@ -58,6 +59,9 @@ export default async function SettingsConnectionsPage() {
       </Panel>
       <Panel title={t('settings.telegram.title')}>
         <TelegramLinkPanel />
+      </Panel>
+      <Panel title={t('settings.sourcesHealth.title')}>
+        <DataSourcesHealthPanel />
       </Panel>
     </main>
   );
