@@ -290,6 +290,7 @@
     "historyTitle": "Recent history",
     "uptime": "Operational in {percent} of {checks} checks since {since}.",
     "uptimeNote": "In-memory record of the current web process: it resets on every deploy and only logs real checks, so it describes this window, not an availability commitment.",
+    "uptimeNotePersistent": "Record kept on the server across deploys; it only logs real probe checks, so it describes this window, not an availability commitment.",
     "transitionSince": "since {when}",
     "subscribeTitle": "Status alerts",
     "subscribeText": "There is no automatic subscription to status alerts. If an outage affects you, write to us from the help centre and we will reply there.",
