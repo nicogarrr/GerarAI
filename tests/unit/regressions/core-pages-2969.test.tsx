@@ -15,7 +15,7 @@ vi.mock('@/lib/actions/politicians.actions', () => ({ getPoliticians: mocks.poli
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: (e: unknown) => e instanceof Error && e.message === 'offline' }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: ({retryHref}: {retryHref: string}) => <a href={retryHref}>Backend offline</a> }));
 vi.mock('@/components/corporate-actions/CorporateActionsView', () => ({ default: ({emptyMessage}: {emptyMessage?: string}) => <p>{emptyMessage}</p> }));
-vi.mock('@/components/insider/InsiderFeed', () => ({ default: () => <p>Feed available</p> }));
+vi.mock('@/components/insider/InsiderFeed', () => ({ default: () => <p>Feed available</p>, InsiderFeedFilters: () => null }));
 vi.mock('@/components/insider/InsiderOperationsView', () => ({ default: () => <p>Operations available</p> }));
 vi.mock('@/components/insider/InsiderSignalsView', () => ({ default: () => null }));
 import CorporatePage from '@/app/(root)/corporate-actions/page';
