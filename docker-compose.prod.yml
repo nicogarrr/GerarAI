@@ -251,12 +251,10 @@ services:
         limits:
           # CPU alineada con el contenedor vivo (docker inspect 2026-11-13: 2 CPU,
           # subido a mano). Con 0.75 el cgroup medido acumula nr_throttled 404.863.
-          # Memoria 2G (A18): el vivo lleva 3 GiB y shared_buffers=1GB no cabe
+          # Memoria 4G: el vivo llevaba 3 GiB y shared_buffers=1GB no cabia
           # en los 896M anteriores (un recreate por compose lo OOM-eaba).
-          # Compensado sin tocar el guard de 20.992 MiB: worker-kpis 1G->512M
-          # (uso medido 133 MiB), worker-documents 1G->512M (157 MiB) y
-          # qdrant 768M->640M (95 MiB), 2026-12-12. El limite vivo de 3 GiB
-          # se conserva en el clon de deploy; 2G es el suelo seguro de compose.
+          # 4G deja margen sobre el vivo sin bajar el suelo en un recreate;
+          # la suma total sigue bajo el techo de 23.232 MiB del guard.
           cpus: "2.50"
           memory: 4G
 
@@ -272,6 +270,11 @@ services:
     # jobs legitimos (noeviction convierte presion en QueueCapacityError, no
     # en perdida silenciosa). Alerta operativa: `INFO memory` >
     # 80% de 768 MB o `LLEN` de colas creciendo durante >30 min.
+    # El limite del contenedor (1024M abajo) tiene que superar maxmemory con
+    # margen para overhead/fragmentacion y el fork de reescritura AOF: con
+    # 384M el kernel OOM-mataba Redis (y con el la cola) mucho antes de que
+    # noeviction pudiera rechazar escrituras. Suma tras el cambio: 22.464
+    # MiB, bajo el techo de 23.232 del guard de memoria.
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Define REDIS_PASSWORD en .env.production}
     # Generated secret must use letters/digits only (URL/config safe). Keep it
@@ -296,7 +299,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 384M
+          memory: 1024M
 
   qdrant:
     image: qdrant/qdrant:v1.19.2
