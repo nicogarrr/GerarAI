@@ -69,7 +69,7 @@ export default async function DiscoverIdeasBlock() {
                 </Link>
             </div>
 
-            {partial ? <p className="mb-3 text-sm text-warn">{t('discover.ideas.partial')}</p> : null}
+            {partial ? <p className="mb-3 text-sm text-gray-400">{t('discover.ideas.partial')}</p> : null}
 
             {rows.length === 0 ? (
                 <EmptyState
