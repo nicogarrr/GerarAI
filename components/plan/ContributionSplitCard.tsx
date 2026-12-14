@@ -65,7 +65,7 @@ export default function ContributionSplitCard({ split }: { split: ContributionSp
                                                     {row.ticker}
                                                 </Link>
                                             </td>
-                                            <td className="py-2 pr-4 text-right tabular-nums text-gray-100">{formatSplitAmount(row.amount, currency)}</td>
+                                            <td data-private-amount className="py-2 pr-4 text-right tabular-nums text-gray-100">{formatSplitAmount(row.amount, currency)}</td>
                                             <td className="py-2 pr-4 text-right tabular-nums text-gray-400">{f.formatNumber(row.share_pct, { maximumFractionDigits: 1 })} %</td>
                                             <td className={`py-2 ${levelTone(row.dca_level)}`} title={row.dca_period ? t('plan.split.periodTitle', { period: row.dca_period, status: row.dca_status ?? t('plan.split.noData') }) : undefined}>
                                                 {splitReasonText(row, f.locale)}
