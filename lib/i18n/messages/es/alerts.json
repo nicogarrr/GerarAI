@@ -156,7 +156,13 @@
     "analysisError": "No se pudo cargar el análisis de esta alerta.",
     "analysisEmpty": "Todavía no hay análisis generado para esta alerta.",
     "analysisCitations": "Fuentes verificadas",
-    "analysisMissingData": "Datos no comprobados"
+    "analysisMissingData": "Datos no comprobados",
+    "groupCount": "{count} alertas",
+    "groupSeverityCritical": "Crítica",
+    "groupSeverityHigh": "Alta",
+    "groupSeverityMedium": "Media",
+    "groupSeverityLow": "Baja",
+    "groupGeneral": "General"
   },
   "confirm": {
     "title": "Eliminar alerta",
