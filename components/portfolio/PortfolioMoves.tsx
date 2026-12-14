@@ -59,7 +59,7 @@ function MoveRow({ item }: { item: PortfolioMoveItem }) {
                 </p>
             ) : null}
             {missing.length > 0 && hasGap ? (
-                <p className="text-xs text-amber-300">
+                <p className="text-xs text-gray-400">
                     {t('portfolio.moves.missingSessions', { dates: missing.map((date) => f.formatMarketDate(date)).join(' · ') })}
                 </p>
             ) : null}
@@ -98,9 +98,9 @@ export default function PortfolioMoves({ digest, error }: { digest: PortfolioMov
     return (
         <section aria-labelledby="portfolio-moves-title" className="mb-6">
             <h2 id="portfolio-moves-title" className="flex items-center gap-1 text-xl font-semibold text-gray-100">{t('portfolio.moves.title')}<InfoTip label={t('portfolio.moves.title')}><p>{t('portfolio.moves.provenance')}</p></InfoTip></h2>
-            {error ? <p role="status" className="mt-1 text-sm text-amber-300">{error}</p> : <>
+            {error ? <p role="status" className="mt-1 text-sm text-gray-400">{error}</p> : <>
                 {digest?.date ? <p className="mt-1 text-xs text-gray-400">{t('portfolio.moves.asOf', { date: f.formatMarketDate(digest.date) })}</p> : null}
-                {digest?.status === 'obsoleto' ? <p role="status" className="mt-1 text-sm text-amber-300">{t('portfolio.moves.statusStale')}</p> : null}
+                {digest?.status === 'obsoleto' ? <p role="status" className="mt-1 text-sm text-gray-400">{t('portfolio.moves.statusStale')}</p> : null}
                 {sorted.length === 0 ? (
                     <p className="mt-1 text-sm text-gray-400">{t(digest?.coverage === NO_LONG_POSITIONS ? 'portfolio.moves.emptyPositions' : 'portfolio.moves.emptyDigest')}</p>
                 ) : <>
