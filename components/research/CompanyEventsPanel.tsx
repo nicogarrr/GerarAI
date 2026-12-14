@@ -35,7 +35,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
     <section className="mb-4" aria-label={t('research.companyEvents.nextTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.nextTitle')}</h3>
       {events === null || events.calendar_status === 'unavailable'
-        ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.calendarUnavailable')}</p>
+        ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.calendarUnavailable')}</p>
         : next?.date
           ? <p className="mt-1 text-sm text-gray-300">
               {next.date}{hour ? ` · ${hour === 'bmo' ? t('research.companyEvents.hourBmo') : t('research.companyEvents.hourAmc')}` : ''}
@@ -44,7 +44,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
               <span className="ml-2 text-xs text-gray-500">{next.source}</span>
             </p>
           : events.calendar_status === 'ok' ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.nextNone')}</p> : null}
-      {events?.calendar_status === 'partial' ? <p className="mt-1 text-xs text-amber-300">{t('research.companyEvents.calendarPartial')}</p> : null}
+      {events?.calendar_status === 'partial' ? <p className="mt-1 text-xs text-gray-400">{t('research.companyEvents.calendarPartial')}</p> : null}
     </section>
     <section className="mb-4" aria-label={t('research.companyEvents.historyTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.historyTitle')}</h3>
@@ -55,12 +55,12 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
             {num(h.eps_surprise_percent, locale, 1) ? ` · ${t('research.companyEvents.surprise', { pct: num(h.eps_surprise_percent, locale, 1) ?? na })}` : ''}
             <span className="ml-2 text-xs text-gray-500">{h.source}</span>
           </li>)}</ul>}
-      {events?.eps_history_status === 'partial' && events.history.length > 0 ? <p className="mt-1 text-xs text-amber-300">{t('research.companyEvents.historyPartial')}</p> : null}
+      {events?.eps_history_status === 'partial' && events.history.length > 0 ? <p className="mt-1 text-xs text-gray-400">{t('research.companyEvents.historyPartial')}</p> : null}
     </section>
     <section className="mb-4" aria-label={t('research.companyEvents.splitsTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.splitsTitle')}</h3>
       {splits == null
-        ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.splitsUnavailable')}</p>
+        ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.splitsUnavailable')}</p>
         : splits.count === 0
           ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.splitsNone', { ticker: splits.ticker })}</p>
           : <ul className="mt-1 space-y-1 text-sm text-gray-300">{splits.events.map((s) => <li key={s.id}>
@@ -74,7 +74,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
     <section className="mb-4" aria-label={t('research.companyEvents.materialsTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.materialsTitle')}</h3>
       {materials === null || materials.status === 'no_disponible'
-        ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.materialsUnavailable')}</p>
+        ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.materialsUnavailable')}</p>
         : materials.status === 'sin_cobertura_sec'
           ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.materialsNoCoverage')}</p>
           : materials.items.length === 0
@@ -82,9 +82,9 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
             : <ul className="mt-1 space-y-2 text-sm text-gray-300">{materials.items.map((item, index) => <li key={item.accession ?? `m-${index}`} data-testid="materials-row">
                 <span className="font-medium">{item.filed_at ?? na}</span>
                 {item.period_label ? ` · ${t('research.companyEvents.materialsPeriod', { label: item.period_label })}` : ''}
-                {item.status === 'no_disponible' ? <span className="ml-2 text-amber-300">{t('research.companyEvents.materialsItemUnavailable')}</span> : null}
+                {item.status === 'no_disponible' ? <span className="ml-2 text-gray-400">{t('research.companyEvents.materialsItemUnavailable')}</span> : null}
                 {item.status === 'periodo_no_verificado' ? <span className="ml-2 text-gray-400">{t('research.companyEvents.materialsUnverified')}</span> : null}
-                {item.partial ? <span className="ml-2 text-amber-300">{t('research.companyEvents.materialsPartial')}</span> : null}
+                {item.partial ? <span className="ml-2 text-gray-400">{t('research.companyEvents.materialsPartial')}</span> : null}
                 {item.documents.length > 0 ? <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">{item.documents.map((doc, docIndex) => {
                   const href = eventFilingUrl(doc.url);
                   const kind = materialKind(doc.kind);
@@ -97,7 +97,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
     <section aria-label={t('research.companyEvents.filingsTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.filingsTitle')}</h3>
       {filings === null || filings.sec_status === 'unavailable' && list.length === 0
-        ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.filingsUnavailable')}</p>
+        ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.filingsUnavailable')}</p>
         : list.length === 0
           ? (filings.sec_status === 'ok' ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.filingsNone')}</p> : null)
           : <ul className="mt-1 space-y-1 text-sm text-gray-300">{list.map((f) => {
@@ -108,12 +108,12 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
                 {' · '}{href ? <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={href} target="_blank" rel="noopener noreferrer">{t('research.companyEvents.openSec')}</a> : <span className="text-gray-500">{t('research.companyEvents.noLink')}</span>}
               </li>;
             })}</ul>}
-      {filings?.sec_status === 'partial' ? <p className="mt-1 text-xs text-amber-300">{t('research.companyEvents.filingsPartial')}</p> : null}
+      {filings?.sec_status === 'partial' ? <p className="mt-1 text-xs text-gray-400">{t('research.companyEvents.filingsPartial')}</p> : null}
     </section>
     <section className="mt-4" aria-label={t('research.companyEvents.meetingsTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.meetingsTitle')}</h3>
       {filings === null || (filings.sec_status === 'unavailable' && meetings.length === 0)
-        ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.filingsUnavailable')}</p>
+        ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.filingsUnavailable')}</p>
         : meetings.length === 0
           ? (filings.sec_status === 'ok' ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.meetingsNone')}</p> : null)
           : <ul className="mt-1 space-y-1 text-sm text-gray-300">{meetings.map((f) => {
@@ -123,7 +123,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
                 {' · '}{href ? <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={href} target="_blank" rel="noopener noreferrer">{t('research.companyEvents.openSec')}</a> : <span className="text-gray-500">{t('research.companyEvents.noLink')}</span>}
               </li>;
             })}</ul>}
-      {filings?.sec_status === 'partial' ? <p className="mt-1 text-xs text-amber-300">{t('research.companyEvents.filingsPartial')}</p> : null}
+      {filings?.sec_status === 'partial' ? <p className="mt-1 text-xs text-gray-400">{t('research.companyEvents.filingsPartial')}</p> : null}
       <p className="mt-1 text-xs text-gray-500">{t('research.companyEvents.meetingsCaveat')}</p>
     </section>
     <p className="mt-3 text-xs text-gray-500">{t('research.companyEvents.footer')}</p>
