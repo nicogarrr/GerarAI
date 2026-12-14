@@ -921,6 +921,56 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Primera página sin N/D: hueco discreto, detalle en Cartera.
     const NA = '—';
     const locale = useLocale();
+    // Inicio configurable: vista, orden y bloques visibles, guardados en
+    // la cuenta (lib/home/home-layout). Sin preferencia, el orden de
+    // siempre; el panel solo aparece al pedirlo («Personalizar»).
+    const [layout, setLayout] = useState<HomeLayout>(
+        () => parseHomeLayout(initialLayout) ?? DEFAULT_HOME_LAYOUT,
+    );
+    const [customizing, setCustomizing] = useState(false);
+    const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const saveSeq = useRef(0);
+    const saveQueue = useRef(Promise.resolve());
+
+    const applyLayout = (next: HomeLayout) => {
+        setLayout(next);
+        const spec = serializeHomeLayout(next);
+        const seq = ++saveSeq.current;
+        setSaveState('saving');
+        // Import dinámico: la acción de servidor no viaja en el primer
+        // pintado de Inicio; solo se pide cuando el usuario personaliza.
+        // Solo una escritura en vuelo. Si se reordena varias veces, guardar
+        // únicamente la última edición pendiente después de la anterior.
+        saveQueue.current = saveQueue.current.then(async () => {
+            if (seq !== saveSeq.current) return;
+            try {
+                const { updateHomeLayout } = await import('@/lib/actions/home-layout.actions');
+                const result = await updateHomeLayout(spec);
+                if (saveSeq.current === seq) setSaveState(result.ok ? 'saved' : 'error');
+            } catch {
+                if (saveSeq.current === seq) setSaveState('error');
+            }
+        });
+    };
+
+    // Solo se piden las lecturas que consume algún bloque visible: con la
+    // vista guardada en «cartera» no se leía la tesis (bloque oculto) y con
+    // «solo cartera» se lanzaban las cinco. «Qué ha cambiado» consume
+    // cartera, alertas, watchlist y oportunidades; «Primeros pasos», cartera,
+    // alertas, watchlist y tesis. Sin preferencia guardada (layout por
+    // defecto) se pide todo: si la cuenta está a cero, la vista se expande a
+    // todos los bloques y cada lectura tiene consumidor.
+    const visibleBlocks = visibleHomeBlocks(layout);
+    const expandsWhenEmpty = isDefaultHomeLayout(layout);
+    const consumedBy = (...blocks: HomeBlock[]) => expandsWhenEmpty || blocks.some((block) => visibleBlocks.includes(block));
+    const sectionsEnabled = {
+        portfolio: consumedBy('today', 'portfolio', 'onboarding'),
+        alerts: consumedBy('today', 'alerts', 'onboarding'),
+        watchlist: consumedBy('today', 'watchlist', 'onboarding'),
+        opportunities: consumedBy('today', 'opportunities'),
+        thesis: consumedBy('onboarding'),
+    };
+
     // Lecturas y estado de página unificados en un solo hook
     // (lib/home/use-home-sections.ts): el componente solo pinta.
     const {
@@ -932,7 +982,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         visited,
         retrySection,
         retrying,
-    } = useHomeSections(userId);
+    } = useHomeSections(userId, sectionsEnabled);
 
     // Reintento de «Primeros pasos»: solo las lecturas que fallaron. La
     // cartera con dato cacheado visible no cuenta: su propio error ya
@@ -1212,38 +1262,6 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             onRetryFailedReads={stepsFailedReads ? retryFailedSteps : undefined}
         />
     );
-
-    // Inicio configurable: vista, orden y bloques visibles, guardados en
-    // la cuenta (lib/home/home-layout). Sin preferencia, el orden de
-    // siempre; el panel solo aparece al pedirlo («Personalizar»).
-    const [layout, setLayout] = useState<HomeLayout>(
-        () => parseHomeLayout(initialLayout) ?? DEFAULT_HOME_LAYOUT,
-    );
-    const [customizing, setCustomizing] = useState(false);
-    const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-    const saveSeq = useRef(0);
-    const saveQueue = useRef(Promise.resolve());
-
-    const applyLayout = (next: HomeLayout) => {
-        setLayout(next);
-        const spec = serializeHomeLayout(next);
-        const seq = ++saveSeq.current;
-        setSaveState('saving');
-        // Import dinámico: la acción de servidor no viaja en el primer
-        // pintado de Inicio; solo se pide cuando el usuario personaliza.
-        // Solo una escritura en vuelo. Si se reordena varias veces, guardar
-        // únicamente la última edición pendiente después de la anterior.
-        saveQueue.current = saveQueue.current.then(async () => {
-            if (seq !== saveSeq.current) return;
-            try {
-                const { updateHomeLayout } = await import('@/lib/actions/home-layout.actions');
-                const result = await updateHomeLayout(spec);
-                if (saveSeq.current === seq) setSaveState(result.ok ? 'saved' : 'error');
-            } catch {
-                if (saveSeq.current === seq) setSaveState('error');
-            }
-        });
-    };
 
     // Usuario nuevo con todo a cero y sin personalizar: «Primeros pasos»
     // sigue yendo antes que la cartera vacía, como hasta ahora. En cuanto
