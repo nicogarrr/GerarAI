@@ -2,9 +2,10 @@
 
 import IntentLink from '@/components/layout/IntentLink'
 import {usePathname} from 'next/navigation'
-import {isNavItemActive, isNavItemExact, NAV_SECTIONS, showsNavSectionTitle, type NavItem} from '@/lib/constants'
+import {isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem} from '@/lib/constants'
 import {useT} from '@/lib/i18n/client'
-import {CircleHelp} from 'lucide-react'
+import {ChevronDown, CircleHelp} from 'lucide-react'
+import {useState} from 'react'
 
 /**
  * Version movil del menu. Comparte arbol, reglas de estado activo y titulos con
@@ -14,6 +15,12 @@ import {CircleHelp} from 'lucide-react'
 const NavItems = () => {
     const pathname = usePathname()
     const t = useT()
+    // Mismo acordeón que el Sidebar: un solo hub abierto (el de la ruta),
+    // siete destinos a la vista en vez de 30+ filas planas en el cajón.
+    const [hubOverride, setHubOverride] = useState<{path: string; hub: string | null} | null>(null)
+    const openHub = hubOverride?.path === pathname ? hubOverride.hub : navHubForPathname(pathname)
+    const toggleHub = (href: string) =>
+        setHubOverride({path: pathname, hub: openHub === href ? null : href})
 
     return (
         <ul className="flex max-w-full flex-col p-2 text-sm font-medium">
@@ -27,7 +34,12 @@ const NavItems = () => {
                     <ul className="flex flex-col gap-1">
                         {section.items.map((item) => (
                             <li className="shrink-0" key={item.href}>
-                                <ItemLink item={item} pathname={pathname} />
+                                <ItemLink
+                                    item={item}
+                                    pathname={pathname}
+                                    open={openHub === item.href}
+                                    onToggle={() => toggleHub(item.href)}
+                                />
                             </li>
                         ))}
                     </ul>
@@ -54,23 +66,43 @@ function ariaCurrent(active: boolean, exact: boolean): 'page' | 'true' | undefin
     return exact ? 'page' : 'true'
 }
 
-function ItemLink({item, pathname}: {item: NavItem; pathname: string}) {
+function ItemLink({item, pathname, open, onToggle}: {
+    item: NavItem
+    pathname: string
+    open: boolean
+    onToggle: () => void
+}) {
     const t = useT()
     const active = isNavItemActive(pathname, item.href)
     const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href))
+    const childrenId = `drawer-hub-${item.href.replace(/[^a-z0-9]+/gi, '-')}`
 
     return (
         <>
-            <IntentLink
-                href={item.href}
-                aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href))}
-                className={classes(active, 'text-base', branchActive)}
-            >
-                {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
-                <span className="truncate">{t(item.labelKey)}</span>
-            </IntentLink>
-            {item.children && (
-                <ul className="mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3">
+            <div className="flex items-center gap-1">
+                <IntentLink
+                    href={item.href}
+                    aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href))}
+                    className={`${classes(active, 'text-base', branchActive)} min-w-0 flex-1`}
+                >
+                    {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                    <span className="truncate">{t(item.labelKey)}</span>
+                </IntentLink>
+                {item.children && (
+                    <button
+                        type="button"
+                        onClick={onToggle}
+                        aria-expanded={open}
+                        aria-controls={childrenId}
+                        aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', {name: t(item.labelKey)})}
+                        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-800/70 hover:text-teal-300"
+                    >
+                        <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </button>
+                )}
+            </div>
+            {open && item.children && (
+                <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3">
                     {item.children.map((child) => {
                         const childActive = isNavItemActive(pathname, child.href)
                         return (
