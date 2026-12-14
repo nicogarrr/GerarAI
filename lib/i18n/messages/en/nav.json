@@ -52,7 +52,9 @@
     "comparador": "Comparator",
     "comunidad": "Community",
     "cartas": "Investor letters",
-    "operaciones": "Trades and movements"
+    "operaciones": "Trades and movements",
+    "hoy": "Today",
+    "resumenes": "Session briefings"
   },
   "descriptions": {
     "screener": "Explore companies by sector and manage your saved filters, with coverage and ranking.",
@@ -67,7 +69,9 @@
     "cripto": "Crypto sentiment and market data with source and reading time.",
     "recomendaciones": "What to study today: verdict, score and confidence for your portfolio and watchlist.",
     "comparador": "Up to four companies side by side, with search favorites and recent stocks.",
-    "comunidad": "Discuss each company with other members: your watchlist activity and every stock forum."
+    "comunidad": "Discuss each company with other members: your watchlist activity and every stock forum.",
+    "hoy": "Index pulse: breadth, median and extremes with the time of each quote.",
+    "resumenes": "Open, midday, close and weekly: schedule and session summary."
   },
   "subroutes": {
     "foro": "Forum",
