@@ -32,6 +32,20 @@ def _prompt():
 
 
 
+_ENGLISH_MARK = re.compile(
+    r"\b(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in)\b",
+    re.IGNORECASE,
+)
+
+
+def translation_still_english(text: str) -> bool:
+    """Traducción parcial: conserva marcas inglesas claras («Apple sube after
+    earnings»). No se acepta ni se sirve como titular en español; el original
+    se muestra etiquetado EN. Espejo de hasEnglishMarks (lib/news-language.ts).
+    """
+    return bool(_ENGLISH_MARK.search(text or ""))
+
+
 def _needs_translation(text: str) -> bool:
     from app.services.public_headline_translation import needs_translation
     return needs_translation(text)
@@ -228,7 +242,10 @@ def _cooldown_active(cached: dict | None, now: datetime) -> bool:
 
 def display_translation(event: NewsEvent) -> dict | None:
     cached = cached_translation(event)
-    return cached if cached and cached.get("status") == "translated" else None
+    if not cached or cached.get("status") != "translated":
+        return None
+    # Parciales ya cacheadas tampoco se sirven como español.
+    return None if translation_still_english(cached.get("text") or "") else cached
 
 
 def _classify_translation_failure(exc: Exception) -> str:
@@ -350,6 +367,7 @@ async def translate_headline(db, event_id: int, *, provider=None) -> dict:
                     candidate = payload.get("text") if isinstance(payload, dict) else None
                     if (isinstance(candidate, str) and 3 <= len(candidate.strip()) <= 500
                             and candidate.strip() != original and not NON_LATIN.search(candidate)
+                            and not translation_still_english(candidate)
                             and headline_numbers_match(original, candidate)
                             and not response.degraded and not response.warnings):
                         translated = candidate.strip()
