@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
 import { DiscoverPending } from '@/components/discover/DiscoverPending';
-import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
 import DiscoverRecommendations from '@/components/discover/DiscoverRecommendations';
 import { HubChildren } from '@/components/layout/HubChildren';
@@ -29,6 +28,12 @@ export default async function Discover() {
       </header>
 
       <div className="mb-5 flex flex-col gap-3">
+        {/* Una sola selección ProPicks en Explorar: el Top 5 del mismo run
+            y con el mismo corte de datos que /propicks. El bloque «Ideas»
+            del contrato unificado leía otro corte (13 dic frente a 14 dic
+            en móvil) y otra elegibilidad, así que la misma pantalla
+            enseñaba un Top 5 y, debajo, «sin ideas elegibles». Hasta que
+            ambas lecturas compartan run y corte, Explorar publica una. */}
         <DiscoverBlockBoundary title={t('propicks.page.title')}>
           <Suspense fallback={<DiscoverPending t={t} title={t('propicks.page.title')} />}>
             <DiscoverRecommendations />
@@ -37,11 +42,6 @@ export default async function Discover() {
         <DiscoverBlockBoundary title={t('discover.market.title')}>
           <Suspense fallback={<DiscoverPending t={t} title={t('discover.market.title')} />}>
             <DiscoverMarketBlock />
-          </Suspense>
-        </DiscoverBlockBoundary>
-        <DiscoverBlockBoundary title={t('discover.ideas.title')}>
-          <Suspense fallback={<DiscoverPending t={t} title={t('discover.ideas.title')} />}>
-            <DiscoverIdeasBlock />
           </Suspense>
         </DiscoverBlockBoundary>
       </div>
