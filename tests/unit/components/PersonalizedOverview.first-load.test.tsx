@@ -221,19 +221,50 @@ describe('PersonalizedOverview primera carga', () => {
         await waitFor(() => expect(screen.queryAllByText(/No se pudieron cargar los datos/).length).toBeGreaterThanOrEqual(2));
     });
 
-    it('oportunidades se piden APARTE tras el primer pintado, nunca en las secciones rápidas', async () => {
+    it('oportunidades se piden APARTE y solo tras pintar las secciones rápidas', async () => {
         render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         // Regression: en su día las oportunidades viajaban DENTRO del primer
         // POST (sondeo DCF ~7 s medidos en prod) y retenían el pintado de
-        // cartera, alertas y watchlist.
-        expect(getHomeOpportunities).toHaveBeenCalledTimes(1);
+        // cartera, alertas y watchlist. Lanzado a la vez que ellas también
+        // les robaba backend: ahora el sondeo espera a que las tres
+        // secciones del primer pantallazo hayan pintado.
+        expect(getHomeOpportunities).not.toHaveBeenCalled();
+        respond('/api/home/portfolio', { data: summary, error: null });
+        respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
+        respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
+        await waitFor(() => expect(getHomeOpportunities).toHaveBeenCalledTimes(1));
         expect(getHomeOpportunities).toHaveBeenCalledWith(
             expect.objectContaining({ marketCapMoreThan: expect.any(Number), limit: 10, candidateLimit: expect.any(Number) }),
         );
         for (const call of fetchMock.mock.calls) {
             expect(String(call[0])).not.toContain('opportunities');
         }
+    });
+
+    it('vista cartera guardada: no se lee la tesis de un bloque oculto', async () => {
+        // «cartera» guardada: la tesis solo la consume «Primeros pasos»,
+        // oculto en esta vista. Antes se pedía igual en cada carga.
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:cartera:tplawnmcos:mcos" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+        expect(urls).toContain('/api/home/portfolio');
+        expect(urls).toContain('/api/home/alerts');
+        // La watchlist sí se lee: su mayor movimiento es fila de «Qué ha cambiado».
+        expect(urls).toContain('/api/home/watchlist?limit=3');
+        expect(urls).not.toContain('/api/home/thesis');
+    });
+
+    it('solo cartera visible: una sola lectura, sin sondeo de oportunidades', async () => {
+        render(<PersonalizedOverview userId="u1" initialLayout="v1:personalizada:tplwmconas:tlwmconas" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        expect(String(fetchMock.mock.calls[0][0])).toBe('/api/home/portfolio');
+        respond('/api/home/portfolio', { data: summary, error: null });
+        expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
+        // Con la cartera pintada la puerta del sondeo se abre, pero ningún
+        // bloque visible consume oportunidades: no se pide.
+        expect(getHomeOpportunities).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('cambio de cuenta relanza todas las secciones y descarta la respuesta tardía de la anterior', async () => {

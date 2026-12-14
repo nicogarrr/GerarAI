@@ -37,14 +37,16 @@ async function getUser() {
 }
 
 export default async function Home() {
+    // Una sola lectura de resultados seguidos para la fila «resultados de
+    // hoy» del resumen y la tira de días (A21). Se lanza ANTES de resolver
+    // la sesión y sin esperarla: ambas comparten la sesión deduplicada por
+    // petición, así la lectura al backend no espera en serie a la auth de la
+    // página. El primer pantallazo no depende de ella y cada bloque la suma
+    // al llegar. Si falla, null y ambos bloques se omiten, como hacía la
+    // tira sola.
+    const earningsCalendar = getFollowedEarnings().catch(() => null);
     const user = await getUser();
     const userId = user.id;
-    // Una sola lectura de resultados seguidos para la fila «resultados de
-    // hoy» del resumen y la tira de días (A21). Se lanza sin esperarla: el
-    // primer pantallazo no depende de ella y cada bloque la suma al llegar
-    // (la tira ya vivía en su propio Suspense). Si falla, null y ambos
-    // bloques se omiten, como hacía la tira sola.
-    const earningsCalendar = getFollowedEarnings().catch(() => null);
     // Medición de recurrencia propia (sin trackers): una apertura de Inicio
     // por visita, tras responder para no pagar latencia en el primer pintado.
     after(() => recordProductEvent('app_opened', { surface: 'inicio' }));
@@ -76,10 +78,18 @@ export default async function Home() {
                     </Suspense>
                 )}
                 afterAlerts={(
-                    <Suspense fallback={null}>
-                        <EarningsDayStrip calendarPromise={earningsCalendar} />
-                        <DiscoverWeekBlock />
-                    </Suspense>
+                    <>
+                        {/* Suspense separados: la tira de resultados y «Esta
+                            semana» leen calendarios distintos del backend;
+                            en un solo boundary la más lenta retenía el
+                            pintado de la otra aunque ya hubiera llegado. */}
+                        <Suspense fallback={null}>
+                            <EarningsDayStrip calendarPromise={earningsCalendar} />
+                        </Suspense>
+                        <Suspense fallback={null}>
+                            <DiscoverWeekBlock />
+                        </Suspense>
+                    </>
                 )}
                 news={(
                     /* Último bloque por defecto y configurable como el
