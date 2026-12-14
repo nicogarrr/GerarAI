@@ -42,6 +42,63 @@ class _CashAggregate(NamedTuple):
 CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS = 3
 
 
+def ranked_daily_snapshots(
+    db: Session,
+    portfolio_ids,
+    *,
+    tenant_id: int | None = None,
+    before: date | None = None,
+    max_rank: int = 1,
+) -> dict[int, list[PortfolioDailySnapshot]]:
+    """Últimas fotos diarias por cartera en UNA consulta (P12, anti N+1).
+
+    ``rn=1`` es la foto más reciente de cada cartera y ``rn=2`` la anterior
+    (única por tenant/cartera/fecha, así que el orden fecha+id es total).
+    Con ``before`` el ranking se calcula solo sobre fotos anteriores a esa
+    fecha: ``rn=1`` pasa a ser «la foto previa a ``before``». Antes Inicio
+    y el Cerebro lanzaban una consulta por cartera para la foto anterior
+    (y otra por cartera para la última en el Cerebro): con multicuenta el
+    coste crecía lineal en consultas por petición.
+
+    Devuelve ``{portfolio_id: [foto rn=1, foto rn=2, ...]}``; una cartera
+    sin fotos simplemente no aparece (nunca una foto inventada).
+    """
+    ids = sorted({int(pid) for pid in portfolio_ids})
+    if not ids or max_rank < 1:
+        return {}
+    filters = (
+        [PortfolioDailySnapshot.tenant_id == tenant_id]
+        if tenant_id is not None
+        else tenant_filters(db, PortfolioDailySnapshot)
+    )
+    ranked = select(
+        PortfolioDailySnapshot.id.label("id"),
+        PortfolioDailySnapshot.portfolio_id.label("portfolio_id"),
+        func.row_number()
+        .over(
+            partition_by=PortfolioDailySnapshot.portfolio_id,
+            order_by=(
+                PortfolioDailySnapshot.snapshot_date.desc(),
+                PortfolioDailySnapshot.id.desc(),
+            ),
+        )
+        .label("rn"),
+    ).where(PortfolioDailySnapshot.portfolio_id.in_(ids), *filters)
+    if before is not None:
+        ranked = ranked.where(PortfolioDailySnapshot.snapshot_date < before)
+    ranked = ranked.subquery()
+    rows = db.execute(
+        select(PortfolioDailySnapshot, ranked.c.rn)
+        .join(ranked, ranked.c.id == PortfolioDailySnapshot.id)
+        .where(ranked.c.rn <= max_rank)
+        .order_by(ranked.c.portfolio_id, ranked.c.rn)
+    ).all()
+    by_portfolio: dict[int, list[PortfolioDailySnapshot]] = {}
+    for snapshot, _rn in rows:
+        by_portfolio.setdefault(int(snapshot.portfolio_id), []).append(snapshot)
+    return by_portfolio
+
+
 class PortfolioSnapshotService:
     """Persist end-of-day position, cash and valuation inputs for reproducible returns."""
 
@@ -565,13 +622,15 @@ class PortfolioSnapshotService:
                     after=previous.snapshot_date,
                 )
                 interval_days = (current.snapshot_date - previous.snapshot_date).days
-                intermediate = len(db.scalars(select(Transaction.id).where(
+                # Agregación en SQL (P12): contar en la BD, no hidratar
+                # todos los ids del intervalo para hacer len() en Python.
+                intermediate = (db.scalar(select(func.count(Transaction.id)).where(
                     Transaction.portfolio_id == portfolio_id,
                     Transaction.trade_date > previous.snapshot_date,
                     Transaction.trade_date < current.snapshot_date,
                     Transaction.action.in_(["deposit", "withdrawal", "cash_misc"]),
                     *tenant_filters(db, Transaction),
-                )).all()) if interval_days > 1 else 0
+                )) or 0) if interval_days > 1 else 0
                 current.net_external_flow_base = net_flow
                 meta = {
                     **meta,
