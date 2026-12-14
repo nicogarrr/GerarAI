@@ -48,7 +48,9 @@
     "emptyPlan": "Your investment plan",
     "emptyBacktest": "Test a strategy (backtest)",
     "emptyReady": "The data is ready ({sessions} shared sessions, {from}–{to}), but the audit has not run yet. When it does, each verdict will appear here with its checks and failures.",
-    "emptyMissing": "No audit yet: the panel is missing {series} (8 ETFs plus the DTB3 short-term rate, the 3-month Treasury bill). Without the full panel no verdict is computed; once the series is ingested, the audit can run.",
+    "emptyMissing": "No audit yet: {series} is missing.",
+    "emptyMissingInfo": "The panel combines 8 ETFs plus DTB3, the short-term 3-month Treasury bill rate. Without the full panel no verdict is computed, so no return figure and no strategy comparison is shown. Once the missing series is ingested, the audit can run and each verdict will appear here with its checks and failures.",
+    "emptyMissingInfoDtb3": "The panel combines 8 ETFs plus DTB3, the short-term 3-month Treasury bill rate. The 8 ETFs are already in; only DTB3 is missing. Without the full panel no verdict is computed, so no return figure and no strategy comparison is shown. Once DTB3 is ingested, the audit can run and each verdict will appear here with its checks and failures.",
     "emptyCommonDates": "No audit yet: the series do not share enough sessions to compare strategies."
   },
   "follow": "Follow",
