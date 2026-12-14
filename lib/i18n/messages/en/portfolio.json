@@ -490,7 +490,8 @@
     "returnTitle": "Return",
     "emptyNote": "No positions yet",
     "noDataMissingCost": "No valid cost basis: cost and performance cannot be calculated.",
-    "reviewInSettings": "Review in Settings →"
+    "reviewInSettings": "Review in Settings →",
+    "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates"
   },
   "importImage": {
     "cta": "Import screenshot",
@@ -1367,16 +1368,16 @@
     "equity": "Positions",
     "cash": "Cash",
     "debt": "Margin debt",
-    "liquidity": "Liquidity",
+    "liquidity": "Liquidity (of gross assets)",
     "multiBroker": "Held at several brokers",
-    "byBroker": "By broker",
-    "byCurrency": "By currency",
-    "bySector": "By sector",
+    "byBroker": "By broker (of net worth)",
+    "byCurrency": "By currency (of net worth)",
+    "bySector": "By sector (of net worth)",
     "consolidated": "Consolidated positions (summed across brokers)",
     "ticker": "Ticker",
     "quantity": "Quantity",
     "value": "Value",
-    "weight": "Weight",
+    "weight": "Weight of net worth",
     "unrealized": "Unrealized P/L",
     "sources": "Sources",
     "excluded": "Excluded, not valued",
@@ -1406,8 +1407,8 @@
     "difference": "Difference vs alternative",
     "sinDatos": "No data",
     "effective": "Effective positions",
-    "top1": "Largest weight",
-    "top5": "Top 5",
+    "top1": "Largest weight among positions",
+    "top5": "Top 5 among positions",
     "cashAfter": "Cash after rebalance",
     "turnover": "Turnover",
     "loadError": "Could not load consolidated wealth. Try again in a few seconds.",
@@ -1420,7 +1421,9 @@
     "altNoSell": "Do not sell",
     "beat": "Beat their alternative",
     "personalNetWorth": "Personal net worth (incl. declared)",
-    "manualNet": "Declared manual net"
+    "manualNet": "Declared manual net",
+    "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates",
+    "unrealizedNd": "Unrealized P/L with no data (—): verified cost or a real quote is missing for that position; it is not zero."
   },
   "laboratorio": {
     "metaTitle": "Lab · Portfolio",
