@@ -245,7 +245,17 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
         # doctrina que user_position: mejor vacío que una suma parcial que
         # el experto tomaría por la total); un None contado como 0 inflaría
         # el peso de todas las demás posiciones.
-        valued = [(p, _num(p.market_value_base)) for p in positions]
+        # Canonico en la divisa principal de cada base (fuente unica):
+        # suspendida desconocida y derivable GBp/eur con valor, no el
+        # ledger crudo mezclando unidades.
+        from app.services.position_value import position_base_value
+        from app.valuation.currency import normalize_currency
+
+        valued = []
+        for p in positions:
+            major = normalize_currency(p.base_currency)[0]
+            canonical = position_base_value(p, major) if major else None
+            valued.append((p, _num(canonical)))
         excluded_ids = sorted(
             {p.company_id for p, v in valued if v is None and (_num(p.quantity) or 0.0) > 0}
         )

@@ -38,6 +38,7 @@ from app.models.entities import (
 from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.company_resolver import resolve_company
 from app.services.fair_value_service import resolve_fair_values
+from app.services.position_value import position_base_value
 from app.services.thesis_completeness import (
     completeness_gate_enabled,
     evaluate_thesis_completeness,
@@ -874,8 +875,11 @@ def export_portfolio_pdf_report(db: Session, portfolio_id: int) -> tuple[bytes, 
         native_ccy = major or ""
         if px is not None and divisor != 1:
             px = px / divisor
-        # Valor en divisa base si el libro lo tiene; si no, valor nativo estimado.
-        base_val = None if held else (float(p.market_value_base) if p.market_value_base is not None else None)
+        # Valor en divisa base canonico (fuente unica): el ledger en otra
+        # divisa no se rotula como base y la derivable GBp/eur entra; si no
+        # hay valor en base, valor nativo estimado rotulado en nativa.
+        canonical = position_base_value(p, base_ccy)
+        base_val = float(canonical) if canonical is not None else None
         val = None if px is None else (base_val if base_val is not None else qty * px)
         rows.append((p, qty, px, price_is_cost, native_ccy, val, base_val is not None))
 

@@ -650,10 +650,18 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     if inp.held is True:
         detail = (
             f"En cartera"
-            + (f" con un peso del {inp.portfolio_weight_pct:.1f}%" if inp.portfolio_weight_pct is not None else "")
+            + (
+                f" con un peso del {inp.portfolio_weight_pct:.1f}% sobre la renta variable, sin caja"
+                if inp.portfolio_weight_pct is not None
+                else ""
+            )
             if not english
             else f"In portfolio"
-            + (f" with a {inp.portfolio_weight_pct:.1f}% weight" if inp.portfolio_weight_pct is not None else "")
+            + (
+                f" with a {inp.portfolio_weight_pct:.1f}% weight of equities, excluding cash"
+                if inp.portfolio_weight_pct is not None
+                else ""
+            )
         )
         sources.append(SourceCitation(kind="cartera", label="cached_portfolio_valuation", detail=detail))
         why.append(detail + ".")

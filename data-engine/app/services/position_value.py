@@ -23,7 +23,10 @@ from app.valuation.currency import normalize_currency
 
 
 def position_base_value(
-    position: Any, base_currency: str | None = None
+    position: Any,
+    base_currency: str | None = None,
+    *,
+    stored_base_currency: str | None = None,
 ) -> Decimal | None:
     """Valor en ``base_currency`` (por defecto, la base de la posicion).
 
@@ -32,24 +35,29 @@ def position_base_value(
     si esta en otra, no se rotula como si fuera la pedida; se deriva del
     nativo cuando la posicion cotiza en la divisa pedida y, si no, es
     desconocido (``None``), nunca un importe en otra unidad.
+
+    ``stored_base_currency`` declara en que divisa esta guardado
+    ``market_value_base`` cuando la fila no lo lleva (snapshots diarios: la
+    base vive en el snapshot padre, no en la fila de posicion).
     """
     if getattr(position, "valuation_hold_reason", None):
         return None
-    stored_base = position.base_currency or "EUR"
+    stored_base = stored_base_currency or getattr(position, "base_currency", None) or "EUR"
     base = base_currency or stored_base
     base_major, base_divisor = normalize_currency(base)
     if base_major is None:
         return None
-    if position.market_value_base is not None:
+    stored_value = getattr(position, "market_value_base", None)
+    if stored_value is not None:
         stored_major, stored_divisor = normalize_currency(stored_base)
         if stored_major == base_major:
-            return Decimal(position.market_value_base) * base_divisor / stored_divisor
-    pos_major, pos_divisor = normalize_currency(position.currency or base)
+            return Decimal(stored_value) * base_divisor / stored_divisor
+    pos_major, pos_divisor = normalize_currency(getattr(position, "currency", None) or base)
     if pos_major is None or pos_major != base_major:
         return None
     native = getattr(position, "market_value_native", None)
     if native is None:
-        native = position.market_value
+        native = getattr(position, "market_value", None)
     if native is None:
         return None
     return Decimal(native) * base_divisor / pos_divisor

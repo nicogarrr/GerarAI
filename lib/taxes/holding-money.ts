@@ -15,8 +15,13 @@ export const TAX_HOLDING_MONEY_COLUMNS = ['cost_basis', 'market_value', 'unreali
 
 export function formatHoldingMoney(value: unknown, currency: unknown, locale: Locale = DEFAULT_LOCALE): string {
     if (value === null || value === undefined || value === '') return naFor(locale);
-    const cur = typeof currency === 'string' && /^[A-Za-z]{3}$/.test(currency.trim())
-        ? currency.trim().toUpperCase()
+    // Fuente unica P0: «GBp» son peniques; un toUpperCase() lo rotulaba
+    // GBP con el importe en peniques (x100 al leerlo). Las subunidades
+    // conservan su forma (formatMoney ya las pinta como «p») y el resto
+    // de codigos se normaliza a mayusculas (eur -> EUR).
+    const trimmed = typeof currency === 'string' ? currency.trim() : '';
+    const cur = /^[A-Za-z]{3}$/.test(trimmed)
+        ? (['GBp', 'GBX', 'GBx', 'ZAc', 'ILa'].includes(trimmed) ? trimmed : trimmed.toUpperCase())
         : 'EUR';
     return formatMoney(value as number | string, cur, undefined, undefined, locale);
 }

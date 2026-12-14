@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from app.models import Company, FXRate, MarketPrice, Position
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
+from app.services.position_value import position_base_value
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.valuation.currency import normalize_currency
 from app.valuation.risk_matrix import (
@@ -193,27 +194,25 @@ class PortfolioRiskMatrixService:
         base_values: dict[int, float] = {}
         excluded: list[dict[str, Any]] = []
         for position, company in rows:
-            value_base = position.market_value_base
-            # Misma valoracion que intelligence de verdad: cero nativo manda
-            # sobre market_value viejo (con `or` resucitaba euros de otra
-            # fecha) y la divisa se normaliza (GBp/100 = GBP, «eur» = EUR);
-            # la igualdad estricta dejaba esas posiciones fuera como
-            # no_valuation mientras Inteligencia si las pesaba.
-            native_value = (
-                position.market_value_native
-                if position.market_value_native is not None
-                else position.market_value
-            )
-            if value_base is None and native_value is not None and native_value > 0:
-                pos_major, pos_divisor = normalize_currency(position.currency)
-                base_major, _base_divisor = normalize_currency(base_currency)
-                if pos_major is not None and pos_major == base_major:
-                    value_base = native_value / pos_divisor
+            # Fuente unica P0: canonico de Inicio/Cartera. La lectura
+            # manual pesaba la suspendida a su ultimo valor, sumaba el
+            # ledger en otra divisa como base e ignoraba el divisor de la
+            # base; y un corto salia como no_valuation inflando los pesos
+            # sin declarar la causa real.
+            value_base = position_base_value(position, base_currency)
             if value_base is None or float(value_base) <= 0:
+                if position.valuation_hold_reason:
+                    reason = "valuation_hold"
+                elif value_base is None:
+                    reason = "no_valuation"
+                elif float(value_base) < 0:
+                    reason = "short_position"
+                else:
+                    reason = "zero_value"
                 excluded.append(
                     {
                         "ticker": company.ticker,
-                        "reason": "no_valuation",
+                        "reason": reason,
                         "sessions": 0,
                     }
                 )
@@ -254,10 +253,14 @@ class PortfolioRiskMatrixService:
         position_currency = {
             company.id: (position.currency or base_currency) for position, company in rows
         }
+        base_major = normalize_currency(base_currency)[0]
         fx_currencies = {
             currency
             for company_id, currency in position_currency.items()
-            if currency != base_currency and company_id in weights
+            # Misma divisa principal (eur/EUR, GBp/GBP) no necesita FX: los
+            # retornos no dependen de la escala ni de las mayusculas.
+            if normalize_currency(currency)[0] != base_major
+            and company_id in weights
         }
         fx_series = _fx_series_by_pair(
             db, base_currency=base_currency, quote_currencies=fx_currencies, since=cutoff
@@ -269,7 +272,7 @@ class PortfolioRiskMatrixService:
                 continue
             currency = position_currency[company.id]
             series = raw_returns.get(company.id, {})
-            if currency == base_currency:
+            if normalize_currency(currency)[0] == base_major:
                 returns_base[company.id] = series
                 continue
             fx = fx_series.get(currency)

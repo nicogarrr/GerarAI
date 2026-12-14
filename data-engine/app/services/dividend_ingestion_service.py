@@ -24,6 +24,7 @@ from app.models import Company, CorporateAction, DividendRecord, Position, Watch
 from app.services.company_resolver import resolve_company
 from app.services.dividend_records import records_in_position_currency, resolve_yahoo_events
 from app.services.portfolio_ledger_service import trade_price_fallbacks
+from app.services.position_value import position_base_value
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.services.split_ingestion_service import ProviderIngestionService
 from app.valuation.currency import is_currency_code
@@ -391,11 +392,12 @@ class DividendIngestionService(ProviderIngestionService):
             price = 0.0 if company.id in quote_missing else float(position.market_price or 0)
             # Peso solo en divisa base: `market_value` esta en la divisa nativa
             # y sumarlo mezclaria monedas distintas en el mismo total.
-            if position.market_value_base is None:
+            canonical = position_base_value(position)
+            if canonical is None:
                 missing_base_value.append(company.ticker)
                 value = None
             else:
-                value = float(position.market_value_base)
+                value = float(canonical)
                 valued_value += value
             # GBX (dividendo Yahoo en peniques) frente a GBp/GBP de la posicion:
             # misma moneda, se convierte sin FX; otra moneda no se mezcla.

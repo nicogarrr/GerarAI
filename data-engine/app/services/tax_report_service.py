@@ -82,6 +82,7 @@ from app.services.portfolio_fx_service import (
     rate_not_older_than,
 )
 from app.services.portfolio_ledger_service import PortfolioLedgerService, trade_price_fallbacks
+from app.services.position_value import position_base_value
 from app.services.tax_irpf_filing import (
     CARRYFORWARD_WINDOW_YEARS,
     SPECIAL_PAYMENT_TOKENS,
@@ -1944,6 +1945,19 @@ def build_tax_summary_rows(db: Session, fiscal_year: int | None = None) -> list[
     quote_missing = trade_price_fallbacks(db, [position for position, _ in rows])
     result = []
     for position, company in rows:
+        # Fuente unica P0: valor canonico como Cartera (derivable GBp/eur
+        # con valor, suspendida N/D) y plusvalia que cuadra con el valor y
+        # el coste mostrados cuando ambos existen.
+        canonical = position_base_value(position)
+        held = bool(position.valuation_hold_reason)
+        if held or company.id in quote_missing or canonical is None:
+            pnl = None
+        elif position.cost_basis_base is not None:
+            pnl = float(canonical) - float(position.cost_basis_base)
+        elif position.unrealized_pnl_base is not None:
+            pnl = float(position.unrealized_pnl_base)
+        else:
+            pnl = None
         # F240: las claves son las que lista /taxes (cost_basis, market_value,
         # unrealized_pnl, currency) - antes se devolvian cost_basis_base y
         # unrealized_pnl_base y toda la fila salia «-». None es «sin dato»
@@ -1957,17 +1971,8 @@ def build_tax_summary_rows(db: Session, fiscal_year: int | None = None) -> list[
                     if position.cost_basis_base is not None
                     else None
                 ),
-                "market_value": (
-                    float(position.market_value_base)
-                    if position.market_value_base is not None
-                    else None
-                ),
-                "unrealized_pnl": (
-                    float(position.unrealized_pnl_base)
-                    if position.unrealized_pnl_base is not None
-                    and company.id not in quote_missing
-                    else None
-                ),
+                "market_value": float(canonical) if canonical is not None else None,
+                "unrealized_pnl": pnl,
                 "currency": position.base_currency,
                 "as_of": position.as_of.isoformat(),
             }

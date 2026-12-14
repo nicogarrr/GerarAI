@@ -34,6 +34,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.models import PortfolioDailySnapshot, PositionDailySnapshot
+from app.services.position_value import position_base_value
 
 TRADING_DAYS = 252
 
@@ -146,7 +147,16 @@ def exposure_from_snapshot(
     gross_values: list[float] = []
     gross_complete = True
     for row in position_rows:
-        value = _safe_float(row.market_value_base)
+        # Canonico: la fila snapshot no lleva base (vive en el padre) y la
+        # derivable en la divisa del snapshot entra aunque el ledger del
+        # snapshot no trajera market_value_base.
+        value = _safe_float(
+            position_base_value(
+                row,
+                snapshot.base_currency,
+                stored_base_currency=snapshot.base_currency,
+            )
+        )
         if value is None:
             gross_complete = False
             continue

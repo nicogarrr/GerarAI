@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.services.date_format import readable_date
 from app.services.number_format import format_number_es
+from app.services.position_value import position_base_value
 from app.services.review_alert_service import ReviewAlertService
 
 
@@ -79,11 +80,20 @@ def review_portfolio_data(db) -> dict:
         Company.id == PositionDailySnapshot.company_id).where(
         PositionDailySnapshot.portfolio_snapshot_id == snapshot.id,
         *tenant_filters(db, PositionDailySnapshot))).all()
-    if not rows or any(row.market_value_base is None or row.snapshot_date != snapshot.snapshot_date for row, _ in rows):
+    canonical = {
+        id(row): position_base_value(
+            row, snapshot.base_currency, stored_base_currency=snapshot.base_currency
+        )
+        for row, _ in rows
+    }
+    if not rows or any(
+        canonical[id(row)] is None or row.snapshot_date != snapshot.snapshot_date
+        for row, _ in rows
+    ):
         return {'new_in_app_alerts': emitted, 'concentration_status': 'incomplete_snapshot'}
     values = {}
     for row, ticker in rows:
-        values[ticker.upper()] = values.get(ticker.upper(), Decimal('0')) + row.market_value_base
+        values[ticker.upper()] = values.get(ticker.upper(), Decimal('0')) + canonical[id(row)]
     explicit_targets = 0
     for target in plan.target_allocations or []:
         if target.get('kind') != 'ticker' or 'target_pct' not in target or 'band_pct' not in target:
