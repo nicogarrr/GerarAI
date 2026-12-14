@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ResearchNewsEvent } from '@/lib/actions/research.actions';
 import { newsDisplayTitle } from '@/lib/news-display';
-import { headlineLanguage, isTranslatable } from '@/lib/news-language';
+import { hasEnglishMarks, headlineLanguage, isTranslatable } from '@/lib/news-language';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { RelatedTickersStrip } from '@/components/research/RelatedTickersStrip';
 
@@ -26,11 +26,16 @@ export function NewsHeadline({ event }: { event: ResearchNewsEvent }) {
   // tal cual lo publicó la fuente (antes un titular en inglés se pasaba a español).
   const english = useLocale() === 'en';
   const original = event.original_headline ?? event.title;
-  const [translated, setTranslated] = useState<string | null>(english ? null : event.headline_translation?.text ?? null);
+  // Traducción parcial cacheada (conserva marcas inglesas): no es un titular
+  // en español; se descarta y el original se etiqueta como tal.
+  const cachedTranslation = event.headline_translation?.text ?? null;
+  const [translated, setTranslated] = useState<string | null>(
+    english || !cachedTranslation || hasEnglishMarks(cachedTranslation) ? null : cachedTranslation,
+  );
   // El intento de traducción ya resolvió sin texto: el titular que se ve es
   // el original de la fuente y se etiqueta como tal (antes no se decía nada
   // y un titular en inglés parecía contenido en español sin traducir).
-  const [translationFailed, setTranslationFailed] = useState(false);
+  const [translationFailed, setTranslationFailed] = useState(Boolean(!english && cachedTranslation && hasEnglishMarks(cachedTranslation)));
   const ref = useRef<HTMLDivElement>(null);
   const needsTranslation = !english && event.headline_from_source !== false && isTranslatable(original);
   useEffect(() => {
@@ -39,7 +44,7 @@ export function NewsHeadline({ event }: { event: ResearchNewsEvent }) {
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      translate(event.id).then(text => {if (active) { if (text) setTranslated(text); else setTranslationFailed(true); }});
+      translate(event.id).then(text => {if (active) { if (text && !hasEnglishMarks(text)) setTranslated(text); else setTranslationFailed(true); }});
     });
     observer.observe(ref.current);
     return () => {active=false;observer.disconnect();};
