@@ -16,7 +16,7 @@ import type { AnalystTargetsBatchItem, ListingAnalystTargets } from '@/lib/actio
  * fetch aborta, requestCache descarta la promesa y AnalystTargetLine
  * resuelve a N/D con su motivo, como en cualquier otro fallo.
  */
-export const ANALYST_TARGETS_BATCH_TIMEOUT_MS = 15_000;
+export const ANALYST_TARGETS_BATCH_TIMEOUT_MS = 8_000;
 
 export async function fetchListingAnalystTargetsBatch(
     items: AnalystTargetsBatchItem[],
