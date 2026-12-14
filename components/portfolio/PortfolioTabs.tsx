@@ -82,7 +82,7 @@ import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
 
-export type PortfolioScoresValue = { quality: number | null; growth: number | null; value: number | null; dividend: number | null; cagr3y: number | null; history?: PortfolioPerformanceHistory };
+export type PortfolioScoresValue = { quality: number | null; growth: number | null; value: number | null; dividend: number | null; cagr3y: number | null; history?: PortfolioPerformanceHistory; historyObservations?: number | null; historySnapshots?: number | null };
 export type PortfolioTransactionPageValue = { items: PortfolioTransaction[]; total: number; offset: number; filters?: TransactionFilters };
 
 // Lecturas tolerantes: llegan como promesas ya lanzadas en el servidor, cada
