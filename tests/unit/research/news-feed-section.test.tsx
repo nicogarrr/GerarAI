@@ -92,7 +92,7 @@ describe('NewsFeedSection', () => {
         getResearchNews.mockRejectedValue(new Error('connection refused'));
         isBackendUnavailableError.mockReturnValue(true);
         render(await NewsFeedSection({ lane: null, ticker: null, page: 1, tickerContextPromise: context([], []) }));
-        expect(offlineProps.retryHref).toBe('/research/news');
+        expect(offlineProps.retryHref).toBe('/research/news?lane=todas');
     });
 
     it('«Para ti» con AMBAS lecturas caídas: error con reintento, no el vacío normal, y no llama al backend', async () => {
