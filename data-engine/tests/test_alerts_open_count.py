@@ -272,6 +272,52 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     assert len(statements) == 5  # las tres anteriores, hidratación de la página y entregas
 
 
+def test_home_sample_ranks_actual_alerts_ahead_of_automatic_opportunities(db, monkeypatch):
+    from app.api.routes import alerts as routes
+
+    now = datetime.now(UTC)
+    # Los dos pendientes son anteriores al lote y tienen la misma prioridad
+    # guardada o menor. Uno es una regla explícita; otro, un silencio vencido.
+    _alert(db, "explicit", severity="critical", alert_type="valuation_level",
+           metadata={"alert_rule_id": 45, "source_url": "https://example.test/explicit"})
+    _alert(db, "expired-first", severity="high", status="snoozed", alert_type="thesis_watch",
+           snoozed_until=now - timedelta(minutes=1))
+    batch_time = datetime.now(UTC)
+    db.execute(insert(ResearchAlert), [
+        {
+            "tenant_id": "tenant-test",
+            "alert_type": ("dca_level", "valuation_level", "screen_new_matches", "DAILY_DIGEST")[i % 4],
+            "severity": "critical", "status": "open", "title": f"Oportunidad automática {i}",
+            "message": "m", "fingerprint": f"auto-{i}", "channels": ["in_app"],
+            "last_triggered_at": batch_time,
+            "metadata_": {"source_url": f"https://example.test/auto/{i}"},
+        }
+        for i in range(2001)
+    ])
+    db.commit()
+
+    counts = open_alerts_count(db=db)
+    assert (counts.open, counts.critical, counts.high, counts.medium) == (2003, 1, 1, 2001)
+    expected = alert_inbox(db=db, limit=3)
+    assert [item.alert_type for item in expected.items] == ["valuation_level", "thesis_watch"]
+
+    batches = []
+    original = routes._triage_rows
+
+    def record(batch, *args):
+        batches.append(len(batch))
+        return original(batch, *args)
+
+    monkeypatch.setattr(routes, "_triage_rows", record)
+    preview = list_alerts(db=db, limit=3)
+    assert [item.id for item in preview[:2]] == [item.id for item in expected.items]
+    assert [item.severity for item in preview] == ["critical", "high", "medium"]
+    assert preview[1].status == "open"
+    assert batches == [200]
+    assert db.query(ResearchAlert).filter_by(status="snoozed").count() == 1
+    assert not db.new and not db.dirty and not db.deleted
+
+
 def _price_alert(db, key, *, kind="price_above", title="FIX: price_above > 150,00",
                  company_id=None, **metadata):
     db.add(ResearchAlert(

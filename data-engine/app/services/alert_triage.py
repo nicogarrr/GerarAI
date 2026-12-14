@@ -59,7 +59,7 @@ LOW_MAX_AGE = timedelta(days=90)
 # Tipos que son oportunidad/resumen/seguimiento: jamás «critical» ni
 # «high» aunque su motor los puntúe al máximo (nivel 4 de
 # DCA/valoración = oportunidad, no riesgo).
-_OPPORTUNITY_PREFIXES = (
+OPPORTUNITY_PREFIXES = (
     "dca", "valuation", "daily_digest", "session_briefing", "screener",
     "screen_", "savings", "portfolio_data", "earnings_reminder",
     "macro_reminder", "entry_level", "watchlist_digest",
@@ -238,7 +238,7 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
         # Extremo de valoración: cifra a revisar, no oportunidad.
         severity = _cap(severity, "low")
     alert_type = (row.alert_type or "").lower()
-    opportunity = alert_type.startswith(_OPPORTUNITY_PREFIXES) and not row.user_rule
+    opportunity = alert_type.startswith(OPPORTUNITY_PREFIXES) and not row.user_rule
     if opportunity:
         severity = _cap(severity, "medium")
     actionable = row.status == "acknowledged" or is_open(row, now)
