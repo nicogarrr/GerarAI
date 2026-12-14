@@ -76,7 +76,7 @@ export default function ContributionSplitCard({ split }: { split: ContributionSp
                             </table>
                         </div>
                         {split?.unallocated ? (
-                            <p className="text-xs text-amber-300">{t('plan.split.unallocated', { amount: formatSplitAmount(split.unallocated ?? 0, currency) })}</p>
+                            <p className="text-xs text-gray-400">{t('plan.split.unallocated', { amount: formatSplitAmount(split.unallocated ?? 0, currency) })}</p>
                         ) : null}
                     </>
                 )}
