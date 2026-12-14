@@ -260,6 +260,7 @@ function CompanyCard({
     fmt,
     locale,
     dated,
+    priceTimedOut = false,
 }: {
     row: CompanyRow;
     t: TranslateFn;
@@ -267,6 +268,8 @@ function CompanyCard({
     locale: Locale;
     /** undefined = precio todavía en vuelo; null = sin cierre comparable. */
     dated: DatedChange | null | undefined;
+    /** true = el lote de precios agotó su presupuesto: el N/D es por lentitud, no por ausencia. */
+    priceTimedOut?: boolean;
 }) {
     const { company, snapshot, unreadable, reason, margin, marginWithheld, rating } = row;
     const health = snapshot?.research_health;
@@ -336,12 +339,16 @@ function CompanyCard({
                                         {margin.indicative ? ` · ${t('research.marginIndicative')}` : ''}
                                     </Explained>
                                 ) : reason === null || marginWithheld === 'out_of_band' ? (
-                                    // Fuera de banda creíble no se publica la cifra:
-                                    // «Margen N/D» compacto y el motivo (banda
-                                    // 0,2x-5x) en la (i), también si ya hay otro
-                                    // motivo de no valorable en la tarjeta.
+                                    // Fuera de banda creíble no se publica la cifra
+                                    // y el motivo va visible en la tarjeta, no
+                                    // solo en la (i): un «Margen N/D» mudo se lee
+                                    // como dato ausente (AMD/CRWV -776 %).
                                     <Explained className="text-xs text-gray-500" explanation={t('research.marginTitle')}>
-                                        {t('research.marginMissing')}
+                                        {marginWithheld === 'out_of_band'
+                                            ? t('research.marginOutOfBand')
+                                            : marginWithheld === 'unknown_convention'
+                                              ? t('research.marginUnknownConvention')
+                                              : t('research.marginMissing')}
                                     </Explained>
                                 ) : null}
                                 {thesis ? (
@@ -362,11 +369,14 @@ function CompanyCard({
                                 <Skeleton className="ml-auto mt-1 h-4 w-12" />
                             </>
                         ) : price === null ? (
-                            // N/D compacto: una sola línea. Sin precio no hay
-                            // variación ni sesión que declarar (antes se
-                            // apilaban «Precio N/D / Variación N/D / Fecha
-                            // N/D» en cada tarjeta sin cierre, p. ej. AMZN).
-                            <p className="text-xs text-gray-500">{t('research.priceMissing')}</p>
+                            // N/D compacto con motivo: sin precio no hay
+                            // variación ni sesión que declarar, pero sí por
+                            // qué falta (sin cierre registrado frente a
+                            // lectura lenta que agotó el presupuesto).
+                            <p className="text-xs text-gray-500">
+                                {t('research.priceMissing')}
+                                <span className="block">{t(priceTimedOut ? 'research.priceSlowReason' : 'research.priceMissingReason')}</span>
+                            </p>
                         ) : (
                             <>
                                 <p className="font-mono text-lg font-bold tabular-nums text-gray-100">
@@ -374,7 +384,9 @@ function CompanyCard({
                                         ? fmt.formatPrice(price, dated?.currency)
                                         : fmt.formatNumber(price)}
                                 </p>
-                                {change === null ? null : (
+                                {change === null ? (
+                                    <p className="text-xs text-gray-500">{t('research.changeMissingReason')}</p>
+                                ) : (
                                     <p className={`font-mono text-sm font-semibold tabular-nums ${changeToneClass(change)}`}>
                                         {fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                     </p>
@@ -403,6 +415,7 @@ function CompanyGrid({
     locale,
     dated,
     pricePending = false,
+    priceTimedOut = false,
 }: {
     rows: CompanyRow[];
     t: TranslateFn;
@@ -410,6 +423,7 @@ function CompanyGrid({
     locale: Locale;
     dated: DatedMap | null;
     pricePending?: boolean;
+    priceTimedOut?: boolean;
 }) {
     // Ancho de escritorio (W17): tercera columna real a partir de xl,
     // en línea con el esqueleto de loading.tsx, que ya usa xl:grid-cols-3.
@@ -419,6 +433,7 @@ function CompanyGrid({
                 <CompanyCard
                     key={row.company.ticker}
                     dated={pricePending ? undefined : dated?.[normalizeTicker(row.company.ticker)] ?? null}
+                    priceTimedOut={priceTimedOut}
                     fmt={fmt}
                     locale={locale}
                     row={row}
@@ -502,13 +517,16 @@ async function PricedCompanyGrid({
 }) {
     // Presupuesto propio: el esqueleto de precio no puede quedar eterno si
     // el lote de cierres se cuelga (móvil 14-dic: >15 s en el registro).
-    // Pasado el plazo la tarjeta declara precio N/D; la lectura sigue en
-    // vuelo y calienta la caché para la siguiente carga.
-    const dated = await Promise.race([
-        datedPromise.catch((): DatedMap => ({})),
-        new Promise<DatedMap>((resolve) => { setTimeout(() => resolve({}), 8_000); }),
+    // 4 s, como el bloque no crítico de Explorar: pasado el plazo la
+    // tarjeta declara precio N/D por lentitud (motivo distinto de «sin
+    // cierre registrado»); la lectura sigue en vuelo y calienta la caché.
+    const result = await Promise.race([
+        datedPromise.then((dated) => ({ dated, timedOut: false })).catch(() => ({ dated: {} as DatedMap, timedOut: false })),
+        new Promise<{ dated: DatedMap; timedOut: boolean }>((resolve) => {
+            setTimeout(() => resolve({ dated: {}, timedOut: true }), 4_000);
+        }),
     ]);
-    return <CompanyGrid dated={dated} fmt={fmt} locale={locale} rows={rows} t={t} />;
+    return <CompanyGrid dated={result.dated} fmt={fmt} locale={locale} priceTimedOut={result.timedOut} rows={rows} t={t} />;
 }
 
 function ResearchIndexSkeleton({ t }: { t: TranslateFn }) {
