@@ -2,7 +2,6 @@
   "audit": {
     "title": "Estrategias auditadas",
     "intro": "Estrategias del laboratorio con su pre-registro, sus comprobaciones y sus fallos a la vista. Sólo se muestra el tramo de exploración. No es consejo de inversión.",
-    "dataCaveat": "Datos de 8 ETF fijos de fuentes ya usadas. La cobertura para varios usuarios en producción está sin verificar.",
     "empty": "Todavía no hay ejecuciones guardadas (datos pendientes). Cuando se ejecute el laboratorio con datos de los ETF aparecerán aquí.",
     "loadError": "No se pudieron leer las estrategias. Inténtalo de nuevo más tarde.",
     "nd": "N/D",
