@@ -293,9 +293,9 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
       {catalogKeys.length > 0 ? (
         <section aria-labelledby="screener-catalog-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
           <h2 id="screener-catalog-title" className="flex items-center gap-1 text-lg font-semibold text-gray-100">{t('screener.screens.catalog.title', { count: catalogKeys.length })}<InfoTip label={t('screener.screens.catalog.title', { count: catalogKeys.length })}><p>{t('screener.screens.catalog.subtitle')}</p></InfoTip></h2>
-          <ul className="mt-3 flex flex-wrap gap-2">
+          <ul className="scroll-affordance-x mt-3 flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {catalogKeys.map((key) => (
-              <li key={key}><Link className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm text-gray-200 hover:border-teal-300/50 hover:text-teal-100" href={screenerCatalogHref(key)}>{screenCriterionMetricLabel(key, locale)}</Link></li>
+              <li className="shrink-0" key={key}><Link className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm text-gray-200 hover:border-teal-300/50 hover:text-teal-100" href={screenerCatalogHref(key)}>{screenCriterionMetricLabel(key, locale)}</Link></li>
             ))}
           </ul>
         </section>
@@ -388,9 +388,9 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
       <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <h2 id="screener-presets-title" className="text-lg font-semibold text-gray-100">{t('screener.screens.presets.title')}</h2>
         <p className="mt-1 text-sm text-gray-400">{t('screener.screens.presets.subtitle')}</p>
-        <ul className="mt-3 flex flex-wrap gap-2">
+        <ul className="scroll-affordance-x mt-3 flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {SCREENER_PRESETS.map((preset) => (
-            <li key={preset.key}>
+            <li className="shrink-0" key={preset.key}>
               <Link
                 className="inline-flex min-h-11 items-center rounded-full border border-teal-400/25 bg-teal-400/5 px-4 text-sm text-teal-200 hover:border-teal-300/50 hover:text-teal-100"
                 href={screenerPresetHref(preset)}
