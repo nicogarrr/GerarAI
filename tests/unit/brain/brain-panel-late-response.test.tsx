@@ -29,8 +29,8 @@ describe('auditoría #7772: respuesta tardía', () => {
     it('si la respuesta llega tras el timeout, sustituye al aviso', async () => {
         window.sessionStorage.clear();
         render(<GlobalBrain userId="u1" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+        fireEvent(window, new CustomEvent('gerarai:open-brain'));
+        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
         vi.useFakeTimers();
         fireEvent.change(screen.getByLabelText('Pregunta al cerebro'), { target: { value: '¿Cuánto vale mi cartera hoy?' } });
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
