@@ -42,7 +42,11 @@
     "colDeltaBenchmark": "Frente al índice",
     "colTurnover": "Rotación",
     "turnoverValue": "{v}×/año",
-    "segmentStability": "Estabilidad por tramos: {pct} de {segments} tramos en positivo (peor tramo, Sharpe {worst})."
+    "segmentStability": "Estabilidad por tramos: {pct} de {segments} tramos en positivo (peor tramo, Sharpe {worst}).",
+    "emptyHint": "Aquí aparecerá cada estrategia cuando complete su auditoría con pre-registro: rentabilidad por riesgo, peor caída, consistencia y las comprobaciones que pasa o falla. Sin una auditoría completada no se muestra ninguna cifra.",
+    "emptyNext": "Mientras tanto",
+    "emptyPlan": "Tu plan de inversión",
+    "emptyBacktest": "Probar una estrategia (backtest)"
   },
   "follow": "Seguir",
   "followed": "Siguiendo",
