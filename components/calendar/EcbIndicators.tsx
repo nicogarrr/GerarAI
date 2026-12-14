@@ -47,7 +47,7 @@ export function EcbIndicatorRow({ item, ti = esT, locale = 'es', valueLabel, for
             </div>
             {line ? <p className="text-xs text-gray-400">{line}</p> : null}
             {item.estado === 'desfasado' && item.periodo !== null ? (
-                <p role="status" className="text-xs text-amber-300">{ti('calendar.macro.ecbStale', { period: stalePeriod })}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.ecbStale', { period: stalePeriod })}</p>
             ) : null}
             <p className="text-xs text-gray-400">
                 <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={item.fuente_url} target="_blank" rel="noopener noreferrer">{ti('calendar.macro.ecbSource')}</a>
