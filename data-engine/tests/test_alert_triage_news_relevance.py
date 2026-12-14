@@ -46,6 +46,35 @@ def test_critica_solo_con_titular_fuente_y_fecha():
     assert by_id[3] == "high"    # fuente declarada sin URL verificable
 
 
+def test_clickbait_con_url_no_crea_critica_ni_alta_sin_evento_enlazado():
+    # Sin NewsEvent que descartar por ajeno (titular en metadata), el
+    # clickbait promocional con URL seguía contando como crítica.
+    rows = triage([
+        _row(1, alert_type="tracked_news", promotional=True,
+             headline="Is Nvidia stock a buy right now?"),
+        _row(2, company_id=2, alert_type="news_material_update", severity="high",
+             promotional=True, headline="3 reasons to buy Nvidia before the split"),
+        _row(3, company_id=3),
+    ], NOW)
+    by_id = {r.id: r.effective_severity for r in rows}
+    assert by_id == {1: "medium", 2: "medium", 3: "critical"}
+
+
+def test_regla_de_usuario_de_noticias_sin_titular_no_cuenta_alta():
+    # La campana contaba esta alta y la bandeja la pintaba media.
+    rows = triage([
+        _row(1, alert_type="news", severity="high", user_rule=True,
+             headline=None, source_url=None, source_name=None,
+             title="Noticia sobre NVDA"),
+        # Fuera de noticias la regla explícita conserva su alta.
+        _row(2, company_id=2, alert_type="price_above", severity="high",
+             user_rule=True, headline=None, source_url=None, source_name=None,
+             title="NVDA supera 200"),
+    ], NOW)
+    by_id = {r.id: r.effective_severity for r in rows}
+    assert by_id == {1: "medium", 2: "high"}
+
+
 def test_oportunidad_y_vieja_nunca_critica():
     rows = triage([
         _row(1, alert_type="dca_signal"),
