@@ -12,6 +12,7 @@
     "latest": "Latest comments",
     "replies": "Replies",
     "empty": "No comments on {ticker} yet. Start the discussion with a question or a fact.",
+    "firstPostAction": "Write the first comment",
     "noReplies": "No replies yet.",
     "posted": "Comment posted.",
     "deleted": "Comment deleted.",
@@ -43,6 +44,7 @@
     "hubJumpPlaceholder": "E.g. SAN.MC, MSFT, BRK.B",
     "hubJumpAction": "Open forum",
     "hubJumpInvalid": "Enter a valid ticker, such as SAN.MC or MSFT.",
+    "hubJumpHint": "Type the ticker or the company name and pick a suggestion: its forum opens right away.",
     "hubWatchlistTitle": "Discussions in your watchlist",
     "hubWatchlistLink": "View my watchlist",
     "hubWatchlistEmpty": "You do not follow any company yet. Add stocks to your watchlist and their forum activity will show up here.",
@@ -84,7 +86,8 @@
     "hubAlertsSummaryOne": "You have 1 active alert.",
     "hubShowRest": "See your forums with no discussion yet ({count})",
     "hubQuietTitle": "There is no discussion in the community yet",
-    "hubQuietHint": "Forums live on each company page. Search for a company above or open one you follow and write the first comment: your thesis, a source or a question. Once there is discussion, the active forums will appear here first."
+    "hubQuietHint": "Forums live on each company page. Search for a company above or open one you follow and write the first comment: your thesis, a source or a question. Once there is discussion, the active forums will appear here first.",
+    "hubQuietFollowedTitle": "Forums of the stocks you follow"
   },
   "community": {
     "me": "Your reputation",
