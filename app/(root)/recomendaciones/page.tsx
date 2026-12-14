@@ -70,12 +70,12 @@ export default async function RecomendacionesPage() {
         <p>{disclaimer}</p>
       </InfoTip></h1>
       {incompleteSources.length > 0 ? (
-        <p role="status" className="mt-2 text-sm text-amber-200">
+        <p role="status" className="mt-2 text-sm text-gray-300">
           {t('recommendations.page.universeIncomplete')}: {incompleteSources.join(' / ')}
         </p>
       ) : null}
       {truncatedOut > 0 ? (
-        <p role="status" className="mt-2 text-sm text-amber-200" data-testid="recommendations-truncated">
+        <p role="status" className="mt-2 text-sm text-gray-300" data-testid="recommendations-truncated">
           {t('recommendations.page.universeTruncated', { shown: tickers.length, total: universe.length })}
         </p>
       ) : null}
