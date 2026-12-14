@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.services.display_es import fecha_es
 from app.services.memo_text_es import RATING_ES, STATUS_ES, label_es, money_thesis, percent_es
+from app.services.position_value import position_base_value
 from app.services.thesis_approval_service import APPROVAL_SECTION_TITLE
 from app.services.thesis_completeness import (
     completeness_gate_enabled,
@@ -48,6 +49,7 @@ from app.services.thesis_professional_standard import (
 )
 from app.services.thesis_pdf_readability import readability_enabled, readability_metadata
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
+from app.valuation.currency import normalize_currency
 from app.valuation.margin_convention import (
     MARGIN_OF_SAFETY_CONVENTION,
     MARGIN_OF_SAFETY_FORMULA,
@@ -417,17 +419,21 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
                 f"| {tr('Precio de mercado', 'Market price')} | "
                 f"{money(position.market_price, position.currency)} |"
             )
-        if position.market_value_native is not None:
+        # Fuente unica P0: suspendida sin importes (antes solo el precio se
+        # declaraba en suspenso y valor/plusvalia salian a su ultimo valor)
+        # y valor en base canonico (derivable GBp/eur sin ledger entra).
+        canonical_base = position_base_value(position)
+        if position.market_value_native is not None and not position.valuation_hold_reason:
             out.append(
                 f"| {tr('Valor de mercado', 'Market value')} | "
                 f"{money(position.market_value_native, position.currency)} |"
             )
-        if position.market_value_base is not None:
+        if canonical_base is not None:
             out.append(
                 f"| {tr('Valor en divisa base', 'Value in base currency')} | "
-                f"{money(position.market_value_base, position.base_currency)} |"
+                f"{money(canonical_base, position.base_currency)} |"
             )
-        if position.unrealized_pnl_base is not None:
+        if position.unrealized_pnl_base is not None and not position.valuation_hold_reason:
             out.append(
                 f"| {tr('Plusvalía latente (base)', 'Unrealized gain (base)')} | "
                 f"{money(position.unrealized_pnl_base, position.base_currency)} |"
@@ -435,7 +441,8 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
         # Peso: denominador completo o nada (misma cifra que Cartera o ninguna).
         weight = None
         total_base = None
-        if position.portfolio_id is not None and position.market_value_base is not None:
+        own_major_value = None
+        if position.portfolio_id is not None:
             siblings = db.scalars(
                 select(Position).where(
                     Position.portfolio_id == position.portfolio_id,
@@ -443,14 +450,21 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
                 )
             ).all()
             live = [p for p in siblings if p.quantity]
-            if live and all(
-                p.market_value_base is not None and not p.valuation_hold_reason
-                for p in live
-            ):
-                total = sum(float(p.market_value_base) for p in live)
-                if total > 0:
-                    weight = float(position.market_value_base) / total
+            # Denominador canonico completo y en UNA divisa principal: la
+            # derivable GBp/eur ya no anula el peso que Cartera si muestra,
+            # y hermanas en bases distintas no se suman como si fueran una.
+            majors = {normalize_currency(p.base_currency)[0] for p in live}
+            values = {}
+            if len(majors) == 1 and None not in majors:
+                major = next(iter(majors))
+                values = {p.id: position_base_value(p, major) for p in live}
+            if live and values and all(v is not None for v in values.values()):
+                total = sum(float(v) for v in values.values())
+                own = values.get(position.id)
+                if total > 0 and own is not None:
+                    weight = float(own) / total
                     total_base = total
+                    own_major_value = float(own)
         out.append(
             f"| {tr('Peso en cartera', 'Portfolio weight')} | "
             + (pct(weight, decimals=2) if weight is not None else tr(
@@ -505,8 +519,15 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
                 ))
                 out.append("|---|---|---|---|")
                 fx = None
-                if position.market_value_native and position.market_value_base is not None:
-                    fx = float(position.market_value_base) / float(position.market_value_native)
+                native_value = (
+                    position.market_value_native
+                    if position.market_value_native is not None
+                    else position.market_value
+                )
+                if native_value and own_major_value is not None:
+                    # FX implicito canonico: valor en divisa principal de la
+                    # base entre el nativo en su unidad de cotizacion.
+                    fx = own_major_value / float(native_value)
                 for label, value in scenario_values:
                     if value is None:
                         out.append(f"| {label} | {tr('pendiente', 'pending')} | "
@@ -514,9 +535,9 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
                         continue
                     amount = float(position.quantity) * float(value)
                     scenario_weight = None
-                    if weight is not None and fx is not None and total_base:
+                    if weight is not None and fx is not None and total_base and own_major_value is not None:
                         amount_base = amount * fx
-                        scenario_total = total_base - float(position.market_value_base) + amount_base
+                        scenario_total = total_base - own_major_value + amount_base
                         if scenario_total > 0:
                             scenario_weight = amount_base / scenario_total
                     out.append(
