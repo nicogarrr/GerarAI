@@ -136,7 +136,7 @@
   "savedFallbackName": "Saved filter",
   "savedKicker": "Saved filter",
   "savedSummaryNote": "This run records the match history and fires the configured new-match alerts.",
-  "noMatchMissingData": "No matches because of missing data, not because companies failed the filter: {details}. The filter does not invent the missing data.",
+  "noMatchMissingData": "No matches because of missing data, not because companies failed the filter: {details}.",
   "missingDataItem": "{field} (no data in {count} of {total} companies)",
   "criterionPass": "PASS",
   "criterionFail": "FAIL",
