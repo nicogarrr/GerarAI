@@ -482,7 +482,7 @@ class InvestmentPlanService:
         last_day = monthrange(year, month)[1]
         return date(year, month, min(anchor.day, last_day))
 
-    def drift_analysis(self, db: Session) -> dict:
+    def drift_analysis(self, db: Session, *, min_trade_base: Decimal = Decimal("0")) -> dict:
         """Current weights vs targets with rebalancing suggestions."""
         plan = self.get_plan(db)
         portfolio = self.fx.portfolio(db)
@@ -716,6 +716,39 @@ class InvestmentPlanService:
             and registered_currency is not None
             and registered_currency != portfolio.base_currency.upper()
         )
+        # Asignador DCA hacia objetivos (hueco comparable 7): la cuota del
+        # mes, solo compras, primero al deficit de cada objetivo por ticker.
+        # No sustituye el reparto por nivel DCA ni las sugerencias con caja:
+        # responde a otra pregunta y se rotula con su metodo. Sin divisa del
+        # plan en la base (o con cobertura parcial) no se reparte nada.
+        contribution_rebalance = None
+        ticker_items = [
+            {
+                "label": str(target.get("label", "")).strip().upper(),
+                "current_value": by_label.get(
+                    f"ticker:{str(target.get('label', '')).strip().upper()}",
+                    by_label.get(f"ticker:{target.get('label', '')}", Decimal("0")),
+                ),
+                "target_pct": target.get("target_pct", 0),
+            }
+            for target in targets
+            if target.get("kind") == "ticker" and str(target.get("label") or "").strip()
+        ]
+        if (
+            ticker_items
+            and not missing_fx
+            and not empty_portfolio
+            and not next_blocked
+            and registered_currency in (None, portfolio.base_currency.upper())
+        ):
+            from app.services.rebalance_allocator import allocate_contribution_to_targets
+
+            contribution_rebalance = allocate_contribution_to_targets(
+                ticker_items,
+                current_total=total,
+                contribution=Decimal(str(plan.monthly_contribution)),
+                min_trade=max(min_trade_base, Decimal("0")),
+            )
         return {
             "plan_exists": True,
             "status": "incomplete_fx" if missing_fx else "empty_portfolio" if empty_portfolio else "ok",
@@ -728,6 +761,7 @@ class InvestmentPlanService:
             "deviations": deviations,
             "suggestions": suggestions,
             "underweight_gaps": underweight_gaps,
+            "contribution_rebalance": contribution_rebalance,
             "next_contribution": (
                 None if next_blocked else float(plan.monthly_contribution)
             ),
