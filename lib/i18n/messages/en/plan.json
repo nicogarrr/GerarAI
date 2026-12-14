@@ -235,5 +235,6 @@
     "withinBand": "Within band",
     "buy": "Buy",
     "sell": "Sell"
-  }
+  },
+  "emptyPortfolio": "Your portfolio is worth {value} today. With a plan you will see whether your contributions and allocation are on track with your goal."
 }

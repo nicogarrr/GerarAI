@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { getStrategyVerdicts } from '@/lib/actions/strategy-lab.actions';
 import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
 import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
@@ -95,7 +96,21 @@ export default async function EstrategiasPage() {
                 </section>
             ) : null}
             {failed ? null : audits.length === 0 ? (
-                <p className="text-sm" data-testid="audit-empty">{t('propicks.audit.empty')}</p>
+                <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="audit-empty">
+                    <h2 className="text-lg font-semibold">{t('propicks.audit.empty')}</h2>
+                    <p className="mt-1 text-sm leading-6 text-zinc-400">{t('propicks.audit.emptyHint')}</p>
+                    <nav aria-label={t('propicks.audit.emptyNext')} className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                        <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/plan" prefetch={false}>
+                            {t('propicks.audit.emptyPlan')}
+                        </Link>
+                        <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/propicks?tab=backtest" prefetch={false}>
+                            {t('propicks.audit.emptyBacktest')}
+                        </Link>
+                        <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/dca" prefetch={false}>
+                            {t('nav.items.oportunidadesDca')}
+                        </Link>
+                    </nav>
+                </section>
             ) : (
                 audits.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)
             )}
