@@ -595,11 +595,8 @@ services:
       - ./data-sp500-factsheet-snapshots:/data/sp500-factsheet-snapshots:ro
     logging: *default-logging
     healthcheck:
-      # Sin HTTP: dramatiq vivo (PID 1) + Redis de cola accesible.
-      test:
-        - CMD-SHELL
-        - >-
-          python -c "import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)"
+      # Sin HTTP: lease de polling del consumidor de su cola (consumer_health); un PID vivo con el consumidor colgado ya no pasa.
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health default"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -628,7 +625,7 @@ services:
       <<: [*app-env, *worker-db-env]
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health official-closes"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -658,7 +655,7 @@ services:
       dramatiq_delay_queue_prefetch: "1"
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health prices"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -698,7 +695,7 @@ services:
       dramatiq_delay_queue_prefetch: "1"
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health externa"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -731,7 +728,7 @@ services:
       dramatiq_delay_queue_prefetch: "1"
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health sec"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -769,7 +766,7 @@ services:
       dramatiq_delay_queue_prefetch: "1"
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health finnhub"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -800,7 +797,7 @@ services:
       dramatiq_delay_queue_prefetch: "1"
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health yahoo yahoo-news"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -826,7 +823,7 @@ services:
       <<: [*app-env, *worker-db-env]
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)\""]
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health dca-manual"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -887,11 +884,8 @@ services:
       - ./data-esef-snapshots:/data/esef-snapshots:ro
     logging: *default-logging
     healthcheck:
-      # Sin HTTP: dramatiq vivo (PID 1) + Redis de cola accesible.
-      test:
-        - CMD-SHELL
-        - >-
-          python -c "import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)"
+      # Sin HTTP: lease de polling del consumidor de su cola (consumer_health); un PID vivo con el consumidor colgado ya no pasa.
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health thesis"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -960,10 +954,7 @@ services:
       - ./data-esef-snapshots:/data/esef-snapshots:ro
     logging: *default-logging
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          python -m app.workers.kpi_consumer_health
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health kpis"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -1040,10 +1031,7 @@ services:
       DCA_ALERT_CHANNELS: ${DCA_ALERT_CHANNELS:-in_app,email}
     logging: *default-logging
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          python -c "import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)"
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health alerts computed"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -1107,10 +1095,7 @@ services:
       - duckdb_data:/data
     logging: *default-logging
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          python -c "import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)"
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health gdelt"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -1166,11 +1151,8 @@ services:
       - ./knowledge-inbox:/data/knowledge-inbox:ro
     logging: *default-logging
     healthcheck:
-      # Sin HTTP: dramatiq vivo (PID 1) + Redis de cola accesible.
-      test:
-        - CMD-SHELL
-        - >-
-          python -c "import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)"
+      # Sin HTTP: lease de polling del consumidor de su cola (consumer_health); un PID vivo con el consumidor colgado ya no pasa.
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health knowledge"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -1210,11 +1192,8 @@ services:
       - duckdb_data:/data
     logging: *default-logging
     healthcheck:
-      # Sin HTTP: dramatiq vivo (PID 1) + Redis de cola accesible.
-      test:
-        - CMD-SHELL
-        - >-
-          python -c "import os,sys,redis; sys.exit(0 if 'dramatiq' in open('/proc/1/cmdline','rb').read().decode(errors='ignore') and redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).ping() else 1)"
+      # Sin HTTP: lease de polling del consumidor de su cola (consumer_health); un PID vivo con el consumidor colgado ya no pasa.
+      test: ["CMD-SHELL", "python -m app.workers.consumer_health documents"]
       interval: 15s
       timeout: 10s
       retries: 5
