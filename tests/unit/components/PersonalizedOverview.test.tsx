@@ -81,8 +81,13 @@ const holding = (symbol: string, over: Record<string, unknown> = {}) => ({
     valueMissing: false, firstBuyDate: null, holdingDays: null, fiscalBucket: null, ...over,
 });
 
-const summary = (holdings: unknown[]) => ({
-    totalValue: 5000, totalCost: 4000, totalGain: 1000, totalGainPercent: 25, holdings, equityValue: 4000, cash: 1000, baseCurrency: 'EUR', status: 'ok', missingFx: [], valuationHold: [],
+const summary = (holdings: unknown[], over: Record<string, unknown> = {}) => ({
+    // Sin posiciones ni caja el total es 0: un fixture con total y caja
+    // pero sin posiciones ya no es «cartera vacía», es solo caja.
+    ...(holdings.length
+        ? { totalValue: 5000, totalCost: 4000, totalGain: 1000, totalGainPercent: 25, equityValue: 4000, cash: 1000 }
+        : { totalValue: 0, totalCost: null, totalGain: null, totalGainPercent: null, equityValue: 0, cash: 0 }),
+    holdings, baseCurrency: 'EUR', status: 'ok', missingFx: [], valuationHold: [], ...over,
 });
 
 const triggered = (over: Record<string, unknown> = {}) => ({
@@ -366,6 +371,15 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         expect(screen.getByRole('link', { name: /Ver detalles/ })).toHaveAttribute('href', '/portfolio');
         expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
+    });
+
+    it('solo caja sin posiciones: Inicio muestra el mismo total que Cartera', async () => {
+        setup({ portfolio: summary([], { totalValue: 1234.56, cash: 1234.56, cashAsOf: '2026-11-30', positionsAsOf: '2026-12-14' }) });
+        await renderHome();
+        const portfolioCard = cardWithHeading('Tu cartera hoy');
+        expect(within(portfolioCard).getByText(/1\.234,56/)).toBeInTheDocument();
+        expect(within(portfolioCard).getByTestId('portfolio-cash-positions-as-of')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Ver detalles/ })).toHaveAttribute('href', '/portfolio');
     });
 
     it('todo a cero: «Primeros pasos» va antes que la tarjeta de cartera en el DOM', async () => {
