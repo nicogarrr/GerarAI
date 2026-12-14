@@ -34,7 +34,7 @@ describe('índice de hubs', () => {
         expect(childrenOf('/portfolio')).toEqual([
             '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
             '/corporate-actions', '/portfolio/stress', '/portfolio/what-if',
-            '/alerts',
+            '/portfolio/laboratorio', '/alerts',
         ]);
         expect(childrenOf('/mercados')).toEqual(['/macro-calendar', '/cripto']);
         expect(childrenOf('/discover')).toEqual([
