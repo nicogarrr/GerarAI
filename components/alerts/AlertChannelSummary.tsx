@@ -48,7 +48,7 @@ export function AlertChannelSummary({
         return (
             <div className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
-                <p className="mt-1 text-xs text-amber-200" role="alert">
+                <p className="mt-1 text-xs text-gray-300" role="alert">
                     {ti('alerts.form.channelsUnavailable')}
                 </p>
                 <Button type="button" variant="outline" className="mt-2 min-h-11" onClick={onRetryChannels}>
@@ -157,13 +157,13 @@ export function AlertChannelSummary({
                     </>
                 )}
             </ul>
-            {loadError && !summary.typeOnlyApp ? <p role="status" className="mt-2 text-xs text-amber-200">{ti('alerts.form.channelsError')}</p> : null}
+            {loadError && !summary.typeOnlyApp ? <p role="status" className="mt-2 text-xs text-gray-300">{ti('alerts.form.channelsError')}</p> : null}
             <p className="mt-2 text-xs text-gray-500">
                 {isPriceType ? ti('alerts.form.repeatPrice') : ti('alerts.form.repeatEvent')}
             </p>
             {blocking ? (
-                <div className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3" role="alert">
-                    <p className="text-sm text-amber-200">{ti('alerts.form.noChannel')}</p>
+                <div className="mt-3 rounded-md border border-gray-600/40 bg-gray-500/10 p-3" role="alert">
+                    <p className="text-sm text-gray-300">{ti('alerts.form.noChannel')}</p>
                 </div>
             ) : null}
             {showSettings ? <div className="mt-2">{goToChannelsButton}</div> : null}
