@@ -4,7 +4,7 @@ import { DecisionAndRealityPanel, journalVersionLabel } from '@/components/resea
 import type { ResearchDecisionJournalEntry, ResearchExpectationReview } from '@/lib/actions/research.actions';
 import { createTranslator } from '@/lib/i18n/translate';
 import { LocaleProvider } from '@/lib/i18n/client';
-vi.mock('@/lib/actions/research.actions',()=>({createResearchDecision:vi.fn(),linkResearchDecisionTrade:vi.fn(),reviewResearchExpectations:vi.fn()}));
+vi.mock('@/lib/actions/research.actions',()=>({createResearchDecision:vi.fn(),linkResearchDecisionTrade:vi.fn(),recordResearchDecisionOutcome:vi.fn(),reviewResearchExpectations:vi.fn()}));
 vi.mock('@/components/forms/MutationForm',()=>({MutationForm:({children}:{children:React.ReactNode})=><form>{children}</form>}));
 const t=createTranslator('en');const trades=[{id:11,trade_date:'2026-11-01',action:'buy',action_label:'Buy',quantity:10,price:100,currency:'USD'},{id:22,trade_date:'2026-11-02',action:'sell',action_label:'Sell',quantity:5,price:110,currency:'USD'}];
 const entry=(metadata:Record<string,unknown>={},transaction:unknown=null)=>({id:1,decision:'hold',decision_date:'2026-11-03',rationale:'Fixture rationale',thesis_version_id:7,model_version_id:9,metadata,transaction,fair_value_on_day:null} as ResearchDecisionJournalEntry);
