@@ -16,6 +16,9 @@ const TABS: ReadonlyArray<readonly [string, Key]> = [
   ["/calendar/dividendos", 'calendar.tabs.dividendos'],
   ["/calendar/ipos", 'calendar.tabs.ipos'],
   ["/macro-calendar", 'calendar.tabs.macro'],
+  // Acciones corporativas monta esta misma barra (layout compartido):
+  // sin pestaña propia la barra llegaba «arrastrada», sin ningún activo.
+  ["/corporate-actions", 'calendar.tabs.accionesCorporativas'],
   ["/calendar/suscripcion", 'calendar.tabs.suscripcion'],
 ] as const;
 
