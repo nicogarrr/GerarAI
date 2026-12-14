@@ -36,7 +36,15 @@ export function CompanyHeaderQuoteSkeleton({ compact = false, withDecision = fal
                 ThesisDecisionCard compact (título+veredicto, 3 cifras en
                 fila, nota y aviso/enlace). Sin ella el streaming empujaba
                 OHLC y gráfico ~220px. En xl la tarjeta no se pinta. */}
-            {!compact && withDecision ? <div className="h-[220px] rounded-xl border border-gray-800 bg-surface-1 xl:hidden" /> : null}
+            {!compact && withDecision ? (
+                <div className="h-[220px] space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4 xl:hidden">
+                    <div className="h-4 w-40 rounded bg-gray-800" />
+                    <div className="h-8 w-56 max-w-full rounded bg-gray-800" />
+                    <div className="grid grid-cols-3 gap-3">{[0, 1, 2].map((i) => <div className="h-12 rounded-lg bg-gray-800" key={i} />)}</div>
+                    <div className="h-3 w-3/4 rounded bg-gray-800" />
+                    <div className="h-3 w-1/2 rounded bg-gray-800" />
+                </div>
+            ) : null}
             {compact ? null : (
                 <>
                     {/* Tira de métricas: 2 columnas en móvil, 4 en sm+. */}
@@ -52,7 +60,11 @@ export function CompanyHeaderQuoteSkeleton({ compact = false, withDecision = fal
                         <div className="mt-2 h-3 w-64 max-w-full rounded bg-gray-800" />
                     </div>
                     {/* Gráfico: misma reserva que el placeholder del dynamic import. */}
-                    <div className="h-[400px] rounded-xl border border-gray-800 bg-surface-1" />
+                    <div className="flex h-[400px] flex-col justify-end gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                        <div className="h-3 w-32 rounded bg-gray-800" />
+                        <div className="flex h-56 items-end gap-2">{[35, 55, 45, 70, 60, 85, 75, 95].map((h, i) => <div className="flex-1 rounded-t bg-gray-800" key={i} style={{ height: `${h}%` }} />)}</div>
+                        <div className="h-3 w-full rounded bg-gray-800" />
+                    </div>
                 </>
             )}
             </div>
