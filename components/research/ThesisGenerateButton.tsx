@@ -274,7 +274,15 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
             ) : null}
             {job?.status === 'failed' ? (
                 <p className="text-sm text-red-300" role="alert">
-                    {t('research.thesisGenerate.failed')}{' '}{t(thesisFailureCauseKey(job.error_class))}
+                    {t('research.thesisGenerate.failed')}{' '}{t(thesisFailureCauseKey(job.error_class))}{' '}
+                    <button
+                        type="button"
+                        onClick={start}
+                        disabled={busy || !availability.canStart}
+                        className="inline-flex min-h-11 items-center font-medium underline decoration-red-700 underline-offset-4 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {t('common.actions.retry')}
+                    </button>
                 </p>
             ) : null}
             {error ? <p className="text-sm text-red-300">{error}</p> : null}
