@@ -542,6 +542,20 @@
       "title": "1. Cookies we use",
       "p": "GerarAI uses only strictly necessary technical cookies to provide the service: keeping you signed in, protecting your account and remembering basic preferences such as language. Without them you could not sign in securely."
     },
+    "table": {
+      "caption": "Cookies GerarAI uses",
+      "name": "Name",
+      "purpose": "Purpose",
+      "duration": "Duration",
+      "type": "Type",
+      "technical": "Strictly necessary",
+      "sessionPurpose": "Keep you signed in securely",
+      "sessionDuration": "Until the session expires or you sign out",
+      "localePurpose": "Remember your chosen language",
+      "experiencePurpose": "Remember your chosen experience mode",
+      "sidebarPurpose": "Remember whether the sidebar is collapsed",
+      "yearDuration": "1 year"
+    },
     "s2": {
       "title": "2. What we do not use",
       "i1": "We do not use advertising or cross-site tracking cookies.",
