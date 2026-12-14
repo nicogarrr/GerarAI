@@ -447,7 +447,8 @@
     "reviewNonRecurring": "The source classifies at least one distribution as special, liquidating or a return of capital; it is not a recurring dividend.",
     "title": "Deep value",
     "causeRateLimit": "Likely cause: request limit (429). Wait about 60 seconds and press “Refresh”.",
-    "causeServer": "Likely cause: the server didn't respond or returned an error. Try again in a few seconds; if it persists, the screen isn't available right now."
+    "causeServer": "Likely cause: the server didn't respond or returned an error. Try again in a few seconds; if it persists, the screen isn't available right now.",
+    "loading": "Screening the universe by P/B and dividend… it can take up to 30 seconds."
   },
   "radar": {
     "regionGlobal": "Global",
@@ -466,7 +467,8 @@
     "dividend": "Dividend",
     "yieldExtreme": "Very high yield: check whether it's a special dividend",
     "checkHkex": "Check on HKEXnews (official source)",
-    "emptyHint": "There is no other filter to change: only the region. If you expected candidates, try another region."
+    "emptyHint": "There is no other filter to change: only the region. If you expected candidates, try another region.",
+    "idleHint": "Press “Find candidates” to query the live radar; pick the region above."
   },
   "radarDca": {
     "forming": "Forming",
