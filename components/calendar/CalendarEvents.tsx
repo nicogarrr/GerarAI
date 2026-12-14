@@ -68,21 +68,19 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
 
     return (
         <>
-            {degraded ? (
-                <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
-                    {affected.length > 0
+            {/* Un solo aviso neutro: fuentes incompletas/copia antigua es
+                estado del dato, no una acción requerida (ámbar reservado). */}
+            {degraded || calendar.stale_days?.length ? (
+                <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
+                    {degraded ? (affected.length > 0
                         ? ti('calendar.catalysts.incompleteSources', { sources: affected.join(' · ') })
                         : ti(calendar.status === 'unavailable'
                             ? 'calendar.catalysts.degradedUnavailable'
-                            : 'calendar.catalysts.degradedPartial')}
-                </p>
-            ) : null}
-
-            {calendar.stale_days?.length ? (
-                <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
-                    {ti('calendar.catalysts.staleCopy', {
+                            : 'calendar.catalysts.degradedPartial')) : null}
+                    {degraded && calendar.stale_days?.length ? ' ' : null}
+                    {calendar.stale_days?.length ? ti('calendar.catalysts.staleCopy', {
                         days: calendar.stale_days.map((day) => f.formatMarketDate(day, { day: 'numeric', month: 'short' })).join(', '),
-                    })}
+                    }) : null}
                 </p>
             ) : null}
 
