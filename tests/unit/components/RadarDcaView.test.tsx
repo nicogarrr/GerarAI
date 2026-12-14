@@ -150,6 +150,33 @@ describe('RadarDcaView', () => {
         expect(screen.queryByText(/25 vigentes · 26 evaluadas de 27/)).not.toBeInTheDocument();
     });
 
+    it('vacío sin filtros: barrido al día y nadie en zona, no un genérico', async () => {
+        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [] });
+        render(<RadarDcaView />);
+        await waitFor(() => expect(screen.getByTestId('radar-dca-empty')).toBeInTheDocument());
+        expect(screen.getByText(/ninguna empresa en zona DCA/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Quitar filtros' })).not.toBeInTheDocument();
+    });
+
+    it('vacío sin barrido: lo dice y no culpa a los filtros', async () => {
+        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], coverage: { universe: 27, evaluated: 0, ok: 0, invalid: 0, stale: 27 } });
+        render(<RadarDcaView />);
+        await waitFor(() => expect(screen.getByTestId('radar-dca-empty')).toBeInTheDocument());
+        expect(screen.getByText(/no hay barrido DCA vigente/)).toBeInTheDocument();
+    });
+
+    it('vacío con filtro: ofrece quitar filtros y vuelve a consultar sin ellos', async () => {
+        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [] });
+        render(<RadarDcaView />);
+        await waitFor(() => expect(screen.getByTestId('radar-dca-empty')).toBeInTheDocument());
+        fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
+        const clear = await screen.findByRole('button', { name: 'Quitar filtros' });
+        expect(screen.getByText(/Sin oportunidades con estos filtros/)).toBeInTheDocument();
+        fireEvent.click(clear);
+        await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
+            expect.objectContaining({ level: null, sector: null, outsideTracked: false, qualityClear: false })));
+    });
+
     it('el error de carga distingue vacío de fallo y ofrece reintentar', async () => {
         mockGet.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(RESULT);
         render(<RadarDcaView />);
