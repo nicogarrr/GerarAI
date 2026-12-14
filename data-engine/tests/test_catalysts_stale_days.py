@@ -11,8 +11,7 @@ from app.api.routes import calendar as routes
 @pytest.mark.parametrize('stale', [True, False])
 def test_catalysts_returns_union_of_stale_source_days(monkeypatch, held, stale):
     monkeypatch.setattr(routes.catalyst_service, 'held_tickers', lambda _: ({'ABC'}, {'ABC'}) if held else (set(), set()))
-    monkeypatch.setattr(routes.catalyst_service, 'watchlist_us_tickers', lambda *_: set())
-    monkeypatch.setattr(routes.catalyst_service, 'watchlist_tickers', lambda *_: set())
+    monkeypatch.setattr(routes.catalyst_service, 'watchlist_tickers_both', lambda *_: (set(), set()))
     monkeypatch.setattr(routes.catalyst_service, 'company_listings_by_ticker', lambda *_: {})
     monkeypatch.setattr(routes.catalyst_service, 'pending_actions', lambda *_: [])
     monkeypatch.setattr(routes.catalyst_service, 'upcoming_dividend_records', lambda *_: [])
