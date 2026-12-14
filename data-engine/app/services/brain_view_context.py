@@ -24,9 +24,13 @@ _PORTFOLIO_PATHS = {"resumen": "/portfolio", "riesgo": "/risk", "inteligencia": 
 # tools even when the user adds “on this page”.
 _GENERIC_VIEW = re.compile(
     r"(?:qu[eé] (?:hay|veo|se ve) (?:en (?:esta|la) (?:p[aá]gina|pantalla|secci[oó]n|pesta[ñn]a|vista)|aqu[ií]|en pantalla)"
-    r"|res[uú]meme (?:esta (?:p[aá]gina|pantalla|secci[oó]n|pesta[ñn]a|vista)|lo que (?:hay|veo) aqu[ií])"
-    r"|(?:what(?: is|'s) (?:on|in)|what do i see (?:on|in)|summari[sz]e) (?:this|the current) (?:page|screen|tab|view)"
-    r"|what(?: is|'s) here)",
+    r"|qu[eé] (?:estoy viendo|veo aqu[ií]|hay aqu[ií])"
+    r"|(?:res[uú]meme|expl[ií]came|cu[eé]ntame) (?:esta (?:p[aá]gina|pantalla|secci[oó]n|pesta[ñn]a|vista)|lo que (?:hay|veo)(?: aqu[ií]| en pantalla)?)"
+    r"|resumen de (?:esta|la) (?:p[aá]gina|pantalla|secci[oó]n|pesta[ñn]a|vista)"
+    r"|(?:what(?: is|'s) (?:on|in)|what do i see (?:on|in)|summari[sz]e|explain) (?:this|the current) (?:page|screen|tab|view)"
+    r"|what (?:am i looking at|do i see here)"
+    r"|what(?: is|'s) here)"
+    r"(?:,? por favor|,? please)?",
     re.I,
 )
 
