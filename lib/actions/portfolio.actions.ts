@@ -68,16 +68,20 @@ export type PortfolioHolding = {
     analysis?: TrackedAnalysisStatus | null;
     symbol: string;
     quantity: number;
-    avgPrice: number;
+    /** Precio medio de coste; null si el backend no lo conoce (nunca 0). */
+    avgPrice: number | null;
     costReviewMessage?: string | null;
     /** null = valoración en suspensión: no hay cotización actual que mostrar. */
     currentPrice: number | null;
     /** Motivo y fecha de la suspensión de valoración (p. ej. split sin precio post-split verificado). */
     valuationHold: { reason: string; effectiveDate: string | null } | null;
-    value: number;
-    cost: number;
-    gain: number;
-    gainPercent: number;
+    /** Valor/coste/G/P en divisa base; null = dato ausente (sin precio, sin
+     *  FX o sin base de coste), nunca un 0 inventado. La UI/PDF pinta N/D. */
+    value: number | null;
+    cost: number | null;
+    gain: number | null;
+    /** null sin coste positivo o sin G/P: no hay rendimiento que pintar. */
+    gainPercent: number | null;
     nativeCurrency: string;
     baseCurrency: string;
     fxMissing: boolean;
@@ -113,9 +117,11 @@ export type PortfolioHolding = {
 
 export type PortfolioSummary = {
     totalValue: number;
-    totalCost: number;
-    totalGain: number;
-    totalGainPercent: number;
+    /** Coste/G/P/rendimiento sobre posiciones valoradas; null si ninguna
+     *  posición tiene base de coste válida (ausente, no cero). */
+    totalCost: number | null;
+    totalGain: number | null;
+    totalGainPercent: number | null;
     /** Posiciones fuera de coste/ganancia/rendimiento por no tener valor o coste en base
      *  (sin precio, sin FX o en suspensión). Opcional: 0 si falta. */
     totalsExcluded?: number;
@@ -372,21 +378,21 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
     const holdings = positions.map((position): PortfolioHolding => {
         const held = Boolean(position.valuation_hold);
         const currentPrice = held ? null : position.market_price;
-        const cost = position.cost_basis_base ?? 0;
-        const value = position.market_value_base ?? 0;
-        const gain = position.unrealized_pnl_base ?? 0;
+        const cost = position.cost_basis_base ?? null;
+        const value = position.market_value_base ?? null;
+        const gain = position.unrealized_pnl_base ?? null;
         return {
             symbol: position.ticker,
             analysis: position.analysis,
             quantity: position.quantity,
-            avgPrice: position.average_cost ?? 0,
+            avgPrice: position.average_cost ?? null,
             costReviewMessage: position.cost_reconciliation && (position.cost_reconciliation.status !== 'ok' || position.average_cost == null) ? position.cost_reconciliation.message || 'Divisa del coste de IBKR sin verificar.' : null,
             currentPrice,
             valuationHold: position.valuation_hold ? { reason: position.valuation_hold.reason, effectiveDate: position.valuation_hold.effective_date } : null,
             value,
             cost,
             gain,
-            gainPercent: cost > 0 ? (gain / cost) * 100 : 0,
+            gainPercent: cost !== null && cost > 0 && gain !== null ? (gain / cost) * 100 : null,
             nativeCurrency: position.native_currency,
             baseCurrency: position.base_currency,
             // fxMissing = no hay valor/rentabilidad base válidos. En suspensión de valoración también
@@ -414,16 +420,22 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
     // el backend ya deja fuera del valor RV las que no tienen precio, FX o están en
     // suspensión (y un coste IBKR pendiente de revisión no es base fiable). Sumar su coste sin su ganancia diluía el rendimiento (coste 2.000,
     // ganancia 500 → +25 % en vez de +50 %) y descuadraba Cartera con /inicio.
-    const valued = holdings.filter((holding) => !holding.fxMissing && !holding.quoteMissing && holding.cost > 0 && !holding.costReviewMessage);
-    const totalCost = valued.reduce((sum, holding) => sum + holding.cost, 0);
-    const totalGain = valued.reduce((sum, holding) => sum + holding.gain, 0);
+    const valued = holdings.filter(
+        (holding): holding is PortfolioHolding & { cost: number; gain: number } =>
+            !holding.fxMissing && !holding.quoteMissing && holding.cost !== null && holding.cost > 0
+            && holding.gain !== null && !holding.costReviewMessage,
+    );
+    const totalCost = valued.length > 0 ? valued.reduce((sum, holding) => sum + holding.cost, 0) : null;
+    const totalGain = valued.length > 0 ? valued.reduce((sum, holding) => sum + holding.gain, 0) : null;
     return {
         totalValue,
         totalCost,
         totalGain,
-        totalGainPercent: totalCost > 0 ? (totalGain / totalCost) * 100 : 0,
+        totalGainPercent: totalCost !== null && totalCost > 0 && totalGain !== null ? (totalGain / totalCost) * 100 : null,
         totalsExcluded: holdings.length - valued.length,
-        holdings: holdings.sort((a, b) => b.value - a.value),
+        // Sin valor conocido al final: null no ordena como si valiera 0.
+        holdings: holdings.sort((a, b) =>
+            a.value === null ? (b.value === null ? 0 : 1) : b.value === null ? -1 : b.value - a.value),
         equityValue: backendSummary.equity_value,
         cashAssets: backendSummary.cash_assets_base,
         marginDebt: backendSummary.margin_debt_base,
@@ -478,14 +490,20 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
         const rows = summary.holdings.filter((item) => item.symbol.toUpperCase() === symbol);
         if (rows.length === 0) return { status: 'not_held' };
         const first = rows[0];
+        // Suma solo si TODAS las filas traen el dato: si falta en una, el
+        // agregado es desconocido (null), no la suma parcial disfrazada.
+        const sumKnown = (pick: (item: PortfolioHolding) => number | null): number | null =>
+            rows.every((item) => pick(item) !== null)
+                ? rows.reduce((sum, item) => sum + (pick(item) as number), 0)
+                : null;
         const holding: PortfolioHolding = rows.length === 1 ? first : {
             ...first,
             quantity: rows.reduce((sum, item) => sum + item.quantity, 0),
-            value: rows.reduce((sum, item) => sum + item.value, 0),
-            cost: rows.reduce((sum, item) => sum + item.cost, 0),
-            gain: rows.reduce((sum, item) => sum + item.gain, 0),
-            gainPercent: 0,
-            avgPrice: 0,
+            value: sumKnown((item) => item.value),
+            cost: sumKnown((item) => item.cost),
+            gain: sumKnown((item) => item.gain),
+            gainPercent: null,
+            avgPrice: null,
             valueMissing: rows.some((item) => item.valueMissing),
             fxMissing: rows.some((item) => item.fxMissing),
             quoteMissing: rows.some((item) => item.quoteMissing),
@@ -494,19 +512,24 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
             asOf: rows.map((item) => item.asOf).filter(Boolean).sort()[0] ?? first.asOf ?? null,
         };
         if (rows.length > 1) {
-            holding.gainPercent = holding.cost > 0 ? (holding.gain / holding.cost) * 100 : 0;
+            holding.gainPercent = holding.cost !== null && holding.cost > 0 && holding.gain !== null
+                ? (holding.gain / holding.cost) * 100
+                : null;
             // Precio medio ponderado solo si todas las filas comparten divisa
-            // nativa y cantidad positiva; si no, 0 = sin dato (la UI ya lo
-            // trata como N/D junto a costReviewMessage/fxMissing).
+            // nativa, traen precio medio y la cantidad es positiva; si no,
+            // null = sin dato (la UI lo pinta N/D, nunca 0).
             const sameCurrency = rows.every((item) => item.nativeCurrency === first.nativeCurrency);
-            holding.avgPrice = sameCurrency && holding.quantity > 0
-                ? rows.reduce((sum, item) => sum + item.avgPrice * item.quantity, 0) / holding.quantity
-                : 0;
+            holding.avgPrice = sameCurrency && holding.quantity > 0 && rows.every((item) => item.avgPrice !== null)
+                ? rows.reduce((sum, item) => sum + (item.avgPrice as number) * item.quantity, 0) / holding.quantity
+                : null;
         }
         // Misma regla que el donut de cartera: el coste pendiente de
         // conciliación no excluye del peso; la valoración suspendida sí.
         // Peso agregado del simbolo sobre el mismo denominador conocido.
-        const known = summary.holdings.filter((item) => !item.valueMissing && !item.valuationHold);
+        const known = summary.holdings.filter(
+            (item): item is PortfolioHolding & { value: number } =>
+                !item.valueMissing && !item.valuationHold && item.value !== null,
+        );
         const knownTotal = known.reduce((sum, item) => sum + item.value, 0);
         const knownSymbol = known
             .filter((item) => item.symbol.toUpperCase() === symbol)
