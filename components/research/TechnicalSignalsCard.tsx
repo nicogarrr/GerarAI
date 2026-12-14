@@ -74,7 +74,7 @@ export default function TechnicalSignalsCard({ bars, today }: { bars: readonly T
                             {expanded ? t('research.chart.techShowLess') : t('research.chart.techShowAll', { count: summary.events.length })}
                         </button>
                     ) : null}
-                    {view.shortHistory ? <p className="text-amber-300/90" data-testid="technical-signals-short">{t('research.chart.techShortHistory', { count: summary.confirmedBars })}</p> : null}
+                    {view.shortHistory ? <p className="text-gray-400/90" data-testid="technical-signals-short">{t('research.chart.techShortHistory', { count: summary.confirmedBars })}</p> : null}
                     {summary.observedUntil ? <p className="text-gray-500">{t('research.chart.techObserved', { date: formatMarketDate(summary.observedUntil) })}</p> : null}
                 </div>
             )}
