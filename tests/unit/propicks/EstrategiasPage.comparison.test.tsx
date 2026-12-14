@@ -28,7 +28,7 @@ async function comparison(verdicts: unknown[]) {
     render(await Page());
     const table = within(screen.getByTestId('strategy-comparison')).getByRole('table');
     return Array.from(table.querySelectorAll('tbody tr'), (tr) =>
-        Array.from(tr.querySelectorAll('td'), (cell) => cell.textContent));
+        Array.from(tr.querySelectorAll('th, td'), (cell) => cell.textContent));
 }
 
 describe('Estrategia: comparación del último veredicto', () => {
@@ -63,5 +63,32 @@ describe('Estrategia: comparación del último veredicto', () => {
     it('desempata por clave como la comparación del motor, sin agrupar estrategias distintas', async () => {
         const rows = await comparison([row('b', 'b1', 0), row('a', 'a1', 0)]);
         expect(rows.map((r) => r.slice(0, 2))).toEqual([['a', '0'], ['b', '0']]);
+    });
+
+    it('mantiene cada indicador junto a la estrategia en una región nombrada y accesible por teclado', async () => {
+        const strategy = 'hmp09_erc_filtro12m_vol10';
+        const rows = await comparison([
+            { estrategia: strategy, run_key: 'a', lote: {
+                metricas: { sharpe: 1.75, retorno_anual_aritmetico: 0.13, vol_anual: 0.159, dd_max: -0.226, meses_positivos_pct: 0.614 },
+                delta_sharpe_vs_benchmark: -0.12, rotacion_anual: 14.25,
+            } },
+            row('benchmark_spy_vol10', 'b', null),
+        ]);
+        const name = createTranslator('es')('propicks.audit.comparison');
+        const region = screen.getByRole('region', { name });
+        expect(region).toHaveAttribute('tabindex', '0');
+        const table = within(region).getByRole('table', { name });
+        const headers = within(table).getAllByRole('columnheader');
+        expect(headers).toHaveLength(8);
+        for (const header of headers) expect(header).toHaveAttribute('scope', 'col');
+        const names = within(table).getAllByRole('rowheader');
+        expect(names.map((cell) => cell.textContent)).toEqual([strategy, 'benchmark_spy_vol10']);
+        for (const cell of names) expect(cell).toHaveAttribute('scope', 'row');
+        const f = createFormatters('es');
+        expect(rows[0]).toEqual([
+            strategy, '1,75', f.formatPercent(0.13), f.formatPercent(0.159), f.formatPercent(-0.226),
+            f.formatPercent(0.614), '-0,12', '14,25×/año',
+        ]);
+        expect(rows[1]).toEqual(['benchmark_spy_vol10', ...Array(7).fill('N/D')]);
     });
 });
