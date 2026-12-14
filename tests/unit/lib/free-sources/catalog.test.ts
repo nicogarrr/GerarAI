@@ -42,3 +42,32 @@ describe('fuentes gratuitas por horizonte', () => {
         expect(parseFrankfurterEurUsd({ date: '2026-12-12', rate: 0 })).toBeNull();
     });
 });
+
+describe('Fiscal Data: distinguishes a reported zero from missing observations', () => {
+    const date = '2024-02-29';
+    const rate = (value: unknown, period: unknown = date) => ({ security_desc: 'Total Marketable', avg_interest_rate_amt: value, record_date: period });
+    const debt = (value: unknown, period: unknown = date) => ({ tot_pub_debt_out_amt: value, record_date: period });
+
+    it.each([null, undefined, '', ' ', false, true, [], [0], {}, 'NaN', '0x12', Number.POSITIVE_INFINITY])('rejects invalid value %j', (value) => {
+        expect(parseFiscalAvgRate({ data: [rate(value)] })).toBeNull();
+        expect(parseFiscalDebt({ data: [debt(value)] })).toBeNull();
+    });
+
+    it.each([0, '0', '0.00'])('accepts a reported zero %j on a valid leap day', (value) => {
+        expect(parseFiscalAvgRate({ data: [rate(value)] })?.value).toBe(0);
+        expect(parseFiscalDebt({ data: [debt(value)] })?.date).toBe(date);
+        expect(parseFiscalDebt({ data: [debt(value)] })?.value).toBe(0);
+    });
+
+    it.each(['2026-02-29', '2026-04-31', '2026-13-01', '0000-01-01', '2026-2-04', '2026-11-25T00:00:00Z', null])('rejects invalid date %j', (period) => {
+        expect(parseFiscalAvgRate({ data: [rate(1, period)] })).toBeNull();
+        expect(parseFiscalDebt({ data: [debt(1, period)] })).toBeNull();
+    });
+
+    it('handles bad rows without silently substituting a prior debt figure', () => {
+        expect(parseFiscalAvgRate({ data: [null, [], rate('3.25')] })?.value).toBe(3.25);
+        expect(parseFiscalAvgRate({ data: [rate('', '2025-01-02'), rate('3.25', '2025-01-01')] })).toBeNull();
+        expect(parseFiscalDebt({ data: [null, debt(1)] })).toBeNull();
+        expect(parseFiscalDebt({ data: [debt('', '2025-01-02'), debt('10', '2025-01-01')] })).toBeNull();
+    });
+});
