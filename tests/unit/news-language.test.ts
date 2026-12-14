@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isTranslatable } from '@/lib/news-language';
+import { hasEnglishMarks, isTranslatable } from '@/lib/news-language';
 
 // Regla espejo de needs_translation del backend: el botón «Traducir» aparece
 // exactamente cuando el backend intentará traducir. Sin marcas claras NO es
@@ -42,5 +42,12 @@ describe('isTranslatable', () => {
 
     it('la marca inglesa gana aunque haya palabras sueltas en español', () => {
         expect(isTranslatable('Tesla shares caen en bolsa')).toBe(true);
+    });
+});
+
+describe('hasEnglishMarks', () => {
+    it('traducción parcial conserva marcas inglesas', () => {
+        expect(hasEnglishMarks('Apple sube after earnings')).toBe(true);
+        expect(hasEnglishMarks('Las acciones de Apple suben tras los resultados')).toBe(false);
     });
 });
