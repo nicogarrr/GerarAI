@@ -10,7 +10,7 @@ const { runWalkForwardBacktest, generateProPicksForStrategy, generateEnhancedPro
 vi.mock('@/lib/actions/propicks-backtest.actions', () => ({ runWalkForwardBacktest }));
 vi.mock('@/lib/actions/proPicks.actions', () => ({ generateProPicksForStrategy, generateEnhancedProPicksWithRun, getAvailableStrategies: async () => [] }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: async () => ({ items: [] }) }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 
 // Hijos pesados (cada uno con su propio test o sus propias server actions):
 // aquí solo se comprueba lo que ProPicksTabs les pasa y cuándo los monta.
