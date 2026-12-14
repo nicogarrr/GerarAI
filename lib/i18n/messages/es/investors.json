@@ -173,8 +173,8 @@
     "paperNote": "Sin dinero real y sin recomendación: el simulador solo enseña la mecánica. Ganar aquí no predice ganar con dinero de verdad, donde hay spread, comisiones, impuestos y emociones."
   },
   "strategies": {
-    "title": "Estrategias básicas, sin humo",
-    "intro": "Seis formas de combinar acciones y opciones, con el mismo ejemplo hipotético: acción comprada a {share} y primas inventadas y declaradas, no cotizaciones. El gráfico es el resultado al vencimiento por acción; antes de vencer el precio también se mueve con el tiempo y la volatilidad. Sin comisiones, horquilla ni impuestos.",
+    "title": "Estrategias básicas con opciones",
+    "intro": "Seis formas de combinar acciones y opciones, con el mismo ejemplo hipotético: acción comprada a {share} y primas hipotéticas, indicadas como tales y no cotizaciones de mercado. El gráfico es el resultado al vencimiento por acción; antes de vencer el precio también se mueve con el tiempo y la volatilidad. Sin comisiones, horquilla ni impuestos.",
     "premiumTitle": "La prima, en lenguaje llano",
     "premiumBody": "Comprar una opción es pagar un seguro: si no pasa lo que temías, pierdes la prima y nada más. Venderla es cobrar un alquiler por asumir una obligación: ingresas la prima, pero si te ejercen, cumples. La prima se paga por acción y un contrato estándar cubre 100 acciones: una prima de {premium} son {total} por contrato.",
     "assignmentTitle": "Asignación y dividendos: lo que te puede pasar sin avisar",
@@ -232,7 +232,7 @@
     "terms": "put con strike un 10 % bajo el precio actual y prima hipotética del 2 %; call con strike un 10 % sobre el precio actual y prima hipotética del 1,5 %",
     "exampleBanner": "Ejemplo grabado, no tu cartera: {reason}",
     "reasonNoPosition": "no hay una posición con datos fiables (cantidad, precio medio y precio actual) para calcularlo sobre lo tuyo.",
-    "reasonError": "no se pudo leer tu cartera ahora mismo, así que no se inventa ninguna cifra tuya.",
+    "reasonError": "no se pudo leer tu cartera ahora mismo, así que no se muestra ninguna cifra de tu cartera.",
     "reasonSignedOut": "inicia sesión y registra una posición para verlo sobre tus cifras.",
     "yourPosition": "Tu posición en {symbol}",
     "examplePosition": "Posición de ejemplo en {symbol}",
