@@ -34,7 +34,7 @@ type ChangesResponse = {
   >;
 };
 
-/** Solo devuelve tickers con variación comparable; el resto no aparece. */
+/** Devuelve tickers con cierre datado; la variación puede venir N/D (null). */
 export async function fetchDatedChanges(symbols: string[]): Promise<Record<string, DatedChange>> {
   const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))];
   if (unique.length === 0) return {};
@@ -45,12 +45,15 @@ export async function fetchDatedChanges(symbols: string[]): Promise<Record<strin
     );
     const out: Record<string, DatedChange> = {};
     for (const [symbol, item] of Object.entries(data?.items ?? {})) {
-      if (item.change_pct === null || item.change_pct === undefined) continue;
+      // Precio sin variación comparable (AMZN/GOOGL N/D en móvil 14-dic):
+      // el cierre datado SÍ se publica con su fecha y la variación queda
+      // N/D; tirar la fila entera convertía un precio real en «sin precio».
+      if (typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0) continue;
       out[symbol.toUpperCase()] = {
         price: item.price,
         currency: item.currency,
         change: item.change,
-        changePercent: item.change_pct,
+        changePercent: typeof item.change_pct === 'number' && Number.isFinite(item.change_pct) ? item.change_pct : null,
         previousClose: item.previous_close,
         date: item.date,
         source: item.source ?? null,
