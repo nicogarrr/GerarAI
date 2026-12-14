@@ -204,13 +204,13 @@ export function chunkBrokerItems<T extends BrokerPreviewItem>(items: T[], size: 
  * y muriera en la action con un error opaco. Mismo límite que IBKR.
  */
 export const BROKER_MAX_BYTES = 3.5 * 1024 * 1024;
-export const BROKER_ACCEPT = '.csv,.xlsx,.xls,.txt';
+export const BROKER_ACCEPT = '.csv,.xlsx,.xls,.txt,.json';
 
 /** Problema del fichero antes de subirlo, o null si puede subirse. */
 export function brokerFileProblem(file: { name: string; size: number }): 'empty' | 'tooBig' | 'extension' | null {
     if (file.size === 0) return 'empty';
     if (file.size > BROKER_MAX_BYTES) return 'tooBig';
-    if (!/\.(csv|xlsx|xls|txt)$/i.test(file.name)) return 'extension';
+    if (!/\.(csv|xlsx|xls|txt|json)$/i.test(file.name)) return 'extension';
     return null;
 }
 
