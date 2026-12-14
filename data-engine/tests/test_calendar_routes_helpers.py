@@ -153,8 +153,7 @@ def test_followed_materials_solo_eventos_confirmados(monkeypatch):
 
 def test_catalysts_sin_cartera_ni_watchlist_no_llama_proveedores(monkeypatch):
     monkeypatch.setattr(catalyst_service, "held_tickers", lambda db: ([], []))
-    monkeypatch.setattr(catalyst_service, "watchlist_us_tickers", lambda db, held: [])
-    monkeypatch.setattr(catalyst_service, "watchlist_tickers", lambda db, held: [])
+    monkeypatch.setattr(catalyst_service, "watchlist_tickers_both", lambda db, held, held_us: (set(), set()))
 
     async def boom(*args, **kwargs):
         raise AssertionError("no debe llamar a NASDAQ sin cartera ni watchlist")
