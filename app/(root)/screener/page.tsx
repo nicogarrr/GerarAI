@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import ColumnToggle from '@/components/tables/ColumnToggle';
+import { DataState, ProvenanceLine } from '@/components/ui/data-state';
 import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import Link from 'next/link';
 import { RefreshCcw } from 'lucide-react';
@@ -245,6 +246,12 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // él se reordenan solo las filas mostradas y la tarjeta lo declara.
   const exploreSort = parseExploreSort(params?.orden, params?.dir);
   const sortedRows = sortExploreRows(rows, exploreSort);
+  // Procedencia de la tabla (P2.11): la fecha de precio más reciente de
+  // las filas mostradas; sin fecha en ninguna, se declara que no consta.
+  const latestPriceDate = rows.reduce<string | null>(
+    (latest, row) => (row.priceDate && (!latest || row.priceDate > latest) ? row.priceDate : latest),
+    null,
+  );
   // Solo se trasladan el sector y el orden validados. Un reintento no
   // debe devolver la lista en otro orden sin que el usuario lo pida.
   const sectorHref = `/screener?sector=${encodeURIComponent(sector)}`;
@@ -365,54 +372,49 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
           <CardContent className="min-w-0 px-3 sm:px-6">
             {rows.length === 0 ? (
               backendDown ? (
-              /* Mismo aspecto y mismo reintento que components/system/BackendOffline.tsx
-               * (distintivo ámbar + explicación + botón Reintentar), pero en línea:
-               * aquí la página sigue teniendo contenido útil (filtros de sector,
-               * índices) y sustituir la tabla por un error a pantalla completa
-               * tiraría el H1 y el panel del motor. */
-              <div className="px-4 py-10 text-center">
-                <span className="inline-block rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1.5 text-sm font-semibold uppercase tracking-wide text-amber-300">
-                  {t('screener.marketDataUnavailable')}
-                </span>
-                <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-gray-400 sm:text-base">
-                  {t('screener.noDataNow')}
-                </p>
-                <Button asChild className="mt-4 min-h-[44px] px-6">
-                  <Link href={retryHref}>
-                    <RefreshCcw aria-hidden="true" className="h-4 w-4" />
-                    {t('common.actions.retry')}
-                  </Link>
-                </Button>
-                <p className="mt-4 text-sm text-gray-400">
-                  {t('ui.system.failedDetail')}
-                </p>
-              </div>
+              /* Estado uniforme de error (P2.8): mismo reintento en línea,
+               * sin tirar el resto de la página (filtros, índices). */
+              <DataState
+                kind="error"
+                title={t('screener.marketDataUnavailable')}
+                description={`${t('screener.noDataNow')} ${t('ui.system.failedDetail')}`}
+                action={(
+                  <Button asChild className="min-h-[44px] px-6">
+                    <Link href={retryHref}>
+                      <RefreshCcw aria-hidden="true" className="h-4 w-4" />
+                      {t('common.actions.retry')}
+                    </Link>
+                  </Button>
+                )}
+              />
               ) : screenerRefreshing ? (
               /* Carga fría: el motor responde pero aún no tiene precios (refresco
                * en vuelo). No es «filtro sin resultados»: la acción es reintentar
                * en unos segundos, no cambiar de sector. */
-              <div className="px-4 py-10 text-center">
-                <p className="text-sm text-gray-500 sm:text-base">
-                  {t('screener.loadingPrices')}
-                </p>
-                <Button asChild className="mt-4 min-h-[44px] px-6" variant="outline">
-                  <Link href={retryHref}>
-                    <RefreshCcw aria-hidden="true" className="h-4 w-4" />
-                    {t('common.actions.retry')}
-                  </Link>
-                </Button>
-              </div>
+              <DataState
+                kind="loading"
+                title={t('screener.loadingPrices')}
+                description={(
+                  <Button asChild className="min-h-[44px] px-6" variant="outline">
+                    <Link href={retryHref}>
+                      <RefreshCcw aria-hidden="true" className="h-4 w-4" />
+                      {t('common.actions.retry')}
+                    </Link>
+                  </Button>
+                )}
+              />
               ) : (
               /* Distinto del anterior: aquí el motor responde y el filtro no tiene
                * coincidencias. No se ofrece "Reintentar" porque repetir la misma
                * consulta daría el mismo vacío: la acción es cambiar de sector. */
-              <div className="px-4 py-10 text-center">
-                <p className="text-sm text-gray-500 sm:text-base">
-                  {t('screener.noResultsForSector', { sector: sectorEs(sector, locale) })}
-                </p>
-              </div>
+              <DataState
+                kind="empty"
+                description={t('screener.noResultsForSector', { sector: sectorEs(sector, locale) })}
+              />
               )
             ) : (
+              <>
+              <ProvenanceLine asOf={latestPriceDate} className="mb-2" explain />
               <ColumnToggle
                 tableId="screener"
                 columns={[
@@ -492,6 +494,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                 </table>
                 </OverflowScrollRegion>
               </ColumnToggle>
+              </>
             )}
           </CardContent>
         </Card>
