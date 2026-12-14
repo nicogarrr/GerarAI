@@ -77,6 +77,7 @@ from app.models import (
     ProductEvent,
     PushPreference,
     PushSubscription,
+    RecommendationSnapshot,
     ResearchAlert,
     ResearchReview,
     ResearchSession,
@@ -254,6 +255,11 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # export; sin secretos en ninguna de las dos tablas.
     ("thesis_watch_items", ThesisWatchItem),
     ("thesis_watch_events", ThesisWatchEvent),
+    # Foto diaria congelada de la recomendacion («que dijimos», 0182): no es
+    # recalculable (la senal de ese dia y su resultado a horizontes no se
+    # reconstruyen desde el estado actual), asi que viaja como el resto del
+    # historico del titular. Sin secretos en la tabla.
+    ("recommendation_snapshots", RecommendationSnapshot),
 )
 
 # Tablas con tenant_id que NO viajan en el export, con el motivo. El test de
