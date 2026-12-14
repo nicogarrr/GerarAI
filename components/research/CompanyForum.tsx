@@ -266,7 +266,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
         </div>
       )}
       {feed && feed.posts.length > 0 && (
-        <PostList ticker={ticker} posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}
+        <PostList posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}
           reply={reply} load={load} remove={remove} report={report} vote={vote} />
       )}
       {feed?.next_before && <button className={action} type="button" disabled={busy}
@@ -275,8 +275,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
   );
 }
 
-function PostList({ ticker, posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote }: {
-  ticker: string;
+function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote }: {
   posts: ForumPost[];
   inThread: boolean;
   busy: boolean;
@@ -325,12 +324,13 @@ function PostList({ ticker, posts, inThread, busy, prompt, setPrompt, reply, loa
             )}
             <p className="mt-2 text-base leading-6 text-gray-100">{post.body}</p>
             {(post.thesis_version != null || post.evidence_url) && (
-              <p className="mt-1 flex flex-wrap gap-x-3 text-sm">
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
+                {/* El foro solo trae el número de edición. La página de
+                    lectura abre la última publicada, no la citada. */}
                 {post.thesis_version != null && (
-                  <a className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"
-                    href={`/research/${encodeURIComponent(ticker)}/tesis`}>
+                  <span className="rounded-md border border-gray-700 px-2 py-1 text-gray-300">
                     {t('research.forum.linkedThesis', { version: post.thesis_version })}
-                  </a>
+                  </span>
                 )}
                 {post.evidence_url && (
                   <a className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"

@@ -180,7 +180,15 @@ describe('portfolio-history', () => {
 
     it('un retorno incoherente con los flujos reinicia la serie (no se puentea)', () => {
         const bad = [serie[0], serie[1], row('2026-01-03', 999, 0, 0.02, 0.0302)];
-        expect(verifiedPortfolioHistory(bad, 'EUR')).toBeUndefined();
+        // El dato incoherente no invalida el tramo real que ya cerró.
+        const history = verifiedPortfolioHistory(bad, 'EUR');
+        expect(history).toMatchObject({
+            dates: ['2026-01-01', '2026-01-02'], end_date: '2026-01-02',
+            nav: [100, 101], daily_returns: [0, 0.01], twr: 0.01, truncated_before: true,
+        });
+        expect(qualifiedHistoricalMetrics(bad, history, { n_observations: 2, cumulative_return: 0.01 })).toBeNull();
+        // Sin dos puntos verificados antes del corte tampoco hay respaldo.
+        expect(verifiedPortfolioHistory(bad.slice(1), 'EUR')).toBeUndefined();
     });
 
     it('filas sin retorno, otra divisa o cobertura parcial quedan fuera', () => {

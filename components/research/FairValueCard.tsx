@@ -89,7 +89,7 @@ export function FairValueCard({
     && sameTargetUnit(reading.currency, liveCurrency);
   const margin = marginComparable
     ? safetyMargin(livePrice, liveCurrency, {
-        value: reading.value, currency: reading.currency, label: reading.label,
+        value: reading.value, currency: reading.currency ?? null, label: reading.label,
         as_of: reading.as_of, publishable: reading.publishable, stale: reading.stale,
       })
     : null;

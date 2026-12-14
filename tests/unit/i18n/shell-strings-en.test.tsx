@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { render, screen } from '@testing-library/react';
+import { Children, isValidElement } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -13,9 +14,11 @@ vi.mock('next/navigation', () => ({
     // usePathname: lo leen componentes de la cáscara al renderizar Mercados.
     usePathname: () => '/mercados',
 }));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ tradingHorizon: null }) }));
 vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: async () => null }));
 vi.mock('@/components/markets/LiveMarketsPanel', () => ({ LiveMarketsPanel: () => null }));
 
+import { PageHeader } from '@/components/ui/page-header';
 import { LocaleProvider } from '@/lib/i18n/client';
 import RootLoading from '@/app/(root)/loading';
 import KnowledgeLoading from '@/app/(root)/knowledge/loading';
@@ -48,16 +51,22 @@ describe('textos fijos de la interfaz en inglés', () => {
         }
     });
 
-    it('cabecera de Mercados', async () => {
-        mocks.locale = 'en';
-        const en = render(await MercadosPage());
-        expect(screen.getByRole('heading', { name: 'Markets' })).toBeInTheDocument();
-        expect(en.container.textContent).toContain('Indices, futures, stocks, commodities and currencies, updated every minute.');
-        en.unmount();
-        mocks.locale = 'es';
-        render(await MercadosPage());
-        expect(screen.getByRole('heading', { name: 'Mercados' })).toBeInTheDocument();
-        expect(screen.getByText('Índices, futuros, acciones, materias primas y divisas, actualizado cada minuto.')).toBeInTheDocument();
+    it.each([
+        ['en', 'Markets', 'More information: Markets', 'Indices, futures, stocks, commodities and currencies, updated every minute.'],
+        ['es', 'Mercados', 'Más información: Mercados', 'Índices, futuros, acciones, materias primas y divisas, actualizado cada minuto.'],
+    ] as const)('cabecera de Mercados y ayuda bajo demanda en %s', async (locale, title, help, description) => {
+        mocks.locale = locale;
+        // Montar la cabecera real que devuelve la página, no sus paneles
+        // hermanos (RSC asíncronos con lecturas externas).
+        const page = await MercadosPage();
+        const header = Children.toArray(page.props.children).find(
+            child => isValidElement(child) && child.type === PageHeader,
+        );
+        render(<LocaleProvider locale={locale}>{header}</LocaleProvider>);
+        expect(screen.getByRole('heading', { level: 1, name: title })).toBeVisible();
+        expect(screen.queryByText(description)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: help }));
+        expect(await screen.findByRole('dialog', { name: help })).toHaveTextContent(description);
     });
 
     it('componentes cliente con English', () => {

@@ -24,7 +24,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, extname } from "node:path";
-import { compactEnglish } from "./i18n-compact-en.mjs";
+import { compactEnglishError } from "./i18n-compact-en.mjs";
 
 const ROOT = process.cwd();
 const es = {};
@@ -92,12 +92,11 @@ if (untranslatedErrors.length) {
 }
 // El compacto EN es generado, nunca a mano (leccion #7966): si no coincide
 // byte a byte con el generador, la UI inglesa sirve claves desalineadas.
-const compactPath = join(ROOT, 'lib/i18n/messages/en.compact.json');
-if (!existsSync(compactPath) || readFileSync(compactPath, 'utf8') !== compactEnglish(join(ROOT, 'lib/i18n/messages'))) {
-  console.error('i18n: lib/i18n/messages/en.compact.json desactualizado; regenera con `node scripts/i18n-compact-en.mjs` (nunca a mano).');
+const compactError = compactEnglishError(join(ROOT, 'lib/i18n/messages'));
+if (compactError) {
+  console.error(compactError);
   process.exit(1);
 }
-
 
 const walk = (dir, out = []) => {
   for (const entry of readdirSync(dir)) {

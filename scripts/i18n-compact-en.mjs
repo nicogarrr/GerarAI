@@ -1,16 +1,14 @@
 /** Generate the English value table using Spanish's existing key structure. */
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
-const root = new URL('../lib/i18n/messages/', import.meta.url);
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const root = fileURLToPath(new URL('../lib/i18n/messages/', import.meta.url));
 // messagesRoot opcional: check-i18n lo pasa con su ROOT (cwd) para que el
 // compacto esperado salga del mismo arbol que se esta comprobando; sin el,
 // el generador leia siempre el repo real y los fixtures minimos de los
 // guards de check-i18n comparaban contra el compacto de produccion.
-export function compactEnglish(messagesRoot) {
-  const base = messagesRoot
-    ? pathToFileURL(resolve(messagesRoot) + sep)
-    : root;
+export function compactEnglish(messagesRoot = root) {
+  const base = pathToFileURL(resolve(messagesRoot) + sep);
   const result = {};
   for (const file of readdirSync(new URL('es/', base)).filter(f => f.endsWith('.json')).sort()) {
     const es = JSON.parse(readFileSync(new URL(`es/${file}`, base), 'utf8'));
@@ -48,6 +46,46 @@ export function compactEnglish(messagesRoot) {
   const lines = areas.map((area) => `${JSON.stringify(area)}:${JSON.stringify(result[area])}`);
   return `{\n${lines.join(',\n')}\n}\n`;
 }
+// Compara los bytes ANTES de importar el runtime: una tabla incompleta
+// impide incluso arrancar los tests que usan getMessages(). El diagnóstico
+// por área no sustituye la igualdad exacta: el orden posicional importa.
+export function compactEnglishError(messagesRoot = root) {
+  const file = resolve(messagesRoot, 'en.compact.json');
+  const actual = existsSync(file) ? readFileSync(file, 'utf8') : null;
+  const expected = compactEnglish(messagesRoot);
+  if (actual === expected) return null;
+
+  let reason = 'falta el archivo';
+  if (actual !== null) {
+    try {
+      const current = JSON.parse(actual);
+      if (!current || typeof current !== 'object' || Array.isArray(current)) throw new SyntaxError();
+      const next = JSON.parse(expected);
+      const areas = new Set([...Object.keys(current), ...Object.keys(next)]);
+      const changed = [...areas].sort().filter(area =>
+        JSON.stringify(current[area]) !== JSON.stringify(next[area]));
+      reason = changed.length ? 'áreas: ' + changed.join(', ') : 'formato u orden';
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      reason = 'JSON no válido';
+    }
+  }
+  return 'i18n: lib/i18n/messages/en.compact.json desactualizado (' + reason +
+    '); regenera con `node scripts/i18n-compact-en.mjs` (nunca a mano).';
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  writeFileSync(new URL('en.compact.json', root), compactEnglish());
+  const args = process.argv.slice(2);
+  if (args.length === 0) {
+    writeFileSync(resolve(root, 'en.compact.json'), compactEnglish());
+  } else if (args.length === 1 && args[0] === '--check') {
+    const error = compactEnglishError();
+    if (error) {
+      console.error(error);
+      process.exitCode = 1;
+    }
+  } else {
+    console.error('Uso: node scripts/i18n-compact-en.mjs [--check]');
+    process.exitCode = 2;
+  }
 }

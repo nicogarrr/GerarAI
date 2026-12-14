@@ -3,11 +3,11 @@
 import { createLatestRequestGate } from '@/lib/latest-request';
 import { computeListFit, computeSpaceBelow, inputAboveViewport } from './list-fit';
 import { withFetchDeadline } from '@/lib/upstream/fetch-deadline';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import dynamic from 'next/dynamic';
 import { Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { searchStocksWithStatus } from '@/lib/actions/finnhub.actions';
+import { searchStocksWithStatus, type SearchStocksResult } from '@/lib/actions/finnhub.actions';
 
 // El desplegable (Popover: floating-ui, colisiones, portal) viaja en chunk
 // diferido y se monta en la primera apertura; el input queda eager y el
@@ -31,6 +31,9 @@ interface TickerSearchInputProps {
     /** Selección de una sugerencia: el consumidor decide qué hacer (navegar,
      *  rellenar un campo de formulario...). */
     onSelect?: (stock: StockWithWatchlistStatus) => void;
+    /** Para formularios que confirman con un botón externo. Reutiliza la
+     *  sugerencia activa de Intro, incluso si al pulsar se cerró la lista. */
+    submitRef?: Ref<() => void>;
     /** Enter con la búsqueda ya resuelta y sin sugerencias (sin resultados o
      *  proveedor caído): el consumidor decide qué hacer con el texto (p. ej.
      *  la watchlist lo añade por su símbolo). Sin la prop, Enter no hace nada. */
@@ -69,7 +72,7 @@ interface TickerSearchInputProps {
  *  al contenido sin quedar recortado por el scroll de un diálogo. */
 import { useT } from '@/lib/i18n/client';
 
-export function TickerSearchInput({ value: controlledValue, defaultValue = '', name, required, options, disabled = false, disabledSymbols = [], onValueChange, onSelect, onEnterWithoutResults, onBlur, placeholder, id, className = 'h-11 w-full bg-gray-900 text-base text-gray-100', maxLength, ariaLabel, dropdownSide, initialSelectedValue, invalid, describedBy }: TickerSearchInputProps) {
+export function TickerSearchInput({ value: controlledValue, defaultValue = '', name, required, options, disabled = false, disabledSymbols = [], onValueChange, onSelect, onEnterWithoutResults, submitRef, onBlur, placeholder, id, className = 'h-11 w-full bg-gray-900 text-base text-gray-100', maxLength, ariaLabel, dropdownSide, initialSelectedValue, invalid, describedBy }: TickerSearchInputProps) {
     const ti = useT();
     const resolvedPlaceholder = placeholder ?? ti('search.tickerPlaceholder');
     const [localValue, setLocalValue] = useState(defaultValue);
@@ -147,12 +150,21 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
     // Última query cuya búsqueda terminó (con o sin sugerencias): Enter sin
     // resultados solo actúa sobre una búsqueda resuelta, nunca en vuelo.
     const settledQueryRef = useRef<string | null>(null);
-    const runSearch = useCallback(async (query: string) => {
+    const pending = useRef<{ query: string; result: Promise<SearchStocksResult> } | null>(null);
+    const runSearch = useCallback(async (query: string, commit?: (stock?: StockWithWatchlistStatus) => void) => {
         const ticket = searchGateRef.current.begin();
         setLoading(true);
         setError(false);
         try {
-            const result = options ? { status: 'ok', stocks: options.filter(stock => `${stock.symbol} ${stock.name}`.toLowerCase().includes(query.toLowerCase())).map(stock => ({...stock, exchange: '', type: '', isInWatchlist: false})) } : await withFetchDeadline(() => searchStocksWithStatus(query), 6000);
+            // Pasar al botón pierde el foco e invalida el pintado anterior.
+            // Reutilizar su petición no abre dos consultas por el mismo gesto.
+            const request: Promise<SearchStocksResult> = commit && pending.current?.query === query
+                ? pending.current.result
+                : options
+                    ? Promise.resolve({ status: 'ok', stocks: options.filter(stock => `${stock.symbol} ${stock.name}`.toLowerCase().includes(query.toLowerCase())).map(stock => ({...stock, exchange: '', type: '', isInWatchlist: false})) })
+                    : withFetchDeadline(() => searchStocksWithStatus(query), 6000);
+            if (submitRef) pending.current = { query, result: request };
+            const result = await request;
             if (!searchGateRef.current.isLatest(ticket)) return;
             settledQueryRef.current = query;
             if (result.status === 'error') {
@@ -160,6 +172,9 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                 setError(true);
                 setResults([]);
                 setOpen(false);
+            } else if (commit) {
+                setOpen(false);
+                commit(result.stocks[0]);
             } else {
                 setError(false);
                 setResults(result.stocks.slice(0, 8));
@@ -173,9 +188,12 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
             setResults([]);
             setOpen(false);
         } finally {
-            if (searchGateRef.current.isLatest(ticket)) setLoading(false);
+            if (searchGateRef.current.isLatest(ticket)) {
+                pending.current = null;
+                setLoading(false);
+            }
         }
-    }, [options, dropdownSide, measureBelowInput]);
+    }, [options, dropdownSide, measureBelowInput, submitRef]);
 
     useEffect(() => {
         // La query cambió: invalida YA cualquier búsqueda en vuelo. No esperar
@@ -214,6 +232,20 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
     };
 
     const trimmed = value.trim();
+    const submitChoice = () => {
+        if (disabled) return;
+        if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+        const commit = (stock?: StockWithWatchlistStatus) => {
+            if (stock) choose(stock);
+            else onEnterWithoutResults?.(trimmed);
+        };
+        if (!trimmed || selected.current === value) return commit();
+        if (!error && !loading && settledQueryRef.current === trimmed) {
+            return commit(results[active >= 0 ? active : 0]);
+        }
+        void runSearch(trimmed, commit);
+    };
+    useImperativeHandle(submitRef, () => submitChoice);
     const showPopover = open && results.length > 0;
     if (showPopover && !popoverMounted) setPopoverMounted(true);
     return (
@@ -254,11 +286,19 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
             }}
                 onChange={(event) => {
                     searchGateRef.current.invalidate();
+                    pending.current = null;
+                    settledQueryRef.current = null;
                     selected.current = null;
                     setResults([]); setOpen(false); setActive(-1); setError(false); setLoading(false);
                     update(event.target.value);
                 }}
                 onKeyDown={(event) => {
+                    if (submitRef && event.key === 'Enter') {
+                        if (event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        submitChoice();
+                        return;
+                    }
                     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); searchGateRef.current.invalidate(); if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current); setOpen(false); setLoading(false); }
                     if (event.key === 'Enter' && onEnterWithoutResults && !results.length && !loading
                         && settledQueryRef.current === event.currentTarget.value.trim()) {
