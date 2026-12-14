@@ -6,6 +6,8 @@ import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CalendarEvents } from '@/components/calendar/CalendarEvents';
+import { TimedFallback } from '@/components/ui/degraded-state';
+import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { getCatalystCalendar, type CatalystCalendar } from '@/lib/actions/catalysts.actions';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -113,7 +115,17 @@ export default async function CalendarPage({
                 {tabs}
             </PageHeader>
 
-            <Suspense fallback={<CalendarListSkeleton />}>
+            {/* Con plazo: el esqueleto de catalizadores aguantaba 5-20 s sin
+                decir nada; pasado el plazo se declara y se ofrece reintento
+                en vez de seguir fingiendo carga. */}
+            <Suspense fallback={(
+                <TimedFallback
+                    description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+                    retryLabel={ti('common.actions.retry')}
+                    skeleton={<CalendarListSkeleton />}
+                    title={ti('ui.system.timedOutTitle')}
+                />
+            )}>
                 <CalendarEvents calendarPromise={calendarPromise} />
             </Suspense>
         </main>
