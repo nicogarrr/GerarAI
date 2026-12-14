@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react';
 
-import { useT } from '@/lib/i18n/client';
+import Link from 'next/link';
+
+import { useLocale, useT } from '@/lib/i18n/client';
+import type { BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import type {
     BackendStatus,
     ComponentStatus,
@@ -96,11 +99,18 @@ function parseComponents(value: unknown): ServiceComponents | null {
 export default function ServiceStatus({
     initialStatus,
     initialComponents,
+    initialHistory,
 }: {
     initialStatus?: BackendStatus;
     initialComponents?: ServiceComponents;
+    initialHistory?: BackendStatusHistorySnapshot;
 }) {
     const t = useT();
+    const locale = useLocale();
+    const intlLocale = locale === 'en' ? 'en-GB' : 'es-ES';
+    const formatWhen = (iso: string) => new Intl.DateTimeFormat(intlLocale, {
+        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    }).format(new Date(iso));
     const [status, setStatus] = useState<Status>(initialStatus ?? 'loading');
     const [components, setComponents] = useState<ServiceComponents | null>(
         initialComponents ?? null,
@@ -152,6 +162,11 @@ export default function ServiceStatus({
                 <span aria-hidden="true" className={`inline-block h-3 w-3 shrink-0 rounded-full ${dotClass(status)}`} />
                 {label}
             </p>
+            {initialHistory?.checkedAt ? (
+                <p className="mt-2 text-sm text-gray-400">
+                    {t('help.status.checkedAt', { when: formatWhen(initialHistory.checkedAt) })}
+                </p>
+            ) : null}
             {components ? (
                 <>
                     <h2 className="mt-6 text-sm font-semibold tracking-wide text-gray-300 uppercase">
@@ -176,6 +191,37 @@ export default function ServiceStatus({
                     </ul>
                 </>
             ) : null}
+            {initialHistory && initialHistory.checks > 0 ? (
+                <div className="mt-6 border-t border-gray-700/50 pt-5">
+                    <h2 className="text-base font-semibold text-gray-200">{t('help.status.historyTitle')}</h2>
+                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                        {t('help.status.uptime', {
+                            percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format(initialHistory.okChecks / initialHistory.checks),
+                            checks: initialHistory.checks,
+                            since: initialHistory.since ? formatWhen(initialHistory.since) : '',
+                        })}
+                    </p>
+                    <p className="mt-1 text-sm leading-6 text-gray-500">{t('help.status.uptimeNote')}</p>
+                    <ul className="mt-3 space-y-1 text-sm text-gray-400">
+                        {initialHistory.transitions.map((transition) => (
+                            <li key={`${transition.at}-${transition.status}`} className="flex min-h-11 flex-wrap items-center gap-x-3">
+                                <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(transition.status)}`} />
+                                <span className="text-gray-200">{componentStateLabel(t, transition.status)}</span>
+                                <span>{t('help.status.transitionSince', { when: formatWhen(transition.at) })}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : null}
+            <div className="mt-6 border-t border-gray-700/50 pt-5">
+                <h2 className="text-base font-semibold text-gray-200">{t('help.status.subscribeTitle')}</h2>
+                <p className="mt-2 text-sm leading-6 text-gray-400">
+                    {t('help.status.subscribeText')}{' '}
+                    <Link href="/help" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+                        {t('help.status.subscribeLink')}
+                    </Link>
+                </p>
+            </div>
         </div>
     );
 }
