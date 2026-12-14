@@ -54,7 +54,7 @@ export default async function CommunityHubPage() {
     .filter((symbol) => looksLikeTicker(symbol))
     .slice(0, MAX_FOLLOWED);
   const hub = await getCommunityHub(tickers);
-  const alias = username && validateUsername(username).ok ? username : null;
+  const publicUsername = username && validateUsername(username).ok ? username : null;
 
   const followedByTicker = new Map<string, ForumHubFollowed>(
     hub.ok ? hub.data.followed.map((row) => [row.ticker, row]) : [],
@@ -98,12 +98,18 @@ export default async function CommunityHubPage() {
         <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
           {t('research.forum.hubJumpTitle')}
         </h2>
-        {/* La identidad/ayuda del alias va ANTES del buscador: debajo, el
-            desplegable de sugerencias la tapaba al escribir. */}
+        {/* La identidad va ANTES del buscador: debajo, el desplegable de
+            sugerencias la tapaba al escribir. Sin username (cuenta antigua)
+            se elige en Ajustes: el foro no tiene un alias aparte. */}
         <p className="mt-2 text-sm text-gray-400">
-          {alias
-            ? t('research.forum.identity', { name: alias })
-            : t('research.forum.aliasHint')}
+          {publicUsername
+            ? t('research.forum.identity', { name: publicUsername })
+            : (<>
+                {t('research.forum.usernameHint')}{' '}
+                <Link className="text-teal-300 underline hover:text-teal-200" href="/settings/perfil" prefetch={false}>
+                  {t('research.forum.chooseUsername')}
+                </Link>
+              </>)}
         </p>
         <div className="mt-3">
           <CommunityHubJump />
