@@ -39,11 +39,12 @@
     "shotTabletAlt": "GerarAI en tablet: la misma ficha adaptada a pantalla mediana",
     "shotMobileAlt": "GerarAI en móvil: precio y gráfico de la ficha de empresa",
     "caption": "Capturas reales de la aplicación con datos de ejemplo. La interfaz declara de dónde sale cada cifra que muestra, o que no hay fuente disponible.",
+    "demoBadge": "Datos de ejemplo",
     "deviceAria": "Elige el dispositivo de la vista previa",
     "devicePc": "Ver en ordenador",
     "deviceTablet": "Ver en tablet",
     "deviceMobile": "Ver en móvil",
-    "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes; organiza y contrasta tus decisiones con fuentes.",
+    "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes ni promete rentabilidad; organiza y contrasta tus decisiones con fuentes.",
     "accessNote": "Te avisamos por email cuando tu cuenta esté lista. Sin tarjeta."
   },
   "product": {
@@ -119,8 +120,7 @@
       }
     },
     "portfolioTitle": "Y tu cartera cuadra",
-    "portfolioBody": "Importa el extracto de tu bróker y GerarAI concilia posiciones y efectivo contra él. Las diferencias se muestran, no se esconden, y reimportar el mismo extracto no duplica operaciones.",
-    "note": "Investigación, no asesoramiento financiero: GerarAI no promete rentabilidad. Te da la evidencia y el recorrido; la decisión es tuya."
+    "portfolioBody": "Importa el extracto de tu bróker y GerarAI concilia posiciones y efectivo contra él. Las diferencias se muestran, no se esconden, y reimportar el mismo extracto no duplica operaciones."
   },
   "help": {
     "metaTitle": "Centro de ayuda",
