@@ -307,6 +307,12 @@ from app.models.benchmark_price import BenchmarkPrice as BenchmarkPrice  # noqa:
 
 __all__.append("BenchmarkPrice")
 
+from app.models.recommendation_snapshot import (  # noqa: E402
+    RecommendationSnapshot as RecommendationSnapshot,
+)
+
+__all__.append("RecommendationSnapshot")
+
 from app.models.declared_input_value import DeclaredInputValue as DeclaredInputValue  # noqa: E402
 
 __all__.append("DeclaredInputValue")
