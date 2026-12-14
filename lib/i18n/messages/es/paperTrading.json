@@ -276,5 +276,14 @@
     "duplicateRejected": "Este split ya se había rechazado: {reason}",
     "submit": "Registrar split",
     "submitPending": "Registrando…"
+  },
+  "behavior": {
+    "title": "Tu comportamiento y simuladas frente a reales",
+    "intro": "Patrones observados sobre tus operaciones reales importadas y seguimiento de las simuladas frente a las reales. Sin muestra suficiente se dice; no es un diagnóstico ni consejo.",
+    "loadError": "No se pudo cargar el análisis de comportamiento. Inténtalo de nuevo más tarde.",
+    "pattern": "Patrón",
+    "observed": "observado en tu historial.",
+    "insufficient": "sin datos suficientes todavía.",
+    "cohort": "{name}: {paired} emparejadas de {simulated} simuladas frente a {real} reales."
   }
 }
