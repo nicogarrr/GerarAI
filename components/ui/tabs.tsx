@@ -40,11 +40,23 @@ function TabsList({
   const listRef = React.useRef<HTMLDivElement>(null)
   const [moreRight, setMoreRight] = React.useState(false)
 
-  const update = React.useCallback(() => {
+  // Dos trabajos distintos: el indicio de «queda más a la derecha» se
+  // recalcula al desplazar; traer la activa a la vista solo al montar, al
+  // cambiar de pestaña o al cambiar el ancho. Antes un único update hacía
+  // ambas cosas y también corría en cada scroll: al intentar desplazar la
+  // tira en móvil, el listener devolvía el scroll a la pestaña activa y
+  // las demás parecían solapadas/inalcanzables (Cartera, 8 pestañas).
+  const updateMoreRight = React.useCallback(() => {
     const el = listRef.current
     if (!el) return
     const remaining = el.scrollWidth - el.clientWidth - el.scrollLeft
     setMoreRight(el.scrollWidth > el.clientWidth + 1 && remaining > 1)
+  }, [])
+
+  const scrollActiveIntoView = React.useCallback(() => {
+    const el = listRef.current
+    if (!el) return
+    updateMoreRight()
     const active = el.querySelector<HTMLElement>('[data-state="active"]')
     if (active) {
       const outer = el.getBoundingClientRect()
@@ -55,23 +67,25 @@ function TabsList({
         : inner.right > right ? Math.ceil(inner.right - right) : 0
       if (offset) el.scrollLeft += offset
     }
-  }, [])
+  }, [updateMoreRight])
 
   React.useEffect(() => {
-    update()
+    scrollActiveIntoView()
     const el = listRef.current
     if (!el) return
-    const ro = new ResizeObserver(update)
+    const ro = new ResizeObserver(scrollActiveIntoView)
     ro.observe(el)
-    const mo = new MutationObserver(update)
+    const mo = new MutationObserver(scrollActiveIntoView)
     mo.observe(el, { attributes: true, attributeFilter: ["data-state"], subtree: true })
-    el.addEventListener("scroll", update, { passive: true })
+    // Al desplazar solo se actualiza el indicio: nunca se recentra la
+    // activa, o la tira pelea con el dedo del usuario.
+    el.addEventListener("scroll", updateMoreRight, { passive: true })
     return () => {
       ro.disconnect()
       mo.disconnect()
-      el.removeEventListener("scroll", update)
+      el.removeEventListener("scroll", updateMoreRight)
     }
-  }, [update])
+  }, [scrollActiveIntoView, updateMoreRight])
 
   return (
     <div className="relative w-full min-w-0 max-w-full">
