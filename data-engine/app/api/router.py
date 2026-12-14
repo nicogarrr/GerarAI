@@ -1,5 +1,3 @@
-import os
-
 from fastapi import APIRouter
 
 from app.api.routes import (
@@ -96,10 +94,13 @@ api_router.include_router(sim_vs_real.router, prefix="/behavior", tags=["behavio
 api_router.include_router(bottlenecks.router, prefix="/bottlenecks", tags=["bottlenecks"])
 api_router.include_router(cache.router, prefix="/cache", tags=["cache"])
 api_router.include_router(data_health.router, prefix="/data-health", tags=["data-health"])
-# Composicion final del deploy: Strategy Lab queda OFF por defecto.
-# Activar con CAVAAI_ENABLE_STRATEGY_LAB=1.
-if os.getenv("CAVAAI_ENABLE_STRATEGY_LAB") == "1":
-    api_router.include_router(strategy_lab.router, prefix="/strategy-lab", tags=["strategy-lab"])
+# Strategy Lab: las lecturas (veredictos, comparación, calidad de datos)
+# se montan siempre — /propicks/estrategias las enlaza y con el flag
+# apagado la página solo enseñaba un error de carga (404), porque el
+# compose de producción ni siquiera inyecta la variable. Lo caro y con
+# escritura (POST /runs, prerregistros) sigue tras
+# CAVAAI_ENABLE_STRATEGY_LAB=1, comprobado en la propia ruta.
+api_router.include_router(strategy_lab.router, prefix="/strategy-lab", tags=["strategy-lab"])
 api_router.include_router(db_metrics.router, tags=["admin"])
 api_router.include_router(alerts.router, prefix="/alerts", tags=["alerts"])
 api_router.include_router(telegram_link.router, prefix="/alerts", tags=["alerts"])

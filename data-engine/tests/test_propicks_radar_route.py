@@ -236,3 +236,26 @@ def test_quality_clear_filter(client, db_session):
 
     assert client.get("/api/propicks/radar/opportunities",
                       params={"quality": "bogus"}).status_code == 422
+
+
+def test_quality_solo_se_calcula_para_la_pagina(client, monkeypatch):
+    # Regresión /dca: el overlay de calidad se calculaba para todo el
+    # barrido antes de paginar y la vista no terminaba de cargar. Sin
+    # filtro de calidad solo debe pedirse para las 20 filas visibles.
+    llamadas: list[list[int]] = []
+    original = radar_module.quality_for_companies
+
+    def _espia(db, company_ids, *, as_of):
+        llamadas.append(list(company_ids))
+        return original(db, company_ids, as_of=as_of)
+
+    monkeypatch.setattr(radar_module, "quality_for_companies", _espia)
+    res = client.get("/api/propicks/radar/opportunities").json()
+    assert len(res["items"]) == 20
+    assert len(llamadas) == 1
+    assert len(llamadas[0]) == 20
+    assert all("_company_id" not in item for item in res["items"])
+    # La lista de sectores no colapsa al filtrar por uno de ellos.
+    energy = client.get("/api/propicks/radar/opportunities",
+                        params={"sector": "Energy"}).json()
+    assert set(energy["sectors"]) == {"Energy", "Technology"}
