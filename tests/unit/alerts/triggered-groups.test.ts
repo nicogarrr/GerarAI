@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countActionableTriggered, displaySeverity, groupTriggeredAlerts, hasVerifiableHeadline } from '@/lib/alerts/triggered-groups';
+import { countActionableTriggered, displaySeverity, groupTriggeredAlerts, hasVerifiableHeadline, triageTriggeredView, TRIAGE_DEFAULT_MAX } from '@/lib/alerts/triggered-groups';
 
 const alert = (id: number, severity: string, ticker: string | null,
   alert_type = 'price', triggeredAt = '2026-12-14T10:00:00Z') => ({
@@ -144,5 +144,39 @@ describe('countActionableTriggered: el badge cuenta solo lo accionable', () => {
     ];
     expect(countActionableTriggered(items)).toBe(1);
     expect(countActionableTriggered([])).toBe(0);
+  });
+});
+
+describe('triageTriggeredView: lista triada por defecto', () => {
+  const item = (id: number, severity: string, status = 'open', triggeredAt = '2026-12-14T10:00:00Z') => ({
+    ...alert(id, severity, `T${id}`, 'price', triggeredAt), status,
+  });
+  it('por defecto solo accionables, crítica antes que alta y reciente primero', () => {
+    const view = triageTriggeredView([
+      item(1, 'medium'), item(2, 'low'), item(3, 'info'),
+      item(4, 'high', 'open', '2026-12-14T08:00:00Z'),
+      item(5, 'critical', 'open', '2026-12-14T07:00:00Z'),
+      item(6, 'high', 'resolved'), item(7, 'high', 'acknowledged'),
+    ]);
+    expect(view.visible.map((i) => i.id)).toEqual([5, 4]);
+    expect(view.actionableCount).toBe(2);
+    expect(view.hiddenCount).toBe(5);
+  });
+  it('máximo creíble visible y el resto tras ver todo, sin perder ninguna', () => {
+    const many = Array.from({ length: TRIAGE_DEFAULT_MAX + 5 }, (_, i) => item(i + 1, 'high'));
+    const view = triageTriggeredView(many);
+    expect(view.visible).toHaveLength(TRIAGE_DEFAULT_MAX);
+    expect(view.hiddenCount).toBe(5);
+    const all = triageTriggeredView(many, true);
+    expect(all.visible).toHaveLength(many.length);
+    expect(all.hiddenCount).toBe(0);
+  });
+  it('sin accionables enseña las sin cerrar recientes, no una sección muda', () => {
+    const view = triageTriggeredView([
+      item(1, 'medium'), item(2, 'low'), item(3, 'medium', 'resolved'),
+    ]);
+    expect(view.visible.map((i) => i.id)).toEqual([1, 2]);
+    expect(view.hiddenCount).toBe(1);
+    expect(triageTriggeredView([])).toEqual({ visible: [], hiddenCount: 0, actionableCount: 0 });
   });
 });
