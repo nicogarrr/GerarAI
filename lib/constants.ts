@@ -5,6 +5,7 @@
 
 import {
   Activity,
+  ArrowLeftRight,
   Bell,
   BookOpen,
   Briefcase,
@@ -217,6 +218,9 @@ export const ROUTE_CATALOG: NavSection[] = [
     titleKey: 'nav.sections.cartera',
     items: [
       { href: '/portfolio', labelKey: 'nav.items.resumen', icon: Briefcase, hub: '/portfolio' },
+      // Operaciones del buscador global (P2.3): la pestaña de movimientos
+      // de Cartera, encontrable como «operaciones» sin menú nuevo.
+      { href: '/portfolio?tab=movimientos', labelKey: 'nav.items.operaciones', icon: ArrowLeftRight, hub: '/portfolio' },
       { href: '/portfolio/intelligence', labelKey: 'nav.items.inteligencia', icon: Brain, hub: '/portfolio' },
       { href: '/risk', labelKey: 'nav.items.exposiciones', icon: Gauge, hub: '/portfolio' },
       { href: '/taxes', labelKey: 'nav.items.impuestos', icon: Receipt, hub: '/portfolio' },

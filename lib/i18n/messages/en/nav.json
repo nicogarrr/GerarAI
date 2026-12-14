@@ -50,7 +50,8 @@
     "recomendaciones": "Recommendations",
     "comparador": "Comparator",
     "comunidad": "Community",
-    "cartas": "Investor letters"
+    "cartas": "Investor letters",
+    "operaciones": "Trades and movements"
   },
   "descriptions": {
     "screener": "Explore companies by sector and manage your saved filters, with coverage and ranking.",
