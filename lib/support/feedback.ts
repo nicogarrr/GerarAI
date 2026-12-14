@@ -1,6 +1,12 @@
 /**
  * Feedback de soporte (1.000 MAU): validación pura del mensaje.
  *
+ * Público: /help es una página pública y quien no puede entrar (cuenta,
+ * acceso) es justo quien necesita contactar. Sin sesión se exige un correo
+ * de respuesta válido; con sesión manda el correo de la sesión y el del
+ * cuerpo se ignora (nadie escribe «como» otro). Anti-spam en el endpoint:
+ * honeypot, límite diario por usuario o por IP hasheada y flag + SMTP.
+ *
  * El mensaje NO se guarda en base de datos: sale por el SMTP ya existente
  * al buzón de soporte con `replyTo` del usuario. Sin almacén nuevo no hay
  * superficie RGPD nueva (nada que añadir a export/borrado); la retención
@@ -14,14 +20,20 @@ export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 
 export const FEEDBACK_MESSAGE_MIN = 10;
 export const FEEDBACK_MESSAGE_MAX = 2000;
-/** Mensajes por usuario y día (freno anti-abuso en el endpoint). */
+/** Mensajes por usuario (o IP sin sesión) y día (freno anti-abuso). */
 export const FEEDBACK_DAILY_LIMIT = 5;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export type FeedbackInput = {
     category: FeedbackCategory;
     message: string;
     /** Ruta donde estaba el usuario, reducida a bucket grueso. */
     page: string;
+    /** Correo de respuesta declarado (solo se usa sin sesión); null si no vino o no vale. */
+    email: string | null;
+    /** Campo trampa relleno: el endpoint responde como si enviara y no envía. */
+    spam: boolean;
 };
 
 function cleanLine(value: string, max: number): string {
@@ -31,8 +43,9 @@ function cleanLine(value: string, max: number): string {
 
 export function parseFeedback(body: unknown): FeedbackInput | null {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-    const { category, message, page } = body as {
+    const { category, message, page, email, website } = body as {
         category?: unknown; message?: unknown; page?: unknown;
+        email?: unknown; website?: unknown;
     };
     if (!(FEEDBACK_CATEGORIES as readonly unknown[]).includes(category)) return null;
     if (typeof message !== 'string') return null;
@@ -44,7 +57,14 @@ export function parseFeedback(body: unknown): FeedbackInput | null {
     const pageBucket = typeof page === 'string' && page.startsWith('/')
         ? cleanLine(page.split(/[?#]/)[0] ?? '/', 80)
         : '/';
-    return { category: category as FeedbackCategory, message: text, page: pageBucket };
+    const declared = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    return {
+        category: category as FeedbackCategory,
+        message: text,
+        page: pageBucket,
+        email: declared.length <= 254 && EMAIL_RE.test(declared) ? declared : null,
+        spam: typeof website === 'string' ? website.trim() !== '' : website != null,
+    };
 }
 
 export function feedbackEnabled(env: Record<string, string | undefined>): boolean {
@@ -55,6 +75,8 @@ export function feedbackEnabled(env: Record<string, string | undefined>): boolea
 export function buildFeedbackEmail(args: {
     input: FeedbackInput;
     userEmail: string;
+    /** false = mensaje sin sesión: se declara en el correo, no se disfraza. */
+    authenticated?: boolean;
 }): { subject: string; text: string } {
     const { input } = args;
     return {
@@ -62,7 +84,7 @@ export function buildFeedbackEmail(args: {
         text: [
             `Category: ${input.category}`,
             `Page: ${cleanLine(input.page, 80)}`,
-            `User: ${cleanLine(args.userEmail, 200)}`,
+            `User: ${cleanLine(args.userEmail, 200)}${args.authenticated === false ? ' (no session)' : ''}`,
             '',
             input.message,
         ].join('\n'),
