@@ -52,7 +52,7 @@
     "noScore": "No score",
     "viewCompany": "View company",
     "viewThesis": "View thesis",
-    "vsFairValue": "vs fair value",
+    "vsFairValue": "upside vs fair value",
     "scoreLabel": "Score {score}/{max}"
   },
   "scoreBlocks": {
