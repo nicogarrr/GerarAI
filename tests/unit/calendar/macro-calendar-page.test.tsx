@@ -271,6 +271,41 @@ describe('página de calendario macro y 8-K', () => {
         expect(screen.getByRole('link', { name: 'Siguiente' })).toHaveAttribute('href', '/macro-calendar?macro=2&k8=3');
     });
 
+    it.each(['es', 'en'])('el enlace de cada sello oficial identifica solo su evento y no inventa la hora (%s)', async (locale) => {
+        request.locale = locale;
+        const es = locale === 'es';
+        const events = [
+            { kind: 'jolts', date: '2026-11-03', time_et: '10:00', title: 'JOLTS: ofertas de empleo', source_url: 'https://example.test/jobs' },
+            { kind: 'fomc', date: '2026-12-09', time_et: null, title: 'Reunión del FOMC (decisión de tipos)', detail: 'Con proyecciones económicas', source_url: 'https://example.test/fomc' },
+        ];
+        getMacroEvents.mockResolvedValue(macroOk({ events, total: events.length }));
+        await renderPage();
+        const links = screen.getAllByRole('link', { name: es ? /Abrir el documento oficial/ : /Open the event's official document/ });
+        expect(links).toHaveLength(2);
+        links.forEach((link, index) => {
+            expect(link).toHaveAttribute('href', events[index].source_url);
+            expect(within(link).getByText(es ? 'Oficial' : 'Official')).toBeInTheDocument();
+        });
+        expect(links[0]).toHaveAccessibleDescription(es ? '3 nov 2026 10:00 ET JOLTS: ofertas de empleo' : 'Nov 3, 2026 10:00 ET JOLTS: job openings');
+        expect(links[1]).toHaveAccessibleDescription(es
+            ? '9 dic 2026 Reunión del FOMC (decisión de tipos) Con proyecciones económicas'
+            : 'Dec 9, 2026 FOMC meeting (rate decision) With economic projections');
+    });
+
+    it.each(['es', 'en'])('el 8-K conserva la cita literal y los destinos de los dos controles de página (%s)', async (locale) => {
+        request.locale = locale;
+        const es = locale === 'es';
+        const text = 'Filed as Exhibit 99.1: https://www.sec.gov/Archives/edgar/data/0000000000/000000000026000001/example-20261205.htm';
+        const items = [entry([{ ...excerptItem, excerpts: [{ chunk_id: 1, text }] }])];
+        getEightKDigest.mockResolvedValue(digestOk({ items, page: 24, total: 300 }));
+        await renderPage({ macro: '2', k8: '24' });
+        expect(screen.getByText(text, { selector: 'blockquote[lang="en"]' }).textContent).toBe(text);
+        const nav = within(screen.getByRole('navigation', { name: /8-K/ }));
+        expect(nav.getByText(es ? 'Página 24 de 60' : 'Page 24 of 60')).toBeInTheDocument();
+        expect(nav.getByRole('link', { name: es ? 'Anterior' : 'Previous' })).toHaveAttribute('href', '/macro-calendar?k8=23&macro=2');
+        expect(nav.getByRole('link', { name: es ? 'Siguiente' : 'Next' })).toHaveAttribute('href', '/macro-calendar?k8=25&macro=2');
+    });
+
     it('distingue ambos paginadores sin perder la otra página', async () => {
         getMacroEvents.mockResolvedValue(macroOk({ page: 2, total: 40 }));
         getEightKDigest.mockResolvedValue(digestOk({ page: 3, total: 20 }));

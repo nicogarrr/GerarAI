@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Suspense, type ReactNode } from 'react';
 import { ResearchSectionContent } from '@/components/research/DeferredResearchSection';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -71,12 +72,22 @@ function Pager({ page, size, total, param, other, ti }: {
         return `/macro-calendar?${query.toString()}`;
     };
     const section = param === 'macro' ? ti('calendar.macro.macroTitle') : ti('calendar.macro.k8Title');
-    const cls = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-gray-800';
+    const cls = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-sm text-gray-300 hover:bg-gray-800 sm:px-3';
     return (
-        <nav aria-label={`${ti('calendar.macro.pagerAria')}: ${section}`} className="mt-4 flex items-center gap-2 text-sm text-gray-400">
-            {page > 1 && <Link className={cls} href={href(page - 1)}>{ti('calendar.macro.pagerPrev')}</Link>}
-            <span>{ti('calendar.macro.pagerPage', { page: String(page), pages: String(pages) })}</span>
-            {page < pages && <Link className={cls} href={href(page + 1)}>{ti('calendar.macro.pagerNext')}</Link>}
+        <nav aria-label={`${ti('calendar.macro.pagerAria')}: ${section}`} className="mt-4 grid grid-cols-[auto_1fr_auto] items-center gap-2 text-sm text-gray-400 sm:flex">
+            {page > 1 && (
+                <Link className={cls} href={href(page - 1)}>
+                    <ChevronLeft aria-hidden="true" className="size-5 sm:hidden" />
+                    <span className="max-sm:sr-only">{ti('calendar.macro.pagerPrev')}</span>
+                </Link>
+            )}
+            <span className="col-start-2 text-center">{ti('calendar.macro.pagerPage', { page: String(page), pages: String(pages) })}</span>
+            {page < pages && (
+                <Link className={cls} href={href(page + 1)}>
+                    <ChevronRight aria-hidden="true" className="size-5 sm:hidden" />
+                    <span className="max-sm:sr-only">{ti('calendar.macro.pagerNext')}</span>
+                </Link>
+            )}
         </nav>
     );
 }
@@ -130,10 +141,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const excerptCoverage = eightKExcerptCoverage(digest.items);
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-8">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-8 wrap-anywhere">
             <header className="border-b border-gray-800 pb-5">
                 <p className="text-sm font-semibold uppercase text-teal-300">{ti('calendar.macro.kicker')}</p>
-                <h1 className="mt-1 text-3xl font-bold text-gray-100">{ti('calendar.macro.headerTitle')}</h1>
+                <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl sm:tracking-normal">{ti('calendar.macro.headerTitle')}</h1>
             </header>
 
             <section aria-labelledby="macro-title">
