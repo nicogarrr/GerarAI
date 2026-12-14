@@ -239,3 +239,24 @@ def test_fully_covered_target_date_is_success(db):
     bar=PriceBar(date(2026,10,27),Decimal('11'),Decimal('11'),11)
     out=sync_official_closes(db,fetcher=lambda symbols,period:{'AAPL':[bar]},now=datetime(2026,10,28,3,tzinfo=UTC))
     assert out['target_coverage']==1.0 and out['status']=='ok'
+
+
+def test_target_coverage_counts_written_rows_not_downloaded_bars(db):
+    # Caso real 2026-12-11: contando barras descargadas la sesion marco
+    # done con 1877/2132 cierres escritos (88 %) y faltaban los gigantes.
+    # La cobertura que decide es la que el screener puede leer en BD: un
+    # cierre ya escrito cuenta aunque esta pasada no lo descargue.
+    _company(db)
+    company = db.scalars(select(Company)).one()
+    db.add(MarketPrice(company_id=company.id, date=date(2026, 10, 27),
+                       close=Decimal("11"), adj_close=Decimal("11"),
+                       source="yfinance"))
+    db.flush()
+    old = PriceBar(date(2026, 10, 26), Decimal("10"), Decimal("10"), 10)
+    out = sync_official_closes(
+        db, fetcher=lambda symbols, period: {"AAPL": [old]},
+        now=datetime(2026, 10, 28, 3, tzinfo=UTC),
+    )
+    assert out["target_date"] == "2026-10-27"
+    assert out["target_covered"] == 1 and out["target_coverage"] == 1.0
+    assert out["status"] == "ok"
