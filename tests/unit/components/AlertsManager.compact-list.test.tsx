@@ -70,7 +70,7 @@ const rowCount = () => screen.queryAllByTestId('alert-row').length + screen.quer
 describe('lista compacta de alertas', () => {
     it('69 reglas: resumen con totales y solo 10 entradas visibles', async () => {
         await load();
-        expect(screen.getByTestId('alerts-summary')).toHaveTextContent('69 alertas en 23 valores · 4 disparadas');
+        expect(screen.getByTestId('alerts-summary')).toHaveTextContent('69 reglas en 23 valores · 4 disparadas');
         expect(rowCount()).toBe(10);
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-10 de 23');
     });
