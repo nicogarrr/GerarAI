@@ -82,9 +82,6 @@ export default function RadarGlobalView() {
 
     return (
         <div className="space-y-4">
-            <p className="text-xs text-gray-500">
-                {t('propicks.radar.unverified')}
-            </p>
             <div className="flex flex-wrap items-center gap-2">
                 {REGION_PRESETS.map((p) => (
                     <Button
@@ -102,8 +99,8 @@ export default function RadarGlobalView() {
                     {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Radar className="mr-2 h-4 w-4" />}
                     {t('propicks.radar.search')}
                 </Button>
+                <InfoTip label={t('propicks.radar.search')}><p>{t('propicks.radar.unverified')}</p><p>{t('propicks.radar.liveNote')}</p></InfoTip>
             </div>
-            <span className="inline-flex"><InfoTip label={t('propicks.radar.search')}><p>{t('propicks.radar.liveNote')}</p></InfoTip></span>
             {error && (
                 <Card className="border-amber-800 bg-amber-950/40 p-4">
                     <p className="text-sm text-amber-200" role="alert">{error}</p>
