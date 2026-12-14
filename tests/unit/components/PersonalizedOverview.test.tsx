@@ -568,7 +568,10 @@ describe('PersonalizedOverview', () => {
         });
         await renderHome();
         expect(screen.getAllByText('—', { selector: 'span.font-mono' })).toHaveLength(2);
-        expect(screen.getByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
+        // La explicación del guion va tras la (i): no ocupa un párrafo.
+        expect(screen.queryByText(/Todavía no tenemos la base de coste/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Ganancia/Pérdida desde la compra' }));
+        expect(await screen.findByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
         const aaa = screen.getByRole('link', { name: /^AAA/ });
         // Peso con el denominador canónico de Cartera (#8189): valores
         // conocidos sin suspensión (1000 de 1000+500), no equityValue.
@@ -578,17 +581,20 @@ describe('PersonalizedOverview', () => {
         expect(screen.queryByText('N/D')).not.toBeInTheDocument();
     });
 
-    it('sin base de coste: la nota dice qué falta y cómo completarlo (enlace a Cartera)', async () => {
+    it('sin base de coste: la (i) dice qué falta y el enlace cómo completarlo', async () => {
         setup({ portfolio: summary([holding('AAA', { cost: 0, gain: 0, gainPercent: 0, value: 1000 })]) });
         await renderHome();
-        expect(screen.getByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
+        expect(screen.queryByText(/Todavía no tenemos la base de coste/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Ganancia/Pérdida desde la compra' }));
+        expect(await screen.findByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Registrar el coste en tu cartera' })).toHaveAttribute('href', '/portfolio?anadir=1');
     });
 
-    it('rentabilidad parcial lo declara', async () => {
+    it('rentabilidad parcial lo declara tras la (i)', async () => {
         setup({ portfolio: summary([holding('AAA'), holding('BBB', { cost: 0, value: 100 })]) });
         await renderHome();
-        expect(screen.getByText(/la ganancia\/pérdida no incluye las demás/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Ganancia/Pérdida desde la compra' }));
+        expect(await screen.findByText(/la ganancia\/pérdida no incluye las demás/)).toBeInTheDocument();
     });
 
     it('solo las 4 posiciones principales y con coste primero', async () => {
