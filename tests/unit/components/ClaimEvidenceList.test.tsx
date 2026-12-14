@@ -26,7 +26,7 @@ describe('ClaimEvidenceList: cadena de evidencia en la ficha', () => {
 
     expect(screen.getByText('1 prueba')).toBeInTheDocument();
     expect(screen.getByText('Regulatoria · T1')).toBeInTheDocument();
-    expect(screen.getByText('Confianza: 0.8000')).toBeInTheDocument();
+    expect(screen.getByText('Confianza: 80 %')).toBeInTheDocument();
 
     const link = screen.getByRole('link', { name: url });
     expect(link).toHaveAttribute('href', url);
