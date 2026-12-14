@@ -48,7 +48,7 @@ export default async function SecurityPage() {
                 <section
                     role="alert"
                     data-testid="two-factor-unavailable"
-                    className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200"
+                    className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-300"
                 >
                     {t('security.page.twoFactorUnknown')}
                 </section>
@@ -70,7 +70,7 @@ export default async function SecurityPage() {
                             </p>
                         </>
                     ) : (
-                        <p className="text-sm text-amber-200">
+                        <p className="text-sm text-gray-300">
                             {t('security.page.noSmtp')}
                         </p>
                     )}
