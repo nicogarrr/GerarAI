@@ -11,7 +11,7 @@ describe('compact mobile targets',()=>{
  it('preserves all five destinations and the header brain action (#7298)',()=>{
   render(<BottomNav/>);expect(screen.getAllByRole('link')).toHaveLength(5);
   render(<HeaderBrainButton/>);
-  expect(screen.getByText('Research')).toBeVisible();
+  expect(screen.getByText('Investigación')).toBeVisible();
   markBrainReady(true);
   const spy=vi.fn();window.addEventListener('gerarai:open-brain',spy);fireEvent.click(screen.getByRole('button',{name:'Abrir el cerebro'}));expect(spy).toHaveBeenCalledOnce();window.removeEventListener('gerarai:open-brain',spy);markBrainReady(false);
  });
