@@ -5,6 +5,7 @@ vi.mock('next/headers', () => ({
     headers: async () => new Headers(),
 }));
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -90,6 +91,7 @@ describe('página de resultados seguidos', () => {
             }),
         );
         render(await FollowedEarningsPage());
+        openInfoTips();
         expect(screen.getByText(/Sin fecha vigente en el calendario: ASTS/)).toBeInTheDocument();
         expect(screen.getByText(/Fecha pendiente de actualizar.*: ZETA/)).toBeInTheDocument();
     });
