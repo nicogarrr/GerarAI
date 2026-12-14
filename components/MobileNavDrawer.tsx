@@ -1,7 +1,7 @@
 'use client';
 import { openBrain } from '@/lib/brain/open-brain';
 
-import { useRef, useState, useCallback, type RefObject } from 'react';
+import { Suspense, useRef, useState, useCallback, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
@@ -80,7 +80,7 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
                     <button type="button" className="mb-3 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-teal-300 hover:bg-gray-800" onClick={() => { closeDrawer(); openBrain(); }}>
                         <BrainGlassesIcon className="h-5 w-5" />{t('brain.name')}
                     </button>
-                    <NavItems />
+                    <Suspense fallback={null}><NavItems /></Suspense>
                 </nav>
             </DialogPortalContainerProvider>
         </dialog>,
