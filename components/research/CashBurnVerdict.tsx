@@ -33,10 +33,9 @@ export default function CashBurnVerdict({ evidence, ticker, locale = 'es', headi
             </div>
             <div>
                 <p className="text-xs uppercase tracking-wide text-gray-400">{t('research.cashBurn.sourceLabel')}</p>
-                <p className="mt-1 text-xs leading-5 text-gray-300">
+                <p className="mt-1 text-sm leading-6 text-gray-300">
                     {engine ? `${t('research.cashBurn.engine', { engine })}${method ? ` · ${t('research.cashBurn.method', { method })}` : ''}. ` : ''}
                     {t('research.blockedValuation.periods', { periods: evidence.periods.length ? evidence.periods.map(([metric, period]) => `${termLabel(metric, locale)}: ${period}`).join(' · ') : t('research.blockedValuation.periodsNone') })}
-                    {evidence.factIds.length ? ` ${t('research.blockedValuation.facts', { facts: evidence.factIds.map(([metric, id]) => `${termLabel(metric, locale)} #${id}`).join(' · ') })}` : null}
                 </p>
             </div>
             <p className="text-gray-400">{t('research.cashBurn.next')}</p>
