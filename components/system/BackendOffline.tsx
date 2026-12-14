@@ -42,7 +42,7 @@ export default async function BackendOffline({ feature, retryHref, as = 'main', 
       data-backend-offline
       className="mx-auto flex w-full max-w-2xl flex-col items-center gap-5 px-4 py-24 text-center"
     >
-      <span className="rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-300">
+      <span className="rounded-full border border-gray-700/60 bg-gray-800/40 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
         {t('ui.system.badge')}
       </span>
       <h1 className="text-2xl font-bold text-gray-100">
