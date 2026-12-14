@@ -103,7 +103,8 @@ def test_pagination_20_per_page_and_counts(client):
     assert page1["counts_by_level"] == {"4": 3, "3": 7, "1": 15}
     # Cobertura honesta: la inválida cuenta aparte; NOSNAP no está evaluada.
     assert page1["coverage"] == {"universe": 27, "evaluated": 26, "ok": 25, "invalid": 1,
-                                        "stale": 0}
+                                        "stale": 0, "implausible": 0}
+    assert page1["excluded"] == {"quality": None, "implausible": 0}
     row = page1["items"][0]
     assert row["formula_version"] == FORMULA_VERSION
     assert row["status"] == "forming"
@@ -184,7 +185,7 @@ def test_stale_scan_is_not_an_opportunity(client, db_session):
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
     assert res["total"] == 25
     assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1,
-                               "stale": 1}
+                               "stale": 1, "implausible": 0}
 
 
 def test_snapshot_at_three_days_is_still_fresh(client, db_session):
@@ -205,7 +206,7 @@ def test_recent_scan_does_not_refresh_a_six_day_old_close(client, db_session):
     payload["price_date"] = payload["current"]["signal_date"] = "2026-10-25"
     save_snapshot(db_session, 99, payload, now=NOW - timedelta(days=2))
     res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
-    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1, "stale": 1}
+    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1, "stale": 1, "implausible": 0}
     assert res["total"] == res["counts_by_level"]["4"] == 3
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
 
@@ -298,6 +299,8 @@ def test_quality_clear_filter(client, db_session):
     clear = client.get("/api/propicks/radar/opportunities", params={"quality": "clear"}).json()
     assert {i["ticker"] for i in clear["items"]} == {"QUAL"}
     assert clear["total"] == 1
+    # Las excluidas por calidad/liquidez se cuentan para explicarlo.
+    assert clear["excluded"] == {"quality": 25, "implausible": 0}
 
     assert client.get("/api/propicks/radar/opportunities",
                       params={"quality": "bogus"}).status_code == 422
@@ -362,3 +365,22 @@ def test_margin_never_borrows_a_price_date_or_a_future_valuation(client, monkeyp
     rows = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()["items"]
     assert len(rows) == 3
     assert all(r["margin_as_of"] is None and r["margin_of_safety"] is None for r in rows)
+
+
+def test_caida_extrema_precio_ajustado_dudoso_no_encabeza(client, db_session):
+    # Regresión 4,5/10: valores caídos 99-100% desde el máximo encabezaban
+    # el ranking por profundidad. Una caída >=95% no se publica como
+    # oportunidad ni desmarcando calidad: se excluye y se cuenta.
+    payload = _payload(4)
+    payload["current"]["metrics"] = {"drawdown": 0.999, "sma_gap": 0.99}
+    save_snapshot(db_session, 99, payload, now=NOW)
+    db_session.commit()
+    res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
+    assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
+    assert res["total"] == 3
+    assert res["coverage"]["implausible"] == 1
+    assert res["excluded"] == {"quality": None, "implausible": 1}
+    clear = client.get("/api/propicks/radar/opportunities",
+                       params={"quality": "clear"}).json()
+    assert "NOSNAP" not in {i["ticker"] for i in clear["items"]}
+    assert clear["excluded"]["implausible"] == 1
