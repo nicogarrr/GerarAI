@@ -1,3 +1,4 @@
+import { getBackendStatusHistory, recordBackendStatus, type BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 
 /**
@@ -186,7 +187,7 @@ function readinessComponents(
   return { components, failing };
 }
 
-async function probeBackend(): Promise<PublicProbeResult> {
+async function probeBackendOnce(): Promise<PublicProbeResult> {
   const [health, readiness] = await Promise.all([
     fetchJson('/api/health'),
     fetchJson('/health/ready'),
@@ -305,9 +306,23 @@ async function probeBackend(): Promise<PublicProbeResult> {
   };
 }
 
+async function probeBackend(): Promise<PublicProbeResult> {
+  const result = await probeBackendOnce();
+  const status = result.body.status;
+  recordBackendStatus(status === 'ok' || status === 'degraded' ? status : 'down');
+  return result;
+}
+
 /** Resultado completo de la sonda (cuerpo público + código HTTP). */
 export function getBackendStatusProbe(): Promise<PublicProbeResult> {
   return cachedPublicProbe('backend-status', probeBackend);
+}
+
+export type BackendStatusSnapshot = ServiceStatus & { history: BackendStatusHistorySnapshot };
+
+export async function getBackendStatusSnapshot(): Promise<BackendStatusSnapshot> {
+  const service = await getServiceStatus();
+  return { ...service, history: getBackendStatusHistory() };
 }
 
 function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
