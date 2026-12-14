@@ -67,7 +67,10 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(first.getByText('#1')).toBeInTheDocument();
         expect(first.getByText('AAPL')).toBeInTheDocument();
         expect(first.getByText('A-')).toBeInTheDocument();
-        expect(first.getByText(/82[,.]5/)).toBeInTheDocument();
+        // Antes: scripts/propicks-tarjetas-formato-guard.test.ts (regex de
+        // formatNumber/formatCompanyName en el fuente): score con coma es-ES.
+        expect(first.getByText(/82,5/)).toBeInTheDocument();
+        expect(first.queryByText(/82\.5/)).not.toBeInTheDocument();
         expect(first.getByText('78/100')).toBeInTheDocument();
         expect(first.getByText(/Fuerza de la señal \(heurística\)/)).toBeInTheDocument();
         // Ruido fuera (2026-12-13): la nota de confianza/heurística ya no
@@ -82,6 +85,12 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(first.getByText(/Precio registrado/)).toBeInTheDocument();
         expect(screen.getByText(/Datos: /)).toBeInTheDocument();
         expect(screen.getByText(/puntuación mínima de 70 ordenadas por puntuación general/)).toBeInTheDocument();
+    });
+
+    it('el nombre de empresa en mayúsculas SEC se pinta legible', () => {
+        render(<EnhancedProPicksContent initialPicks={[pick({ company: 'COCA-COLA CONSOLIDATED INC' })]} />);
+        expect(screen.getByText('Coca-Cola Consolidated Inc')).toBeInTheDocument();
+        expect(screen.queryByText('COCA-COLA CONSOLIDATED INC')).not.toBeInTheDocument();
     });
 
     it('muestra N/D sin señal heurística respaldada', () => {
