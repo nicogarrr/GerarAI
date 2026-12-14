@@ -274,3 +274,27 @@ def test_message_date_is_madrid_day_not_utc(db):
     alert = db.scalars(select(ResearchAlert)).one()
     assert "27 sept 2026" in alert.message and "26 sept 2026" not in alert.message
     assert "2026-09-27" not in alert.message  # auditoría F1: nunca ISO crudo
+
+
+def test_clickbait_and_generic_name_word_make_no_alert(db):
+    """Auditoría 2026-12-14: el clickbait que cita a la empresa y trae
+    término de evento creaba alerta (luego oculta en feed/triaje, pero
+    inflando abiertas), y una palabra genérica del nombre («Banco»)
+    citaba a Banco Santander en noticias del Banco de España."""
+    t1, _, a, _ = _setup(db)
+    _news(db, t1, a, "ASTS earnings: is ASTS stock a buy now?", "https://publisher.example/clickbait")
+    santander = Company(ticker="SAN", name="Banco Santander", exchange="BME", currency="EUR",
+                        company_type="bank", valuation_model="unassigned")
+    db.add(santander)
+    db.flush()
+    db.add(WatchItem(tenant_id=t1.id, symbol="SAN"))
+    db.commit()
+    _news(db, t1, santander, "Banco de España filing sobre tipos de interés",
+          "https://publisher.example/bde")
+    _news(db, t1, santander, "Santander presenta resultados trimestrales",
+          "https://publisher.example/san")
+    db.info["tenant_id"] = t1.id
+    result = evaluate(db, now=NOW)
+    assert result["created"] == 1
+    alert = db.scalar(select(ResearchAlert))
+    assert alert.company_id == santander.id

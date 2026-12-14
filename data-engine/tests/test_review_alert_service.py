@@ -218,3 +218,42 @@ def test_closed_thesis_change_review_does_not_reappear_with_guard(db, monkeypatc
         assert db.scalar(select(ResearchAlert)).status == "resolved"
     finally:
         get_settings.cache_clear()
+
+
+def test_closed_review_same_thesis_change_does_not_realert(db):
+    """Guard encendido por defecto: re-emitir el mismo ThesisChange tras
+    cerrar su revisión no crea otra revisión ni reabre la alerta; una
+    evidencia nueva (otro cambio) sí avisa."""
+    company = _company(db)
+    change = ThesisChange(
+        company_id=company.id, change_type="news_material_update",
+        summary="hecho material", requires_review=True,
+        materiality_score=9, impact_direction="negative",
+    )
+    db.add(change)
+    db.commit()
+    service = ReviewAlertService()
+    first = service.create_from_change(db, change)
+    assert first is not None
+    alert = db.scalar(select(ResearchAlert))
+    assert alert.status == "open"
+    service.transition_review(first, status="resolved", resolution_notes="visto")
+    service.transition_alert(alert, action="resolve", actor="tester")
+    db.commit()
+
+    again = service.create_from_change(db, change)
+    assert again is not None and again.id == first.id
+    assert db.scalar(select(func.count()).select_from(ResearchReview)) == 1
+    assert db.scalar(select(func.count()).select_from(ResearchAlert)) == 1
+    assert db.scalar(select(ResearchAlert)).status == "resolved"
+
+    new_change = ThesisChange(
+        company_id=company.id, change_type="news_material_update",
+        summary="hecho nuevo", requires_review=True,
+        materiality_score=9, impact_direction="negative",
+    )
+    db.add(new_change)
+    db.commit()
+    fresh = service.create_from_change(db, new_change)
+    assert fresh is not None and fresh.id != first.id
+    assert db.scalar(select(func.count()).select_from(ResearchAlert)) == 2

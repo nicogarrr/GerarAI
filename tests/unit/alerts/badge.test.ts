@@ -19,11 +19,14 @@ describe('parseOpenAlertsCount', () => {
 });
 
 describe('badgeLabel', () => {
-  it('sin abiertas o sin dato no hay badge; por encima de 99, 99+', () => {
+  it('solo accionables (crítica+alta): el ruido decaído no pinta badge', () => {
     expect(badgeLabel(null)).toBeNull();
     expect(badgeLabel({ open: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 })).toBeNull();
-    expect(badgeLabel({ open: 3, critical: 0, high: 1, medium: 2, low: 0, info: 0 })).toBe('3');
-    expect(badgeLabel({ open: 743, critical: 1, high: 2, medium: 700, low: 40, info: 0 })).toBe('99+');
+    // Miles de medium/low/info sin nada accionable: sin badge, no «99+».
+    expect(badgeLabel({ open: 4953, critical: 0, high: 0, medium: 700, low: 2000, info: 2253 })).toBeNull();
+    expect(badgeLabel({ open: 3, critical: 0, high: 1, medium: 2, low: 0, info: 0 })).toBe('1');
+    expect(badgeLabel({ open: 743, critical: 1, high: 2, medium: 700, low: 40, info: 0 })).toBe('3');
+    expect(badgeLabel({ open: 500, critical: 60, high: 50, medium: 390, low: 0, info: 0 })).toBe('99+');
   });
 });
 
