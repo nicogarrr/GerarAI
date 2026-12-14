@@ -5,11 +5,11 @@
     "command": "python scripts/run_coverage_gate.py",
     "branch": true,
     "total": 84.27,
-    "operations": 42570,
-    "covered": 35875,
-    "total_including_exempt": 81.99,
-    "operations_including_exempt": 43781,
-    "covered_including_exempt": 35897
+    "operations": 42841,
+    "covered": 36101,
+    "total_including_exempt": 82.0,
+    "operations_including_exempt": 44052,
+    "covered_including_exempt": 36123
   },
   "policy": {
     "max_drop_points": 0.0
@@ -59,6 +59,11 @@
     "app/models": {
       "coverage": 99.93,
       "statements": 1414,
+      "max_drop_points": 0.0
+    },
+    "app/providers": {
+      "coverage": 83.39,
+      "statements": 271,
       "max_drop_points": 0.0
     },
     "app/schemas": {

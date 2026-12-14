@@ -417,6 +417,8 @@ def test_package_of_gana_el_prefijo_mas_largo():
     assert gate.package_of("app/valuation/wacc.py") == "app/valuation"
     assert gate.package_of("app/api/routes/market.py") == "app/api/routes"
     assert gate.package_of("app/api/router.py") == "app/api"
+    # Sin prefijo propio, app/providers caia en el cubo "app" (seed.py).
+    assert gate.package_of("app/providers/registry.py") == "app/providers"
     assert gate.package_of("alembic/versions/0031_x.py") == "alembic"
     assert gate.package_of("app/services\\deep\\mod.py") == "app/services"
 
