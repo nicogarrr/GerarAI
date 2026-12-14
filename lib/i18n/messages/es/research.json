@@ -35,7 +35,21 @@
     "theses": "Tesis · Comentarios ocultos",
     "reviewEmpty": "No hay reportes pendientes en el foro.",
     "dismiss": "Mantener visible",
-    "moreReview": "Recargar tras resolver para ver más reportes"
+    "moreReview": "Recargar tras resolver para ver más reportes",
+    "hubDescription": "Debate por empresa con otros miembros. Cada foro vive en la ficha de su cotizada; aquí ves la actividad de tu watchlist y saltas a cualquier foro.",
+    "hubJumpTitle": "Ir al foro de una empresa",
+    "hubJumpLabel": "Ticker",
+    "hubJumpPlaceholder": "Ej.: SAN.MC, MSFT, BRK.B",
+    "hubJumpAction": "Abrir foro",
+    "hubJumpInvalid": "Escribe un ticker válido, como SAN.MC o MSFT.",
+    "hubWatchlistTitle": "Debates en tu watchlist",
+    "hubWatchlistLink": "Ver mi watchlist",
+    "hubWatchlistEmpty": "Aún no sigues ninguna empresa. Añade valores a tu watchlist y aquí verás la actividad de sus foros.",
+    "hubWatchlistUnavailable": "No hemos podido cargar tu watchlist. Los foros siguen disponibles desde la ficha de cada empresa.",
+    "hubNoPosts": "Sin comentarios todavía. Abre el debate.",
+    "hubForumUnavailable": "Este foro no está disponible ahora mismo.",
+    "hubRulesTitle": "Cómo participar",
+    "hubRules": "Publicas con tu alias, solo para miembros. Cita la fuente en texto; sin enlaces, datos personales ni promesas de rentabilidad. Si algo incumple, repórtalo y moderación lo revisa."
   },
   "labels": {
     "final": "generada · pendiente de aprobación",

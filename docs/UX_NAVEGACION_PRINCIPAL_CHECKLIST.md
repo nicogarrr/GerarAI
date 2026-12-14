@@ -32,28 +32,35 @@ pestañas), sin menú superior duplicado y sin perder ningún destino.
 - [x] Tests actualizados: orden completo del lateral, etiquetas nuevas,
   hubs y conteo de destinos, migas y barra inferior.
 
-## Bloqueo: Comunidad
+## Comunidad (cerrado sin deploy)
 
-- [ ] **Comunidad no entra todavía.** No existe ruta hub `/comunidad` en
-  `main`: solo hay foro por ficha (`/research/[ticker]/foro`) y la PR
-  #8652 (foro por acción) está cerrada. Enlazar «Comunidad» a Inversores
-  o a una ficha prometería una sección que no existe.
-- [ ] Para cerrarlo: crear la página hub de Comunidad (foro por acción
-  agregado, seguir inversores según
-  `docs/COMUNIDAD_FASE3_SEGUIR_INVERSORES.md`), registrarla en
-  `ROUTE_CATALOG` con su hub, añadirla como séptimo hub en
-  `NAV_SECTIONS` con icono propio, claves i18n es/en y regenerar
-  `en.compact.json` con `node scripts/i18n-compact-en.mjs`.
-- [ ] Decidir entonces si Comunidad desplaza a Watchlist en la barra
-  inferior móvil (5 pestañas) o se queda solo en el cajón.
+- [x] **Comunidad entra como séptimo hub.** Existe la ruta hub
+  `/comunidad`: agrega el último comentario visible del foro de cada
+  cotizada de tu watchlist (hasta 8, con actividad primero) y salta a
+  cualquier foro por ticker. No hay feed global: el motor no lo ofrece
+  y no se inventa. El foro por ficha (`/research/[ticker]/foro`, PR
+  #8661) enlaza de vuelta al hub.
+- [x] Registrada en `ROUTE_CATALOG` con hub `/comunidad`, séptimo hub
+  en `NAV_SECTIONS` con icono propio (MessagesSquare), claves i18n
+  es/en (`nav.items.comunidad`, `research.forum.hub*`) y
+  `en.compact.json` regenerado con el mismo algoritmo posicional.
+- [ ] Seguir inversores (línea 6 de
+  `docs/COMUNIDAD_FASE3_SEGUIR_INVERSORES.md`) sigue pendiente: no
+  forma parte de este hub.
+- [ ] Decidir si Comunidad desplaza a Watchlist en la barra inferior
+  móvil (5 pestañas) o se queda solo en el cajón. Hoy: solo cajón y
+  lateral, barra inferior intacta.
 
 ## Verificación pendiente (con sesión, tras deploy)
 
-- [ ] Escritorio: 6 hubs visibles sin títulos de sección; hijo activo
+- [ ] Escritorio: 7 hubs visibles sin títulos de sección; hijo activo
   marca solo al hijo y el hub queda como rama.
-- [ ] Móvil: cajón con los 6 hubs + Ayuda; barra inferior con activo en
+- [ ] Móvil: cajón con los 7 hubs + Ayuda; barra inferior con activo en
   Mercados y Estrategia.
 - [ ] Migas: Inicio > Mercados e Inicio > Estrategia sin niveles
   inventados.
 - [ ] Restos de «Research» fuera del menú (ayuda, volver de ficha) si se
   quiere renombrar también ahí.
+
+- [ ] Comunidad con sesión: hub carga la actividad de la watchlist,
+  el salto por ticker abre su foro y el foro enlaza de vuelta.
