@@ -5,7 +5,7 @@ import {
     researchValuabilityReasonLabel,
     type ResearchValuabilitySnapshot,
 } from '@/lib/research/coverage-state';
-import { researchIndexCoverage, researchIndexMargin, researchIndexRating, type ResearchIndexSnapshot } from '@/lib/research/index-metrics';
+import { researchIndexCoverage, researchIndexMargin, researchIndexMarginWithheld, researchIndexRating, type ResearchIndexSnapshot } from '@/lib/research/index-metrics';
 import { createTranslator } from '@/lib/i18n/translate';
 
 const good: ResearchValuabilitySnapshot = {
@@ -79,7 +79,7 @@ describe('researchValuabilityReason: motivo exacto del índice', () => {
 
 describe('researchIndexMargin: valor justo vs precio sin inventar', () => {
     it('usa el margen verificado del snapshot', () => {
-        expect(researchIndexMargin(withMargin())).toEqual({ value: 0.18, indicative: false });
+        expect(researchIndexMargin(withMargin())).toEqual({ value: 0.18, displayValue: 0.18, capped: false, indicative: false });
     });
     it('declara indicativo el margen de una tesis no final', () => {
         expect(researchIndexMargin(withMargin({
@@ -99,6 +99,36 @@ describe('researchIndexMargin: valor justo vs precio sin inventar', () => {
             latest_thesis: { status: 'published', margin_of_safety: null, margin_of_safety_status: 'missing' },
             valuation_summary: { status: 'ok' },
         }))).toBeNull();
+    });
+    it('fuera de banda 0,2x-5x no se publica y declara el motivo (AMD/CRWV -776 %)', () => {
+        for (const extreme of [-7.766, -7.76, 0.96]) {
+            const snap = withMargin({
+                latest_thesis: { status: 'published', margin_of_safety: extreme, margin_of_safety_status: 'verified' },
+                valuation_summary: { status: 'ok' },
+            });
+            expect(researchIndexMargin(snap)).toBeNull();
+            expect(researchIndexMarginWithheld(snap)).toBe('out_of_band');
+        }
+        // Dentro de banda pero bajo -100 %: se publica acotado a «≤ -100 %».
+        expect(researchIndexMargin(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: -1.28, margin_of_safety_status: 'verified' },
+        }))).toEqual({ value: -1.28, displayValue: -1, capped: true, indicative: false });
+        // Un extremo en la tesis no invalida un resumen plausible.
+        expect(researchIndexMargin(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: -7.766, margin_of_safety_status: 'verified' },
+            valuation_summary: { status: 'ok', margin_of_safety: '0.25', margin_of_safety_status: 'verified' },
+        }))?.value).toBe(0.25);
+    });
+    it('distingue convención desconocida de margen ausente', () => {
+        expect(researchIndexMarginWithheld(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: 0.2, margin_of_safety_status: 'unknown_convention' },
+            valuation_summary: { status: 'ok' },
+        }))).toBe('unknown_convention');
+        expect(researchIndexMarginWithheld(withMargin({
+            latest_thesis: { status: 'published', margin_of_safety: null, margin_of_safety_status: 'missing' },
+            valuation_summary: { status: 'ok' },
+        }))).toBe('missing');
+        expect(researchIndexMarginWithheld(withMargin())).toBeNull();
     });
     it('cae a valuation_summary si la tesis no trae margen utilizable', () => {
         expect(researchIndexMargin(withMargin({
