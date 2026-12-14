@@ -2,7 +2,7 @@
 
 **¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, con la hora de cada precio visible: no finge tiempo real.
 
-[Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
+[Qué incluye hoy](#qué-incluye-hoy) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
 
 1. **Empresa.** Busca un valor por nombre o símbolo. En su ficha, comprueba la fecha de los datos y qué información falta.
 2. **Fuentes y tesis.** Contrasta las cuentas y los documentos con la valoración. Anota qué tendría que ocurrir para cambiar de opinión.
@@ -19,6 +19,36 @@
 [Ver posiciones](docs/images/readme/cartera-posiciones.jpg) · [Borrador fiscal](docs/images/readme/impuestos-irpf.jpg) · [Lista de seguimiento](docs/images/readme/watchlist.jpg)
 
 </details>
+
+## Qué incluye hoy
+
+### Cartera y decisión diaria
+
+- **Inicio y Cartera con la misma cifra**: patrimonio neto reconciliado (posiciones + caja − deuda de margen), multicuenta y multidivisa, importación de Interactive Brokers Flex con conciliación e idempotencia, y exportación que cuadra con lo mostrado.
+- **Riesgo y patrimonio**: concentración, exposiciones, estrés histórico, simulador What-If, dividendos, calendario de catalizadores y fiscalidad española (FIFO, regla de los dos meses, tipos BCE, borrador de IRPF y Modelo 720). Los informes fiscales son borradores sobre los datos importados.
+- **Alertas y seguimiento**: watchlist, alertas sobre cambios materiales, oportunidades DCA, plan de inversión y cartera simulada, conectados con la tesis de cada empresa.
+
+### Investigación y valoración
+
+- **Ficha de empresa**: cuentas, documentos, noticias, insiders (Form 4 deduplicados antes de totales y señales), inversores 13F, cuellos de botella e hitos seguidos contra noticias y filings con fuente y fecha.
+- **Valoración determinista**: motores por tipo de empresa con traza de cálculo, DCF inverso, margen de seguridad y potencial rotulados con su fórmula, Piotroski y Altman Z, y puerta de publicación del valor justo. Cuando un supuesto procede de inferencia sobre datos reales, la procedencia se declara donde la cifra decide.
+- **Tesis vivas**: narrativa completa —empresa, historia, dirección, producto, clientes, competencia, situación actual, finanzas, foso, escenarios, riesgos, hitos y decisión— versionada, con citas exactas y PDF legible.
+- **Recomendaciones validadas**: seguimiento frente a SPY con intervalos de confianza del 95 %, panel histórico de acierto (n, empresas distintas y calibración) y screener con precios fechados, fuente declarada y tarjetas de valoración compactas.
+- **Cerebro y expertos**: respuestas con citas sobre cartera, tesis y biblioteca; panel de expertos cuyo veredicto persiste como borrador de tesis; degradación explícita cuando la cuota del proveedor de IA se agota. Clave propia (BYOK).
+
+### Estrategia, laboratorio y fuentes
+
+- **Herramientas cuantitativas**: análisis factorial, escenarios, VaR, Monte Carlo, backtest, puntuación profesional, optimizador fiscal y detección de anomalías en alertas.
+- **Laboratorio**: superficie visible para los motores diferenciadores (P13), con sus resultados y límites declarados en la propia pantalla.
+- **Fuentes con derechos claros**: SEC/EDGAR, BCE, Eurostat, Treasury, Frankfurter, Bank of England y Bundesbank, con panel de fuentes, salud de proveedores y catálogo de derechos. Las fuentes sin licencia de visualización verificada no se sirven a terceros; los precios muestran fecha y retraso de cada fuente.
+- **Comunidad**: foro por cotizada con autorrelleno de ticker, nombre de usuario elegido al crear la cuenta y cambiable en Ajustes si está libre, seguimiento de inversores, listas compartibles, reputación y moderación.
+
+### Experiencia
+
+- Navegación por **hubs en acordeón** (Inicio, Cartera, Explorar, Mercados, Investigación, Estrategia y Comunidad), buscador global con Ctrl+K y plegado del lateral con Ctrl+B/Cmd+B.
+- Explicaciones y avisos tras la viñeta **(i)** junto al título: la pantalla muestra primero la cifra y la decisión; el detalle queda a un toque, con táctil y teclado.
+- Interfaz en español (es-ES) con inglés (en) en paridad de claves, diseño con shadcn/ui + Radix + Tailwind v4 y reglas propias en [docs/FRONTEND_DESIGN_RULES.md](docs/FRONTEND_DESIGN_RULES.md): un CTA primario por vista, foco visible, suelo tipográfico, cifras tabulares y estados de carga/vacío/error por superficie.
+- Rendimiento cuidado en backend y frontend: caché y singleflight, colas con Redis dimensionado, salud de proveedores y presupuestos de carga por página.
 
 ## De una pregunta a una tesis
 
