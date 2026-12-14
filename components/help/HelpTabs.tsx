@@ -136,12 +136,78 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-4xl px-4 py-6 sm:py-12">
+      {/* Con sesión, Ayuda no pierde el marco de la app: vuelta directa a
+          las secciones principales sin pasar por la landing pública
+          (auditoría 2026-12-15). */}
+      {signedIn && (
+        <nav aria-label={t('help.appNavAria')} className="mb-5 flex flex-wrap gap-2">
+          {[
+            { href: '/inicio', label: t('nav.items.inicio') },
+            { href: '/portfolio', label: t('nav.portfolio') },
+            { href: '/research', label: t('nav.research') },
+            { href: '/watchlist', label: t('nav.items.watchlist') },
+            { href: '/alerts', label: t('nav.items.alertas') },
+          ].map((item) => (
+            <Link key={item.href} href={item.href} className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:border-teal-500/40 hover:text-teal-200">
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      )}
       <div className="mb-5 text-left sm:mb-8 sm:text-center">
         <h1 className="text-3xl font-bold text-gray-100 sm:text-5xl">{t('help.title')}</h1>
         <p className="mt-2 text-base leading-6 text-gray-300 sm:text-xl sm:leading-9">
           {t('help.subtitle')}
         </p>
       </div>
+
+      {/* Buscador siempre visible, no solo en la pestaña FAQ. */}
+        <div role="search">
+          <label htmlFor="help-search" className="mb-2 block text-base font-medium text-gray-100">{t('help.searchLabel')}</label>
+          <div className="relative">
+            <input
+              ref={search}
+              id="help-search"
+              type="search"
+              value={query}
+              onChange={(event) => { setQuery(event.target.value); if (event.target.value.trim()) setTab('faq'); }}
+              placeholder={t('help.searchPlaceholder')}
+              className="min-h-12 w-full rounded-xl border border-gray-700 bg-gray-800 py-3 pl-4 pr-12 text-base text-gray-100 placeholder:text-gray-400 focus:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label={t('help.searchClear')}
+                onClick={() => { setQuery(''); search.current?.focus(); }}
+                className="absolute inset-y-0 right-1 my-auto inline-flex size-11 items-center justify-center rounded-lg text-gray-200 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X aria-hidden="true" className="size-5" />
+              </button>
+            )}
+          </div>
+          <div role="status">
+            {noResults && <EmptyState className="mt-4 py-6" title={t('help.searchEmpty')} />}
+          </div>
+          {sections.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-x-4">
+              {sections.map(({ id, label }) => (
+                <li key={id}>
+                  <a
+                    href={`#${id}`}
+                    className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                    onClick={(event) => {
+                      // Al volver desde otra pestaña el enlace puede tener
+                      // el mismo hash: el navegador no emitirá hashchange.
+                      if (event.currentTarget.hash === window.location.hash) openSection(id);
+                    }}
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full min-w-0">
         <TabsList
@@ -171,53 +237,6 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
 
         {/* FAQ Tab */}
         <TabsContent value="faq">
-          <div role="search">
-            <label htmlFor="help-search" className="mb-2 block text-base font-medium text-gray-100">{t('help.searchLabel')}</label>
-            <div className="relative">
-              <input
-                ref={search}
-                id="help-search"
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t('help.searchPlaceholder')}
-                className="min-h-12 w-full rounded-xl border border-gray-700 bg-gray-800 py-3 pl-4 pr-12 text-base text-gray-100 placeholder:text-gray-400 focus:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
-              />
-              {query && (
-                <button
-                  type="button"
-                  aria-label={t('help.searchClear')}
-                  onClick={() => { setQuery(''); search.current?.focus(); }}
-                  className="absolute inset-y-0 right-1 my-auto inline-flex size-11 items-center justify-center rounded-lg text-gray-200 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X aria-hidden="true" className="size-5" />
-                </button>
-              )}
-            </div>
-            <div role="status">
-              {noResults && <EmptyState className="mt-4 py-6" title={t('help.searchEmpty')} />}
-            </div>
-            {sections.length > 0 && (
-              <ul className="mt-3 flex flex-wrap gap-x-4">
-                {sections.map(({ id, label }) => (
-                  <li key={id}>
-                    <a
-                      href={`#${id}`}
-                      className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                      onClick={(event) => {
-                        // Al volver desde otra pestaña el enlace puede tener
-                        // el mismo hash: el navegador no emitirá hashchange.
-                        if (event.currentTarget.hash === window.location.hash) openSection(id);
-                      }}
-                    >
-                      {label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
           {!searching || (!signedIn && journeys.length > 0) ? context : null}
           {matchedFaqs.length > 0 && (
             <section className="my-6">
@@ -287,9 +306,9 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
                 <p className="text-base leading-7 text-gray-200">
                   {t('help.supportText')}
                 </p>
-                <Link href="/privacidad" className="mt-2 inline-flex min-h-11 items-center text-base text-teal-300 underline underline-offset-4 hover:text-teal-300">
+                <a href="#contacto" onClick={(event) => { if (event.currentTarget.hash === window.location.hash) openSection('contacto'); }} className="mt-2 inline-flex min-h-11 items-center text-base text-teal-300 underline underline-offset-4 hover:text-teal-300">
                   {t('help.supportLink')}
-                </Link>
+                </a>
               </div>
 
               <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
@@ -390,16 +409,9 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
                 : t('help.contactNoEmail')}
             </p>
             <p className="mx-auto mb-6 max-w-xl text-sm leading-6 text-gray-400">{t('help.contactResponse')}</p>
-            {!SUPPORT_EMAIL_DISPLAY && (
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                <Link
-                    href="/privacidad"
-                    className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-800 px-6 py-3 text-base font-medium text-gray-100 transition-colors hover:bg-gray-700"
-                >
-                    {t('help.contactPrivacyLink')}
-                </Link>
-            </div>
-            )}
+            {/* Contacto visible aquí mismo: el formulario es la vía, no un
+                viaje a Privacidad a buscar un correo (auditoría 2026-12-15).
+                El correo legal sigue enlazado abajo, como secundario. */}
             {SUPPORT_EMAIL_DISPLAY && (
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a
@@ -410,12 +422,15 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
                 </a>
             </div>
             )}
-            <p className="mt-6">
+            <FeedbackForm />
+            <p className="mt-6 flex flex-wrap justify-center gap-x-5">
               <Link href="/estado" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">
                 {t('help.status.link')}
               </Link>
+              <Link href="/privacidad" className="inline-flex min-h-11 items-center text-gray-400 underline underline-offset-4 hover:text-gray-200">
+                {t('help.contactPrivacyLink')}
+              </Link>
             </p>
-            <FeedbackForm />
           </section>
         </TabsContent>
       </Tabs>

@@ -1,4 +1,4 @@
-import { authorKey, type LetterDoc } from "./letters";
+import { authorKey, titleYear, type LetterDoc } from "./letters";
 
 // Explicit identities only. No substring matching (Munger is not Buffett).
 const AUTHORS: Record<string, string[]> = {
@@ -47,9 +47,11 @@ export function investorLetters(
         doc.author &&
         aliases.has(authorKey(doc.author)),
     )
-    .sort(
-      (a, b) =>
-        (b.publication_date ?? "").localeCompare(a.publication_date ?? "") ||
-        b.title.localeCompare(a.title, "es"),
-    );
+    // Mismo orden que la lista de cartas: fecha efectiva (publicación o
+    // año del título) descendente, no título descendente.
+    .sort((a, b) => {
+      const effective = (doc: LetterDoc) =>
+        doc.publication_date ?? (titleYear(doc.title) ? `${titleYear(doc.title)}-12-31` : "");
+      return effective(b).localeCompare(effective(a)) || a.title.localeCompare(b.title, "es");
+    });
 }

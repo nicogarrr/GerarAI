@@ -478,7 +478,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         })}
       </section>
 
-      {library.indexTotals && (library.indexTotals.pending_chunks > 0 || library.indexTotals.documents_without_text > 0) ? (
+      {library.indexTotals && (library.indexTotals.pending_chunks > 0 || library.indexTotals.documents_without_text > 0 || library.indexTotals.documents_not_fully_searchable > 0) ? (
         <section role="status" className="rounded-xl border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
           <div className="font-semibold">{t('knowledge.indexPendingTitle')}</div>
           <p className="mt-1 text-amber-200/80">{t('knowledge.indexPendingBody', {
@@ -573,7 +573,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   <td className="py-3 pr-4 text-gray-400">{documentTypeLabel(document.document_type, t)}</td>
                   <td className="py-3 pr-4 text-gray-500">{parserLabel(document.metadata.parser, t)}</td>
                   <td className="py-3 pr-4"><Badge className={statusTone(document.display_status ?? document.status)} variant="outline">{label(document.display_status ?? document.status, t)}</Badge></td>
-                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><DeleteDocumentButton documentId={document.id} title={document.title} /></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}</td>
+                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><details className="relative"><summary aria-label={t('knowledge.moreActions')} className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-gray-700 px-3 text-sm text-gray-300 hover:text-gray-100 [&::-webkit-details-marker]:hidden">{t('knowledge.moreActions')}</summary><div className="absolute right-0 z-10 mt-1 rounded-lg border border-gray-700 bg-surface-1 p-2 shadow-lg"><DeleteDocumentButton documentId={document.id} title={document.title} /></div></details></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}</td>
                 </tr>
               ),
               mobileCard: (
@@ -596,7 +596,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                         <MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}>
                           <Button className="h-11 w-full" disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button>
                         </MutationForm>
-                        <DeleteDocumentButton className="h-11 w-full" documentId={document.id} title={document.title} />
+                        <details><summary aria-label={t('knowledge.moreActions')} className="inline-flex min-h-11 cursor-pointer list-none items-center text-sm text-gray-400 hover:text-gray-200 [&::-webkit-details-marker]:hidden">{t('knowledge.moreActions')}</summary><div className="mt-2"><DeleteDocumentButton className="h-11 w-full" documentId={document.id} title={document.title} /></div></details>
                       </>
                     ) : null}
                   </div>

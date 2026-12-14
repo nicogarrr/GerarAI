@@ -105,7 +105,11 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // mismo acceso de cabecera que en el resto de la app. Al abrirlo
     // pregunta a esa biblioteca.
     useEffect(() => {
-        let current: HTMLElement | null = null;
+        // Centinela undefined, no null: al navegar de Cartas/Biblioteca a una
+        // ficha el marcador desaparece y current nacía null, así que sync
+        // veía null === null y NO limpiaba el contexto — el Cerebro abría en
+        // modo Cartas desde la ficha (auditoría 2026-12-15).
+        let current: HTMLElement | null | undefined = undefined;
         const sync = () => {
             const marker = document.getElementById(BRAIN_LIBRARY_CONTEXT_ID);
             if (marker === current) return;
@@ -124,6 +128,10 @@ function UserBrain({ userId }: GlobalBrainProps) {
     const openWithDetail = useCallback((detail?: OpenBrainDetail | null) => {
         setIsOpen(true);
         if (detail) setKnowledge(knowledgeHandoff(detail));
+        // Contexto por origen: sin detalle, el modo Biblioteca/Cartas solo se
+        // conserva si la página actual sigue declarando su marcador. Desde
+        // una ficha (u otra pantalla) manda esa pantalla, no la anterior.
+        else if (!document.getElementById(BRAIN_LIBRARY_CONTEXT_ID)) setKnowledge(null);
         openSeqRef.current += 1;
         setOpenDetail({ detail: detail ?? null, seq: openSeqRef.current });
         void loadBrainPanel();

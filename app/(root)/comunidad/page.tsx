@@ -335,25 +335,18 @@ export default async function CommunityHubPage() {
           {/* Siguiente accion concreta, no solo el aviso de pueblo vacio:
               sin username no se puede publicar; con el, abrir el primer
               debate desde una seguida o descubrir una empresa. */}
-          <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
-            {!publicUsername && (
-              <Link className={ACTION_CHIP} href="/settings/perfil" prefetch={false}>
-                {t('research.forum.chooseUsername')}
-              </Link>
-            )}
-            {tickers.length > 0 ? (
-              <Link className={ACTION_CHIP} href="/watchlist" prefetch={false}>
-                {t('research.forum.hubWatchlistLink')}
-              </Link>
-            ) : (
+          {/* Una sola CTA: con seguidas, los chips de foro de arriba son la
+              acción; Watchlist y Descubrir ya tienen su enlace en las
+              secciones de abajo y el nombre de usuario se elige en el bloque
+              de identidad de arriba. Repetirlos aquí era la CTA duplicada
+              (auditoría 2026-12-15). Solo sin seguidas hace falta salida. */}
+          {tickers.length === 0 && (
+            <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
               <Link className={ACTION_CHIP} href="/screener" prefetch={false}>
                 {t('nav.screener')}
               </Link>
-            )}
-            <Link className={ACTION_CHIP} href="/discover" prefetch={false}>
-              {t('nav.items.discover')}
-            </Link>
-          </div>
+            </div>
+          )}
         </section>
       )}
 

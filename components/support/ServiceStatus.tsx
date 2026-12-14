@@ -254,8 +254,24 @@ export default function ServiceStatus({
                     <h2 className="text-base font-semibold text-gray-200">{t('help.status.historyTitle')}</h2>
                     {initialHistory.checks > 0 ? (
                         <p className="mt-2 text-sm leading-6 text-gray-400">
-                            {t('help.status.uptime', {
-                                percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format(initialHistory.okChecks / initialHistory.checks),
+                            {/* Sin alarmismo: un degradado conocido (cuota IA)
+                                contaba como no operativo y el historial decía
+                                «0 % operativo» con el servicio en pie. El
+                                titular es «sin caída»; degradado va aparte. */}
+                            {(initialHistory.splitChecks ?? 0) > 0 ? (
+                                <>
+                                    {t('help.status.noDowntime', {
+                                        percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format(1 - (initialHistory.downChecks ?? 0) / (initialHistory.splitChecks ?? 1)),
+                                        checks: initialHistory.splitChecks ?? 0,
+                                        since: initialHistory.since ? formatWhen(initialHistory.since) : '',
+                                    })}
+                                    {(initialHistory.degradedChecks ?? 0) > 0 ? (
+                                        <> {t('help.status.degradedShare', {
+                                            percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format((initialHistory.degradedChecks ?? 0) / (initialHistory.splitChecks ?? 1)),
+                                        })}</>
+                                    ) : null}
+                                </>
+                            ) : t('help.status.historyNoSplit', {
                                 checks: initialHistory.checks,
                                 since: initialHistory.since ? formatWhen(initialHistory.since) : '',
                             })}

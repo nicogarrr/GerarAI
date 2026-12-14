@@ -370,7 +370,9 @@
     "unavailable": "The track record could not be loaded. That is not a zero: it is a read failure.",
     "note": "Only theses with a fair value and a real price are counted. Pending horizons do not count as hits.",
     "back": "Back to Research",
-    "link": "How we did"
+    "link": "How we did",
+    "pendingTitle": "Sample still maturing",
+    "pendingBody": "{count} companies have not yet reached 6 or 12 months since their fair-value thesis: they are being tracked and count as neither hits nor misses."
   },
   "decisionLedger": {
     "title": "Decision ledger: what we said and what happened",

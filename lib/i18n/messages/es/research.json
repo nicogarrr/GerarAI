@@ -372,7 +372,9 @@
     "unavailable": "No se pudo cargar el track record. No es un cero: es un fallo de lectura.",
     "note": "Solo se cuentan tesis con valor razonable y precio real. Las pendientes de madurar no suman como acierto.",
     "back": "Volver a Research",
-    "link": "Cómo acertamos"
+    "link": "Cómo acertamos",
+    "pendingTitle": "Muestra pendiente de madurar",
+    "pendingBody": "{count} empresas aún no cumplen 6 o 12 meses desde su tesis con valor razonable: están en seguimiento y no cuentan como acierto ni como fallo."
   },
   "decisionLedger": {
     "title": "Libro de decisiones: qué dijimos y qué pasó",

@@ -252,5 +252,6 @@
   "thesisSyncRetryAria": "Reintentar la sincronización {id}",
   "thesisSyncRetried": "Sincronización reintentada",
   "indexPendingTitle": "Parte de la biblioteca aún no se puede buscar",
-  "indexPendingBody": "{pending} fragmentos pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto. Esos documentos no figuran como listos hasta que su texto sea buscable."
+  "indexPendingBody": "{pending} fragmentos pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto. Esos documentos no figuran como listos hasta que su texto sea buscable.",
+  "moreActions": "Más acciones"
 }

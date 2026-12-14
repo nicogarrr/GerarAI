@@ -29,6 +29,14 @@ export type BackendStatusHistorySnapshot = {
     checks: number;
     /** De ellas, cuántas dijeron operativo. */
     okChecks: number;
+    /** Desglose degradado/caído de las comprobaciones con desglose conocido.
+     *  Opcional: historiales guardados antes del desglose no lo traen y la
+     *  página no inventa el reparto. Un degradado conocido (p. ej. cuota IA)
+     *  no es una caída: el porcentaje útil es «sin caída», no «operativo». */
+    degradedChecks?: number;
+    downChecks?: number;
+    /** Comprobaciones incluidas en el desglose (<= checks). */
+    splitChecks?: number;
     /** Cambios de estado, del más reciente al más antiguo. */
     transitions: StatusTransition[];
     /** true solo si el registro se está guardando en disco (volumen). */
@@ -48,6 +56,14 @@ export class BackendStatusHistory {
     private checkedAt: string | null = null;
     private checks = 0;
     private okChecks = 0;
+    private degradedChecks = 0;
+    private downChecks = 0;
+    private splitChecks = 0;
+    // Histéresis de transiciones: un solo sondeo caído entre degradados
+    // (timeout transitorio) hacía alternar caído/degradado en el historial.
+    // La transición se anota al segundo sondeo seguido en el nuevo estado;
+    // el estado actual que pinta la página sigue siendo el de la sonda.
+    private pendingTransition: { status: BackendStatusValue; count: number } | null = null;
     private transitions: StatusTransition[] = [];
     private loaded = false;
     private persistent = false;
@@ -80,6 +96,14 @@ export class BackendStatusHistory {
             this.checkedAt = data.checkedAt;
             this.checks = checks;
             this.okChecks = okChecks;
+            const split = [data.degradedChecks, data.downChecks, data.splitChecks];
+            if (split.every((v) => typeof v === 'number' && Number.isInteger(v) && v >= 0)
+                && (data.splitChecks as number) <= checks
+                && (data.degradedChecks as number) + (data.downChecks as number) <= (data.splitChecks as number)) {
+                this.degradedChecks = data.degradedChecks as number;
+                this.downChecks = data.downChecks as number;
+                this.splitChecks = data.splitChecks as number;
+            }
             this.transitions = transitions;
             this.persistent = true;
         } catch {
@@ -99,6 +123,9 @@ export class BackendStatusHistory {
                 checkedAt: this.checkedAt,
                 checks: this.checks,
                 okChecks: this.okChecks,
+                degradedChecks: this.degradedChecks,
+                downChecks: this.downChecks,
+                splitChecks: this.splitChecks,
                 transitions: this.transitions,
             }));
             renameSync(tmp, this.filePath);
@@ -117,8 +144,26 @@ export class BackendStatusHistory {
         this.since ??= iso;
         this.checkedAt = iso;
         this.checks += 1;
+        this.splitChecks += 1;
         if (status === 'ok') this.okChecks += 1;
-        const transitioned = this.transitions[0]?.status !== status;
+        else if (status === 'degraded') this.degradedChecks += 1;
+        else this.downChecks += 1;
+        const current = this.transitions[0]?.status;
+        let transitioned = false;
+        if (current === status) {
+            this.pendingTransition = null;
+        } else if (current === undefined) {
+            transitioned = true;
+        } else {
+            const count = this.pendingTransition?.status === status
+                ? this.pendingTransition.count + 1 : 1;
+            if (count >= 2) {
+                transitioned = true;
+                this.pendingTransition = null;
+            } else {
+                this.pendingTransition = { status, count };
+            }
+        }
         if (transitioned) {
             this.transitions.unshift({ status, at: iso });
             this.transitions = this.transitions.slice(0, MAX_TRANSITIONS);
@@ -133,6 +178,9 @@ export class BackendStatusHistory {
             checkedAt: this.checkedAt,
             checks: this.checks,
             okChecks: this.okChecks,
+            degradedChecks: this.degradedChecks,
+            downChecks: this.downChecks,
+            splitChecks: this.splitChecks,
             transitions: [...this.transitions],
             persistent: this.persistent,
         };

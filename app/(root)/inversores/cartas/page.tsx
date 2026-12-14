@@ -63,11 +63,14 @@ export default async function LettersPage({ searchParams }: PageProps) {
                 </div>
             ) : (
                 <>
-                    <details className="rounded-lg border border-gray-800 bg-surface-1">
-                        <summary className="cursor-pointer px-4 py-3 text-sm text-gray-200">
-                            {authorName(selected.name)} · {t('investors.letters.count', { count: selected.letters.length })}
-                        </summary>
-                        <ul className="grid gap-1 border-t border-gray-800 p-2 sm:grid-cols-2">
+                    {/* Autores a la vista: el desplegable colapsado enseñaba un
+                        solo autor aunque la página anuncia varios
+                        (auditoría 2026-12-15). */}
+                    <nav aria-label={t('investors.letters.authors')} className="rounded-lg border border-gray-800 bg-surface-1">
+                        <p className="px-4 pt-3 text-sm text-gray-400">
+                            {t('investors.letters.authors')} · {t('investors.letters.count', { count: selected.letters.length })}
+                        </p>
+                        <ul className="grid gap-1 p-2 sm:grid-cols-2">
                             {groups.map((group) => (
                                 <li key={group.key}>
                                     <Link
@@ -82,10 +85,11 @@ export default async function LettersPage({ searchParams }: PageProps) {
                                 </li>
                             ))}
                         </ul>
-                    </details>
+                    </nav>
 
                     <section className="flex flex-col gap-3">
                         <h2 className="text-xl font-semibold text-gray-100">{authorName(selected.name)}</h2>
+                        <p className="text-xs text-gray-500">{t('investors.letters.orderNote')}</p>
                         <ul className="flex flex-col divide-y divide-gray-900">
                             {paged.items.map((letter) => {
                                 const year = titleYear(letter.title);

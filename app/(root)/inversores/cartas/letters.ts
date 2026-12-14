@@ -67,13 +67,21 @@ export function groupLetters(docs: LetterDoc[]): AuthorGroup[] {
         group.letters.push(doc);
         groups.set(key, group);
     }
+    // Orden cronológico por la fecha que se ve: la de publicación si existe
+    // y, si no, el año del título (la pista que la lista enseña). Antes las
+    // cartas sin fecha registrada caían todas al final —una de 2023 quedaba
+    // tras una de 1977 con fecha— y el orden parecía aleatorio
+    // (auditoría 2026-12-15). Sin fecha ni año, al final.
+    const effective = (doc: LetterDoc) =>
+        doc.publication_date ?? (titleYear(doc.title) ? `${titleYear(doc.title)}-12-31` : '');
     const byRecent = (a: LetterDoc, b: LetterDoc) => {
-        const dateA = a.publication_date ?? '';
-        const dateB = b.publication_date ?? '';
+        const dateA = effective(a);
+        const dateB = effective(b);
         if (dateA !== dateB) return dateA < dateB ? 1 : -1;
-        const yearA = titleYear(a.title) ?? -1;
-        const yearB = titleYear(b.title) ?? -1;
-        if (yearA !== yearB) return yearB - yearA;
+        // A igual fecha efectiva, la registrada manda sobre la pista del título.
+        if (Boolean(a.publication_date) !== Boolean(b.publication_date)) {
+            return a.publication_date ? -1 : 1;
+        }
         return a.title.localeCompare(b.title, 'es');
     };
     const out = [...groups.values()];

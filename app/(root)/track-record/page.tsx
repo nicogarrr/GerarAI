@@ -33,6 +33,32 @@ export default async function TrackRecordPage() {
       {data ? (
         <>
           <ThesisTrackRecordCard data={data} />
+          {(() => {
+            // Muestra pendiente listada: empresas cuyo horizonte aún no ha
+            // madurado (sin muestras), no solo un «n/d» en la tabla.
+            const pending = data.tickers.filter((item) =>
+              (['6M', '12M'] as const).some((h) => (item.horizons?.[h]?.samples ?? 0) === 0));
+            return pending.length > 0 ? (
+              <section className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="track-record-pending-sample">
+                <h2 className="text-sm font-semibold tracking-tight text-gray-100">{t('research.trackRecordPage.pendingTitle')}</h2>
+                <p className="mt-1 text-xs leading-5 text-gray-400">
+                  {t('research.trackRecordPage.pendingBody', { count: pending.length })}
+                </p>
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {pending.map((item) => (
+                    <li key={item.ticker}>
+                      <Link className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-200 hover:border-teal-500/40 hover:text-teal-200" href={`/research/${encodeURIComponent(item.ticker)}`}>
+                        <span className="font-mono font-semibold">{item.ticker}</span>
+                        <span className="text-xs text-gray-500">
+                          {(['6M', '12M'] as const).filter((h) => (item.horizons?.[h]?.samples ?? 0) === 0).join(' · ')}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null;
+          })()}
           {data.tickers.length > 0 ? (
             <section className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
               <h2 className="text-sm font-semibold tracking-tight text-gray-100">{t('research.trackRecordPage.byCompany')}</h2>

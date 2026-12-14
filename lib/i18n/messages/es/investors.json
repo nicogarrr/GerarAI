@@ -48,7 +48,9 @@
     "noPublicationDate": "Fecha de publicación no registrada",
     "titleSays": "el título indica {year}",
     "noAuthor": "Sin autor",
-    "source": "Fuente: biblioteca de GerarAI. Las cartas son doctrina de inversión, no datos de las empresas. Si no hay fecha de publicación registrada se dice; el año del título es solo una pista."
+    "source": "Fuente: biblioteca de GerarAI. Las cartas son doctrina de inversión, no datos de las empresas. Si no hay fecha de publicación registrada se dice; el año del título es solo una pista.",
+    "authors": "Autores",
+    "orderNote": "Más recientes primero, por fecha de publicación o por el año del título cuando no hay fecha registrada."
   },
   "reader": {
     "metaTitle": "Leer carta",

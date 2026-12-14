@@ -9,7 +9,7 @@
   "learnTitle": "Aprende",
   "learnText": "La pestaña Documentación explica qué hace cada módulo hoy y cómo usarlo, con enlace a la metodología y las fuentes.",
   "supportTitle": "Soporte",
-  "supportText": "El contacto publicado está en Privacidad y Términos: escríbenos ahí indicando la página y qué esperabas ver. No hay un plazo de respuesta garantizado.",
+  "supportText": "Escríbenos desde la pestaña Contacto de esta página, indicando la página y qué esperabas ver. No hay un plazo de respuesta garantizado.",
   "sourcedTitle": "Datos con fuente",
   "sourcedText": "Las cifras de research indican su fuente y su fecha. Si no hay dato verificable, la app muestra N/D.",
   "faqTitle": "Preguntas frecuentes",
@@ -21,7 +21,7 @@
   "contactTitle": "Contacto",
   "emailTo": "Enviar email a",
   "contactWithEmail": "¿Tienes preguntas o sugerencias? Escríbenos por email.",
-  "contactNoEmail": "¿Tienes preguntas o sugerencias? El contacto publicado es el de Privacidad y Términos: escríbenos ahí indicando la página y qué esperabas ver.",
+  "contactNoEmail": "¿Tienes preguntas o sugerencias? Escríbenos con el formulario de abajo, indicando la página y qué esperabas ver.",
   "modules": {
     "item0": {
       "title": "Research",
@@ -229,8 +229,8 @@
       "cta": "Abrir el Cerebro"
     }
   },
-  "supportLink": "Ver el contacto en Privacidad",
-  "contactPrivacyLink": "Ir a Privacidad para ver el contacto",
+  "supportLink": "Escribir a soporte",
+  "contactPrivacyLink": "Correo legal en Privacidad",
   "feedback": {
     "title": "Cuéntanos qué pasa",
     "text": "Sin necesidad de iniciar sesión: déjanos un correo y te respondemos ahí. Si ya tienes sesión, usamos el de tu cuenta.",
@@ -300,7 +300,10 @@
     "subscribeText": "No hay suscripción automática a avisos de estado. Si una caída te afecta, escríbenos desde el centro de ayuda y te respondemos ahí.",
     "subscribeLink": "Ir a Ayuda y contacto",
     "llmNote": "La inteligencia artificial no está operativa ahora mismo (por ejemplo, cuota del proveedor agotada hasta su renovación). El resto del servicio sigue disponible.",
-    "schedulerNote": "Las tareas programadas (ingestas y notificaciones) no constan recientes o no se pudieron comprobar; los datos que dependen de ellas pueden no estar al día."
+    "schedulerNote": "Las tareas programadas (ingestas y notificaciones) no constan recientes o no se pudieron comprobar; los datos que dependen de ellas pueden no estar al día.",
+    "noDowntime": "Sin caída en el {percent} de {checks} comprobaciones desde el {since}.",
+    "degradedShare": "Degradado conocido (por ejemplo, cuota de IA) en el {percent}: el servicio seguía en pie.",
+    "historyNoSplit": "{checks} comprobaciones desde el {since}; el historial anterior no separaba degradado de caída, así que no se da un porcentaje."
   },
   "contactResponse": "Puedes escribir sin iniciar sesión: déjanos un correo y te respondemos ahí. No hay un plazo de respuesta garantizado; indicar la página y qué esperabas ver ayuda a resolverlo antes.",
   "tourNote": "Los recorridos guiados de esta página se leen sin cuenta. El tour dentro de la aplicación y «Primeros pasos» requieren iniciar sesión.",
@@ -312,5 +315,6 @@
   "docsIndexGlossary": "Glosario",
   "session": {
     "active": "Sesión activa: los enlaces a los módulos abren directamente tu espacio de trabajo."
-  }
+  },
+  "appNavAria": "Volver a la aplicación"
 }

@@ -252,5 +252,6 @@
   "thesisSyncRetryAria": "Retry sync {id}",
   "thesisSyncRetried": "Sync retried",
   "indexPendingTitle": "Part of the library cannot be searched yet",
-  "indexPendingBody": "{pending} chunks pending indexing across {documents} documents and {withoutText} documents with no text. Those documents are not shown as ready until their text is searchable."
+  "indexPendingBody": "{pending} chunks pending indexing across {documents} documents and {withoutText} documents with no text. Those documents are not shown as ready until their text is searchable.",
+  "moreActions": "More actions"
 }
