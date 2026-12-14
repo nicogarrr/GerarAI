@@ -1239,6 +1239,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 ))}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        {/* Denominador explícito: arriba solo se pintan las 4
+                            posiciones principales (y su valor justo); sin este
+                            rótulo, «3 con valor justo de 4» se leía como si la
+                            cartera tuviera 4 posiciones teniendo 7. */}
+                        {portfolioSummary.holdings.length > sortedHoldings.length ? (
+                            <IntentLink href="/portfolio?tab=posiciones" className="inline-flex min-h-[44px] items-center gap-1 text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200">
+                                {t('home.portfolio.showingPositions', { shown: sortedHoldings.length, total: portfolioSummary.holdings.length })}
+                                <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
+                            </IntentLink>
+                        ) : null}
                         {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0) ? (
                             // Qué dato falta y cómo completarlo, en la fila de
                             // acciones: sin base de coste la G/P seguirá en guion.
