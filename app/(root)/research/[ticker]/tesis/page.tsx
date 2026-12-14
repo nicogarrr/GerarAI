@@ -467,10 +467,10 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                 <p className="text-xs leading-5 text-teal-200/80">{t('research.thesisDoc.sharedReadOnly')}</p>
               ) : null}
               {published.valuation_basis?.evidence_degraded === true ? (
-                <p role="status" className="text-sm text-amber-200">{t('research.memo.evidenceDegraded')}</p>
+                <p role="status" className="text-sm text-gray-300">{t('research.memo.evidenceDegraded')}</p>
               ) : null}
               {latest && latest.version !== published.version ? (
-                <p className="text-xs text-amber-300">
+                <p className="text-xs text-gray-400">
                   {t('research.thesisDoc.newerDraft', { version: latest.version })}
                 </p>
               ) : null}
