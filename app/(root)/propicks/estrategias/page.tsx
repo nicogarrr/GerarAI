@@ -67,30 +67,30 @@ export default async function EstrategiasPage() {
                     <h2 className="text-lg font-semibold">{t('propicks.audit.comparison')}</h2>
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
                     <div className="mt-3 overflow-x-auto">
-                        <table className="w-full min-w-[640px] text-left text-sm">
+                        <table className="w-full min-w-[640px] text-left text-sm tabular-nums">
                             <thead>
                                 <tr className="text-zinc-400">
-                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colStrategy')}</th>
-                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colSharpe')}</th>
-                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colReturn')}</th>
-                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colVol')}</th>
-                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colDd')}</th>
-                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colConsistency')}</th>
-                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colDeltaBenchmark')}</th>
-                                    <th className="py-1 font-medium">{t('propicks.audit.colTurnover')}</th>
+                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colStrategy')}</th>
+                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colSharpe')}</th>
+                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colReturn')}</th>
+                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colVol')}</th>
+                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colDd')}</th>
+                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colConsistency')}</th>
+                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colDeltaBenchmark')}</th>
+                                    <th className="whitespace-nowrap py-1 font-medium">{t('propicks.audit.colTurnover')}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {latest.map((a) => (
                                     <tr key={a.key} className="border-t border-zinc-800">
-                                        <td className="py-1.5 pr-3 font-medium">{a.key}</td>
-                                        <td className="py-1.5 pr-3">{num(a.metrics.sharpe)}</td>
-                                        <td className="py-1.5 pr-3">{pct(a.metrics.annualReturn)}</td>
-                                        <td className="py-1.5 pr-3">{pct(a.metrics.vol)}</td>
-                                        <td className="py-1.5 pr-3">{pct(a.metrics.maxDrawdown)}</td>
-                                        <td className="py-1.5 pr-3">{pct(a.metrics.positiveMonths)}</td>
-                                        <td className="py-1.5 pr-3">{num(a.sharpeDeltaBenchmark)}</td>
-                                        <td className="py-1.5">{a.annualTurnover === null ? nd : t('propicks.audit.turnoverValue', { v: num(a.annualTurnover) })}</td>
+                                        <td className="whitespace-nowrap py-1.5 pr-3 font-medium">{a.key}</td>
+                                        <td className="whitespace-nowrap py-1.5 pr-3">{num(a.metrics.sharpe)}</td>
+                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.annualReturn)}</td>
+                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.vol)}</td>
+                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.maxDrawdown)}</td>
+                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.positiveMonths)}</td>
+                                        <td className="whitespace-nowrap py-1.5 pr-3">{num(a.sharpeDeltaBenchmark)}</td>
+                                        <td className="whitespace-nowrap py-1.5">{a.annualTurnover === null ? nd : t('propicks.audit.turnoverValue', { v: num(a.annualTurnover) })}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -103,8 +103,8 @@ export default async function EstrategiasPage() {
                 // no hay sesiones comunes, o los datos están listos y la
                 // auditoría aún no ha corrido. Sin veredicto fingido y con
                 // la siguiente acción útil al lado.
-                <div className="flex flex-col items-start gap-1 rounded-xl border border-zinc-800 px-4 py-2 sm:flex-row sm:items-center sm:gap-x-4" data-testid="audit-empty">
-                    <p className="min-w-0 flex-1 text-sm text-zinc-300">
+                <div className="rounded-xl border border-zinc-800 p-4" data-testid="audit-empty">
+                    <p className="text-sm font-medium text-zinc-200">
                         {panel?.ready && panel.commonSessions !== null && panel.from && panel.to
                             ? t('propicks.audit.emptyReady', {
                                 sessions: f.formatNumber(panel.commonSessions),
@@ -117,10 +117,14 @@ export default async function EstrategiasPage() {
                                     ? t('propicks.audit.emptyCommonDates')
                                     : t('propicks.audit.empty')}
                     </p>
-                    {/* Una sola siguiente accion: Plan y DCA ya estan en
-                        los accesos del hub, arriba; repetirlos aqui dejaba
-                        tres enlaces flotantes junto al texto en movil. */}
-                    <Link className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks?tab=backtest" prefetch={false}>
+                    {/* Que aparecera cuando exista la auditoria: sin esto el
+                        vacio solo decia lo que falta, no para que sirve. */}
+                    <p className="mt-1 text-sm leading-6 text-zinc-400">{t('propicks.audit.emptyHint')}</p>
+                    {/* Una sola siguiente accion, en chip a todo el ancho en
+                        movil: Plan y DCA ya estan en los accesos del hub,
+                        arriba; repetirlos aqui dejaba tres enlaces flotantes
+                        junto al texto. */}
+                    <Link className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200 sm:w-auto" href="/propicks?tab=backtest" prefetch={false}>
                         {t('propicks.audit.emptyBacktest')}
                     </Link>
                 </div>
