@@ -318,6 +318,10 @@ function formatQuoteAgeEn(ageSeconds: number): string {
 
 const numberFormat = (decimals: number, sign: boolean, locale: 'es' | 'en' = 'es') =>
     new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', {
+        // Miles siempre agrupados (es-ES: 6.500,00), igual que el precio:
+        // sin esto Intl deja los de 4 cifras sin separador y la misma
+        // columna mezclaba «6500» con «25.000».
+        useGrouping: 'always',
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
         signDisplay: sign ? 'always' : 'auto',
