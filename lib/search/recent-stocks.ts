@@ -94,7 +94,38 @@ export function saveRecentStock(
         // Almacenamiento lleno o bloqueado: los recientes son una ayuda,
         // nunca un motivo para romper la navegación.
     }
+    announceRecentsChanged();
     return next;
+}
+
+function announceRecentsChanged(): void {
+    // Mismo evento que saved-stocks: la sincronización con la cuenta
+    // escucha un solo canal para favoritos, recientes y comparador.
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gerarai:saved-stocks'));
+    }
+}
+
+export function replaceRecentStocks(
+    stocks: readonly RecentStock[],
+    storage: StorageLike | null = defaultStorage(),
+): RecentStock[] {
+    const seen = new Set<string>();
+    const list: RecentStock[] = [];
+    for (const stock of stocks) {
+        const symbol = cleanSymbol(stock.symbol);
+        if (!symbol || seen.has(symbol)) continue;
+        seen.add(symbol);
+        list.push({ ...stock, symbol });
+        if (list.length >= RECENT_STOCKS_MAX) break;
+    }
+    try {
+        storage?.setItem(RECENT_STOCKS_KEY, JSON.stringify(list));
+    } catch {
+        // Igual que al guardar: nunca rompe la navegación.
+    }
+    announceRecentsChanged();
+    return list;
 }
 
 export function clearRecentStocks(storage: StorageLike | null = defaultStorage()): RecentStock[] {
@@ -103,6 +134,7 @@ export function clearRecentStocks(storage: StorageLike | null = defaultStorage()
     } catch {
         // Igual que al guardar: borrar recientes nunca rompe la navegación.
     }
+    announceRecentsChanged();
     return [];
 }
 
