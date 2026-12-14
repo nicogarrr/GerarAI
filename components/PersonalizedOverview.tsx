@@ -1378,7 +1378,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 <span className="whitespace-nowrap">{t('home.alerts.manage')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
             </IntentLink>
         </CardHeader>
-        <CardContent className="pt-4">
+        <CardContent className="pt-6">
             {/* Con dato guardado el error va SOBRE la lista (como en
                 cartera y watchlist), no en lugar de ella; sin nada
                 guardado el error es la sección entera (A12). */}
