@@ -65,7 +65,7 @@ export async function getListingAnalystTargets(
     try {
         const data = await researchRequest<BackendAnalystTargets>(
             `/api/companies/${encodeURIComponent(listing)}/analyst-targets`,
-            { timeoutMs: 14000 },
+            { timeoutMs: 7000 },
         );
         const mean = typeof data.consensus?.mean === 'number' && Number.isFinite(data.consensus.mean) && data.consensus.mean > 0
             ? data.consensus.mean
