@@ -48,6 +48,8 @@ y WCAG 2.2 AA a este producto; lo que ya fija un guard en
   (filtros, pestañas, paginación) vive en la URL.
 - Errores en línea junto al campo y foco al primer error; botón en carga
   mantiene su etiqueta con spinner.
+- Atajos globales: Ctrl+K busca (acciones y destinos) y Ctrl+B / Cmd+B
+  pliega el lateral. Un atajo global nunca dispara escribiendo en un campo.
 
 ## Movimiento y rendimiento
 
@@ -60,6 +62,29 @@ y WCAG 2.2 AA a este producto; lo que ya fija un guard en
   contain`; gestos siempre con alternativa de toque/teclado.
 - Cada superficie con datos diseña sus cuatro estados: carga, vacío, error
   y éxito.
+
+## Kits externos evaluados (2026-12-14)
+
+Dos bases open source revisadas como referencia de patrones, no como
+plantilla a copiar encima: son dashboards de administración genéricos y
+GerarAI ya tiene el mismo kit (shadcn/ui) con la navegación, el buscador
+Ctrl+K con destinos, los estados y los esqueletos por ruta resueltos.
+
+- **satnaing/shadcn-admin** (MIT, Vite + TanStack Router): referencia de
+  shell —sidebar colapsable con estado persistido, paleta de comandos
+  generada desde la navegación, tablas con toolbar—. Adoptado su atajo
+  Ctrl+B / Cmd+B para plegar el lateral. Descartado: su stack (Vite y
+  TanStack Router frente a Next), el soporte RTL (sin idiomas RTL en el
+  producto) y sus páginas de ejemplo.
+- **Kiranism/next-shadcn-dashboard-starter** (MIT, Next.js 16): referencia
+  de datos —tablas con búsqueda/filtros/paginación sincronizados con la
+  URL, `loading`/`error` por sección, formularios con validación—.
+  Esos patrones ya viven en GerarAI (estado en URL, `loading.tsx` por
+  ruta, guards de diseño). Descartado: Clerk (auth y billing propios),
+  Base UI frente a Radix, multi-tema y sus páginas demo (kanban, chat).
+
+Regla que sale de la evaluación: de un kit externo se adoptan patrones
+sueltos con test, nunca su estructura ni sus dependencias.
 
 ## Antes de abrir la PR
 
