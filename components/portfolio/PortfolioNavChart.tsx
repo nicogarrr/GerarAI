@@ -77,6 +77,8 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
                     // 7,4:1 sobre el fondo real del grafico (#111111, medido en prod).
                     tick={{ fill: '#a1a1aa', fontSize: 11 }}
                     interval="preserveStartEnd"
+                    minTickGap={28}
+                    tickMargin={6}
                 />
                 <YAxis
                     domain={navYDomain(values)}
