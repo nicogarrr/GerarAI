@@ -68,7 +68,7 @@ export default function WaccRefreshButton({ ticker }: { ticker: string }) {
         <RefreshCw aria-hidden="true" className={pending ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
         {pending ? t('research.memo.waccRefreshBusy') : t('research.memo.waccRefresh')}
       </Button>
-      {note ? <p role="status" className="max-w-xs text-xs leading-5 text-amber-300">{note}</p> : null}
+      {note ? <p role="status" className="max-w-xs text-xs leading-5 text-gray-400">{note}</p> : null}
     </div>
   );
 }
