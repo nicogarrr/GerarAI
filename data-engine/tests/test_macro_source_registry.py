@@ -11,7 +11,7 @@ from app.services.macro_source_registry import (
 )
 
 
-def test_registry_has_all_fifteen_sources_with_resolvable_fetchers():
+def test_registry_has_all_seventeen_sources_with_resolvable_fetchers():
     ids = {spec.id for spec in MACRO_SOURCES}
     assert ids == {
         "ecb",
@@ -28,6 +28,8 @@ def test_registry_has_all_fifteen_sources_with_resolvable_fetchers():
         "bde",
         "ine",
         "bis",
+        "boe",
+        "bundesbank",
         "dbnomics",
     }
     for spec in MACRO_SOURCES:

@@ -281,6 +281,38 @@ MACRO_SOURCES: tuple[MacroSourceSpec, ...] = (
             r"tipos?\s+oficial(?:es)?\s+(?:seg[uú]n\s+el\s+)?bis",
         ),
     ),
+    # P11: bancos centrales nacionales con API oficial sin clave y licencia
+    # de reuso acreditada (BoE OGL v3.0; Bundesbank ESCB citando fuente).
+    # Solo pregunta directa: el panorama ya lleva BCE/Eurostat y el BIS
+    # republica el tipo UK; aqui va la fuente primaria sin duplicar bloque.
+    MacroSourceSpec(
+        id="boe",
+        nombre="Bank of England",
+        fetcher="app.services.boe_macro_service:get_boe_indicators",
+        ambitos=("cerebro",),
+        panorama=False,
+        keywords=(
+            r"banco\s+de\s+inglaterra",
+            r"bank\s+of\s+england",
+            r"bank\s+rate",
+            r"tipo\s+oficial\s+(?:del\s+)?(?:reino\s+unido|uk|brit[aá]nico)",
+            r"(?:uk|british)\s+(?:official\s+rate|bank\s+rate)",
+        ),
+    ),
+    MacroSourceSpec(
+        id="bundesbank",
+        nombre="Deutsche Bundesbank",
+        fetcher="app.services.bundesbank_macro_service:get_bundesbank_indicators",
+        ambitos=("cerebro",),
+        panorama=False,
+        keywords=(
+            r"bundesbank",
+            r"bund\s+a\s+10",
+            r"bono\s+alem[aá]n\s+a\s+10",
+            r"rendimiento\s+del\s+bund",
+            r"(?:german\s+)?bund\s+(?:10|ten)[-\s]?year",
+        ),
+    ),
     MacroSourceSpec(
         id="dbnomics",
         nombre="FMI WEO vía DBnomics",
@@ -585,6 +617,34 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
             "esa clausula el panel va tras flag propio apagado."
         ),
         terms_url="https://data.bis.org/help/legal",
+        atribucion_obligatoria="si",
+    ),
+    KeylessSourceSpec(
+        id="boe",
+        nombre="Bank of England Database (IADB)",
+        base_url="https://www.bankofengland.co.uk/boeapps/database",
+        auth_mode="none",
+        license_note=(
+            "CSV sin clave; datos de la Database bajo UK Open Government "
+            "Licence v3.0 citando la fuente. Excluidas las series de tipo "
+            "de cambio de terceros y SONIA (atribucion propia del Banco): "
+            "solo se sirve IUDBEDR, dato propio del Banco."
+        ),
+        terms_url="https://www.bankofengland.co.uk/boeapps/database/",
+        atribucion_obligatoria="si",
+    ),
+    KeylessSourceSpec(
+        id="bundesbank",
+        nombre="Deutsche Bundesbank (API SDMX)",
+        base_url="https://api.statistiken.bundesbank.de/rest",
+        auth_mode="none",
+        license_note=(
+            "API SDMX sin clave; estadisticas publicas del ESCB "
+            "reutilizables gratis citando la fuente y sin modificarlas. "
+            "El reuso libre no cubre datos de terceros (p. ej. IPC de "
+            "Destatis en la misma API): solo series propias (BBSIS)."
+        ),
+        terms_url="https://api.statistiken.bundesbank.de/doc/index.html",
         atribucion_obligatoria="si",
     ),
     KeylessSourceSpec(
