@@ -9,6 +9,7 @@ import {
     moverPestana,
     normalizarTicker,
     pestanasEnabled,
+    quitarTicker,
     renombrarPestana,
     serializarPestanas,
     type Pestana,
@@ -78,5 +79,11 @@ describe("pestañas de acciones y listas", () => {
         expect(deserializarPestanas('{"a":1}')).toEqual([]);
         expect(deserializarPestanas('[{"id":1},null,{"id":"9","tipo":"lista","titulo":"Ok","tickers":["AAA"]}]'))
             .toEqual([{ id: "9", tipo: "lista", titulo: "Ok", tickers: ["AAA"] }]);
+    });
+    it("quita un símbolo de una lista sin tocar las pestañas de acción", () => {
+        const resultado = quitarTicker(base, "2", " ibe.mc ");
+        expect(resultado[1].tickers).toEqual(["REP.MC"]);
+        expect(quitarTicker(base, "1", "ITX.MC")).toEqual(base);
+        expect(quitarTicker(base, "2", "no válido!")).toEqual(base);
     });
 });
