@@ -132,16 +132,17 @@ def _daily_change_answer(db: Session, tenant: int) -> ChatResponse:
             "El valor actual está en Cartera."
         )
         return _response(text, [], "portfolio_daily_change")
+    # Última foto y anterior de TODAS las carteras en una consulta (P12):
+    # antes eran dos consultas por cartera (última + anterior en el texto).
+    from app.services.portfolio_snapshot_service import ranked_daily_snapshots
+
+    ranked = ranked_daily_snapshots(db, portfolio_ids, tenant_id=tenant, max_rank=2)
     parts: list[tuple[str, dict]] = []
     for portfolio_id in portfolio_ids:
-        latest = db.scalar(
-            select(PortfolioDailySnapshot)
-            .where(PortfolioDailySnapshot.tenant_id == tenant, PortfolioDailySnapshot.portfolio_id == portfolio_id)
-            .order_by(PortfolioDailySnapshot.snapshot_date.desc(), PortfolioDailySnapshot.id.desc())
-            .limit(1)
-        )
-        if latest is not None:
-            parts.append(_daily_change_text(db, tenant, latest, english))
+        rows = ranked.get(portfolio_id) or []
+        if rows:
+            previous = rows[1] if len(rows) > 1 else None
+            parts.append(_daily_change_text(db, tenant, rows[0], english, previous))
     if len(parts) == 1:
         text, source = parts[0]
         return _response(text, [source], "portfolio_daily_change")
@@ -155,18 +156,12 @@ def _daily_change_answer(db: Session, tenant: int) -> ChatResponse:
     return _response("\n".join(lines), [source for _t, source in parts], "portfolio_daily_change")
 
 
-def _daily_change_text(db: Session, tenant: int, latest: PortfolioDailySnapshot, english: bool) -> tuple[str, dict]:
-    """Variación del día de UNA cartera (su última foto frente a la anterior)."""
-    previous = db.scalar(
-        select(PortfolioDailySnapshot)
-        .where(
-            PortfolioDailySnapshot.tenant_id == tenant,
-            PortfolioDailySnapshot.portfolio_id == latest.portfolio_id,
-            PortfolioDailySnapshot.snapshot_date < latest.snapshot_date,
-        )
-        .order_by(PortfolioDailySnapshot.snapshot_date.desc())
-        .limit(1)
-    )
+def _daily_change_text(db: Session, tenant: int, latest: PortfolioDailySnapshot, english: bool, previous: PortfolioDailySnapshot | None = None) -> tuple[str, dict]:
+    """Variación del día de UNA cartera (su última foto frente a la anterior).
+
+    ``previous`` viene ya cargada en lote por el caller (P12); None es
+    «no hay foto anterior», no «búscala»: sin ella no se calcula variación.
+    """
     currency = latest.base_currency
     total = float(latest.total_value_base) if latest.total_value_base is not None else None
     day = latest.snapshot_date
