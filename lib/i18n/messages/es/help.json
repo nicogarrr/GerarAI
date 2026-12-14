@@ -280,6 +280,9 @@
       "storage": "Almacenamiento de ficheros",
       "pool": "Conexiones a la base de datos",
       "queues": "Trabajos en segundo plano",
+      "news": "Ingesta de noticias",
+      "notifications": "Notificaciones",
+      "providers": "Proveedores de datos",
       "embeddings": "Índice de búsqueda",
       "llm": "Inteligencia artificial"
     },
@@ -287,6 +290,7 @@
     "helpLink": "Ir a Ayuda y contacto",
     "link": "Ver el estado del servicio",
     "checkedAt": "Última comprobación: {when}.",
+    "lastRunAt": "Última ejecución: {when} (hora de Madrid).",
     "historyTitle": "Historial reciente",
     "uptime": "Operativo en el {percent} de {checks} comprobaciones desde el {since}.",
     "uptimeNote": "Registro en memoria del proceso web actual: se reinicia con cada despliegue y solo anota comprobaciones reales, así que describe esta ventana, no un compromiso de disponibilidad.",
