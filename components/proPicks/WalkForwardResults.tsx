@@ -91,7 +91,7 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
                 <p className="text-sm text-gray-400">
                     {t('propicks.walkForward.summary', { months, picks: picksPerMonth })}
                 </p>
-                <p className="mt-2 text-xs text-amber-400">
+                <p className="mt-2 text-xs text-gray-500">
                     {t('propicks.walkForward.scopeWarning')}
                 </p>
                 {first && last && (
