@@ -96,6 +96,13 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
                   {t('screener.rank')}{' '}
                   {formatScreenRank(row.rank_value, result.ranking_formula, locale)}
                 </Badge> : null}
+                {row.pro_score?.score_0_100 != null ? (
+                  <Badge variant="outline">
+                    {t('screener.screens.colProScore')}{' '}
+                    {formatNumber(row.pro_score.score_0_100, { maximumFractionDigits: 0 }, undefined, locale)}
+                    {' · '}{t('screener.screens.proScoreCriteria', { scored: row.pro_score.scored_criteria, total: row.pro_score.total_criteria })}
+                  </Badge>
+                ) : null}
                 <Badge variant="outline">
                   {t('screener.coverage')}{' '}
                   {formatPercent(row.coverage_percent, { fromRatio: false, digits: 0 }, undefined, locale)}
