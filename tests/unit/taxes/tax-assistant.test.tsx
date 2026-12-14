@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import TaxAssistant from '@/components/taxes/TaxAssistant';
+import { createTranslator } from '@/lib/i18n/translate';
 import type { TaxAssistant as Data } from '@/lib/actions/taxes.actions';
 
 const t = (key: string) => key;
@@ -143,6 +144,27 @@ describe('TaxAssistant', () => {
       const links = Array.from(box.querySelectorAll('a'));
       expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://sede.agenciatributaria.gob.es/a', 'https://sede.agenciatributaria.gob.es/b']);
       expect(links.every((a) => a.getAttribute('rel') === 'noopener noreferrer' && a.getAttribute('target') === '_blank')).toBe(true);
+    });
+
+    it.each([
+      ['es', ['Plazo del 721', 'Fuente AEAT 2', 'Frecuencia del 720', 'Plazos del 720']],
+      ['en', ['Form 721 deadline', 'AEAT source 2', 'Form 720 frequency', 'Form 720 deadlines']],
+    ] as const)('nombra las fuentes por destino, no por orden (%s)', (locale, names) => {
+      const root = 'https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/';
+      const form720 = root + 'modelo-720-decla_____sobre-bienes-derechos-extranjero_/';
+      const sources = [
+        root + 'modelo-721-decla-sobre-monedas-extranjero/preguntas-frecuentes-sobre-modelo-721/plazo-presentacion-modelo-721.html',
+        root + 'otro-modelo/plazos-presentacion.html',
+        form720 + 'preguntas-frecuentes/frecuencia-presentacion-declaracion.html',
+        form720 + 'plazos-presentacion.html?ref=guia#plazos',
+      ];
+      render(<TaxAssistant assistant={{ ...DATA, guide_720: guide({ sources }) } as Data} t={createTranslator(locale)} />);
+      const links = within(screen.getByTestId('guide-720')).getAllByRole('link');
+      expect(links.map(link => link.getAttribute('href'))).toEqual(sources);
+      links.forEach((link, index) => {
+        expect(link).toHaveAccessibleName(names[index]);
+        expect(link.classList.contains('min-h-11')).toBe(true);
+      });
     });
 
     it('desconocido: dice que no es un "no" y no afirma obligacion', () => {

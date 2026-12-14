@@ -1,4 +1,5 @@
 import type { TaxAssistant as TaxAssistantData } from '@/lib/actions/taxes.actions';
+import { ExternalLink } from 'lucide-react';
 import { InfoTip } from '@/components/ui/info-tip';
 
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -18,6 +19,24 @@ const TONE: Record<(typeof STATUSES)[number], string> = {
     desconocido: 'border-gray-600 text-gray-300',
     pendiente: 'border-sky-500/40 text-sky-300',
 };
+
+const AEAT_INFO = 'https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/';
+const FORM_720 = AEAT_INFO + 'modelo-720-decla_____sobre-bienes-derechos-extranjero_/';
+
+// La guía puede cambiar el orden o incluir más fuentes: no asignarles un
+// modelo por su posición. Se conserva el enlace completo que entrega la API.
+function guideSourceLabel(url: string, index: number, t: T) {
+    switch (url.split(/[?#]/, 1)[0]) {
+        case FORM_720 + 'plazos-presentacion.html':
+            return t('taxes.assistant.guide720.deadlines720');
+        case FORM_720 + 'preguntas-frecuentes/frecuencia-presentacion-declaracion.html':
+            return t('taxes.assistant.guide720.frequency720');
+        case AEAT_INFO + 'modelo-721-decla-sobre-monedas-extranjero/preguntas-frecuentes-sobre-modelo-721/plazo-presentacion-modelo-721.html':
+            return t('taxes.assistant.guide720.deadline721');
+        default:
+            return t('taxes.assistant.guide720.otherSource', { number: index + 1 });
+    }
+}
 
 /** Etiquetas con claves literales: así check-i18n ve que se usan. */
 function labels(t: T) {
@@ -223,12 +242,23 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                         ))}
                     </ul>
                     {guideSources.length > 0 ? (
-                        <p className="mt-2 text-xs text-gray-500">
-                            {L.guideSources}:{' '}
-                            {guideSources.map((url, index) => (
-                                <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="underline">{index + 1}</a>
-                            ))}
-                        </p>
+                        <div className="mt-3 border-t border-gray-700/60 pt-3">
+                            <p className="text-sm font-medium text-gray-300">{L.guideSources}</p>
+                            <div className="mt-1 grid gap-1 sm:grid-cols-3">
+                                {guideSources.map((url, index) => (
+                                    <a
+                                        key={url}
+                                        href={url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex min-h-11 min-w-11 items-center justify-between gap-2 rounded-md px-2 text-sm text-teal-300 underline underline-offset-4 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-300"
+                                    >
+                                        {guideSourceLabel(url, index, t)}
+                                        <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
                     ) : null}
                 </div>
             ) : null}
