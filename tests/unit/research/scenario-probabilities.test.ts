@@ -18,4 +18,13 @@ describe('displayProbabilitiesPercent', () => {
     expect(displayProbabilitiesPercent({ bear: 0.5, base: null, bull: 0.5 })).toBeNull();
     expect(displayProbabilitiesPercent(null)).toBeNull();
   });
+
+  it('no inventa pesos ausentes ni confunde cero con un dato inválido', () => {
+    expect(displayProbabilitiesPercent({ bear: 0.5, bull: 0.5 })).toBeNull();
+    for (const base of [Number.NaN, Number.POSITIVE_INFINITY, -0.5]) {
+      expect(displayProbabilitiesPercent({ bear: 0.5, base, bull: 0.5 })).toBeNull();
+    }
+    expect(displayProbabilitiesPercent({ bear: 0, base: 0, bull: 0 })).toBeNull();
+    expect(displayProbabilitiesPercent({ bear: 0, base: 1, bull: 0 })).toEqual({ bear: 0, base: 100, bull: 0 });
+  });
 });

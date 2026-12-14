@@ -134,9 +134,13 @@ describe('FairValueCard', () => {
         expect(card).not.toHaveTextContent('US$');
     });
 
-    it('sin moneda tampoco inventa una', () => {
-        render(<FairValueCard reading={{ ...base, currency: null }} ticker="TEST" />);
-        expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent('US$');
+    it.each([null, undefined])('sin moneda (%s) no inventa divisa ni margen', (currency) => {
+        render(<FairValueCard reading={{ ...base, currency }} ticker="TEST" liveCurrency="USD" livePrice={128.4} />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).toHaveTextContent('171,22');
+        expect(card).not.toHaveTextContent('US$');
+        expect(screen.queryByTestId('fair-value-margin')).toBeNull();
+        expect(screen.queryByTestId('fair-value-margin-out-of-band')).toBeNull();
     });
 
     it('un valor cero o no finito cuenta como sin cifra', () => {

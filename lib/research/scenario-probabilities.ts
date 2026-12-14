@@ -22,7 +22,7 @@ export function displayProbabilitiesPercent(
   if (raw.some((value) => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
     return null;
   }
-  const total = raw.reduce((sum, value) => sum + (value as number), 0);
+  const total = raw.reduce<number>((sum, value) => sum + (value as number), 0);
   if (total <= 0) return null;
   const exact = KEYS.map((key, i) => ((raw[i] as number) / total) * 100);
   const shown = exact.map((value) => Math.floor(value));

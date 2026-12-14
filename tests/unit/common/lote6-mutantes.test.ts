@@ -55,10 +55,11 @@ describe('mutantes portfolio-history', () => {
         ];
         // Desviacion de 5e-9 en el retorno implícito (total 113.0200005): pasa.
         const dentro = [...base, row('2026-01-03', 113.0200005, 10, 0.02, 0.0302)];
-        expect(verifiedPortfolioHistory(dentro, 'EUR')).toBeDefined();
-        // Desviacion de ~1e-5 (total 113.021): reinicia -> menos de 2 puntos -> undefined.
+        expect(verifiedPortfolioHistory(dentro, 'EUR')?.dates).toEqual(['2026-01-01', '2026-01-02', '2026-01-03']);
+        // Desviación de ~1e-5 (total 113.021): el último tramo válido termina el día 2.
         const fuera = [...base, row('2026-01-03', 113.021, 10, 0.02, 0.0302)];
-        expect(verifiedPortfolioHistory(fuera, 'EUR')).toBeUndefined();
+        expect(verifiedPortfolioHistory(fuera, 'EUR')?.dates).toEqual(['2026-01-01', '2026-01-02']);
+        expect(verifiedPortfolioHistory(fuera.slice(1), 'EUR')).toBeUndefined();
     });
 
     it('foto con valor 0 o negativo, fecha mal formada o flujo no finito: fuera de la serie', () => {
