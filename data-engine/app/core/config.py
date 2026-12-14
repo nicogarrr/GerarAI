@@ -626,6 +626,19 @@ class Settings(BaseSettings):
     asistenta_lectura_enabled: bool = False
     asistenta_lectura_secret: str | None = Field(default=None, repr=False)
     asistenta_resumen_secret: str | None = Field(default=None, repr=False)
+    # Servidor MCP de solo lectura (POST /api/mcp): APAGADO por defecto.
+    # Encenderlo exige token propio >=32; sin token responde 503 y con el
+    # flag apagado 404. La cartera exige un segundo permiso explicito
+    # (flag + tenant declarado en servidor): el cliente nunca elige cuenta.
+    # Env: MCP_SOLO_LECTURA_ENABLED / MCP_SOLO_LECTURA_TOKEN /
+    # MCP_SOLO_LECTURA_CARTERA_ENABLED / MCP_SOLO_LECTURA_CARTERA_TENANT_ID /
+    # MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE / MCP_SOLO_LECTURA_ALLOWED_ORIGIN.
+    mcp_solo_lectura_enabled: bool = False
+    mcp_solo_lectura_token: str | None = Field(default=None, repr=False)
+    mcp_solo_lectura_cartera_enabled: bool = False
+    mcp_solo_lectura_cartera_tenant_id: int | None = None
+    mcp_solo_lectura_rate_limit_per_minute: int = Field(default=60, ge=1, le=600)
+    mcp_solo_lectura_allowed_origin: str | None = None
     telegram_enabled: bool = False
     telegram_bot_token: str | None = Field(default=None, repr=False)
     # Nombre publico del bot (sin @) para abrirlo desde Ajustes. No es secreto.
@@ -1273,6 +1286,7 @@ class Settings(BaseSettings):
             ("TELEGRAM_WEBHOOK_SECRET", self.telegram_webhook_secret),
             ("ASISTENTA_LECTURA_SECRET", self.asistenta_lectura_secret),
             ("ASISTENTA_RESUMEN_SECRET", self.asistenta_resumen_secret),
+            ("MCP_SOLO_LECTURA_TOKEN", self.mcp_solo_lectura_token),
             ("VAPID_PRIVATE_KEY", self.vapid_private_key),
             ("SMTP_PASSWORD", self.smtp_password),
         ):

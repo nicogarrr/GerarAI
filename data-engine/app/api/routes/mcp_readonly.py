@@ -1,0 +1,124 @@
+"""POST /api/mcp: servidor MCP de solo lectura, apagado por defecto.
+
+Fail-closed en cada capa:
+- Sin MCP_SOLO_LECTURA_ENABLED responde 404, como si no existiera.
+- Encendido sin token propio de al menos 32 caracteres responde 503.
+- Token Bearer incorrecto o ausente responde 401 (comparacion constante).
+- Origen de navegador no declarado responde 403 (rebinding DNS).
+- Limite de ritmo por IP y huella del token; cuerpo maximo 64 KB.
+- Solo POST: no hay flujo SSE ni metodos mutantes que enrutar.
+
+La cartera exige un segundo permiso en servidor
+(MCP_SOLO_LECTURA_CARTERA_ENABLED + MCP_SOLO_LECTURA_CARTERA_TENANT_ID): sin el,
+la herramienta no se anuncia y su llamada se rechaza. El cliente nunca elige
+tenant ni puede pedir datos de otra cuenta.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import threading
+import time
+from collections import deque
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+
+from app.core.config import get_settings
+from app.core.database import SessionLocal
+from app.services import mcp_readonly as service
+from app.services.mcp_solo_lectura import despachar
+
+router = APIRouter()
+
+MAX_BODY_BYTES = 64 * 1024
+_MIN_TOKEN_LENGTH = 32
+_WINDOW_SECONDS = 60.0
+
+_rate_lock = threading.Lock()
+_rate_hits: dict[str, deque[float]] = {}
+
+
+def _enforce_rate_limit(key: str, limit: int) -> None:
+    """Ventana deslizante por proceso.
+
+    shortcut: contador local por worker, no global en Redis; con varios
+    workers el limite efectivo es limite x workers. Revisar si el MCP pasa
+    a ser superficie publica con cuota contractual.
+    """
+    now = time.monotonic()
+    with _rate_lock:
+        hits = _rate_hits.setdefault(key, deque())
+        while hits and hits[0] <= now - _WINDOW_SECONDS:
+            hits.popleft()
+        if len(hits) >= limit:
+            raise HTTPException(429, "Limite de peticiones alcanzado")
+        hits.append(now)
+        # Poda de claves muertas para que el mapa no crezca sin techo.
+        if len(_rate_hits) > 4096:
+            for stale in [k for k, v in _rate_hits.items() if not v]:
+                del _rate_hits[stale]
+
+
+def _portfolio_tenant(settings) -> int | None:
+    if not getattr(settings, "mcp_solo_lectura_cartera_enabled", False):
+        return None
+    tenant_id = getattr(settings, "mcp_solo_lectura_cartera_tenant_id", None)
+    return tenant_id if isinstance(tenant_id, int) and tenant_id > 0 else None
+
+
+@router.post("/api/mcp", include_in_schema=False)
+async def mcp_endpoint(request: Request) -> Response:
+    settings = get_settings()
+    if not getattr(settings, "mcp_solo_lectura_enabled", False):
+        raise HTTPException(404, "No encontrado")
+    token = getattr(settings, "mcp_solo_lectura_token", None)
+    if not token or len(token) < _MIN_TOKEN_LENGTH:
+        raise HTTPException(503, "Servidor MCP sin token configurado")
+
+    origin = request.headers.get("origin")
+    allowed_origin = getattr(settings, "mcp_solo_lectura_allowed_origin", None)
+    if origin and origin != allowed_origin:
+        raise HTTPException(403, "Origen no autorizado")
+
+    authorization = request.headers.get("authorization", "")
+    presented = authorization[7:] if authorization.lower().startswith("bearer ") else ""
+    if not presented or not hmac.compare_digest(presented.encode(), token.encode()):
+        raise HTTPException(401, "Token no valido")
+
+    client_ip = request.client.host if request.client else "sin-ip"
+    fingerprint = hashlib.sha256(token.encode()).hexdigest()[:16]
+    limit = getattr(settings, "mcp_solo_lectura_rate_limit_per_minute", 60)
+    _enforce_rate_limit(f"{client_ip}:{fingerprint}", int(limit))
+
+    body = await request.body()
+    if len(body) > MAX_BODY_BYTES:
+        raise HTTPException(413, "Cuerpo demasiado grande")
+    try:
+        message = json.loads(body) if body else None
+    except (ValueError, UnicodeDecodeError):
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON no valido"}},
+            status_code=400,
+        )
+    if isinstance(message, list):
+        # Sin lotes: cada peticion se autentica, se limita y se audita sola.
+        return JSONResponse(
+            {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32600, "message": "Peticiones por lote no admitidas"},
+            },
+            status_code=400,
+        )
+    with SessionLocal() as db:
+        registro = service.build_registry(
+            db, portfolio_tenant_id=_portfolio_tenant(settings)
+        )
+        # Flag y token ya comprobados arriba: el despacho no relee el entorno.
+        response = despachar(registro, message, activado=True)
+    if response is None:
+        return Response(status_code=202)
+    return JSONResponse(response)

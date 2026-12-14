@@ -466,6 +466,12 @@ from app.api.routes.asistenta_lectura import router as asistenta_lectura_router 
 
 app.include_router(asistenta_lectura_router)
 
+# MCP de solo lectura (Bearer propio, flag apagado por defecto): fuera de
+# private_dependencies como la lectura de Asistenta; su auth es el token.
+from app.api.routes.mcp_readonly import router as mcp_readonly_router  # noqa: E402
+
+app.include_router(mcp_readonly_router)
+
 # Feed ICS publico (token en la URL, sin identidad firmada): fuera de
 # private_dependencies, con limite por IP. Las rutas /api/calendar/feed
 # GET/POST/DELETE siguen autenticadas dentro de research_api_router.

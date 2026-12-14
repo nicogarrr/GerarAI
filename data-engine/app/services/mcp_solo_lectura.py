@@ -7,12 +7,14 @@ solo conoce ``initialize``, ``ping``, ``tools/list`` y ``tools/call``.
 
 Tras flag apagado: ``MCP_SOLO_LECTURA_ENABLED`` (solo ``1``/``true``). Con
 el flag apagado todo método salvo ``ping`` responde error de desactivado.
-El transporte (stdio/HTTP) y la autenticación del tenant se cablean aparte;
-este módulo no abre sockets ni toca la base de datos.
+El transporte HTTP y la autenticación viven en
+app/api/routes/mcp_readonly.py (flag, token Bearer, limite de ritmo); este
+módulo no abre sockets ni toca la base de datos.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Callable
@@ -40,6 +42,9 @@ class Herramienta:
     descripcion: str
     manejador: Callable[[dict], object]
     solo_lectura: bool = True
+    # Esquema JSON de argumentos que se anuncia en tools/list; sin el, el
+    # cliente no sabe que puede pedir. None = sin argumentos.
+    esquema: dict | None = None
 
 
 class RegistroMCP:
@@ -64,7 +69,7 @@ class RegistroMCP:
             {
                 "name": h.nombre,
                 "description": h.descripcion,
-                "inputSchema": {"type": "object", "properties": {}},
+                "inputSchema": h.esquema or {"type": "object", "properties": {}},
                 "annotations": {"readOnlyHint": True},
             }
             for h in sorted(self._herramientas.values(), key=lambda h: h.nombre)
@@ -77,12 +82,31 @@ class RegistroMCP:
         return herramienta.manejador(argumentos)
 
 
+class ErrorHerramienta(Exception):
+    """Error seguro de una herramienta: codigo y mensaje aptos para el cable.
+
+    Para argumentos no validos o datos ausentes. Cualquier otra excepcion se
+    sigue tapando como -32603 sin detalle interno.
+    """
+
+    def __init__(self, codigo: int, mensaje: str) -> None:
+        super().__init__(mensaje)
+        self.codigo = codigo
+        self.mensaje = mensaje
+
+
 def _error(id_: object, codigo: int, mensaje: str) -> dict:
     return {"jsonrpc": "2.0", "id": id_, "error": {"code": codigo, "message": mensaje}}
 
 
-def despachar(registro: RegistroMCP, mensaje: dict) -> dict | None:
-    """Un mensaje JSON-RPC de entrada, una respuesta (o ``None`` si es aviso)."""
+def despachar(
+    registro: RegistroMCP, mensaje: dict, *, activado: bool | None = None
+) -> dict | None:
+    """Un mensaje JSON-RPC de entrada, una respuesta (o ``None`` si es aviso).
+
+    ``activado`` permite al transporte HTTP, que ya comprobo flag y token,
+    despachar sin releer el entorno; por defecto manda el flag del entorno.
+    """
     if not isinstance(mensaje, dict) or mensaje.get("jsonrpc") != "2.0":
         return _error(None, -32600, "mensaje JSON-RPC no válido")
     metodo = mensaje.get("method")
@@ -91,7 +115,7 @@ def despachar(registro: RegistroMCP, mensaje: dict) -> dict | None:
         return None
     if metodo == "ping":
         return {"jsonrpc": "2.0", "id": id_, "result": {}}
-    if not enabled():
+    if not (enabled() if activado is None else activado):
         return _error(id_, -32000, "MCP de solo lectura desactivado")
     if metodo == "initialize":
         return {
@@ -114,12 +138,24 @@ def despachar(registro: RegistroMCP, mensaje: dict) -> dict | None:
         try:
             resultado = registro.llamar(nombre, argumentos)
         except KeyError:
-            return _error(id_, -32602, f"herramienta desconocida: {nombre}")
+            return _error(
+                id_, -32602,
+                "herramienta no disponible: este servidor es de solo lectura",
+            )
+        except ErrorHerramienta as error:
+            return _error(id_, error.codigo, error.mensaje)
         except Exception:  # el detalle interno no sale por el cable
             return _error(id_, -32603, "la herramienta falló al consultar")
-        return {
-            "jsonrpc": "2.0",
-            "id": id_,
-            "result": {"content": [{"type": "text", "text": str(resultado)}], "isError": False},
+        texto = (
+            json.dumps(resultado, ensure_ascii=False)
+            if isinstance(resultado, (dict, list))
+            else str(resultado)
+        )
+        respuesta = {
+            "content": [{"type": "text", "text": texto}],
+            "isError": False,
         }
+        if isinstance(resultado, dict):
+            respuesta["structuredContent"] = resultado
+        return {"jsonrpc": "2.0", "id": id_, "result": respuesta}
     return _error(id_, -32601, f"método no admitido: {metodo!r}")
