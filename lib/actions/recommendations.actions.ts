@@ -2,7 +2,11 @@
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
-import type { Recommendation, RecommendationsBatchResponse } from '@/lib/research/recommendations';
+import type {
+  Recommendation,
+  RecommendationHistory,
+  RecommendationsBatchResponse,
+} from '@/lib/research/recommendations';
 
 /** Recomendación explicada de un ticker (GET, solo lectura, sin órdenes). */
 export async function getRecommendation(ticker: string): Promise<Recommendation> {
@@ -40,5 +44,30 @@ export async function getRecommendations(tickers: string[]): Promise<Recommendat
   } catch (error) {
     console.error('getRecommendations error:', error);
     return { items: {}, missing: wanted, unavailable: true };
+  }
+}
+
+export interface RecommendationsHistoryResult {
+  history: RecommendationHistory | null;
+  /** true si el motor no respondió: se declara, no se finge «sin datos». */
+  unavailable: boolean;
+}
+
+/**
+ * Validación histórica (GET /api/recommendations/history): el agregado ya
+ * existía en el backend y en el Cerebro, pero ninguna pantalla lo leía, así
+ * que el IC95 de Wilson y la muestra honesta de P7 no llegaban al usuario.
+ */
+export async function getRecommendationsHistory(): Promise<RecommendationsHistoryResult> {
+  try {
+    await requireAuthenticatedUser();
+    const history = await researchRequest<RecommendationHistory>(
+      '/api/recommendations/history',
+      { cache: 'no-store' },
+    );
+    return { history: history ?? null, unavailable: !history };
+  } catch (error) {
+    console.error('getRecommendationsHistory error:', error);
+    return { history: null, unavailable: true };
   }
 }

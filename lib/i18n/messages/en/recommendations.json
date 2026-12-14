@@ -1,4 +1,26 @@
 {
+  "history": {
+    "byScore": "By score",
+    "ci95": "(95% CI {low}–{high})",
+    "colBeat": "Beat {benchmark}",
+    "colGroup": "Verdict",
+    "colHorizon": "Horizon",
+    "colMedianExcess": "Median excess vs {benchmark}",
+    "colSamples": "Matured samples",
+    "description": "What happened after each verdict, using only horizons that have already matured and a comparison with {benchmark} on the same dates and price basis. Daily snapshots stored: {snapshots}.",
+    "fewSamples": "small sample (fewer than {min} companies)",
+    "noData": "There are no daily recommendation snapshots yet: historical validation will start counting when the engine stores the first one.",
+    "note": "One sample per company and day: daily observations can overlap, which is why each n shows the distinct companies beside it. Research, not financial advice.",
+    "pending": "There are {snapshots} daily snapshots stored, but no horizon has matured yet: the first one (3 months) matures on {maturity}. Until then there is no result to show.",
+    "pendingNoDate": "There are {snapshots} daily snapshots stored, but no horizon has matured yet. Until then there is no result to show.",
+    "samplesCell": "{samples} ({companies} companies)",
+    "title": "Did the engine get it right? Historical validation",
+    "unavailable": "Historical validation could not be read right now. No figure is shown until it can be read.",
+    "verdictEstudiar": "Study",
+    "verdictNoPrioritaria": "Not a priority",
+    "verdictSinBase": "No basis",
+    "verdictVigilar": "Watch"
+  },
   "page": {
     "description": "What to study today, according to the brain: verdict, score and confidence for your portfolio and watchlist, with each company's main gap.",
     "disclaimer": "Not financial advice — This is research, not financial advice.",

@@ -1,4 +1,26 @@
 {
+  "history": {
+    "byScore": "Por puntuación",
+    "ci95": "(IC95 {low}–{high})",
+    "colBeat": "Batió a {benchmark}",
+    "colGroup": "Veredicto",
+    "colHorizon": "Horizonte",
+    "colMedianExcess": "Exceso mediano vs {benchmark}",
+    "colSamples": "Muestras vencidas",
+    "description": "Qué pasó después de cada veredicto, solo con horizontes ya vencidos y comparación con {benchmark} en las mismas fechas y base de precios. Fotos diarias guardadas: {snapshots}.",
+    "fewSamples": "muestra pequeña (menos de {min} empresas)",
+    "noData": "Aún no hay fotos diarias de recomendaciones: la validación histórica empezará a contar cuando el motor guarde la primera.",
+    "note": "Una muestra por empresa y día: las observaciones diarias pueden solaparse, por eso junto a cada n van las empresas distintas. Investigación, no asesoramiento financiero.",
+    "pending": "Hay {snapshots} fotos diarias guardadas, pero ningún horizonte ha vencido todavía: el primero (3 meses) vence el {maturity}. Hasta entonces no hay resultado que enseñar.",
+    "pendingNoDate": "Hay {snapshots} fotos diarias guardadas, pero ningún horizonte ha vencido todavía. Hasta entonces no hay resultado que enseñar.",
+    "samplesCell": "{samples} ({companies} empresas)",
+    "title": "¿Acertó el motor? Validación histórica",
+    "unavailable": "No se pudo leer la validación histórica ahora mismo. No se enseña ninguna cifra hasta poder leerla.",
+    "verdictEstudiar": "Estudiar",
+    "verdictNoPrioritaria": "No prioritaria",
+    "verdictSinBase": "Sin base",
+    "verdictVigilar": "Vigilar"
+  },
   "page": {
     "description": "Qué estudiar hoy, según el cerebro: veredicto, puntuación y confianza de tu cartera y tu watchlist, con el hueco principal de cada empresa.",
     "disclaimer": "Not financial advice — Esto es investigación, no asesoramiento financiero.",
