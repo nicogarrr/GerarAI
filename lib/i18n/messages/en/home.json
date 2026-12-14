@@ -9,7 +9,6 @@
     "unavailable": "Indices could not be loaded right now. The rest of the home page is still available.",
     "empty": "No index data at the moment.",
     "changeMissing": "Change N/A",
-    "source": "Source: Yahoo Finance",
     "note": "Yahoo Finance, the same snapshot as Markets and Explore: live price against the previous session close. Each index shows its session date and cut-off time (Madrid); a difference of a few minutes versus another screen is cache timing, not a different metric."
   },
   "news": {
@@ -192,7 +191,8 @@
     "partial": "Among the positions with a cost basis: the gain/loss does not include the others.",
     "reviewMover": "Review {symbol} (largest move since purchase)",
     "reviewAll": "Review your portfolio",
-    "cachedAt": "Saved at {time}"
+    "cachedAt": "Saved at {time}",
+    "shownScope": "Showing {n} of {total} positions; full detail is in Portfolio."
   },
   "alerts": {
     "title": "Alerts",
