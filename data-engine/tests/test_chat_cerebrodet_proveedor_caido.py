@@ -140,10 +140,25 @@ def test_402_dice_saldo_o_limite_y_no_el_codigo():
     assert "402" not in out.answer
 
 
-def test_solo_doctrina_no_cuenta_como_datos_de_la_app():
+def test_solo_doctrina_se_ensena_citada_sin_modelo():
+    # Degradación con fuentes RAG (2026-12-14): con la cuota agotada los
+    # fragmentos recuperados se enseñan tal cual, citados y en sources, en
+    # vez de tirarlos y responder sin fuentes. Ninguna cifra fuera del
+    # fragmento citado.
     out = _ask(_Down(_http(429)), _baseline([_DOCTRINE], answer="Fragmento de 2024."))
+    assert "fragmentos de la biblioteca recuperados" in out.answer
+    assert "«Compramos en 2024.»" in out.answer
+    assert "Numantia" in out.answer and "Carta 2024" in out.answer
+    assert "N/D: falta" in out.answer
+    assert out.sources == [_DOCTRINE]
+    assert out.model == "deterministic"
+    assert set(_numbers(out.answer)) <= set(_numbers(_DOCTRINE["text"] + _DOCTRINE["title"]))
+
+
+def test_sin_fragmentos_rag_el_degradado_sigue_sin_fuentes():
+    out = _ask(_Down(_http(429)), _baseline([], answer=""))
     assert out.answer.startswith("Te digo solo lo que tiene fuente.")
-    assert _numbers(out.answer) == []
+    assert out.sources == []
 
 
 def test_rechazo_del_guard_no_repite_las_cifras_del_candidato():

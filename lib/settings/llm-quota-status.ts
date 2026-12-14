@@ -15,13 +15,26 @@ export type LlmQuotaAlert =
 export function llmQuotaAlert(usage: LlmUsage | null): LlmQuotaAlert | null {
   if (!usage || usage.source === 'tenant') return null;
   for (const leg of usage.legs) {
-    if (leg.active && leg.state === 'limited') {
-      return { kind: 'exhausted', label: leg.label, until: leg.limited_until };
+    // Cualquier ventana agotada cuenta, aunque `state` venga en ok de un
+    // backend viejo: la mensual al 100 % no avisaba (2026-12-14).
+    const windows = [leg.quota?.rolling, leg.quota?.weekly, leg.quota?.monthly];
+    const exhausted = windows.filter(
+      (window) => window?.status === 'rate-limited'
+        || (typeof window?.percent === 'number' && window.percent >= 100),
+    );
+    if (leg.active && (leg.state === 'limited' || exhausted.length > 0)) {
+      const resets = exhausted
+        .map((window) => window?.resetsAt)
+        .filter((value): value is string => typeof value === 'string')
+        .sort();
+      return { kind: 'exhausted', label: leg.label, until: leg.limited_until ?? resets.at(-1) ?? null };
     }
   }
   for (const leg of usage.legs) {
-    const percent = leg.quota?.weekly?.percent;
-    if (leg.active && typeof percent === 'number' && percent >= LLM_QUOTA_ALMOST_OUT_PERCENT) {
+    const percents = [leg.quota?.rolling?.percent, leg.quota?.weekly?.percent, leg.quota?.monthly?.percent]
+      .filter((value): value is number => typeof value === 'number');
+    const percent = percents.length > 0 ? Math.max(...percents) : undefined;
+    if (leg.active && percent !== undefined && percent >= LLM_QUOTA_ALMOST_OUT_PERCENT) {
       return { kind: 'almost', label: leg.label, percent: Math.round(percent) };
     }
   }
