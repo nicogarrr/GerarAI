@@ -255,5 +255,45 @@
   "colToggle": {
     "button": "Columns",
     "reset": "Reset"
+  },
+  "dataState": {
+    "loading": "Loading data…",
+    "loadingHint": "We are fetching the data. If it takes too long, we will say so right here with a retry option: you will not be left staring at a blank screen.",
+    "errorTitle": "The data could not be loaded",
+    "errorHint": "The read failed. That does not mean there is no data: retry in a few seconds.",
+    "errorBeginnerHint": "A loading error is not the same as “there is nothing here”: your data is still there, we just could not fetch it now.",
+    "emptyTitle": "Nothing here yet",
+    "emptyHint": "When there is data, it will appear in this section.",
+    "emptyBeginnerHint": "This is genuinely empty, not a failure: follow the first step and this section will start to fill up.",
+    "staleTitle": "You are viewing saved data",
+    "staleHint": "We could not refresh it now, so you are seeing the last copy we had, with its date.",
+    "staleBeginnerHint": "The data is real, but it is from the date shown: keep that in mind before deciding with it.",
+    "staleBadge": "Old data",
+    "source": "Source: {source}",
+    "sourceUnknown": "Source not declared",
+    "sourceLink": "View source",
+    "asOf": "Data from {date}",
+    "ageNow": "just now",
+    "ageUnknown": "date not recorded",
+    "ageFuture": "future date: check the source",
+    "provenanceHint": "The label says where the data comes from: official if it comes from the original source, inferred if we calculated or estimated it. The date says how old it is.",
+    "provenance": {
+      "official": "OFFICIAL",
+      "inferred": "INFERRED",
+      "noData": "NO DATA",
+      "unknown": "PROVENANCE NOT DECLARED"
+    },
+    "age": {
+      "minuteOne": "{n} minute ago",
+      "minuteOther": "{n} minutes ago",
+      "hourOne": "{n} hour ago",
+      "hourOther": "{n} hours ago",
+      "dayOne": "{n} day ago",
+      "dayOther": "{n} days ago",
+      "monthOne": "{n} month ago",
+      "monthOther": "{n} months ago",
+      "yearOne": "{n} year ago",
+      "yearOther": "{n} years ago"
+    }
   }
 }
