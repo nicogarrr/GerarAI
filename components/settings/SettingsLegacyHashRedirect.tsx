@@ -12,8 +12,8 @@ const HASH_TO_PAGE: Record<string, string> = {
   idioma: '/settings/perfil',
   usuario: '/settings/perfil',
   divisa: '/settings/perfil',
-  ibkr: '/settings/conexiones',
-  telegram: '/settings/conexiones',
+  ibkr: '/settings/conexiones#ibkr',
+  telegram: '/settings/conexiones#telegram',
   dca: '/settings/dca-alertas',
   llm: '/settings/ia',
   fiscal: '/settings/fiscalidad',
@@ -22,8 +22,13 @@ const HASH_TO_PAGE: Record<string, string> = {
 export default function SettingsLegacyHashRedirect() {
   const router = useRouter();
   useEffect(() => {
-    const target = HASH_TO_PAGE[window.location.hash.slice(1)];
-    if (target) router.replace(target);
+    const redirect = () => {
+      const hash = window.location.hash.slice(1);
+      if (Object.hasOwn(HASH_TO_PAGE, hash)) router.replace(HASH_TO_PAGE[hash]);
+    };
+    redirect();
+    window.addEventListener('hashchange', redirect);
+    return () => window.removeEventListener('hashchange', redirect);
   }, [router]);
   return null;
 }

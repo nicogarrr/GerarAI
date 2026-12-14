@@ -370,6 +370,7 @@
     "saved": "Mode saved."
   },
   "sourcesHealth": {
+    "link": "Sources",
     "title": "Data source health",
     "overallHealthy": "All good",
     "overallDegraded": "Some sources have problems",

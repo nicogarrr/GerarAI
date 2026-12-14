@@ -6,6 +6,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+// @ts-expect-error TS5097: Node ejecuta directamente el mapa de rutas en TypeScript.
+import { legacyRedirect } from '../lib/routing/legacy-redirects.ts';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -134,7 +136,7 @@ describe('ajustes', () => {
     assert.match(dropdown, /router\.push\("\/settings\/ia"\)/);
     assert.match(dropdown, /t\('shell.user.aiModel'\)/);
     assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/shell.json', 'utf8')).user.aiModel, 'Modelo de IA');
-    assert.match(read('next.config.ts'), /source: '\/research\/settings', destination: '\/settings'/);
+    assert.equal(legacyRedirect('/research/settings'), '/settings');
     // Enlaces antiguos /settings#<sección> redirigen a su página real.
     const redirect = read('components/settings/SettingsLegacyHashRedirect.tsx');
     assert.match(redirect, /llm: '\/settings\/ia'/);
