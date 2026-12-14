@@ -23,32 +23,51 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
             valid = [];
             rebuildReset = row.snapshot_date;
         }
+        // La foto base real (la primera de la serie o la primera tras un
+        // corte) llega del backend con daily_return/cumulative_twr a null:
+        // no hay retorno que enlazar, pero su valor es real y es el primer
+        // punto del gráfico. Exigirle retorno dejaba la serie un punto más
+        // corta y, con base + una foto, el gráfico vacío pese a haber dos
+        // valoraciones completas. Solo vale como arranque: el retorno de la
+        // foto siguiente tiene que cuadrar contra ella (abajo).
+        const isBase = row.daily_return === null && row.cumulative_twr === null;
         if (row.base_currency !== currency || row.pricing_coverage !== 1 ||
             !Number.isFinite(row.total_value_base) || row.total_value_base <= 0 ||
             !Number.isFinite(row.net_external_flow_base) ||
-            row.daily_return === null || !Number.isFinite(row.daily_return) ||
-            row.cumulative_twr === null || !Number.isFinite(row.cumulative_twr) ||
+            (!isBase && (row.daily_return === null || !Number.isFinite(row.daily_return) ||
+            row.cumulative_twr === null || !Number.isFinite(row.cumulative_twr))) ||
             !/^\d{4}-\d{2}-\d{2}$/.test(row.snapshot_date)) {
             valid = [];
+            if (!isRebuildBase(row)) rebuildReset = null;
+            continue;
+        }
+        if (isBase) {
+            // Una base nueva corta lo anterior: lo de antes no se puentea.
+            valid = [row];
             if (!isRebuildBase(row)) rebuildReset = null;
             continue;
         }
         const prior = valid.at(-1);
         if (prior) {
             const impliedReturn = (row.total_value_base - row.net_external_flow_base) / prior.total_value_base - 1;
-            const impliedTwr = (1 + (prior.cumulative_twr as number)) * (1 + row.daily_return) - 1;
-            if (Math.abs(impliedReturn - row.daily_return) > 1e-7 ||
-                Math.abs(impliedTwr - row.cumulative_twr) > 1e-7) {
+            // Tras una base el acumulado previo es 0 por definición.
+            const impliedTwr = (1 + (prior.cumulative_twr ?? 0)) * (1 + (row.daily_return as number)) - 1;
+            if (Math.abs(impliedReturn - (row.daily_return as number)) > 1e-7 ||
+                Math.abs(impliedTwr - (row.cumulative_twr as number)) > 1e-7) {
                 valid = [];
                 rebuildReset = null;
             }
         }
         valid.push(row);
     }
-    if (valid.length < 2) return undefined;
+    // Dos puntos reales como mínimo y al menos un retorno que los enlace:
+    // dos bases seguidas ya se redujeron a la última, así que esto exige
+    // base + foto con retorno cuadrado, o dos fotos con retorno.
+    if (valid.length < 2 || valid.at(-1)?.daily_return === null) return undefined;
     return {
         dates: valid.map((r) => r.snapshot_date), nav: valid.map((r) => r.total_value_base),
-        daily_returns: valid.map((r) => r.daily_return as number),
+        // Solo retornos reales: la foto base (null) no aporta ninguno.
+        daily_returns: valid.flatMap((r) => r.daily_return === null ? [] : [r.daily_return]),
         twr: valid.at(-1)?.cumulative_twr as number,
         start_date: valid[0].snapshot_date, end_date: valid.at(-1)?.snapshot_date as string,
         // null = la serie no empieza en un corte de reconstrucción.
