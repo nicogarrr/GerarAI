@@ -18,8 +18,9 @@ from app.core.i18n import generation_language
 from app.core.local_date import local_today
 from app.models import AlertAnalysis, Company, NewsEvent, Position, ResearchAlert, WatchItem
 from app.services.date_format import readable_date
+from app.services.news_relevance import distinctive_terms, is_promotional_noise
 from app.services.notification_service import NotificationService
-from app.services.ticker_news_lane import _NAME_NOISE, VERIFIED_ALIASES
+from app.services.ticker_news_lane import VERIFIED_ALIASES
 
 VERSION = "tracked-news-v1"
 MAX_AGE = timedelta(hours=48)
@@ -50,9 +51,13 @@ def _valid_source_url(url: str | None) -> str | None:
 
 
 def _headline_cites(company: Company, headline: str) -> bool:
+    # Mismo criterio distintivo que el feed/triaje (news_relevance): una
+    # palabra genérica del nombre («Banco» en Banco Santander) no cita a la
+    # empresa; «Banco de España anuncia un filing» no puede alertar de SAN.
+    # El ticker como sujeto («ASTS presenta resultados») sí cita: aquí el
+    # titular es el original de la fuente, no la etiqueta que pega el feed.
     ticker = (company.ticker or "").upper()
-    terms = [ticker, *VERIFIED_ALIASES.get(ticker, ())]
-    terms += [w for w in re.split(r"\W+", company.name or "") if len(w) >= 4 and w.lower() not in _NAME_NOISE]
+    terms = [ticker, *distinctive_terms(ticker, company.name, VERIFIED_ALIASES.get(ticker, ()))]
     return any(re.search(rf"(?<![\w]){re.escape(t)}(?![\w])", headline, flags=re.IGNORECASE) for t in terms if t)
 
 
@@ -228,6 +233,18 @@ def evaluate(db: Session, *, now: datetime | None = None, limit: int = 500) -> d
             # Noticias ya ingestadas ligadas al ticker del feed sin citar a la empresa
             # (p. ej. un titular de Novo bajo NVDA): no generan alerta.
             if not is_cnmv and not _headline_cites(company, provenance["source_headline"]):
+                stats["unverified_skips"] += 1
+                continue
+            # Clickbait promocional no crea alerta aunque cite a la empresa y
+            # traiga término de evento («ASTS earnings: is it a buy now?»):
+            # el feed y el triaje ya lo ocultan; crearlo solo inflaba las
+            # abiertas invisibles. Fuentes primarias (SEC/IR/CNMV) exentas,
+            # como en el gate de relevancia del feed.
+            if provenance.get("connector") not in {"sec", "ir", "cnmv"} and is_promotional_noise(
+                headline=provenance["source_headline"],
+                text=event.summary or "",
+                source=event.source,
+            ):
                 stats["unverified_skips"] += 1
                 continue
             fp = _fingerprint(tenant_id, company.id, url)
