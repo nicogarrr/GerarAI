@@ -194,6 +194,7 @@
     "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
     "sendDisabledEmpty": "Type a question to send it.",
     "knowledgePausedNote": "Synthesis unavailable (quota paused): you will receive the literal library passages with their citations.",
+    "libraryAlternative": "Meanwhile, the Library answers with passages and citations without using quota.",
     "tableAria": "Table"
   },
   "suggested": {
