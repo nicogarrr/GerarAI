@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { CircleHelp } from 'lucide-react';
+import { Info } from 'lucide-react';
 
 /**
  * Explicacion a un toque, nunca solo al pasar el raton (A24-2, P1 hover-only).
@@ -34,7 +34,7 @@ export function Explained({
                 className={`inline-flex min-h-11 cursor-pointer items-center gap-1 text-left underline decoration-dotted decoration-gray-500 underline-offset-4 hover:text-gray-200 ${className}`}
             >
                 {children}
-                <CircleHelp aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+                <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-500" />
             </button>
             {open ? (
                 <span id={panelId} className="block max-w-prose pb-1 text-xs leading-5 text-gray-500">

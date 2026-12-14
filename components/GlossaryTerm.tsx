@@ -1,6 +1,6 @@
 'use client';
 
-import { HelpCircle } from 'lucide-react';
+import { Info } from 'lucide-react';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { glossaryEntry, moatGlossaryKey, moatLabel, type GlossaryEntry, type GlossaryKey } from '@/lib/glossary';
@@ -11,7 +11,7 @@ interface GlossaryTermProps {
   k: GlossaryKey;
   /** Texto visible; por defecto, el término del glosario. */
   children?: React.ReactNode;
-  /** Muestra el icono de ayuda junto al texto (por defecto sí). */
+  /** Muestra la viñeta (i) junto al texto (por defecto sí). */
   icon?: boolean;
 }
 
@@ -33,7 +33,7 @@ export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
           className="cursor-help text-left underline decoration-dotted decoration-gray-500 underline-offset-4"
         >
           {children ?? entry.term}
-          {icon ? <HelpCircle aria-hidden="true" className="ml-1 inline h-3 w-3 align-baseline text-gray-500" /> : null}
+          {icon ? <Info aria-hidden="true" className="ml-1 inline h-3 w-3 align-baseline text-gray-500" /> : null}
         </button>
       </TooltipTrigger>
       <TooltipContent>

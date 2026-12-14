@@ -14,7 +14,7 @@ import { financialFormula } from '@/lib/research/financial-display';
 import { frameworkLabel, frameworkTerm } from '@/lib/research/framework-terms';
 import { expectationMetricLabel, reviewStatusLabel } from '@/lib/research/expectation-labels';
 import { ExpectationsList, type ExpectationRow } from '@/components/research/ExpectationsList';
-import { BarChart3, BrainCircuit, CircleHelp, GitBranch } from 'lucide-react';
+import { BarChart3, BrainCircuit, GitBranch, Info } from 'lucide-react';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { MutationForm } from '@/components/forms/MutationForm';
 import ScenarioAssumptions from '@/components/research/ScenarioAssumptions';
@@ -430,7 +430,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           <ul className="space-y-2 text-sm">
             {model.what_must_be_true.map((item) => (
               <li key={item.id} className="flex gap-2 text-gray-300">
-                <CircleHelp aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
                 <span><span className="block text-xs text-gray-400">{modelConditionState(item, waccHasSource(model.assumptions.wacc), ti)}</span>{conditionInSpanish(item, model.market_opportunity?.constraints?.binding_constraint, waccHasSource(model.assumptions.wacc), ti, fmt, locale)}</span>
               </li>
             ))}
