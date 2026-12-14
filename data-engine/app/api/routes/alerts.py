@@ -28,7 +28,7 @@ from app.schemas import (
     ResearchAlertOut,
 )
 from app.services.alert_rule_service import AlertRuleService
-from app.services.alert_triage import SEVERITIES, is_open, triage
+from app.services.alert_triage import OPPORTUNITY_PREFIXES, SEVERITIES, is_open, triage
 
 logger = logging.getLogger(__name__)
 from app.services.company_resolver import resolve_company
@@ -613,6 +613,17 @@ def _alert_sample(db, statement, now, limit):
     histórico de 2.000 filas. Los totales nunca leen de esta muestra.
     """
     expired = (ResearchAlert.status == "snoozed") & (ResearchAlert.snoozed_until <= now)
+    # No gastar la muestra en oportunidades automáticas que el triaje
+    # nunca considera prioritarias. Las reglas explícitas conservan su rango.
+    kind = func.lower(ResearchAlert.alert_type)
+    # Descartar en bloque el resto de familias sin evaluar cada LIKE.
+    initial = min(map(len, OPPORTUNITY_PREFIXES))
+    heads = sorted({prefix[:initial] for prefix in OPPORTUNITY_PREFIXES})
+    automatic = (
+        func.substr(kind, 1, initial).in_(heads)
+        & or_(*(kind.startswith(prefix, autoescape=True) for prefix in OPPORTUNITY_PREFIXES))
+        & ResearchAlert.metadata_["alert_rule_id"].as_string().is_(None)
+    )
     ranked = statement.order_by(
         case(
             (or_(ResearchAlert.status == "open", expired), 0),
@@ -621,8 +632,10 @@ def _alert_sample(db, statement, now, limit):
             else_=3,
         ),
         case(
-            (ResearchAlert.severity == "critical", 0),
-            (ResearchAlert.severity == "high", 1),
+            (
+                ResearchAlert.severity.in_(("critical", "high")),
+                case((automatic, 2), (ResearchAlert.severity == "critical", 0), else_=1),
+            ),
             (ResearchAlert.severity == "medium", 2),
             (ResearchAlert.severity == "low", 3),
             else_=4,
