@@ -85,6 +85,9 @@ export default async function HoyPage() {
                             <p className="mt-4 text-sm text-gray-400">
                                 {t('markets.hoy.actualizado', {
                                     time: fmt.formatUserDateTime(pulso.actualizadoEn * 1000, {
+                                        day: 'numeric',
+                                        month: 'short',
+                                        year: 'numeric',
                                         hour: '2-digit',
                                         minute: '2-digit',
                                     }),
@@ -117,11 +120,12 @@ export default async function HoyPage() {
                     {pulso.vix ? (
                         <section aria-label={t('markets.hoy.volatilidad')} className="mt-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
                             <div className="flex items-baseline justify-between gap-3">
-                                <h2 className="text-sm font-semibold text-gray-200">{t('markets.hoy.volatilidad')}</h2>
+                                <h2 className="text-sm font-semibold text-gray-200">{t('markets.hoy.volatilidad')} <span className="font-normal text-gray-400">· {t('markets.hoy.vixRiesgo')}</span></h2>
                                 <p className="text-sm tabular-nums text-gray-200">
                                     {fmt.formatNumber(pulso.vix.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     {' · '}
-                                    <span className={changeToneClass(pulso.vix.changePercent)}>{pct(pulso.vix.changePercent)}</span>
+                                    {/* VIX en positivo = más volatilidad: tono de riesgo, no verde. */}
+                                    <span className={changeToneClass(pulso.vix.changePercent, true)}>{pct(pulso.vix.changePercent)}</span>
                                 </p>
                             </div>
                         </section>
