@@ -66,16 +66,16 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         const hijos = NAV_SECTIONS.flatMap((section) => section.items.flatMap((item) => (item.children ?? []).map((child) => child.href)));
         expect(hijos).toEqual(expect.arrayContaining([
             '/portfolio/intelligence', '/risk', '/taxes', '/calendar', '/corporate-actions',
-            '/portfolio/stress', '/portfolio/what-if', '/alerts',
+            '/portfolio/stress', '/portfolio/what-if', '/portfolio/laboratorio', '/alerts',
             '/screener', '/propicks', '/insider', '/watchlist',
             '/ownership', '/temas', '/cuellos', '/inversores', '/inversores/cartas', '/inversores/aprender',
             '/macro-calendar', '/cripto',
             '/research/news', '/recomendaciones', '/track-record', '/knowledge',
             '/plan', '/dca',
         ]));
-        // 7 hubs + 26 hijos (entra Biblioteca; la demo sale del lateral,
-        // duplicaba el menú del avatar).
-        expect(menu.length + hijos.length).toBe(33);
+        // 7 hubs + 27 hijos (Biblioteca hija de Investigación y Laboratorio
+        // P13 hijo de Cartera; la demo sale del lateral, duplicaba el avatar).
+        expect(menu.length + hijos.length).toBe(34);
         expect(hijos).not.toContain('/paper-trading');
         expect(sectionForRoute('/knowledge')).toBe('/research');
         expect(hijos).not.toContain('/research/sources');
