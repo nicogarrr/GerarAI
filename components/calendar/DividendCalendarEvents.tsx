@@ -1,9 +1,9 @@
 import Link from 'next/link';
 
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
-import { Badge } from '@/components/ui/badge';
 import type { DividendCalendar, DividendCalendarEvent } from '@/lib/actions/catalysts.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
+import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 
 function groupByDate(events: DividendCalendarEvent[]): [string, DividendCalendarEvent[]][] {
   const groups = new Map<string, DividendCalendarEvent[]>();
@@ -24,33 +24,42 @@ export async function DividendCalendarEvents({ calendar }: { calendar: DividendC
   const groups = groupByDate(calendar.events);
   const degraded = calendar.status !== 'ok';
 
+  const notices = [
+    degraded
+      ? ti(calendar.status === 'unavailable'
+          ? 'calendar.dividends.degradedUnavailable'
+          : 'calendar.dividends.degradedPartial')
+      : null,
+    calendar.stale_days?.length
+      ? ti('calendar.dividends.staleCopy', {
+          days: calendar.stale_days.map((day) => f.formatMarketDate(day, { day: 'numeric', month: 'short' })).join(', '),
+        })
+      : null,
+  ].filter((notice): notice is string => notice !== null);
+
   return (
     <>
-      {degraded || calendar.stale_days?.length ? (
-        <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
-          {degraded ? (calendar.status === 'unavailable'
-            ? ti('calendar.dividends.degradedUnavailable')
-            : ti('calendar.dividends.degradedPartial')) : null}
-          {degraded && calendar.stale_days?.length ? ' ' : null}
-          {calendar.stale_days?.length ? ti('calendar.dividends.staleCopy', {
-            days: calendar.stale_days.map((day) => f.formatMarketDate(day, { day: 'numeric', month: 'short' })).join(', '),
-          }) : null}
-        </p>
+      {notices.length > 0 ? (
+        <div className="flex justify-end">
+          <CalendarInfoTip label={ti('calendar.dividends.headerTitle')} alert alertLabel={ti('calendar.notices.alertLabel')}>
+            {notices.map((notice) => <p key={notice} role="status">{notice}</p>)}
+          </CalendarInfoTip>
+        </div>
       ) : null}
 
       {groups.length === 0 ? (
         degraded ? null : <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">{ti('calendar.dividends.emptyRange')}</p>
       ) : (
-        <ol className="flex flex-col gap-4">
+        <ol className="flex flex-col gap-3">
           {groups.map(([day, events]) => (
-            <li className="rounded-lg border border-gray-800 bg-surface-1 p-4" key={day}>
+            <li className="rounded-lg border border-gray-800 bg-surface-1 p-3" key={day}>
               <h2 className="text-sm font-semibold text-gray-200 first-letter:uppercase">
                 {f.formatMarketDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}
               </h2>
-              <ul className="mt-3 flex flex-col gap-3">
+              <ul className="mt-2 flex flex-col gap-2">
                 {events.map((event, index) => (
                   <li className="flex items-start gap-3" key={`${event.symbol}-${event.date}-${event.amount ?? 'nd'}-${index}`}>
-                    <CompanyLogo className="size-10 shrink-0 rounded-lg" name={event.company ?? event.symbol} ticker={event.symbol} />
+                    <CompanyLogo className="size-9 shrink-0 rounded-lg" name={event.company ?? event.symbol} ticker={event.symbol} />
                     <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
                       <Link
                         className="inline-flex min-h-11 items-center -mx-1.5 px-1.5 font-mono font-semibold text-teal-300 hover:text-teal-200 sm:min-h-0"
@@ -59,21 +68,18 @@ export async function DividendCalendarEvents({ calendar }: { calendar: DividendC
                         {event.symbol}
                       </Link>
                       <span className="text-gray-100">{event.company ?? ti('calendar.dividends.companyMissing')}</span>
-                      <span className="text-gray-400">
-                        {event.amount != null
-                          ? ti('calendar.dividends.amountPerShare', {
-                              amount: f.formatNumber(event.amount, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
-                            })
-                          : ti('calendar.dividends.amountMissing')}
-                      </span>
+                      {event.amount != null ? (
+                        <span className="text-gray-400">
+                          {ti('calendar.dividends.amountPerShare', {
+                            amount: f.formatNumber(event.amount, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
+                          })}
+                        </span>
+                      ) : null}
                       {event.payment_date ? (
                         <span className="text-gray-500">
                           {ti('calendar.dividends.paymentDate', { date: f.formatMarketDate(event.payment_date) })}
                         </span>
                       ) : null}
-                      <Badge variant="outline" className="border-gray-700 font-normal text-gray-400">
-                        {ti('calendar.dividends.source')}
-                      </Badge>
                     </div>
                   </li>
                 ))}
