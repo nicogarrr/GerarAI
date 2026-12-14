@@ -28,7 +28,14 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
     t?: TranslateFn;
     locale?: 'es' | 'en';
 }) {
-    const stateKey = leg.active ? leg.state : 'off';
+    // Cualquier ventana al 100 % (o rate-limited) limita igual, diga lo que
+    // diga `state`: con la mensual agotada y la semanal libre el panel decía
+    // «Operativo» (2026-12-14). Defensa en cliente además del backend.
+    const quotaExhausted = [leg.quota?.rolling, leg.quota?.weekly, leg.quota?.monthly].some(
+        (window) => window?.status === 'rate-limited'
+            || (typeof window?.percent === 'number' && window.percent >= 100),
+    );
+    const stateKey = !leg.active ? 'off' : quotaExhausted ? 'limited' : leg.state;
     const stateClass =
         stateKey === 'ok' ? 'bg-emerald-900/50 text-emerald-300' :
         stateKey === 'limited' ? 'bg-gray-700/50 text-gray-400' :
@@ -37,15 +44,27 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
     // timeZone formatea en la zona del PROCESO (UTC en el servidor, Madrid en
     // el navegador), el texto SSR no casa con el del cliente y React rompe la
     // hidratación (#418 en cada carga de /settings; medido en prod 8-nov-2026).
-    const until = leg.limited_until
-        ? formatUserDateTime(leg.limited_until, DATE_TIME_OPTS, undefined, locale)
-        : null;
     const weekly = leg.quota?.weekly;
     const monthly = leg.quota?.monthly;
     const weeklyPercent = percent(weekly?.percent);
     const monthlyPercent = percent(monthly?.percent);
+    // «Limitado hasta»: la fecha del backend o, si falta, la renovación más
+    // tardía de las ventanas agotadas (la mensual manda sobre la semanal).
+    const exhaustedResets = [leg.quota?.rolling, weekly, monthly]
+        .filter((window) => window?.status === 'rate-limited'
+            || (typeof window?.percent === 'number' && window.percent >= 100))
+        .map((window) => window?.resetsAt)
+        .filter((value): value is string => typeof value === 'string')
+        .sort();
+    const untilRaw = leg.limited_until ?? exhaustedResets.at(-1) ?? null;
+    const until = untilRaw
+        ? formatUserDateTime(untilRaw, DATE_TIME_OPTS, undefined, locale)
+        : null;
     const resetsAt = typeof weekly?.resetsAt === 'string'
         ? formatUserDateTime(weekly.resetsAt, DATE_TIME_OPTS, undefined, locale)
+        : null;
+    const monthlyResetsAt = typeof monthly?.resetsAt === 'string'
+        ? formatUserDateTime(monthly.resetsAt, DATE_TIME_OPTS, undefined, locale)
         : null;
     const limits = leg.published_limits
         ? Object.values(leg.published_limits).map((l) => l.rpd).filter((v): v is number => typeof v === 'number')
@@ -79,7 +98,7 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
                 <div className="mt-2">
                     <div className="flex justify-between text-xs text-gray-400">
                         <span>{t('settings.llm.usage.monthly')}</span>
-                        <span>{monthlyPercent}%</span>
+                        <span>{monthlyPercent}%{monthlyResetsAt ? ` · ${t('settings.llm.usage.resetsAt', { date: monthlyResetsAt })}` : ''}</span>
                     </div>
                     <div className="mt-1 h-2 rounded bg-gray-800">
                         <div className="h-2 rounded bg-indigo-500" style={{ width: `${Math.min(100, monthlyPercent)}%` }} />
