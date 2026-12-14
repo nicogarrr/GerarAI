@@ -183,7 +183,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod }: { promise: P
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promise: Props['scores']; chartPeriod: string; totalGain: number | null; baseCurrency: string }) {
+function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentValue }: { promise: Props['scores']; chartPeriod: string; totalGain: number | null; baseCurrency: string; currentValue: number }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores } = use(promise);
@@ -202,9 +202,17 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
             {chartData.length < 2 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-gray-800 p-4 text-center text-sm text-gray-500">
                     <p>{ti('portfolio.tabs.noChartShort')}</p>
-                    {/* Acción: la serie se reconstruye con valoraciones; las
-                        posiciones dicen cuáles tienen datos y cuáles no. */}
-                    <Link prefetch={false} href="/portfolio?tab=posiciones" className="inline-flex min-h-[44px] items-center text-sm font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">
+                    {/* El valor actual sí existe (es el del resumen): se ancla
+                        aquí para que el hueco no se lea como «sin cartera» ni
+                        haga falta un N/D. No se dibuja ningún punto inventado. */}
+                    {currentValue > 0 ? (
+                        <p className="text-base font-semibold tabular-nums text-gray-200">
+                            {ti('portfolio.tabs.noChartCurrent', { value: f.formatMoney(currentValue, baseCurrency) })}
+                        </p>
+                    ) : null}
+                    {/* Acción: en Historial vive la reconstrucción de la serie
+                        (TwrRebuildSection); Posiciones no arregla el gráfico. */}
+                    <Link prefetch={false} href="/portfolio?tab=historial" className="inline-flex min-h-[44px] items-center text-sm font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">
                         {ti('portfolio.tabs.noChartAction')}
                     </Link>
                 </div>
@@ -451,7 +459,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                             {/* Gráfico de área + aviso de reconstrucción */}
                             <Suspense fallback={<TimedTabFallback skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
-                                <NavChartBody promise={scores} chartPeriod={chartPeriod} totalGain={summary.totalGain} baseCurrency={summary.baseCurrency} />
+                                <NavChartBody promise={scores} chartPeriod={chartPeriod} totalGain={summary.totalGain} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} />
                             </Suspense>
                         </div>
 
