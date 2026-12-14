@@ -56,11 +56,17 @@ export interface HomeLayout {
     hidden: HomeBlock[];
 }
 
-/** Orden histórico de Inicio: sin preferencia guardada, esto es lo que se ve. */
+/**
+ * Inicio por defecto sin preferencia guardada: vista minima enfocada
+ * (hoy, cartera y alertas), no los diez bloques apilados duplicando
+ * Cartera/Watchlist/Noticias en la primera pantalla. «Completa» sigue
+ * existiendo como preset en Personalizar y quien ya guardo una vista
+ * no se ve afectado.
+ */
 export const DEFAULT_HOME_LAYOUT: HomeLayout = {
-    view: 'completa',
-    order: [...HOME_BLOCKS],
-    hidden: [],
+    view: 'minima',
+    order: ['today', 'portfolio', 'alerts', 'watchlist', 'market', 'calendar', 'opportunities', 'news', 'attention', 'onboarding'],
+    hidden: ['watchlist', 'market', 'calendar', 'opportunities', 'news', 'attention', 'onboarding'],
 };
 
 const PRESETS: Record<HomePresetView, { order: HomeBlock[]; hidden: HomeBlock[] }> = {
@@ -157,9 +163,9 @@ export function parseHomeLayout(spec: unknown): HomeLayout | null {
 }
 
 export function isDefaultHomeLayout(layout: HomeLayout): boolean {
-    return layout.view === 'completa'
+    return layout.view === DEFAULT_HOME_LAYOUT.view
         && sameBlocks(layout.order, DEFAULT_HOME_LAYOUT.order)
-        && layout.hidden.length === 0;
+        && sameBlocks(layout.hidden, DEFAULT_HOME_LAYOUT.hidden);
 }
 
 export function visibleHomeBlocks(layout: HomeLayout): HomeBlock[] {
