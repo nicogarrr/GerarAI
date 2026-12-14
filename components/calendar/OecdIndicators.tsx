@@ -25,7 +25,7 @@ export function OecdIndicatorRow({ item, ti = esT, valueLabel }: {
                 <p className="text-xs text-gray-400">{ti('calendar.macro.oecdUnit')} · {ti('calendar.macro.oecdPeriod', { period: item.periodo })}</p>
             ) : null}
             {item.estado === 'desfasado' && item.periodo ? (
-                <p role="status" className="text-xs text-amber-300">{ti('calendar.macro.oecdStale', { period: item.periodo })}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.oecdStale', { period: item.periodo })}</p>
             ) : null}
         </li>
     );

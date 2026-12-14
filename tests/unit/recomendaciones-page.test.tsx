@@ -35,9 +35,13 @@ vi.mock('@/lib/actions/recommendations.actions', () => ({
     missing: tickers,
     unavailable: false,
   }),
+  getRecommendationsHistory: async () => ({ history: null, unavailable: true }),
 }));
 vi.mock('@/components/research/RecommendationsRanking', () => ({
   RecommendationsRanking: () => <div data-testid="ranking-stub" />,
+}));
+vi.mock('@/components/research/RecommendationsHistoryPanel', () => ({
+  RecommendationsHistoryPanel: () => <div data-testid="history-stub" />,
 }));
 
 import RecomendacionesPage from '@/app/(root)/recomendaciones/page';

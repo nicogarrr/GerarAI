@@ -34,7 +34,7 @@ export function CensusIndicatorRow({ item, ti = esT, valueLabel, updatedLabel }:
                 <p className="text-xs text-gray-400">{ti(names.unit)} · {ti('calendar.macro.censusPeriod', { period: item.periodo })}</p>
             ) : null}
             {item.estado === 'desfasado' && item.periodo ? (
-                <p role="status" className="text-xs text-amber-300">{ti('calendar.macro.censusStale', { period: item.periodo })}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.censusStale', { period: item.periodo })}</p>
             ) : null}
             <p className="text-xs text-gray-400">
                 <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={item.fuente_url} target="_blank" rel="noopener noreferrer">{ti('calendar.macro.censusSource')}</a>

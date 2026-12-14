@@ -230,7 +230,7 @@ function AlertRow({
     const detailId = `alert-detail-${alert._id}`;
     const status = snoozed ? ti('alerts.list.snoozedUntil', { date: f.formatUserDate(alert.snoozedUntil) }) : fired ? ti('alerts.view.statusFired') : ti('alerts.view.statusActive');
     const tone = snoozed
-        ? 'border-amber-800 text-amber-300'
+        ? 'border-gray-700 text-gray-300'
         : fired
           ? 'border-teal-700 text-teal-300'
           : 'border-gray-700 text-gray-400';

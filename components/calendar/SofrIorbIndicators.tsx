@@ -49,7 +49,7 @@ export function SofrIorbSection({ data, ti = esT, formatPct, formatSpread, forma
                 </>
             )}
             {hasPair && data.status === 'desfasado' ? (
-                <p role="status" className="mt-2 text-xs text-amber-300">{ti('calendar.macro.sofrIorbStale')}</p>
+                <p role="status" className="mt-2 text-xs text-gray-400">{ti('calendar.macro.sofrIorbStale')}</p>
             ) : null}
             {data !== null ? (
                 <p className="mt-2 text-xs text-gray-400">

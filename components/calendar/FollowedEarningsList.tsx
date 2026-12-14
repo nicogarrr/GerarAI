@@ -177,7 +177,7 @@ export function FollowedEarningsRow({ event, materialsSlot, ti = esT, today }: {
                     )}
                     {label ? <span>{label}</span> : null}
                     {event.confirmed === false ? (
-                        <span className="rounded border border-amber-800/60 px-1.5 py-0.5 text-xs text-amber-300">{ti('calendar.earnings.estimated')}</span>
+                        <span className="rounded border border-gray-700 px-1.5 py-0.5 text-xs text-gray-400">{ti('calendar.earnings.estimated')}</span>
                     ) : null}
                 </p>
                 {live ? (

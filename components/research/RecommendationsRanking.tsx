@@ -53,7 +53,7 @@ const SCORE_BLOCK_BAR: Record<ScoreBlock, string> = {
 
 const VERDICT_BADGE: Record<Recommendation['verdict'], string> = {
   estudiar: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30',
-  vigilar: 'bg-amber-500/15 text-amber-300 ring-amber-500/30',
+  vigilar: 'bg-sky-500/15 text-sky-300 ring-sky-500/30',
   no_prioritaria: 'bg-gray-500/15 text-gray-300 ring-gray-500/30',
   sin_base: 'bg-gray-500/15 text-gray-400 ring-gray-500/30',
 };

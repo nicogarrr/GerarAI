@@ -46,7 +46,7 @@ export function EurostatIndicatorRow({ item, ti = esT, locale = 'es', valueLabel
                 <p className="text-xs text-gray-400">{ti(names.unit)} · {ti('calendar.macro.eurostatPeriod', { period })}</p>
             ) : null}
             {item.estado === 'desfasado' && period ? (
-                <p role="status" className="text-xs text-amber-300">{ti('calendar.macro.eurostatStale', { period })}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.eurostatStale', { period })}</p>
             ) : null}
             <p className="text-xs text-gray-400">
                 <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={item.fuente_url} target="_blank" rel="noopener noreferrer">{ti('calendar.macro.eurostatSource')}</a>

@@ -88,7 +88,7 @@ function StatusLine({ item }: { item: RadarDcaOpportunity }) {
                 </span>
             )}
             {item.price_verified === false && (
-                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                <span className="rounded-full bg-gray-700/40 px-2 py-0.5 text-gray-300">
                     {t('propicks.radarDca.priceUnverified')}
                 </span>
             )}
