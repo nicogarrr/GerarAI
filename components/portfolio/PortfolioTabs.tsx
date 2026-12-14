@@ -4,7 +4,6 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import { memo, use, useState, useMemo, Suspense, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useActiveTabVisible } from './use-active-tab-visible';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import dynamic from 'next/dynamic';
 import PortfolioDataNotice, { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
@@ -237,7 +236,7 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentVa
             ) : (
             // Justo bajo el pliegue a 390px (top 864px medido): recharts no
             // se descarga hasta que el gráfico asoma al viewport.
-            <LazyMount className="h-full" rootMargin="400px" fallback={<NavChartLoading />}>
+            <LazyMount className="h-full" rootMargin="400px" fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavChartLoading />} />}>
                 <PortfolioNavChart data={chartData} positive={totalGain !== null && totalGain >= 0} currency={baseCurrency} />
             </LazyMount>
             )}
@@ -291,7 +290,6 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
     const tabParam = searchParams.get('tab');
     const [activeTab, setActiveTab] = useState<PortfolioTab>(() => normalizeTab(tabParam));
 
-    const tabViewportRef = useActiveTabVisible(activeTab);
 
     // Navegación cliente posterior a la hidratación (atrás/adelante,
     // enlaces con ?tab=): sincroniza el estado con la URL. Se ajusta durante
@@ -392,7 +390,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     debajo de su texto en móvil y se leían solapadas; con
                     ancho propio la tira desplaza en horizontal y cada
                     etiqueta se lee entera. */}
-                <div ref={tabViewportRef} role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="min-w-0 max-w-full overflow-x-clip pb-1">
+                <div role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="min-w-0 max-w-full overflow-x-clip pb-1">
                     <TabsList className="mb-4 max-sm:scroll-px-3">
                     <TabsTrigger
                         value="resumen"
