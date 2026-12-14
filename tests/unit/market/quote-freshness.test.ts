@@ -65,6 +65,16 @@ describe('sanitizeFinnhubQuote / mapBackendYahooQuote', () => {
         expect(sanitizeFinnhubQuote(null, now)).toBeNull();
         expect(sanitizeFinnhubQuote({ c: 10, pc: 9 }, now)).toBeNull(); // sin t no hay frescura demostrable
     });
+    it('campos ausentes viajan como null, nunca como 0 inventado (Finnhub y Yahoo)', () => {
+        // Solo cierre previo: sin precio actual ni cambio ni OHLC que pintar.
+        const finnhub = sanitizeFinnhubQuote({ pc: 9, t: sec(utc(28, 15, 0)) }, now);
+        expect(finnhub).toMatchObject({ c: null, d: null, dp: null, h: null, l: null, o: null, pc: 9 });
+        const yahoo = mapBackendYahooQuote({ pc: 4, cd: '2026-10-27' });
+        expect(yahoo).toMatchObject({ c: null, d: null, dp: null, h: null, l: null, o: null, pc: 4 });
+        // Un 0 real del proveedor se conserva como 0 (no se confunde con ausencia).
+        expect(sanitizeFinnhubQuote({ c: 10, d: 0, dp: 0, pc: 10, t: sec(utc(28, 15, 0)) }, now))
+            .toMatchObject({ d: 0, dp: 0 });
+    });
     it('Yahoo del backend: sin hora, solo con la fecha exacta de la vela; fecha imposible => null', () => {
         const q = mapBackendYahooQuote({ c: 5, d: 'x' as unknown as number, dp: Number.NaN, pc: 4, cd: '2026-10-27' });
         expect(q).toMatchObject({ source: 'Yahoo Finance', t: null, kind: 'close', closeDate: '2026-10-27', d: null, dp: null }); // sin cambio valido: null, no 0,00 %
