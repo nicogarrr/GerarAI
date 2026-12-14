@@ -26,19 +26,15 @@ export async function DividendCalendarEvents({ calendar }: { calendar: DividendC
 
   return (
     <>
-      {degraded ? (
-        <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
-          {calendar.status === 'unavailable'
+      {degraded || calendar.stale_days?.length ? (
+        <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
+          {degraded ? (calendar.status === 'unavailable'
             ? ti('calendar.dividends.degradedUnavailable')
-            : ti('calendar.dividends.degradedPartial')}
-        </p>
-      ) : null}
-
-      {calendar.stale_days?.length ? (
-        <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
-          {ti('calendar.dividends.staleCopy', {
+            : ti('calendar.dividends.degradedPartial')) : null}
+          {degraded && calendar.stale_days?.length ? ' ' : null}
+          {calendar.stale_days?.length ? ti('calendar.dividends.staleCopy', {
             days: calendar.stale_days.map((day) => f.formatMarketDate(day, { day: 'numeric', month: 'short' })).join(', '),
-          })}
+          }) : null}
         </p>
       ) : null}
 
