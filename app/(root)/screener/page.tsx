@@ -1,5 +1,7 @@
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { quoteObserved } from '@/lib/market/quote-observed';
+import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
+import { priceSourceLabel } from '@/lib/market/price-provenance';
 import { isLatestSessionClose } from '@/lib/market/quote-freshness';
 import type { Metadata } from 'next';
 import { getMarketIndicesResult, getMarketMoversResult } from '@/lib/actions/market.actions';
@@ -253,6 +255,11 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     (latest, row) => (row.priceDate && (!latest || row.priceDate > latest) ? row.priceDate : latest),
     null,
   );
+  // Fuente de la tabla: solo se declara si TODAS las filas leen la misma.
+  // Antes se pintaba Yahoo Finance fijo aunque alguna fila viniera de otro
+  // proveedor: la cabecera contradecia a la propia fila.
+  const rowSources = new Set(rows.map((row) => priceSourceLabel(row.priceSource)).filter(Boolean));
+  const tablePriceSource = rowSources.size === 1 ? [...rowSources][0] : null;
   // Solo se trasladan el sector y el orden validados. Un reintento no
   // debe devolver la lista en otro orden sin que el usuario lo pida.
   const sectorHref = `/screener?sector=${encodeURIComponent(sector)}`;
@@ -418,7 +425,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   una sesión, el aviso sale igual: umbral mínimo. */}
               <ProvenanceLine
                 asOf={latestPriceDate}
-                source={latestPriceDate ? 'Yahoo Finance' : null}
+                source={latestPriceDate ? tablePriceSource : null}
                 staleAfterMs={isLatestSessionClose(latestPriceDate) ? Number.POSITIVE_INFINITY : 1}
                 className="mb-2"
                 explain
@@ -475,6 +482,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                             <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
                             {!isValidCurrencyCode(r.currency) ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
                             <div className="text-sm text-gray-400">{r.priceDate ? t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) }) : quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
+                            <div><PriceProvenanceLine align="end" provenance={{ source: r.priceSource, date: r.priceDate, timestamp: r.priceDate ? null : r.priceAsOf, registeredAt: r.priceRegisteredAt }} /></div>
                           </div>
                         </td>
                         <td data-col="change" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
