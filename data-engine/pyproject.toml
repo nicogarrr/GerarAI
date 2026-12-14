@@ -168,7 +168,15 @@ dev = ["ruff==0.17.6", "pyright==1.1.414"]
 # pin CPU-only (TORCHVISION_CPU_PIN en scripts/sync_requirements.py) y source
 # al indice de PyTorch. pip no la necesita en requirements.txt porque prefiere
 # la wheel +cpu por orden de version local; uv si la fijaba de PyPI.
-constraint-dependencies = ["torch==2.14.1+cpu", "torchvision==0.29.1+cpu"]
+# filelock entra transitiva (torch, huggingface-hub, httpxthrottlecache).
+# 4.2.x arrastra 30 avisos (GHSA-22wc-j8c9-7gxg y el resto del lote); 4.3.0
+# los cierra y los tres padres admiten >=4.3, asi que una constraint basta.
+# Sin ella, `uv lock` incremental deja el pin 4.2.4.
+constraint-dependencies = [
+    "torch==2.14.1+cpu",
+    "torchvision==0.29.1+cpu",
+    "filelock>=4.3.0",
+]
 # Pillow 12.x tiene avisos criticos y 13.0.0 es el primer parche; fastembed (uso solo
 # texto/BM25) declara pillow<13. El override es DELIBERADO y esta probado solo en
 # imports/tests locales (ver PR). Las imagenes lo aplican con un pip --no-deps final.
