@@ -119,7 +119,11 @@ export const config = {
     // landing, las páginas públicas y `/api/*`; el gating de sesión decide
     // por ruta en `requiresSession`. Los ficheros de `public/` (assets,
     // investors, landing) y los de metadata no necesitan CSP ni middleware.
+    // `investors` se acota a ficheros con extensión (las fotos de
+    // public/investors): `/investors/<slug>` sin extensión es el enlace
+    // histórico que legacy-redirects lleva a `/inversores/<slug>`, y con
+    // la exclusión amplia nunca llegaba al middleware y daba 404.
     matcher: [
-        '/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|robots.txt|sitemap.xml|assets|investors|landing).*)',
+        '/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|robots.txt|sitemap.xml|assets|investors/[^/]*[.][^/]*|landing).*)',
     ],
 };
