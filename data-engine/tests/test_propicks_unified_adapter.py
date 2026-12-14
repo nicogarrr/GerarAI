@@ -146,13 +146,28 @@ def test_dca_snapshot_forming_vs_confirmed(db):
     save_snapshot(db, 1, {
         "status": "ok", "formula_version": FORMULA_VERSION, "price_verified": True,
         "price_date": "2026-11-14", "source": "t",
-        "current": {"level": 3, "status": "forming", "signal_date": "2026-11-14"},
+        "current": {"level": 3, "status": "forming", "signal_date": "2026-11-14", "close": 33.25},
         "confirmed": {"level": 4, "status": "confirmed", "signal_date": "2026-10-31"},
     }, now=NOW)
     (it,) = load_unified(db, as_of=AS_OF).items
     assert it.dca.level.value == 3 and it.dca.periodState == "forming"
     assert it.dca.confirmedLevel.value == 4 and it.dca.priceVerified is True
     assert it.dca.formulaVersion == FORMULA_VERSION
+    assert it.dca.level.asOf == "2026-11-14"
+    assert it.dca.confirmedLevel.asOf == "2026-10-31"
+    assert it.dca.scanAsOf == "2026-11-15"
+
+
+def test_unified_does_not_publish_stale_dca_from_a_recent_scan(db):
+    _co(db, 1)
+    _cand(db, _run(db), 1)
+    save_snapshot(db, 1, {
+        "status": "ok", "price_date": "2026-11-12", "price_verified": True,
+        "current": {"level": 4, "status": "forming", "signal_date": "2026-11-12", "close": 2.5},
+    }, now=NOW)
+    (it,) = load_unified(db, as_of=AS_OF).items
+    assert it.dca.status == "stale" and it.dca.level.value is None
+    assert it.dca.priceVerified is None and it.dca.scanAsOf == "2026-11-15"
 
 
 def test_no_dca_snapshot_is_missing_not_zero(db):

@@ -6,8 +6,8 @@ una petición de lectura. Datos públicos de precio por empresa; el filtro
 
 Cada fila separa el mes CONFIRMADO del mes EN FORMACIÓN, con fecha, precio,
 fuente y versión de fórmula. Las empresas con evaluación inválida no son
-oportunidades: cuentan en ``coverage``, no en los items. Un snapshot con
-más de STALE_SCAN_DAYS días sin corrida nueva tampoco es vigente: cuenta en
+oportunidades: cuentan en ``coverage``, no en los items. Una señal con
+barrido o cierre fuera de la ventana vigente tampoco se publica: cuenta en
 ``coverage.stale``. La cobertura es global: no cambia con los filtros de la
 lista (el tamaño filtrado está en ``total``).
 """
@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.tenancy import tenant_filters
 from app.models import Company, Position, WatchItem
-from app.services.propicks_dca_radar import PAGE_SIZE, page_candidates
+from app.services.propicks_dca_radar import PAGE_SIZE, page_candidates, radar_day
 from app.services.propicks_radar_job import universe_company_ids
 from app.services.propicks_radar_quality import quality_for_companies
 from app.services.propicks_radar_store import latest_public_signals
@@ -34,10 +34,6 @@ from app.services.propicks_radar_store import latest_public_signals
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-# Misma regla de vigencia que el núcleo (evaluate_candidate): más de 3 días
-# sin corrida nueva y el snapshot deja de presentarse como oportunidad.
-STALE_SCAN_DAYS = 3
 
 
 def _tracked_symbols(db: Session) -> set[str]:
@@ -74,7 +70,9 @@ def _decimal_or_none(value: object) -> Decimal | None:
     return parsed if parsed.is_finite() else None
 
 
-def _overlay_margin(db: Session, items: list[dict], companies: dict[int, Company]) -> None:
+def _overlay_margin(
+    db: Session, items: list[dict], companies: dict[int, Company], *, as_of: date,
+) -> None:
     """Margen de seguridad canónico ``(V - P) / V`` solo para la página visible.
 
     Antes la oportunidad DCA no traía margen en ninguna fila (0 con margen):
@@ -100,6 +98,10 @@ def _overlay_margin(db: Session, items: list[dict], companies: dict[int, Company
     for item in items:
         company = companies.get(item["_company_id"])
         reading = readings.get(item["_company_id"]) or {}
+        # La fecha de la valoración no se puede deducir de la cotización.
+        valuation_day = radar_day(reading.get("as_of"), through=as_of)
+        if valuation_day is None:
+            continue
         fair = _decimal_or_none(reading.get("value"))
         close = _decimal_or_none(item.get("close"))
         if company is None or fair is None or fair <= 0 or close is None or close <= 0:
@@ -114,7 +116,7 @@ def _overlay_margin(db: Session, items: list[dict], companies: dict[int, Company
         if not Decimal("0.2") <= fair / price <= Decimal("5"):
             continue
         item["margin_of_safety"] = float((fair - price) / fair)
-        item["margin_as_of"] = str(reading.get("as_of") or item.get("price_date") or "") or None
+        item["margin_as_of"] = valuation_day.isoformat()
 
 
 def _overlay_suggested(db: Session, items: list[dict]) -> None:
@@ -197,13 +199,11 @@ def list_radar_opportunities(
         if company is None:
             continue
         payload = signal["payload"]
-        if payload.get("status") != "ok":
-            invalid += 1
-            continue
-        scan_day = date.fromisoformat(signal["scan_date"])
-        if (as_of - scan_day).days > STALE_SCAN_DAYS:
-            # Scan antiguo sin corrida nueva: no es una oportunidad vigente.
+        if payload["status"] == "stale":
             stale += 1
+            continue
+        if payload["status"] != "ok":
+            invalid += 1
             continue
         current = payload.get("current") or {}
         confirmed = payload.get("confirmed") or {}
@@ -275,7 +275,7 @@ def list_radar_opportunities(
             row["quality"] = verdicts.get(row["_company_id"])
     # Margen de seguridad e importe sugerido del plan: overlays de la página
     # visible (20 filas), como calidad. Degradan a null, nunca rompen el radar.
-    _overlay_margin(db, paged["items"], companies)
+    _overlay_margin(db, paged["items"], companies, as_of=as_of)
     _overlay_suggested(db, paged["items"])
     for row in rows:
         row.pop("_company_id", None)

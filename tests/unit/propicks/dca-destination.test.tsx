@@ -75,9 +75,9 @@ describe('destino de Oportunidades DCA dentro de ProPicks', () => {
     });
 
     it.each([
-        { lang: 'es', quote: 'Cierre ajustado y señal del 29 oct 2026: 0,0011 US$', period: 'sept 2026' },
-        { lang: 'en', quote: 'Adjusted close and signal on Oct 29, 2026: $0.0011', period: 'Sep 2026' },
-    ] as const)('conserva los subcéntimos y el día de mercado, no el del barrido o la consulta ($lang)', async ({ lang, quote, period }) => {
+        { lang: 'es', quote: 'Cierre ajustado y señal del 29 oct 2026: 0,0011 US$', period: 'sept 2026', valuation: 'valoración del 28 oct 2026' },
+        { lang: 'en', quote: 'Adjusted close and signal on Oct 29, 2026: $0.0011', period: 'Sep 2026', valuation: 'valuation on Oct 28, 2026' },
+    ] as const)('distingue valoración, cierre subcéntimo, barrido y consulta ($lang)', async ({ lang, quote, period, valuation }) => {
         locale.value = lang;
         radar.mockResolvedValue({
             as_of: '2026-10-31', page: 2, page_size: 20, total: 21, has_more: false, sectors: [], counts_by_level: {},
@@ -85,12 +85,14 @@ describe('destino de Oportunidades DCA dentro de ProPicks', () => {
             items: [{
                 ticker: 'MICRO', currency: 'USD', level: 4, status: 'forming',
                 close: 0.0011, price_date: '2026-10-29', signal_date: '2026-10-29', scan_date: '2026-10-30',
+                margin_of_safety: 0.5, margin_as_of: '2026-10-28',
                 confirmed_level: 3, confirmed_period: '2026-09', price_verified: false,
             }],
         });
         render(<LocaleProvider locale={lang}>{await ProPicksPage({ searchParams })}</LocaleProvider>);
         const card = (await screen.findByRole('link', { name: 'MICRO' })).closest('li')!;
         expect(card).toHaveTextContent(quote);
+        expect(card).toHaveTextContent(valuation);
         expect(card).toHaveTextContent(period);
         expect(card).not.toHaveTextContent(/2026-10-|30 oct|31 oct|Oct 30|Oct 31/);
         expect(card.textContent?.match(/29/g)).toHaveLength(1);

@@ -245,12 +245,14 @@ def load_unified(db: Session, *, as_of: date, limit: int = 200) -> UnifiedResult
                     (("priceToBook", pb.status or "unverified"),)
                     if pb is not None and pb.status != STATUS_DISAGREE else ()
                 ),
-                dca_status=(("ok" if dca_ok else "invalid") if snap else None),
+                dca_status=payload.get("status") if snap else None,
                 dca_level=current.get("level") if dca_ok else None,
                 dca_period_state=current.get("status") if dca_ok else None,
                 dca_confirmed_level=confirmed.get("level") if dca_ok else None,
                 dca_price_verified=payload.get("price_verified") if dca_ok else None,
                 dca_scan_as_of=_parse_day(snap["scan_date"]) if snap else None,
+                dca_price_as_of=_parse_day(payload.get("price_date")) if dca_ok else None,
+                dca_confirmed_as_of=_parse_day(confirmed.get("signal_date")) if dca_ok else None,
                 dca_formula_version=payload.get("formula_version") if dca_ok else None,
                 held=cand.company_id in held,
                 watched=co.ticker in watched,

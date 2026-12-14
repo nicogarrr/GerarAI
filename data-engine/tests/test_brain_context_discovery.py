@@ -102,8 +102,8 @@ def test_radar_question_lists_clear_signals_from_saved_snapshots(db):
             "price_verified": True,
             "price_date": now.date().isoformat(),
             "source": "test",
-            "current": {"level": 4},
-            "confirmed": [{"level": 4}],
+            "current": {"level": 4, "close": 30, "signal_date": now.date().isoformat()},
+            "confirmed": {"level": 4, "signal_date": now.date().isoformat()},
             "clear_price_signal": True,
             "daily_close_drawdown": 0.35,
             "drawdown_basis": "close",
@@ -197,6 +197,25 @@ def test_radar_stale_scan_is_not_announced_as_current_signal(db):
     assert "STAL" not in resp.answer
     assert "valores con señal clara" not in resp.answer
     assert "escaneo de más de 3 días" in resp.answer
+
+
+def test_radar_old_price_does_not_become_a_current_signal_after_a_recent_scan(db):
+    from datetime import timedelta
+
+    from app.services.brain_data_tools import answer_data_question
+    from app.services.propicks_radar_store import save_snapshot
+
+    comp = _company(db, "OLDP")
+    day = (date.today() - timedelta(days=4)).isoformat()
+    save_snapshot(db, comp.id, {
+        "status": "ok", "price_verified": True, "price_date": day,
+        "current": {"level": 4, "signal_date": day, "close": 45},
+        "confirmed": {"level": 4}, "clear_price_signal": True,
+    }, now=datetime.now(UTC) - timedelta(days=1))
+    resp = answer_data_question(db, "¿Qué dice el radar?")
+    assert resp is not None
+    assert "OLDP" not in resp.answer
+    assert "ninguna lectura vigente" in resp.answer
 
 
 def test_propicks_running_run_does_not_claim_none_passed(db):

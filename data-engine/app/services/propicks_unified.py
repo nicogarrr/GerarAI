@@ -81,6 +81,8 @@ class PickInput:
     dca_confirmed_level: int | None = None
     dca_price_verified: bool | None = None
     dca_scan_as_of: date | None = None
+    dca_price_as_of: date | None = None
+    dca_confirmed_as_of: date | None = None
     dca_formula_version: str | None = None
     held: bool | None = None
     watched: bool | None = None
@@ -219,15 +221,14 @@ def build_pick(inp: PickInput, *, run_id: int | None, as_of: date) -> UnifiedPic
         reasonCodes=list(inp.quality_reasons),
     )
     dca_known = inp.dca_status is not None
-    dca_kw = dict(
-        unit="level", as_of=inp.dca_scan_as_of, formula_version=inp.dca_formula_version,
-    )
     dca_ok = inp.dca_status == "ok"
     dca = Dca(
         status="ok" if dca_ok else (inp.dca_status if dca_known else "missing"),  # type: ignore[arg-type]
-        level=make_datum(inp.dca_level if dca_ok else None, **dca_kw),  # type: ignore[arg-type]
+        level=make_datum(inp.dca_level if dca_ok else None, unit="level",
+                         as_of=inp.dca_price_as_of, formula_version=inp.dca_formula_version),
         periodState=inp.dca_period_state if dca_ok else None,  # type: ignore[arg-type]
-        confirmedLevel=make_datum(inp.dca_confirmed_level if dca_ok else None, **dca_kw),  # type: ignore[arg-type]
+        confirmedLevel=make_datum(inp.dca_confirmed_level if dca_ok else None, unit="level",
+                                  as_of=inp.dca_confirmed_as_of, formula_version=inp.dca_formula_version),
         priceVerified=inp.dca_price_verified if dca_ok else None,
         scanAsOf=_iso(inp.dca_scan_as_of),
         formulaVersion=inp.dca_formula_version,

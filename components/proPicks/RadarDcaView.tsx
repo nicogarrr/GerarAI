@@ -139,6 +139,10 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
     const priceDay = formatMarketDate(item.price_date, undefined, '');
     const signalDay = formatMarketDate(item.signal_date, undefined, '');
     const pricedSignal = Boolean(price && priceDay && item.price_date === item.signal_date);
+    const valuationDay = formatMarketDate(item.margin_as_of, undefined, '');
+    const margin = pricedSignal && valuationDay && item.margin_of_safety != null && Number.isFinite(item.margin_of_safety)
+        ? formatPct(item.margin_of_safety, locale)
+        : null;
     return (
         <li>
             <Card className="space-y-2 p-4">
@@ -175,7 +179,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                         ].filter(Boolean).join(' · ')}
                 </div>
                 {(item.drawdown != null || (item.sma_gap != null && item.sma_gap > 0)
-                    || item.margin_of_safety != null
+                    || margin
                     || (item.suggested_amount != null && item.suggested_amount > 0)) && (
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-400">
                         {item.drawdown != null && (
@@ -186,8 +190,10 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                         )}
                         {/* Margen e importe solo con dato real: sin valoración
                             o fuera del plan no se pinta «0 %» ni «0,00 €». */}
-                        {item.margin_of_safety != null && (
-                            <span>{t('propicks.radarDca.margin', { value: formatPct(item.margin_of_safety, locale) })}</span>
+                        {margin && (
+                            <span>{item.margin_as_of === item.price_date
+                                ? t('propicks.radarDca.margin', { value: margin })
+                                : t('propicks.radarDca.marginFrom', { value: margin, date: valuationDay })}</span>
                         )}
                         {item.suggested_amount != null && item.suggested_amount > 0 && (
                             <span className="font-medium text-teal-300">
