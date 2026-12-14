@@ -418,7 +418,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
                 <span>
                   {rule.value == null
                     ? ti('portfolio.intelligence.xraySinDatos')
-                    : ti(xrayLabelKey(rule.id, rule.status), {
+                    : ti(rule.id === 'cuenta_unica' && rule.status === 'ok' && rule.value > rule.threshold
+                        ? 'portfolio.intelligence.xrayCuentaUnicaSola'
+                        : xrayLabelKey(rule.id, rule.status), {
                         subject: rule.subject ?? '',
                         value: rule.unit === 'days' ? f.formatNumber(rule.value, { maximumFractionDigits: 0 }) : pct(rule.value),
                         threshold: rule.unit === 'days' ? f.formatNumber(rule.threshold, { maximumFractionDigits: 0 }) : pct(rule.threshold),
@@ -676,6 +678,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
                   ))}</tbody>
                 </table>
               </div>
+              {riskMatrix.factor_risk.stress_scenarios.some((scenario) => scenario.portfolio_return !== null && scenario.portfolio_return < -1) ? (
+                <p className="mt-3 text-sm text-gray-400">{ti('portfolio.intelligence.rmStressBelowMinus100')}</p>
+              ) : null}
             </>
           ) : null}
         </>

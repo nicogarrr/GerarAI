@@ -63,6 +63,8 @@
   },
   "alerts": {
     "title": "Concentration and liquidity alerts",
+    "totalOne": "alert in total",
+    "totalMany": "alerts in total",
     "highOne": "high alert",
     "highMany": "high alerts",
     "emptyOk": "No concentration or liquidity alerts in the calculated data.",
