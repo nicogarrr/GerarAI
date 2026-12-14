@@ -5848,7 +5848,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Portfolio Intelligence */
+        /**
+         * Portfolio Intelligence
+         * @description Analítica de cartera; ``benchmark`` elige la referencia de comparación.
+         *
+         *     Preset del catálogo (``msci_world``, ``global_60_40``…) o combinación a
+         *     medida (``custom:URTH:70,IEAG.AS:30``). Sin parámetro, S&P 500 como
+         *     siempre. Una referencia inválida es 422: nunca se mide contra otro
+         *     índice en silencio.
+         */
         get: operations["portfolio_intelligence_api_portfolio_intelligence_get"];
         put?: never;
         post?: never;
@@ -14654,6 +14662,58 @@ export interface components {
             /** Target Allocations */
             target_allocations?: components["schemas"]["PlanTarget"][];
         };
+        /** PortfolioAccountingAttributionOut */
+        PortfolioAccountingAttributionOut: {
+            /** Base Currency */
+            base_currency: string;
+            /** Basis */
+            basis: string;
+            /** Components */
+            components: {
+                [key: string]: number | null;
+            };
+            coverage: components["schemas"]["PortfolioAccountingCoverageOut"];
+            /** External Net Flow */
+            external_net_flow: number | null;
+            /** Incomplete Components */
+            incomplete_components: string[];
+            /** Period End */
+            period_end: string;
+            /** Period Start */
+            period_start: string;
+            /** Positions */
+            positions: components["schemas"]["PortfolioAccountingPositionOut"][];
+            /** Total Pnl */
+            total_pnl: number | null;
+        };
+        /** PortfolioAccountingCoverageOut */
+        PortfolioAccountingCoverageOut: {
+            /** Positions */
+            positions: number;
+            /** Reasons */
+            reasons: {
+                [key: string]: number;
+            };
+            /** With Total */
+            with_total: number;
+        };
+        /** PortfolioAccountingPositionOut */
+        PortfolioAccountingPositionOut: {
+            /** Components */
+            components: {
+                [key: string]: number | null;
+            };
+            /** Currency */
+            currency: string;
+            /** Reason */
+            reason: string | null;
+            /** Reasons */
+            reasons: string[];
+            /** Ticker */
+            ticker: string;
+            /** Total Pnl */
+            total_pnl: number | null;
+        };
         /**
          * PortfolioAnalysisStateOut
          * @description Estado de analisis tracked (tracked_statuses): clave por ticker.
@@ -14712,7 +14772,10 @@ export interface components {
             /** Weight */
             weight: number;
         };
-        /** PortfolioBenchmarkComponentOut */
+        /**
+         * PortfolioBenchmarkComponentOut
+         * @description Un componente de la referencia elegida, con su peso y divisa.
+         */
         PortfolioBenchmarkComponentOut: {
             /** Asset Class */
             asset_class: string;
@@ -14731,13 +14794,21 @@ export interface components {
         };
         /** PortfolioBenchmarkOut */
         PortfolioBenchmarkOut: {
+            /** Alpha Annualized */
+            alpha_annualized: number | null;
+            /** Benchmark Annualized */
+            benchmark_annualized: number | null;
             /**
              * Benchmark Id
              * @default sp500
              */
             benchmark_id: string;
+            /** Benchmark Twr */
+            benchmark_twr: number | null;
             /** Components */
-            components: components["schemas"]["PortfolioBenchmarkComponentOut"][];
+            components?: components["schemas"]["PortfolioBenchmarkComponentOut"][];
+            /** Information Ratio */
+            information_ratio: number | null;
             /**
              * Kind
              * @default single
@@ -14755,15 +14826,7 @@ export interface components {
              */
             methodology: string;
             /** Missing Components */
-            missing_components: string[];
-            /** Alpha Annualized */
-            alpha_annualized: number | null;
-            /** Benchmark Annualized */
-            benchmark_annualized: number | null;
-            /** Benchmark Twr */
-            benchmark_twr: number | null;
-            /** Information Ratio */
-            information_ratio: number | null;
+            missing_components?: string[];
             /** Observations */
             observations: number;
             /** Portfolio Annualized */
@@ -15248,6 +15311,7 @@ export interface components {
         };
         /** PortfolioIntelligenceOut */
         PortfolioIntelligenceOut: {
+            accounting_attribution: components["schemas"]["PortfolioAccountingAttributionOut"];
             /**
              * As Of
              * Format: date
