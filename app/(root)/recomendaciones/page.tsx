@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { InfoTip } from '@/components/ui/info-tip';
 
@@ -38,12 +39,11 @@ export default async function RecomendacionesPage() {
   const universe = [...new Set([...ctx.portfolioTickers, ...ctx.watchlistTickers])];
   const tickers = universe.slice(0, 60);
   const truncatedOut = universe.length - tickers.length;
-  // La validación histórica no depende del universo de hoy: se lee en
-  // paralelo con el lote para no sumar su latencia a la del ranking.
-  const [batch, historyResult] = await Promise.all([
-    getRecommendations(tickers),
-    getRecommendationsHistory(),
-  ]);
+  // La validación histórica no bloquea el ranking: antes Promise.all
+  // retenía toda la página (esqueleto) hasta que el histórico en frío
+  // respondía, y solo al recargar —ya caliente— aparecía el ranking.
+  // Ahora el histórico llega por streaming en su propio Suspense.
+  const batch = await getRecommendations(tickers);
   const items = Object.values(batch.items);
   const origins: Record<string, RecommendationOrigin> = {};
   for (const ticker of tickers) {
@@ -117,10 +117,19 @@ export default async function RecomendacionesPage() {
           ) : null}
         </>
       )}
-      <RecommendationsHistoryPanel
-        history={historyResult.history}
-        unavailable={historyResult.unavailable}
-      />
+      <Suspense fallback={null}>
+        <HistoryPanelStream />
+      </Suspense>
     </main>
+  );
+}
+
+async function HistoryPanelStream() {
+  const historyResult = await getRecommendationsHistory();
+  return (
+    <RecommendationsHistoryPanel
+      history={historyResult.history}
+      unavailable={historyResult.unavailable}
+    />
   );
 }
