@@ -5,6 +5,7 @@ import { CalendarDays, Cable, ChevronDown } from 'lucide-react';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import PortfolioXray from '@/components/portfolio/PortfolioXray';
 import { getPortfolioXray } from '@/lib/actions/portfolio.actions';
+import CombinedAlertPanel from '@/components/alerts/CombinedAlertPanel';
 import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 import SessionBriefingsToggle from '@/components/alerts/SessionBriefingsToggle';
 import { PageHeader } from '@/components/ui/page-header';
@@ -86,6 +87,9 @@ export default async function AlertsPage() {
                 )}
                 defaultAlertType={horizonDefaults(horizon).alertType}
             />
+            {/* Alertas combinadas y por cruce de medias: solo con el flag
+                del servidor activado (apagado por defecto, sin panel). */}
+            {process.env.ALERTAS_COMBINADAS_ENABLED === 'true' ? <CombinedAlertPanel /> : null}
         </main>
     );
 }

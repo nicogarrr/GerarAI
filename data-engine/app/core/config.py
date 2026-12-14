@@ -654,6 +654,11 @@ class Settings(BaseSettings):
     # Senales insider (Form 4 EDGAR): alerta Telegram 'insider buy' apagada
     # por defecto. Env: INSIDER_ALERTS_ENABLED.
     insider_alerts_enabled: bool = False
+    # Alertas combinadas (varias condiciones con «todas»/«alguna») y por
+    # cruce de medias móviles: apagadas por defecto. Con el flag apagado la
+    # API rechaza crearlas/editarlas y el motor no evalúa las ya guardadas.
+    # Env: ALERTAS_COMBINADAS_ENABLED.
+    alertas_combinadas_enabled: bool = False
     # Correo saliente por SMTP (canal "email" de las alertas). Vacio = sin SMTP:
     # el canal email cae al webhook ALERT_EMAIL_WEBHOOK_URL si existe y si no
     # queda "not_configured". Con Gmail hace falta una contrasena de aplicacion

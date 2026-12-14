@@ -69,7 +69,7 @@ EVENT_PROPS: dict[str, dict[str, frozenset[str]]] = {
     "portfolio_reconciled": {"method": frozenset({"import", "manual", "sync"})},
     "thesis_published": {},
     "watchlist_item_added": {},
-    "alert_created": {"kind": frozenset({"precio", "valor_justo", "resultados", "tesis", "otra"})},
+    "alert_created": {"kind": frozenset({"precio", "valor_justo", "resultados", "tesis", "combinada", "otra"})},
     "cerebro_question_asked": {"route": frozenset({"llm", "determinista", "fallback"})},
     "onboarding_step_completed": {
         "step": frozenset({"cartera", "seguir", "brief", "tesis", "alertas"})

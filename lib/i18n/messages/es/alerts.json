@@ -368,5 +368,31 @@
     "bulkProgress": "Procesando {done} de {total}…"
   },
   "retryAll": "Reintentar todo",
-  "helpJourney": "Cómo funcionan las alertas"
+  "helpJourney": "Cómo funcionan las alertas",
+  "compound": {
+    "title": "Alertas combinadas y por cruce de medias",
+    "info": "El motor evalúa los cierres diarios guardados cada 5 minutos. Un cruce avisa solo en la sesión en que la media corta pasa al otro lado de la larga; si no hay sesiones suficientes, la alerta espera sin inventar el cruce. En una combinada eliges si deben cumplirse todas las condiciones o alguna de ellas.",
+    "modeCross": "Cruce de medias",
+    "modeCombined": "Combinada",
+    "symbol": "Símbolo",
+    "direction": "Dirección del cruce",
+    "directionUp": "Alcista: la media corta pasa sobre la larga",
+    "directionDown": "Bajista: la media corta pasa bajo la larga",
+    "fast": "Media corta (sesiones)",
+    "slow": "Media larga (sesiones)",
+    "logic": "Se avisa cuando se cumple",
+    "logicAll": "Todas las condiciones",
+    "logicAny": "Alguna de las condiciones",
+    "condition": "Condición {n}",
+    "kindPriceAbove": "Precio por encima de",
+    "kindPriceBelow": "Precio por debajo de",
+    "kindPriceChange": "Cambio diario %",
+    "kindMaCross": "Cruce de medias",
+    "value": "Valor",
+    "operator": "Operador",
+    "create": "Crear alerta",
+    "creating": "Creando…",
+    "created": "Alerta creada. Aparece en Mis alertas.",
+    "invalid": "Revisa el símbolo y los valores: la media larga debe tener más sesiones que la corta."
+  }
 }

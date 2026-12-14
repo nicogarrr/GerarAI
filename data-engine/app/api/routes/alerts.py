@@ -57,11 +57,30 @@ _PRICE_DIRECTION: dict[str, frozenset[str]] = {
 _MAX_ALERT_PRICE = Decimal("99999999999999.999999")
 
 
+_COMPOUND_ALERT_TYPES = frozenset({"ma_cross", "combined"})
+
+
+def _require_compound_alerts_enabled(alert_type: str) -> None:
+    """Tras ALERTAS_COMBINADAS_ENABLED (apagado por defecto): sin flag, 404."""
+    if alert_type in _COMPOUND_ALERT_TYPES and not getattr(
+        get_settings(), "alertas_combinadas_enabled", False
+    ):
+        raise HTTPException(
+            status_code=404, detail="Las alertas combinadas no están activadas"
+        )
+
+
 class ManualAlertCreate(BaseModel):
     ticker: str = Field(min_length=1, max_length=20)
-    alert_type: Literal["price_above", "price_below", "price_change", "news", "earnings"]
-    operator: Literal[">", "<", ">=", "<=", "=="]
-    value: float | str
+    alert_type: Literal[
+        "price_above", "price_below", "price_change", "news", "earnings",
+        "ma_cross", "combined",
+    ]
+    operator: Literal[">", "<", ">=", "<=", "=="] = "=="
+    value: float | str = 1
+    #: Condición completa en alertas por cruce de medias y combinadas
+    #: (ver app.services.alert_conditions); obligatoria en esos tipos.
+    spec: dict | None = None
 
     @field_validator("value")
     @classmethod
@@ -120,9 +139,13 @@ class AlertRuleUpdate(BaseModel):
     responde 404 y nunca se puede mover una regla ajena.
     """
 
-    alert_type: Literal["price_above", "price_below", "price_change", "news", "earnings"] | None = None
+    alert_type: Literal[
+        "price_above", "price_below", "price_change", "news", "earnings",
+        "ma_cross", "combined",
+    ] | None = None
     operator: Literal[">", "<", ">=", "<=", "=="] | None = None
     value: float | str | None = None
+    spec: dict | None = None
     ticker: str | None = Field(default=None, min_length=1, max_length=20)
     channels: list[Literal["in_app", "telegram"]] | None = None
     active: bool | None = None
@@ -159,13 +182,19 @@ def create_alert(
         # /companies/ensure crea una ficha minima para cualquier ticker con formato valido;
         # si Finnhub no la reconocio (sigue sin nombre ni bolsa), no se crean alertas sobre ella.
         raise ui_error(422, "symbol_not_recognized", ticker=company.ticker)
-    rule = AlertRuleService().create(
-        db,
-        company,
-        rule_type=payload.alert_type,
-        operator=payload.operator,
-        value=payload.value,
-    )
+    _require_compound_alerts_enabled(payload.alert_type)
+    try:
+        rule = AlertRuleService().create(
+            db,
+            company,
+            rule_type=payload.alert_type,
+            operator=payload.operator,
+            value=payload.value,
+            spec=payload.spec,
+        )
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     from app.services.product_metrics import emit_product_event
 
     kind = {
@@ -173,6 +202,8 @@ def create_alert(
         "price_below": "precio",
         "price_change": "precio",
         "earnings": "resultados",
+        "ma_cross": "combinada",
+        "combined": "combinada",
     }.get(payload.alert_type, "otra")
     emit_product_event(db, "alert_created", {"kind": kind})
     return rule
@@ -271,10 +302,21 @@ def update_alert_rule(
     provided = payload.model_fields_set
     condition = rule.condition if isinstance(rule.condition, dict) else {}
     rule_type = payload.alert_type or rule.rule_type
+    # Silenciar o desactivar una regla compuesta sigue permitido con el
+    # flag apagado; lo que exige flag es crearla o cambiar su condición.
+    if payload.alert_type in _COMPOUND_ALERT_TYPES or payload.spec is not None:
+        _require_compound_alerts_enabled(rule_type)
     operator = payload.operator if payload.operator is not None else str(condition.get("operator") or "==")
     value = payload.value if "value" in provided and payload.value is not None else condition.get("value")
+    if value is None and rule_type in _COMPOUND_ALERT_TYPES:
+        value = 1
     if value is None:
         raise HTTPException(status_code=422, detail="El umbral de la alerta es obligatorio")
+    # Sin spec nueva, una regla compuesta conserva la suya; cambiar de tipo
+    # a compuesta sin spec lo rechaza el servicio con su motivo.
+    spec = payload.spec
+    if spec is None and rule_type in _COMPOUND_ALERT_TYPES and rule.rule_type == rule_type:
+        spec = condition.get("spec")
 
     try:
         _validate_alert_threshold(rule_type, operator, value)
@@ -305,6 +347,7 @@ def update_alert_rule(
                 payload.channels if payload.channels is not None else (rule.channels or ["in_app"])
             ),
             active=payload.active if payload.active is not None else rule.active,
+            spec=spec,
         )
     except ValueError as exc:
         db.rollback()

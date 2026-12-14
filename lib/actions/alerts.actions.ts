@@ -218,6 +218,58 @@ export async function createAlertResult(input: CreateAlertInput): Promise<Create
     }
 }
 
+/** Condición de una alerta compuesta (cruce de medias o combinada). */
+export type CompoundCondition =
+    | { kind: 'price_above' | 'price_below'; value: number }
+    | { kind: 'price_change'; operator: '>' | '<' | '>=' | '<='; value: number }
+    | { kind: 'ma_cross'; fast: number; slow: number; direction: 'up' | 'down' }
+    | { kind: 'combined'; logic: 'all' | 'any'; conditions: CompoundCondition[] };
+
+/**
+ * Alta de alerta por cruce de medias o combinada. Solo se ofrece con
+ * ALERTAS_COMBINADAS_ENABLED activado en el servidor; el backend responde 404
+ * con el flag apagado y valida la condición completa (periodos, rangos y
+ * número de subcondiciones) antes de guardarla.
+ */
+export async function createCompoundAlertResult(input: {
+    symbol: string;
+    spec: CompoundCondition;
+}): Promise<CreateAlertResult> {
+    const symbol = input.symbol.trim().toUpperCase();
+    if (!/^[A-Z0-9.\-]{1,20}$/.test(symbol)) {
+        return { ok: false, cause: 'validation', message: 'Introduce un ticker válido' };
+    }
+    try {
+        await researchRequest('/api/companies/ensure', {
+            method: 'POST',
+            body: jsonBody({ ticker: symbol }),
+        });
+        const alert = await researchRequest<ResearchAlertRule>('/api/alerts', {
+            method: 'POST',
+            body: jsonBody({
+                ticker: symbol,
+                alert_type: input.spec.kind,
+                operator: '==',
+                value: 1,
+                spec: input.spec,
+            }),
+        });
+        await invalidateAlertCaches();
+        return { ok: true, alert: toAlert(alert) };
+    } catch (error) {
+        if (isNextRedirectError(error)) throw error;
+        if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR'
+            && [400, 404, 422].includes(error.statusCode)) {
+            return {
+                ok: false,
+                cause: 'validation',
+                message: await backendMessageForRequest(error.message),
+            };
+        }
+        throw error;
+    }
+}
+
 /**
  * Claves de caché con alcance de usuario: la caché vive en memoria del
  * servidor Next, así que una clave global ("alerts:user:active") podría

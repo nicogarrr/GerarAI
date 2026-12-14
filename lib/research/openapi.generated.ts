@@ -9880,13 +9880,17 @@ export interface components {
             /** Active */
             active?: boolean | null;
             /** Alert Type */
-            alert_type?: ("price_above" | "price_below" | "price_change" | "news" | "earnings") | null;
+            alert_type?: ("price_above" | "price_below" | "price_change" | "news" | "earnings" | "ma_cross" | "combined") | null;
             /** Channels */
             channels?: ("in_app" | "telegram")[] | null;
             /** Operator */
             operator?: (">" | "<" | ">=" | "<=" | "==") | null;
             /** Snoozed Until */
             snoozed_until?: string | null;
+            /** Spec */
+            spec?: {
+                [key: string]: unknown;
+            } | null;
             /** Ticker */
             ticker?: string | null;
             /** Value */
@@ -14810,16 +14814,24 @@ export interface components {
              * Alert Type
              * @enum {string}
              */
-            alert_type: "price_above" | "price_below" | "price_change" | "news" | "earnings";
+            alert_type: "price_above" | "price_below" | "price_change" | "news" | "earnings" | "ma_cross" | "combined";
             /**
              * Operator
+             * @default ==
              * @enum {string}
              */
-            operator: ">" | "<" | ">=" | "<=" | "==";
+            operator?: ">" | "<" | ">=" | "<=" | "==";
+            /** Spec */
+            spec?: {
+                [key: string]: unknown;
+            } | null;
             /** Ticker */
             ticker: string;
-            /** Value */
-            value: number | string;
+            /**
+             * Value
+             * @default 1
+             */
+            value?: number | string;
         };
         /** ManualNetWorthCurrencyTotalOut */
         ManualNetWorthCurrencyTotalOut: {

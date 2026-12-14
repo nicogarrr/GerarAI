@@ -368,5 +368,31 @@
     "bulkProgress": "Processing {done} of {total}…"
   },
   "retryAll": "Retry everything",
-  "helpJourney": "How alerts work"
+  "helpJourney": "How alerts work",
+  "compound": {
+    "title": "Combined and moving-average crossover alerts",
+    "info": "The engine checks stored daily closes every 5 minutes. A crossover alerts only in the session where the short average moves to the other side of the long one; without enough sessions, the alert waits instead of inventing a crossover. In a combined alert you choose whether all conditions or any of them must hold.",
+    "modeCross": "Moving-average crossover",
+    "modeCombined": "Combined",
+    "symbol": "Symbol",
+    "direction": "Crossover direction",
+    "directionUp": "Bullish: the short average crosses above the long one",
+    "directionDown": "Bearish: the short average crosses below the long one",
+    "fast": "Short average (sessions)",
+    "slow": "Long average (sessions)",
+    "logic": "Alert when",
+    "logicAll": "All conditions hold",
+    "logicAny": "Any condition holds",
+    "condition": "Condition {n}",
+    "kindPriceAbove": "Price above",
+    "kindPriceBelow": "Price below",
+    "kindPriceChange": "Daily change %",
+    "kindMaCross": "Moving-average crossover",
+    "value": "Value",
+    "operator": "Operator",
+    "create": "Create alert",
+    "creating": "Creating…",
+    "created": "Alert created. It appears under My alerts.",
+    "invalid": "Check the symbol and values: the long average must have more sessions than the short one."
+  }
 }
