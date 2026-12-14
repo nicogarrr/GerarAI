@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ locale: 'en' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: () => undefined }) }));
 
 import { ThemeBrainButton } from '@/app/(root)/temas/_components/ThemeBrainButton';
