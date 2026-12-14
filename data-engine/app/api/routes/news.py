@@ -20,6 +20,7 @@ from app.services.news_headline_translation import (
     translate_summary,
 )
 from app.services.news_related_tickers import related_for_events
+from app.services.news_relevance import company_is_relevant, is_promotional_noise
 from app.services.news_service import (
     NewsService,
     is_position_change_headline,
@@ -38,7 +39,9 @@ from app.services.second_order_news_service import analyze_second_order
 from app.services.spcx_news_identity import spcx_matches_listing
 from app.services.ticker_news_lane import (
     _only_ticker_prefix_mention,
+    _verified_aliases,
     fails_strict_name,
+    is_data_page_headline,
     is_law_firm_solicitation,
 )
 
@@ -118,15 +121,52 @@ def _public_news_predicate():
 
 
 def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
+    """Gate de relevancia en lectura (auditoría 2026-12-14: noticias 3,5/10).
+
+    La ingesta ya filtra, pero las filas heredadas seguían saliendo: NVDA
+    con titulares de otras empresas y sensacionalistas repetidos, SAN con
+    noticias ajenas. Una fila atribuida a una empresa solo se sirve si el
+    titular la cita de verdad o el resumen la trata como protagonista, y
+    nunca si es clickbait promocional, captación de bufete o ficha de
+    datos. Excepciones con procedencia primaria: filings SEC/IR (titular
+    genérico, vínculo por CIK/newsroom), titular generado por GerarAI,
+    análisis manual del usuario y vínculo «sobre» por alias verificado en
+    ingesta. Las filas no se borran; dejan de servirse como noticia suya.
+    """
     metadata = event.metadata_ or {}
-    if company is None or not metadata.get("headline_from_source", True):
+    if company is None:
         return False
+    if not metadata.get("headline_from_source", True):
+        return False
+    if metadata.get("connector") in ("sec", "ir"):
+        return False
+    # Filings heredados sin connector: la fuente primaria (SEC / sec.gov)
+    # acredita el vínculo aunque el titular genérico no cite a la empresa.
+    source = (event.source or "").strip().lower()
+    if source.startswith("sec") or "sec.gov" in (event.url or ""):
+        return False
+    if (event.source or "").lower() == "manual" or metadata.get("public") is False:
+        return False
+    headline = original_headline(event)
+    if is_data_page_headline(headline) or is_law_firm_solicitation(headline, event.summary):
+        return True
+    if is_promotional_noise(headline=headline, text=event.summary or "", source=event.source):
+        return True
     source_date = event.date if metadata.get("date_source") == "source" else None
-    if not spcx_matches_listing(company, original_headline(event), source_date):
+    if not spcx_matches_listing(company, headline, source_date):
         return True
     if fails_strict_name(company, f"{event.title or ''} {event.summary or ''}"):
         return True
-    return _only_ticker_prefix_mention(company, event.title or "", event.summary or "")
+    if _only_ticker_prefix_mention(company, event.title or "", event.summary or ""):
+        return True
+    vinculo = metadata.get("vinculo") or {}
+    if isinstance(vinculo, dict) and vinculo.get("tipo") == "sobre":
+        return False
+    return not company_is_relevant(
+        company.ticker, company.name,
+        headline=headline, summary=event.summary,
+        aliases=_verified_aliases(company),
+    )
 
 
 @router.post("/manual", response_model=ManualNewsResponse)
@@ -244,7 +284,7 @@ def news_events(
         scanned = 0
         # Agrupación de titulares 13F (boilerplate de MarketBeat y agregadores):
         # una fila visible por empresa y día con recuento, representada por el
-        # primer evento del grupo. En la ficha de empresa se muestran sin agrupar.
+        # primer evento del grupo, también en la ficha por ticker.
         clusters: dict[tuple, dict] = {}
         story_index = StoryClusterIndex()
         # Paginacion keyset entre chunks: la consulta ordenada es siempre
@@ -276,57 +316,53 @@ def news_events(
                 if is_viewer_link_only(event.title, event.summary):
                     continue
                 item = None
-                if ticker is None:
-                    # Portada (sin filtro de empresa): fuera el spam legal de
-                    # bufetes ("SHAREHOLDER ALERT"...) y los titulares literales
-                    # repetidos. En la ficha de una empresa se muestra todo lo
-                    # de esa empresa, incluidas las solicitudes de bufetes.
-                    if is_law_firm_solicitation(original_headline(event), event.summary):
-                        continue
-                    # Nota de prensa de agencia sin empresa detectada y fuera del
-                    # carril macro: anuncios de producto/lifestyle que inundaban
-                    # «Todas» (medido en prod 19-oct-2026: 24/30 de agencia,
-                    # 23/30 sin empresa). Solo portada; las filas no se borran y
-                    # cualquier evento con empresa detectada sigue entrando.
-                    if (
-                        company is None
-                        and (event.metadata_ or {}).get("news_lane") != "macro"
-                        and (event.source or "") in PRESS_WIRE_SOURCES
-                    ):
-                        continue
-                    headline = original_headline(event)
-                    if is_position_change_headline(headline):
-                        key = (company.id if company else None, event.date.date())
-                        cluster = clusters.get(key)
-                        if cluster is None:
-                            clusters[key] = {"event": event, "company": company, "count": 1}
-                            item = ("cluster", key)
-                        else:
-                            cluster["count"] += 1
-                    elif (event.metadata_ or {}).get("news_lane") == "social":
-                        # Conversación social sin verificar: nunca entra en los
-                        # clústeres de historia ni en el recuento «N fuentes».
-                        item = (event, company)
+                # Dedup/agrupación también en la ficha por ticker
+                # (auditoría 2026-12-14: NVDA repetía la misma historia
+                # por varios medios sin agrupar; solo la portada
+                # agrupaba). El spam de bufetes ya lo corta
+                # _is_off_topic en todos los carriles.
+                # Nota de prensa de agencia sin empresa detectada y fuera del
+                # carril macro: anuncios de producto/lifestyle que inundaban
+                # «Todas» (medido en prod 19-oct-2026: 24/30 de agencia,
+                # 23/30 sin empresa). Solo portada; las filas no se borran y
+                # cualquier evento con empresa detectada sigue entrando.
+                if (
+                    company is None
+                    and (event.metadata_ or {}).get("news_lane") != "macro"
+                    and (event.source or "") in PRESS_WIRE_SOURCES
+                ):
+                    continue
+                headline = original_headline(event)
+                if is_position_change_headline(headline):
+                    key = (company.id if company else None, event.date.date())
+                    cluster = clusters.get(key)
+                    if cluster is None:
+                        clusters[key] = {"event": event, "company": company, "count": 1}
+                        item = ("cluster", key)
                     else:
-                        # Misma historia reescrita por otro medio (o traducida): se
-                        # agrupa en la fila más reciente y queda como cobertura
-                        # («N fuentes») en vez de repetirse en portada. La dedup
-                        # literal queda absorbida por la firma (Jaccard 1.0).
-                        sig = event_signature(event, company)
-                        group = story_index.find(event, company, sig)
-                        if group is not None:
-                            absorb(group, event)
-                            continue
-                        item = ("story", story_index.add(
-                            StoryGroup(
-                                event=event,
-                                company=company,
-                                signature=sig,
-                                text_key=exact_key(original_headline(event)),
-                            )
-                        ))
-                else:
+                        cluster["count"] += 1
+                elif (event.metadata_ or {}).get("news_lane") == "social":
+                    # Conversación social sin verificar: nunca entra en los
+                    # clústeres de historia ni en el recuento «N fuentes».
                     item = (event, company)
+                else:
+                    # Misma historia reescrita por otro medio (o traducida): se
+                    # agrupa en la fila más reciente y queda como cobertura
+                    # («N fuentes») en vez de repetirse en portada. La dedup
+                    # literal queda absorbida por la firma (Jaccard 1.0).
+                    sig = event_signature(event, company)
+                    group = story_index.find(event, company, sig)
+                    if group is not None:
+                        absorb(group, event)
+                        continue
+                    item = ("story", story_index.add(
+                        StoryGroup(
+                            event=event,
+                            company=company,
+                            signature=sig,
+                            text_key=exact_key(original_headline(event)),
+                        )
+                    ))
                 if item is None:
                     continue
                 if skipped < offset:
