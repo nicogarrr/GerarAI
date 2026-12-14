@@ -29999,7 +29999,9 @@ export interface operations {
     };
     ecb_indicators_api_macro_calendar_ecb_get: {
         parameters: {
-            query?: never;
+            query?: {
+                subset?: "mro" | null;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
@@ -30043,7 +30045,9 @@ export interface operations {
     };
     eurostat_indicators_api_macro_calendar_eurostat_get: {
         parameters: {
-            query?: never;
+            query?: {
+                subset?: "unemployment" | null;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
