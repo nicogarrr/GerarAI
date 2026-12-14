@@ -190,10 +190,43 @@ def test_overshoot_after_acknowledgement_returns_a_real_page_without_hiding_hist
     for item in after.items:
         db.get(ResearchAlert, item.id).status = "resolved"
     db.commit()
-    history = alert_inbox(db=db, offset=0, limit=5)
+    empty = alert_inbox(db=db, offset=2, limit=2)
+    assert empty.priority_only and empty.offset == 0
+    assert empty.items == [] and empty.total == 3
+    history = alert_inbox(db=db, offset=0, limit=5, priority_only=False)
     assert not history.priority_only
+    assert history.open_count == empty.open_count == open_alerts_count(db=db)
     assert history.open_count.open == 0
     assert len(history.items) == history.total == 3
+
+
+def test_priority_expiry_never_promotes_history_or_changes_stored_status(db, monkeypatch):
+    from app.api.routes import alerts as routes
+
+    _alert(db, "last", severity="high")
+    for i in range(16):
+        _alert(db, f"tracking-{i}", severity="medium")
+    db.commit()
+    assert len(alert_inbox(db=db).items) == 1
+
+    class Later(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(days=15)
+
+    monkeypatch.setattr(routes, "datetime", Later)
+    empty = alert_inbox(db=db, offset=15)
+    assert empty.priority_only and empty.offset == 0
+    assert empty.items == [] and empty.total == 17
+    assert empty.open_count == open_alerts_count(db=db)
+    assert empty.open_count.open == empty.open_count.medium == 17
+    history = alert_inbox(db=db, offset=15, priority_only=False)
+    assert history.offset == 15 and len(history.items) == 2
+    assert history.total == 17 and history.open_count == empty.open_count
+    assert len(_feed(db)) == 17  # Inicio conserva su muestra.
+    assert not db.new and not db.dirty and not db.deleted
+    assert db.query(ResearchAlert).filter_by(status="open").count() == 17
+    assert db.query(ResearchAlert).filter_by(fingerprint="fp-last").one().severity == "high"
 
 
 def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenants(db, monkeypatch):

@@ -5,7 +5,7 @@
 export const CORE_AREAS = ["common","errors","nav","search","shell","ui"] as const;
 
 /** Áreas que piden TODAS las rutas (factorizadas: iban repetidas en cada una). */
-const BASE_AREAS = ["auth","brain","labels","markets","research","researchShared","signals","watchlist"] as const;
+const BASE_AREAS = ["auth","brain","labels","markets","portfolio","research","researchShared","signals","watchlist"] as const;
 
 /** Áreas extra de la página de «no encontrado» (rutas que no casan con ninguna). */
 export const NOT_FOUND_AREAS: readonly string[] = [...BASE_AREAS];
@@ -13,7 +13,7 @@ export const NOT_FOUND_AREAS: readonly string[] = [...BASE_AREAS];
 /** Patrón de ruta (como en app/, sin grupos) -> áreas extra que pide. */
 export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/": [...BASE_AREAS, "landing"],
-  "/alerts": [...BASE_AREAS, "alerts", "portfolio"],
+  "/alerts": [...BASE_AREAS, "alerts"],
   "/calendar": [...BASE_AREAS, "calendar"],
   "/calendar/dividendos": [...BASE_AREAS, "calendar"],
   "/calendar/ipos": [...BASE_AREAS, "calendar"],
@@ -35,7 +35,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/forgot-password": [...BASE_AREAS, "landing"],
   "/help": [...BASE_AREAS, "glossary", "help", "landing"],
   "/hoy": [...BASE_AREAS],
-  "/inicio": [...BASE_AREAS, "alerts", "calendar", "home", "portfolio"],
+  "/inicio": [...BASE_AREAS, "alerts", "calendar", "home"],
   "/insider": [...BASE_AREAS, "data", "insider"],
   "/inversores": [...BASE_AREAS, "investors", "ownership"],
   "/inversores/[slug]": [...BASE_AREAS, "investors", "ownership"],
@@ -55,19 +55,19 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/paper-trading": [...BASE_AREAS, "paperTrading"],
   "/plan": [...BASE_AREAS, "data", "plan"],
   "/politicos": [...BASE_AREAS],
-  "/portfolio": [...BASE_AREAS, "glossary", "plan", "portfolio"],
-  "/portfolio/intelligence": [...BASE_AREAS, "portfolio"],
-  "/portfolio/laboratorio": [...BASE_AREAS, "portfolio"],
+  "/portfolio": [...BASE_AREAS, "glossary", "plan"],
+  "/portfolio/intelligence": [...BASE_AREAS],
+  "/portfolio/laboratorio": [...BASE_AREAS],
   "/portfolio/riesgo": [...BASE_AREAS],
-  "/portfolio/stress": [...BASE_AREAS, "portfolio"],
-  "/portfolio/what-if": [...BASE_AREAS, "portfolio"],
+  "/portfolio/stress": [...BASE_AREAS],
+  "/portfolio/what-if": [...BASE_AREAS],
   "/precios": [...BASE_AREAS, "landing"],
   "/privacidad": [...BASE_AREAS, "landing"],
   "/propicks": [...BASE_AREAS, "propicks"],
   "/propicks/estrategias": [...BASE_AREAS],
   "/recomendaciones": [...BASE_AREAS, "recommendations"],
   "/research": [...BASE_AREAS, "workProducts"],
-  "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "ownership", "portfolio", "propicks", "screener", "shorts"],
+  "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "ownership", "propicks", "screener", "shorts"],
   "/research/[ticker]/decision-lessons": [...BASE_AREAS],
   "/research/[ticker]/driver-assumptions": [...BASE_AREAS],
   "/research/[ticker]/filings": [...BASE_AREAS],
@@ -84,7 +84,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/research/sources": [...BASE_AREAS],
   "/reset-password": [...BASE_AREAS, "landing"],
   "/resumenes": [...BASE_AREAS],
-  "/risk": [...BASE_AREAS, "data", "portfolio", "risk"],
+  "/risk": [...BASE_AREAS, "data", "risk"],
   "/screener": [...BASE_AREAS, "movers", "screener"],
   "/screener/fosos": [...BASE_AREAS, "screener"],
   "/screeners": [...BASE_AREAS],
@@ -102,10 +102,10 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/sign-up": [...BASE_AREAS],
   "/stocks/[symbol]": [...BASE_AREAS],
   "/t/[token]": [...BASE_AREAS, "landing"],
-  "/taxes": [...BASE_AREAS, "data", "portfolio", "taxes"],
+  "/taxes": [...BASE_AREAS, "data", "taxes"],
   "/taxes/cosecha": [...BASE_AREAS, "taxes"],
   "/temas": [...BASE_AREAS, "bottlenecks", "themes"],
   "/terminos": [...BASE_AREAS, "landing"],
   "/track-record": [...BASE_AREAS],
-  "/watchlist": [...BASE_AREAS, "alerts", "portfolio"],
+  "/watchlist": [...BASE_AREAS, "alerts"],
 };

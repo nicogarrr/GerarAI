@@ -763,12 +763,11 @@ def _inbox_page(
     else:
         representatives, companies, news_events = _alert_projection(db, statement, now)
     open_count = _open_counts(representatives, now)
-    ordered = _ordered_inbox(representatives, now, ticker)
-    total = len(ordered)
-    priority = open_count.critical + open_count.high
-    # Si ya no quedan pendientes, mantener accesible el historial.
-    priority_only = priority_only and priority > 0
-    size = priority if priority_only else total
+    total = len(representatives)
+    # Cero pendientes termina la revisión; el historial requiere una petición
+    # explícita. No ordenar ni hidratar sus filas al agotarse la prioridad.
+    size = open_count.critical + open_count.high if priority_only else total
+    ordered = _ordered_inbox(representatives, now, ticker) if size else []
     if offset >= size:
         offset = ((size - 1) // limit) * limit if size else 0
     selected_rows = ordered[offset:min(offset + limit, size)]

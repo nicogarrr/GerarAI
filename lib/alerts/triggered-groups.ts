@@ -80,7 +80,7 @@ function isOpen(item: TriggeredGroupable): boolean {
   return item.status !== 'acknowledged' && item.status !== 'resolved' && item.status !== 'snoozed';
 }
 
-function isActionable(item: TriggeredGroupable): boolean {
+export function isActionable(item: TriggeredGroupable): boolean {
   const severity = displaySeverity(item);
   return (severity === 'critical' || severity === 'high') && isOpen(item);
 }

@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
 }));
 const state = vi.hoisted(() => ({
     query: '', page: null as AlertInboxMeta | null, pending: null as Promise<void> | null,
+    preview: null as TriggeredAlertDelivery[] | null,
 }));
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query), usePathname: () => '/alerts' }));
@@ -31,7 +32,7 @@ vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
             alerts.getRecentTriggeredAlerts(10).catch(() => []),
         ]);
         if (state.pending) {
-            onPreview?.({ result, telegramStatus, recent: recent.slice(0, 1) });
+            onPreview?.({ result, telegramStatus, recent: state.preview ?? recent.slice(0, 1) });
             await state.pending;
         }
         return { result, telegramStatus, recent, page: state.page };
@@ -76,7 +77,7 @@ vi.mock('@/components/research/ExternalNewsHeadline', () => ({
 import { LocaleProvider } from '@/lib/i18n/client';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import HeaderAlertsLink from '@/components/layout/HeaderAlertsLink';
-import type { AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_REFRESH, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 
 const triggeredItem: TriggeredAlertDelivery = {
@@ -103,6 +104,7 @@ beforeEach(() => {
     state.query = '';
     state.page = null;
     state.pending = null;
+    state.preview = null;
     api.fetchAlertInbox.mockReset();
     api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [] });
     api.getTelegramStatus.mockResolvedValue(null);
@@ -152,8 +154,8 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     }));
 
     it.each([
-        { locale: 'es', label: 'Alertas', review: '148 eventos por revisar', open: 'Eventos abiertos en la bandeja: 4.660', all: 'Historial completo (4.783)', bell: 'Alertas: 148 eventos por revisar (crítica o alta) de 4.660 eventos abiertos en la bandeja. No son reglas activas.', next: 'Página siguiente de alertas', range: '16–30 de 148', full: '1–15 de 4.783', low: 'Baja ×2.780' },
-        { locale: 'en', label: 'Alerts', review: '148 events to review', open: 'Open inbox events: 4,660', all: 'Full history (4,783)', bell: 'Alerts: 148 events to review (critical or high) out of 4,660 open inbox events. These are not active rules.', next: 'Next alerts page', range: '16–30 of 148', full: '1–15 of 4,783', low: 'Low ×2,780' },
+        { locale: 'es', label: 'Alertas', review: '148 eventos por revisar', open: 'Eventos abiertos en la bandeja: 4.660', all: 'Ver historial', bell: 'Alertas: 148 eventos por revisar (crítica o alta) de 4.660 eventos abiertos en la bandeja. No son reglas activas.', next: 'Página siguiente de alertas', range: '16–30 de 148', full: '1–15 de 4.783', low: 'Baja ×2.780' },
+        { locale: 'en', label: 'Alerts', review: '148 events to review', open: 'Open inbox events: 4,660', all: 'View history', bell: 'Alerts: 148 events to review (critical or high) out of 4,660 open inbox events. These are not active rules.', next: 'Next alerts page', range: '16–30 of 148', full: '1–15 of 4,783', low: 'Low ×2,780' },
     ] as const)('campana, lector y filtro coinciden sin confundir abiertas con el historial ($locale)', async ({
         locale, label, review, open, all, bell: bellName, next, range, full, low,
     }) => {
@@ -175,30 +177,87 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(bell).toHaveAttribute('href', '/alerts');
         const filter = screen.getByRole('button', { name: review });
         expect(filter).toHaveAttribute('aria-pressed', 'true');
-        const summary = screen.getByTestId('triggered-severity-summary');
-        expect(summary).toHaveTextContent(open);
-        expect(summary).toHaveTextContent(low);
-        expect(filter.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByTestId('triggered-severity-summary')).toBeNull();
+        expect(document.getElementById('disparadas')).not.toHaveTextContent(/4[.,](660|783)/);
         fireEvent.click(screen.getByRole('button', { name: next }));
         expect(await screen.findByText(range)).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: all }));
         expect(await screen.findByText(full)).toBeVisible();
+        const summary = screen.getByTestId('triggered-severity-summary');
+        expect(summary).toHaveTextContent(open);
+        expect(summary).toHaveTextContent(low);
+        expect(filter.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(bell).toHaveAccessibleName(name);
         expect(filter).toHaveAttribute('aria-pressed', 'false');
         expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [0, false]]);
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
     });
 
-    it('sin altas ni críticas muestra el historial sin hacer pasar las abiertas por pendientes', async () => {
-        state.page = metadata(0, 0, false);
-        api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 3).map((item, index) => ({
-            ...item, severity: 'medium', status: index === 0 ? 'open' : 'resolved',
-        })));
-        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
-        expect(await screen.findByText('0 eventos por revisar')).toBeVisible();
-        expect(screen.getByText('Historial completo (3)')).toBeVisible();
-        expect(screen.getByRole('link', { name: 'Alertas: 0 eventos por revisar (crítica o alta) de 1 eventos abiertos en la bandeja. No son reglas activas.' })).toBeVisible();
+    it.each([
+        { locale: 'es', empty: 'No hay alertas por revisar.', history: 'Ver historial', back: '0 eventos por revisar', retry: 'Reintentar', all: 'Historial completo (3)' },
+        { locale: 'en', empty: 'No alerts to review.', history: 'View history', back: '0 events to review', retry: 'Retry', all: 'Full history (3)' },
+    ] as const)('sin prioridad el historial requiere una acción y se puede cerrar ($locale)', async ({
+        locale, empty, history, back, retry, all,
+    }) => {
+        state.page = metadata(0);
+        api.getRecentTriggeredAlerts.mockResolvedValue([]);
+        api.fetchAlertInbox.mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce({
+                recent: batch(1, 3).map((item, index) => ({
+                    ...item, severity: 'medium', status: index === 0 ? 'open' : 'resolved',
+                })),
+                page: metadata(0, 0, false),
+            })
+            .mockResolvedValueOnce({ recent: [], page: metadata(0) });
+        render(<LocaleProvider locale={locale}><HeaderAlertsLink label="Alertas" /><AlertsManager /></LocaleProvider>);
+        expect(await screen.findByText(empty)).toBeVisible();
         expect(screen.queryByTestId('alerts-badge')).toBeNull();
+        expect(screen.queryByText(all)).toBeNull();
+        expect(api.fetchAlertInbox).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: history }));
+        const retryButton = await screen.findByRole('button', { name: retry });
+        expect(screen.queryByText(all)).toBeNull();
+        expect(screen.getByRole('button', { name: history })).toBeVisible();
+        fireEvent.click(retryButton);
+        expect(await screen.findByRole('button', { name: all })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('triggered-severity-summary')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: back }));
+        expect(await screen.findByText(empty)).toBeVisible();
+        expect(screen.queryByText(all)).toBeNull();
+        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, false], [0, false], [0, true]]);
+        expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
+    });
+
+    it('sin historial no presenta un botón inútil; refrescar no inventa pendientes ni solicita el histórico', async () => {
+        const empty = { ...metadata(0), total: 0, openCount: { ...metadata(0).openCount, open: 0, medium: 0 } };
+        state.page = empty;
+        api.getRecentTriggeredAlerts.mockResolvedValue([]);
+        api.fetchAlertInbox.mockResolvedValueOnce({ recent: batch(1, 1), page: metadata(1) })
+            .mockResolvedValueOnce({ recent: [], page: metadata(0) });
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+        expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Ver historial' })).toBeNull();
+        fireEvent(window, new Event(ALERT_INBOX_REFRESH));
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('1');
+        fireEvent(window, new Event(ALERT_INBOX_REFRESH));
+        expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
+        expect(screen.queryByTestId('alerts-badge')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Ver historial' })).toBeVisible();
+        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+    });
+
+    it('la muestra de seguimiento no aparece como tarea mientras llega el total', async () => {
+        let finish!: () => void;
+        state.pending = new Promise<void>((resolve) => { finish = resolve; });
+        state.page = metadata(0);
+        state.preview = [{ ...triggeredItem, severity: 'medium' }];
+        api.getRecentTriggeredAlerts.mockResolvedValue([]);
+        render(<AlertsManager />);
+        expect(await screen.findByText(/Calculando el total/)).toBeVisible();
+        expect(screen.queryByRole('heading', { name: /AAPL/ })).toBeNull();
+        expect(screen.queryByText('No hay alertas por revisar.')).toBeNull();
+        finish();
+        expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
     });
 
     it('ofrece una muestra rotulada mientras calcula el total, sin publicarla en la campana', async () => {
@@ -219,7 +278,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
 
         finish();
         expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('2');
-        expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Eventos abiertos en la bandeja: 3');
+        expect(screen.getByRole('button', { name: '2 eventos por revisar' })).toBeEnabled();
         expect(screen.getAllByRole('button', { name: 'Reconocer' })).toHaveLength(2);
         expect(screen.getAllByRole('button', { name: 'Reconocer' })[0]).toBeEnabled();
         expect(screen.queryByText(/Calculando el total/)).not.toBeInTheDocument();
@@ -265,7 +324,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
 
         expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('33');
-        expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Eventos abiertos en la bandeja: 34 · Alta ×33 · Media ×1');
+        expect(screen.queryByTestId('triggered-severity-summary')).toBeNull();
         expect(screen.getByRole('button', { name: '33 eventos por revisar' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByText('1–15 de 33')).toBeVisible();
         expect(screen.getByRole('button', { name: 'Página anterior de alertas' })).toBeDisabled();
@@ -276,8 +335,9 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.getByRole('button', { name: 'Página siguiente de alertas' })).toBeDisabled();
         expect(screen.getAllByRole('button', { name: 'Reconocer' })).toHaveLength(3);
         expect(screen.getByTestId('alerts-badge')).toHaveTextContent('33');
-        fireEvent.click(screen.getByRole('button', { name: 'Historial completo (36)' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
         expect(await screen.findByText('1–15 de 36')).toBeVisible();
+        expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Eventos abiertos en la bandeja: 34 · Alta ×33 · Media ×1');
         expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [30, true], [0, false]]);
         expect(api.getTelegramStatus).toHaveBeenCalledTimes(1);
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
@@ -290,10 +350,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         api.getRecentTriggeredAlerts.mockResolvedValue([expired]);
         api.fetchAlertInbox
             .mockResolvedValueOnce({ page: metadata(1), recent: [{ ...triggeredItem, id: 101, ticker: 'REST' }] })
-            .mockResolvedValueOnce({
-                page: metadata(0, 0, false),
-                recent: [{ ...triggeredItem, status: 'acknowledged', severity: 'medium' }],
-            });
+            .mockResolvedValueOnce({ page: metadata(0), recent: [] });
         render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
         expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('1');
         fireEvent.click(screen.getByRole('button', { name: 'Reconocer' }));
@@ -301,6 +358,8 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.getByTestId('alerts-badge')).toHaveTextContent('1');
         fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
         await waitFor(() => expect(screen.queryByTestId('alerts-badge')).toBeNull());
+        expect(screen.getByText('No hay alertas por revisar.')).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Ver historial' })).toBeVisible();
         expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge'], [101, 'resolve']]);
         expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
     });
@@ -320,6 +379,22 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.getByText('16–16 de 16')).toBeVisible();
         expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [15, true]]);
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
+    });
+
+    it('si falla la lectura tras reconocer, al volver solo reintenta la lectura, no da un falso cero', async () => {
+        state.page = metadata(1);
+        api.fetchAlertInbox.mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce({ recent: [], page: metadata(0) });
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+        fireEvent.click(await screen.findByRole('button', { name: 'Reconocer' }));
+        expect(await screen.findByText('No se ha podido actualizar la bandeja.')).toBeVisible();
+        expect(screen.queryByText('No hay alertas por revisar.')).toBeNull();
+        expect(screen.queryByTestId('alerts-badge')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Descartar' })).toBeNull();
+        fireEvent(window, new Event('online'));
+        expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
+        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+        expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
     });
 
     it('un dominio sin titular no cuenta como crítica; el detalle conserva el grado declarado', async () => {

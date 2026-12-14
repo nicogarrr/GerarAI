@@ -11,6 +11,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import type { components } from '@/lib/research/openapi.generated';
 import { parseDailyDigest, type DailyDigestData } from '@/lib/alerts/daily-digest';
+import { actionableCount } from '@/lib/alerts/badge';
 import { INBOX_PAGE_SIZE, parseInboxPage, type AlertInbox } from '@/lib/alerts/inbox';
 
 export type AlertType = 'price_above' | 'price_below' | 'price_change' | 'news' | 'earnings';
@@ -491,11 +492,18 @@ export async function getAlertInbox(offset = 0, priorityOnly = true): Promise<Al
         const response = await researchRequest<{ items: ResearchAlertRow[] }>(`/api/alerts/inbox?${query}`);
         const recent = response.items.map(toTriggeredAlert);
         const page = parseInboxPage(response, recent.length);
-        if (!page || (page.priorityOnly && recent.some((item) =>
-            item.status !== 'open' || !['critical', 'high'].includes(item.severity)))) {
+        const isPriority = (item: TriggeredAlertDelivery) =>
+            item.status === 'open' && ['critical', 'high'].includes(item.severity);
+        if (!page || (page.priorityOnly && !recent.every(isPriority))) {
             throw new Error('Invalid alert inbox page');
         }
-        return { recent, page };
+        if (page.priorityOnly === priorityOnly) return { recent, page };
+        // Durante el despliegue, el motor anterior devuelve el historial al
+        // agotarse la prioridad. Solo se corrige ese caso con total verificado.
+        if (priorityOnly && actionableCount(page.openCount) === 0 && !recent.some(isPriority)) {
+            return { recent: [], page: { ...page, priorityOnly: true, offset: 0 } };
+        }
+        throw new Error('Unexpected alert inbox filter');
     } catch (error) {
         // Despliegue escalonado: solo el 404 de un motor anterior permite
         // mostrar una muestra local, siempre identificada como tal.
