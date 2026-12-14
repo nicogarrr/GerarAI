@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Receipt } from 'lucide-react';
+import { ArrowDown, Receipt } from 'lucide-react';
 import FiscalNotice from '@/components/taxes/FiscalNotice';
 import TaxAssistant from '@/components/taxes/TaxAssistant';
 import TaxesView from '@/components/taxes/TaxesView';
@@ -125,10 +125,14 @@ export default async function TaxesPage({ searchParams }: PageProps) {
                     <p className="text-sm font-semibold uppercase text-teal-300">{t('taxes.header.eyebrow')}</p>
                     <h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{t('taxes.header.title')}<FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} sourcesLabel={t('taxes.notice.sources')} manualLabel={t('taxes.notice.manual')} modeloLabel={t('taxes.notice.modelo')} /></h1>
                 </div>
-                <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
-                    <Receipt className="h-4 w-4 text-teal-300" />
+                <a
+                    href="#tax-year"
+                    className="flex min-h-11 items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm font-medium text-teal-300 underline underline-offset-4 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-300"
+                >
+                    <Receipt aria-hidden="true" className="size-4" />
                     {t('taxes.header.yearBadge', { year: fiscalYear })}
-                </div>
+                    <ArrowDown aria-hidden="true" className="ml-auto size-4" />
+                </a>
             </header>
 
             <TaxAssistant assistant={assistantRead.value} t={t} />
