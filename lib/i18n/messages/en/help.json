@@ -303,5 +303,8 @@
   "docsIndexAria": "Documentation index",
   "docsIndexFirst": "First steps",
   "docsIndexModules": "Modules",
-  "docsIndexGlossary": "Glossary"
+  "docsIndexGlossary": "Glossary",
+  "session": {
+    "active": "You are signed in: module links open your workspace directly."
+  }
 }
