@@ -140,7 +140,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                 // se registra a mano en la cartera.
                 if (record.action_type === 'dividend') {
                     return record.declared === false
-                        ? <span className="text-xs text-amber-400/90">{ti('corporateActions.row.uncertainAmount')}</span>
+                        ? <span className="text-xs text-gray-500/90">{ti('corporateActions.row.uncertainAmount')}</span>
                         : <span className="text-xs text-gray-500">{ti('corporateActions.row.fromProvider')}</span>;
                 }
                 if (isApplied(record)) {
