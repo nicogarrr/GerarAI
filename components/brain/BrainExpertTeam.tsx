@@ -58,7 +58,7 @@ export function BrainExpertTeam({
                 </ul>
             ) : null}
             {timedOut?.length ? (
-                <span data-testid="brain-expert-team-timeout" className="block text-amber-300">
+                <span data-testid="brain-expert-team-timeout" className="block text-gray-400">
                     {t('brain.expertTeam.timedOut', { experts: timedOut.map((name) => t(EXPERT_KEYS[name])).join(' · ') })}
                 </span>
             ) : null}
