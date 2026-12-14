@@ -46,8 +46,10 @@ class NewsDedupStats:
 
 
 def _seen_token(tenant_id: int | None, key: str) -> bytes:
-    # Hash acotado en memoria: 1 M claves completas serian cientos de MB.
-    return hashlib.sha1(f"{tenant_id}\x00{key}".encode()).digest()
+    # Token solo de este barrido (sets en memoria). No se persiste ni se
+    # compara con claves guardadas, asi que es sha256. Acotar el token
+    # evita guardar 1 M claves completas (cientos de MB).
+    return hashlib.sha256(f"{tenant_id}\x00{key}".encode()).digest()
 
 
 def _protected_ids(db: Session, ids: list[int]) -> set[int]:

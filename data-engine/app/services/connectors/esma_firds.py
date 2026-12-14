@@ -369,12 +369,14 @@ class FirdsClient:
 
     def _cached_or_download(self, firds_file: FirdsFile, cache_dir: Path) -> bytes:
         path = cache_dir / firds_file.file_name
+        # El índice ESMA publica el MD5 del ZIP. Tiene que seguir siendo MD5:
+        # comprueba la descarga, no es frontera criptográfica.
         if path.is_file():
             data = path.read_bytes()
-            if hashlib.md5(data).hexdigest() == firds_file.checksum_md5:  # noqa: S324 - MD5 del índice ESMA
+            if hashlib.md5(data, usedforsecurity=False).hexdigest() == firds_file.checksum_md5:
                 return data
         data = self._fetch(firds_file.download_link)
-        if hashlib.md5(data).hexdigest() != firds_file.checksum_md5:  # noqa: S324 - MD5 del índice ESMA
+        if hashlib.md5(data, usedforsecurity=False).hexdigest() != firds_file.checksum_md5:
             raise FirdsError(f"FIRDS: MD5 no coincide para {firds_file.file_name}")
         cache_dir.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".zip.part")
