@@ -61,9 +61,11 @@ describe('PortfolioTearsheet', () => {
         expect(screen.queryByText('Sharpe')).not.toBeInTheDocument();
     });
 
-    it('con 2 observaciones ya calcula', () => {
+    it('con 2 observaciones no hay cajas N/D: resumen, causa y reconstrucción', () => {
         render(<PortfolioTearsheet tearsheet={base({ n_observations: 2 })} />);
-        expect(screen.getByText('Sharpe')).toBeInTheDocument();
+        expect(screen.queryByText('Sharpe')).not.toBeInTheDocument();
+        expect(screen.queryByText('N/D')).not.toBeInTheDocument();
+        expect(screen.getByTestId('tearsheet-insufficient-history')).toBeVisible();
     });
 
     it('formatea ratios como porcentaje y Sharpe con 2 decimales', () => {
@@ -76,7 +78,7 @@ describe('PortfolioTearsheet', () => {
 
     it.each([undefined, 29])('120 retornos no bastan sin 30 valoraciones verificadas (%s)', (snapshots) => {
         render(<PortfolioTearsheet tearsheet={base({}, { trace: { n_snapshots: snapshots, n_returns: 120 } })} />);
-        expect(screen.getAllByText('N/D')).toHaveLength(3);
+        expect(screen.queryByText('N/D')).not.toBeInTheDocument();
         expect(screen.getByTestId('tearsheet-insufficient-history')).toBeVisible();
         expect(screen.queryByText('1,23')).not.toBeInTheDocument();
         expect(document.querySelector('svg.text-green-400')).toBeNull();
