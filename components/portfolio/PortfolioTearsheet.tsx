@@ -34,14 +34,17 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
         f.formatPercent(value, { fromRatio: true, digits, ...(signDisplay ? { signDisplay } : {}) });
     const metrics = tearsheet?.metrics ?? null;
     const performance = tearsheet?.performance ?? null;
+    // Solo celdas con dato: MWRR y efecto timing sin flujos fechados eran
+    // dos cajas «N/D» ocupando la fila junto al único número real.
+    const performanceCells = performance && performance.twrr_cumulative !== null ? [
+        { label: ti('portfolio.tearsheetExtra.twrrLabel'), value: formatRatioPercent(performance.twrr_annualized ?? performance.twrr_cumulative, 2, 'always') },
+        ...(performance.mwrr_xirr === null ? [] : [{ label: ti('portfolio.tearsheetExtra.mwrrLabel'), value: formatRatioPercent(performance.mwrr_xirr, 2, 'always') }]),
+        ...(performance.timing_effect === null ? [] : [{ label: ti('portfolio.tearsheetExtra.timingLabel'), value: formatRatioPercent(performance.timing_effect, 2, 'always') }]),
+    ] : [];
     const performanceRow = performance && performance.twrr_cumulative !== null ? (
         <div className="mt-3" data-testid="tearsheet-performance">
-            <div className="grid grid-cols-3 gap-2 sm:gap-4">
-                {[
-                    { label: ti('portfolio.tearsheetExtra.twrrLabel'), value: formatRatioPercent(performance.twrr_annualized ?? performance.twrr_cumulative, 2, 'always') },
-                    { label: ti('portfolio.tearsheetExtra.mwrrLabel'), value: performance.mwrr_xirr === null ? ti('common.na') : formatRatioPercent(performance.mwrr_xirr, 2, 'always') },
-                    { label: ti('portfolio.tearsheetExtra.timingLabel'), value: performance.timing_effect === null ? ti('common.na') : formatRatioPercent(performance.timing_effect, 2, 'always') },
-                ].map((item) => (
+            <div className={`grid gap-2 sm:gap-4 ${performanceCells.length === 1 ? 'grid-cols-1 sm:max-w-xs' : performanceCells.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                {performanceCells.map((item) => (
                     <div key={item.label} className="text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg">
                         <div className="text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100">{item.value}</div>
                         <div className="text-xs text-gray-400">{item.label}</div>
@@ -100,11 +103,10 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
     // 100,00 %» con 2 sesiones de historial.
     const verifiedSnapshotCount = verifiedRiskCount(tearsheet.trace?.n_snapshots);
     const enoughHistory = hasEnoughRiskHistoryForTearsheet(metrics.n_observations, verifiedSnapshotCount);
-    const insufficient = ti('common.na');
     const items = [
-        { label: 'Sharpe', value: enoughHistory ? formatMetric(metrics.sharpe) : insufficient, icon: Gauge, color: enoughHistory ? sharpeColor : 'text-gray-500', muted: !enoughHistory },
-        { label: ti('portfolio.tearsheet.maxDrawdown'), value: enoughHistory ? formatRatioPercent(metrics.max_drawdown) : insufficient, icon: TrendingDown, color: enoughHistory ? 'text-orange-400' : 'text-gray-500', muted: !enoughHistory },
-        { label: ti('portfolio.tearsheet.winRate'), value: enoughHistory ? formatRatioPercent(metrics.win_rate) : insufficient, icon: Target, color: enoughHistory ? 'text-blue-400' : 'text-gray-500', muted: !enoughHistory },
+        { label: 'Sharpe', value: formatMetric(metrics.sharpe), icon: Gauge, color: sharpeColor },
+        { label: ti('portfolio.tearsheet.maxDrawdown'), value: formatRatioPercent(metrics.max_drawdown), icon: TrendingDown, color: 'text-orange-400' },
+        { label: ti('portfolio.tearsheet.winRate'), value: formatRatioPercent(metrics.win_rate), icon: Target, color: 'text-blue-400' },
     ];
 
     // El tramo continuo de retornos puede terminar antes de la última
@@ -117,7 +119,13 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
         : ti('portfolio.tearsheetExtra.returnsAsOf', { date: f.formatDate(end) });
     const summary = (
         <p className={enoughHistory ? 'mt-3 break-words text-xs text-gray-500' : 'mb-3 break-words text-sm text-gray-300'}>
-            {ti('portfolio.tearsheetExtra.summaryLine', {
+            {/* Con la fila TWRR/MWRR presente, el acumulado ya va ahí:
+                repetirlo en el resumen era el mismo número dos veces. */}
+            {performanceRow ? ti('portfolio.tearsheetExtra.summaryLineShort', {
+                observations: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.returnOne') : ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations }),
+                best: formatRatioPercent(metrics.best_day, 2, 'always'),
+                worst: formatRatioPercent(metrics.worst_day, 2, 'always'),
+            }) : ti('portfolio.tearsheetExtra.summaryLine', {
                 observations: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.returnOne') : ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations }),
                 cumReturn: formatRatioPercent(metrics.cumulative_return),
                 best: formatRatioPercent(metrics.best_day, 2, 'always'),
@@ -137,22 +145,24 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
             </CardHeader>
             <CardContent>
                 {enoughHistory ? null : summary}
-                {/* A 390px el valor real "-100,00 %" no cabe con text-2xl en
-                    tres columnas (medido 17-nov-2026 en dev: "-13,46 %" y
-                    "56,47 %" se tocaban). Escala gradual como PortfolioSummary
-                    y hueco/padding reducidos solo bajo sm. */}
+                {/* Con historial corto no hay tres cajas «N/D» ocupando la
+                    pantalla: lo que hay es la línea de resumen, la causa una
+                    vez y la acción de reconstruir. Las cajas vuelven cuando
+                    las métricas significan algo. */}
+                {enoughHistory ? (
                 <div className="grid grid-cols-3 gap-2 sm:gap-4">
                     {items.map((item) => (
                         <div key={item.label} className="text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg">
                             <item.icon className={`h-6 w-6 mx-auto mb-2 ${item.color}`} />
-                            <div className={item.muted ? 'text-xs sm:text-sm font-medium tracking-tight break-words text-gray-400' : 'text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100'}>{item.value}</div>
-                            <div className="text-xs text-gray-400">{item.label}</div>
+                            <div className="text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100">{item.value}</div>
+                            <div className="text-sm text-gray-400">{item.label}</div>
                         </div>
                     ))}
                 </div>
+                ) : null}
                 {enoughHistory ? null : (
                     <>
-                        <p className="mt-3 text-xs text-gray-400" data-testid="tearsheet-insufficient-history">
+                        <p className="mt-3 text-sm text-gray-400" data-testid="tearsheet-insufficient-history">
                             {verifiedSnapshotCount === null
                                 ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
                                 : ti('portfolio.tearsheetExtra.insufficientNote', { n: verifiedSnapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
