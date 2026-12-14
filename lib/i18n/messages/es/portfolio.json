@@ -704,7 +704,8 @@
     "missingFor": "Sin datos para: {labels}.",
     "allMissing": "Todavía no hay indicadores: hacen falta sesiones verificadas de la cartera o dividendos declarados con cobertura en tus posiciones.",
     "loadError": "No se pudieron cargar los indicadores. Reintenta en unos segundos.",
-    "insufficientHistory": "{labels}: necesitan {min} sesiones verificadas; hay {snapshots} valoraciones y {observations} observaciones de rentabilidad."
+    "insufficientHistory": "{labels}: necesitan {min} sesiones verificadas; hay {snapshots} valoraciones y {observations} observaciones de rentabilidad.",
+    "strongestWeakest": "Más fuerte: {strong} ({strongValue}/100) · Más débil: {weak} ({weakValue}/100)."
   },
   "tearsheetExtra": {
     "title": "Estadísticas de rentabilidad",
@@ -740,7 +741,8 @@
     "rebuildReload": "Recarga la página para ver las métricas.",
     "rebuildError": "No se pudo reconstruir el historial. Reintenta en unos segundos.",
     "rebuildRetry": "Reintentar",
-    "summaryLineShort": "{observations} · Mejor día {best} · Peor día {worst}"
+    "summaryLineShort": "{observations} · Mejor día {best} · Peor día {worst}",
+    "historyProgress": "Historial verificado: {n} de {min} sesiones para Sharpe y caída máxima."
   },
   "navChart": {
     "showTable": "Ver tabla",
