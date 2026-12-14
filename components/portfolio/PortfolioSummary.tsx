@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
@@ -64,15 +65,6 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         ? (reviewMessages[0] ?? ti('portfolio.summary.costReviewNotice'))
         : ti('portfolio.summary.noDataMissingCost')
       : null;
-  const noDataReasonBlock =
-    noDataReason !== null ? (
-      <p className="mt-1 text-sm text-amber-300">
-        {noDataReason}{' '}
-        <Link href="/settings" className="font-medium whitespace-nowrap text-amber-200 underline underline-offset-2">
-          {ti('portfolio.summary.reviewInSettings')}
-        </Link>
-      </p>
-    ) : null;
   const format = (value: number | null) => f.formatMoney(value, summary.baseCurrency, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -81,24 +73,58 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
   // Diseno 2026-12-12 (orden de Nicolas): cifra principal grande, sin texto
   // pequeno decorativo ni marcas de agua; notas a 14px y en una sola linea
   // cuando dicen lo mismo (fecha + ambito). Ninguna cifra ni aviso se quita.
-  return (
-    <div className="space-y-3">
-      {costReview ? <p role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">{ti('portfolio.summary.costReviewNotice')}{' '}<Link href="/settings" className="font-medium whitespace-nowrap text-amber-200 underline underline-offset-2">{ti('portfolio.summary.reviewInSettings')}</Link></p> : null}
+  // Avisos que antes eran banners amarillos grandes (coste en revisión,
+  // suspensión, duplicadas, FX): el detalle vive tras la (i) del coste y
+  // la frase corta accionable en la decisión diaria. Nada de muro
+  // amarillo en la vista principal (captura 14-dic-2026).
+  const noticeDetail = (
+    <>
+      {costReview ? <p>{ti('portfolio.summary.costReviewNotice')}{' '}<Link href="/settings" className="font-medium whitespace-nowrap text-teal-300 underline underline-offset-2">{ti('portfolio.summary.reviewInSettings')}</Link></p> : null}
       {summary.valuationHold.length > 0 ? (
-        <div className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
-          {ti(summary.valuationHold.length === 1 ? 'portfolio.valuationHoldNotice.one' : 'portfolio.valuationHoldNotice.other', { n: summary.valuationHold.length, tickers: summary.valuationHold.map((h) => h.ticker).join(', ') })}
-        </div>
+        <p>{ti(summary.valuationHold.length === 1 ? 'portfolio.valuationHoldNotice.one' : 'portfolio.valuationHoldNotice.other', { n: summary.valuationHold.length, tickers: summary.valuationHold.map((h) => h.ticker).join(', ') })}</p>
       ) : null}
       {duplicateSymbols.length > 0 ? (
-        <div role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200" data-testid="portfolio-duplicate-positions">
-          {ti('portfolio.summary.duplicatePositions', { tickers: duplicateSymbols.join(', ') })}
-        </div>
+        <p data-testid="portfolio-duplicate-positions">{ti('portfolio.summary.duplicatePositions', { tickers: duplicateSymbols.join(', ') })}</p>
       ) : null}
       {summary.status === 'incomplete_fx' ? (
-        <div className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
-          {ti(summary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: summary.missingFx.length })}
-        </div>
+        <p>{ti(summary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: summary.missingFx.length })}</p>
       ) : null}
+      {noDataReason ? <p>{noDataReason}</p> : null}
+    </>
+  );
+  const hasNotice = costReview || summary.valuationHold.length > 0 || duplicateSymbols.length > 0
+    || summary.status === 'incomplete_fx' || noDataReason !== null;
+  const costInfoTip = hasNotice ? <InfoTip label={ti('portfolio.summary.costTitle')}>{noticeDetail}</InfoTip> : null;
+
+  // En Resumen (hideTotals) el coste no es una tarjeta protagonista ni
+  // deja columnas vacías en la rejilla: una línea compacta a todo el
+  // ancho. Sin base de coste no sale «N/D» en primer plano: hueco
+  // discreto «—» y el porqué tras la (i).
+  if (hideTotals) {
+    return (
+      <div className="space-y-2">
+        {!nothingYet ? (
+          <p className="text-sm text-gray-400">
+            {summary.valuedAt ? <span data-testid="portfolio-valued-at">{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })} · </span> : null}
+            <span data-testid="portfolio-scope">{summary.holdings.length === 1
+              ? ti('portfolio.summary.scopeOne')
+              : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}</span>
+          </p>
+        ) : null}
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-gray-400" data-testid="portfolio-cost-line">
+          <span>{ti('portfolio.summary.costTitle')}</span>
+          <span data-private-amount className="font-semibold text-gray-100 tabular-nums">{noData ? '—' : format(summary.totalCost)}</span>
+          {costInfoTip}
+          {!noData && excluded > 0 ? (
+            <span>{ti('portfolio.summary.costExcluded', { count: excluded === 1 ? ti('portfolio.summary.excludedPositionOne') : ti('portfolio.summary.excludedPositionMany', { n: excluded }) })}</span>
+          ) : null}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
       {/* F290: columnas por ANCHO DE CONTENIDO, no de viewport. Con sidebar
           (15rem desde md) el contenido a 768px queda en ~31rem: 4 columnas
           dejaban tarjetas de ~7rem con valores clipados y la 4ª fuera por la
@@ -109,20 +135,12 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
           145px a 12px — overflow-hidden la recortaba en silencio. 1 columna
           hasta 420px (el breakpoint que ya usan los valores); desde ahí la
           etiqueta cabe en 2 columnas (>=156px). */}
-      {hideTotals && !nothingYet ? (
-        <p className="text-sm text-gray-400">
-          {summary.valuedAt ? <span data-testid="portfolio-valued-at">{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })} · </span> : null}
-          <span data-testid="portfolio-scope">{summary.holdings.length === 1
-            ? ti('portfolio.summary.scopeOne')
-            : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}</span>
-        </p>
-      ) : null}
-      <div className={`grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]${hideTotals ? ' sm:max-w-[24rem]' : ''}`}>
+      <div className={`grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]`}>
       {!hideTotals ? (
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-teal-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
         <p data-private-amount className="text-3xl sm:text-4xl font-bold text-gray-50 tracking-tight tabular-nums break-words">
-          {nothingYet ? ti('common.na') : format(summary.totalValue)}
+          {nothingYet ? '—' : format(summary.totalValue)}
         </p>
         {nothingYet ? emptyNote : (
           <p className="text-sm text-gray-400 mt-1">
@@ -147,11 +165,11 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
       ) : null}
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-blue-500/40 transition-colors">
-        <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.costTitle')}</p>
+        <p className="flex items-center gap-1 text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.costTitle')}{costInfoTip}</p>
         <p data-private-amount className="text-xl sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
-          {noData ? ti('common.na') : format(summary.totalCost)}
+          {noData ? '—' : format(summary.totalCost)}
         </p>
-        {isEmpty ? emptyNote : noData ? noDataReasonBlock : (
+        {isEmpty ? emptyNote : noData ? null : (
           <p className="text-sm text-gray-400 mt-1">
             {ti('portfolio.summary.costNote', { value: format(summary.equityValue) })}
             {excluded > 0
@@ -166,14 +184,14 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.gainTitle')}</p>
         <p data-private-amount className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
           {noData
-            ? ti('common.na')
+            ? '—'
             : f.formatMoney(summary.totalGain, summary.baseCurrency, {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
                 signDisplay: 'auto',
               })}
         </p>
-        {isEmpty ? emptyNote : noData ? noDataReasonBlock : gainDisplay.partial ? (
+        {isEmpty ? emptyNote : noData ? null : gainDisplay.partial ? (
           <p className="text-sm text-gray-400 mt-1">{ti('home.portfolio.partial')}</p>
         ) : null}
       </div>
@@ -184,10 +202,10 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
         <div className="flex items-baseline gap-2">
           <p className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
-            {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+            {noData ? '—' : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
           </p>
         </div>
-        {isEmpty ? emptyNote : noData ? noDataReasonBlock : null}
+        {isEmpty ? emptyNote : null}
         {/* Barra de progreso visual */}
         {!noData ? (
           <div className="w-full bg-surface-2 h-1.5 rounded-full mt-3 overflow-hidden">
