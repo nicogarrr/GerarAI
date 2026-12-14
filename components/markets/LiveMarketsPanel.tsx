@@ -231,11 +231,31 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
         }
     }, []);
 
+    // Deep-link /mercados#futuro (etc.): abre esa subpestaña al llegar y
+    // si el hash cambia con la página abierta. Sin esto, compartir el
+    // enlace a Futuros/Divisas aterrizaba siempre en Índices.
+    useEffect(() => {
+        const openFromHash = () => {
+            const key = window.location.hash.replace('#', '');
+            const tab = TABS.find((item) => item.key === key);
+            if (tab) {
+                setActive(tab.key);
+                void loadGroup(tab.key);
+            }
+        };
+        openFromHash();
+        window.addEventListener('hashchange', openFromHash);
+        return () => window.removeEventListener('hashchange', openFromHash);
+    }, [loadGroup]);
+
     const selectTab = useCallback((value: string) => {
         const tab = TABS.find((item) => item.key === value);
         if (!tab) return;
         setActive(tab.key);
         void loadGroup(tab.key);
+        // Hash compartible sin salto de scroll: replaceState no dispara
+        // hashchange, así que no pelea con el efecto de arriba.
+        window.history.replaceState(null, '', `#${tab.key}`);
     }, [loadGroup]);
 
     useEffect(() => {
@@ -279,7 +299,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     <RefreshCcw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                 </Button>
             </div>
-            <Tabs value={active} onValueChange={selectTab} className="mt-3">
+            <Tabs value={active} onValueChange={selectTab} className="mt-3 min-w-0">
                 {/* Móvil: etiquetas largas («Acciones Europa», «Materias
                     primas») con su ancho natural y scroll horizontal táctil.
                     El flex-1 por defecto de TabsTrigger las apelotonaba en
@@ -287,7 +307,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     y la flecha de TabsList indica que hay más a la derecha. */}
                 <TabsList aria-label={t('markets.metaTitle')} className="touch-pan-x overscroll-x-contain">
                     {TABS.map((tab) => (
-                        <TabsTrigger className="min-h-11 shrink-0 flex-none px-4" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
+                        <TabsTrigger className="min-h-11 min-w-fit shrink-0 flex-none snap-start whitespace-nowrap px-3.5 text-[15px]" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
                     ))}
                 </TabsList>
                 {TABS.map((tab) => {
