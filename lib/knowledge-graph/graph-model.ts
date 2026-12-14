@@ -63,7 +63,7 @@ export const NODE_TYPE_COLORS: Record<string, string> = {
   author: '#a78bfa',
   decision: '#3b82f6',
   decision_lesson: '#22c55e',
-  kpi: '#f59e0b',
+  kpi: '#e879f9',
   risk: '#ef4444',
   concept: '#ec4899',
   case_study: '#06b6d4',
