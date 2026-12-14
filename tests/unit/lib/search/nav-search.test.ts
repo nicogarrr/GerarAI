@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { navItemMatchesSearch, navSectionMatchesSearch, normalizeNavSearchTerm } from '@/lib/search/nav-search';
+import { mergeNavGroups, navExactMatch, navItemMatchesSearch, navSectionMatchesSearch, normalizeNavSearchTerm } from '@/lib/search/nav-search';
 
 describe('normalizeNavSearchTerm', () => {
     it('minúsculas, sin tildes y recortado', () => {
@@ -29,5 +29,24 @@ describe('navSectionMatchesSearch', () => {
         expect(navSectionMatchesSearch(haystacks, 'alertas')).toBe(true);
         expect(navSectionMatchesSearch(haystacks, 'cartera')).toBe(true);
         expect(navSectionMatchesSearch(haystacks, 'opciones')).toBe(false);
+    });
+});
+
+describe('navExactMatch y mergeNavGroups (auditoría 0d1ed8cf)', () => {
+    it('«tesis» casa exacto con el alias y «diario» con el alias largo', () => {
+        expect(navExactMatch(['Biblioteca', 'Tesis'], 'tesis')).toBe(true);
+        expect(navExactMatch(['Laboratorio', 'Diario de decisiones e historial verificable'], 'diario')).toBe(true);
+        expect(navExactMatch(['Inicio', ''], 'principal')).toBe(false);
+        expect(navExactMatch(['Resumen', 'Cartera'], 'cartera')).toBe(true);
+    });
+    it('fusiona los dos grupos «Principal» y deduplica por href', () => {
+        const item = (href: string) => ({ item: { href } });
+        const merged = mergeNavGroups([
+            { sectionTitle: 'Principal', items: [item('/inicio'), item('/discover')] },
+            { sectionTitle: 'Cartera', items: [item('/portfolio')] },
+            { sectionTitle: 'Principal', items: [item('/comunidad'), item('/inicio')] },
+        ]);
+        expect(merged.map((g) => g.sectionTitle)).toEqual(['Principal', 'Cartera']);
+        expect(merged[0].items.map(({ item }) => item.href)).toEqual(['/inicio', '/discover', '/comunidad']);
     });
 });
