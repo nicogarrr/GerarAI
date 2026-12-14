@@ -149,3 +149,20 @@ async def test_usage_refuses_nonofficial_origins_before_client_creation(base_url
         raise AssertionError("credential-bearing client must not be created")
     monkeypatch.setattr(httpx, "AsyncClient", forbidden_client)
     assert await fetch_go_usage(base_url, "platform-secret") is None
+
+
+def test_last_known_quota_sobrevive_al_ttl_de_cache(monkeypatch):
+    # La cuota mensual se renueva dentro de dias: el estado publico no debe
+    # volver a «operativo» solo porque la cache de 15 min de /usage caduco.
+    from app.llm import opencode_usage as usage
+
+    future = (datetime.now(UTC) + timedelta(days=11)).isoformat()
+    monkeypatch.setitem(usage._go_resets_cache, "resets_at", future)
+    monkeypatch.setitem(usage._go_resets_cache, "at", time.monotonic() - 3600)
+    monkeypatch.setitem(usage._go_resets_cache, "failed_at", None)
+    monkeypatch.setitem(usage._go_resets_cache, "checked", True)
+    assert usage.cached_go_weekly_resets_at() is None
+    assert usage.last_known_go_quota_resets_at() == future
+    past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    monkeypatch.setitem(usage._go_resets_cache, "resets_at", past)
+    assert usage.last_known_go_quota_resets_at() is None
