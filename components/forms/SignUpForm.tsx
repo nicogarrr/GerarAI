@@ -131,19 +131,19 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 formulario en lugar de dejar que el usuario descubra el
                 rechazo al enviarlo. */}
             {!signUpOpen ? (
-                <div className="mb-6 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4">
-                    <p className="text-sm font-semibold text-amber-200">{t('auth.signUp.closedTitle')}</p>
-                    <p className="mt-1 text-sm leading-6 text-amber-100/90">
+                <div className="mb-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4">
+                    <p className="text-sm font-semibold text-gray-300">{t('auth.signUp.closedTitle')}</p>
+                    <p className="mt-1 text-sm leading-6 text-gray-200/90">
                         {t('auth.signUp.closedBody')}{' '}
-                        <a href="/sign-in" className="underline underline-offset-4 hover:text-amber-100 inline-flex min-h-11 items-center">
+                        <a href="/sign-in" className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
                             {t('auth.signUp.closedSignIn')}
                         </a>
                         .
                     </p>
                     {invitationsEnabled ? (
-                        <p className="mt-2 text-sm leading-6 text-amber-100/90">
+                        <p className="mt-2 text-sm leading-6 text-gray-200/90">
                             {t('auth.signUp.inviteBody')}{' '}
-                            <a href="/sign-up?invitacion=1" className="underline underline-offset-4 hover:text-amber-100 inline-flex min-h-11 items-center">
+                            <a href="/sign-up?invitacion=1" className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
                                 {t('auth.signUp.inviteLink')}
                             </a>
                             .
