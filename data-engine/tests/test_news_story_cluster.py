@@ -162,8 +162,9 @@ def test_ventana_48h_no_agrupa_reescrituras_separadas_en_el_tiempo():
     assert len(body) == 2
 
 
-def test_ficha_empresa_no_agrupa():
-    """En la ficha (?ticker=) se conserva todo lo de la empresa, sin agrupar."""
+def test_ficha_empresa_agrupa_misma_historia():
+    """En la ficha (?ticker=) la misma historia se agrupa como en portada
+    (auditoría 2026-12-14: NVDA repetía titulares sin agrupar)."""
     events = [
         ("JPM", "JPMorgan Chase & Co", [
             _event(None, "JPMorgan brings deposit token JPM Coin to Ethereum for institutional clients",
@@ -174,8 +175,8 @@ def test_ficha_empresa_no_agrupa():
         ]),
     ]
     body = _client(events).get("/api/news?ticker=JPM").json()
-    assert len(body) == 2
-    assert all(row["coverage_count"] is None for row in body)
+    assert len(body) == 1
+    assert body[0]["coverage_count"] == 2
 
 
 def _client_untagged(events):
