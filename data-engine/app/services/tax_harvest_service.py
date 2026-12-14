@@ -61,6 +61,7 @@ from app.models.entities import Company, Position
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.sale_hypothetical import latest_quote
 from app.services.sale_simulation import repurchase_deadline, simulate_fifo_sale
+from app.services.tax_harvest_optimizer import optimize_harvest
 from app.services.tax_irpf_filing import savings_bands
 from app.services.tax_report_service import (
     MAX_FX_AGE_DAYS,
@@ -396,6 +397,17 @@ class TaxHarvestService:
                 "note": realized_reason,
             },
             "candidates": candidates,
+            # P9 fiscal avanzada: subconjunto que cubre la ganancia
+            # compensable sin sobre-cosechar (exceso = arrastre declarado).
+            "optimizer": optimize_harvest(
+                candidates,
+                compensable if fiscal_ok else None,
+                expiring_carryforward_eur=(
+                    None
+                    if loss_comp.get("expiring_this_year_base") is None
+                    else Decimal(str(loss_comp["expiring_this_year_base"]))
+                ),
+            ),
             "total_computable_loss_eur": _money(total_computable),
             "offset_gains_eur": _money(offset),
             "saving_band_eur": saving_band,

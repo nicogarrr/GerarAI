@@ -17211,6 +17211,12 @@ export interface components {
         RecommendationHorizonSummary: {
             /** Beat Benchmark Rate */
             beat_benchmark_rate: number | null;
+            /** Beat Benchmark Rate Ci95 */
+            beat_benchmark_rate_ci95: number[] | null;
+            /** Distinct Companies */
+            distinct_companies: number;
+            /** Excess Distinct Companies */
+            excess_distinct_companies: number;
             /** Excess Samples */
             excess_samples: number;
             /** Few Samples */
@@ -17221,6 +17227,8 @@ export interface components {
             median_realized_return: number | null;
             /** Negative Rate */
             negative_rate: number | null;
+            /** Negative Rate Ci95 */
+            negative_rate_ci95: number[] | null;
             /** Samples */
             samples: number;
         };
@@ -17732,6 +17740,7 @@ export interface components {
             horizon_years?: number | null;
             /** Initial Capital */
             initial_capital: number;
+            montecarlo?: components["schemas"]["WealthMontecarloOut"] | null;
             /** Monthly Contribution */
             monthly_contribution?: number | null;
             /** Plan Exists */
@@ -19915,6 +19924,41 @@ export interface components {
              * @description Puntos de rentabilidad mediana frente al SPY: quintil más barato − más caro
              */
             pts: number;
+        };
+        /** WealthMontecarloOut */
+        WealthMontecarloOut: {
+            /** Assumptions */
+            assumptions: {
+                [key: string]: number;
+            };
+            /** Contributed */
+            contributed: number;
+            /** Expected Shortfall Today Money */
+            expected_shortfall_today_money?: number | null;
+            /** Goal Probability */
+            goal_probability?: number | null;
+            /** Goal Today Money */
+            goal_today_money?: number | null;
+            /** Method */
+            method: string;
+            /** Paths */
+            paths: number;
+            /** Required Monthly For Goal P50 */
+            required_monthly_for_goal_p50?: number | null;
+            /** Seed */
+            seed: number;
+            /** Terminal Nominal */
+            terminal_nominal: {
+                [key: string]: number;
+            };
+            /** Terminal Today Money */
+            terminal_today_money: {
+                [key: string]: number;
+            };
+            /** Warnings */
+            warnings: string[];
+            /** Years */
+            years: number;
         };
         /** WhatIfDividendOut */
         WhatIfDividendOut: {
@@ -34255,6 +34299,8 @@ export interface operations {
                 annual_return?: number | null;
                 dividend_yield?: number;
                 inflation?: number;
+                volatility?: number;
+                goal?: number | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

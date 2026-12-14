@@ -673,6 +673,7 @@
     "dividendHypothesis": "Final dividend assumption: {yield} %. Net N/A: taxes and costs are missing. It is not a promise of payments.",
     "compareLegend": "Compare assumed total return",
     "scenarioLabel": "{rate} % total annual",
+    "montecarloLine": "Monte Carlo (today's money, assumed volatility {sigma}%): pessimistic p10 {p10} · median p50 {p50} · optimistic p90 {p90}. Hypothesis, not a promise.",
     "disclaimer": "These are assumptions, not probabilities. You can lose capital. DCA levels do not automatically improve the assumed return.",
     "planPanelTitle": "The same plan for Portfolio, Brain and DCA",
     "editPlan": "Edit my plan",
