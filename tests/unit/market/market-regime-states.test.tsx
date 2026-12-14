@@ -1,7 +1,7 @@
 import type {MarketRegime,MarketRegimeResult} from '@/lib/actions/market-regime.actions';
 import {render,screen} from '@testing-library/react';import {describe,it,expect,vi} from 'vitest';
 const mock=vi.hoisted(()=>({locale:'en',result:{data:null,error:null} as MarketRegimeResult,offline:false}));
-vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:mock.locale})})}));
+vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:mock.locale})}), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/market-regime.actions',()=>({getMarketRegimeResult:async()=>mock.result}));
 vi.mock('@/lib/backend-offline',()=>({isBackendUnavailableError:()=>mock.offline}));
 vi.mock('@/components/system/BackendOffline',()=>({default:()=> <p>offline fixture</p>}));
