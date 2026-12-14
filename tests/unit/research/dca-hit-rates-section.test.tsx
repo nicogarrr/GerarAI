@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 const getState = vi.fn();
 vi.mock('@/lib/actions/dca-signals.actions', () => ({ getDcaHitRatesState: (s: string) => getState(s) }));
 // Server component traducido con getT(): sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/components/watchlist/DcaHitRatesCard', () => ({ default: () => <div data-testid="card" /> }));
 vi.mock('@/components/research/DcaPreparingRefresh', () => ({ default: () => <span data-testid="refresh" /> }));
 import { DcaHitRatesSection } from '@/components/research/DcaHitRatesSection';
