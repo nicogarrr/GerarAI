@@ -65,6 +65,7 @@ async function sessionProfile(fallback: {
             homeLayout: (user?.homeLayout as string | undefined) ?? null,
             savedStocks: (user?.savedStocks as string | undefined) ?? null,
             viewPrefs: (user?.viewPrefs as string | undefined) ?? null,
+            diferenciadores: (user?.diferenciadores as string | undefined) ?? null,
         };
     } catch {
         return {
