@@ -180,8 +180,8 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     if (!hasLegalAcceptance(ctx.body)) {
                         throw new APIError(400, { code: LEGAL_ACCEPTANCE_REQUIRED_CODE, message: LEGAL_ACCEPTANCE_REQUIRED_CODE });
                     }
-                    // Username elegido en el alta: el cooldown de cambio (30
-                    // días, ver update.before) corre desde el propio alta.
+                    // Username elegido al crear la cuenta: se sella cuándo
+                    // se eligió; cambiarlo en Ajustes no tiene cooldown.
                     const chosen = typeof (user as { username?: unknown }).username === 'string'
                         ? { usernameChangedAt: new Date() }
                         : {};
@@ -261,8 +261,8 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                 },
             },
             update: {
-                // Cooldown duro del username (fase 3): vale para /update-user
-                // y cualquier vía del plugin (lib/auth/username-update-hook).
+                // Sello del cambio de username: vale para /update-user y
+                // cualquier vía del plugin (lib/auth/username-update-hook).
                 before: async (userData, ctx) => usernameUpdateBefore(
                     userData as { username?: unknown } & Record<string, unknown>,
                     ctx as unknown as Parameters<typeof usernameUpdateBefore>[1],
@@ -301,7 +301,7 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             termsVersion: { type: 'string', required: false, input: false, returned: false },
             privacyVersion: { type: 'string', required: false, input: false, returned: false },
             legalAcceptedAt: { type: 'date', required: false, input: false, returned: false },
-            // Last username change (30-day limit): server action only, never client input.
+            // When the username was chosen/last changed: stamped server-side only.
             usernameChangedAt: { type: 'date', required: false, input: false },
             country: { type: 'string', required: false },
             investmentGoals: { type: 'string', required: false },
