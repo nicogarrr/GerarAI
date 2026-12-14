@@ -83,7 +83,7 @@
     "q3": "What can go wrong?",
     "gainExplain": "You buy today at {current} and, if the deal closes, you receive {cash} per share: {perShare} more per share. Per $1,000 invested that is about ${per1000} before fees and taxes.",
     "annualizedExplain": "If it closed on the estimated date ({date} — an estimate, not a promise), that gain would equal {pct} per year.",
-    "noAnnualized": "The filing gives no estimated closing date with a concrete day, so we do not annualize: that would invent the timeline.",
+    "noAnnualized": "The filing gives no estimated closing date with a concrete day, so the return is not annualized: the timeline cannot be determined.",
     "conditionsIntro": "The deal is not done until these conditions stated in the official filing are met:",
     "conditionsNone": "The official filing does not detail concrete conditions we could verify. That does not mean there are none: read the linked filing.",
     "conditionAccionistas": "The target company's shareholders must approve the deal.",
