@@ -6,6 +6,10 @@ import {
     type Alert,
     type TriggeredAlertDelivery,
 } from '@/lib/actions/alerts.actions';
+import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
+import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
+import { getPushStatus } from '@/lib/actions/push.actions';
+import { summarizeAlertChannels, type AlertChannelSummary } from '@/lib/alerts/channel-status';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
 
@@ -18,18 +22,47 @@ const HOME_ALERT_RULES_PREVIEW = 3;
  * reglas (66 KB medidos con la cuenta de auditoría) para pintar un contador y 3
  * filas. `total` conserva el contador exacto; el orden de las 3 filas es el
  * mismo que antes (`rules.slice(0, 3)`).
+ *
+ * También viaja el estado REAL de canales (Telegram/correo/push), leído en
+ * paralelo y degradando cada canal a «unknown» si su lectura cae: Inicio
+ * enseñaba alertas críticas sin decir que ningún canal externo estaba
+ * configurado y que solo quedaban en la app (auditoría 2026-12-14). Solo
+ * estados, sin dirección de correo ni dispositivos. La semántica es la de
+ * una alerta de precio (opt-in price_alert), la misma que el formulario.
  */
 async function getHandler() {
     const timer = createServerTimer();
     await requireAuthenticatedUser();
     timer.lap('auth');
     return sectionResponse(
-        () => Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({
-            rules: rules.slice(0, HOME_ALERT_RULES_PREVIEW),
-            total: rules.length,
-            triggered,
-        })),
-        { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[] },
+        () => Promise.all([
+            getUserAlerts(),
+            getRecentTriggeredAlerts(3),
+            getTelegramStatus().catch(() => null),
+            getTelegramSubscriptions().catch(() => null),
+            getEmailAlertStatus().catch(() => null),
+            getPushStatus().catch(() => null),
+        ]).then(([rules, triggered, telegramStatus, telegramSubs, emailStatus, pushStatus]) => {
+            const summary = summarizeAlertChannels(
+                telegramStatus,
+                { telegramSubs, emailStatus, pushStatus },
+                'price_above',
+            );
+            // Solo estados: ni la dirección de correo ni el nº de
+            // dispositivos hacen falta para pintar el aviso en Inicio.
+            const channels: AlertChannelSummary = {
+                ...summary,
+                email: { state: summary.email.state, reason: summary.email.reason },
+                push: { state: summary.push.state, reason: summary.push.reason },
+            };
+            return {
+                rules: rules.slice(0, HOME_ALERT_RULES_PREVIEW),
+                total: rules.length,
+                triggered,
+                channels,
+            };
+        }),
+        { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[], channels: null },
         timer,
     );
 }
