@@ -180,7 +180,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod }: { promise: P
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promise: Props['scores']; chartPeriod: string; totalGain: number; baseCurrency: string }) {
+function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promise: Props['scores']; chartPeriod: string; totalGain: number | null; baseCurrency: string }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores } = use(promise);
@@ -209,7 +209,7 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
             // Justo bajo el pliegue a 390px (top 864px medido): recharts no
             // se descarga hasta que el gráfico asoma al viewport.
             <LazyMount className="h-full" fallback={<NavChartLoading />}>
-                <PortfolioNavChart data={chartData} positive={totalGain >= 0} currency={baseCurrency} />
+                <PortfolioNavChart data={chartData} positive={totalGain !== null && totalGain >= 0} currency={baseCurrency} />
             </LazyMount>
             )}
         </div>
@@ -458,8 +458,8 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                         </p>
                                     )
                                 ) : (
-                                <p className={`text-sm flex flex-wrap items-center gap-1 ${summary.totalGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                                    {summary.totalGain >= 0 ? <TrendingUp aria-hidden="true" className="h-4 w-4" /> : <TrendingDown aria-hidden="true" className="h-4 w-4" />}
+                                <p className={`text-sm flex flex-wrap items-center gap-1 ${summary.totalGain !== null && summary.totalGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                    {summary.totalGain !== null && summary.totalGain >= 0 ? <TrendingUp aria-hidden="true" className="h-4 w-4" /> : <TrendingDown aria-hidden="true" className="h-4 w-4" />}
                                     <span className="whitespace-nowrap">{ti('portfolio.tabs.gainSinceBuy')}</span>
                                     {f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                     <span className="text-gray-500">
