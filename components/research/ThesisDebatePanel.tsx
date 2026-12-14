@@ -67,7 +67,7 @@ export default function ThesisDebatePanel({ ticker, initialVerdict }: ThesisDeba
                     {running ? t('research.thesisDebate.running') : debate ? t('research.thesisDebate.retryDebate') : t('research.thesisDebate.generate')}
                 </Button>
                 {debate?.degraded ? (
-                    <Badge variant="outline" className="border-amber-800/60 text-amber-300">
+                    <Badge variant="outline" className="border-gray-700/60 text-gray-400">
                         {t('research.thesisDebate.degraded')}
                     </Badge>
                 ) : debate ? (
@@ -115,7 +115,7 @@ export default function ThesisDebatePanel({ ticker, initialVerdict }: ThesisDeba
                                 {t('research.thesisDebate.verdict', { verdict: shownVerdict(debate.verdict) })}
                             </Badge>
                             {debate.persisted === false ? (
-                                <span className="text-xs text-amber-300">
+                                <span className="text-xs text-gray-400">
                                     {t('research.thesisDebate.notPersisted')}
                                 </span>
                             ) : null}
