@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { fetchAiAvailability } from '@/lib/ai/ai-availability-fetch';
 import type { AiAvailability, AiFeature } from '@/lib/actions/ai-availability.actions';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { aiAvailabilityReasonKey, knownQuotaResetAt } from '@/lib/ai/availability-reason';
+import { aiAvailabilityReasonKey, knownQuotaBlock, knownQuotaResetAt } from '@/lib/ai/availability-reason';
+import { Info } from 'lucide-react';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
 export type AiAvailabilityBlocks = Map<AiFeature, AiAvailability>;
@@ -234,7 +235,8 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0, failFas
     // el envío queda bloqueado en el panel. Otras superficies conservan
     // el degradado con respaldo.
     const quotaResetAt = failFastQuota ? knownQuotaResetAt(status) : null;
-    const key = quotaResetAt ? 'paused' : status?.state ?? (checking ? 'checking' : 'unknown');
+    const quotaBlocked = failFastQuota && knownQuotaBlock(status);
+    const key = quotaBlocked ? 'paused' : status?.state ?? (checking ? 'checking' : 'unknown');
     // Una sola línea clara (bug 13-dic-2026 01:49): el texto de estado ya
     // dice lo mismo que el motivo en degradado («se usará un respaldo… la
     // respuesta puede quedar incompleta») y en desactivada, así que ahí el
@@ -242,22 +244,22 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0, failFas
     // botón de envío del panel, donde va solo.
     const redundantReason = (key === 'degraded' && status?.reason === 'fallback')
         || (key === 'off' && status?.reason === 'disabled');
-    const reasonKey = quotaResetAt ? 'brain.aiAvailability.reasonQuota'
+    const reasonKey = quotaBlocked ? 'brain.aiAvailability.reasonQuota'
         : status && !redundantReason ? aiAvailabilityReasonKey(status) : null;
     // La renovación de cuota (o la espera) va en la misma línea que el
     // estado, sin línea de «estado comprobado a las…»: ruido que no decide.
     const renewalCopy = !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
         ? aiResetsAtCopy(t, locale, status.resets_at) ?? (status.retry_after_seconds ? aiWaitCopy(t, status.retry_after_seconds) : null)
-        : !failed && status?.state === 'paused' && status.retry_after_seconds
+        : !failed && (status?.state === 'paused' || quotaBlocked) && status?.retry_after_seconds
             ? aiWaitCopy(t, status.retry_after_seconds)
             : null;
     // La identidad incluye la espera visible: dos pausas con el mismo motivo
     // pero distinta renovación/espera no son el mismo aviso y no se tapan.
     const noticeVisible = useNoticeSlot(`${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${renewalCopy ?? ''}|${failed ? 'failed' : ''}`, dedupePriority);
     if (!noticeVisible) return null;
-    return <div className="w-full rounded-md border border-gray-700/50 bg-gray-800/20 px-3 py-2.5 text-sm leading-6 text-gray-200">
+    return <div className="w-full rounded-md border border-gray-700 bg-surface-2 px-3 py-2.5 text-sm leading-6 text-gray-200">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
-            <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}{renewalCopy ? ` ${renewalCopy}` : null}</p>
+            <p className="flex items-start gap-2"><Info aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-slate-400" /><span>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}{renewalCopy ? ` ${renewalCopy}` : null}</span></p>
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
         </div>
         {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}
