@@ -52,7 +52,9 @@
     "comparador": "Comparador",
     "comunidad": "Comunidad",
     "cartas": "Cartas de inversores",
-    "operaciones": "Operaciones y movimientos"
+    "operaciones": "Operaciones y movimientos",
+    "hoy": "Hoy",
+    "resumenes": "Resúmenes de sesión"
   },
   "descriptions": {
     "screener": "Explora empresas por sector y gestiona tus filtros guardados, con cobertura y ranking.",
@@ -67,7 +69,9 @@
     "cripto": "Sentimiento y mercado cripto con fuente y hora de lectura.",
     "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist.",
     "comparador": "Hasta cuatro empresas lado a lado, con favoritos y recientes del buscador.",
-    "comunidad": "Debate por empresa con otros miembros: actividad de tu watchlist y foro de cada cotizada."
+    "comunidad": "Debate por empresa con otros miembros: actividad de tu watchlist y foro de cada cotizada.",
+    "hoy": "Pulso de los índices: amplitud, mediana y extremos con la hora de cada cotización.",
+    "resumenes": "Apertura, mediodía, cierre y semanal: horario y resumen de la sesión."
   },
   "subroutes": {
     "foro": "Foro",
