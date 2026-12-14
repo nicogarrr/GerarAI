@@ -4,13 +4,17 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 
+import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import { useT } from '@/lib/i18n/client';
 import { looksLikeTicker } from '@/lib/research/ticker-shape';
 
 /**
  * Salto directo al foro de una cotizada desde el hub de Comunidad.
- * La forma del ticker se valida aquí solo para no navegar a una ruta
- * muerta; que la empresa exista lo decide el foro (404 honesto allí).
+ * Reutiliza el buscador compartido con autocompletado (ticker o nombre):
+ * elegir una sugerencia abre su foro al momento, sin teclear el ticker
+ * entero ni pulsar después «Abrir foro». El botón sigue para quien
+ * escriba un ticker válido a mano; que la empresa exista lo decide el
+ * foro (404 honesto allí).
  */
 export function CommunityHubJump() {
   const t = useT();
@@ -18,14 +22,18 @@ export function CommunityHubJump() {
   const [ticker, setTicker] = useState('');
   const [invalid, setInvalid] = useState(false);
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const symbol = ticker.trim().toUpperCase();
+  function openForum(raw: string) {
+    const symbol = raw.trim().toUpperCase();
     if (!looksLikeTicker(symbol)) {
       setInvalid(true);
       return;
     }
     router.push(`/research/${encodeURIComponent(symbol)}/foro`);
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    openForum(ticker);
   }
 
   return (
@@ -34,17 +42,21 @@ export function CommunityHubJump() {
         {t('research.forum.hubJumpLabel')}
       </label>
       <div className="mt-2 flex flex-wrap gap-2">
-        <input
-          id="community-ticker"
-          aria-describedby={invalid ? 'community-ticker-error' : undefined}
-          aria-invalid={invalid || undefined}
-          autoCapitalize="characters"
-          autoComplete="off"
-          className="min-h-11 w-48 rounded-lg border border-gray-700 bg-surface-0 px-3 text-base uppercase text-gray-100 placeholder:normal-case placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400"
-          onChange={(event) => { setTicker(event.target.value); setInvalid(false); }}
-          placeholder={t('research.forum.hubJumpPlaceholder')}
-          value={ticker}
-        />
+        <div className="w-64 max-w-full">
+          <TickerSearchInput
+            id="community-ticker"
+            ariaLabel={t('research.forum.hubJumpLabel')}
+            className="min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base uppercase text-gray-100 placeholder:normal-case placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400"
+            describedBy={invalid ? 'community-ticker-error' : undefined}
+            dropdownSide="bottom"
+            invalid={invalid}
+            onEnterWithoutResults={openForum}
+            onSelect={(stock) => openForum(stock.symbol)}
+            onValueChange={(value) => { setTicker(value.toUpperCase()); setInvalid(false); }}
+            placeholder={t('research.forum.hubJumpPlaceholder')}
+            value={ticker}
+          />
+        </div>
         <button
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700"
           type="submit"
