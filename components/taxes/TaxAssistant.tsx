@@ -1,4 +1,5 @@
 import type { TaxAssistant as TaxAssistantData } from '@/lib/actions/taxes.actions';
+import { InfoTip } from '@/components/ui/info-tip';
 
 import type { TranslateFn } from '@/lib/i18n/translate';
 
@@ -180,13 +181,20 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                     const status = isStatus(step.status) ? step.status : 'desconocido';
                     return (
                         <li key={step.id} data-step={step.id} data-status={status}
-                            className="flex flex-col gap-1 rounded-md border border-gray-800 px-3 py-2 sm:flex-row sm:items-start sm:justify-between">
-                            <div>
+                            className={status === 'bloqueado'
+                                ? 'flex items-center justify-between gap-2 rounded-md border border-red-500/30 px-3 py-1.5'
+                                : 'flex flex-col gap-1 rounded-md border border-gray-800 px-3 py-2 sm:flex-row sm:items-start sm:justify-between'}>
+                            <div className="min-w-0">
                                 <p className="text-sm font-medium text-gray-100">
                                     {known ? L.steps[step.id as (typeof STEP_IDS)[number]] : step.id}
                                     {typeof step.count === 'number' ? ` (${step.count})` : ''}
+                                    {status === 'bloqueado' ? (
+                                        <>{' · '}<span className="text-xs font-normal text-gray-400">{L.details[(step.code ?? '').replace('.', '_')] ?? step.detail}</span></>
+                                    ) : null}
                                 </p>
-                                <p className="text-xs text-gray-400">{L.details[(step.code ?? '').replace('.', '_')] ?? step.detail}</p>
+                                {status !== 'bloqueado' ? (
+                                    <p className="text-xs text-gray-400">{L.details[(step.code ?? '').replace('.', '_')] ?? step.detail}</p>
+                                ) : null}
                             </div>
                             <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${TONE[status]}`}>
                                 {L.status[status]}
@@ -227,7 +235,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
 
             {calendar ? (
                 <div data-testid="tax-calendar" className="mt-4 rounded-md border border-gray-800 px-3 py-2">
-                    <h3 className="text-sm font-semibold text-gray-100">{L.calendarTitle}</h3>
+                    <h3 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{L.calendarTitle}<InfoTip label={L.calendarTitle}><p>{L.calendarDisclaimer}</p></InfoTip></h3>
                     <ul className="mt-2 flex flex-col gap-2">
                         {calendar.milestones.map((m) => (
                             <li key={m.id} data-milestone={m.id} data-status={m.status}
@@ -263,7 +271,6 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                                 <li key={c.code} data-check={c.code} data-status={c.status}>{L.calendarChecklist[c.code]}</li>
                             ))}
                     </ul>
-                    <p className="mt-2 text-xs text-gray-500">{L.calendarDisclaimer}</p>
                 </div>
             ) : null}
             <h3 className="mt-4 text-sm font-semibold text-gray-100">{L.queueTitle}</h3>
