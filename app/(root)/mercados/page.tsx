@@ -120,9 +120,9 @@ export default async function MercadosPage() {
             <div className="mb-4">
                 <HubChildren hubHref="/mercados" compact />
             </div>
-            <nav aria-label={t('markets.horizon.title')} className="mb-4 flex flex-wrap gap-2">
+            <nav aria-label={t('markets.horizon.title')} className="mb-4 flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0">
                 {modules.map((mod) => (
-                    <Link key={mod.href} href={mod.href} className="inline-flex min-h-11 items-center rounded-lg border border-gray-800 px-3 text-sm text-gray-300 transition hover:border-teal-400/40 hover:text-teal-300">
+                    <Link key={mod.href} href={mod.href} className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg border border-gray-800 px-3 text-sm text-gray-300 transition hover:border-teal-400/40 hover:text-teal-300">
                         {t(mod.labelKey)}
                     </Link>
                 ))}
