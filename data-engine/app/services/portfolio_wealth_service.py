@@ -6,8 +6,10 @@ Cierra cinco huecos que antes vivían dispersos o no existían:
    se suma una sola vez, con el desglose por fuente que la compone.
 2. Patrimonio global financiero: posiciones + caja - deuda de margen,
    concentración (HHI), exposición por divisa/sector/bróker y cobertura.
-   Otros activos/pasivos personales no están en GerarAI: salen SIN_DATOS,
-   nunca como cero, así que el total se llama financiero, no personal.
+   La deuda, los inmuebles y la cripto declarados a mano
+   (manual_net_worth_items) se suman aparte como patrimonio personal
+   DECLARADO y sin verificar, con su fecha; sin partidas declaradas salen
+   SIN_DATOS, nunca como cero, y el total financiero no los incluye.
 3. Rebalanceo inteligente: objetivos del plan de inversión (ticker/sector),
    banda de tolerancia, reserva de liquidez, operación mínima, comisiones
    declaradas por el usuario, coste fiscal estimado de vender (escenario
@@ -47,6 +49,7 @@ from app.models.entities import (
     CorporateAction,
     DividendRecord,
     InvestmentPlan,
+    ManualNetWorthItem,
     MarketPrice,
     Portfolio,
     Position,
@@ -143,11 +146,12 @@ class PortfolioWealthService:
 
         consolidated, excluded = self._consolidate(rows, portfolios, base)
         cash = self._cash(cash_rows, cash_table, base)
+        manual = self._manual(db, fx, base, today)
         equity = sum((c["value_base"] for c in consolidated if c["value_base"] is not None), ZERO)
         net_worth = equity + cash["net_base"]
         complete = not excluded and not cash["missing_fx"]
 
-        wealth = self._wealth(consolidated, cash, equity, net_worth, complete, base)
+        wealth = self._wealth(consolidated, cash, equity, net_worth, complete, base, manual)
         rebalance = self._rebalance(
             db, consolidated, cash, net_worth, base, params, today
         )
@@ -285,7 +289,69 @@ class PortfolioWealthService:
             "by_currency": dict(by_currency),
         }
 
-    def _wealth(self, consolidated, cash, equity, net_worth, complete, base):
+    def _manual(self, db, fx, base, today):
+        """Patrimonio manual declarado, convertido a base con FX fechado.
+
+        Sin partidas: todo None (SIN_DATOS, no cero). Con partidas sin tipo
+        de cambio: no se publica neto parcial como si fuera el total.
+        """
+        rows = list(
+            db.scalars(
+                select(ManualNetWorthItem).where(
+                    *tenant_filters(db, ManualNetWorthItem)
+                )
+            ).all()
+        )
+        if not rows:
+            return {
+                "items_count": 0,
+                "assets_base": None,
+                "debts_base": None,
+                "net_base": None,
+                "missing_fx": [],
+                "oldest_as_of": None,
+            }
+        table = fx.fx_table(
+            db,
+            currencies={r.currency for r in rows if r.currency},
+            base_currency=base,
+            as_of_max=max((r.as_of for r in rows if r.as_of), default=None) or today,
+        )
+        assets = ZERO
+        debts = ZERO
+        has_assets = False
+        has_debts = False
+        missing_fx: list[dict[str, Any]] = []
+        for row in rows:
+            rate = PortfolioFXService.rate_from_table(
+                table,
+                quote_currency=row.currency or "",
+                base_currency=base,
+                as_of=row.as_of,
+            )
+            if rate is None:
+                missing_fx.append(
+                    {"kind": row.kind, "label": row.label, "currency": row.currency}
+                )
+                continue
+            converted = Decimal(row.amount or 0) * rate
+            if row.kind == "debt":
+                debts += converted
+                has_debts = True
+            else:
+                assets += converted
+                has_assets = True
+        return {
+            "items_count": len(rows),
+            "assets_base": assets if has_assets else None,
+            "debts_base": debts if has_debts else None,
+            # Neto solo si TODAS las partidas declaradas se pudieron convertir.
+            "net_base": (assets - debts) if not missing_fx else None,
+            "missing_fx": missing_fx,
+            "oldest_as_of": min(r.as_of for r in rows),
+        }
+
+    def _wealth(self, consolidated, cash, equity, net_worth, complete, base, manual):
         weights = [
             (c["value_base"] / net_worth)
             for c in consolidated
@@ -353,13 +419,45 @@ class PortfolioWealthService:
             "by_sector": breakdown(by_sector),
             "cash_detail": cash["detail"],
             "cash_missing_fx": cash["missing_fx"],
-            "other_assets": "SIN_DATOS",
-            "other_liabilities": "SIN_DATOS",
+            # Declarado a mano y sin verificar; SIN_DATOS si no hay partidas
+            # de ese lado (nunca un cero que parezca medido).
+            "other_assets": _money(manual["assets_base"])
+            if manual["assets_base"] is not None
+            else "SIN_DATOS",
+            "other_liabilities": _money(manual["debts_base"])
+            if manual["debts_base"] is not None
+            else "SIN_DATOS",
+            "manual_items_count": manual["items_count"],
+            "manual_assets_base": _money(manual["assets_base"]),
+            "manual_debts_base": _money(manual["debts_base"]),
+            "manual_net_base": _money(manual["net_base"]),
+            "manual_missing_fx": manual["missing_fx"],
+            "manual_oldest_as_of": manual["oldest_as_of"].isoformat()
+            if manual["oldest_as_of"]
+            else None,
+            # Financiero + manual declarado; solo si el manual se convirtió
+            # entero. Sigue siendo lo declarado, no un patrimonio auditado.
+            "personal_net_worth_base": _money(net_worth + manual["net_base"])
+            if manual["net_base"] is not None
+            else None,
             "note": (
-                "Solo posiciones y caja guardadas en GerarAI. Inmuebles, "
-                "cuentas no importadas y deudas no registradas no están en "
-                "el total (SIN_DATOS, no cero)."
+                "Total financiero: posiciones y caja guardadas en GerarAI. "
+                + (
+                    "Sin deuda, inmuebles ni cripto declarados: ese lado es "
+                    "SIN_DATOS, no cero."
+                    if manual["items_count"] == 0
+                    else "El patrimonio personal suma lo declarado a mano "
+                    "(deuda/inmuebles/cripto, sin verificar, foto más antigua "
+                    f"de {manual['oldest_as_of'].isoformat()}); lo no declarado "
+                    "sigue fuera."
+                )
                 + ("" if complete else " Total PARCIAL: hay filas excluidas sin valorar.")
+                + (
+                    " Hay partidas manuales sin tipo de cambio: el neto "
+                    "personal es N/D, no parcial."
+                    if manual["missing_fx"]
+                    else ""
+                )
             ),
         }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     addRecentStock,
     boostPriorityStocks,
+    clearRecentStocks,
     loadRecentStocks,
     parseRecentStocks,
     saveRecentStock,
@@ -50,6 +51,20 @@ describe('recientes del buscador', () => {
     });
 });
 
+describe('borrar recientes', () => {
+    it('vacía la lista guardada sin tocar otras claves', () => {
+        const data = new Map<string, string>();
+        const storage = {
+            getItem: (k: string) => data.get(k) ?? null,
+            setItem: (k: string, v: string) => { data.set(k, v); },
+            removeItem: (k: string) => { data.delete(k); },
+        };
+        saveRecentStock(stock('NVDA'), storage);
+        expect(clearRecentStocks(storage)).toEqual([]);
+        expect(loadRecentStocks(storage)).toEqual([]);
+    });
+});
+
 describe('boostPriorityStocks: lo tuyo primero', () => {
     const priority = {
         portfolio: new Set(['SAN']),
@@ -66,6 +81,12 @@ describe('boostPriorityStocks: lo tuyo primero', () => {
     it('el ticker exacto tecleado conserva el primer puesto (Enter)', () => {
         expect(boostPriorityStocks(rows, 'aapl', priority).map((r) => r.symbol))
             .toEqual(['AAPL', 'SAN', 'IBE', 'TEF', 'MSFT']);
+    });
+
+    it('favorito va tras seguimiento y antes que reciente', () => {
+        const withFavorites = { ...priority, favorites: ['MSFT'] };
+        expect(boostPriorityStocks(rows, 'santander', withFavorites).map((r) => r.symbol))
+            .toEqual(['SAN', 'IBE', 'MSFT', 'TEF', 'AAPL']);
     });
 
     it('sin prioridad no reordena nada', () => {

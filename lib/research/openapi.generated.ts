@@ -1508,6 +1508,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{ticker}/decision-journal/{entry_id}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record Decision Journal Outcome
+         * @description Cierra/revisa una decisión con su resultado; el historial se conserva.
+         */
+        put: operations["record_decision_journal_outcome_api_companies__ticker__decision_journal__entry_id__outcome_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{ticker}/decision-journal/{entry_id}/transaction": {
         parameters: {
             query?: never;
@@ -5855,6 +5875,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/net-worth-manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manual Net Worth */
+        get: operations["manual_net_worth_api_portfolio_net_worth_manual_get"];
+        put?: never;
+        /** Create Manual Net Worth Item */
+        post: operations["create_manual_net_worth_item_api_portfolio_net_worth_manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/net-worth-manual/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Manual Net Worth Item */
+        put: operations["update_manual_net_worth_item_api_portfolio_net_worth_manual__item_id__put"];
+        post?: never;
+        /** Delete Manual Net Worth Item */
+        delete: operations["delete_manual_net_worth_item_api_portfolio_net_worth_manual__item_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/positions": {
         parameters: {
             query?: never;
@@ -6150,6 +6206,33 @@ export interface paths {
          *     trae el motivo y no hay nada que aplicar.
          */
         get: operations["twr_rebuild_plan_api_portfolio_twr_rebuild_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/wealth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Portfolio Wealth
+         * @description Patrimonio financiero consolidado multibróker en una sola lectura.
+         *
+         *     Consolidación por empresa entre brókers/carteras, patrimonio neto
+         *     financiero (otros activos/pasivos SIN_DATOS), rebalanceo contra los
+         *     objetivos del plan con comisiones/reserva declaradas y coste fiscal
+         *     estimado, previsión de ingresos (dividendos + intereses) con
+         *     escenarios de recorte y decisiones reales vs su alternativa.
+         *     Solo lectura: no ejecuta órdenes ni persiste nada.
+         */
+        get: operations["portfolio_wealth_api_portfolio_wealth_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11350,12 +11433,29 @@ export interface components {
              * @enum {string}
              */
             decision: "buy" | "hold" | "trim" | "sell" | "watch" | "avoid";
+            /** Invalidation Conditions */
+            invalidation_conditions?: string[];
             /** Rationale */
             rationale: string;
+            /** Risks */
+            risks?: string[];
             /** Transaction Id */
             transaction_id?: number | null;
             /** What Must Be True */
             what_must_be_true?: string[];
+        };
+        /**
+         * DecisionJournalOutcome
+         * @description Resultado al revisar una decisión contra su hipótesis registrada.
+         */
+        DecisionJournalOutcome: {
+            /** Note */
+            note: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "confirmed" | "refuted" | "mixed" | "inconclusive";
         };
         /**
          * DecisionJournalTradeLink
@@ -13816,6 +13916,101 @@ export interface components {
             ticker: string;
             /** Value */
             value: number | string;
+        };
+        /** ManualNetWorthCurrencyTotalOut */
+        ManualNetWorthCurrencyTotalOut: {
+            /** Assets */
+            assets: number;
+            /** Currency */
+            currency: string;
+            /** Debts */
+            debts: number;
+            /** Item Count */
+            item_count: number;
+            /** Net */
+            net: number;
+            /** Oldest As Of */
+            oldest_as_of: string;
+        };
+        /**
+         * ManualNetWorthItemInput
+         * @description Patrimonio manual: deuda, inmueble o cripto declarado por el usuario.
+         *
+         *     ``amount`` es la magnitud declarada a ``as_of`` (saldo pendiente en la
+         *     deuda, valor estimado en inmueble/cripto), siempre >= 0: el signo lo
+         *     pone ``kind``. No hay verificacion ni precio en vivo que fingir.
+         */
+        ManualNetWorthItemInput: {
+            /** Amount */
+            amount: number | string;
+            /** As Of */
+            as_of?: string | null;
+            /** Currency */
+            currency: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "debt" | "real_estate" | "crypto";
+            /** Label */
+            label: string;
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Symbol */
+            symbol?: string | null;
+        };
+        /** ManualNetWorthItemOut */
+        ManualNetWorthItemOut: {
+            /** Amount */
+            amount: number;
+            /** As Of */
+            as_of: string;
+            /** Currency */
+            currency: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "debt" | "real_estate" | "crypto";
+            /** Label */
+            label: string;
+            /** Quantity */
+            quantity?: number | null;
+            /**
+             * Source
+             * @default manual
+             * @constant
+             */
+            source: "manual";
+            /** Symbol */
+            symbol?: string | null;
+            /**
+             * Verified
+             * @default false
+             * @constant
+             */
+            verified: false;
+        };
+        /** ManualNetWorthOut */
+        ManualNetWorthOut: {
+            /** Items */
+            items: components["schemas"]["ManualNetWorthItemOut"][];
+            /**
+             * Source
+             * @default manual
+             * @constant
+             */
+            source: "manual";
+            /** Totals By Currency */
+            totals_by_currency: components["schemas"]["ManualNetWorthCurrencyTotalOut"][];
+            /**
+             * Verified
+             * @default false
+             * @constant
+             */
+            verified: false;
         };
         /** ManualNewsRequest */
         ManualNewsRequest: {
@@ -22482,6 +22677,57 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_decision_journal_outcome_api_companies__ticker__decision_journal__entry_id__outcome_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionJournalOutcome"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -33794,6 +34040,188 @@ export interface operations {
             };
         };
     };
+    manual_net_worth_api_portfolio_net_worth_manual_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualNetWorthOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_manual_net_worth_item_api_portfolio_net_worth_manual_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualNetWorthItemInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualNetWorthItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_manual_net_worth_item_api_portfolio_net_worth_manual__item_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualNetWorthItemInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualNetWorthItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_manual_net_worth_item_api_portfolio_net_worth_manual__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     positions_api_portfolio_positions_get: {
         parameters: {
             query?: {
@@ -34545,6 +34973,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TwrRebuildPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portfolio_wealth_api_portfolio_wealth_get: {
+        parameters: {
+            query?: {
+                fee_fixed_base?: number | string;
+                fee_bps?: number | string;
+                min_trade_base?: number | string;
+                cash_reserve_pct?: number | string;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

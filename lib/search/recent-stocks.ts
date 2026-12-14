@@ -7,7 +7,7 @@
  * - recientes: últimas fichas abiertas desde el buscador, en localStorage
  *   del propio navegador (sin servidor, sin inventar: solo lo que el
  *   usuario abrió de verdad);
- * - impulso: cartera > seguimiento > reciente, estable dentro de cada
+ * - impulso: cartera > seguimiento > favorito > reciente, estable dentro de cada
  *   grupo y sin desplazar nunca el ticker exacto tecleado (Enter debe
  *   seguir abriendo lo escrito).
  */
@@ -65,7 +65,7 @@ export function addRecentStock(
     ].slice(0, RECENT_STOCKS_MAX);
 }
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'> & { removeItem?: Storage['removeItem'] };
 
 function defaultStorage(): StorageLike | null {
     try {
@@ -97,18 +97,30 @@ export function saveRecentStock(
     return next;
 }
 
+export function clearRecentStocks(storage: StorageLike | null = defaultStorage()): RecentStock[] {
+    try {
+        storage?.removeItem?.(RECENT_STOCKS_KEY);
+    } catch {
+        // Igual que al guardar: borrar recientes nunca rompe la navegación.
+    }
+    return [];
+}
+
 export type SearchPriority = {
     portfolio: ReadonlySet<string>;
     watchlist: ReadonlySet<string>;
     recents: readonly string[];
+    /** Favoritos marcados a mano: tras cartera/seguimiento, antes que recientes. */
+    favorites?: readonly string[];
 };
 
 function priorityRank(symbol: string, priority: SearchPriority): number {
     const sym = cleanSymbol(symbol);
     if (priority.portfolio.has(sym)) return 0;
     if (priority.watchlist.has(sym)) return 1;
-    if (priority.recents.some((recent) => cleanSymbol(recent) === sym)) return 2;
-    return 3;
+    if (priority.favorites?.some((fav) => cleanSymbol(fav) === sym)) return 2;
+    if (priority.recents.some((recent) => cleanSymbol(recent) === sym)) return 3;
+    return 4;
 }
 
 /**

@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -25,6 +25,7 @@ from app.models import (
     CashBalance,
     Company,
     FXRate,
+    ManualNetWorthItem,
     MarketPrice,
     Portfolio,
     PortfolioDailySnapshot,
@@ -35,6 +36,8 @@ from app.models import (
 from app.schemas.api import (
     CashBalanceOut,
     FXRateOut,
+    ManualNetWorthItemOut,
+    ManualNetWorthOut,
     PortfolioConfigurationOut,
     PortfolioConfigurationUpdateOut,
     PortfolioDataQualityOut,
@@ -65,8 +68,8 @@ from app.schemas.api import (
 )
 from app.schemas.pagination import PageInfo, PaginatedResponse
 from app.services.async_bridge import run_from_any_context
-from app.services.benchmark_catalog import BenchmarkSpecError
 from app.services.audit_service import record_audit_event
+from app.services.benchmark_catalog import BenchmarkSpecError
 from app.services.company_resolver import resolve_company
 from app.services.connectors.ibkr import IBKRFlexClient
 from app.services.dividend_ingestion_service import DividendIngestionService
@@ -268,6 +271,82 @@ class CashBalanceInput(BaseModel):
         if value is not None and value > local_today():
             raise ValueError("as_of cannot be in the future")
         return value
+
+
+class ManualNetWorthItemInput(BaseModel):
+    """Patrimonio manual: deuda, inmueble o cripto declarado por el usuario.
+
+    ``amount`` es la magnitud declarada a ``as_of`` (saldo pendiente en la
+    deuda, valor estimado en inmueble/cripto), siempre >= 0: el signo lo
+    pone ``kind``. No hay verificacion ni precio en vivo que fingir.
+    """
+
+    kind: Literal["debt", "real_estate", "crypto"]
+    label: str = Field(min_length=1, max_length=120)
+    currency: str = Field(min_length=3, max_length=10)
+    amount: Decimal = Field(ge=Decimal("0"), le=Decimal("9999999999999999.99"))
+    quantity: Decimal | None = Field(default=None, gt=Decimal("0"), le=Decimal("999999999999999999.9999999999"))
+    symbol: str | None = Field(default=None, max_length=20)
+    as_of: date | None = None
+
+    @field_validator("label")
+    @classmethod
+    def _label_not_blank(cls, value: str) -> str:
+        text = value.strip()
+        if not text:
+            raise ValueError("label cannot be blank")
+        return text
+
+    @field_validator("currency")
+    @classmethod
+    def _currency_is_a_code(cls, value: str) -> str:
+        text = value.strip()
+        if is_currency_code(text):
+            return text
+        raise ValueError("currency must be a currency code such as EUR, USD or GBp")
+
+    @field_validator("amount")
+    @classmethod
+    def _amount_has_cents(cls, value: Decimal) -> Decimal:
+        if value != value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP):
+            raise ValueError("amount allows at most 2 decimal places")
+        return value
+
+    @field_validator("quantity")
+    @classmethod
+    def _quantity_fits_column(cls, value: Decimal | None) -> Decimal | None:
+        if value is not None and value != value.quantize(Decimal("0.0000000001"), rounding=ROUND_HALF_EVEN):
+            raise ValueError("quantity allows at most 10 decimal places")
+        return value
+
+    @field_validator("symbol")
+    @classmethod
+    def _symbol_normalized(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip().upper()
+        if not text:
+            return None
+        if not all(ch.isalnum() or ch in ".-" for ch in text):
+            raise ValueError("symbol must be alphanumeric")
+        return text
+
+    @field_validator("as_of")
+    @classmethod
+    def _as_of_not_future(cls, value: date | None) -> date | None:
+        if value is not None and value > local_today():
+            raise ValueError("as_of cannot be in the future")
+        return value
+
+    @model_validator(mode="after")
+    def _crypto_fields_only_for_crypto(self) -> "ManualNetWorthItemInput":
+        # Ignorar en silencio una cantidad en una hipoteca (o guardarla sin
+        # simbolo) dejaria un dato que nadie sabe leer despues.
+        if self.kind != "crypto" and (self.quantity is not None or self.symbol is not None):
+            raise ValueError("quantity and symbol are only allowed for crypto")
+        if self.quantity is not None and not self.symbol:
+            raise ValueError("symbol is required when quantity is given")
+        return self
 
 
 class PortfolioTransactionInput(BaseModel):
@@ -2257,6 +2336,168 @@ def cash(db: Session = Depends(get_db)) -> list[dict]:
             }
         )
     return out
+
+
+# --- Patrimonio manual (deuda / inmuebles / cripto) --------------------------
+# Declarado por el usuario, sin verificar y sin precio en vivo. Vive fuera
+# del valor/rentabilidad/riesgo de la cartera: sumarlo ahi convertiria una
+# estimacion manual fechada en una cifra de mercado que no es.
+MAX_MANUAL_NET_WORTH_ITEMS = 200
+
+
+def _manual_net_worth_item_out(row: ManualNetWorthItem) -> dict:
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "label": row.label,
+        "currency": row.currency,
+        "amount": float(row.amount),
+        "quantity": float(row.quantity) if row.quantity is not None else None,
+        "symbol": row.symbol,
+        "source": "manual",
+        "verified": False,
+        "as_of": row.as_of.isoformat(),
+    }
+
+
+def _manual_net_worth_payload(db: Session) -> dict:
+    rows = list(
+        db.scalars(
+            select(ManualNetWorthItem)
+            .where(*tenant_filters(db, ManualNetWorthItem))
+            .order_by(ManualNetWorthItem.kind, ManualNetWorthItem.id)
+        ).all()
+    )
+    by_currency: dict[str, dict] = {}
+    for row in rows:
+        total = by_currency.setdefault(
+            row.currency,
+            {
+                "currency": row.currency,
+                "assets": Decimal("0"),
+                "debts": Decimal("0"),
+                "item_count": 0,
+                "oldest_as_of": row.as_of,
+            },
+        )
+        # Sin tipo de cambio no se suman divisas: cada total es de su divisa.
+        if row.kind == "debt":
+            total["debts"] += row.amount
+        else:
+            total["assets"] += row.amount
+        total["item_count"] += 1
+        total["oldest_as_of"] = min(total["oldest_as_of"], row.as_of)
+    return {
+        "items": [_manual_net_worth_item_out(row) for row in rows],
+        "totals_by_currency": [
+            {
+                "currency": total["currency"],
+                "assets": float(total["assets"]),
+                "debts": float(total["debts"]),
+                "net": float(total["assets"] - total["debts"]),
+                "item_count": total["item_count"],
+                "oldest_as_of": total["oldest_as_of"].isoformat(),
+            }
+            for total in (by_currency[code] for code in sorted(by_currency))
+        ],
+        "source": "manual",
+        "verified": False,
+    }
+
+
+def _apply_manual_net_worth(row: ManualNetWorthItem, payload: ManualNetWorthItemInput) -> None:
+    row.kind = payload.kind
+    row.label = payload.label
+    row.currency = canonical_currency_code(payload.currency)
+    row.amount = payload.amount
+    row.quantity = payload.quantity
+    row.symbol = payload.symbol
+    row.source = "manual"
+    row.as_of = payload.as_of or local_today()
+
+
+@router.get("/net-worth-manual", response_model=ManualNetWorthOut)
+def manual_net_worth(db: Session = Depends(get_db)) -> dict:
+    return _manual_net_worth_payload(db)
+
+
+@router.post("/net-worth-manual", response_model=ManualNetWorthItemOut, status_code=201)
+def create_manual_net_worth_item(
+    payload: ManualNetWorthItemInput, db: Session = Depends(get_db)
+) -> dict:
+    count = db.scalar(
+        select(func.count(ManualNetWorthItem.id)).where(
+            *tenant_filters(db, ManualNetWorthItem)
+        )
+    )
+    if count is not None and count >= MAX_MANUAL_NET_WORTH_ITEMS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Ya tienes {MAX_MANUAL_NET_WORTH_ITEMS} partidas manuales; borra alguna antes de añadir otra.",
+        )
+    row = ManualNetWorthItem()
+    _apply_manual_net_worth(row, payload)
+    db.add(row)
+    db.flush()
+    record_audit_event(
+        db,
+        action="manual_net_worth_created",
+        resource_type="manual_net_worth_item",
+        resource_id=str(row.id),
+        after_state=_manual_net_worth_item_out(row),
+    )
+    db.commit()
+    db.refresh(row)
+    return _manual_net_worth_item_out(row)
+
+
+def _own_manual_net_worth_item(db: Session, item_id: int) -> ManualNetWorthItem:
+    row = db.scalar(
+        select(ManualNetWorthItem).where(
+            ManualNetWorthItem.id == item_id,
+            *tenant_filters(db, ManualNetWorthItem),
+        )
+    )
+    if row is None:
+        # 404 tambien si es de otro tenant: no se confirma que exista.
+        raise HTTPException(status_code=404, detail="Partida manual no encontrada.")
+    return row
+
+
+@router.put("/net-worth-manual/{item_id}", response_model=ManualNetWorthItemOut)
+def update_manual_net_worth_item(
+    item_id: int, payload: ManualNetWorthItemInput, db: Session = Depends(get_db)
+) -> dict:
+    row = _own_manual_net_worth_item(db, item_id)
+    before = _manual_net_worth_item_out(row)
+    _apply_manual_net_worth(row, payload)
+    record_audit_event(
+        db,
+        action="manual_net_worth_updated",
+        resource_type="manual_net_worth_item",
+        resource_id=str(row.id),
+        before_state=before,
+        after_state=_manual_net_worth_item_out(row),
+    )
+    db.commit()
+    db.refresh(row)
+    return _manual_net_worth_item_out(row)
+
+
+@router.delete("/net-worth-manual/{item_id}")
+def delete_manual_net_worth_item(item_id: int, db: Session = Depends(get_db)) -> dict:
+    row = _own_manual_net_worth_item(db, item_id)
+    before = _manual_net_worth_item_out(row)
+    db.delete(row)
+    record_audit_event(
+        db,
+        action="manual_net_worth_deleted",
+        resource_type="manual_net_worth_item",
+        resource_id=str(item_id),
+        before_state=before,
+    )
+    db.commit()
+    return {"deleted": True, "id": item_id}
 
 
 def _require_ibkr_owner(db: Session):
