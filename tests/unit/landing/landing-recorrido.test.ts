@@ -28,10 +28,13 @@ describe('landing: recorrido tesis viva + cartera reconciliada', () => {
         expect(en.journey.portfolioBody).toMatch(/reconciles positions and cash/);
     });
 
-    it('disclaimer sin promesa de rentabilidad en ambos idiomas', () => {
-        expect(es.journey.note).toMatch(/Investigación, no asesoramiento financiero/);
-        expect(es.journey.note).toMatch(/no promete rentabilidad/);
-        expect(en.journey.note).toMatch(/Research, not financial advice/);
+    it('un solo aviso legal en la landing: el del hero, sin promesa de rentabilidad', () => {
+        expect(es.hero.notBroker).toMatch(/no es un bróker ni asesoramiento financiero/i);
+        expect(es.hero.notBroker).toMatch(/ni promete rentabilidad/);
+        expect(en.hero.notBroker).toMatch(/not financial advice/i);
+        // La nota legal duplicada de la sección de recorrido ya no existe.
+        expect('note' in es.journey).toBe(false);
+        expect('note' in en.journey).toBe(false);
         const all = JSON.stringify(es.journey) + JSON.stringify(en.journey);
         expect(all).not.toMatch(/rentabilidad garantizada|guaranteed returns|bate al mercado|beat the market|ganarás|you will earn/i);
     });

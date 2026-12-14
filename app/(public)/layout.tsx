@@ -14,6 +14,7 @@ import PublicMobileNav from '@/components/PublicMobileNav';
 import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getT } from '@/lib/i18n/server';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 
 /**
  * Shell de las paginas publicas: landing, metodologia y ayuda.
@@ -59,6 +60,11 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     }
 
     const t = await getT();
+    // La landing ya lleva su aviso legal en el hero, antes del CTA: repetirlo
+    // en el pie era el segundo aviso de la misma página. En el resto de
+    // páginas públicas el pie sigue siendo el único sitio donde va.
+    const requestedPath = (await headers()).get(REQUESTED_PATH_HEADER) ?? '';
+    const showFooterDisclaimer = requestedPath.split('?')[0] !== '/';
     const legalLinks = [
         ...(isPricingPageEnabled()
             ? [{ href: '/precios', label: t('landing.nav.pricing') }]
@@ -125,8 +131,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                             <span className="font-medium text-gray-400">GerarAI</span>
                             {APP_VERSION ? (<>{' · '}v{APP_VERSION}</>) : null}
                             {APP_BUILD_SHA_SHORT ? (<>{' · '}{APP_BUILD_SHA_SHORT}</>) : null}
-                            {' · '}
-                            {t('landing.footer.disclaimer')}
+                            {showFooterDisclaimer ? <>{' · '}{t('landing.footer.disclaimer')}</> : null}
                         </p>
                     </div>
                     <nav aria-label={t('landing.footer.navAria')} className="flex flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-end">
