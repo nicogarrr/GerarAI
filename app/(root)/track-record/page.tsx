@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { DecisionLedgerPanel } from '@/components/research/DecisionLedgerPanel';
 import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCard';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
+import { getDecisionLedger } from '@/lib/actions/decision-ledger.actions';
 import { getTenantTrackRecord } from '@/lib/actions/thesis-track-record.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -18,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TrackRecordPage() {
   const t = await getT();
   const f = await getFormat();
-  const data = await getTenantTrackRecord();
+  const [data, ledger] = await Promise.all([getTenantTrackRecord(), getDecisionLedger()]);
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -82,6 +84,8 @@ export default async function TrackRecordPage() {
           {t('research.trackRecordPage.unavailable')}
         </p>
       )}
+
+      <DecisionLedgerPanel data={ledger} />
 
       <p className="text-xs leading-5 text-gray-500">{t('research.trackRecordPage.note')}</p>
       <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href="/research">{t('research.trackRecordPage.back')}</Link>
