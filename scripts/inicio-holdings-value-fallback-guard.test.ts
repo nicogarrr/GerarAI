@@ -11,11 +11,14 @@ test('Inicio: sin base de coste la posicion muestra valor y peso, no solo N/D', 
 
 test('Inicio: la rentabilidad solo sale con base de coste y divisa convertida', () => {
     // La condición vive en holdingDisplayMode (compartida con Cartera, A21):
-    // coste > 0, sin FX pendiente, con cotización o estimación de venta y sin
-    // revisión de coste pendiente. Inicio pinta G/P solo en modo 'gain'.
+    // coste > 0, G/P conocida, sin FX pendiente, con cotización o estimación
+    // de venta y sin revisión de coste pendiente.
     const display = readFileSync(new URL('../lib/portfolio/holding-display.ts', import.meta.url), 'utf8');
-    assert.match(display, /h\.cost > 0 && !h\.fxMissing && \(!h\.quoteMissing \|\| estimatedFromSale\) && !h\.costReviewMessage/);
+    assert.match(display, /h\.cost > 0 && h\.gainPercent !== null && !h\.fxMissing && \(!h\.quoteMissing \|\| estimatedFromSale\) && !h\.costReviewMessage/);
     assert.ok(source.includes("holdingDisplayMode(h) === 'gain'"));
+    assert.ok(source.includes("home.portfolio.holdingLastTrade"));
+    assert.ok(source.includes("home.portfolio.holdingLastSale"));
+    assert.ok(source.includes("home.portfolio.estimatedGain"));
 });
 
 const breakdown = readFileSync(new URL('../components/portfolio/PortfolioValueBreakdown.tsx', import.meta.url), 'utf8');
