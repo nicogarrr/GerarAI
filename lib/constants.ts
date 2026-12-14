@@ -36,6 +36,7 @@ import {
   PiggyBank,
   Receipt,
   Scale,
+  Search,
   Settings,
   Shield,
   Sparkles,
@@ -82,6 +83,10 @@ export type NavItem = {
    * es unica (lateral en escritorio, cajon en movil): no hay subnav
    * superior, que duplicaba el menu (queja de Nico, 2026-12-13).
    * `null` = sin hub (destinos de apoyo como /help): no se resalta nada.
+   * Invariante (test hub-catalogo-coherencia): el hub de un destino del
+   * catálogo es uno de los siete hubs del menú o `null`, y el de cada
+   * hijo del menú es su hub padre — si no, acordeón, barra inferior y
+   * migas cuentan historias distintas de dónde estás.
    */
   hub?: string | null;
   /** Clave i18n de la descripcion de una linea para tarjetas de hub (/discover). */
@@ -292,12 +297,17 @@ export const ROUTE_CATALOG: NavSection[] = [
       // (balanza por fila, favoritos con estrella, recientes) y la bandeja
       // del shell; en el catálogo para migas y buscador, sin menú nuevo.
       { href: '/comparador', labelKey: 'nav.items.comparador', icon: Scale, hub: '/research', descriptionKey: 'nav.descriptions.comparador' },
+      // Búsqueda universal de documentos/evidencia: página real enlazada
+      // desde Biblioteca, ficha y paleta, pero fuera del catálogo dejaba
+      // la barra inferior sin activo, el acordeón cerrado y las migas en
+      // solo «Inicio». Cuelga de Investigación, como Biblioteca.
+      { href: '/search', labelKey: 'search.title', icon: Search, hub: '/research', descriptionKey: 'search.metadataDescription' },
     ],
   },
   {
     titleKey: 'nav.sections.senales',
     items: [
-      { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star, hub: '/watchlist' },
+      { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star, hub: '/discover' },
       { href: '/insider', labelKey: 'nav.items.insider', icon: Users, hub: '/discover', descriptionKey: 'nav.descriptions.insider' },
       { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark, hub: '/discover', descriptionKey: 'nav.descriptions.ownership' },
       {
@@ -317,7 +327,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // La campana de la cabecera es el acceso fijo y Alertas
       // tambien esta en el menu principal (A17). El catalogo conserva las
       // migas y el buscador.
-      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/alerts' },
+      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/portfolio' },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
       // registrada para migas y buscador, como /portfolio/what-if. Los
@@ -335,8 +345,8 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank, hub: '/propicks/estrategias' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: Layers, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
-      { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
-      { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin, hub: '/discover', descriptionKey: 'nav.descriptions.cripto' },
+      { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock, hub: '/mercados', descriptionKey: 'nav.descriptions.calendarioMacro' },
+      { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin, hub: '/mercados', descriptionKey: 'nav.descriptions.cripto' },
     ],
   },
   {
@@ -438,9 +448,6 @@ const MOBILE_TAB_FOR_HUB: Record<string, string> = {
   '/mercados': '/discover',
   '/propicks/estrategias': '/portfolio',
   '/comunidad': '/discover',
-  // Alertas cuelga de Cartera en el menú pero su hub de catálogo es ella
-  // misma: sin esto /alerts dejaba la barra sin ningún activo.
-  '/alerts': '/portfolio',
 };
 
 export function isNavHubActive(pathname: string, href: string): boolean {
