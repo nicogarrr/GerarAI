@@ -438,6 +438,10 @@
     "addCurrent": "Add {ticker} to this list",
     "empty": "Open a stock page or create a list to get started.",
     "invalid": "Check the name and symbols: names cannot repeat and at least one valid symbol is required.",
+    "tabLimit": "{count} of {limit} tabs open. Close one to create the list.",
+    "tickerCount": "{count} of {limit} unique symbols",
+    "tickerLimit": "A list can have up to {limit} unique symbols. Remove the extras.",
+    "fullList": "This list already has {limit} symbols. Remove one to add {ticker}.",
     "listCount": "{count} symbols"
   }
 }

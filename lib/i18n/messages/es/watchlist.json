@@ -438,6 +438,10 @@
     "addCurrent": "Añadir {ticker} a esta lista",
     "empty": "Abre una ficha o crea una lista para empezar.",
     "invalid": "Revisa el nombre y los símbolos: el nombre no puede repetirse y hace falta al menos un símbolo válido.",
+    "tabLimit": "{count} de {limit} pestañas abiertas. Cierra una para crear la lista.",
+    "tickerCount": "{count} de {limit} símbolos distintos",
+    "tickerLimit": "La lista admite hasta {limit} símbolos distintos. Quita los que sobren.",
+    "fullList": "Esta lista ya tiene {limit} símbolos. Quita uno para añadir {ticker}.",
     "listCount": "{count} símbolos"
   }
 }

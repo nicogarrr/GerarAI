@@ -19,6 +19,8 @@ import { Label } from '@/components/ui/label';
 import { InfoTip } from '@/components/ui/info-tip';
 import { useT } from '@/lib/i18n/client';
 import {
+    MAX_PESTANAS,
+    MAX_TICKERS_POR_LISTA,
     anadirTicker,
     crearPestana,
     deserializarPestanas,
@@ -131,15 +133,26 @@ function AccountTabs({ userId }: { userId: string }) {
         if (openListId) openListButton.current?.focus();
     }, [openListId]);
 
+    // El modelo limita los datos al guardarlos. Contar antes para no
+    // recortar el borrador en silencio ni penalizar símbolos repetidos.
+    const entered = listTickers.split(',').map((part) => part.trim()).filter(Boolean);
+    const tickers = entered.length ? entered : currentTicker ? [currentTicker] : [];
+    const count = new Set(tickers.map(normalizarTicker).filter(Boolean)).size;
+    const tooMany = count > MAX_TICKERS_POR_LISTA;
+    const tabsFull = tabs.length >= MAX_PESTANAS;
+    const countId = `${formId}-count`;
+    const limitId = `${formId}-limit`;
+    const tabsLimitId = `${formId}-tabs-limit`;
+
     function createList() {
+        if (tabsFull || tooMany) return;
         setError(null);
-        const tickers = listTickers.split(',').map((part) => part.trim()).filter(Boolean);
         const id = newId();
         const next = crearPestana(tabs, {
             id,
             tipo: 'lista',
             titulo: listName,
-            tickers: tickers.length > 0 ? tickers : currentTicker ? [currentTicker] : [],
+            tickers,
         });
         if (next === tabs) {
             setError(ti('watchlist.tabs.invalid'));
@@ -153,6 +166,8 @@ function AccountTabs({ userId }: { userId: string }) {
     }
 
     const openList = tabs.find((tab) => tab.id === openListId && tab.tipo === 'lista') ?? null;
+    const canOfferCurrent = currentTicker && openList && !openList.tickers.includes(currentTicker);
+    const listFull = canOfferCurrent && openList.tickers.length >= MAX_TICKERS_POR_LISTA;
 
     return (
         <nav aria-label={ti('watchlist.tabs.openTabs')} className="mb-1 min-w-0">
@@ -247,49 +262,66 @@ function AccountTabs({ userId }: { userId: string }) {
                 </Button>
             </div>
 
+            {listFull && (
+                <p id={`${panelId}-limit`} role="status" className="mt-1 text-sm text-amber-200">
+                    {ti('watchlist.tabs.fullList', { limit: MAX_TICKERS_POR_LISTA, ticker: currentTicker })}
+                </p>
+            )}
             {openList && (
-                <div id={panelId} role="group" aria-label={openList.titulo} className="mt-1 flex items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-lg border border-gray-700/60 bg-surface-1 p-1.5">
+                <div
+                    id={panelId}
+                    role="group"
+                    aria-label={openList.titulo}
+                    aria-describedby={listFull ? `${panelId}-limit` : undefined}
+                    className="mt-1 flex min-w-0 items-center gap-1.5 rounded-lg border border-gray-700/60 bg-surface-1 p-1.5"
+                >
                     {openList.tickers.length === 0 && !currentTicker && (
                         <p className="px-2 py-1 text-sm text-gray-400">{ti('watchlist.tabs.empty')}</p>
                     )}
-                    {openList.tickers.map((ticker) => (
-                        <span
-                            key={ticker}
-                            className="inline-flex shrink-0 items-center rounded-md bg-surface-2 text-sm text-gray-200"
-                        >
-                            <Link
-                                href={`/research/${encodeURIComponent(ticker)}`}
-                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
-                            >
-                                {ticker}
-                            </Link>
-                            <button
-                                type="button"
-                                aria-label={`${ti('watchlist.tabs.closeTab', { title: ticker })} (${openList.titulo})`}
-                                onClick={(event) => {
-                                    focusNeighbour(event.currentTarget, openListButton.current);
-                                    setTabs((previous) => quitarTicker(previous, openList.id, ticker));
-                                }}
-                                className="inline-flex size-11 items-center justify-center rounded text-gray-400 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
-                            >
-                                <X aria-hidden="true" className="size-3" />
-                            </button>
-                        </span>
-                    ))}
-                    {currentTicker && !openList.tickers.includes(currentTicker) && (
+                    {canOfferCurrent && !listFull && (
                         <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="min-h-11 text-gray-300 hover:text-teal-200"
+                            aria-label={ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}
+                            title={ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}
+                            className="min-h-11 min-w-11 max-w-[48%] shrink-0 text-teal-300 hover:text-teal-200"
                             onClick={() => {
                                 openListButton.current?.focus();
                                 setTabs((previous) => anadirTicker(previous, openList.id, currentTicker));
                             }}
                         >
-                            {ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}
+                            <ListPlus className="size-4 sm:hidden" aria-hidden="true" />
+                            <span className="truncate sm:hidden">{currentTicker}</span>
+                            <span className="hidden truncate sm:inline">{ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}</span>
                         </Button>
                     )}
+                    <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain">
+                        {openList.tickers.map((ticker) => (
+                            <span
+                                key={ticker}
+                                className="inline-flex shrink-0 items-center rounded-md bg-surface-2 text-sm text-gray-200"
+                            >
+                                <Link
+                                    href={`/research/${encodeURIComponent(ticker)}`}
+                                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
+                                >
+                                    {ticker}
+                                </Link>
+                                <button
+                                    type="button"
+                                    aria-label={`${ti('watchlist.tabs.closeTab', { title: ticker })} (${openList.titulo})`}
+                                    onClick={(event) => {
+                                        focusNeighbour(event.currentTarget, openListButton.current);
+                                        setTabs((previous) => quitarTicker(previous, openList.id, ticker));
+                                    }}
+                                    className="inline-flex size-11 items-center justify-center rounded text-gray-400 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
+                                >
+                                    <X aria-hidden="true" className="size-3" />
+                                </button>
+                            </span>
+                        ))}
+                    </div>
                 </div>
             )}
 
@@ -317,26 +349,56 @@ function AccountTabs({ userId }: { userId: string }) {
                             ref={nameInput}
                             id="tabs-list-name"
                             value={listName}
-                            onChange={(event) => setListName(event.target.value)}
+                            aria-describedby={tabsFull ? tabsLimitId : undefined}
+                            onChange={(event) => {
+                                setError(null);
+                                setListName(event.target.value);
+                            }}
                             placeholder={ti('watchlist.tabs.listNamePlaceholder')}
                             className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 sm:text-sm"
                         />
                     </div>
                     <div>
-                        <Label htmlFor="tabs-list-tickers" className="text-gray-300">
-                            {ti('watchlist.tabs.listTickers')}
-                        </Label>
+                        <div className="flex items-center justify-between gap-2">
+                            <Label htmlFor="tabs-list-tickers" className="text-gray-300">
+                                {ti('watchlist.tabs.listTickers')}
+                            </Label>
+                            <output
+                                htmlFor="tabs-list-tickers"
+                                className={`relative shrink-0 text-xs tabular-nums ${tooMany ? 'text-amber-200' : 'text-gray-400'}`}
+                            >
+                                <span aria-hidden="true">{count}/{MAX_TICKERS_POR_LISTA}</span>
+                                <span id={countId} className="sr-only">
+                                    {ti('watchlist.tabs.tickerCount', { count, limit: MAX_TICKERS_POR_LISTA })}
+                                </span>
+                            </output>
+                        </div>
                         <Input
                             id="tabs-list-tickers"
                             value={listTickers}
-                            onChange={(event) => setListTickers(event.target.value)}
+                            aria-invalid={tooMany || undefined}
+                            aria-describedby={tooMany ? `${countId} ${limitId}` : countId}
+                            onChange={(event) => {
+                                setError(null);
+                                setListTickers(event.target.value);
+                            }}
                             placeholder={currentTicker ?? 'AAPL, MSFT'}
                             className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 sm:text-sm"
                         />
                     </div>
-                    <Button type="submit" className="min-h-11">
+                    <Button type="submit" disabled={tabsFull || tooMany} className="min-h-11">
                         {ti('watchlist.tabs.createList')}
                     </Button>
+                    {tabsFull && (
+                        <p id={tabsLimitId} role="status" className="text-sm text-amber-200 sm:col-span-3">
+                            {ti('watchlist.tabs.tabLimit', { count: tabs.length, limit: MAX_PESTANAS })}
+                        </p>
+                    )}
+                    {tooMany && (
+                        <p id={limitId} role="status" className="text-sm text-amber-200 sm:col-span-3">
+                            {ti('watchlist.tabs.tickerLimit', { limit: MAX_TICKERS_POR_LISTA })}
+                        </p>
+                    )}
                     {error && (
                         <p role="alert" className="text-sm text-red-300 sm:col-span-3">{error}</p>
                     )}
