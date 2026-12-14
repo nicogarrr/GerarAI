@@ -22,6 +22,7 @@ from app.schemas import (
     AlertAnalysisReadOut,
     AlertRuleOut,
     AlertsTelegramStatusOut,
+    OpenAlertsCountOut,
     ResearchAlertAction,
     ResearchAlertChannels,
     ResearchAlertOut,
@@ -405,6 +406,41 @@ def _safe_http_url(value: object) -> str | None:
 _ALERT_STATUSES = frozenset({"open", "acknowledged", "snoozed", "resolved"})
 
 
+@router.get("/open-count", response_model=OpenAlertsCountOut)
+def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
+    """Conteo ligero para la campana: abiertas por severidad, sin cargar filas.
+
+    Mismo universo visible que el listado (sin tipos operativos ni
+    audiencia internal_ops) y misma semántica de snooze: caducado cuenta
+    como abierta; activo o indefinido no. Severidades desconocidas cuentan
+    en el total y en «info», nunca como críticas.
+    """
+    now = datetime.now(UTC)
+    rows = db.execute(
+        select(ResearchAlert.severity, func.count())
+        .where(
+            ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
+            or_(
+                ResearchAlert.metadata_["audience"].as_string().is_(None),
+                ResearchAlert.metadata_["audience"].as_string() != "internal_ops",
+            ),
+            or_(
+                ResearchAlert.status == "open",
+                (ResearchAlert.status == "snoozed")
+                & (ResearchAlert.snoozed_until.is_not(None))
+                & (ResearchAlert.snoozed_until <= now),
+            ),
+        )
+        .group_by(ResearchAlert.severity)
+    ).all()
+    counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    total = 0
+    for severity, count in rows:
+        total += int(count)
+        counts[severity if severity in counts else "info"] += int(count)
+    return OpenAlertsCountOut(open=total, **counts)
+
+
 @router.get("", response_model=list[ResearchAlertOut])
 def list_alerts(
     ticker: str | None = None,
@@ -464,11 +500,13 @@ def list_alerts(
     # tras 100 avisos menores de hoy. Primero lo accionable (abierta >
     # reconocida > snoozed > resuelta), luego severidad, luego el ultimo
     # disparo real. Filas antiguas sin last_triggered_at caen a created_at.
+    # Accionables (abierta o reconocida) primero y, entre ellas, manda la
+    # severidad: una alta reconocida no queda tras una baja abierta solo
+    # por el estado. Silenciadas y resueltas, al final.
     status_rank = case(
-        (ResearchAlert.status == "open", 0),
-        (ResearchAlert.status == "acknowledged", 1),
-        (ResearchAlert.status == "snoozed", 2),
-        else_=3,
+        (ResearchAlert.status.in_(("open", "acknowledged")), 0),
+        (ResearchAlert.status == "snoozed", 1),
+        else_=2,
     )
     severity_rank = case(
         (ResearchAlert.severity == "critical", 0),

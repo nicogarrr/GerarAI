@@ -915,6 +915,22 @@ class ResearchAlertOut(BaseModel):
     updated_at: datetime
 
 
+class OpenAlertsCountOut(BaseModel):
+    """Conteo de alertas abiertas por severidad para la campana.
+
+    Solo filas accionables del usuario (status=open o snooze caducado),
+    sin tipos operativos internos. La severidad se discrimina: el total
+    nunca se etiqueta como «crítico» si solo una parte lo es.
+    """
+
+    open: int
+    critical: int = 0
+    high: int = 0
+    medium: int = 0
+    low: int = 0
+    info: int = 0
+
+
 class AlertRuleOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

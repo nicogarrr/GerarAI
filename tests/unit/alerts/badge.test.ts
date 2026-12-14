@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+
+import { badgeLabel, parseOpenAlertsCount, severitySummary } from '@/lib/alerts/badge';
+
+describe('parseOpenAlertsCount', () => {
+  it('acepta un conteo que cuadra por severidad', () => {
+    expect(parseOpenAlertsCount({
+      open: 6, critical: 1, high: 1, medium: 2, low: 1, info: 1,
+    })).toEqual({ open: 6, critical: 1, high: 1, medium: 2, low: 1, info: 1 });
+  });
+
+  it('sin dato o con desglose que no cuadra no afirma nada', () => {
+    expect(parseOpenAlertsCount(null)).toBeNull();
+    expect(parseOpenAlertsCount({ open: 743, critical: 1, medium: 2 })).toBeNull();
+    expect(parseOpenAlertsCount({ open: -1 })).toBeNull();
+    expect(parseOpenAlertsCount({ open: 1.5, critical: 1 })).toBeNull();
+    expect(parseOpenAlertsCount('6')).toBeNull();
+  });
+});
+
+describe('badgeLabel', () => {
+  it('sin abiertas o sin dato no hay badge; por encima de 99, 99+', () => {
+    expect(badgeLabel(null)).toBeNull();
+    expect(badgeLabel({ open: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 })).toBeNull();
+    expect(badgeLabel({ open: 3, critical: 0, high: 1, medium: 2, low: 0, info: 0 })).toBe('3');
+    expect(badgeLabel({ open: 743, critical: 1, high: 2, medium: 700, low: 40, info: 0 })).toBe('99+');
+  });
+});
+
+describe('severitySummary', () => {
+  it('discrimina: el total no se etiqueta como crítico', () => {
+    const labels = { critical: 'Crítica', high: 'Alta', medium: 'Media', low: 'Baja', info: 'Info' } as const;
+    expect(severitySummary(
+      { open: 6, critical: 1, high: 0, medium: 4, low: 1, info: 0 },
+      (severity) => labels[severity],
+    )).toBe('Crítica ×1 · Media ×4 · Baja ×1');
+  });
+});

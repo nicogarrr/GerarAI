@@ -18,6 +18,7 @@ import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
+import { InfoTip } from '@/components/ui/info-tip';
 import { isEnglishLocale, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
@@ -1307,9 +1308,35 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 qué ha saltado no debería bajar toda la lista. Ronda A12. */}
             {!loading && triggered.length > 0 ? (
                 <div className="mb-6" id="disparadas">
-                    <h3 className="text-base font-semibold text-gray-100">
+                    <h3 className="flex flex-wrap items-center gap-1 text-base font-semibold text-gray-100">
                         {ti('alerts.triggered.title')}
+                        <InfoTip label={ti('alerts.triggered.title')}>
+                            {ti('alerts.triggered.severityInfo')}
+                        </InfoTip>
                     </h3>
+                    {(() => {
+                        const openItems = dedupeTriggeredAlerts(triggered)
+                            .filter((item) => item.status !== 'resolved');
+                        if (openItems.length === 0) return null;
+                        const counts = (['critical', 'high', 'medium', 'low', 'info'] as const)
+                            .map((severity) => [severity, openItems.filter((item) => item.severity === severity).length] as const)
+                            .filter(([, n]) => n > 0);
+                        const keys = {
+                            critical: 'alerts.triggered.groupSeverityCritical',
+                            high: 'alerts.triggered.groupSeverityHigh',
+                            medium: 'alerts.triggered.groupSeverityMedium',
+                            low: 'alerts.triggered.groupSeverityLow',
+                            info: 'alerts.triggered.groupSeverityInfo',
+                        } as const;
+                        return (
+                            <p className="mt-1 text-sm text-gray-400" data-testid="triggered-severity-summary">
+                                {ti('alerts.triggered.openSummary', {
+                                    count: openItems.length,
+                                    summary: counts.map(([severity, n]) => `${ti(keys[severity])} ×${n}`).join(' · '),
+                                })}
+                            </p>
+                        );
+                    })()}
                     <div className="mt-2 space-y-4">
                         {groupTriggeredAlerts(dedupeTriggeredAlerts(triggered)).map((group) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
@@ -1337,9 +1364,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <p className="text-base font-semibold text-gray-100">{alertCardCopy(item, cardT, cardLocale).heading}</p>
-                                        {item.severity === 'critical' || item.severity === 'high' || item.severity === 'medium' || item.severity === 'low' ? (
-                                            <span className="inline-flex items-center rounded-full border border-gray-600 px-2.5 py-0.5 text-sm text-gray-200">
-                                                {ti(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : item.severity === 'high' ? 'alerts.triggered.groupSeverityHigh' : item.severity === 'medium' ? 'alerts.triggered.groupSeverityMedium' : 'alerts.triggered.groupSeverityLow')}
+                                        {item.severity === 'critical' || item.severity === 'high' ? (
+                                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm ${item.severity === 'critical' ? 'border-red-800 text-red-200' : 'border-teal-800 text-teal-200'}`}>
+                                                {ti(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}
                                             </span>
                                         ) : null}
                                         {item.status === 'acknowledged' ? (
