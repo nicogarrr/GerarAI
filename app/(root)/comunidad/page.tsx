@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Bell, BellOff, Compass, MessageCircle, MessagesSquare } from 'lucide-react';
+import { Bell, BellOff, Compass, MessageCircle, MessagesSquare, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -27,6 +27,12 @@ export const dynamic = 'force-dynamic';
  */
 
 const MAX_FOLLOWED = 50;
+
+const levelKey = (level: string) => level === 'referente'
+  ? 'research.community.levelReferente' as const
+  : level === 'activo'
+    ? 'research.community.levelActivo' as const
+    : 'research.community.levelMiembro' as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -294,6 +300,15 @@ export default async function CommunityHubPage() {
                             {fmt.formatUserDateTime(post.created_at)}
                           </time>
                           {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
+                          {post.author_points > 0 && (
+                            <> · {t('research.community.myPoints', {
+                              points: post.author_points,
+                              level: t(levelKey(post.author_level)),
+                            })}</>
+                          )}
+                          {post.helpful > 0 && (
+                            <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
+                          )}
                         </span>
                         <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
                           {post.body}
@@ -305,6 +320,65 @@ export default async function CommunityHubPage() {
               </>
             )}
           </>
+        )}
+      </section>
+
+      <section aria-labelledby="community-reputation-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+        <h2 className="text-base font-semibold text-gray-100" id="community-reputation-title">
+          {t('research.community.me')}
+        </h2>
+        {hub.ok ? (
+          <>
+            <p className="mt-2 text-base text-gray-200">
+              {t('research.community.myPoints', {
+                points: hub.data.me.points, level: t(levelKey(hub.data.me.level)),
+              })}
+              {' · '}
+              {t('research.community.myPosts', { count: hub.data.me.posts })}
+            </p>
+            {hub.data.me.suspended_until && (
+              <p role="alert" className="mt-2 text-sm text-amber-300">
+                {t('research.community.suspended', {
+                  date: fmt.formatUserDateTime(hub.data.me.suspended_until),
+                })}
+              </p>
+            )}
+            <p className="mt-2 text-sm leading-6 text-gray-400">
+              {t('research.community.howItWorks')}
+            </p>
+            <h3 className="mt-4 text-base font-semibold text-gray-100">
+              {t('research.community.leaders')}
+            </h3>
+            {hub.data.leaders.length === 0 ? (
+              <p className="mt-2 text-sm text-gray-400">{t('research.community.emptyLeaders')}</p>
+            ) : (
+              <ol className="mt-3 space-y-2">
+                {hub.data.leaders.map((leader) => (
+                  <li key={leader.author}
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-gray-800 px-4 py-3">
+                    <span className="text-sm font-semibold text-teal-300">@{leader.author}
+                      {leader.mine && (
+                        <span className="ml-2 font-normal text-gray-400">
+                          {t('research.community.you')}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-sm text-gray-300">
+                      {t('research.community.myPoints', {
+                        points: leader.points, level: t(levelKey(leader.level)),
+                      })}
+                      {' · '}
+                      {t('research.community.postsCount', { count: leader.posts })}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </>
+        ) : (
+          <p className="mt-2 text-sm text-gray-400" role="status">
+            {t('research.forum.hubActivityUnavailable')}
+          </p>
         )}
       </section>
 
