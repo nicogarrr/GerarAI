@@ -120,8 +120,14 @@ export function SharedListsPanel() {
           {t('research.sharedLists.description')}
         </p>
       </div>
+      {/* El alta va plegada: sin listas, el formulario abierto era media
+          Comunidad. La biblioteca y tus listas se leen primero. */}
+      <details className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-2" data-testid="shared-lists-create-details">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+          {t('research.sharedLists.create')}
+        </summary>
       <form
-        className="space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4"
+        className="space-y-3 pb-2 pt-1"
         onSubmit={(event) => { event.preventDefault(); void create(); }}
       >
         <div className="grid gap-3 sm:grid-cols-2">
@@ -188,6 +194,7 @@ export function SharedListsPanel() {
         )}
         <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
       </form>
+      </details>
 
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
