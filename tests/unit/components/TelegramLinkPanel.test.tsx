@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TelegramLinkStart, TelegramStatus } from '@/lib/actions/telegram.actions';
 
@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
     getTelegramLinkStatus: vi.fn(),
     confirmTelegramLink: vi.fn(),
     getTelegramSubscriptions: vi.fn(),
+    getTelegramPreferences: vi.fn(),
     setTelegramSubscription: vi.fn(),
 }));
 vi.mock('@/lib/actions/telegram.actions', () => api);
@@ -48,6 +49,7 @@ beforeEach(() => {
         link: { chat_id: '123456', verified: true },
     });
     api.getTelegramSubscriptions.mockResolvedValue([]);
+    api.getTelegramPreferences.mockResolvedValue({ quiet_start: null, quiet_end: null, max_per_hour: 20 });
     api.setTelegramSubscription.mockResolvedValue({
         event_type: 'price_alert',
         enabled: true,
@@ -145,6 +147,39 @@ describe('TelegramLinkPanel', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
         expect(await screen.findByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
         expect(panel.fetchTelegramPanel).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('region', { name: 'Vinculación de Telegram' })).toHaveFocus();
+        expect(api.startTelegramLink).not.toHaveBeenCalled();
+    });
+
+    it('si el reintento vuelve a fallar, permite repetirlo con el teclado', async () => {
+        panel.fetchTelegramPanel.mockRejectedValue(new Error('503'));
+        render(<TelegramLinkPanel />);
+        const retry = await screen.findByRole('button', { name: 'Reintentar' });
+        retry.focus();
+        fireEvent.click(retry);
+        expect(screen.getByRole('status')).toHaveTextContent('Comprobando el estado de Telegram');
+        expect(await screen.findByRole('button', { name: 'Reintentar' })).toHaveFocus();
+        expect(panel.fetchTelegramPanel).toHaveBeenCalledTimes(2);
+        expect(api.startTelegramLink).not.toHaveBeenCalled();
+    });
+
+    it.each(['recupera', 'falla'])('no roba el foco de otra sección si el reintento %s', async (outcome) => {
+        let finish!: () => void;
+        panel.fetchTelegramPanel.mockRejectedValueOnce(new Error('503')).mockReturnValueOnce(
+            new Promise((resolve, reject) => {
+                finish = () => outcome === 'recupera'
+                    ? resolve({ status: configured, subscriptions: [] })
+                    : reject(new Error('503'));
+            }),
+        );
+        render(<><TelegramLinkPanel /><button type="button">Fuentes</button></>);
+        fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+        const outside = screen.getByRole('button', { name: 'Fuentes' });
+        outside.focus();
+        await act(async () => { finish(); });
+        expect(screen.getByRole('button', { name: outcome === 'recupera' ? 'Conectar Telegram' : 'Reintentar' })).toBeVisible();
+        expect(outside).toHaveFocus();
+        expect(api.startTelegramLink).not.toHaveBeenCalled();
     });
 
     it('visible error si no se puede iniciar el enlace', async () => {

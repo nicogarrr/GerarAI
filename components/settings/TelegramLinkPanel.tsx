@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     confirmTelegramLink,
     getTelegramLinkStatus,
@@ -59,6 +59,8 @@ export default function TelegramLinkPanel() {
     const [status, setStatus] = useState<TelegramStatus | null>(null);
     const [statusError, setStatusError] = useState(false);
     const [reloadToken, setReloadToken] = useState(0);
+    const region = useRef<HTMLElement>(null);
+    const retry = useRef<HTMLButtonElement>(null);
     const [link, setLink] = useState<TelegramLinkStart | null>(null);
     const [chatId, setChatId] = useState<string | null>(null);
     const [phase, setPhase] = useState<Phase>('idle');
@@ -296,26 +298,41 @@ export default function TelegramLinkPanel() {
         }
     }
 
+    useEffect(() => {
+        // Si el usuario se movió a otra sección durante la espera, no recuperar su foco.
+        if (statusError && reloadToken > 0 && document.activeElement === region.current) retry.current?.focus();
+    }, [statusError, reloadToken]);
+
+    // El mismo nodo sobrevive a error → espera → respuesta, aunque el botón desaparezca.
+    const regionProps = { ref: region, tabIndex: -1, 'aria-label': t('settings.telegram.panelAria') };
     if (!status && !statusError) {
-        return <p className="text-sm text-gray-400">{t('settings.telegram.loading')}</p>;
+        return (
+            <section {...regionProps}>
+                <p className="text-sm text-gray-400" role="status">{t('settings.telegram.loading')}</p>
+            </section>
+        );
     }
     if (statusError || !status) {
         return (
-            <div className="space-y-3">
+            <section {...regionProps} className="space-y-3">
                 <p className="text-sm text-gray-400" role="alert">{t('settings.telegram.statusError')}</p>
                 <button
+                    ref={retry}
                     className="min-h-11 rounded border border-teal-600 px-4 text-sm text-teal-300"
-                    onClick={retryStatus}
+                    onClick={() => {
+                        region.current?.focus({ preventScroll: true });
+                        retryStatus();
+                    }}
                     type="button"
                 >
                     {t('settings.telegram.retry')}
                 </button>
-            </div>
+            </section>
         );
     }
 
     return (
-        <section aria-label={t('settings.telegram.panelAria')} className="space-y-4">
+        <section {...regionProps} className="space-y-4">
             <p className="text-sm text-gray-300">{t('settings.telegram.intro')}</p>
             {!status.configured ? (
                 <p className="rounded-lg border border-gray-700/50 bg-gray-800/20 p-3 text-sm text-gray-300">
