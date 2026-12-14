@@ -20,21 +20,25 @@ const route = readFileSync('app/api/backend-status/route.ts', 'utf8');
 const probe = readFileSync('lib/system/backend-status-probe.ts', 'utf8');
 
 test('/estado espera la sonda en servidor y pasa el estado inicial', () => {
-  assert.match(page, /getBackendStatus\(\)/);
-  assert.match(page, /<ServiceStatus initialStatus=\{initialStatus\} initialComponents=\{initialComponents\} \/>/);
+  assert.match(page, /getServiceStatus\(\)/);
+  assert.match(page, /<ServiceStatus initialStatus=\{initial\.status\} initialComponents=\{initial\.components\} \/>/);
   assert.doesNotMatch(page, /<ServiceStatus \/>/);
 });
 
 test('ServiceStatus nace con el estado del servidor, no en «Comprobando…»', () => {
   assert.match(status, /useState<Status>\(initialStatus \?\? 'loading'\)/);
+  assert.match(status, /initialComponents/);
   // El refresco al montar sigue existiendo (estado fresco tras el SSR)…
   assert.match(status, /fetch\('\/api\/backend-status'/);
-  // …pero un refresco fallido no degrada a «desconocido» lo que el
-  // servidor sí supo.
-  assert.match(status, /!initialStatus\) setStatus\('unknown'\)/);
+  // …y un refresco fallido NUNCA conserva un «Operativo» anterior que ya
+  // no se ha podido confirmar (2026-12-14: /estado decía Operativo con
+  // el backend en 502). 5xx sin contrato = caído; sin red = desconocido.
+  assert.match(status, /res\.status >= 500/);
+  assert.match(status, /setStatus\('down'\)/);
+  assert.doesNotMatch(status, /!initialStatus\) setStatus/);
   // Solo el tipo cruza al cliente: la sonda (env del backend) no se
   // importa como valor en un componente cliente.
-  assert.match(status, /import type \{ BackendStatus \}/);
+  assert.match(status, /import type \{/);
 });
 
 test('ruta y página comparten sonda y caché; el contrato HTTP no cambia', () => {
@@ -43,4 +47,13 @@ test('ruta y página comparten sonda y caché; el contrato HTTP no cambia', () =
   assert.match(route, /getBackendStatusProbe\(\)/);
   assert.match(route, /'Cache-Control': 'no-store'/);
   assert.match(route, /export const dynamic = 'force-dynamic'/);
+});
+
+test('la sonda cruza health + readiness y agrega por componente sin fingir ok', () => {
+  assert.match(probe, /\/api\/health/);
+  assert.match(probe, /\/health\/ready/);
+  assert.match(probe, /components/);
+  // Health ok con readiness ilegible o un componente no-ok = degraded.
+  assert.match(probe, /reason: 'readiness'/);
+  assert.match(probe, /ready\.failing/);
 });
