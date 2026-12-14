@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { fetchAiAvailability } from '@/lib/ai/ai-availability-fetch';
 import type { AiAvailability, AiFeature } from '@/lib/actions/ai-availability.actions';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { aiAvailabilityReasonKey } from '@/lib/ai/availability-reason';
+import { aiAvailabilityReasonKey, knownQuotaResetAt } from '@/lib/ai/availability-reason';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
 export type AiAvailabilityBlocks = Map<AiFeature, AiAvailability>;
@@ -215,7 +215,7 @@ function useNoticeSlot(identity: string, priority: number): boolean {
     }, () => true);
 }
 
-export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { availability: ReturnType<typeof useAiAvailability>; dedupePriority?: number }) {
+export function AiAvailabilityNotice({ availability, dedupePriority = 0, failFastQuota = false }: { availability: ReturnType<typeof useAiAvailability>; dedupePriority?: number; failFastQuota?: boolean }) {
     const t = useT();
     const locale = useLocale();
     const { status, checking, failed, refresh } = availability;
@@ -228,7 +228,13 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
     // la pausa confirmada (motivo + renovación) sigue visible mientras se
     // relee, en vez de degradarse a una comprobación genérica que parecía
     // colgada. «Comprobando» solo se pinta sin ningún estado conocido.
-    const key = status?.state ?? (checking ? 'checking' : 'unknown');
+    // Cerebro (failFastQuota): con la cuota agotada y fecha conocida no se
+    // ofrece el respaldo degradado —medido en móvil: >20 s y error
+    // genérico—; el aviso dice pausa + cuota + renovación en una línea y
+    // el envío queda bloqueado en el panel. Otras superficies conservan
+    // el degradado con respaldo.
+    const quotaResetAt = failFastQuota ? knownQuotaResetAt(status) : null;
+    const key = quotaResetAt ? 'paused' : status?.state ?? (checking ? 'checking' : 'unknown');
     // Una sola línea clara (bug 13-dic-2026 01:49): el texto de estado ya
     // dice lo mismo que el motivo en degradado («se usará un respaldo… la
     // respuesta puede quedar incompleta») y en desactivada, así que ahí el
@@ -236,7 +242,8 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
     // botón de envío del panel, donde va solo.
     const redundantReason = (key === 'degraded' && status?.reason === 'fallback')
         || (key === 'off' && status?.reason === 'disabled');
-    const reasonKey = status && !redundantReason ? aiAvailabilityReasonKey(status) : null;
+    const reasonKey = quotaResetAt ? 'brain.aiAvailability.reasonQuota'
+        : status && !redundantReason ? aiAvailabilityReasonKey(status) : null;
     // La renovación de cuota (o la espera) va en la misma línea que el
     // estado, sin línea de «estado comprobado a las…»: ruido que no decide.
     const renewalCopy = !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
@@ -254,6 +261,11 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
         </div>
         {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}
+        {/* Reintento solo cuando aplica: con la renovación a más de una
+            hora, «Volver a comprobar» no cambia nada; la relectura
+            automática al renovarse (y al reabrir) desbloquea sola. */}
+        {quotaResetAt && !failed && new Date(quotaResetAt).getTime() - Date.now() > 3600_000 ? null : (
         <button type="button" disabled={checking} title={t('brain.aiAvailability.localOnly')} className="relative mt-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 sm:min-h-9" onClick={() => { void refresh(); }}>{t('brain.aiAvailability.refresh')}</button>
+        )}
     </div>;
 }
