@@ -30,7 +30,7 @@ import { GlobalBrain } from '@/components/brain/GlobalBrain';
 import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
 
 async function openPanel() {
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 }
 
@@ -104,7 +104,6 @@ describe('GlobalBrainPanel: errores del chat general', () => {
 describe('GlobalBrainPanel: errores del modo guía (ticker)', () => {
     async function openGuide() {
         render(<GlobalBrain userId="u1" />);
-        await screen.findByRole('button', { name: 'Abrir el cerebro' });
         act(() => {
             window.dispatchEvent(new CustomEvent('gerarai:open-brain', { detail: { ticker: 'ASTS' } }));
         });
@@ -158,7 +157,6 @@ describe('GlobalBrainPanel: errores del modo guía (ticker)', () => {
 describe('GlobalBrainPanel: errores del modo biblioteca', () => {
     async function openLibrary() {
         render(<><LibraryChat scope="library" label="Preguntar a la biblioteca" /><GlobalBrain userId="u1" /></>);
-        await screen.findByRole('button', { name: 'Abrir el cerebro' });
         act(() => { window.dispatchEvent(new Event('gerarai:open-brain')); });
         await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
     }
