@@ -34,7 +34,7 @@ describe('puntero grueso: sin zoom iOS y objetivos de 44 px a cualquier ancho', 
 
     it('la lista de pestañas de Biblioteca puede crecer a 44 px sin desbordar', () => {
         const page = src('app/(root)/knowledge/page.tsx');
-        expect(page).not.toContain('sm:h-9 sm:w-auto');
-        expect(page).toContain('sm:min-h-9 sm:w-auto');
+        expect(page).not.toContain('sm:h-9');
+        expect(page).toMatch(/<TabsList[\s\S]{0,200}className="h-auto[^"]*sm:min-h-9/);
     });
 });
