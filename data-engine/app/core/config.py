@@ -770,9 +770,11 @@ class Settings(BaseSettings):
     thesis_watch_enabled: bool = False
     # Cableado total equipo 2: un aviso de cambio de tesis ya cerrado no
     # reaparece al re-emitir el mismo ThesisChange (misma evidencia).
-    # Apagado por defecto; encender con
-    # THESIS_CHANGE_CLOSED_ALERT_GUARD_ENABLED=true.
-    thesis_change_closed_alert_guard_enabled: bool = False
+    # Encendido por defecto (auditoría alertas 2026-12-14): es dedup puro,
+    # sin canal ni coste; con el flag apagado cada re-emisión reabría la
+    # alerta resuelta y volvía el ruido. Apagar con
+    # THESIS_CHANGE_CLOSED_ALERT_GUARD_ENABLED=false.
+    thesis_change_closed_alert_guard_enabled: bool = True
     # Al terminar «Generar tesis» (job async), el valorador SOTP del equipo de
     # expertos propone el desglose por partes («propuesta de los agentes»).
     # Independiente de EXPERT_TEAM_ENABLED: es una llamada LLM más con
