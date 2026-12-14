@@ -31,7 +31,7 @@
     "titlePre": "Tesis ",
     "titleHighlight": "trazables",
     "titlePost": " que se revisan contra la realidad",
-    "subtitle": "Cada afirmación conserva su documento y su fecha, y cada tesis tiene versión. Si un dato no está, GerarAI lo dice en lugar de inventarlo.",
+    "subtitle": "Cada afirmación conserva su documento y su fecha, y cada tesis tiene versión. Si un dato no está disponible, GerarAI lo indica como tal.",
     "ctaStart": "Crear mi cuenta",
     "ctaAccess": "Pedir acceso",
     "ctaMethodology": "Ver la metodología",
@@ -68,7 +68,7 @@
         "body": "Precio, tesis, documentos SEC, insiders, cortos, resultados y macro; en la app o por email."
       },
       "discovery": {
-        "title": "Descubre sin ruido",
+        "title": "Descubrimiento de oportunidades",
         "body": "Screeners guardados, 13F, insiders, ProPicks, temas y cuellos de botella con datos y límites visibles."
       },
       "library": {
@@ -78,7 +78,7 @@
     },
     "transparency": {
       "kicker": "Transparencia",
-      "title": "Transparencia, no magia",
+      "title": "Procedencia de cada cifra",
       "body": "Cada cifra declara su origen. Si falta un dato, la app dice «sin datos» en lugar de rellenarlo con una estimación.",
       "tagOfficial": "Oficial",
       "tagEstimated": "Estimado",
@@ -86,7 +86,7 @@
       "cta": "Ver metodología y fuentes",
       "official": "Dato reportado por una fuente primaria o un proveedor identificado, con fecha.",
       "inferred": "Cálculo, escenario o réplica declarada como tal; no es un hecho reportado.",
-      "missing": "No hay dato verificable. La app no lo sustituye por cero ni por una media inventada."
+      "missing": "Sin dato verificable, el campo se muestra como no disponible."
     },
     "access": {
       "kicker": "Acceso",
@@ -250,7 +250,7 @@
     },
     "engines": {
       "title": "Motores de valoración",
-      "intro": "Cada compañía se valora con el motor que le corresponde por su tipo y sus etiquetas. Cuando falta un dato obligatorio, el motor devuelve «datos insuficientes» en lugar de inventar un número.",
+      "intro": "Cada compañía se valora con el motor que le corresponde por su tipo y sus etiquetas. Cuando falta un dato obligatorio, el motor devuelve «datos insuficientes» y no publica una cifra estimada.",
       "dcf": {
         "title": "DCF estándar (por defecto)",
         "textPre": "DCF FCFF a 5 años sobre ingresos y margen FCF del último snapshot coherente: si falta el margen se deriva como FCF/ingresos (acotado a 1%-50%) y el crecimiento sale de los hechos o de un valor por defecto (acotado a -15%/+45%). El",
@@ -307,7 +307,7 @@
       "consistencyStrong": "Consistencia de beneficios",
       "consistencyRest": "(Graham / Buffett): beneficio neto positivo en al menos 4 de los últimos 5 ejercicios con datos; con menos de 4 años de datos no hay evidencia suficiente.",
       "debtStrong": "Deuda:",
-      "debtRest": "ND/EBITDA < 3 cuando la métrica existe (hoy cobertura US; en EUR se declara sin dato y no se aplica, nunca se inventa).",
+      "debtRest": "ND/EBITDA < 3 cuando la métrica existe (hoy cobertura US; en EUR se declara sin dato y no se aplica).",
       "qualityStrong": "Filtro de calidad por rama sectorial:",
       "qualityRest": "el ROIC/CFROI no es significativo en bancos y aseguradoras (Greenblatt las excluye de la Magic Formula por la misma razón). Financieras: ROE 5y > coste de equity, con la aproximación declarada de usar el WACC almacenado como proxy del coste de equity. Resto: ROIC > WACC y CFROI > WACC.",
       "rankingStrong": "Ranking:",
@@ -347,7 +347,7 @@
       },
       "coverage": {
         "title": "Cobertura parcial",
-        "text": "No todos los tickers tienen la misma cobertura: si faltan filings o métricas, la ficha lo indica en lugar de inventar."
+        "text": "No todos los tickers tienen la misma cobertura: si faltan filings o métricas, la ficha lo indica como no disponible."
       },
       "pit": {
         "title": "Point-in-time",
