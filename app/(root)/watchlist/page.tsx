@@ -81,7 +81,7 @@ type DatedMap = Record<string, DatedChange>;
 function applyDated<T extends WatchlistEntryData>(entry: T, dated: DatedMap): T {
     if (entry.priceKind === 'live') return entry;
     const d = dated[entry.symbol.trim().toUpperCase()];
-    return d ? { ...entry, price: d.price, change: d.change, changePercent: d.changePercent, previousClose: d.previousClose, priceKind: 'close' as const, priceAsOf: d.date } : entry;
+    return d ? { ...entry, price: d.price, change: d.change, changePercent: d.changePercent, previousClose: d.previousClose, priceKind: 'close' as const, priceAsOf: d.date, priceSource: d.source, priceTimestamp: null } : entry;
 }
 
 /** Repinta la fila entera con el cierre datado cuando llega la promesa compartida. */
