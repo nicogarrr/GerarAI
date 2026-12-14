@@ -535,7 +535,7 @@ export default async function WatchlistPage({
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-base">
                     <span className="font-semibold text-red-300">{t('watchlist.page.overview.overvalued', { count: breakdown.overvalued })}</span>
                     <span className="font-semibold text-emerald-300">{t('watchlist.page.overview.undervalued', { count: breakdown.undervalued })}</span>
-                    {breakdown.indicative > 0 ? <span className="font-semibold text-amber-200">{t('watchlist.page.overview.indicative', { count: breakdown.indicative })}</span> : null}
+                    {breakdown.indicative > 0 ? <span className="font-semibold text-sky-200">{t('watchlist.page.overview.indicative', { count: breakdown.indicative })}</span> : null}
                     {breakdown.valuedNoSide > 0 ? <span className="font-medium text-sky-200">{t('watchlist.page.overview.valuedNoSide', { count: breakdown.valuedNoSide })}</span> : null}
                     {breakdown.unrated > 0 ? <span className="font-medium text-gray-300">{t('watchlist.page.overview.unrated', { count: breakdown.unrated })}</span> : null}
                 </div>
@@ -546,7 +546,7 @@ export default async function WatchlistPage({
                 >
                     {segment(breakdown.overvalued, 'bg-red-400')}
                     {segment(breakdown.undervalued, 'bg-emerald-400')}
-                    {segment(breakdown.indicative, 'bg-amber-400')}
+                    {segment(breakdown.indicative, 'bg-sky-400')}
                     {segment(breakdown.valuedNoSide, 'bg-sky-400')}
                     {segment(breakdown.unrated, 'bg-gray-500')}
                 </div>
@@ -1125,7 +1125,7 @@ export default async function WatchlistPage({
                                         </TableCell>}
                                         <TableCell className="block min-w-0 text-base xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden" title={t('watchlist.page.analystTitle')}>{t('watchlist.page.analystTarget')}</span>
-                                            <Suspense fallback={<span className="text-gray-500" role="status" aria-label={t('ui.analystTargets.loading', { symbol: stock.symbol })}>…</span>}>
+                                            <Suspense fallback={<span className="text-gray-600" role="status" aria-busy="true" aria-label={t('ui.analystTargets.loading', { symbol: stock.symbol })}><span aria-hidden="true">—</span></span>}>
                                                 <AnalystTargetStream promise={fxPromise} stock={stock} />
                                             </Suspense>
                                         </TableCell>
