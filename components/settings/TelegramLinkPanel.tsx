@@ -302,7 +302,7 @@ export default function TelegramLinkPanel() {
     if (statusError || !status) {
         return (
             <div className="space-y-3">
-                <p className="text-sm text-amber-300" role="alert">{t('settings.telegram.statusError')}</p>
+                <p className="text-sm text-gray-400" role="alert">{t('settings.telegram.statusError')}</p>
                 <button
                     className="min-h-11 rounded border border-teal-600 px-4 text-sm text-teal-300"
                     onClick={retryStatus}
@@ -318,7 +318,7 @@ export default function TelegramLinkPanel() {
         <section aria-label={t('settings.telegram.panelAria')} className="space-y-4">
             <p className="text-sm text-gray-300">{t('settings.telegram.intro')}</p>
             {!status.configured ? (
-                <p className="rounded-lg border border-amber-800/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <p className="rounded-lg border border-gray-700/50 bg-gray-800/20 p-3 text-sm text-gray-300">
                     {t('settings.telegram.serverOff')}
                 </p>
             ) : null}
@@ -326,7 +326,7 @@ export default function TelegramLinkPanel() {
             {phase === 'idle' || phase === 'expired' ? (
                 <div className="space-y-3">
                     {phase === 'expired' ? (
-                        <p className="text-sm text-amber-300" role="status">{t('settings.telegram.expired')}</p>
+                        <p className="text-sm text-gray-400" role="status">{t('settings.telegram.expired')}</p>
                     ) : null}
                     <button
                         aria-busy={starting}
@@ -373,7 +373,7 @@ export default function TelegramLinkPanel() {
                             </a>
                         ) : (
                             <span className="inline-flex min-h-11 flex-col justify-center gap-1">
-                                <span className="text-sm text-amber-300" role="status">{t('settings.telegram.botUnset')}</span>
+                                <span className="text-sm text-gray-400" role="status">{t('settings.telegram.botUnset')}</span>
                                 <button
                                     className="min-h-11 self-start rounded border border-gray-600 px-4 text-sm text-teal-300"
                                     onClick={retryStatus}
@@ -482,13 +482,13 @@ export default function TelegramLinkPanel() {
                         </div>
                     ) : null}
                     {subsError ? (
-                        <p className="text-sm text-amber-300" role="alert">{subsError}</p>
+                        <p className="text-sm text-gray-400" role="alert">{subsError}</p>
                     ) : null}
                 </div>
             ) : null}
 
-            {pollError ? <p className="text-sm text-amber-300" role="alert">{pollError}</p> : null}
-            {error ? <p className="text-sm text-amber-300" role="alert">{error}</p> : null}
+            {pollError ? <p className="text-sm text-gray-400" role="alert">{pollError}</p> : null}
+            {error ? <p className="text-sm text-gray-400" role="alert">{error}</p> : null}
         </section>
     );
 }
