@@ -139,7 +139,7 @@ export function ThesisCommunityCard({
     const chosen = await updateUsername(name);
     if (!chosen.ok) {
       // Validador compartido con el alta y ajustes: el mensaje ya viene
-      // listo (en uso, no válido, cooldown...).
+      // listo (en uso, no válido...).
       setError(chosen.message);
       setPending(false);
       return;
