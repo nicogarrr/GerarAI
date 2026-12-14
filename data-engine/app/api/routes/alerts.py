@@ -490,7 +490,13 @@ def _triage_row(alert, company, event):
         headline = metadata.get("event_headline") or metadata.get("headline")
         if not (isinstance(headline, str) and headline.strip()) and event:
             headline = event.title
+    from app.services.news_relevance import is_promotional_noise
+
     return TriageRow(
+        promotional=bool(
+            isinstance(headline, str) and headline.strip()
+            and is_promotional_noise(headline=headline, text="")
+        ),
         id=alert.id,
         severity=alert.severity or "info",
         status=alert.status or "open",

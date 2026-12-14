@@ -166,14 +166,24 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(pending.severity).toBe(severity);
   });
   it('conserva la severidad con titular o formulario SEC', () => {
-    expect(displaySeverity(news({ eventHeadline: 'Titular real' }))).toBe('critical');
-    expect(displaySeverity(news({ publicSourceHeadline: 'Titular público' }))).toBe('critical');
-    expect(displaySeverity(news({ eventForm: '8-K' }))).toBe('critical');
-    expect(displaySeverity({ ...news(), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados' })).toBe('critical');
+    const url = 'https://example.com/noticia';
+    expect(displaySeverity(news({ eventHeadline: 'Titular real', sourceUrl: url }))).toBe('critical');
+    expect(displaySeverity(news({ publicSourceHeadline: 'Titular público', sourceUrl: url }))).toBe('critical');
+    expect(displaySeverity(news({ eventForm: '8-K', sourceUrl: url }))).toBe('critical');
+    expect(displaySeverity({ ...news({ sourceUrl: url }), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados' })).toBe('critical');
+  });
+  it('misma regla de fuente que el servidor: sin URL no hay crítica y sin fuente no hay alta', () => {
+    // Titular + fuente declarada sin enlace: alta, como alert_triage.
+    expect(displaySeverity(news({ eventHeadline: 'Titular real', sourceName: 'Reuters' }))).toBe('high');
+    expect(displaySeverity(news({ severity: 'high', eventHeadline: 'Titular real', sourceName: 'Reuters' }))).toBe('high');
+    // Titular sin ninguna fuente: media, no encabeza ni cuenta accionable.
+    expect(displaySeverity(news({ eventHeadline: 'Titular real' }))).toBe('medium');
+    expect(displaySeverity(news({ severity: 'high', eventHeadline: 'Titular real' }))).toBe('medium');
+    expect(countActionableTriggered([news({ eventHeadline: 'Titular real', status: 'open' })])).toBe(0);
   });
   it('la noticia sin titular no sustituye al disparo acreditado de las mismas 24 h', () => {
     const pending = news({ sourceUrl: 'https://example.com/noticia', triggeredAt: '2026-12-14T11:00:00Z' });
-    const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales' });
+    const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales', sourceUrl: 'https://example.com/resultados' });
     const now = Date.parse('2026-12-14T12:00:00Z');
     expect(pickTodayTriggeredAlert([pending, verified], now)).toEqual({ item: verified, recentCount: 2 });
     expect(pickTodayTriggeredAlert([pending, { ...verified, triggeredAt: '2026-12-10T10:00:00Z' }], now))

@@ -422,9 +422,6 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const deliverySettled = channelResult?.check === channelCheck;
     const channelsData = deliverySettled ? channelResult.data : null;
     const channelsChecked = (deliverySettled && overviewSettled) || expiredChannelCheck === channelCheck;
-    const telegramLabel = !telegram
-        ? `${etiquetaCanal('telegram', ti)}: ${ti('alerts.form.channelUnknown')}`
-        : telegram.configured ? ti('alerts.channels.telegramConfigured') : ti('alerts.channels.telegramMissing');
     const channelsLoadError = channelsChecked && (channelsData === null || telegram === null);
     // Relee únicamente el estado de canales, sin perder el formulario,
     // reenviar una mutación ni aceptar la respuesta de una apertura anterior.
@@ -1201,17 +1198,18 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     {ti('alerts.form.goToChannels')}
                 </Link>
             </p>
-        ) : (
-            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
-                <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
+        ) : channelsChecked ? (
+            // Sin dato completo no se afirma «solo en la app» (antes esta
+            // rama lo pintaba durante la carga y con canales sin comprobar,
+            // con dos enlaces y la etiqueta interna de Telegram): una sola
+            // línea honesta y una sola acción, como en Inicio.
+            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" role="status" data-testid="alerts-channels-once">
+                <span>{ti('alerts.form.channelUnknown')}</span>
                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                    {ti('alerts.channels.emailPush')}
-                </Link>
-                <Link href="/settings/conexiones" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                    {telegramLabel}
+                    {ti('alerts.form.goToChannels')}
                 </Link>
             </p>
-);
+        ) : null;
 
     return (
         <>

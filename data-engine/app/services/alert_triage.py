@@ -25,7 +25,9 @@ usuario):
   «low» y marcada ``implausible``. Las alertas antiguas de extremos
   (+2.606 % y similares) ya no encabezan la lista.
 - «high» también exige titular concreto y fuente declarada; un título
-  plantilla («Revisión necesaria: …») no es titular del hecho.
+  plantilla («Revisión necesaria: …») no es titular del hecho. El
+  clickbait promocional tampoco crea crítica/alta aunque traiga URL y
+  no haya evento enlazado que descartar por ajeno.
 - Decaimiento por edad: accionable solo <=14 días; abierta sin
   re-disparo >30 días => como mucho low; >90 días => info. Sigue
   abierta y agrupada, no se borra ni se resuelve por el sistema.
@@ -115,6 +117,10 @@ class TriageRow:
     news_event_id: int | None = None
     # Valor justo / precio cuando el productor lo declaró (valoración).
     valuation_ratio: float | None = None
+    # Titular promocional/clickbait (news_relevance.is_promotional_noise,
+    # calculado por el llamador): no crea crítica ni alta aunque traiga
+    # URL, también cuando no hay NewsEvent enlazado que descartar.
+    promotional: bool = False
     price_rule_event: tuple | None = None
     # Salida del triaje.
     effective_severity: str = field(default="info")
@@ -246,6 +252,10 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     opportunity = alert_type.startswith(OPPORTUNITY_PREFIXES) and not row.user_rule
     if opportunity:
         severity = _cap(severity, "medium")
+    if row.promotional:
+        # Clickbait/genérica promocional: visible en el historial, pero
+        # nunca encabeza la bandeja ni alimenta el badge como crítica/alta.
+        severity = _cap(severity, "medium")
     actionable = row.status == "acknowledged" or is_open(row, now)
     age = _age(row, now)
     if actionable:
@@ -264,7 +274,12 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
         # Sin titular/fuente verificable no es crítica accionable:
         # high solo si hay fuente declarada Y titular concreto.
         severity = "high" if (declared and _headline_ok(row)) else "medium"
-    if severity == "high" and not row.user_rule and (
+    # La regla explícita del usuario conserva su alta solo fuera de
+    # noticias (precio/cartera: la condición disparada es la evidencia).
+    # Una noticia de regla sin titular/fuente se degrada igual que la
+    # automática: la campana contaba esa alta y la bandeja la pintaba
+    # media (displaySeverity), y los contadores no cuadraban.
+    if severity == "high" and (not row.user_rule or "news" in alert_type) and (
         not _headline_ok(row) or not declared
     ):
         severity = "medium"
