@@ -163,3 +163,15 @@ def test_daily_drawdown_is_context_only_and_does_not_change_formula():
     assert result['daily_close_drawdown'] == pytest.approx(1 - 120 / 134)
     assert result['current']['metrics']['signal'] == 'combined'
     assert 'not intraday high' in result['drawdown_basis']
+
+
+def test_implausible_adjusted_price_gate():
+    from app.services.propicks_dca_radar import implausible_adjusted_price
+
+    assert implausible_adjusted_price({"drawdown": 0.99, "sma_gap": 0.5})
+    assert implausible_adjusted_price({"drawdown": 0.5, "sma_gap": 0.95})
+    assert implausible_adjusted_price({"drawdown": float("inf")})
+    assert not implausible_adjusted_price({"drawdown": 0.94, "sma_gap": 0.9})
+    # Sin métricas no se inventa la exclusión: manda el filtro de calidad.
+    assert not implausible_adjusted_price({"drawdown": None, "sma_gap": None})
+    assert not implausible_adjusted_price({})
