@@ -93,7 +93,7 @@ function MoveList({
                     <p className="mt-1 text-xs text-gray-500">{move.company}</p>
                     <p className="mt-2 text-sm leading-6 text-gray-300">{reasonDisplayText(move.reason.text, locale)}</p>
                     {isNegativeSurprise(move.reason) && (
-                        <p className="mt-1 text-xs leading-5 text-amber-300">{t('propicks.rebalance.negativeSurpriseNote')}</p>
+                        <p className="mt-1 text-xs leading-5 text-gray-400">{t('propicks.rebalance.negativeSurpriseNote')}</p>
                     )}
                     {move.reason.metric !== undefined && move.reason.value !== undefined && (
                         <p className="mt-1 text-xs text-gray-500" title={t('propicks.rebalance.verifiedTitle')}>
@@ -248,8 +248,8 @@ export default function MonthlyRebalanceView({
             )}
 
             {picksStatus === 'ready' && !diff.hasPrevious && (
-                <Card className="rounded-lg border border-amber-700/60 bg-amber-950/20 p-4">
-                    <p className="text-sm leading-6 text-amber-200">
+                <Card className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-4">
+                    <p className="text-sm leading-6 text-gray-300">
                         {t('propicks.rebalance.noHistory', { month: monthLabel(month, locale) })}
                     </p>
                 </Card>
