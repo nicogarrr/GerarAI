@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }), headers: async () => new Headers() }));
 vi.mock('@/components/discover/DiscoverMarketBlock', () => ({ default: () => <div>bloque-mercado</div> }));
 vi.mock('@/components/discover/DiscoverIdeasBlock', () => ({ default: () => <div>bloque-ideas</div> }));
 vi.mock('@/components/discover/DiscoverRecommendations', () => ({ default: () => <div>bloque-recomendaciones</div> }));
