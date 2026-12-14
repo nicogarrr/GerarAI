@@ -5,6 +5,9 @@ import InstallPromptBanner from '@/components/pwa/InstallPromptBanner';
 
 vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
 
+const pathname = vi.hoisted(() => ({ value: '/inicio' }));
+vi.mock('next/navigation', () => ({ usePathname: () => pathname.value }));
+
 const standalone = vi.fn(() => false);
 vi.mock('@/lib/pwa/platform', () => ({ isStandalone: () => standalone() }));
 
@@ -22,6 +25,7 @@ function dispatchInstallPrompt(): { prompt: ReturnType<typeof vi.fn>; userChoice
 beforeEach(() => {
     window.localStorage.clear();
     standalone.mockReturnValue(false);
+    pathname.value = '/inicio';
 });
 
 describe('InstallPromptBanner', () => {
@@ -146,4 +150,14 @@ describe('InstallPromptBanner', () => {
         expect(queryByRole('region')).toBeNull();
         spy.mockRestore();
     });
+
+    it.each(['/', '/sign-in', '/sign-up', '/help', '/metodologia', '/forgot-password'])(
+        'en la ruta pública %s nunca sale, aunque el navegador declare la app instalable',
+        (path) => {
+            pathname.value = path;
+            const { queryByRole } = render(<InstallPromptBanner />);
+            dispatchInstallPrompt();
+            expect(queryByRole('region')).toBeNull();
+        },
+    );
 });
