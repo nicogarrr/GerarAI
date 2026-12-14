@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 from app.valuation.dcf_fcff import DCFInputs, run_dcf
@@ -21,6 +22,23 @@ class ReverseDCFInputs:
 
 def _validate_inputs(inputs: ReverseDCFInputs) -> None:
     """Validación previa con mensajes fijos (sin filtrar internos)."""
+    # NaN/inf superan todas las comparaciones de abajo (nan <= 0 es False):
+    # sin este corte la bisección devolvía un crecimiento artefacto con
+    # status ok a partir de una entrada que no es un número.
+    numeric = (
+        inputs.market_price, inputs.revenue, inputs.fcf_margin, inputs.wacc,
+        inputs.terminal_growth, inputs.net_debt, inputs.shares_outstanding,
+        inputs.low_growth, inputs.high_growth, inputs.minority_interest,
+        inputs.preferred_stock,
+    )
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in numeric):
+        raise ValueError("Reverse DCF inputs are invalid: values must be finite numbers")
+    if inputs.years < 1:
+        raise ValueError("Reverse DCF inputs are invalid: years must be positive")
+    if inputs.low_growth <= -1:
+        # Crecimiento <= -100 %: los ingresos se anulan o cambian de signo y
+        # el valor deja de ser monótono en el crecimiento buscado.
+        raise ValueError("Reverse DCF inputs are invalid: growth bounds must exceed -100%")
     if inputs.market_price <= 0:
         raise ValueError("Reverse DCF inputs are invalid: market price must be positive")
     if inputs.revenue <= 0:
@@ -161,7 +179,9 @@ def value_split(
     los años restantes hasta el 10 crecen ya al crecimiento terminal (es la misma
     perpetuidad, solo desplegada), así que los tres trozos suman el valor del modelo.
     """
-    if revenue <= 0 or fcf_margin <= 0 or wacc <= terminal_growth:
+    if not all(math.isfinite(v) for v in (revenue, growth, fcf_margin, wacc, terminal_growth)):
+        return None
+    if revenue <= 0 or fcf_margin <= 0 or wacc <= terminal_growth or growth <= -1 or years < 1:
         return None
     last = max(10, years)
     buckets = {"years_1_5": 0.0, "years_6_10": 0.0, "years_11_plus": 0.0}
@@ -181,6 +201,8 @@ def value_split(
 
 def implied_perpetual_growth(*, fcf: float, enterprise_value: float, wacc: float) -> float | None:
     """Crecimiento perpetuo que descuenta el precio: g = WACC − FCF / EV (None si EV ≤ 0)."""
+    if not all(math.isfinite(v) for v in (fcf, enterprise_value, wacc)):
+        return None
     if enterprise_value <= 0:
         return None
     return round(wacc - fcf / enterprise_value, 4)
@@ -188,6 +210,9 @@ def implied_perpetual_growth(*, fcf: float, enterprise_value: float, wacc: float
 
 def growth_sensitivity(inputs: ReverseDCFInputs, *, wacc_step: float = 0.01, margin_step: float = 0.02) -> dict:
     """Crecimiento exigido con WACC ±1 punto y margen FCF ±2 puntos (rejilla 3×3)."""
+    _validate_inputs(inputs)
+    if not (math.isfinite(wacc_step) and math.isfinite(margin_step)) or wacc_step <= 0 or margin_step <= 0:
+        raise ValueError("Reverse DCF inputs are invalid: sensitivity steps must be positive")
     waccs = [round(inputs.wacc + d, 4) for d in (-wacc_step, 0.0, wacc_step)]
     margins = [round(inputs.fcf_margin + d, 4) for d in (-margin_step, 0.0, margin_step)]
     rows = []
