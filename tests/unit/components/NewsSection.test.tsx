@@ -5,7 +5,7 @@ const getNews = vi.fn();
 vi.mock('@/lib/actions/finnhub.actions', () => ({ getNews: (...args: unknown[]) => getNews(...args) }));
 // NewsSection es un server component traducido con getT(): lib/i18n/server
 // lee la cookie de locale vía next/headers; sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/components/calendar/CompanyLogo', () => ({
     CompanyLogo: ({ ticker, className }: { ticker: string; className?: string }) => (
         <span data-testid="company-logo" data-ticker={ticker} className={className} />
