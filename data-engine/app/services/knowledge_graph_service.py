@@ -69,6 +69,27 @@ class KnowledgeGraphService:
                     "factor_tags": company.factor_tags,
                 },
             )
+        # Sector e industria: datos reales ya guardados por empresa. Sin
+        # estos nodos-hub, una empresa sin peers/KPIs/decisiones quedaba
+        # aislada y el grafo era una nube de puntos (14 nodos, 2 aristas,
+        # 11 aislados en producción). Con ellos, cada empresa conecta con
+        # su sector y su industria y el grafo se puede recorrer.
+        for company in companies:
+            for node_type, value in (("sector", company.sector), ("industry", company.industry)):
+                label = (value or "").strip()
+                if not label or label.lower() in {"unknown", "n/d", "sin sector", "sin industria"}:
+                    continue
+                key = f"{node_type}:{_slug(label)}"
+                if key not in nodes:
+                    nodes[key] = self._node(
+                        db,
+                        existing_nodes,
+                        key=key,
+                        node_type=node_type,
+                        label=label,
+                        description="Sector de las empresas del grafo" if node_type == "sector" else "Industria de las empresas del grafo",
+                        attributes={node_type: label},
+                    )
         concept_labels = {
             "capital_intensity": "Capital intensity",
             "funding_risk": "Funding risk",
@@ -252,6 +273,14 @@ class KnowledgeGraphService:
             )
             touched_edges.add(row)
 
+        for company in companies:
+            for node_type, value, edge_type in (
+                ("sector", company.sector, "in_sector"),
+                ("industry", company.industry, "in_industry"),
+            ):
+                label = (value or "").strip()
+                if label:
+                    edge(f"company:{company.id}", f"{node_type}:{_slug(label)}", edge_type)
         edge("concept:capital_intensity", "concept:funding_risk", "increases")
         edge("concept:funding_risk", "concept:dilution", "increases")
         for principle in principles:

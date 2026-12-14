@@ -67,6 +67,8 @@ export const NODE_TYPE_COLORS: Record<string, string> = {
   risk: '#ef4444',
   concept: '#ec4899',
   case_study: '#06b6d4',
+  sector: '#f59e0b',
+  industry: '#84cc16',
 };
 
 /** Los tokens del tema para lo que no es tipo de nodo. */
@@ -609,7 +611,8 @@ const NODE_TYPE_KEYS = {
   author: 'knowledgeGraph.nodeType.author', decision: 'knowledgeGraph.nodeType.decision',
   decision_lesson: 'knowledgeGraph.nodeType.decisionLesson', kpi: 'knowledgeGraph.nodeType.kpi',
   risk: 'knowledgeGraph.nodeType.risk', concept: 'knowledgeGraph.nodeType.concept',
-  case_study: 'knowledgeGraph.nodeType.caseStudy',
+  case_study: 'knowledgeGraph.nodeType.caseStudy', sector: 'knowledgeGraph.nodeType.sector',
+  industry: 'knowledgeGraph.nodeType.industry',
 } as const satisfies Record<string, TranslationKey>;
 
 export function graphNodeTypeLabel(type: string, t?: (key: TranslationKey) => string): string {
@@ -635,6 +638,7 @@ const EDGE_TYPE_KEYS = {
   produced_lesson: 'knowledgeGraph.edgeType.producedLesson', evidence_for: 'knowledgeGraph.edgeType.evidenceFor',
   tracks_kpi: 'knowledgeGraph.edgeType.tracksKpi', exposed_to: 'knowledgeGraph.edgeType.exposedTo',
   peer_of: 'knowledgeGraph.edgeType.peerOf', owns_stake: 'knowledgeGraph.edgeType.ownsStake',
+  in_sector: 'knowledgeGraph.edgeType.inSector', in_industry: 'knowledgeGraph.edgeType.inIndustry',
 } as const satisfies Record<string, TranslationKey>;
 
 export function graphEdgeTypeLabel(type: string, t?: (key: TranslationKey) => string): string {

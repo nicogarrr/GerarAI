@@ -99,7 +99,7 @@
   "page": {
     "metadataDescription": "Enlaces deterministas entre autores, principios, empresas, KPIs, riesgos, decisiones, lecciones y conceptos, con su procedencia.",
     "kicker": "Research conectado",
-    "description": "Enlaces trazables entre autores, principios, empresas y decisiones.",
+    "description": "Enlaces trazables entre empresas, sectores, principios y decisiones.",
     "sync": "Sincronizar grafo",
     "synced": "Grafo sincronizado",
     "syncFormAria": "Sincronizar el grafo de conocimiento",
@@ -111,7 +111,7 @@
     "maxNodes": "Máximo de nodos",
     "filter": "Filtrar",
     "statNodes": "Nodos",
-    "statEdges": "Aristas",
+    "statEdges": "Relaciones",
     "showing": "Mostrando {shown} de {total} nodos con estos filtros. Primero los de más relaciones; solo se muestran relaciones entre los nodos incluidos.",
     "edgesTitle": "Relaciones",
     "edgesAria": "Relaciones del grafo",
@@ -125,7 +125,14 @@
     "truncated": "Mostrando 30 de {total} relaciones: filtra para acotar el ámbito.",
     "edgesCaption": "Relaciones del grafo de conocimiento: nodo de origen, tipo de relación, nodo de destino, confianza y procedencia",
     "colProvenance": "Procedencia",
-    "edgesTableCaption": "Relaciones del grafo de conocimiento: nodo de origen, tipo de relación, nodo de destino y confianza"
+    "edgesTableCaption": "Relaciones del grafo de conocimiento: nodo de origen, tipo de relación, nodo de destino y confianza",
+    "statConnected": "Conectados",
+    "statIsolated": "Sin relaciones",
+    "isolatedTitle": "Nodos sin relaciones ({count})",
+    "isolatedHint": "Estos nodos existen pero ninguna relación los une al resto todavía. Se pliegan para que el dibujo enseñe la parte conectada.",
+    "sparseTitle": "El grafo aún tiene pocas relaciones",
+    "sparseHint": "Las relaciones salen de tus datos: sector e industria de cada empresa, comparables, indicadores seguidos, decisiones, lecciones y principios. Pulsa «Sincronizar grafo» para reconstruirlo con lo que ya tienes guardado.",
+    "allTypes": "Todos los tipos"
   },
   "nodeType": {
     "company": "Empresa",
@@ -136,7 +143,9 @@
     "kpi": "Indicador",
     "risk": "Riesgo",
     "concept": "Concepto",
-    "caseStudy": "Caso de estudio"
+    "caseStudy": "Caso de estudio",
+    "sector": "Sector",
+    "industry": "Industria"
   },
   "edgeType": {
     "increases": "Aumenta",
@@ -148,6 +157,8 @@
     "tracksKpi": "Sigue el indicador",
     "exposedTo": "Expuesta a",
     "peerOf": "Comparable de",
-    "ownsStake": "Participación en"
+    "ownsStake": "Participación en",
+    "inSector": "pertenece al sector",
+    "inIndustry": "pertenece a la industria"
   }
 }

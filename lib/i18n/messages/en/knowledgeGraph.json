@@ -99,7 +99,7 @@
   "page": {
     "metadataDescription": "Deterministic links between authors, principles, companies, KPIs, risks, decisions, lessons and concepts, with their provenance.",
     "kicker": "Connected research",
-    "description": "Traceable links between authors, principles, companies and decisions.",
+    "description": "Traceable links between companies, sectors, principles and decisions.",
     "sync": "Sync graph",
     "synced": "Graph synced",
     "syncFormAria": "Sync the knowledge graph",
@@ -111,7 +111,7 @@
     "maxNodes": "Maximum nodes",
     "filter": "Filter",
     "statNodes": "Nodes",
-    "statEdges": "Edges",
+    "statEdges": "Relations",
     "showing": "Showing {shown} of {total} nodes with these filters. Most connected first; only relationships between included nodes are shown.",
     "edgesTitle": "Relationships",
     "edgesAria": "Graph relationships",
@@ -125,7 +125,14 @@
     "truncated": "Showing 30 of {total} relationships: filter to narrow the scope.",
     "edgesCaption": "Knowledge graph relationships: source node, relationship type, target node, confidence and provenance",
     "colProvenance": "Provenance",
-    "edgesTableCaption": "Knowledge graph relationships: source node, relationship type, target node and confidence"
+    "edgesTableCaption": "Knowledge graph relationships: source node, relationship type, target node and confidence",
+    "statConnected": "Connected",
+    "statIsolated": "Unconnected",
+    "isolatedTitle": "Nodes with no relations ({count})",
+    "isolatedHint": "These nodes exist but no relation joins them to the rest yet. They are folded away so the drawing shows the connected part.",
+    "sparseTitle": "The graph still has few relations",
+    "sparseHint": "Relations come from your data: each company sector and industry, peers, tracked indicators, decisions, lessons and principles. Press “Sync graph” to rebuild it from what you already have stored.",
+    "allTypes": "All types"
   },
   "nodeType": {
     "company": "Company",
@@ -136,7 +143,9 @@
     "kpi": "Indicator",
     "risk": "Risk",
     "concept": "Concept",
-    "caseStudy": "Case study"
+    "caseStudy": "Case study",
+    "sector": "Sector",
+    "industry": "Industry"
   },
   "edgeType": {
     "increases": "Increases",
@@ -148,6 +157,8 @@
     "tracksKpi": "Tracks the indicator",
     "exposedTo": "Exposed to",
     "peerOf": "Peer of",
-    "ownsStake": "Stake in"
+    "ownsStake": "Stake in",
+    "inSector": "belongs to sector",
+    "inIndustry": "belongs to industry"
   }
 }
