@@ -1,9 +1,9 @@
 {
   "scores": {
     "quality": "Consistency",
-    "growth": "Return (band)",
+    "growth": "Return",
     "value": "Resilience",
-    "dividend": "Dividends (band)"
+    "dividend": "Dividends"
   },
   "tearsheet": {
     "maxDrawdown": "Max drawdown",
@@ -700,10 +700,11 @@
     "cumulativeReturn": "Cumulative return",
     "title": "Historical indicators",
     "methodologyLink": "Methodology",
-    "explanation": "Bands from 0 to 100, not fundamental factors: consistency combines Sharpe and positive days; return uses the cumulative performance; resilience uses the maximum drawdown. Dividends uses the declared yield of the last 12 months (6% equals 100). The cumulative return covers the available history, not a CAGR or a three-year forecast.",
-    "missingFor": "No data for: {labels}. A score without data is not a 0.",
-    "allMissing": "No indicators to show yet: they need verified daily portfolio valuations (consistency, return and resilience) or declared dividends with coverage on your holdings. They will appear here once the history is complete; an indicator without data is not a 0.",
-    "loadError": "The indicators could not be loaded. Retry in a few seconds."
+    "explanation": "Each indicator runs from 0 to 100. Consistency combines Sharpe and positive days; return uses cumulative performance; resilience uses the maximum drawdown. Dividends uses the declared yield of the last 12 months (6% equals 100). The first three need 30 verified sessions. The cumulative return covers the available history, not a forecast.",
+    "missingFor": "No data for: {labels}.",
+    "allMissing": "No indicators yet: they need verified portfolio sessions or declared dividends with coverage on your holdings.",
+    "loadError": "The indicators could not be loaded. Retry in a few seconds.",
+    "insufficientHistory": "{labels}: they need {min} verified sessions; there are {snapshots} valuations and {observations} return observations."
   },
   "tearsheetExtra": {
     "title": "Performance statistics",
