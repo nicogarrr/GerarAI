@@ -129,7 +129,7 @@ export async function StrategiesGuide() {
                 </p>
                 <h3 className="text-base font-medium text-gray-100">{t('investors.strategies.assignmentTitle')}</h3>
                 <p className="text-sm leading-6 text-gray-300">{t('investors.strategies.assignmentBody')}</p>
-                <p className="text-sm leading-6 text-amber-200">{t('investors.strategies.notAdvice')}</p>
+                <p className="text-sm leading-6 text-gray-300">{t('investors.strategies.notAdvice')}</p>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {cards.map((card) => {
