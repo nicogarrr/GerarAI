@@ -1,4 +1,5 @@
 import { createSsrTimer } from '@/lib/home/ssr-timing';
+import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { InfoTip } from '@/components/ui/info-tip';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
@@ -203,7 +204,8 @@ export default async function WatchlistPage({
     const new13fPromise = getWatchlistNew13f();
     // Idioma elegido en Ajustes: textos y formatos (fechas, números) por locale.
     const [t, locale] = await ssr.measure('i18n', () => Promise.all([getT(), getLocale()]));
-    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, na: NA } = await ssr.measure('format', () => getFormat());
+    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice } = await ssr.measure('format', () => getFormat());
+    const NA = ABSENCE_TOKEN;
     // La lista y la URL bastan para pedir el master, las cotizaciones y el
     // monitor. No encadenarlos a las dos lecturas auxiliares de la página.
     const fxPromise = ssr.measure('fx', () => getPortfolioFxContext(userId));
@@ -244,20 +246,14 @@ export default async function WatchlistPage({
     // fila se pinta sin cierre y el cierre datado la repinta vía <Suspense>
     // (la ruta /api/market/changes no bloquea el documento).
     const datedChangesPromise = fetchDatedChanges(pageSymbols);
-    // UNA lectura del monitor para filas, franja de puestos y resumen de
-    // valoración de la LISTA ENTERA: antes, con más símbolos que la página
-    // visible, salían dos peticiones (página + lista entera) y el backend
-    // repetía SQL de precios, valor justo y puestos para los símbolos de la
-    // página, compitiendo con el resto de lecturas de la carga. El monitor
-    // es batch (consultas constantes por lote), así que pedir la lista
-    // entera cuesta poco más que la página. Tope del backend: 60 tickers;
-    // por encima se mantiene la doble lectura para que las filas de la
-    // página nunca queden fuera del corte. Con orden por métrica
-    // pageSymbols ya es la lista entera.
-    const allSymbols = watchlistItems.map((item) => item.symbol);
-    const monitorCoversAll = metricSort || allSymbols.length <= 60;
-    const monitorPromise = getWatchlistMonitor(monitorCoversAll ? allSymbols : pageSymbols);
-    const overviewMonitorPromise = monitorCoversAll ? monitorPromise : getWatchlistMonitor(allSymbols);
+    const monitorPromise = getWatchlistMonitor(pageSymbols);
+    // Resumen de valoración de la LISTA ENTERA (no solo de la página visible):
+    // una segunda lectura batch del monitor con todos los símbolos, por
+    // streaming como el resto. Con orden por métrica el monitor ya cubre
+    // toda la lista y se reutiliza la misma promesa.
+    const overviewMonitorPromise = !metricSort && watchlistItems.length > pageSymbols.length
+        ? getWatchlistMonitor(watchlistItems.map((item) => item.symbol))
+        : monitorPromise;
     // La línea pre/post-mercado (decorativa) NO se espera en el render:
     // la pide el cliente tras el primer pintado (components/watchlist/
     // ExtendedHoursLine). Antes cada carga en frío pagaba el tope de 700 ms
@@ -281,24 +277,14 @@ export default async function WatchlistPage({
         const batch = await batchedBasics;
         return batch ? batch[symbol] ?? null : getResearchCompanyBasics(symbol);
     });
-    // La entrada arranca ya, con la promesa del master: dentro, las
-    // métricas del backend (cap/PER, solo dependen del símbolo) salen en
-    // paralelo con el lote de basics y la cotización espera al listado
-    // real, como siempre. Antes todo esperaba al lote y luego sumaba.
-    const entryDataPromises = pageItems.map((item, index) => {
-        const promise = getWatchlistEntryData(item.symbol, basicsPromises[index]);
-        // El presupuesto de abajo puede ganar la carrera y nadie más
-        // observar un rechazo tardío: sin este catch sería unhandled.
-        promise.catch(() => {});
-        return promise;
-    });
     const entryPromises = pageItems.map(async (item, index) => {
         // Como antes: el lote queda fuera del presupuesto de cotización;
         // la lectura individual de respaldo sí cuenta dentro de los 3 s.
         await batchedBasics;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const basicsPromise = basicsPromises[index];
         return Promise.race([
-            entryDataPromises[index],
+            basicsPromise.then((basics) => getWatchlistEntryData(item.symbol, basics)),
             new Promise<null>((resolve) => {
                 timer = setTimeout(() => resolve(null), ENTRY_DATA_BUDGET_MS);
             }),
@@ -427,6 +413,11 @@ export default async function WatchlistPage({
     // cambio: se espera todo, se ordena y los N/D quedan al final.
     const sortedStocks = sortWatchlistRows(watchlistStocks, sort, dir, metricValue);
     const displayStocks = metricSort ? sortedStocks.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : sortedStocks;
+    // Columnas mayoritariamente vacías en ESTA página: se ocultan enteras
+    // (cabecera y celdas) en vez de una columna de guiones. Si el usuario
+    // ordena por esa columna, se respeta y se muestra.
+    const hideMarketCap = sort !== 'marketCap' && majorityMissing(displayStocks.map((st) => st.marketCap));
+    const hidePe = sort !== 'pe' && majorityMissing(displayStocks.map((st) => st.peRatio));
 
     // Capitalización N/D: una sola leyenda por página en vez de repetir el motivo en cada tarjeta/fila.
     const MARKET_CAP_GAP_TEXT: Record<MarketCapGapReason, string> = {
@@ -876,12 +867,16 @@ export default async function WatchlistPage({
                                     <TableHead className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('range52w')} title={t('watchlist.page.range52wTitle')}>
                                         <Link prefetch={false} href={sortHref('range52w')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.range52w')}{sortIndicator('range52w')}</Link>
                                     </TableHead>
+                                    {hideMarketCap ? null : <>
                                     <TableHead className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('marketCap')}>
                                         <Link prefetch={false} href={sortHref('marketCap')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.marketCap')}{sortIndicator('marketCap')}</Link>
                                     </TableHead>
+                                    </>}
+                                    {hidePe ? null : <>
                                     <TableHead className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('pe')}>
                                         <Link prefetch={false} href={sortHref('pe')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.pe')}{sortIndicator('pe')}</Link>
                                     </TableHead>
+                                    </>}
                                     <TableHead className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" title={t('watchlist.page.analystTitle')}>
                                         {t('watchlist.page.analystTarget')}
                                     </TableHead>
@@ -1047,12 +1042,12 @@ export default async function WatchlistPage({
                                             <TableCell className="block font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.ret1yLabel')}</span>{NA}</TableCell>
                                             <TableCell className="block font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.range52wLabel')}</span>{NA}</TableCell>
                                         </>)}
-                                        <TableCell className="block font-mono text-base text-gray-200 xl:table-cell xl:text-right" title={stock.marketCap === null && stock.metricsNotApplicable && !stock.metricsReadFailed ? t('watchlist.page.noMetricsTitle') : undefined}>
+                                        {hideMarketCap ? null : <TableCell className="block font-mono text-base text-gray-200 xl:table-cell xl:text-right" title={stock.marketCap === null && stock.metricsNotApplicable && !stock.metricsReadFailed ? t('watchlist.page.noMetricsTitle') : undefined}>
                                             <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.marketCap')}</span>
                                             {stock.marketCap !== null ? formatMarketCap(stock.marketCap, stock.marketCapCurrency ?? stock.currency) : NA}{stock.marketCap !== null && stock.marketCapDerived ? <span className="ml-1 font-sans text-sm text-gray-400">· {t('watchlist.page.derived')}</span> : null}{stock.marketCap === null ? <sup aria-hidden="true" className="ml-0.5 font-sans text-sm text-gray-400">*</sup> : null}
                                             {stock.marketCap !== null && stock.marketCapAsOf ? <span className="font-sans text-sm text-gray-400"> · {t('watchlist.page.capAsOf', { date: formatMarketDate(stock.marketCapAsOf) })}</span> : null}
-                                        </TableCell>
-                                        <TableCell className="block text-base xl:table-cell xl:text-right">
+                                        </TableCell>}
+                                        {hidePe ? null : <TableCell className="block text-base xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden">{stock.peKind === 'fy' ? t('watchlist.page.peFy') : t('watchlist.page.peTtm')}</span>
                                             {stock.peRatio !== null && stock.peRatio !== undefined && Number.isFinite(stock.peRatio) ? (
                                                 // F144: sin semáforo. Los umbrales <15/<25 eran
@@ -1075,7 +1070,7 @@ export default async function WatchlistPage({
                                                     {NA}
                                                 </span>
                                             )}
-                                        </TableCell>
+                                        </TableCell>}
                                         <TableCell className="block min-w-0 text-base xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden" title={t('watchlist.page.analystTitle')}>{t('watchlist.page.analystTarget')}</span>
                                             <Suspense fallback={<span className="text-gray-500" role="status" aria-label={t('ui.analystTargets.loading', { symbol: stock.symbol })}>…</span>}>
