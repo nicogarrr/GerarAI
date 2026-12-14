@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react';
+import { useId } from 'react';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import type { MacroEvent } from '@/lib/actions/macro-calendar.actions';
 import { macroEventText } from '@/lib/calendar/macro-text';
@@ -16,22 +17,30 @@ export function SourceBadge({ children }: { children: React.ReactNode }) {
 /** Fila de evento macro. El enlace del documento lleva icono y aria genérico:
     el nombre de la fuente queda en la API y no se pinta (patrón de #3527). */
 export function MacroEventRow({ event, dateLabel, ti = esT, locale = 'es' }: { event: MacroEvent; dateLabel: string; ti?: TiFn; locale?: Locale }) {
+    const id = useId();
     return (
-        <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-            <span className="w-28 text-sm font-medium text-gray-100">{dateLabel}</span>
-            <span className="flex-1 text-sm text-gray-200">
-                {macroEventText(event.title, locale)}
-                {event.detail ? <span className="text-gray-500"> · {macroEventText(event.detail, locale)}</span> : null}
+        <li className="flex flex-wrap items-center gap-x-1 px-3 py-2 sm:gap-x-4 sm:gap-y-1 sm:px-4 sm:py-3">
+            <span id={`${id}-when`} className="flex flex-1 flex-wrap items-baseline gap-x-2 sm:contents">
+                <span className="text-xs whitespace-nowrap text-gray-400 sm:-order-1 sm:w-28 sm:text-sm sm:font-medium sm:text-gray-100">{dateLabel}</span>{' '}
+                {event.time_et && <span className="text-xs whitespace-nowrap text-gray-500">{event.time_et} ET</span>}
             </span>
-            {event.time_et && <span className="text-xs text-gray-500">{event.time_et} ET</span>}
-            <SourceBadge>{ti('calendar.macro.official')}</SourceBadge>
+            <span id={`${id}-what`} className="order-last basis-full text-sm font-medium text-gray-100 sm:-order-1 sm:grow sm:basis-40 sm:font-normal sm:text-gray-200">
+                {macroEventText(event.title, locale)}{' '}
+                {event.detail ? (
+                    <span className="block font-normal text-gray-500 sm:inline">
+                        <span aria-hidden="true" className="hidden sm:inline">· </span>{macroEventText(event.detail, locale)}
+                    </span>
+                ) : null}
+            </span>
             <a
-                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-800 hover:text-gray-200 sm:h-9 sm:w-9"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-gray-200 sm:min-h-9"
                 href={event.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={ti('calendar.macro.docAria')}
+                aria-describedby={`${id}-when ${id}-what`}
             >
+                <SourceBadge>{ti('calendar.macro.official')}</SourceBadge>
                 <ExternalLink aria-hidden="true" className="h-4 w-4" />
             </a>
         </li>
