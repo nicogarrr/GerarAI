@@ -126,9 +126,24 @@ def open_brakes(client) -> list[dict[str, Any]]:
     try:
         legacy = (("gdelt", "gdelt:circuit:open"), ("sec", "sec_breaker:open"))
         generic = [(p, _open_key(p)) for p in PROVIDER_BRAKES]
-        for provider, key in [*legacy, *generic]:
-            if client.get(key):
-                ttl = client.ttl(key)
+        pairs = [*legacy, *generic]
+        # Un solo viaje a Redis (P12): antes GET+TTL secuenciales por
+        # proveedor (hasta 8 RTT) en cada lectura de salud, incluido el
+        # carril anónimo que consulta la orquestación. Pipeline sin
+        # transacción: son lecturas independientes. Clientes sin pipeline
+        # (fakes de test) caen a la lectura secuencial de siempre.
+        pipeline = getattr(client, "pipeline", None)
+        if callable(pipeline):
+            pipe = pipeline(transaction=False)
+            for _provider, key in pairs:
+                pipe.get(key)
+                pipe.ttl(key)
+            results = pipe.execute()
+            readings = list(zip(results[0::2], results[1::2], strict=True))
+        else:
+            readings = [(client.get(key), client.ttl(key)) for _p, key in pairs]
+        for (provider, key), (is_open_value, ttl) in zip(pairs, readings, strict=True):
+            if is_open_value:
                 brakes.append(
                     {
                         "provider": provider,
