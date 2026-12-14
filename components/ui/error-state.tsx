@@ -24,7 +24,7 @@ function ErrorState({ title, description, action, titleAs = 'p', className }: Er
   return (
     <div
       role="alert"
-      className={cn('rounded-lg border border-amber-800/60 bg-amber-950/20 p-6 text-left', className)}
+      className={cn('rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-left', className)}
     >
       <div className="flex items-start gap-3">
         <AlertTriangle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-warn" />
