@@ -33,7 +33,8 @@ describe('quema_de_caja: veredicto, no hueco de datos', () => {
         expect(screen.getByRole('heading', { name: 'Sin valoración: quema de caja' })).toBeInTheDocument();
         expect(screen.getByText(/margen FCF -15,46 % reportado/)).toBeInTheDocument();
         expect(screen.getByText(/Margen FCF = flujo de caja libre ÷ ingresos/)).toBeInTheDocument();
-        expect(screen.getByText(/2025-FY/)).toHaveTextContent('#123');
+        expect(screen.getByText(/2025-FY/)).toBeInTheDocument();
+        expect(container.textContent).not.toContain('#123');
         expect(screen.getByRole('link', { name: 'Revisar datos y fuentes' })).toHaveAttribute('href', '/research/ASTS?view=financials');
         expect(container.textContent).not.toMatch(HOLE);
         expect(container.textContent).not.toMatch(/NaN|undefined|null/);
