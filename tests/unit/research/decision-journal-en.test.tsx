@@ -8,6 +8,7 @@ import { describeFairValue, describeTrade } from '@/lib/research/journal-trade';
 vi.mock('@/lib/actions/research.actions', () => ({
     createResearchDecision: vi.fn(),
     linkResearchDecisionTrade: vi.fn(),
+    recordResearchDecisionOutcome: vi.fn(),
     reviewResearchExpectations: vi.fn(),
 }));
 
