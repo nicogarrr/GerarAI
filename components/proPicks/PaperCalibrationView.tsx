@@ -25,7 +25,7 @@ export function PaperCalibrationView({ data, locale = DEFAULT_LOCALE }: { data?:
         <h3 className="font-semibold text-gray-100">{t('propicks.paper.calLabel')}</h3>
         {!data ? <p>{t('propicks.paper.calUnavailable')}</p> : <>
             <p>{t('propicks.paper.calClosed', { closed: data.cerradas_con_resultado, total: data.propuestas_llm })}</p>
-            {data.muestra_insuficiente && <p role="status" className="text-amber-200">{t('propicks.paper.calInsufficient', { closed: data.cerradas_con_resultado, min: data.minimo_cerradas })}</p>}
+            {data.muestra_insuficiente && <p role="status" className="text-gray-300">{t('propicks.paper.calInsufficient', { closed: data.cerradas_con_resultado, min: data.minimo_cerradas })}</p>}
             {data.aviso && <p className="text-gray-400">{paperCalibrationNotice(data.aviso, locale)}</p>}
             <dl className="grid grid-cols-2 gap-2">
                 <dt>{t('propicks.paper.brier')}</dt><dd>{metric(data.brier)}{typeof data.brier === 'number' ? ` (n=${data.cerradas_con_resultado})` : ''}</dd>
