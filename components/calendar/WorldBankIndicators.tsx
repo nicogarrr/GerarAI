@@ -43,9 +43,11 @@ export function WorldBankIndicatorRow({ item, ti = esT, valueLabel }: {
                     </span>
                 )}
             </div>
-            {hasValue && item.periodo ? (
-                <p className="text-xs text-gray-400">{ti('calendar.macro.wbPeriod', { period: item.periodo })}</p>
-            ) : null}
+            <p className="text-xs text-gray-400">
+                {ti(NAME[groupOf(item.id)])} · {ti(UNIT[groupOf(item.id)])}
+                {hasValue && item.periodo ? <> · {ti('calendar.macro.wbPeriod', { period: item.periodo })}</> : null}
+                {' · '}{ti('calendar.macro.wbSource')}
+            </p>
         </li>
     );
 }
@@ -80,7 +82,7 @@ export function WorldBankSection({ data, ti = esT, formatValue }: {
                 ) : null}
             </CalendarSectionHeading>
             {visible.length === 0 ? (
-                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.wbNoValue') : ti('calendar.macro.wbUnavailable')}</p>
+                <p role="status" className="mt-1 text-sm text-gray-400">{ti('calendar.macro.wbSource')} · {missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.wbNoValue') : ti('calendar.macro.wbUnavailable')}</p>
             ) : (
                 GROUPS.map((group) => {
                     const items = visible.filter((i) => groupOf(i.id) === group);
