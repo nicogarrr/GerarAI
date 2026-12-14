@@ -490,7 +490,8 @@
     "returnTitle": "Rendimiento",
     "emptyNote": "Sin posiciones todavía",
     "noDataMissingCost": "Sin base de coste válida: no se puede calcular el coste ni la rentabilidad.",
-    "reviewInSettings": "Revisar en Ajustes →"
+    "reviewInSettings": "Revisar en Ajustes →",
+    "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas"
   },
   "importImage": {
     "cta": "Importar captura",
@@ -1367,16 +1368,16 @@
     "equity": "Posiciones",
     "cash": "Caja",
     "debt": "Deuda de margen",
-    "liquidity": "Liquidez",
+    "liquidity": "Liquidez (sobre activos brutos)",
     "multiBroker": "En varios brókers",
-    "byBroker": "Por bróker",
-    "byCurrency": "Por divisa",
-    "bySector": "Por sector",
+    "byBroker": "Por bróker (sobre patrimonio neto)",
+    "byCurrency": "Por divisa (sobre patrimonio neto)",
+    "bySector": "Por sector (sobre patrimonio neto)",
     "consolidated": "Posiciones consolidadas (suma entre brókers)",
     "ticker": "Valor",
     "quantity": "Cantidad",
     "value": "Valor",
-    "weight": "Peso",
+    "weight": "Peso sobre neto",
     "unrealized": "G/P latente",
     "sources": "Fuentes",
     "excluded": "Excluidas sin valorar",
@@ -1406,8 +1407,8 @@
     "difference": "Diferencia vs alternativa",
     "sinDatos": "Sin datos",
     "effective": "Posiciones efectivas",
-    "top1": "Mayor peso",
-    "top5": "Top 5",
+    "top1": "Mayor peso entre posiciones",
+    "top5": "Top 5 entre posiciones",
     "cashAfter": "Caja tras el rebalanceo",
     "turnover": "Rotación",
     "loadError": "No se pudo cargar el patrimonio consolidado. Reintenta en unos segundos.",
@@ -1420,7 +1421,9 @@
     "altNoSell": "No vender",
     "beat": "Superaron su alternativa",
     "personalNetWorth": "Patrimonio personal (con lo declarado)",
-    "manualNet": "Manual declarado neto"
+    "manualNet": "Manual declarado neto",
+    "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas",
+    "unrealizedNd": "G/P latente sin dato (—): falta coste verificado o cotización real en esa posición; no es cero."
   },
   "laboratorio": {
     "metaTitle": "Laboratorio · Cartera",
