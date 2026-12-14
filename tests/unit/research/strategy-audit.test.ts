@@ -64,7 +64,7 @@ describe('parseStrategyAudit', () => {
         expect(a.key).toBe('hmp04');
         expect(a.dsr).toBe(0.42);
         expect(a.variants).toBe(12);
-        expect(a.metrics).toEqual({ sharpe: 0.6, annualReturn: 0.07, vol: 0.1, maxDrawdown: -0.2, n: 900 });
+        expect(a.metrics).toEqual({ sharpe: 0.6, annualReturn: 0.07, vol: 0.1, maxDrawdown: -0.2, n: 900, positiveMonths: null, worstMonth: null });
         expect(a.benchmarkBeaten).toBe(false);
         expect(a.pbo).toBe(0.55);
         expect(a.costBp).toBe(10);
@@ -113,7 +113,7 @@ describe('parseStrategyAudit', () => {
         expect(a.state).toBe('no_declarado');
         expect(a.dsr).toBeNull();
         expect(a.variants).toBeNull();
-        expect(a.metrics).toEqual({ sharpe: null, annualReturn: null, vol: null, maxDrawdown: null, n: null });
+        expect(a.metrics).toEqual({ sharpe: null, annualReturn: null, vol: null, maxDrawdown: null, n: null, positiveMonths: null, worstMonth: null });
         expect(a.prereg).toBeNull();
         expect(a.drawdown).toBeNull();
         expect(a.market).toBeNull();
@@ -139,6 +139,18 @@ describe('parseStrategyAudit', () => {
         expect(a.metrics.maxDrawdown).toBe(-0.3);
         expect(a.pbo).toBeNull();
         expect(a.benchmarkBeaten).toBeNull();
+    });
+
+    it('lee rotación y estabilidad por tramos; en veredictos viejos quedan null', () => {
+        const a = parseStrategyAudit(row({}, {
+            rotacion_anual: 2.5,
+            estabilidad_tramos: { segmentos: [0.5, -0.2, 0.8, 0.1], peor_sharpe: -0.2, fraccion_positiva: 0.75 },
+        }))!;
+        expect(a.annualTurnover).toBe(2.5);
+        expect(a.segmentStability).toEqual({ positiveFraction: 0.75, worstSharpe: -0.2, segments: 4 });
+        const old = parseStrategyAudit(row())!;
+        expect(old.annualTurnover).toBeNull();
+        expect(old.segmentStability).toBeNull();
     });
 
     it.each([[null], [undefined], [5], ['x'], [[]], [{}], [{ run_key: 'k' }], [{ estrategia: 'e' }], [{ estrategia: 1, run_key: 'k' }]])(
