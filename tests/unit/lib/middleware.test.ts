@@ -90,6 +90,13 @@ describe('middleware de sesión', () => {
         },
     );
 
+    it.each(['/ruta-que-no-existe', '/tesis', '/l/token-compartido'])('sin cookie %s no redirige al login (404 real o enlace público)', (path) => {
+        expect(requiresSession(path)).toBe(false);
+        const res = middleware(request(path));
+        expect(res.headers.get('location')).toBeNull();
+        expect(res.headers.get('x-middleware-next')).toBe('1');
+    });
+
     it.each(['/inicio', '/portfolio', '/research/AAPL', '/taxes', '/insider', '/propicks', '/alerts'])('la decisión de sesión protege %s', (path) => {
         expect(requiresSession(path)).toBe(true);
         expect(matcher.test(path)).toBe(true);
