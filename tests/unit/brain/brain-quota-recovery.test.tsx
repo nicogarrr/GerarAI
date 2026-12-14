@@ -45,7 +45,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function open() {
     render(<GlobalBrain userId="fixture" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     const input = await screen.findByLabelText('Pregunta al cerebro', undefined, { timeout: 10000 });
     await waitFor(() => expect(screen.queryByText(/Comprobando disponibilidad/)).not.toBeInTheDocument());
     expect(input).toHaveFocus();

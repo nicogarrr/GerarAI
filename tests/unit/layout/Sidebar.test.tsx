@@ -24,7 +24,7 @@ describe('Sidebar (navegación de escritorio)', () => {
         // En /inicio ningún hub con hijos está abierto: nada de 33 filas planas.
         expect(hrefs()).toEqual([
             '/inicio', '/portfolio', '/discover', '/mercados', '/research',
-            '/propicks/estrategias', '/comunidad',
+            '/propicks/estrategias', '/comunidad', '/help',
         ]);
         // Cada chevron despliega solo su hub (Biblioteca, hija de
         // Investigación, incluida); la demo ya no vive en el lateral.
@@ -47,12 +47,36 @@ describe('Sidebar (navegación de escritorio)', () => {
         }
     });
 
-    it('Ayuda vive al pie del lateral, fuera del menú principal (A14)', () => {
+    it('Ayuda vive al final del menú desplazable, sin pie fijo que lo tape (A14)', () => {
         render(<Sidebar collapsed={false} />);
         const help = screen.getByRole('link', { name: 'Ayuda' });
         expect(help).toHaveAttribute('href', '/help');
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
-        expect(nav.contains(help)).toBe(false);
+        // Dentro de la zona con scroll: ningún elemento fijo sobre el menú.
+        expect(nav.contains(help)).toBe(true);
+        const links = [...nav.querySelectorAll('a')];
+        expect(links[links.length - 1]).toBe(help);
+    });
+
+    it('a ≤900px se pliega a iconos aunque la preferencia sea expandido', () => {
+        const original = window.matchMedia;
+        window.matchMedia = ((query: string) => ({
+            matches: query === '(max-width: 900px)',
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        })) as typeof window.matchMedia;
+        try {
+            render(<Sidebar collapsed={false} />);
+            expect(screen.getByRole('complementary')).toHaveAttribute('data-collapsed', 'true');
+            const research = screen.getByRole('link', { name: 'Investigación' });
+            expect(research.querySelector('span')).toBeNull();
+            // Sin botón de despliegue visible: a ese ancho no se puede expandir.
+            expect(screen.getByRole('button', { name: 'Expandir menú' }).parentElement)
+                .toHaveClass('hidden');
+        } finally {
+            window.matchMedia = original;
+        }
     });
 
     it('la ruta exacta se anuncia como aria-current="page" y solo una', () => {

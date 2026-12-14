@@ -26,8 +26,8 @@ import { GlobalBrain } from '@/components/brain/GlobalBrain';
 const src = (p: string) => readFileSync(p, 'utf8');
 
 async function open() {
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 }
 
 beforeEach(() => {

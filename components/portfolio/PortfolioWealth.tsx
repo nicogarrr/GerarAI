@@ -29,10 +29,13 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     const base = data.base_currency;
     const money = (value: number | null | undefined, currency = base) =>
         value === null || value === undefined ? 'N/D' : f.formatMoney(value, currency);
+    // El backend ya manda los *_pct en tanto por ciento (3,51 = 3,51 %);
+    // formatPercent por defecto espera ratio y multiplicaba otra vez por
+    // 100 (liquidez 351 %, bróker 10000 % en producción).
     const pct = (value: number | null | undefined) =>
         value === null || value === undefined
             ? 'N/D'
-            : f.formatPercent(value, { digits: 1 });
+            : f.formatPercent(value, { digits: 1, fromRatio: false });
 
     const recalculate = () => {
         startTransition(async () => {

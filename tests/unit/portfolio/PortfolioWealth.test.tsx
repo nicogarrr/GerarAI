@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+
+vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioWealth: vi.fn() }));
+
+import PortfolioWealth from '@/components/portfolio/PortfolioWealth';
+import type { PortfolioWealth as PortfolioWealthData } from '@/lib/actions/portfolio.actions';
+
+// Regresión producción 2026-12-14: el backend manda los *_pct en tanto por
+// ciento y la vista los formateaba como ratio, multiplicando por 100 otra
+// vez (liquidez 351 %, mayor peso 9614,9 %, bróker 10000 %).
+const data = {
+    as_of: '2026-12-14',
+    base_currency: 'EUR',
+    label: 'OFICIAL',
+    disclaimer: '',
+    wealth: {
+        complete: true,
+        equity_base: 9600,
+        cash_assets_base: 200,
+        margin_debt_base: 4000,
+        net_worth_base: 5700,
+        liquidity_pct: 3.51,
+        positions_count: 7,
+        brokers_count: 1,
+        multi_broker_tickers: [],
+        concentration: {
+            hhi: 0.4,
+            effective_positions: 2.5,
+            top_1_weight_pct: 57.5,
+            top_5_weight_pct: 91.6,
+        },
+        by_broker: [{ label: 'ibkr', value_base: 5700, weight_pct: 100 }],
+        by_currency: [],
+        by_sector: [],
+        note: '',
+    },
+    consolidated_positions: [],
+    excluded_positions: [],
+    rebalance: { status: 'sin_objetivos', trades: [] },
+    income_forecast: { scenarios: {}, cash_without_known_rate: [], note: '' },
+    decisions: { items: [], by_currency: [] },
+} as unknown as PortfolioWealthData;
+
+describe('PortfolioWealth: porcentajes en tanto por ciento, sin ×100', () => {
+    it('pinta liquidez, mayor peso, top5 y bróker tal cual vienen', () => {
+        render(<PortfolioWealth initial={data} />);
+        expect(screen.getByText('3,5 %')).toBeInTheDocument();
+        expect(screen.getByText('57,5 %')).toBeInTheDocument();
+        expect(screen.getByText('91,6 %')).toBeInTheDocument();
+        expect(screen.getByText(/100,0 %/)).toBeInTheDocument();
+        expect(screen.queryByText(/351|9614|10000/)).not.toBeInTheDocument();
+    });
+});

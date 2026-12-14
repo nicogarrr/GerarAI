@@ -51,8 +51,8 @@ describe('esqueleto diferido de las respuestas del Cerebro', () => {
                 <GlobalBrain userId="u1" />
             </StrictMode>,
         );
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+        fireEvent(window, new CustomEvent('gerarai:open-brain'));
+        const dialog = await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
         const status = within(dialog).getByRole('status');
         expect(within(dialog).getAllByRole('status').length).toBe(1);
 

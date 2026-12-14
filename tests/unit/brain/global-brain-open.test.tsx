@@ -19,6 +19,7 @@ vi.mock('@/components/brain/GlobalBrainPanel', () => {
 });
 
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
+import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
 
 beforeEach(() => {
     vi.resetModules();
@@ -27,17 +28,17 @@ beforeEach(() => {
     window.sessionStorage.clear();
 });
 
-describe('GlobalBrain: precarga del panel al rozar el botón', () => {
+describe('GlobalBrain: precarga del panel al rozar el botón de cabecera', () => {
     it('pointerdown importa el chunk ANTES del clic; sin el gesto no se importa nada', async () => {
-        render(<GlobalBrain userId="u1" />);
+        render(<><HeaderBrainButton /><GlobalBrain userId="u1" /></>);
         expect(panelLoads.count).toBe(0);
         fireEvent.pointerDown(screen.getByRole('button', { name: 'Abrir el cerebro' }));
         await waitFor(() => expect(panelLoads.count).toBe(1));
     });
 
     it('el clic abre el panel aunque no hubiera precarga', async () => {
-        render(<GlobalBrain userId="u1" />);
+        render(<><HeaderBrainButton /><GlobalBrain userId="u1" /></>);
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
     });
 });

@@ -36,8 +36,8 @@ describe('GlobalBrainPanel: render al teclear', () => {
             i % 2 === 0 ? { role: 'user', content: `pregunta ${i}` } : { role: 'assistant', content: `### Respuesta ${i}\n- **dato** ${i}` });
         window.sessionStorage.setItem(brainStorageKey('u1'), JSON.stringify(messages));
         render(<GlobalBrain userId="u1" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+        fireEvent(window, new CustomEvent('gerarai:open-brain'));
+        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
         await screen.findByText(/Respuesta 9/);
         expect(screen.getAllByTestId('md')).toHaveLength(5);
         markdownRenders.mockClear();

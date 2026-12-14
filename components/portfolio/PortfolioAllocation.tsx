@@ -64,7 +64,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
             </div>
 
             {slices.length > 0 ? (
-                <ul id="portfolio-allocation-legend" className="w-full space-y-1.5 md:pr-24">
+                <ul id="portfolio-allocation-legend" className="w-full space-y-1.5">
                     {slices.map((item, index) => (
                         <li key={item.symbol} className="flex min-w-0 items-center gap-3">
                             <Link prefetch={false}

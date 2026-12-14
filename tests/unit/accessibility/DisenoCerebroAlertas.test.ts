@@ -34,11 +34,12 @@ describe('Cerebro: jerarquía legible sin ruido duplicado', () => {
         expect(s).not.toContain('text-amber-100/70">{t(');
     });
 
-    it('el FAB tapa menos: 48 px pegado a la esquina, pista a 14 px', () => {
+    it('sin FAB: el Cerebro cerrado no pinta nada fijo sobre el contenido', () => {
         const s = src('components/brain/GlobalBrain.tsx');
-        expect(s).toContain('h-12 w-12');
-        expect(s).not.toContain('h-14 w-14');
-        expect(s).toContain('text-sm text-indigo-100');
+        expect(s).not.toContain('brain-fab');
+        expect(s).toContain('return null;');
+        const header = src('components/brain/HeaderBrainButton.tsx');
+        expect(header).toContain('min-w-11');
     });
 });
 

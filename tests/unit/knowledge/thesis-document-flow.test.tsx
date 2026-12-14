@@ -166,7 +166,7 @@ describe('Ficha → memoria publicada → Cerebro → pasaje', () => {
     const history = restoreConversation(saved)!;
     window.sessionStorage.setItem(brainStorageKey('u1'), saved);
     const view = render(<GlobalBrain userId="u1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     const link = await screen.findByRole('link', { name: /Notas de lectura · Fragmento 351/ });
     expect(link.getAttribute('href')).toBe('/knowledge?document=21&chunk=99&index=350#chunk-99');
     expect(link).toHaveTextContent('Fragmento 351');

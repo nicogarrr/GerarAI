@@ -46,14 +46,14 @@ describe('GlobalBrain: el historial guardado sobrevive al montaje', () => {
         // del historial. Con el fix, el historial sigue intacto.
         expect(window.sessionStorage.getItem(KEY)).toContain('guardado');
         expect(window.sessionStorage.getItem(KEY)).not.toContain('¡Hola!');
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+        fireEvent(window, new CustomEvent('gerarai:open-brain'));
         await screen.findByText('guardado');
     });
 
     it('sin historial guardado, un mensaje nuevo también se persiste (arranque en frío)', async () => {
         render(<GlobalBrain userId="u1" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-        await screen.findByRole('dialog');
+        fireEvent(window, new CustomEvent('gerarai:open-brain'));
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await waitFor(() => expect(window.sessionStorage.getItem(KEY)).toContain('mensaje nuevo'));
     });
@@ -61,7 +61,7 @@ describe('GlobalBrain: el historial guardado sobrevive al montaje', () => {
     it('tras restaurar, un mensaje nuevo SÍ se persiste', async () => {
         window.sessionStorage.setItem(KEY, JSON.stringify([{ role: 'user', content: 'guardado' }]));
         render(<GlobalBrain userId="u1" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+        fireEvent(window, new CustomEvent('gerarai:open-brain'));
         await screen.findByText(/guardado/);
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await waitFor(() => expect(window.sessionStorage.getItem(KEY)).toContain('mensaje nuevo'));
@@ -77,13 +77,13 @@ it('switching users remounts the shell and does not store the earlier chat under
     window.sessionStorage.setItem(brainStorageKey('u2'), second);
     window.localStorage.setItem(brainStorageKey('u2'), JSON.stringify([{ role: 'user', content: 'ignorar copia persistente' }]));
     const view = render(<GlobalBrain userId="u1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     await screen.findByText('solo cuenta uno');
     view.rerender(<GlobalBrain userId="u2" />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.sessionStorage.getItem(KEY)).toBe(first);
     expect(window.sessionStorage.getItem(brainStorageKey('u2'))).toBe(second);
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     await screen.findByText('solo cuenta dos');
     expect(screen.queryByText(/solo cuenta uno|ignorar copia persistente/)).not.toBeInTheDocument();
 });

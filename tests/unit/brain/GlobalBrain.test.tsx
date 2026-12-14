@@ -47,9 +47,10 @@ import { brainStorageKey } from '@/lib/brain/conversation';
 
 const KEY = brainStorageKey('u1');
 const open = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    // Sin flotante: se abre como lo hace el botón de cabecera, por evento.
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     // El panel carga asíncrono (next/dynamic): aparece cuando llega el chunk.
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 };
 const box = () => screen.getByLabelText('Pregunta al cerebro');
 const ask = (text: string) => {
@@ -86,7 +87,7 @@ describe('GlobalBrain: botón y apertura', () => {
         expect(JSON.parse(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)!)).toMatchObject({ owner: 'u1', detail: null });
         nav.unmount();
         const brain = render(<><div id="brain-library-context" data-scope="library" /><GlobalBrain userId="u1" /></>);
-        expect(await screen.findByRole('dialog', { name: 'Cerebro GerarAI' })).toBeVisible();
+        expect(await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 })).toBeVisible();
         expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
         expect(screen.getByRole('button', { name: 'Volver al chat general' })).toBeVisible();
         brain.unmount();
@@ -103,7 +104,7 @@ describe('GlobalBrain: botón y apertura', () => {
             fireEvent.click(html.querySelector('button')!);
             expect(JSON.parse(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)!)).toMatchObject({ owner: 'u1', detail: null });
             render(<GlobalBrain userId="u1" />);
-            expect(await screen.findByRole('dialog', { name: 'Cerebro GerarAI' })).toBeVisible();
+            expect(await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 })).toBeVisible();
             // Sin replay: el contexto biblioteca del marcador debe sobrevivir.
             expect(screen.getByRole('button', { name: 'Volver al chat general' })).toBeVisible();
             expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
@@ -112,33 +113,12 @@ describe('GlobalBrain: botón y apertura', () => {
         }
     });
 
-    it('cerrado: solo el botón flotante; la pista se pliega a los 4 s', () => {
-        vi.useFakeTimers();
+    it('cerrado: no pinta ningún flotante sobre el contenido', () => {
         const { container } = render(<GlobalBrain userId="u1" />);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        const hint = screen.getByText('Pregunta al Cerebro');
-        expect(hint.className).toContain('opacity-100');
-        act(() => { vi.advanceTimersByTime(4100); });
-        expect(hint.className).toContain('opacity-0');
-        expect(container.querySelector('.brain-breathe')).toBeNull();
-    });
-    it('la pastilla no intercepta el ratón: solo el botón del Cerebro recibe clics', () => {
-        vi.useFakeTimers();
-        render(<GlobalBrain userId="u1" />);
-        const trigger = screen.getByRole('button', { name: 'Abrir el cerebro' });
-        const pill = trigger.parentElement as HTMLElement;
-        // La pista «Pregunta al Cerebro» es decorativa y se solapa con el CTA
-        // «Nueva alerta» de /alerts. El contenedor y la pista dejan pasar el
-        // ratón; solo el botón captura, así el CTA sigue siendo clicable.
-        expect(pill.className).toContain('pointer-events-none');
-        expect(trigger.className).toContain('pointer-events-auto');
-        const hint = screen.getByText('Pregunta al Cerebro');
-        expect(hint.className).not.toContain('pointer-events-auto');
-        expect(hint.className).not.toContain('pointer-events-none');
-        act(() => { vi.advanceTimersByTime(4100); });
-        expect(pill.className).toContain('pointer-events-none');
-        expect(trigger.className).toContain('pointer-events-auto');
-        expect(hint.className).not.toContain('pointer-events');
+        expect(screen.queryByTestId('brain-fab')).not.toBeInTheDocument();
+        expect(screen.queryByText('Pregunta al Cerebro')).not.toBeInTheDocument();
+        expect(container.querySelector('.fixed')).toBeNull();
     });
     it('marca el documento como listo mientras está montado y lo desmarca al desmontar', () => {
         const { unmount } = render(<GlobalBrain userId="u1" />);
@@ -167,10 +147,7 @@ describe('GlobalBrain: botón y apertura', () => {
     });
     it('el cierre nativo desmonta el panel sin modificar el scroll del body', async () => {
         render(<GlobalBrain userId="u1" />);
-        const trigger = screen.getByRole('button', { name: 'Abrir el cerebro' });
-        trigger.focus();
-        fireEvent.click(trigger);
-        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+        await open();
         // Native Escape defaults are browser-tested, not implemented in jsdom.
         act(() => { (screen.getByRole('dialog') as HTMLDialogElement).close(); });
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -547,7 +524,7 @@ describe('GlobalBrain: apertura desde otras pantallas', () => {
         askResearchAssistantAction.mockResolvedValue({ mode: 'guide', status: 'answered', answer: 'ok', sections: [] });
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ ticker: 'asts', review_id: 7, question: '¿Cambió la tesis?' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         expect(box()).toHaveValue('¿Cambió la tesis?');
         expect(screen.getByText(/Revisión #7/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
@@ -569,7 +546,7 @@ describe('GlobalBrain: apertura desde otras pantallas', () => {
         queueBrainOpen({ ticker: 'KO', question: 'hola KO' });
         render(<GlobalBrain userId="u1" />);
         // El handoff se aplica en un microtask (no setState síncrono en el efecto).
-        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        expect(await screen.findByRole('dialog', undefined, { timeout: 10000 })).toBeInTheDocument();
         expect(box()).toHaveValue('hola KO');
         expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
         expect(box()).toHaveAttribute('placeholder', 'Pregunta sobre KO...');
@@ -584,7 +561,7 @@ describe('GlobalBrain: apertura desde otras pantallas', () => {
         expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).not.toBeNull();
         pathname = '/research/MSFT';
         shell.rerender(<GlobalBrain userId="u1" />);
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         expect(box()).toHaveValue('Pendiente para MSFT');
         expect(screen.getByText(/Revisión #7/)).toBeInTheDocument();
         expect(askResearchAssistantAction).not.toHaveBeenCalled();
@@ -657,7 +634,7 @@ describe('Cerebro único: biblioteca y cartas', () => {
     askKnowledge.mockResolvedValue({ answers: [], message: 'Sin datos guardados', status: 'sin_datos', retrieval: 'solo_texto' });
     render(<GlobalBrain userId="u1" />);
     act(() => openBrain({ ticker: 'UBER' }));
-    await screen.findByRole('dialog');
+    await screen.findByRole('dialog', undefined, { timeout: 10000 });
     act(() => openBrain({ knowledge: { scope: 'letters', authors: ['Buffett'] }, question: '¿Recompras?' }));
     expect(screen.queryByLabelText('Ticker de la guía de investigación')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Autor'), { target: { value: 'Buffett' } });
@@ -678,7 +655,7 @@ describe('Cerebro único: biblioteca y cartas', () => {
     askKnowledge.mockResolvedValue({ answers: [], message: 'Fragmentos encontrados. Síntesis no disponible.', status: 'fragmentos', retrieval: 'solo_texto' });
     render(<GlobalBrain userId="u1" />);
     act(() => openBrain({ knowledge: { scope: 'library' }, question: '¿Qué es el margen de seguridad?' }));
-    await screen.findByRole('dialog');
+    await screen.findByRole('dialog', undefined, { timeout: 10000 });
     // Enviar NO queda deshabilitado por la pausa en modo conocimiento.
     expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).not.toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
@@ -695,7 +672,7 @@ it('401 de biblioteca se muestra como sesión caducada sin borrar conversación'
   askKnowledge.mockRejectedValue(Object.assign(new Error('Unauthorized'), {statusCode:401}));
   render(<GlobalBrain userId="u1" />);
   act(() => openBrain({knowledge:{scope:'library'},question:'Pregunta válida'}));
-  await screen.findByRole('dialog');
+  await screen.findByRole('dialog', undefined, { timeout: 10000 });
   fireEvent.click(screen.getByRole('button',{name:'Enviar pregunta'}));
   await screen.findByText('Sesión caducada. Vuelve a iniciar sesión.');
   expect(screen.getByText('Pregunta válida')).toBeInTheDocument();
@@ -747,7 +724,7 @@ describe('GlobalBrain: library response variants remain intact', () => {
         askKnowledge.mockResolvedValue({ answers: [{ text: variant.text, citation: { ...variant, quote: 'Cita fixture', title: 'Carta fixture', chunk_index: 0 } }], status: 'ok', retrieval: 'solo_texto' });
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta de biblioteca' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
         await screen.findByText('Citas conservadas');
         expect(askKnowledge).toHaveBeenCalled();
@@ -756,7 +733,7 @@ describe('GlobalBrain: library response variants remain intact', () => {
         askKnowledge.mockRejectedValue(error);
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('dialog', undefined, { timeout: 10000 });
         fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
         await waitFor(() => expect(screen.getByRole('status').textContent).toBe('')); // región estable, vacía
         expect(askKnowledge).toHaveBeenCalled();

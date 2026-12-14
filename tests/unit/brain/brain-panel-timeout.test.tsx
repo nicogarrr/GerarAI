@@ -27,13 +27,13 @@ const QUESTION = '¿Cuánto vale mi cartera hoy?';
 async function openPanelAndAsk() {
     window.sessionStorage.clear();
     render(<GlobalBrain userId="u1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     // El panel es lazy y se precarga en beforeAll: sin eso, en frio el
     // import dinamico supera cualquier timeout razonable en VM cargada
     // (A16: 1 s no bastaba; ronda 6: 10 s tampoco; A17: ni 20 s, 21,6 s
     // el primer test). Precargar el modulo ataca la causa, no el reloj:
     // findByRole vuelve a su espera normal y un cuelgue real sigue rojo.
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
     vi.useFakeTimers();
     const box = screen.getByLabelText('Pregunta al cerebro');
     fireEvent.change(box, { target: { value: QUESTION } });

@@ -15,6 +15,8 @@ describe('A24-2: componente de pestanas unico con indicio', () => {
         expect(src).toContain('overflow-x-auto');
         expect(src).toContain('ChevronRight');
         expect(src).toContain('[data-state="active"]');
+        // Sin min-w-0 la barra empujaba fuera de su hueco y se cortaba.
+        expect(src).toContain('min-w-0 max-w-full');
     });
 
     it('los consumidores ya no envuelven ni ocultan el scroll', () => {
@@ -23,11 +25,15 @@ describe('A24-2: componente de pestanas unico con indicio', () => {
             'components/paper-trading/ManualDemoPanel.tsx',
             'components/proPicks/ProPicksTabs.tsx',
             'components/help/HelpTabs.tsx',
+            'app/(root)/knowledge/page.tsx',
+            'components/portfolio/PortfolioTabs.tsx',
         ]) {
             const src = read(path);
             const list = src.match(/<TabsList[\s\S]*?>/)?.[0] ?? '';
             expect(list, path).not.toContain('flex-wrap');
             expect(list, path).not.toContain('scrollbar-hide');
+            expect(list, path).not.toContain('overflow-visible');
+            expect(list, path).not.toContain('w-max');
         }
     });
 });

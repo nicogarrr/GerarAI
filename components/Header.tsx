@@ -34,9 +34,9 @@ const Header = async ({ user, initialStocks }: { user: User; initialStocks?: Sto
                 </div>
 
                 <div className="ml-auto flex shrink-0 items-center gap-1">
-                    <div className="sm:hidden">
-                        <HeaderBrainButton />
-                    </div>
+                    {/* Cerebro en cabecera en todos los anchos: el flotante
+                        rosa tapaba controles en casi todas las páginas. */}
+                    <HeaderBrainButton />
                     <div className="sm:hidden">
                         <SearchCommand
                             renderAs="icon"

@@ -352,10 +352,19 @@ class PortfolioWealthService:
         }
 
     def _wealth(self, consolidated, cash, equity, net_worth, complete, base, manual):
+        # Concentración sobre el valor bruto de las posiciones largas, no
+        # sobre el patrimonio neto: con deuda de margen los pesos sobre el
+        # neto suman más del 100 % (top5 161 % en producción), el HHI pasa
+        # de 1 y las posiciones efectivas caen por debajo de 1 con 7
+        # posiciones. Normalizados suman 1, como en el servicio de riesgo,
+        # y top1/top5/efectivas quedan en su rango ([0,100] y [1,N]).
+        gross_long = sum(
+            (c["value_base"] for c in consolidated if c["value_base"] > 0), ZERO
+        )
         weights = [
-            (c["value_base"] / net_worth)
+            (c["value_base"] / gross_long)
             for c in consolidated
-            if net_worth > 0 and c["value_base"] > 0
+            if gross_long > 0 and c["value_base"] > 0
         ]
         hhi = sum((w * w for w in weights), ZERO)
         by_broker: dict[str, Decimal] = defaultdict(lambda: ZERO)
