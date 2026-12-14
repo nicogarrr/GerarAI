@@ -82,6 +82,24 @@ describe('LlmUsagePanel', () => {
 });
 
 describe('LegCard', () => {
+    it('cuota mensual al 100 % no dice Operativo aunque state venga ok', () => {
+        // 2026-12-14: mensual agotada, semanal libre, backend decía ok.
+        const mensual = {
+            ...goLeg,
+            state: 'ok' as const,
+            limited_until: null,
+            quota: {
+                rolling: { percent: 10 },
+                weekly: { status: 'ok', percent: 40, resetsAt: '2026-12-20T00:00:00Z' },
+                monthly: { percent: 100, resetsAt: '2026-12-25T12:18:00Z' },
+            },
+        };
+        const { container } = render(<LegCard leg={mensual} />);
+        expect(container.textContent).toContain('Cuota agotada');
+        expect(container.textContent).not.toContain('Operativo');
+        expect(container.textContent).toContain('100%');
+    });
+
     it('sin cuota del proveedor no inventa barras de porcentaje', () => {
         const sinQuota = { ...goLeg, quota: null, state: 'ok' as const, limited_until: null };
         const { container } = render(<LegCard leg={sinQuota} />);
