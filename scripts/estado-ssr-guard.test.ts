@@ -21,7 +21,7 @@ const probe = readFileSync('lib/system/backend-status-probe.ts', 'utf8');
 
 test('/estado espera la sonda en servidor y pasa el estado inicial', () => {
   assert.match(page, /getBackendStatus\(\)/);
-  assert.match(page, /<ServiceStatus initialStatus=\{initialStatus\} \/>/);
+  assert.match(page, /<ServiceStatus initialStatus=\{initialStatus\} initialComponents=\{initialComponents\} \/>/);
   assert.doesNotMatch(page, /<ServiceStatus \/>/);
 });
 
