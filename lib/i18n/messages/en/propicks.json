@@ -510,6 +510,8 @@
     "levelExplained": "4X is the deepest fall zone (from 40% below the three-year high, or an equivalent volatility-adjusted discount below its long average); 1X is the normal contribution. In a falling market almost everything can read 4X, which is why each card shows the actual fall.",
     "drawdown": "Fall from the high: {value}",
     "belowSma": "Below its long average: {value}",
+    "margin": "Margin of safety: {value}",
+    "suggested": "Suggested this month: {amount}",
     "levelWithCount": "{level}X · {count}",
     "distribution": "Distribution by level: {summary}. Within each level, confirmed signals and the deepest falls come first.",
     "orderExplained": "Ordering is by relevance: level, confirmed signal with a verified price, and depth of the fall. It is not a buy recommendation.",
