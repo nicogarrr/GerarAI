@@ -16,7 +16,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 
 
 
-export default function HelpTabs() {
+export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = {}) {
   const t = useT();
   const [query, setQuery] = useState('');
   const modules = [
@@ -90,6 +90,9 @@ export default function HelpTabs() {
             literal JSX es frágil ante un reformateo y ya pegó «watchlisty»
             (auditoría 7, hallazgo 17) y «aresearch,cartera,riesgo» (vivo
             A11). Ningún hueco de este párrafo depende del formato. */}
+        {/* Con sesión iniciada el aviso contradice la visita: se omite y
+            los enlaces llevan directos a cada módulo (móvil 2026-12-14). */}
+        {signedIn ? null : (
         <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-gray-700/50 bg-gray-800/60 p-5 text-left text-base leading-7 text-gray-200">
           {t('help.login.prefix')}{' '}<span className="text-gray-100">research</span>,{' '}
           <span className="text-gray-100">{t('help.login.portfolio')}</span>,{' '}<span className="text-gray-100">{t('help.login.risk')}</span>,{' '}
@@ -98,6 +101,7 @@ export default function HelpTabs() {
           <span className="text-gray-100">{t('help.login.export')}</span>{' '}{t('help.login.description')}{' '}
           <strong className="text-gray-100">{t('help.login.required')}</strong>{t('help.login.public')}
         </p>
+        )}
       </div>
 
       {/* Buscador + recorridos: la ayuda se busca por tarea o término y
