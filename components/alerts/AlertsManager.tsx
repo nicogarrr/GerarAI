@@ -1169,6 +1169,40 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         window.location.hash = 'canales-entrega';
     };
 
+    // Aviso de canales UNA sola vez: si hay eventos en la bandeja va junto a
+    // ellos (ahí se leen las críticas y ahí importa saber que ningún canal
+    // externo avisa); si no, junto a la lista de reglas. Nunca en los dos.
+    const channelsNotice = (showingCache ? null : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
+            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
+                <span>{ti('alerts.form.noChannel')}</span>
+                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                    {ti('alerts.form.goToChannels')}
+                </Link>
+            </p>
+        ) : listChannelSummary && listChannelSummary.hasActiveOutbound ? (
+            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
+                <span>{ti('alerts.channels.label')}: {[
+                    etiquetaCanal('in_app', ti),
+                    ...(listChannelSummary.telegram.state === 'on' ? [etiquetaCanal('telegram', ti)] : []),
+                    ...(listChannelSummary.email.state === 'on' ? [etiquetaCanal('email', ti)] : []),
+                    ...(listChannelSummary.push.state === 'on' ? [etiquetaCanal('push', ti)] : []),
+                ].join(' · ')}</span>
+                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                    {ti('alerts.form.goToChannels')}
+                </Link>
+            </p>
+        ) : (
+            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
+                <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
+                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                    {ti('alerts.channels.emailPush')}
+                </Link>
+                <Link href="/settings/conexiones" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                    {telegramLabel}
+                </Link>
+            </p>
+);
+
     return (
         <>
         <Card className="p-3 sm:p-6">
@@ -1177,12 +1211,20 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     <Bell aria-hidden="true" className="hidden size-5 shrink-0 text-teal-400 min-[375px]:block" />
                     <h2 className="text-base font-semibold text-gray-100">{ti('alerts.manager.title')}</h2>
                 </div>
+                {!ready || showingCache ? (
+                    <span id="alerts-new-disabled-reason" role="status" className="text-sm text-gray-400">
+                        {ti(showingCache ? 'alerts.newDisabledCached' : 'alerts.newDisabledLoading')}
+                    </span>
+                ) : null}
                 <Dialog open={!showingCache && open} onOpenChange={(next) => {
                         if (next) openCreateDialog();
                         else { setOpen(false); setCreateError(null); }
                     }}>
                     <DialogTrigger asChild>
-                        <Button size="sm" disabled={!ready || showingCache} className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-11">
+                        <Button size="sm" disabled={!ready || showingCache}
+                            aria-describedby={!ready || showingCache ? 'alerts-new-disabled-reason' : undefined}
+                            title={!ready || showingCache ? ti(showingCache ? 'alerts.newDisabledCached' : 'alerts.newDisabledLoading') : undefined}
+                            className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-11">
                             <Plus aria-hidden="true" className="h-4 w-4" />
                             {ti('alerts.new')}
                         </Button>
@@ -1204,6 +1246,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 onChange={setFormData}
                             />
                             <AlertChannelSummary
+                                id="alerts-create-channel-summary"
                                 summary={createSummary}
                                 loadError={channelsLoadError}
                                 alertType={formData.type}
@@ -1225,6 +1268,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                         variant="outline"
                                         onClick={handleCreateAlert}
                                         disabled={creating || createBlocked}
+                                        title={creating ? ti('alerts.disabledBusy') : createBlocked ? ti('alerts.form.channelsUnavailable') : undefined}
                                         className="mt-2 gap-2 border-gray-600/50 text-gray-300 hover:text-gray-200"
                                     >
                                         <RefreshCcw aria-hidden="true" className="h-4 w-4" />
@@ -1232,7 +1276,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     </Button>
                                 </div>
                             ) : null}
-                            <Button onClick={handleCreateAlert} disabled={creating || createBlocked} aria-busy={creating} className="w-full min-h-[44px] text-sm">
+                            <Button onClick={handleCreateAlert} disabled={creating || createBlocked} aria-busy={creating}
+                                aria-describedby={createBlocked ? 'alerts-create-channel-summary' : undefined}
+                                title={creating ? ti('alerts.disabledBusy') : undefined}
+                                className="w-full min-h-[44px] text-sm">
                                 {ti('alerts.create')}
                             </Button>
                         </div>
@@ -1264,6 +1311,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     onChange={setEditData}
                                 />
                                 <AlertChannelSummary
+                                    id="alerts-edit-channel-summary"
                                     summary={editSummary}
                                     loadError={channelsLoadError}
                                     alertType={editData.type}
@@ -1295,6 +1343,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                         onClick={handleUpdateAlert}
                                         disabled={saving || editBlocked}
                                         aria-busy={saving}
+                                        aria-describedby={editBlocked ? 'alerts-edit-channel-summary' : undefined}
+                                        title={saving ? ti('alerts.disabledBusy') : undefined}
                                         className="min-h-[44px] sm:min-h-0"
                                     >
                                         {cardT('common.actions.save')}
@@ -1342,6 +1392,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     onClick={handleSnooze}
                                     disabled={snoozing !== null}
                                     aria-busy={snoozing !== null}
+                                    title={snoozing !== null ? ti('alerts.disabledBusy') : undefined}
                                     className="min-h-[44px] sm:min-h-0"
                                 >
                                     {ti('alerts.snooze.confirm')}
@@ -1423,6 +1474,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             ) : null}
             {!loading && triggered.length > 0 ? (
                 <div className="mb-6" id="disparadas" aria-busy={pageBusy}>
+                    {channelsNotice ? <div className="mb-3">{channelsNotice}</div> : null}
                     <h3 className="flex flex-wrap items-center gap-1 text-base font-semibold text-gray-100">
                         {ti('alerts.triggered.title')}
                         <InfoTip label={ti('alerts.triggered.title')}>
@@ -1560,6 +1612,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'acknowledge')}
                                             disabled={pageBusy || triaging !== null}
+                                            title={pageBusy || triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging === item.id}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
@@ -1574,6 +1627,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
                                             disabled={pageBusy || triaging !== null}
+                                            title={pageBusy || triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging === item.id}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
@@ -1667,36 +1721,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             onBulkDelete: (targets) => setConfirmBulk(targets),
                         }}
                         busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
-                        channelsNotice={showingCache ? null : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
-                            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
-                                <span>{ti('alerts.form.noChannel')}</span>
-                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                    {ti('alerts.form.goToChannels')}
-                                </Link>
-                            </p>
-                        ) : listChannelSummary && listChannelSummary.hasActiveOutbound ? (
-                            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
-                                <span>{ti('alerts.channels.label')}: {[
-                                    etiquetaCanal('in_app', ti),
-                                    ...(listChannelSummary.telegram.state === 'on' ? [etiquetaCanal('telegram', ti)] : []),
-                                    ...(listChannelSummary.email.state === 'on' ? [etiquetaCanal('email', ti)] : []),
-                                    ...(listChannelSummary.push.state === 'on' ? [etiquetaCanal('push', ti)] : []),
-                                ].join(' · ')}</span>
-                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                    {ti('alerts.form.goToChannels')}
-                                </Link>
-                            </p>
-                        ) : (
-                            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
-                                <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
-                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                    {ti('alerts.channels.emailPush')}
-                                </Link>
-                                <Link href="/settings/conexiones" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                    {telegramLabel}
-                                </Link>
-                            </p>
-                        )}
+                        channelsNotice={!loading && triggered.length > 0 ? null : channelsNotice}
                     />
                 </div>
             )}
