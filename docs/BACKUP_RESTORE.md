@@ -44,10 +44,15 @@ Estado real de los pilares de backup (a 18-nov-2026):
   en la cabecera del script es afirmacion del autor, sin verificar de forma
   independiente; la ruta de restore existe en el repo
   (`data-engine/scripts/restore/restore_qdrant.py`).
-- Backup de Garage: vive solo en la VM y aun no tiene script en este repo
-  (brecha abierta: codificarlo y verificar copia y restore por separado,
-  como pide `docs/MINIO_RETIREMENT.md`). Instalacion actual desconocida,
-  pendiente de verificar.
+- Backup de Garage: `scripts/ops/garage-backup.sh` codifica el pilar en el
+  repo sobre el backup verificado por objeto
+  (`backup_minio.py --no-enable-versioning`, credenciales solo por entorno,
+  marca `garage-<ts>.verified` tras verificar sha256 contra el fragmento,
+  retencion solo de verificados). NO esta instalado en el cron de la VM ni
+  probado contra Garage real: el job actual de la VM sigue siendo el que
+  vale hasta probarlo a mano, comparar artefactos y verificar el restore
+  por separado, como pide `docs/MINIO_RETIREMENT.md`. Al instalarlo,
+  `check-backup-freshness.sh` lo vigila con `GARAGE_DIR=<OUT_DIR>`.
 
 `scripts/ops/check-backup-freshness.sh` vigila la frescura de los cuatro
 pilares y alerta por cron si uno envejece: script y tests entregados en este
