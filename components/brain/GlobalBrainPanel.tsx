@@ -30,6 +30,7 @@ import { sanitizePortfolioChatCitations, type PortfolioChatCitation } from '@/li
 import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { BrainExpertTeam } from './BrainExpertTeam';
 import { BrainSources } from './BrainSources';
+import { BrainSourceSearch } from './BrainSourceSearch';
 import { askKnowledgeResult, type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
 import { isDoctrineLibraryQuestion } from '@/lib/brain/doctrine-route';
 import { resolveProposedActions, isInternalHref, type PanelActionId, type ProposedActionItem } from '@/lib/brain/proposed-actions';
@@ -171,6 +172,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const [replyEcho, setReplyEcho] = useState<{ contextKey: string; echo: ContextEcho } | null>(null);
     const echo = replyEcho?.contextKey === contextKey ? replyEcho.echo : null;
     const [input, setInput] = useState(() => openDetail?.detail?.question?.slice(0, 2000) ?? '');
+    const [readingSources, setReadingSources] = useState(false);
     const [loading, setLoading] = useState(false);
     // Segundos esperando la respuesta en curso (A21 escritorio): la espera
     // puede llegar a 65 s (120 s en análisis) y antes solo había un spinner
@@ -200,7 +202,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     }, []);
     const onCloseRef = useRef(onClose);
     useEffect(() => { onCloseRef.current = onClose; });
-    const closePanel = () => dialogRef.current?.close();
+    const closePanel = useCallback(() => dialogRef.current?.close(), []);
     // Acción local del panel («Pregunta por un ticker»): abre el selector de
     // ticker de la cabecera y lo enfoca. Ref como onCloseRef: onClearKnowledge
     // llega nuevo en cada render del shell y el callback debe ser estable
@@ -235,6 +237,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         if (!openDetail || openDetail.seq === appliedSeqRef.current) return;
         appliedSeqRef.current = openDetail.seq;
         const context = brainHandoffContext(openDetail.detail);
+        setReadingSources(false);
         setAuthor('');
         setAnalysis(false);
         setGuideTicker(context.ticker);
@@ -276,6 +279,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const [previousKnowledge, setPreviousKnowledge] = useState(knowledge);
     if (previousKnowledge !== knowledge) {
         setPreviousKnowledge(knowledge);
+        setReadingSources(false);
         setGuideTicker('');
         setReviewId(undefined);
         setAuthor('');
@@ -357,6 +361,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const [previousContextKey, setPreviousContextKey] = useState(contextKey);
     if (previousContextKey !== contextKey) {
         setPreviousContextKey(contextKey);
+        setReadingSources(false);
         setReplyEcho(null);
     }
 
@@ -424,6 +429,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // «Volver a comprobar» y el envío espera a un estado conocido.
     const quotaBlocked = !chatModel && knownQuotaBlock(availability.status);
     const availabilityUnknown = !availability.status && availability.failed;
+    const offerSourceSearch = !knowledge && (quotaBlocked || availability.status?.state === 'paused' || availabilityUnknown);
+    const preserveDraft = readingSources || (offerSourceSearch && !!input.trim());
     const availabilityBlocksSend = !isKnowledgeMode && (quotaBlocked || (availability.status
         ? !availability.status.can_start && !(chatModel && availability.status.reason !== 'disabled')
         : availability.checking || availabilityUnknown || (!availability.canStart && !availability.failed)));
@@ -487,7 +494,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     async function handleSend(question?: string, handoffSeq?: number) {
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
-        if (!text || loading || preflightPending.current) return;
+        if (readingSources || !text || loading || preflightPending.current) return;
         // En pausa no se añade ninguna burbuja: el aviso del pie (la única
         // fuente) ya dice el motivo y la espera. Antes se añadía una burbuja
         // por intento y el mensaje salía TRES veces a la vez (burbuja, aviso
@@ -716,6 +723,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         <span aria-hidden="true" className="sm:hidden">{t('brain.panel.titleShort')}</span>
                         <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t('brain.panel.title')}</span>
                     </CardTitle>
+                    {!readingSources && <>
                     {showGuideInput || guideTicker ? (
                         <div ref={tickerWrapRef} className="w-[4.5rem] shrink-0 sm:w-20">
                         <TickerSearchInput
@@ -734,13 +742,13 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             onClick={() => { onClearKnowledge(); setShowGuideInput(true); }}
                             title={t('brain.panel.guideButtonTitle')}
                             aria-label={t('brain.panel.guideButtonAria')}
-                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-gray-700 bg-surface-2 px-3 py-0.5 text-sm text-slate-300 hover:border-indigo-400 hover:text-slate-200"
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-gray-700 bg-surface-2 px-2 min-[375px]:px-3 py-0.5 text-sm text-slate-300 hover:border-indigo-400 hover:text-slate-200"
                         >
                             {t('brain.panel.guideButton')}
                         </button>
                     )}
                     {reviewId ? (
-                        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200">
+                        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 min-[375px]:px-3 py-0.5 text-sm text-indigo-200">
                             {t('brain.panel.review', { id: reviewId })}
                             <button type="button" aria-label={t('brain.panel.removeReviewAria')} onClick={() => setReviewId(undefined)} className="inline-flex min-h-11 min-w-11 items-center justify-center text-indigo-400 hover:text-indigo-200 sm:min-h-0 sm:min-w-0">×</button>
                         </span>
@@ -752,7 +760,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                 onClick={closePanel}
                                 data-testid="brain-page-context"
                                 title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
-                                className="inline-flex min-h-11 min-w-0 max-w-full items-center justify-center gap-1 rounded-full min-[480px]:max-w-28 sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
+                                className="inline-flex min-h-11 min-w-0 max-w-full items-center justify-center gap-1 rounded-full min-[480px]:max-w-28 sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-2 min-[375px]:px-3 py-0.5 text-sm text-indigo-200 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
                             >
                                 {viewingContent}
                             </Link>
@@ -760,12 +768,13 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             <span
                                 data-testid="brain-page-context"
                                 title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
-                                className="inline-flex min-w-0 max-w-full items-center gap-1 truncate rounded-full min-[480px]:max-w-28 border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 sm:max-w-64"
+                                className="inline-flex min-w-0 max-w-full items-center gap-1 truncate rounded-full min-[480px]:max-w-28 border border-indigo-500/40 bg-indigo-500/10 px-2 min-[375px]:px-3 py-0.5 text-sm text-indigo-200 sm:max-w-64"
                             >
                                 {viewingContent}
                             </span>
                         )
                     )}
+                    </>}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     {/* Biblioteca fuera del menú principal (2026-12-12): el
@@ -773,9 +782,11 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         en la cabecera del panel, con la etiqueta del catálogo. */}
                     <Link
                         href="/knowledge"
-                        onClick={closePanel}
-                        aria-label={t('nav.items.knowledge')}
-                        title={t('nav.items.knowledge')}
+                        onClick={preserveDraft ? undefined : closePanel}
+                        target={preserveDraft ? '_blank' : undefined}
+                        rel={preserveDraft ? 'noopener noreferrer' : undefined}
+                        aria-label={preserveDraft ? t('brain.sourceSearch.openLibrary') : t('nav.items.knowledge')}
+                        title={preserveDraft ? t('brain.sourceSearch.openLibrary') : t('nav.items.knowledge')}
                         className="inline-flex size-11 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
                     >
                         <BookOpen aria-hidden="true" className="h-4 w-4" />
@@ -801,6 +812,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 </div>
             </CardHeader>
 
+            {readingSources ? <BrainSourceSearch draft={input} onBack={() => {
+                setReadingSources(false);
+                window.requestAnimationFrame(() => inputRef.current?.focus());
+            }} /> : <>
             {knowledge && <div className="shrink-0 flex flex-col gap-2 border-b border-slate-700 p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2"><span>{knowledge.scope === 'letters' ? (knowledge.documentTitle ? t('brain.panel.letterPrefix', { title: knowledge.documentTitle }) : t('brain.panel.letters')) : [t('brain.panel.library'), knowledge.documentTitle].filter(Boolean).join(': ')} · {t('brain.panel.doctrineNote')}</span><button type="button" className="min-h-11 text-indigo-300" onClick={() => onClearKnowledge()}>{t('brain.panel.backToChat')}</button></div>
                 <label>{t('brain.panel.libraryTickerLabel')}<input aria-label={t('brain.panel.libraryTickerLabel')} autoCapitalize="characters" className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2 text-base uppercase sm:text-sm" maxLength={32} onChange={e => setLibraryTicker(e.target.value)} placeholder={t('brain.panel.libraryTickerPlaceholder')} value={libraryTicker} /></label>
@@ -926,10 +941,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     <>
                         <AiAvailabilityNotice availability={availability} dedupePriority={1} failFastQuota={!chatModel} />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
-                        {!knowledge && (quotaBlocked || availability.status?.state === 'paused') ? (
-                            <Link href="/knowledge" onClick={closePanel} className="inline-flex min-h-11 w-full items-center text-sm text-indigo-200 underline underline-offset-2 hover:text-indigo-100">
-                                {t('brain.panel.libraryAlternative')}
-                            </Link>
+                        {offerSourceSearch ? (
+                            <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal text-teal-300" onClick={() => setReadingSources(true)}>
+                                <BookOpen aria-hidden="true" />{t('brain.panel.libraryAlternative')}
+                            </Button>
                         ) : null}
                     </>
                 )}
@@ -971,6 +986,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     chat general; solo en biblioteca/expertos). */}
                 <p className="w-full text-center text-xs leading-4 text-slate-400">{t('brain.panel.disclaimer')}</p>
             </CardFooter>
+            </>}
             </DialogPortalContainerProvider>
         </dialog>
         </MarkdownLoadingRegisterContext.Provider>

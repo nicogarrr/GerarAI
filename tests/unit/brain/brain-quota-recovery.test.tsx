@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
+import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
+import { LocaleProvider } from '@/lib/i18n/client';
+import { askKnowledgeResult } from '@/lib/actions/knowledge-chat.actions';
+import { askResearchAssistantAction } from '@/lib/research/assistant-actions';
 import { AppError, ExternalAPIError } from '@/lib/types/errors';
 import type { AiAvailability } from '@/lib/actions/ai-availability.actions';
 
@@ -44,8 +48,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function open() {
-    render(<GlobalBrain userId="fixture" />);
-    fireEvent(window, new CustomEvent('gerarai:open-brain'));
+    render(<><HeaderBrainButton /><GlobalBrain userId="fixture" /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
     const input = await screen.findByLabelText('Pregunta al cerebro', undefined, { timeout: 10000 });
     await waitFor(() => expect(screen.queryByText(/Comprobando disponibilidad/)).not.toBeInTheDocument());
     expect(input).toHaveFocus();
@@ -72,7 +76,7 @@ describe('Cerebro en la ficha: cuota agotada y recuperación sin reenvíos', () 
 
     it('si el chat confirma un 429 tras el preflight, muestra una sola pausa y solo reenvía con otro Enter', async () => {
         chat.mockImplementationOnce(() => {
-            status = { ...quota, resets_at: '2999-12-13T00:00:00Z' };
+            status = { ...quota, resets_at: new Date(Date.now() + 15 * 60_000).toISOString() };
             throw new AppError('internal-only', 'RESEARCH_API_ERROR', 429);
         });
         const input = await open();
@@ -85,7 +89,9 @@ describe('Cerebro en la ficha: cuota agotada y recuperación sin reenvíos', () 
         expect(send()).toBeDisabled();
         enter(input);
         expect(read).toHaveBeenCalledTimes(2);
-        expect(request).toHaveBeenCalledTimes(2);
+        expect(request.mock.calls.map(([url]) => url)).toEqual([
+            '/api/settings/llm/availability?feature=chat', '/api/chat', '/api/settings/llm/availability?feature=chat',
+        ]);
         status = ready;
         fireEvent.click(check());
         await waitFor(() => expect(send()).toBeEnabled());
@@ -129,19 +135,133 @@ describe('Cerebro en la ficha: cuota agotada y recuperación sin reenvíos', () 
 
     it('un fallo de red sin bloqueo previo deja editar y recuperar el contexto de la empresa', async () => {
         status = null;
-        chat.mockRejectedValueOnce(new ExternalAPIError('offline', 'research', new Error('offline')));
         const input = await open();
         expect(await screen.findByText(/No se ha podido comprobar la IA/)).toBeInTheDocument();
+        expect(send()).toBeDisabled();
         enter(input);
-        expect(await screen.findByText(/asistente no está disponible/)).toBeInTheDocument();
         expect(input).toHaveValue(question);
+        expect(chat).not.toHaveBeenCalled();
         status = ready;
         fireEvent.click(check());
         await waitFor(() => expect(send()).toBeEnabled());
-        expect(chat).toHaveBeenCalledTimes(1);
+        expect(chat).not.toHaveBeenCalled();
         enter(input);
         expect(await screen.findByText('Respuesta local POOL')).toBeInTheDocument();
-        expect(chat.mock.calls[1][0].history).toEqual(chat.mock.calls[0][0].history);
+        expect(chat).toHaveBeenCalledTimes(1);
+        expect(chat.mock.calls[0][0].page).toMatchObject({ ticker: 'POOL', view: { kind: 'company', tab: 'tesis' } });
         expect(screen.getAllByText(question)).toHaveLength(1);
+    });
+});
+
+describe('Biblioteca desde el Cerebro bloqueado', () => {
+    const sources = () => screen.getByRole('button', { name: 'Buscar en Biblioteca sin IA' });
+    const back = () => screen.getByRole('button', { name: 'Volver al chat' });
+    const result = {
+        entity_type: 'knowledge_chunk', entity_id: 23, metadata: { knowledge_document_id: 4 },
+        title: 'Carta de ejemplo', text: 'Lectura original.', status: 'ready',
+    };
+
+    it('solo busca al confirmar, sin URL, historial ni modelo; volver restaura la pregunta y el foco', async () => {
+        status = { ...quota, resets_at: '2999-12-13T00:00:00Z' };
+        await open();
+        expect(screen.queryByRole('button', { name: 'Volver a comprobar' })).toBeNull();
+        expect(screen.getByRole('link', { name: /Biblioteca/ })).toHaveAttribute('target', '_blank');
+        fireEvent.click(sources());
+        const query = screen.getByRole('textbox', { name: 'Palabras clave' });
+        expect(query).toHaveFocus();
+        expect(query).toHaveValue(question);
+        expect(request).not.toHaveBeenCalled();
+        fireEvent.change(query, { target: { value: 'margen de seguridad' } });
+        request.mockResolvedValueOnce({ items: [result, { ...result, entity_id: 24, text: 'Otro pasaje.' }] });
+        fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+        expect(await screen.findByText('Lectura original.')).toBeInTheDocument();
+        expect(screen.getAllByText('Carta de ejemplo')).toHaveLength(1);
+        const link = screen.getByRole('link', { name: /Abrir documento/ });
+        expect(link).toHaveAttribute('href', '/knowledge?document=4');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(request).toHaveBeenCalledTimes(1);
+        const [path, init] = request.mock.calls[0];
+        expect(path).toBe('/api/search');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(init.body)).toMatchObject({
+            query: 'margen de seguridad', entity_types: ['knowledge_chunk'], statuses: ['ready'], include_vector: false,
+        });
+        expect(init.body).not.toContain(question);
+        expect(window.location.search).toBe('');
+        expect(JSON.stringify(window.sessionStorage)).not.toContain(question);
+        expect(JSON.stringify(window.sessionStorage)).not.toContain('margen de seguridad');
+        expect(askResearchAssistantAction).not.toHaveBeenCalled();
+        expect(askKnowledgeResult).not.toHaveBeenCalled();
+        fireEvent.click(back());
+        const draft = screen.getByLabelText('Pregunta al cerebro');
+        await waitFor(() => expect(draft).toHaveFocus());
+        expect(draft).toHaveValue(question);
+        expect(send()).toBeDisabled();
+        expect(chat).not.toHaveBeenCalled();
+    });
+
+    it('la lectura fallida se reintenta sin consultar el chat y un cero real no parece una avería', async () => {
+        status = null;
+        await open();
+        fireEvent.click(sources());
+        request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ items: [] });
+        fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo buscar');
+        expect(screen.getByRole('textbox')).toHaveValue(question);
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar búsqueda' }));
+        expect(await screen.findByText(/Sin coincidencias/)).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/search', '/api/search']);
+        expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    it('no muestra como fuente una respuesta fuera del filtro de documentos listos', async () => {
+        status = quota;
+        await open();
+        fireEvent.click(sources());
+        request.mockResolvedValueOnce({ items: [{ ...result, status: 'pending' }] });
+        fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo buscar');
+        expect(screen.queryByText(result.text)).toBeNull();
+        expect(screen.queryByText(/Sin coincidencias/)).toBeNull();
+        expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('una pregunta de chat de 2000 caracteres no se recorta ni se manda si supera el máximo de búsqueda', async () => {
+        status = { ...quota, state: 'degraded', can_start: true };
+        const input = await open();
+        const original = 'a'.repeat(2000);
+        fireEvent.change(input, { target: { value: original } });
+        expect(send()).toBeDisabled();
+        fireEvent.click(sources());
+        expect(screen.getByRole('textbox')).toHaveValue(original);
+        expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('button', { name: 'Buscar' })).toBeDisabled();
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'a'.repeat(1000) } });
+        expect(screen.getByRole('button', { name: 'Buscar' })).toBeEnabled();
+        fireEvent.click(back());
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue(original);
+        expect(request).not.toHaveBeenCalled();
+    });
+
+    it('la búsqueda no se repite al maximizar ni aparece en otra cuenta; una respuesta tardía se descarta', async () => {
+        status = quota;
+        const { rerender } = render(<LocaleProvider locale="en"><HeaderBrainButton /><GlobalBrain userId="fixture" /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: /Open the brain/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Search Library without AI' }));
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'safety margin' } });
+        let finish!: (data: unknown) => void;
+        request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Maximize the brain' }));
+        expect(screen.getByRole('button', { name: 'Searching…' })).toBeDisabled();
+        rerender(<LocaleProvider locale="en"><HeaderBrainButton /><GlobalBrain userId="other" /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: /Open the brain/i }));
+        await act(async () => finish({ items: [result] }));
+        expect(await screen.findByRole('textbox')).toHaveValue('');
+        expect(screen.queryByText(result.text)).toBeNull();
+        expect(request).toHaveBeenCalledTimes(1);
     });
 });

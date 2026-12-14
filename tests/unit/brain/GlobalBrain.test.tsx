@@ -1,7 +1,13 @@
 const availability = vi.hoisted(() => ({ refresh: vi.fn(), canStart: true }));
 // Preflight behavior is covered in ai/AiAvailabilityNotice.test.tsx.
 vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
-    useAiAvailability: () => ({ canStart: availability.canStart, refresh: availability.refresh, refreshStatus: async () => ({ kind: await availability.refresh() ? 'unreachable' : 'superseded' }) }),
+    useAiAvailability: () => ({
+        canStart: availability.canStart,
+        refresh: availability.refresh,
+        refreshStatus: async () => await availability.refresh()
+            ? { kind: 'known', status: { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed' } }
+            : { kind: 'superseded' },
+    }),
     AiAvailabilityNotice: () => null,
 }));
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -458,7 +464,9 @@ describe('GlobalBrain: modo guía', () => {
         expect(field.parentElement?.parentElement).toHaveClass('w-[4.5rem]', 'shrink-0', 'sm:w-20');
         expect(document.getElementById('global-brain-title')).toHaveClass('shrink-0');
         expect(document.getElementById('global-brain-title')).not.toHaveClass('truncate');
-        expect(screen.getByTestId('brain-page-context')).toHaveClass('shrink-0');
+        // En pantallas estrechas la pastilla puede encoger, no perder su nombre.
+        expect(screen.getByTestId('brain-page-context')).toHaveClass('min-w-0', 'max-w-full');
+        expect(screen.getByTestId('brain-page-context')).toHaveAccessibleName('Página: Cartera');
         fireEvent.blur(field);
         expect(screen.queryByLabelText('Ticker de la guía de investigación')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Abrir la guía de investigación por empresa' }));
