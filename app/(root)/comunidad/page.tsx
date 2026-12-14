@@ -87,8 +87,13 @@ export default async function CommunityHubPage() {
   // debate (y las primeras sin él hasta 8) y el resto se pliega.
   const withDebate = followed.filter(({ activity }) => activity !== null && activity.posts_30d > 0);
   const withoutDebate = followed.filter(({ activity }) => !(activity !== null && activity.posts_30d > 0));
-  const followedVisible = [...withDebate, ...withoutDebate.slice(0, Math.max(0, 8 - withDebate.length))];
-  const followedRest = withoutDebate.slice(Math.max(0, 8 - withDebate.length));
+  // A la vista solo foros con debate: ocho tarjetas «Sin comentarios
+  // todavía» eran el pueblo fantasma. Sin debate, tus foros quedan a un
+  // toque, plegados, sin fingir actividad.
+  const followedVisible = withDebate;
+  const followedRest = withoutDebate;
+  const noActivityAnywhere = hub.ok && active.length === 0 && recent.length === 0
+    && followedRecent.length === 0 && withDebate.length === 0;
   const followedCard = ({ ticker, activity }: (typeof followed)[number]) => {
     const hasAlert = alertedTickers.has(ticker);
     return (
@@ -180,169 +185,7 @@ export default async function CommunityHubPage() {
         </div>
       </section>
 
-      <section aria-labelledby="community-watchlist-title">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-gray-100" id="community-watchlist-title">
-            {t('research.forum.hubWatchlistTitle')}
-          </h2>
-          <Link
-            className="inline-flex min-h-11 items-center text-sm text-teal-300 hover:text-teal-200"
-            href="/watchlist"
-            prefetch={false}
-          >
-            {t('research.forum.hubWatchlistLink')}
-          </Link>
-        </div>
-
-        {watchlist.unavailable ? (
-          <div className={COLLAPSED_ROW} data-testid="community-watchlist-unavailable-collapsed">
-            <p className="min-w-0 flex-1 text-sm text-gray-400" role="status">
-              {t('research.forum.hubWatchlistUnavailable')}
-            </p>
-          </div>
-        ) : followed.length === 0 ? (
-          // Watchlist vacía colapsada a una fila compacta: sin empresas
-          // seguidas no hay actividad que enseñar y la tarjeta grande de
-          // estado vacío empujaba el descubrimiento (lo útil aquí) fuera
-          // de pantalla. El aviso y la acción quedan visibles en una línea.
-          <div
-            className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2"
-            data-testid="community-watchlist-empty-collapsed"
-          >
-            <p className="min-w-0 flex-1 text-sm text-gray-400">
-              {t('research.forum.hubWatchlistEmpty')}
-            </p>
-            <Link
-              className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-              href="/screener"
-              prefetch={false}
-            >
-              {t('nav.screener')}
-            </Link>
-          </div>
-        ) : (
-          <>
-            {!hub.ok && (
-              <p className="mt-3 text-sm text-gray-400" role="status">
-                {t('research.forum.hubActivityUnavailable')}
-              </p>
-            )}
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-              {followedVisible.map(followedCard)}
-            </ul>
-            {followedRest.length > 0 && (
-              <details className="mt-3">
-                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
-                  {t('research.forum.hubShowRest', { count: followedRest.length })}
-                </summary>
-                <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {followedRest.map(followedCard)}
-                </ul>
-              </details>
-            )}
-          </>
-        )}
-      </section>
-
-      {tickers.length > 0 && hub.ok && (
-        <section aria-labelledby="community-followed-recent-title">
-          <h2 className="text-base font-semibold text-gray-100" id="community-followed-recent-title">
-            {t('research.forum.hubFollowedRecentTitle')}
-          </h2>
-          {followedRecent.length === 0 ? (
-            <div className={COLLAPSED_ROW} data-testid="community-followed-recent-empty-collapsed">
-              <p className="min-w-0 flex-1 text-sm text-gray-400">
-                {t('research.forum.hubFollowedRecentEmpty')}
-              </p>
-            </div>
-          ) : (
-            <ul className="mt-3 flex flex-col gap-3">
-              {followedRecent.map((post) => (
-                <li key={post.id}>
-                  <Link
-                    className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
-                    href={`/research/${encodeURIComponent(post.ticker)}/foro`}
-                    prefetch={false}
-                  >
-                    <span className="text-sm text-gray-400">
-                      <span className="font-semibold text-gray-100">{post.ticker}</span>
-                      {' · '}
-                      <span className="font-medium text-teal-300">@{post.author}</span>
-                      {' · '}
-                      <time dateTime={post.created_at}>
-                        {fmt.formatUserDateTime(post.created_at)}
-                      </time>
-                      {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
-                      {post.author_points > 0 && (
-                        <> · {t('research.community.myPoints', {
-                          points: post.author_points,
-                          level: t(levelKey(post.author_level)),
-                        })}</>
-                      )}
-                      {post.helpful > 0 && (
-                        <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
-                      )}
-                      {post.thesis_version != null && (
-                        <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
-                      )}
-                      {post.evidence_url && <> · {t('research.forum.evidence')}</>}
-                    </span>
-                    <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
-                      {post.body}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {activeAlerts === 0 && followedWithoutAlert === 0 ? (
-        <section
-          aria-labelledby="community-alerts-title"
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2"
-          data-testid="community-alerts-empty-collapsed"
-        >
-          <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
-            {t('research.forum.hubAlertsTitle')}
-          </h2>
-          <p className="min-w-0 flex-1 text-sm text-gray-400">
-            {activeAlerts === 1 ? t('research.forum.hubAlertsSummaryOne') : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
-          </p>
-          <Link
-            className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-            href="/alerts"
-            prefetch={false}
-          >
-            {t('research.forum.hubAlertsLink')}
-          </Link>
-        </section>
-      ) : (
-        <section aria-labelledby="community-alerts-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-          <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
-            {t('research.forum.hubAlertsTitle')}
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-gray-300">
-            {activeAlerts === null
-              ? t('research.forum.hubAlertsUnavailable')
-              : activeAlerts === 1
-                ? t('research.forum.hubAlertsSummaryOne')
-                : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
-            {activeAlerts !== null && followedWithoutAlert > 0 && (
-              <> {t('research.forum.hubAlertsGap', { count: followedWithoutAlert })}</>
-            )}
-          </p>
-          <Link
-            className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-            href="/alerts"
-            prefetch={false}
-          >
-            {t('research.forum.hubAlertsLink')}
-          </Link>
-        </section>
-      )}
-
+      {!noActivityAnywhere && (
       <section aria-labelledby="community-discover-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-gray-100" id="community-discover-title">
@@ -448,6 +291,184 @@ export default async function CommunityHubPage() {
           </>
         )}
       </section>
+
+      )}
+
+      {noActivityAnywhere && (
+        <section aria-labelledby="community-quiet-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="community-quiet">
+          <h2 className="text-base font-semibold text-gray-100" id="community-quiet-title">
+            {t('research.forum.hubQuietTitle')}
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-gray-400">
+            {t('research.forum.hubQuietHint')}
+          </p>
+        </section>
+      )}
+
+      <section aria-labelledby="community-watchlist-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-gray-100" id="community-watchlist-title">
+            {t('research.forum.hubWatchlistTitle')}
+          </h2>
+          <Link
+            className="inline-flex min-h-11 items-center text-sm text-teal-300 hover:text-teal-200"
+            href="/watchlist"
+            prefetch={false}
+          >
+            {t('research.forum.hubWatchlistLink')}
+          </Link>
+        </div>
+
+        {watchlist.unavailable ? (
+          <div className={COLLAPSED_ROW} data-testid="community-watchlist-unavailable-collapsed">
+            <p className="min-w-0 flex-1 text-sm text-gray-400" role="status">
+              {t('research.forum.hubWatchlistUnavailable')}
+            </p>
+          </div>
+        ) : followed.length === 0 ? (
+          // Watchlist vacía colapsada a una fila compacta: sin empresas
+          // seguidas no hay actividad que enseñar y la tarjeta grande de
+          // estado vacío empujaba el descubrimiento (lo útil aquí) fuera
+          // de pantalla. El aviso y la acción quedan visibles en una línea.
+          <div
+            className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2"
+            data-testid="community-watchlist-empty-collapsed"
+          >
+            <p className="min-w-0 flex-1 text-sm text-gray-400">
+              {t('research.forum.hubWatchlistEmpty')}
+            </p>
+            <Link
+              className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+              href="/screener"
+              prefetch={false}
+            >
+              {t('nav.screener')}
+            </Link>
+          </div>
+        ) : (
+          <>
+            {!hub.ok && (
+              <p className="mt-3 text-sm text-gray-400" role="status">
+                {t('research.forum.hubActivityUnavailable')}
+              </p>
+            )}
+            {followedVisible.length > 0 && (
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {followedVisible.map(followedCard)}
+              </ul>
+            )}
+            {followedRest.length > 0 && (
+              <details className="mt-3">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                  {t('research.forum.hubShowRest', { count: followedRest.length })}
+                </summary>
+                <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {followedRest.map(followedCard)}
+                </ul>
+              </details>
+            )}
+          </>
+        )}
+      </section>
+
+      {tickers.length > 0 && hub.ok && !noActivityAnywhere && (
+        <section aria-labelledby="community-followed-recent-title">
+          <h2 className="text-base font-semibold text-gray-100" id="community-followed-recent-title">
+            {t('research.forum.hubFollowedRecentTitle')}
+          </h2>
+          {followedRecent.length === 0 ? (
+            <div className={COLLAPSED_ROW} data-testid="community-followed-recent-empty-collapsed">
+              <p className="min-w-0 flex-1 text-sm text-gray-400">
+                {t('research.forum.hubFollowedRecentEmpty')}
+              </p>
+            </div>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-3">
+              {followedRecent.map((post) => (
+                <li key={post.id}>
+                  <Link
+                    className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
+                    href={`/research/${encodeURIComponent(post.ticker)}/foro`}
+                    prefetch={false}
+                  >
+                    <span className="text-sm text-gray-400">
+                      <span className="font-semibold text-gray-100">{post.ticker}</span>
+                      {' · '}
+                      <span className="font-medium text-teal-300">@{post.author}</span>
+                      {' · '}
+                      <time dateTime={post.created_at}>
+                        {fmt.formatUserDateTime(post.created_at)}
+                      </time>
+                      {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
+                      {post.author_points > 0 && (
+                        <> · {t('research.community.myPoints', {
+                          points: post.author_points,
+                          level: t(levelKey(post.author_level)),
+                        })}</>
+                      )}
+                      {post.helpful > 0 && (
+                        <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
+                      )}
+                      {post.thesis_version != null && (
+                        <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
+                      )}
+                      {post.evidence_url && <> · {t('research.forum.evidence')}</>}
+                    </span>
+                    <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
+                      {post.body}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {activeAlerts === 0 && followedWithoutAlert === 0 ? (
+        <section
+          aria-labelledby="community-alerts-title"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2"
+          data-testid="community-alerts-empty-collapsed"
+        >
+          <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
+            {t('research.forum.hubAlertsTitle')}
+          </h2>
+          <p className="min-w-0 flex-1 text-sm text-gray-400">
+            {activeAlerts === 1 ? t('research.forum.hubAlertsSummaryOne') : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+          </p>
+          <Link
+            className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+            href="/alerts"
+            prefetch={false}
+          >
+            {t('research.forum.hubAlertsLink')}
+          </Link>
+        </section>
+      ) : (
+        <section aria-labelledby="community-alerts-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+          <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
+            {t('research.forum.hubAlertsTitle')}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-gray-300">
+            {activeAlerts === null
+              ? t('research.forum.hubAlertsUnavailable')
+              : activeAlerts === 1
+                ? t('research.forum.hubAlertsSummaryOne')
+                : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+            {activeAlerts !== null && followedWithoutAlert > 0 && (
+              <> {t('research.forum.hubAlertsGap', { count: followedWithoutAlert })}</>
+            )}
+          </p>
+          <Link
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+            href="/alerts"
+            prefetch={false}
+          >
+            {t('research.forum.hubAlertsLink')}
+          </Link>
+        </section>
+      )}
 
       <details className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100" id="community-reputation-title">
