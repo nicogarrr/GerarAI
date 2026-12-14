@@ -18,7 +18,8 @@
   },
   "header": {
     "homeAria": "GerarAI, inicio",
-    "alerts": "Alertas"
+    "alerts": "Alertas",
+    "alertsOpen": "{label}: {count} abiertas ({summary})"
   },
   "offline": {
     "banner": "Sin conexión. Algunos datos pueden estar desactualizados hasta que se recupere la conexión."
