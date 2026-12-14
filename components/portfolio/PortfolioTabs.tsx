@@ -196,7 +196,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod }: { promise: P
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number }) {
+function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuedAt }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number; valuedAt?: string | null }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores, error: scoresError } = use(promise);
@@ -241,6 +241,14 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue }: { pr
             </LazyMount>
             )}
         </div>
+        {chartData.length >= 2 && points.length >= 2 ? (
+            <p className="mt-2 text-sm text-gray-400" data-testid="nav-chart-cutoff">
+                {ti('portfolio.tabs.chartRange', { start: f.formatMarketDate(points[0].date), end: f.formatMarketDate(points.at(-1)!.date) })}
+                {valuedAt && valuedAt.slice(0, 10) > points.at(-1)!.date
+                    ? ` ${ti('portfolio.tabs.chartCutoffMismatch', { valuedAt: f.formatMarketDate(valuedAt.slice(0, 10)) })}`
+                    : ''}
+            </p>
+        ) : null}
         {chartData.length >= 2 && scores.history?.truncated_before && points[0].date === scores.history.start_date ? (
             <p className="mt-2 text-sm text-gray-400">
                 {ti('portfolio.navChart.truncated', { date: f.formatMarketDate(points[0].date) })}
@@ -485,7 +493,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                             {/* Gráfico de área + aviso de reconstrucción */}
                             <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
-                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} />
+                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} valuedAt={summary.valuedAt} />
                             </Suspense>
                         </div>
 
