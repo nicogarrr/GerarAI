@@ -177,8 +177,10 @@ async def catalysts_calendar(
     held, held_us = await run_in_threadpool(catalyst_service.held_tickers, db)
     # Pieza 5: el calendario de resultados tambien cubre la watchlist (lineas
     # US), etiquetadas con origin="watchlist"; la cartera gana el origen.
-    watch_us = await run_in_threadpool(catalyst_service.watchlist_us_tickers, db, held_us)
-    watch_all = await run_in_threadpool(catalyst_service.watchlist_tickers, db, held)
+    # Una sola consulta para ambas listas (antes la misma, dos veces).
+    watch_us, watch_all = await run_in_threadpool(
+        catalyst_service.watchlist_tickers_both, db, held, held_us
+    )
     if not held and not watch_all:
         return {
             "status": "ok",
@@ -192,36 +194,44 @@ async def catalysts_calendar(
             "events": [],
             "errors": [],
         }
+    def _local_reads():
+        # Acciones corporativas + historial de dividendos ingerido (pagos
+        # de cualquier mercado y ex-dividendos no-US): solo BD local, en
+        # un hilo para no compartir la Session entre hilos.
+        return (
+            catalyst_service.pending_actions(db, start, end),
+            catalyst_service.upcoming_dividend_records(db, held | watch_all, start, end),
+        )
+
     if held_us or watch_us:
         filing_listings = await run_in_threadpool(
             catalyst_service.company_listings_by_ticker, db, held_us
         )
-        earnings, dividends, filings = await asyncio.gather(
-            calendar_connector.fetch_earnings_range(start, end),
-            # El ex-dividendo de una empresa seguida no depende de tener
-            # otra posición US. NASDAQ cubre ambas listas, SEC solo cartera.
-            calendar_connector.fetch_dividends_range(start, end),
-            # Mismo deadline que NASDAQ: van en paralelo, asi la ruta entera
-            # cabe en ~8 s. Con 20 s (presupuesto propio de EDGAR) una SEC
-            # caida retenia la respuesta 20 s y el cliente (15 s) la cortaba:
-            # la pagina perdia tambien lo que si habia (acciones, dividendos).
-            catalyst_service.fetch_filing_deadlines(
-                held_us, start, end, budget_seconds=calendar_connector.RANGE_DEADLINE_S,
-                listings=filing_listings,
+        # Las lecturas locales corren DURANTE la espera a NASDAQ/SEC (antes
+        # se sumaban despues del gather: con el proveedor lento eran
+        # segundos de BD en serie tras ~8 s de red).
+        earnings, dividends, filings, (pending_actions, dividend_records) = (
+            await asyncio.gather(
+                calendar_connector.fetch_earnings_range(start, end),
+                # El ex-dividendo de una empresa seguida no depende de tener
+                # otra posición US. NASDAQ cubre ambas listas, SEC solo cartera.
+                calendar_connector.fetch_dividends_range(start, end),
+                # Mismo deadline que NASDAQ: van en paralelo, asi la ruta entera
+                # cabe en ~8 s. Con 20 s (presupuesto propio de EDGAR) una SEC
+                # caida retenia la respuesta 20 s y el cliente (15 s) la cortaba:
+                # la pagina perdia tambien lo que si habia (acciones, dividendos).
+                catalyst_service.fetch_filing_deadlines(
+                    held_us, start, end, budget_seconds=calendar_connector.RANGE_DEADLINE_S,
+                    listings=filing_listings,
+                )
+                if held_us
+                else _empty_connector(),
+                run_in_threadpool(_local_reads),
             )
-            if held_us
-            else _empty_connector(),
         )
     else:  # sin posiciones ni seguimiento US no hay nada que cruzar con NASDAQ/EDGAR: no se les pregunta
         earnings = dividends = filings = {"status": "ok", "events": [], "errors": []}
-    pending_actions = await run_in_threadpool(
-        catalyst_service.pending_actions, db, start, end
-    )
-    # Historial de dividendos ingerido: cubre pagos (cualquier mercado) y
-    # ex-dividendos no-US; es local, sin llamadas extra a proveedores.
-    dividend_records = await run_in_threadpool(
-        catalyst_service.upcoming_dividend_records, db, held | watch_all, start, end
-    )
+        pending_actions, dividend_records = await run_in_threadpool(_local_reads)
     events = catalyst_service.build_catalysts(
         held=held,
         held_us=held_us,
