@@ -20,7 +20,10 @@ describe('notification panel loading layout', () => {
         for (const id of ['push-loading-space', 'email-loading-space']) {
             const placeholder = container.querySelector(`[data-testid="${id}"]`);
             expect(placeholder).toHaveClass('h-5');
-            expect(placeholder).toHaveAttribute('aria-hidden', 'true');
+            // Nada de cajas negras vacías: la espera se lee, no se esconde.
+            expect(placeholder).not.toHaveAttribute('aria-hidden');
+            expect(placeholder).toHaveAttribute('role', 'status');
+            expect(placeholder?.textContent?.trim()).not.toBe('');
             expect(placeholder?.parentElement).toHaveClass('space-y-3');
         }
     });
