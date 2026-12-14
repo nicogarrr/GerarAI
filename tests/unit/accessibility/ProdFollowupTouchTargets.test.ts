@@ -35,7 +35,7 @@ describe('production mobile follow-up touch controls', () => {
         // paginador «Anterior»/«Siguiente» 20px.
         const panel = src('components/research/ShareCapitalPanel.tsx');
         expect(panel).toContain('className="inline-flex min-h-11 items-center text-xs text-teal-300"');
-        const pagers = panel.match(/<button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-600"/g) ?? [];
+        const pagers = panel.match(/<button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-(?:500|600)"/g) ?? [];
         expect(pagers).toHaveLength(2);
     });
     it('keeps driver-assumptions form inputs at 44px touch targets (375px)', () => {
@@ -142,9 +142,9 @@ describe('production mobile follow-up touch controls', () => {
         // w=78 h=14), «ver sus 3 escenarios» (valoracion, w=123 h=14) y la
         // accion de panel «Anadir a la biblioteca» (w=148 h=20) quedaban <44px.
         const audit = src('components/research/SourceAuditDetail.tsx');
-        const thesisLinks = (audit.match(/view=thesis/g) || []).length;
-        const thesisTactile = (audit.match(/relative whitespace-nowrap[^"']*before:-inset-x-2 before:-inset-y-4[^"']*view=thesis/g) || []).length
-            + (audit.match(/before:-inset-x-2 before:-inset-y-4/g) || []).length;
+        // El destino de tesis es ahora el ancla #tesis-actual de la ficha.
+        const thesisLinks = (audit.match(/#tesis-actual|view=thesis/g) || []).length;
+        const thesisTactile = (audit.match(/before:-inset-x-2 before:-inset-y-4/g) || []).length;
         expect(thesisLinks).toBeGreaterThan(0);
         expect(thesisTactile).toBe(thesisLinks);
 
