@@ -44,6 +44,30 @@ function finiteNumber(raw: string | number | null | undefined): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** Por qué no se publica un margen que el snapshot sí trae (o no trae). */
+export type ResearchMarginWithheld = 'out_of_band' | 'unknown_convention' | 'missing';
+
+/**
+ * Motivo de retención del margen cuando `researchIndexMargin` devuelve
+ * null: `out_of_band` = hay cifra con convención conocida pero fuera de
+ * la banda creíble 0,2x-5x (CRWV/AMD -776 %); la tarjeta lo declara
+ * «Margen N/D» con la explicación de la banda en la (i) aunque exista
+ * otro motivo de no valorable. `unknown_convention`/`missing` no añaden
+ * ruido si ya hay motivo visible. null = el margen sí se publica.
+ */
+export function researchIndexMarginWithheld(snapshot: ResearchIndexSnapshot): ResearchMarginWithheld | null {
+  if (researchIndexMargin(snapshot)) return null;
+  let unknownConvention = false;
+  for (const source of [snapshot.latest_thesis, snapshot.valuation_summary]) {
+    const value = finiteNumber(source?.margin_of_safety);
+    if (value === null) continue;
+    const status = source?.margin_of_safety_status;
+    if (status && KNOWN_MARGIN_STATUSES.has(status)) return 'out_of_band';
+    unknownConvention = true;
+  }
+  return unknownConvention ? 'unknown_convention' : 'missing';
+}
+
 /**
  * Margen de valoración con convención verificada o indicativa. Un
  * `unknown_convention`, `missing` o `withheld` no se usa: la fórmula no es
