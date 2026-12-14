@@ -144,7 +144,7 @@ def answer_13f_question(db: Session, question: str) -> ChatResponse | None:
 
     en = _english()
     body = investor_portfolio(db, inv.slug)
-    source = {"type": "investor_13f", "id": inv.slug, "title": f"13F {inv.firm}", "url": f"/investors/{inv.slug}"}
+    source = {"type": "investor_13f", "id": inv.slug, "title": f"13F {inv.firm}", "url": f"/inversores/{inv.slug}"}
     if body is not None and body.get("status") == "sin_datos":
         # Solo el hueco conocido encola; body None u otro estado anómalo
         # sale como N/D conservador sin tocar la cola.
