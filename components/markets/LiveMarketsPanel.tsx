@@ -25,6 +25,7 @@ import {
     type LiveQuoteKind,
     type LiveQuoteSpec,
 } from '@/lib/market/live-quotes';
+import { liveRowDelayState, publishedDelayMinutes } from '@/lib/market/live-quote-delay';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
@@ -116,6 +117,16 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     const timed = validTime(ms) && ms <= (fetchedAt || reference);
     const age = timed ? quoteAgeSeconds(reference, quote.timestamp) : null;
     const day = timed ? dayFormatter.format(ms) : null;
+    // Frescura por plaza: la clase PUBLICADA por el proveedor (acciones) se
+    // compara con la edad observada; la etiqueta visible solo habla de edad,
+    // nunca infiere cierre ni sesión (día civil de Madrid, no calendario de
+    // la plaza), y la clase esperada va en el detalle accesible.
+    const delayState = liveRowDelayState(spec, {
+        hasQuote: true,
+        timed,
+        ageSeconds: age,
+        sameDay: timed && day === dayFormatter.format(reference),
+    });
     const session = sessionLabel(quote.session, t);
     return (
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
@@ -125,6 +136,21 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 <div className="text-xs tabular-nums text-gray-500">
                     {day && day !== dayFormatter.format(reference) ? (
                         <span className="block text-amber-300">{t('markets.live.earlierDate', { date: day })}</span>
+                    ) : null}
+                    {delayState === 'older-than-published' ? (
+                        <span className="block text-amber-300">
+                            {t('markets.live.olderThanPublished')}
+                            {/* Detalle accesible de la clase esperada: la etiqueta visible
+                                solo habla de edad; la clase publicada va en texto oculto. */}
+                            <span className="sr-only">
+                                {publishedDelayMinutes(spec) === 0
+                                    ? ` ${t('markets.live.expectedImmediate')}`
+                                    : ` ${t('markets.live.expectedMinutes', { minutes: publishedDelayMinutes(spec) })}`}
+                            </span>
+                        </span>
+                    ) : null}
+                    {delayState === 'class-unknown' && spec.kind === 'accion' ? (
+                        <span className="block">{t('markets.live.delayUnpublished')}</span>
                     ) : null}
                     {timed ? <time dateTime={new Date(ms).toISOString()}>{timeFormatter.format(ms)}</time> : t('markets.live.noTime')}
                     {/* La frase de edad es una unidad inseparable: si la linea

@@ -56,8 +56,8 @@ const DELAY_CLASS: Record<(typeof GROUPS)[number], { es: RegExp; en: RegExp }> =
     // no como lo medido: la referencia que manda es la hora de cada fila
     // (medido 2026-12-11: LSE/^FTSE/.MI llegaban ~15 min en sesion).
     accion: {
-        es: /según las estimaciones publicadas por Yahoo: unos 15 minutos en España, París, Fráncfort y Ámsterdam, y unos 20 minutos en Londres y Milán/,
-        en: /according to Yahoo's published estimates: about 15 minutes in Spain, Paris, Frankfurt and Amsterdam, and about 20 minutes in London and Milan/,
+        es: /según las estimaciones publicadas por Yahoo: unos 15 minutos en España, París, Xetra y Ámsterdam, y unos 20 minutos en Londres y Milán/,
+        en: /according to Yahoo's published estimates: about 15 minutes in Spain, Paris, Xetra and Amsterdam, and about 20 minutes in London and Milan/,
     },
     materia: { es: /10 minutos de retraso/, en: /10 minutes delayed/ },
     divisa: { es: /sin retraso apreciable/, en: /no appreciable delay/ },
