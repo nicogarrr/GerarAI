@@ -126,7 +126,7 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/settings/perfil': 'subpágina de Ajustes (SettingsNav); aloja idioma, usuario y divisa',
     '/screeners': 'redirect de compatibilidad a /screener?tab=filtros (A13-F2b, un solo destino)',
     '/settings/dca': 'redirect de compatibilidad a /settings/dca-alertas (la URL adivinada no cae en 404)',
-    '/knowledge-graph': 'fuera del catalogo/menu a proposito; re-enlazado solo en el hub de Biblioteca en A22 (#8266), ver KnowledgeHubTabs',
+    '/knowledge-graph': 'fuera del catalogo/menu a proposito; re-enlazado solo en el hub de Biblioteca en A22 (#8266), ver KnowledgeHubTabs; hub/migas/barra inferior por el subtree de Biblioteca en NAV_SECTIONS',
     '/deals': 'tras el flag PUBLIC_DEALS_ENABLED (apagado por defecto, la pagina declara seccion no activada): catalogarla la anunciaria en buscador/migas antes de activarla; catalogar al encender el flag',
 };
 

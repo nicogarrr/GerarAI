@@ -184,7 +184,12 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper },
           { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
           { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: History },
-          { href: '/knowledge', labelKey: 'nav.items.knowledge', icon: BookOpen },
+          // El Grafo (/knowledge-graph) se enlaza solo desde las pestañas
+          // de Biblioteca (A22) y no entra en el catálogo/paleta; como
+          // subárbol de Biblioteca, el acordeón abre Investigación, las
+          // migas y la barra inferior cuentan dónde estás en vez de
+          // dejar la pantalla huérfana (solo «Inicio»).
+          { href: '/knowledge', labelKey: 'nav.items.knowledge', icon: BookOpen, subtree: '/knowledge-graph' },
         ],
       },
       {
@@ -281,11 +286,11 @@ export const ROUTE_CATALOG: NavSection[] = [
         labelKey: 'nav.items.knowledge',
         icon: BookOpen,
         hub: '/research',
-        // Sin hijo /knowledge-graph (A12 en vivo): el Grafo rompe de forma
-        // determinista (dos intentos, siempre el error con referencia
-        // 1174495047) y su enlace se quita del menú, de las migas y del
-        // buscador hasta que funcione. La ruta sigue existiendo por URL
-        // directa para diagnosticarla.
+        // Sin hijo /knowledge-graph en el catálogo: el Grafo se re-enlazó
+        // en A22 solo desde las pestañas de Biblioteca (KnowledgeHubTabs)
+        // y no se duplica en menú ni buscador. La coherencia de hub,
+        // migas y barra inferior la da el `subtree` de Biblioteca en
+        // NAV_SECTIONS, no una entrada aquí.
       },
       // Resultado real de las tesis publicadas a 6 y 12 meses (acierto, error
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga

@@ -59,6 +59,14 @@ describe('índice de hubs', () => {
         expect(component).toContain('NAV_SECTIONS');
     });
 
+    it('ningún hub pinta tarjetas extra de otro hub (duplicado)', () => {
+        // Cripto y Calendario macro son hijos de Mercados: salían también
+        // como tarjetas en Explorar, duplicando índice, acordeón y buscador.
+        const discover = readFileSync('app/(root)/discover/page.tsx', 'utf8');
+        expect(discover).not.toContain('extraHrefs');
+        expect(readFileSync('components/layout/HubChildren.tsx', 'utf8')).not.toContain('extraHrefs');
+    });
+
     it('Biblioteca está en el lateral y su hub es Investigación', () => {
         expect(childrenOf('/research')).toContain('/knowledge');
         expect(sectionForRoute('/knowledge')).toBe('/research');

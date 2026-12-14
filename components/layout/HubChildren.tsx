@@ -13,9 +13,9 @@ import { getT } from '@/lib/i18n/server';
  *
  * La descripción de una línea sale del catálogo (ROUTE_CATALOG) cuando
  * existe; sin descripción la tarjeta es solo el destino, sin texto de
- * relleno. `extraHrefs` añade tarjetas del catálogo que no son hijos del
- * hub pero ya eran un acceso usado desde su página (Cripto y Calendario
- * macro en Explorar): se quedan para no perder el enlace.
+ * relleno. Solo hijos del hub: nada de tarjetas extra de otro hub
+ * (Cripto y Calendario macro salían también en Explorar siendo hijos de
+ * Mercados: duplicaban su índice, el acordeón y el buscador).
  *
  * `compact` es la fila de accesos para los hubs que son página de trabajo
  * y no índice (Cartera, Mercados): enlaza los mismos hijos sin interponer
@@ -23,11 +23,9 @@ import { getT } from '@/lib/i18n/server';
  */
 export async function HubChildren({
   hubHref,
-  extraHrefs = [],
   compact = false,
 }: {
   hubHref: string;
-  extraHrefs?: string[];
   compact?: boolean;
 }) {
   const t = await getT();
@@ -41,12 +39,7 @@ export async function HubChildren({
       item.descriptionKey ??
       catalog.find((entry) => entry.href === item.href)?.descriptionKey,
   });
-  const children = (hub?.children ?? []).map(withDescription);
-  const extras = extraHrefs
-    .map((href) => catalog.find((entry) => entry.href === href))
-    .filter((entry): entry is NavItem => entry !== undefined)
-    .filter((entry) => !children.some((child) => child.href === entry.href));
-  const items = [...children, ...extras];
+  const items = (hub?.children ?? []).map(withDescription);
   if (items.length === 0) return null;
 
   if (compact) {
