@@ -2697,7 +2697,9 @@
       "materialDriverUntreated": "a signed, material value driver has no treatment in the model",
       "driverInventoryUnverified": "the value-driver inventory could not be verified",
       "declaredInputDefault": "the projection uses a default declared assumption without a source",
-      "inferredSectorInput": "the valuation uses an inferred sector input (with sources), not a reported fact: indicative result"
+      "inferredSectorInput": "the valuation uses an inferred sector input (with sources), not a reported fact: indicative result",
+      "sectorEngineFallback": "the main engine gave no publishable figure and the value is a peer-multiples fallback",
+      "inferredAssumptions": "inferred value with its assumptions shown (low confidence), not a final valuation"
     }
   },
   "peerFormat": {
