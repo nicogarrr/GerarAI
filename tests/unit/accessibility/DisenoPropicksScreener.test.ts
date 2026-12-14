@@ -14,9 +14,14 @@ const ROOT = join(__dirname, '..', '..', '..');
 const src = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 describe('ProPicks: legible, cifra principal grande', () => {
-    it('notas una sola vez a 14 px y puntuación a 30 px', () => {
+    it('notas una sola vez tras la (i) y puntuación a 30 px', () => {
         const s = src('components/proPicks/EnhancedProPicksContent.tsx');
-        expect(s).toContain('p-3.5 text-sm leading-6');
+        // Las notas ya no son un bloque visible: viven una sola vez dentro
+        // del InfoTip del encabezado de resultados.
+        expect(s).toContain('<InfoTip');
+        for (const key of ['dcfExcludedNote', 'marginNote', 'confidenceNote', 'gradeLegend', 'naNote']) {
+            expect(s.match(new RegExp(`propicks\\.content\\.${key}`, 'g')) ?? [], key).toHaveLength(1);
+        }
         expect(s).toContain('text-3xl font-bold tabular-nums');
         expect(s).not.toContain("t('signals.asOf'");
     });
