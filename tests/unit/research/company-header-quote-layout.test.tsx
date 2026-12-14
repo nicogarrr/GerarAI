@@ -16,7 +16,8 @@ import { CompanyHeaderQuote } from '@/components/research/CompanyHeaderQuote';
 const snapshot = { ticker: 'MSFT', currency: 'USD', exchange: 'NASDAQ', history: [] } as unknown as CompanyMarketSnapshot;
 const live = {
     ticker: 'MSFT', fetched_at: 1788966000, source: 'fixture', status: 'available', price: 336.56, currency: 'USD', timestamp: 1788966000,
-    price_session: 'regular', session: 'regular', change: 2.34, change_percent: 0.7,
+    price_session: 'regular', session: 'regular', listing_symbol: 'MSFT', trading_date: '2026-09-09',
+    previous_close: 334.22, previous_close_date: '2026-09-08', change: 2.34, change_percent: 0.7,
 } as ExtendedQuote;
 let resolve: (value: Response) => void;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -45,9 +46,9 @@ it('reserves price and variation rows while loading and when a quote arrives', a
 });
 
 it.each([
-    ['negative', { change: -2.34, change_percent: -0.7 }, '-0,70'],
-    ['flat', { change: 0, change_percent: 0 }, '336,56'],
-    ['closed', { session: 'cerrado', close_change_percent: -0.7, close_change: -2.34, close_change_date: '2026-09-08', close_change_previous_date: '2026-09-07' }, '-0,70'],
+    ['negative', { price: 331.88, change: -2.34, change_percent: -0.7 }, '-0,70'],
+    ['flat', { previous_close: 336.56, change: 0, change_percent: 0 }, '336,56'],
+    ['closed', { session: 'cerrado', trading_date: '2026-09-08', close_change_percent: -0.7, close_change: -2.34, close_change_date: '2026-09-08', close_change_previous_date: '2026-09-07' }, '-0,70'],
 ])('keeps the same reserved status slot for %s quotes', async (_name, overrides, text) => {
     render(<CompanyHeaderQuote snapshot={snapshot} compact />);
     await respond({ ...live, ...overrides });
@@ -58,7 +59,7 @@ it.each([
 it('full view keeps real metrics and the chart outside the reserved price block', async () => {
     render(<CompanyHeaderQuote snapshot={snapshot} />);
     await respond({ ...live, metrics_timestamp: live.timestamp, metrics_session: 'regular', open: 330, high: 340, low: 329,
-        previous_close: 334.22, previous_close_timestamp: live.timestamp });
+        previous_close: 334.22, previous_close_timestamp: live.timestamp! - 86400 });
     // Antes: scripts/company-metric-grid.test.ts (clases del grid en el
     // fuente). Aquí se comprueba lo visible: las cuatro métricas OHLC.
     const strip = screen.getByTestId('company-metric-strip');

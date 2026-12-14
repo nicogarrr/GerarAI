@@ -3,7 +3,8 @@
 import { use, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
-import { extendedQuoteLabel, quoteDate, quoteTime, quoteSessionDate, type ExtendedQuote } from '@/lib/market/extended-quote';
+import { extendedQuoteLabel, headerQuoteOrNull, matchesDailyClose, quoteChangeBasis, quoteDate, quoteTime, quoteSessionDate, type ExtendedQuote } from '@/lib/market/extended-quote';
+import { priceProvenanceEnabled } from '@/lib/market/price-provenance';
 import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { chartFallbackCurrency } from '@/lib/market/chart-fallback-currency';
 import { isClosedCandle } from '@/lib/market/candle-close';
@@ -67,7 +68,7 @@ export function CompanyHeaderQuote({
     // Una cotizacion de servidor valida evita la espera de hidratar + pedirla
     // desde el cliente. Sin ella (null/undefined) todo sigue como antes.
     const serverRead = initialQuote ? use(initialQuote) : null;
-    const serverQuote = serverRead && serverRead.status !== 'unavailable' ? serverRead : null;
+    const serverQuote = headerQuoteOrNull(serverRead);
     const serverQuoteRef = useRef(serverQuote);
     const [quote, setQuote] = useState<ExtendedQuote | null>(serverQuote);
     // false hasta que la primera lectura termina (con precio o sin él): antes
@@ -111,7 +112,7 @@ export function CompanyHeaderQuote({
                 const value = response.ok ? await response.json() as ExtendedQuote : null;
                 activeSession = value?.session === 'regular' || value?.session === 'pre' || value?.session === 'post';
                 if (!disposed) {
-                    setQuote(value?.status !== 'unavailable' ? value : null);
+                    setQuote(headerQuoteOrNull(value));
                     setSettled(true);
                 }
             } catch {
@@ -146,6 +147,8 @@ export function CompanyHeaderQuote({
     const label = extendedQuoteLabel(quote, locale);
     const showPrice = label !== NA && quote?.price != null && isValidCurrencyCode(quoteCurrency);
     const signBase = quote?.change ?? quote?.change_percent ?? 0;
+    const basis = showPrice && quote && (quote.change != null || quote.change_percent != null) && signBase !== 0
+        ? quoteChangeBasis(quote) : null;
     // Fallback honesto: último cierre de las velas del gráfico (mismo dato que
     // pinta el gráfico), rotulado con su fecha. Nunca se presenta como precio en
     // vivo ni se rellenan métricas que la vela no trae.
@@ -165,12 +168,18 @@ export function CompanyHeaderQuote({
     const loading = !settled && !useFallback;
     // Con fallback, la divisa es la del listado; con cotización real, la suya.
     const currency: string = (useFallback ? fallbackCurrency : quoteCurrency) ?? '';
+    const datedPrevious = useFallback ? !!prev : !!(quote?.previous_close_timestamp || quote?.previous_close_date);
     const hasDatedMetrics = !!quote?.metrics_timestamp && !!quote.metrics_session;
     return (
         <div className="flex w-full flex-col gap-4" data-testid="company-header-quote">
             <div data-testid="company-header-price-block">
                 <p className="text-sm font-medium text-gray-400">{showPrice ? label : useFallback ? `${lastIsClose ? t('research.headerQuote.chartClose') : t('research.headerQuote.chartLastCandle')} · ${formatMarketDate(last!.date)}` : loading ? '\u00a0' : NA}</p>
-                {showPrice && quote ? <div><PriceProvenanceLine provenance={{ source: quote.source, timestamp: quote.timestamp }} /></div> : useFallback && last ? <div><PriceProvenanceLine provenance={{ date: last.date }} /></div> : null}
+                {priceProvenanceEnabled() ? (
+                    <div className="min-h-7">
+                        {showPrice && quote ? <PriceProvenanceLine provenance={{ source: quote.source, timestamp: quote.timestamp }} />
+                            : useFallback && last ? <PriceProvenanceLine provenance={{ date: last.date }} /> : null}
+                    </div>
+                ) : null}
                 <div className={compact ? 'min-h-10 text-3xl font-semibold tracking-tight text-gray-100 sm:min-h-12' : 'min-h-10 text-4xl font-semibold tracking-tight text-gray-100 sm:min-h-12 sm:text-5xl'} aria-busy={loading || undefined}>
                     {showPrice ? headerMoney(fmt, quote!.price, currency) : useFallback ? headerMoney(fmt, fallbackPrice, fallbackCurrency!) : loading ? (
                         <>
@@ -181,31 +190,23 @@ export function CompanyHeaderQuote({
                 </div>
                 {/* Reserve the variation row while loading, flat or unavailable.
                     Late quotes must not move content or trigger scroll anchoring. */}
-                <div className="flow-root min-h-9" data-testid="company-header-quote-status">
-                    {showPrice && quote && quote.session !== 'cerrado' && (quote.change != null || quote.change_percent != null) && signBase !== 0 ? (
-                        <div className={`mt-2 inline-flex w-fit items-center rounded-full px-2.5 py-1 text-sm font-medium ${signBase > 0 ? 'bg-emerald-500/10 text-emerald-300' : signBase < 0 ? 'bg-red-500/10 text-red-300' : 'bg-gray-800 text-gray-300'}`}>
-                            {[
-                                quote.change != null ? headerChangeMoney(fmt, quote.change, currency) : null,
-                                quote.change_percent != null ? formatPercent(quote.change_percent, { fromRatio: false, digits: 2, signDisplay: 'always' }) : null,
-                            ].filter(Boolean).join(' · ')}
-                        </div>
-                    ) : null}
-                    {showPrice && quote && quote.session === 'cerrado' && quote.price_session && quote.price_session !== 'regular' && (quote.change != null || quote.change_percent != null) && signBase !== 0 ? (
-                        // Precio post/pre-cierre con mercado cerrado: la variación
-                        // que cuadra con ESE precio es contra el cierre regular
-                        // (quote.change), etiquetada. Antes se pintaba la del
-                        // cierre diario (close_change) bajo el precio post-cierre
-                        // sin decirlo: UBER 60,49 con −0,18/−0,30 % del cierre (A22).
-                        <div data-testid="extended-change">
-                            <div className={`mt-2 inline-flex w-fit items-center rounded-full px-2.5 py-1 text-sm font-medium ${signBase > 0 ? 'bg-emerald-500/10 text-emerald-300' : 'bg-red-500/10 text-red-300'}`}>
+                <div className="flow-root min-h-9 max-[360px]:min-h-16" data-testid="company-header-quote-status">
+                    {basis && quote ? (
+                        <div data-testid={basis.regular ? 'regular-change' : 'extended-change'} className="mt-1 flex flex-wrap items-center gap-x-2 text-sm tabular-nums">
+                            <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 font-medium ${signBase > 0 ? 'bg-emerald-500/10 text-emerald-300' : signBase < 0 ? 'bg-red-500/10 text-red-300' : 'bg-gray-800 text-gray-300'}`}>
                                 {[
-                                    t('research.headerQuote.vsRegularClose'),
                                     quote.change != null ? headerChangeMoney(fmt, quote.change, currency) : null,
                                     quote.change_percent != null ? formatPercent(quote.change_percent, { fromRatio: false, digits: 2, signDisplay: 'always' }) : null,
                                 ].filter(Boolean).join(' · ')}
-                            </div>
+                            </span>
+                            <span className="leading-4 text-gray-400">
+                                {basis.regular ? t('research.headerQuote.previousClose') : t('research.headerQuote.vsRegularClose')}{' '}
+                                <span className="block sm:inline">{fmt.formatPrice(basis.price, currency)} · {quoteSessionDate(basis.day, locale)}</span>
+                            </span>
                         </div>
-                    ) : showPrice && quote && quote.session === 'cerrado' && quote.close_change_percent != null && quote.close_change_date && quote.close_change_previous_date ? (
+                    ) : showPrice && quote && quote.session === 'cerrado' && quote.price_session === 'regular'
+                        && quote.close_change_percent != null && quote.close_change_date && quote.close_change_previous_date
+                        && matchesDailyClose(quote, symbol, snapshot.currency) ? (
                         <div data-testid="close-change">
                             <div className={`mt-2 inline-flex w-fit items-center rounded-full px-2.5 py-1 text-sm font-medium ${quote.close_change_percent > 0 ? 'bg-emerald-500/10 text-emerald-300' : quote.close_change_percent < 0 ? 'bg-red-500/10 text-red-300' : 'bg-gray-800 text-gray-300'}`}>
                                 {[
@@ -240,7 +241,7 @@ export function CompanyHeaderQuote({
                     ]).map(([metricLabel, value]) => (
                         <div className="min-w-0 py-3 sm:px-3 sm:first:pl-0" key={String(metricLabel)}>
                             <dt className="text-sm text-gray-400">{t(METRIC_KEYS[String(metricLabel) as keyof typeof METRIC_KEYS])}</dt>
-                            <dd className="mt-1 break-words text-base font-medium text-gray-100">{loading ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
+                            <dd className={`mt-1 break-words text-base font-medium text-gray-100 ${metricLabel === 'Cierre anterior' && !datedPrevious ? 'pb-5' : ''}`}>{loading ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
                             {useFallback && metricLabel === 'Cierre anterior' && prev ? <dd className="break-words text-sm text-gray-400">{formatMarketDate(prev.date)}</dd> : null}
                             {!useFallback && metricLabel === 'Cierre anterior' && (quote?.previous_close_timestamp || quote?.previous_close_date) ? <dd className="break-words text-sm text-gray-400">{quote.previous_close_timestamp ? `${quoteDate(quote.previous_close_timestamp, locale)} · ${quoteTime(quote.previous_close_timestamp, locale)}` : quoteSessionDate(quote.previous_close_date, locale)}</dd> : null}
                         </div>
