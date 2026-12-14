@@ -26,7 +26,7 @@ The scheduler registers `privacy_retention` only when `RETENTION_JOB_ENABLED=tru
 
 ### Account self-service
 
-`GET /api/privacy/export` returns a tenant-scoped JSON export (profile, portfolio, theses, claims/evidence, watchlist, alerts, knowledge metadata, plan, tax and journal). It omits storage URIs, token hashes, chat IDs and raw chunks; it never queries another tenant.
+`GET /api/privacy/export` returns a tenant-scoped JSON export (profile, portfolio, theses, claims/evidence, watchlist, alerts, knowledge metadata, plan, tax, journal and the frozen daily recommendation snapshots, which cannot be recomputed from current state). It omits storage URIs, token hashes, chat IDs and raw chunks; it never queries another tenant.
 
 `DELETE /api/privacy/account` requires the signed principal plus the literal confirmation phrase. The Next.js server action first validates the typed email against the session and reauthenticates the password, then calls the backend. The backend deletes externals first (MinIO/Garage prefix and Qdrant tenant points), then runs one PostgreSQL transaction over every tenant-owned table plus `tenants`, and finally writes a `privacy_audit_events` row that survives the tenant. Better Auth deletes the Mongo `user`, `sessions` and `accounts` only after the backend returns success; all sessions are revoked. A retry is safe. If external cleanup fails, the endpoint returns 502 and does not claim success.
 
