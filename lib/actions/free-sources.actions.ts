@@ -14,7 +14,8 @@ import { isTradingHorizon } from '@/lib/profile/horizon';
 
 /**
  * Adaptadores de fuentes gratuitas sin clave, tras FREE_SOURCES_ENABLED
- * (apagado por defecto). Cada fuente falla sola: sin cifra, nunca relleno.
+ * (encendido por defecto; apagado de emergencia =0). Cada fuente falla
+ * sola: sin cifra, nunca relleno.
  * FiscalData: datos libres sin restricción. Frankfurter ruta BCE: tipos de
  * referencia diarios del BCE, no cotización en vivo.
  */
