@@ -553,7 +553,13 @@ export default async function WatchlistPage({
             </section>
         );
     };
-    const overviewSlot = <div aria-hidden="true" className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1" />;
+    const overviewSlot = (
+        <section aria-busy="true" aria-label={t('watchlist.page.overview.riskTitle')} className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5" role="status">
+            <h2 className="text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}</h2>
+            <p className="mt-2 text-sm text-gray-400">{t('common.states.loading')}</p>
+            <div aria-hidden="true" className="mt-3 h-3.5 w-full animate-pulse rounded-full bg-gray-700/70" />
+        </section>
+    );
     const overviewStreamEl = metricSort
         ? overviewEl(monitorData)
         : <Suspense fallback={overviewSlot}><MonitorStockStream promise={overviewMonitorPromise} render={overviewEl} /></Suspense>;
