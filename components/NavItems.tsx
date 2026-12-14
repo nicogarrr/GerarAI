@@ -24,7 +24,7 @@ const NavItems = () => {
         setHubOverride({path: pathname + '?' + search.toString(), hub: openHub === href ? null : href})
 
     return (
-        <ul className="flex max-w-full flex-col p-2 text-sm font-medium">
+        <ul className="flex min-h-full max-w-full flex-col p-2 text-sm font-medium">
             {NAV_SECTIONS.map((section) => (
                 <li key={section.titleKey ?? section.items[0]?.href}>
                     {showsNavSectionTitle(section) && (
@@ -47,9 +47,10 @@ const NavItems = () => {
                     </ul>
                 </li>
             ))}
-            {/* Ayuda al final del cajón móvil (A14): mismo motivo que el pie
-                del Sidebar de escritorio; solo vivía en el menú del avatar. */}
-            <li className="shrink-0 border-t border-gray-700/50 pt-2 mt-2">
+            {/* Ayuda en la esquina inferior izquierda del cajón, separada
+                de la lista principal: mt-auto la empuja al pie cuando sobra
+                alto y queda tras el scroll cuando la lista crece. */}
+            <li className="mt-auto shrink-0 border-t border-gray-700/50 pt-2">
                 <IntentLink
                     href="/help"
                     aria-current={pathname === '/help' ? 'page' : undefined}

@@ -71,16 +71,21 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
                     un clic en el titulo de seccion o en el fondo
                     cerraba el menu. */}
                 <nav
-                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                    className="flex min-h-0 flex-1 flex-col overflow-hidden"
                     aria-label={t('shell.nav.mobileAria')}
                     onClick={(event) => {
                         if ((event.target as HTMLElement).closest('a[href]')) closeDrawer();
                     }}
                 >
-                    <button type="button" className="mb-3 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-teal-300 hover:bg-gray-800" onClick={() => { closeDrawer(); openBrain(); }}>
+                    <button type="button" className="mb-3 flex min-h-11 w-full shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-teal-300 hover:bg-gray-800" onClick={() => { closeDrawer(); openBrain(); }}>
                         <BrainGlassesIcon className="h-5 w-5" />{t('brain.name')}
                     </button>
-                    <Suspense fallback={null}><NavItems /></Suspense>
+                    {/* Zona desplazable con alto definido: NavItems usa
+                        min-h-full + mt-auto para dejar Ayuda abajo a la
+                        izquierda sin pegarla a la lista principal. */}
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                        <Suspense fallback={null}><NavItems /></Suspense>
+                    </div>
                 </nav>
             </DialogPortalContainerProvider>
         </dialog>,

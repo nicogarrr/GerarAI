@@ -74,6 +74,15 @@ describe('NavItems', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Desplegar Explorar' }));
         expect(screen.getByRole('link', { name: 'Watchlist' })).toBeInTheDocument();
     });
+    it('Ayuda queda empujada al pie izquierdo del cajón (mt-auto), separada de Comunidad', () => {
+        const { container } = render(<NavItems />);
+        const help = screen.getByRole('link', { name: 'Ayuda' });
+        expect(help).toHaveAttribute('href', '/help');
+        expect(container.querySelector('ul')?.className).toContain('min-h-full');
+        expect(help.closest('li')?.className).toContain('mt-auto');
+        const links = [...container.querySelectorAll('a')];
+        expect(links[links.length - 1]).toBe(help);
+    });
     it('los destinos del antiguo menú superior viven como hijos del menú (sin perder enlaces)', () => {
         render(<NavItems />);
         // Antes solo existían en el subnav superior (SectionNav/HubNav,

@@ -137,25 +137,24 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                             </li>
                         );
                     })}
-                        {/* Ayuda al final del menú (A14), dentro de la zona
-                            desplazable: como pie fijo tapaba los últimos
-                            destinos del menú al desplazarlo. Fuera de
-                            NAV_SECTIONS a propósito: es apoyo, no un
-                            destino principal. */}
-                        <li className="mt-2 border-t border-gray-700/50 pt-2">
-                            <IntentLink
-                                href="/help"
-                                aria-label={t('nav.items.ayuda')}
-                                title={collapsed ? t('nav.items.ayuda') : undefined}
-                                aria-current={pathname === '/help' ? 'page' : undefined}
-                                className={linkClasses(pathname === '/help', collapsed, 'text-sm')}
-                            >
-                                <CircleHelp aria-hidden="true" className={`h-4 w-4 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
-                                {!collapsed && <span className="truncate">{t('nav.items.ayuda')}</span>}
-                            </IntentLink>
-                        </li>
                 </ul>
             </nav>
+
+            {/* Ayuda en la esquina inferior izquierda, separada de la
+                lista principal. El pie ocupa su propio espacio (shrink-0)
+                y la navegación desplaza por encima: no tapa destinos. */}
+            <div data-sidebar-footer className="mt-auto shrink-0 border-t border-gray-700/50 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+                <IntentLink
+                    href="/help"
+                    aria-label={t('nav.items.ayuda')}
+                    title={collapsed ? t('nav.items.ayuda') : undefined}
+                    aria-current={pathname === '/help' ? 'page' : undefined}
+                    className={linkClasses(pathname === '/help', collapsed, 'text-sm')}
+                >
+                    <CircleHelp aria-hidden="true" className={`h-4 w-4 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
+                    {!collapsed && <span className="truncate">{t('nav.items.ayuda')}</span>}
+                </IntentLink>
+            </div>
         </aside>
     );
 }

@@ -24,7 +24,7 @@ describe('Sidebar (navegación de escritorio)', () => {
         // En /inicio ningún hub con hijos está abierto: nada de 33 filas planas.
         expect(hrefs()).toEqual([
             '/inicio', '/portfolio', '/discover', '/mercados', '/research',
-            '/propicks/estrategias', '/comunidad', '/help',
+            '/propicks/estrategias', '/comunidad',
         ]);
         // Cada chevron despliega solo su hub (Biblioteca, hija de
         // Investigación, incluida); la demo ya no vive en el lateral.
@@ -47,15 +47,20 @@ describe('Sidebar (navegación de escritorio)', () => {
         }
     });
 
-    it('Ayuda vive al final del menú desplazable, sin pie fijo que lo tape (A14)', () => {
-        render(<Sidebar collapsed={false} />);
+    it('Ayuda vive abajo a la izquierda, en el pie y fuera de la lista principal', () => {
+        const { container } = render(<Sidebar collapsed={false} />);
         const help = screen.getByRole('link', { name: 'Ayuda' });
         expect(help).toHaveAttribute('href', '/help');
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
-        // Dentro de la zona con scroll: ningún elemento fijo sobre el menú.
-        expect(nav.contains(help)).toBe(true);
-        const links = [...nav.querySelectorAll('a')];
-        expect(links[links.length - 1]).toBe(help);
+        expect(nav.contains(help)).toBe(false);
+        const footer = container.querySelector('[data-sidebar-footer]');
+        expect(footer).not.toBeNull();
+        expect(footer?.contains(help)).toBe(true);
+        expect(footer?.className).toContain('mt-auto');
+        expect(footer?.className).toContain('shrink-0');
+        // Último elemento del aside: esquina inferior, no tras Comunidad.
+        const aside = container.querySelector('aside');
+        expect(aside?.lastElementChild).toBe(footer);
     });
 
     it('a ≤900px se pliega a iconos aunque la preferencia sea expandido', () => {
