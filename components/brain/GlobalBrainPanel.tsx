@@ -399,16 +399,22 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // El intento fallido se ve mientras se corrige, pero no es historial
     // para el modelo ni debe duplicarse al reenviar la pregunta.
     const failedAttempt = useRef<BrainMessage[]>([]);
-    const availabilityBlocksSend = !isKnowledgeMode && (availability.checking || (
-        availability.status ? !availability.status.can_start : !availability.canStart && !availability.failed
-    ));
+    // Un estado ya conocido manda sobre «comprobando»: al revalidar una pausa
+    // confirmada el envío sigue bloqueado por la pausa (con su motivo y su
+    // renovación), no por una comprobación genérica; y si el estado conocido
+    // permitía enviar (degradado), revalidar no lo bloquea — el preflight de
+    // handleSend vuelve a leer antes de gastar cuota. «Comprobando» solo
+    // bloquea cuando aún no se conoce ningún estado.
+    const availabilityBlocksSend = !isKnowledgeMode && (availability.status
+        ? !availability.status.can_start
+        : availability.checking || (!availability.canStart && !availability.failed));
     const blockedCopy = (status: NonNullable<typeof availability.status>) => {
         const reasonKey = aiAvailabilityReasonKey(status);
         return reasonKey ? t(reasonKey) : status.state === 'off'
             ? t('brain.aiAvailability.off') : t('brain.aiAvailability.paused');
     };
-    const availabilityReason = availability.checking ? t('brain.aiAvailability.checking')
-        : availability.status ? blockedCopy(availability.status) : t('brain.aiAvailability.unknown');
+    const availabilityReason = availability.status ? blockedCopy(availability.status)
+        : availability.checking ? t('brain.aiAvailability.checking') : t('brain.aiAvailability.unknown');
 
     // 429 con el chat ya lanzado: la acción propaga motivo y espera; la
     // burbuja los compone aquí con el mismo formateador del pie.
@@ -635,15 +641,24 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     }, [lastQuestion, loading, setTimedOut]);
 
     // Panel: lateral derecho a toda altura en escritorio; hoja sobre la
-    // BottomNav en móvil. En escritorio el drawer era de 420 px y tapaba el
-    // contenido: 560 px desde md y 640 px desde
-    // lg; en móvil sigue siendo hoja a todo el ancho (inset-x-2).
+    // BottomNav en móvil. Ancho acotado (480 px desde md, 560 px desde lg,
+    // nunca más que el viewport menos 2 rem) para no tapar media pantalla
+    // en anchos intermedios; quien necesite más tiene el botón de maximizar.
+    // En móvil suma el safe-area lateral (notch en horizontal) y deja la
+    // BottomNav libre abajo: bottom 5 rem = barra (3,5 rem) + hueco.
     const panel = (
         <MarkdownLoadingRegisterContext.Provider value={registerMarkdownLoading}>
         <dialog
             ref={setDialogRef}
             aria-labelledby="global-brain-title"
             aria-busy={loading}
+            onClick={(event) => {
+                // Tocar fuera cierra (en móvil no hay Escape y la X queda
+                // lejos del pulgar): el clic en el backdrop del diálogo
+                // modal llega con target === el propio <dialog>; los clics
+                // dentro (incluidos popovers portados al diálogo) no.
+                if (event.target === event.currentTarget) closePanel();
+            }}
             className={`[&_[data-slot=popover-content]]:min-w-56 fixed z-50 m-0 h-auto w-auto max-h-none max-w-none open:flex flex-col rounded-lg border border-indigo-500/30 p-0 text-card-foreground shadow-2xl transition-all duration-300 motion-reduce:transition-none [&:modal]:overscroll-contain backdrop:bg-transparent backdrop:overflow-hidden backdrop:overscroll-contain ${isMaximized
             ? // Maximizado el panel cubre casi toda la pantalla: fondo sólido,
               // sin transparencia; con /95 la barra inferior se veía detrás
@@ -653,8 +668,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
               // Con el tour en marcha la tarjeta vive abajo (móvil) o a la
               // izquierda (escritorio): el panel deja ese sitio libre en
               // vez de quedar tapado por ella (solape onboarding/Cerebro).
-              ? 'inset-x-2 bottom-[calc(17.5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[380px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)]'
-              : 'inset-x-2 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[560px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)] lg:w-[640px]'
+              ? 'left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(17.5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:left-auto md:top-0 md:bottom-0 md:right-0 md:w-[min(380px,calc(100vw-2rem))] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)]'
+              : 'left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:left-auto md:top-0 md:bottom-0 md:right-0 md:w-[min(480px,calc(100vw-2rem))] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)] lg:w-[min(560px,calc(100vw-2rem))]'
             }`}
         >
             <DialogPortalContainerProvider value={portalContainer}>
