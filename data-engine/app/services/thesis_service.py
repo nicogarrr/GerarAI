@@ -1464,6 +1464,31 @@ class ThesisService:
         )
         _phase("run_valuation")
         valuation = self.valuation_service.value_company(db, company)
+        # Coherencia de precio: si la valoración trae valor justo pero
+        # perdió el precio (p. ej. divisa no probada en su camino), se
+        # resuelve el precio de mercado fechado y se deja constancia;
+        # la tesis no puede decir «falta precio» habiendo cierre.
+        if valuation.get("current_price") is None and isinstance(
+            valuation.get("expected_value"), (int, float)
+        ):
+            try:
+                from app.services.valuation_service import resolve_model_price
+
+                resolved = resolve_model_price(db, company.id)
+                if resolved is not None and resolved.currency_origin == "declared":
+                    valuation["current_price"] = resolved.value
+                    valuation.setdefault("trace", {})["price_backfilled_for_thesis"] = {
+                        "value": resolved.value,
+                        "currency": resolved.currency,
+                        "as_of": resolved.as_of.isoformat() if resolved.as_of else None,
+                        "source": resolved.source,
+                    }
+            except Exception as exc:  # noqa: BLE001 - el precio no rompe la tesis
+                logger.warning(
+                    "precio de tesis no resuelto para %s: %s",
+                    company.ticker,
+                    type(exc).__name__,
+                )
         _apply_thesis_consensus(valuation, expert_pipeline)
         _store_thesis_experts(db, company, expert_pipeline)
         # Los KPIs operativos del marco sin dato ya no despublican la
@@ -2049,6 +2074,19 @@ class ThesisService:
                     "pero la valoración no es calculable con los datos actuales: "
                     f"{motivo}, así que no hay un valor justo contra el "
                     "que contrastarla. Se declara, no se inventa."
+                )
+            # Coherencia tesis/valoración (auditoría 2026-12-14, NVDA):
+            # si la valoración SÍ produjo valor justo, decir «falta el
+            # precio» a secas contradice la ficha. Lo que falta es un
+            # precio comparable fechado contra el que contrastarlo.
+            expected = valuation.get("expected_value")
+            if isinstance(expected, (int, float)) and expected > 0:
+                return (
+                    "La valoración produce un valor justo, pero no hay un "
+                    "precio comparable fechado en esta generación contra el "
+                    "que contrastarlo: el potencial queda N/D hasta que "
+                    "haya precio de mercado verificable. No es un fallo de "
+                    "la valoración; es el contraste el que falta."
                 )
             return (
                 "Hipótesis en formación: faltan datos de mercado (precio) "

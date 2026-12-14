@@ -250,6 +250,16 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
           {partialCoverage ? <>{' · '}<span className="font-medium text-gray-300">{ti('research.moat.method.partialCoverage')}</span></> : null}
         </> : null}
       </p>
+      {moat.inferred_context?.revenue ? <div className="mt-3 border-t border-gray-800 pt-3">
+        <p className="text-sm font-medium text-gray-200">{ti('research.moat.method.inferredTitle')} <span className="text-xs uppercase text-gray-500">INFERIDO</span></p>
+        <p className="mt-1 text-xs leading-5 text-gray-500">{ti('research.moat.method.inferredNote')}</p>
+        <ul className="mt-2 space-y-1 text-sm text-gray-300">
+          <li>{ti('research.moat.method.revenue', { year: moat.inferred_context.revenue.fiscal_year })}: {new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { notation: 'compact', maximumFractionDigits: 1 }).format(moat.inferred_context.revenue.value)} {moat.inferred_context.revenue.unit}</li>
+          {moat.inferred_context.operating_margin !== null ? <li>{ti('research.moat.method.operatingMargin')}: {new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'percent', maximumFractionDigits: 1 }).format(moat.inferred_context.operating_margin)}</li> : null}
+          {moat.inferred_context.roe !== null ? <li>{ti('research.moat.method.roe')}: {new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'percent', maximumFractionDigits: 1 }).format(moat.inferred_context.roe)}</li> : null}
+          <li className="text-gray-400">{ti('research.moat.method.tamLowerBound')}</li>
+        </ul>
+      </div> : null}
       {aggregate.excluded_categories.length ? <details className="mt-2">
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{ti('research.moat.method.unevaluatedTitle')}</summary>
         <ul className="mt-1 space-y-1 text-sm leading-6 text-gray-400">

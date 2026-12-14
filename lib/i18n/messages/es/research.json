@@ -952,6 +952,12 @@
       "evaluatedCount": "{evaluated} de {total} categorías con puntuación trazable",
       "coverage": "cobertura {percent}",
       "partialCoverage": "parcial: menos del 90 % de categorías con evidencia",
+      "inferredTitle": "Contexto inferido de datos reportados",
+      "inferredNote": "Inferido, no es la puntuación de foso: escala y márgenes del último ejercicio reportado.",
+      "revenue": "Ingresos {year}",
+      "operatingMargin": "Margen operativo",
+      "roe": "ROE",
+      "tamLowerBound": "TAM ≥ ingresos (cota inferior inferida; TAM N/D sin fuente de mercado)",
       "unevaluatedTitle": "Consideradas y no puntuadas",
       "version": "Método de evidencia v{version}",
       "link": "Ver la política completa en Metodología"

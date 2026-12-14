@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.tenancy import session_tenant_id, tenant_filters
-from app.models import Claim, ClaimEvidence, Company, Position, ThesisSection, ThesisVersion
+from app.models import Claim, ClaimEvidence, Company, FinancialFact, Position, ThesisSection, ThesisVersion
 
 
 def completeness_gate_enabled() -> bool:
@@ -389,6 +389,50 @@ def _position_block(
     )
 
 
+def _bank_sector_block(db: Session, company: Company) -> CompletenessBlock:
+    """Bloque sectorial bancario: sin CET1/NPL/ROTE/NIM/eficiencia/TBV
+    la tesis de un banco NO está completa (auditoría 2026-12-14: SAN
+    decía que no faltaban capas faltando el CET1). No aplicable al
+    resto de sectores."""
+    from app.services.bank_sector import BANK_CORE_METRICS, is_bank_company
+
+    if not is_bank_company(company):
+        return CompletenessBlock(
+            key="bank_sector_metrics",
+            label_es="Métricas sectoriales bancarias",
+            label_en="Bank sector metrics",
+            present=False,
+            applicable=False,
+            detail_es="no es un banco",
+            detail_en="not a bank",
+            searched_es="marco de empresa resuelto",
+            searched_en="resolved company framework",
+        )
+    present_metrics = set(
+        db.scalars(
+            select(FinancialFact.metric)
+            .where(
+                *tenant_filters(db, FinancialFact),
+                FinancialFact.company_id == company.id,
+                FinancialFact.metric.in_([metric for metric, _ in BANK_CORE_METRICS]),
+            )
+            .distinct()
+        ).all()
+    )
+    missing = [label for metric, label in BANK_CORE_METRICS if metric not in present_metrics]
+    return CompletenessBlock(
+        key="bank_sector_metrics",
+        label_es="Métricas sectoriales bancarias",
+        label_en="Bank sector metrics",
+        present=not missing,
+        applicable=True,
+        detail_es="completo" if not missing else "falta: " + ", ".join(missing),
+        detail_en="complete" if not missing else "missing: " + ", ".join(missing),
+        searched_es="facts financieros de CET1, morosidad, ROTE, margen de intereses, eficiencia y valor tangible",
+        searched_en="financial facts for CET1, NPL, ROTE, net interest margin, efficiency and tangible book",
+    )
+
+
 def evaluate_thesis_completeness(
     db: Session,
     company: Company,
@@ -425,6 +469,7 @@ def evaluate_thesis_completeness(
         _milestones_block(db, thesis, headings),
         _risks_block(thesis, headings),
         _position_block(db, company, include_position=include_position),
+        _bank_sector_block(db, company),
     )
     if quality:
         # Import perezoso: el estándar importa CompletenessBlock de aquí.

@@ -33,6 +33,12 @@ export type RedFlagsResponse = {
   ticker: string;
   flags: RedFlag[];
   summary: { total: number; alertas: number; sin_datos: number; no_aplica: number };
+  sector_model?: {
+    key: string;
+    complete: boolean | null;
+    missing_core_metrics: string[];
+    note: string | null;
+  };
 };
 
 /**

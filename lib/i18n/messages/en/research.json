@@ -952,6 +952,12 @@
       "evaluatedCount": "{evaluated} of {total} categories with traceable scoring",
       "coverage": "{percent} coverage",
       "partialCoverage": "partial: under 90% of categories evidenced",
+      "inferredTitle": "Inferred context from reported data",
+      "inferredNote": "Inferred, not the moat score: scale and margins from the latest reported year.",
+      "revenue": "Revenue {year}",
+      "operatingMargin": "Operating margin",
+      "roe": "ROE",
+      "tamLowerBound": "TAM ≥ revenue (inferred lower bound; TAM n/a without a market source)",
       "unevaluatedTitle": "Considered but not scored",
       "version": "Evidence method v{version}",
       "link": "Read the full policy in Methodology"

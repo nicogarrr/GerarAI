@@ -28,10 +28,7 @@ from app.models import (
     ResearchAlert,
     ThesisVersion,
 )
-from app.services.peer_comparison_service import (
-    DEFAULT_PEER_METRICS,
-    PeerComparisonService,
-)
+from app.services.peer_comparison_service import PeerComparisonService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.risk_service import RiskService
 
@@ -588,7 +585,7 @@ class WorkProductService:
                     db,
                     company,
                     limit=8,
-                    metrics=DEFAULT_PEER_METRICS,
+                    metrics=None,  # modelo sectorial: banco != industrial
                     refresh=False,
                 ),
             }

@@ -5,6 +5,7 @@ import { canShowThesisText } from '@/components/research/ThesisSummary';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import { thesisMoney, thesisEps } from '@/lib/research/thesis-number-format';
 import { thesisScenarioDisplay } from '@/lib/research/listed-share-values';
+import { displayProbabilitiesPercent } from '@/lib/research/scenario-probabilities';
 import { createFormatters, isValidCurrencyCode, type Formatters, marginOfSafetyDisplay, NA, naFor } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
@@ -239,6 +240,9 @@ export default function ThesisMemo({
   const hideFigures = cashBurn || !canShowThesisText(thesis, model);
   const withheldReason = modelBlocked ? model?.publishable === false ? t('research.memo.withheldNotPublishable') : t('research.memo.withheldUnverified') : t('research.memo.withheldNotPublished');
   const probabilities = thesis.scenario_probabilities ?? {};
+  // Enteros que suman 100 exacto (mayor resto): redondear cada una por
+  // su cuenta daba 13+64+24=101.
+  const displayProbabilities = displayProbabilitiesPercent(probabilities);
   // Missing provenance stays unknown even against an older backend returning raw margin.
   const knownMargin = thesis.valuation_basis?.margin_of_safety_convention === 'discount_to_value_v1';
   const archivedMargin = thesis.archived_margin_of_safety ?? thesis.margin_of_safety;
@@ -390,9 +394,9 @@ export default function ThesisMemo({
               liveQuoteCaption(liveQuote, currency, locale, t, formatUserDate),
             ].filter(Boolean).join(' · ') || null}
           />
-          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bear${scenarios.label}`} value={scenarios.values.bear} currency={currency} probability={probabilities['bear']} glossaryKey="bear" />
-          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Base${scenarios.label}`} value={scenarios.values.base} currency={currency} probability={probabilities['base']} highlight glossaryKey="base" />
-          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bull${scenarios.label}`} value={scenarios.values.bull} currency={currency} probability={probabilities['bull']} glossaryKey="bull" />
+          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bear${scenarios.label}`} value={scenarios.values.bear} currency={currency} probability={displayProbabilities ? displayProbabilities.bear / 100 : probabilities['bear']} glossaryKey="bear" />
+          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Base${scenarios.label}`} value={scenarios.values.base} currency={currency} probability={displayProbabilities ? displayProbabilities.base / 100 : probabilities['base']} highlight glossaryKey="base" />
+          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bull${scenarios.label}`} value={scenarios.values.bull} currency={currency} probability={displayProbabilities ? displayProbabilities.bull / 100 : probabilities['bull']} glossaryKey="bull" />
           <ScenarioCell formatPercent={formatPercent} locale={locale} label={`${t('research.memo.expectedValue')}${scenarios.label}`} value={scenarios.values.expected} currency={currency} />
           <div className="rounded-lg border border-gray-800 bg-black/20 p-3">
             <div className="text-xs uppercase text-gray-500">

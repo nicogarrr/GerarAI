@@ -17,6 +17,7 @@ from app.models import CalculatedMetric, Company
 from app.services.inferred_input_service import InferredInputService, pick_rate_pair
 from app.valuation.adr_ratios import table_adr_ratio
 from app.valuation.financial_snapshot import FinancialSnapshot, FinancialSnapshotBuilder
+from app.valuation.guardrails import apply_valuation_guardrails
 from app.valuation.moat_framework import empty_moat_framework
 from app.valuation.scenario_definitions import ScenarioDefinition
 
@@ -766,6 +767,11 @@ def apply_publication_blockers(result: dict[str, Any]) -> dict[str, Any]:
     (thesis, red team, snapshot, persistence) treats as "this is final".
     """
     result = normalize_negative_scenarios(result)
+    # Guardarraíles de valoración (auditoría 2026-12-14): probabilidades
+    # que suman 100 al mostrarse, bajista por encima del precio declarado
+    # y potencial > +100 % sin evidencia fuerte bloqueado. Va aquí, el
+    # punto común de salida, para que ningún motor se lo salte.
+    result = apply_valuation_guardrails(result)
     blockers = [
         str(item).strip()
         for item in (result.get("publication_blockers") or [])

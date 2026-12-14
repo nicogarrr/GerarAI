@@ -12,6 +12,7 @@ from app.core.sql_chunks import sql_in_chunks
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact, PeerRelationship
 from app.models.entities import InstrumentReference
+from app.services.bank_sector import BANK_PEER_METRICS, is_bank_company
 from app.services.cross_sectional_scoring import robust_z
 from app.services.metric_calculation_service import METRIC_DEFINITIONS, MetricCalculationService, MetricResult
 from app.services.research_quality import peer_benchmark_quality
@@ -272,7 +273,11 @@ class PeerComparisonService:
         metrics: list[str] | None = None,
         refresh: bool = False,
     ) -> dict:
-        metric_names = [metric for metric in (metrics or DEFAULT_PEER_METRICS) if metric in METRIC_DEFINITIONS]
+        # Comparables bancarios (auditoría 2026-12-14, SAN): pedir a un
+        # banco margen bruto/FCF/ROIC/deuda-EBITDA vaciaba la tabla; sin
+        # métricas explícitas un banco se compara por ROE/ROA/margen neto.
+        default_metrics = BANK_PEER_METRICS if metrics is None and is_bank_company(company) else DEFAULT_PEER_METRICS
+        metric_names = [metric for metric in (metrics or default_metrics) if metric in METRIC_DEFINITIONS]
         peers, basis, selection_trace = self._find_peers(db, company, limit)
         participants = [company, *peers]
         # Write/refresh retains its existing per-company transaction lifecycle.

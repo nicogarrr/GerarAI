@@ -28,6 +28,9 @@ export function RedFlagsPanel({ data, locale = DEFAULT_LOCALE }: { data: RedFlag
       <p className="text-sm text-gray-300">
         {t('research.redFlags.summary', { alerts: summary.alertas, missing: summary.sin_datos, notApplicable: summary.no_aplica })}
       </p>
+      {data.sector_model?.note ? (
+        <p className="mt-2 text-sm leading-6 text-amber-200/90">{data.sector_model.note}</p>
+      ) : null}
       <ul className="mt-3 space-y-3">
         {data.flags.map((flag) => (
           <li key={flag.key} className="rounded-lg border border-gray-800 p-3">

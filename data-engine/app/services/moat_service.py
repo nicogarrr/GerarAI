@@ -19,6 +19,7 @@ from app.models import Company, MoatAssessment
 from app.services.claim_scope import live_claims
 from app.services.moat_checklist import moat_checklist
 from app.services.moat_classification import classify_result
+from app.services.moat_inferred_context import moat_inferred_context
 from app.services.moat_profile import MARKET_STRUCTURE_LABELS, market_structure, moat_evidence_context
 from app.services.source_hierarchy_service import SOURCE_TIERS
 from app.valuation.moat_framework import (
@@ -276,6 +277,10 @@ class MoatService:
             }
         )
         result["qualitative_checklist"] = moat_checklist(db, company)
+        # Contexto inferido etiquetado (escala/márgenes/TAM cota
+        # inferior) desde facts reportados: una megacap no queda solo
+        # en «no evaluable» sin decir lo que los datos sí muestran.
+        result["inferred_context"] = moat_inferred_context(db, company)
         return classify_result(result)
 
     def assess(
@@ -376,6 +381,7 @@ class MoatService:
             "basis": structure_basis,
         }
         result["qualitative_checklist"] = moat_checklist(db, company)
+        result["inferred_context"] = moat_inferred_context(db, company)
         return classify_result(result)
 
     def _persist(
