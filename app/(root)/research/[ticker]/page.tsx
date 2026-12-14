@@ -27,7 +27,6 @@ import { changeSummaryText } from '@/lib/research/change-copy';
 import { ownershipLimitations } from '@/lib/research/ownership-display';
 import MobileCollapse from '@/components/ui/mobile-collapse';
 import { InfoTip } from '@/components/ui/info-tip';
-import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
 import CompanyActionsMenu from '@/components/research/CompanyActionsMenu';
 import { BrainAskForm, ChangesFeed, ThesisApproveButton, ThesisAudioPlayer, ThesisExportMenu, ThesisWatchPanel, TranscriptPdfButton } from '@/components/research/FichaViewLazy';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
@@ -203,7 +202,8 @@ import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
 import { DcfReconciliationExplanation } from '@/components/research/DcfReconciliationExplanation';
 import { ValuationPriceScenarioCards } from '@/components/research/ValuationPriceScenarioCards';
-import { baseAssumptionsText, blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList, scenarioWarningLines } from '@/lib/research/valuation-display';
+import { ValuationEvidence } from '@/components/research/ValuationEvidence';
+import { blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList } from '@/lib/research/valuation-display';
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
@@ -511,7 +511,6 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
   const engineNotice = typeof valuation.trace?.notice === 'string' ? valuation.trace.notice : null;
   const notPublishable = valuation.status !== 'ok' || valuation.publishable === false;
   const scenarioNotes = scenarioNotesList(valuation.scenario_notes);
-  const scenarioWarnings = scenarioWarningLines(valuation.trace, locale);
   const reverseText = reverseDcfText(valuation.reverse_dcf, locale);
   const impliedGrowth = impliedGrowthText(valuation.implied_growth, locale);
   const methodView = valuationMethodView(valuation);
@@ -520,7 +519,6 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
     ? methodView.range : null;
   const trackRecord = trackRecordText(valuation.track_record, locale);
   const sbcLine = sbcAdjustmentText(valuation.sbc_adjustment, locale);
-  const assumptionsText = baseAssumptionsText(valuation.trace, locale);
   // Reconciliación DCF (#7852): el oficial es el ponderado por escenarios,
   // no la base. Solo en la rama publicable: con la valoración bloqueada no
   // se puede presentar una cifra como oficial.
@@ -535,9 +533,27 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
     method: methodText,
     status: label(valuation.status ?? 'unknown', t, locale),
   });
+  const evidence = (
+    <ValuationEvidence trace={valuation.trace} locale={locale}>
+      {scenarioNotes.length ? (
+        <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
+          {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
+        </ul>
+      ) : null}
+      {reverseText ? <p className="text-sm leading-6 text-gray-400">{reverseText}</p> : null}
+      {impliedGrowth ? <p className="text-sm leading-6 text-gray-400">{impliedGrowth}</p> : null}
+      {trackRecord ? <p className="text-sm leading-6 text-gray-400">{trackRecord}</p> : null}
+      {sbcLine ? <p className="text-sm leading-6 text-gray-400">{sbcLine}</p> : null}
+      <p className="text-sm leading-6 text-gray-400">
+        {valuationHead}{' '}
+        {notPublishable ? t('research.ficha.persistedNoteGuidance') : t('research.ficha.persistedNote')}{' '}
+        {t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}
+      </p>
+    </ValuationEvidence>
+  );
   if (notPublishable) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 [overflow-wrap:anywhere]">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} guidance priceOnly />
         </div>
@@ -550,39 +566,22 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
           {missingInputs.length ? <p className="mt-2">{t('research.ficha.missingInputs', { list: missingInputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
           {engineNotice ? <p className="mt-2 text-gray-400">{t('research.ficha.engineNote', { note: engineNoticeText(engineNotice, locale) })}</p> : null}
         </div>
-        <div className="grid grid-cols-1 gap-4 opacity-60 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 opacity-60 sm:grid-cols-3 sm:gap-4">
           <ValuationPriceScenarioCards price={null} trace={valuation.trace} locale={locale} guidance />
         </div>
-        <MethodologyDisclosure>
-          {scenarioNotes.length ? (
-            <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
-              {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
-            </ul>
-          ) : null}
-          {scenarioWarnings.length ? (
-            <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
-              {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
-            </ul>
-          ) : null}
-          {reverseText ? <p className="text-sm leading-6 text-gray-400">{reverseText}</p> : null}
-          {impliedGrowth ? <p className="text-sm leading-6 text-gray-400">{impliedGrowth}</p> : null}
-          {trackRecord ? <p className="text-sm leading-6 text-gray-400">{trackRecord}</p> : null}
-          {sbcLine ? <p className="text-sm leading-6 text-gray-400">{sbcLine}</p> : null}
-          {assumptionsText ? <p className="text-sm leading-6 text-gray-400">{assumptionsText}</p> : null}
-          <p className="text-sm leading-6 text-gray-400">{valuationHead}{' '}{t('research.ficha.persistedNoteGuidance')}{' '}{t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}</p>
-        </MethodologyDisclosure>
+        {evidence}
       </div>
     );
   }
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="@container space-y-3 [overflow-wrap:anywhere]">
+      <div className="grid grid-cols-1 gap-3 @[17rem]:grid-cols-2 @[54rem]:grid-cols-4 sm:gap-4">
         <ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} />
       </div>
       {reconciliation ? (
         <div className="rounded-lg border border-teal-900/60 bg-teal-950/20 p-3" data-testid="dcf-reconciliation">
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-200">{t('research.ficha.dcfReconciliationTitle')}</p>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-gray-100">{fmt.formatMoney(reconciliation.official, reconciliation.currency)}</p>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-gray-100 @max-[17rem]:text-xl">{fmt.formatMoney(reconciliation.official, reconciliation.currency)}</p>
           <p className="mt-1 text-sm text-gray-400">{t(reconciliation.shareBasis === 'adr' ? 'research.ficha.dcfReconciliationPerAdr' : 'research.ficha.dcfReconciliationPerShare')}</p>
           {reconciliation.range ? (
             <p className="mt-1 text-sm text-gray-400">{t('research.ficha.dcfReconciliationRange', { low: fmt.formatMoney(reconciliation.range[0], reconciliation.currency), high: fmt.formatMoney(reconciliation.range[1], reconciliation.currency) })}</p>
@@ -604,24 +603,7 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
           {methodView.priceImplies ? <p className="text-gray-400">{t('research.ficha.methodPriceImplies', { text: methodView.priceImplies })}</p> : null}
         </div>
       ) : null}
-      <MethodologyDisclosure>
-        {scenarioNotes.length ? (
-          <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
-            {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
-          </ul>
-        ) : null}
-        {scenarioWarnings.length ? (
-          <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
-            {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
-          </ul>
-        ) : null}
-        {reverseText ? <p className="text-sm leading-6 text-gray-400">{reverseText}</p> : null}
-        {impliedGrowth ? <p className="text-sm leading-6 text-gray-400">{impliedGrowth}</p> : null}
-        {trackRecord ? <p className="text-sm leading-6 text-gray-400">{trackRecord}</p> : null}
-        {sbcLine ? <p className="text-sm leading-6 text-gray-400">{sbcLine}</p> : null}
-        {assumptionsText ? <p className="text-sm leading-6 text-gray-400">{assumptionsText}</p> : null}
-        <p className="text-sm leading-6 text-gray-400">{valuationHead}{' '}{t('research.ficha.persistedNote')}{' '}{t('research.ficha.inputPeriods', { periods: periods ? periods : fmt.na })}</p>
-      </MethodologyDisclosure>
+      {evidence}
     </div>
   );
 }
