@@ -43,15 +43,20 @@ def _seed_position(tenant_ext: str, *, with_base_value: bool, ticker_suffix: str
     tenant_row = db.query(Tenant).filter(Tenant.external_id == tenant_ext).one()
     db.info["tenant_id"] = tenant_row.id
     suffix = uuid4().hex[:4].upper()
+    # Sin valor en base DE VERDAD: nativo USD con base EUR y sin ledger.
+    # Una EUR/EUR sin market_value_base ya no es no_base_value: su valor
+    # canonico se deriva del nativo (fuente unica P0, como Inicio/Cartera).
+    currency = "EUR" if with_base_value else "USD"
     company = Company(
         ticker=f"FRC{ticker_suffix}{suffix}", name="Forecast route test co",
-        exchange="TEST", currency="EUR", company_type="stock", valuation_model="dcf",
+        exchange="TEST", currency=currency, company_type="stock", valuation_model="dcf",
     )
     db.add(company)
     db.flush()
     db.add(Position(
         company_id=company.id, quantity=Decimal("10"), average_cost=Decimal("90"),
-        market_price=Decimal("100"), market_value=Decimal("1000"), currency="EUR",
+        market_price=Decimal("100"), market_value=Decimal("1000"), currency=currency,
+        base_currency="EUR",
         market_value_base=(Decimal("1000") if with_base_value else None),
     ))
     db.commit()
