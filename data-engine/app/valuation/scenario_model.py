@@ -12,12 +12,39 @@ class Scenario:
 
 
 def probability_weighted_value(scenarios: list[Scenario]) -> dict:
+    """Valor ponderado por escenarios, sin renormalizar en silencio.
+
+    Solo se renormaliza el redondeo (suma en 1 ±
+    ``PROBABILITY_SUM_TOLERANCE``). Una suma como 0,3 no es un reparto:
+    renormalizarla a tercios cambiaba el valor justo sin aviso
+    (re-auditoría 2026-12-14, P0-3), así que es ``ValueError`` y quien
+    llama decide el respaldo declarado. Probabilidades negativas, > 1 o
+    no finitas también.
+    """
     if not scenarios:
         raise ValueError("at least one scenario is required")
 
+    from app.valuation.guardrails import PROBABILITY_SUM_TOLERANCE
+
+    for scenario in scenarios:
+        probability = scenario.probability
+        if (
+            isinstance(probability, bool)
+            or not isinstance(probability, (int, float))
+            or not isfinite(probability)
+            or not 0.0 <= probability <= 1.0
+        ):
+            raise ValueError(
+                f"scenario {scenario.name!r} probability {probability!r} "
+                "is outside [0, 1]"
+            )
     probability_sum = sum(s.probability for s in scenarios)
-    if probability_sum <= 0:
-        raise ValueError("scenario probabilities must be positive")
+    if abs(probability_sum - 1.0) > PROBABILITY_SUM_TOLERANCE:
+        raise ValueError(
+            f"scenario probabilities sum to {probability_sum:.4g}, not 1 "
+            f"(±{PROBABILITY_SUM_TOLERANCE:g} rounding tolerance); "
+            "refusing to renormalize silently"
+        )
 
     normalized = [
         Scenario(s.name, s.probability / probability_sum, s.value_per_share) for s in scenarios
@@ -71,8 +98,10 @@ def build_reconciliation(
     from app.valuation.guardrails import (
         display_probabilities_percent,
         normalize_probabilities,
+        scenario_probabilities_issue,
     )
 
+    probabilities_issue = scenario_probabilities_issue(probabilities)
     normalized = normalize_probabilities(probabilities)
     probs = normalized or {
         name: _finite((probabilities or {}).get(name))
@@ -134,6 +163,11 @@ def build_reconciliation(
         "expected_value": official,
         "scenario_probabilities": probs,
         "scenario_probabilities_display_percent": display_percent,
+        # Reparto no utilizable: declarado aquí y bloqueado en
+        # guardrails (``scenario_probabilities_invalid``); el ponderado
+        # no se presenta como firme con unas probabilidades que no
+        # suman 1.
+        "scenario_probabilities_issue": probabilities_issue,
         "scenario_range": scenario_range,
         "scenario_range_note": (
             "Rango entre el escenario con menor valor y el de mayor valor. "
