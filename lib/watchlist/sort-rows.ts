@@ -18,6 +18,18 @@
  * Array.prototype.sort es estable, así que los empates conservan el orden
  * de entrada.
  */
+/** Partición estable «con datos primero»: las filas con valoración/dato
+ *  conservan su orden relativo y las sin datos se agrupan al final, también
+ *  entre páginas (móvil 14-dic: primeras filas «sin datos» con 29/55
+ *  valoradas detrás). Se aplica ANTES del primer pintado, nunca reordena
+ *  tras pintar (movería filas bajo el dedo). */
+export function partitionWatchlistByData<T>(rows: readonly T[], hasData: (row: T) => boolean): T[] {
+    const withData: T[] = [];
+    const withoutData: T[] = [];
+    for (const row of rows) (hasData(row) ? withData : withoutData).push(row);
+    return [...withData, ...withoutData];
+}
+
 export type WatchlistRowSort = 'added' | 'symbol' | 'price' | 'fairValue' | 'change' | 'ret1m' | 'ret1y' | 'range52w' | 'marketCap' | 'pe' | 'earnings';
 
 export function sortWatchlistRows<T extends { price: number | null }>(
