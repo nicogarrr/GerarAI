@@ -180,7 +180,9 @@
     "noChartCurrent": "Current value: {value}",
     "tabWealth": "Wealth",
     "noChartShort": "There are not yet two linked verifiable valuations to draw the trend.",
-        "chartLoadError": "The valuation series could not be loaded. Retry in a few seconds."
+        "chartLoadError": "The valuation series could not be loaded. Retry in a few seconds.",
+    "chartRange": "Chart data: {start} – {end} (last verified snapshot).",
+    "chartCutoffMismatch": "The valuation above is as of {valuedAt}: later sessions without a verified return are not drawn or extended."
   },
   "glance": {
     "title": "At a glance",
@@ -1199,6 +1201,7 @@
     "rmFactorCol": "Factor",
     "rmFactorShare": "Share of portfolio variance",
     "rmScenarioCol": "Scenario",
+    "rmStressBelowMinus100": "An impact below −100% means the estimated loss exceeds net equity: that happens when gross exposure is larger than net equity (margin/leverage). It is not capped at −100% because the debt would still exist.",
     "rmScenarioImpact": "Impact on the included sub-portfolio",
     "rmVarParametric": "Parametric VaR 99% (1 day / 1 month)",
     "rmExcludedTitle": "Excluded from the matrix",
@@ -1255,6 +1258,7 @@
     "accountingReasonFallback": "insufficient data",
     "xrayCuentaUnicaAviso": "The {subject} account holds {value} of the portfolio, above {threshold}.",
     "xrayCuentaUnicaOk": "No account is above {threshold} (largest, {subject}: {value}).",
+    "xrayCuentaUnicaSola": "The whole portfolio sits in a single account ({subject}: {value}); the {threshold} threshold only warns when there are several accounts and one holds almost everything.",
     "xrayPrecioObsoletoAviso": "The {subject} price is {value} days old, above {threshold} days.",
     "xrayPrecioObsoletoOk": "No price is more than {threshold} days old.",
     "xrayEfectivoOciosoAviso": "Uninvested cash is {value}, above {threshold}.",
@@ -1336,6 +1340,8 @@
     "noHoldings": "You have no positions to simulate yet.",
     "failed": "Simulation failed. Try again in a few seconds.",
     "invalidQuantity": "Enter a positive quantity with up to 6 decimal places.",
+    "quantityPlaceholder": "Quantity to simulate",
+    "pricePlaceholder": "Current price if left empty",
     "tooMany": "The quantity exceeds your position in {ticker}. Reduce it to simulate the sale.",
     "invalidPrice": "Enter a positive price with up to 6 decimal places or leave the field blank.",
     "valuationNoData": "No hypothetical valuation (no explicit price or no FX rate).",
