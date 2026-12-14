@@ -39,9 +39,11 @@ export function SenalesSection({ data, ti = esT, fmt }: {
             <h2 id="cripto-senales-title" className="text-xl font-semibold text-gray-100">
                 {ti('markets.cripto.signalsTitle')}
             </h2>
-            <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.signalsNote')}</p>
+            {senales.length > 0 ? (
+                <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.signalsNote')}</p>
+            ) : null}
             {data === null || senales.length === 0 ? (
-                <p role="status" className="mt-4 text-sm text-gray-400">
+                <p role="status" className="mt-1 text-sm text-gray-400">
                     {data !== null && data.status === 'restricted'
                         ? ti('markets.cripto.signalsRestricted')
                         : ti('markets.cripto.signalsEmpty')}
