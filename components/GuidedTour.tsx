@@ -127,7 +127,7 @@ export default function GuidedTour({ userId }: { userId: string }) {
             // acortado sobre esta tarjeta (móvil, ver GlobalBrainPanel
             // tourActive); la tarjeta se va a la izquierda y se estrecha
             // para no solapar ni el panel ni su campo de texto.
-            className={`fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:inset-x-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] ${current.key === 'cerebro' ? 'md:left-[calc(1.5rem+env(safe-area-inset-left))] md:w-[20rem]' : 'md:right-[calc(1.5rem+env(safe-area-inset-right))] md:w-[26rem]'}`}
+            className={`fixed left-[calc(0.75rem+env(safe-area-inset-left))] right-[calc(0.75rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:inset-x-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] ${current.key === 'cerebro' ? 'md:left-[calc(1.5rem+env(safe-area-inset-left))] md:w-[20rem]' : 'md:right-[calc(1.5rem+env(safe-area-inset-right))] md:w-[26rem]'}`}
             role="dialog"
         >
             <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">
