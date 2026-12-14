@@ -16250,6 +16250,184 @@
         "title": "PlanUpsertInput",
         "type": "object"
       },
+      "PortfolioAccountingAttributionOut": {
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "components": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Components",
+            "type": "object"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/PortfolioAccountingCoverageOut"
+          },
+          "external_net_flow": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Net Flow"
+          },
+          "incomplete_components": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Incomplete Components",
+            "type": "array"
+          },
+          "period_end": {
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "title": "Period Start",
+            "type": "string"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioAccountingPositionOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "total_pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Pnl"
+          }
+        },
+        "required": [
+          "basis",
+          "period_start",
+          "period_end",
+          "base_currency",
+          "total_pnl",
+          "components",
+          "incomplete_components",
+          "external_net_flow",
+          "coverage",
+          "positions"
+        ],
+        "title": "PortfolioAccountingAttributionOut",
+        "type": "object"
+      },
+      "PortfolioAccountingCoverageOut": {
+        "properties": {
+          "positions": {
+            "title": "Positions",
+            "type": "integer"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Reasons",
+            "type": "object"
+          },
+          "with_total": {
+            "title": "With Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "positions",
+          "with_total",
+          "reasons"
+        ],
+        "title": "PortfolioAccountingCoverageOut",
+        "type": "object"
+      },
+      "PortfolioAccountingPositionOut": {
+        "properties": {
+          "components": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Components",
+            "type": "object"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "total_pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Pnl"
+          }
+        },
+        "required": [
+          "ticker",
+          "currency",
+          "total_pnl",
+          "components",
+          "reason",
+          "reasons"
+        ],
+        "title": "PortfolioAccountingPositionOut",
+        "type": "object"
+      },
       "PortfolioAnalysisStateOut": {
         "description": "Estado de analisis tracked (tracked_statuses): clave por ticker.",
         "properties": {
@@ -16467,6 +16645,7 @@
         "type": "object"
       },
       "PortfolioBenchmarkComponentOut": {
+        "description": "Un componente de la referencia elegida, con su peso y divisa.",
         "properties": {
           "asset_class": {
             "title": "Asset Class",
@@ -18102,6 +18281,9 @@
       },
       "PortfolioIntelligenceOut": {
         "properties": {
+          "accounting_attribution": {
+            "$ref": "#/components/schemas/PortfolioAccountingAttributionOut"
+          },
           "as_of": {
             "format": "date",
             "title": "As Of",
@@ -18167,6 +18349,7 @@
           "exposures",
           "attribution",
           "ledger_contribution",
+          "accounting_attribution",
           "benchmark",
           "coverage"
         ],
@@ -107002,6 +107185,7 @@
     },
     "/api/portfolio/intelligence": {
       "get": {
+        "description": "Anal\u00edtica de cartera; ``benchmark`` elige la referencia de comparaci\u00f3n.\n\nPreset del cat\u00e1logo (``msci_world``, ``global_60_40``\u2026) o combinaci\u00f3n a\nmedida (``custom:URTH:70,IEAG.AS:30``). Sin par\u00e1metro, S&P 500 como\nsiempre. Una referencia inv\u00e1lida es 422: nunca se mide contra otro\n\u00edndice en silencio.",
         "operationId": "portfolio_intelligence_api_portfolio_intelligence_get",
         "parameters": [
           {
@@ -107030,7 +107214,6 @@
                   "type": "null"
                 }
               ],
-              "default": null,
               "title": "Benchmark"
             }
           },

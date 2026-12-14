@@ -29,6 +29,11 @@ from app.models import (
 )
 from app.services.async_bridge import run_from_any_context
 from app.services.benchmark_catalog import BenchmarkSpec, blend_daily_returns, parse_benchmark_spec
+from app.services.portfolio_accounting_attribution import (
+    LedgerEvent,
+    PositionLedger,
+    accounting_attribution,
+)
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
 from app.services.portfolio_reconstruction_service import (
@@ -600,6 +605,7 @@ class PortfolioIntelligenceService:
         exposures = self._exposures(rows, total_value, base_values)
         attribution = self._attribution(db, rows, weights, price_series, cutoff)
         ledger_contribution = self._ledger_contribution(db, rows, cutoff)
+        accounting = self._accounting_attribution(db, rows, cutoff, base_currency)
         complete_price_series = sum(len(series) >= 2 for series in price_series.values())
         today_ = local_today()
         horizon_coverages = {
@@ -681,6 +687,7 @@ class PortfolioIntelligenceService:
             ),
             "attribution": attribution,
             "ledger_contribution": ledger_contribution,
+            "accounting_attribution": accounting,
             "benchmark": benchmark,
             "coverage": {
                 "positions": len(rows),
@@ -744,6 +751,15 @@ class PortfolioIntelligenceService:
                     ]
                     if missing_fx
                     else []
+                )
+                + (
+                    [
+                        "Accounting attribution is incomplete (unknown components are null, never zero): see accounting_attribution.coverage.reasons. Taxes are recorded withholdings only; future capital-gains tax is not in the ledger. FX covers positions, not cash balances."
+                    ]
+                    if accounting["incomplete_components"]
+                    else [
+                        "Accounting attribution taxes are recorded withholdings only; future capital-gains tax is not in the ledger. FX covers positions, not cash balances."
+                    ]
                 ),
             },
         }
@@ -1656,6 +1672,240 @@ class PortfolioIntelligenceService:
             "information_ratio": information_ratio,
             "observations": len(dates),
         }
+
+    def _accounting_attribution(
+        self,
+        db: Session,
+        rows: list[tuple[Position, Company]],
+        cutoff: date,
+        base_currency: str,
+    ) -> dict[str, Any]:
+        """Atribución contable (selección/entrada-salida/divisa/dividendos/
+        comisiones/impuestos) desde el ledger completo, incluidas las
+        posiciones ya cerradas en el horizonte.
+
+        Adaptador fino: normaliza transacciones, precios iniciales sin
+        ajustar y FX point-in-time; el cálculo y la propagación de nulos
+        viven en ``portfolio_benchmark_attribution``.
+        """
+        fx = PortfolioFXService()
+        today = local_today()
+        transactions = list(
+            db.scalars(select(Transaction).order_by(Transaction.trade_date, Transaction.id)).all()
+        )
+        positions_by_company = {company.id: (position, company) for position, company in rows}
+        company_ids = {t.company_id for t in transactions if t.company_id is not None} | set(
+            positions_by_company
+        )
+        companies: dict[int, Company] = {}
+        if company_ids:
+            companies = {
+                company.id: company
+                for company in db.scalars(select(Company).where(Company.id.in_(company_ids))).all()
+            }
+        currencies = {t.currency for t in transactions if t.currency} | {
+            position.currency for position, _ in rows if position.currency
+        }
+        fx_table = fx.fx_table(
+            db, currencies=currencies, base_currency=base_currency, as_of_max=today
+        )
+
+        def rate(currency: str | None, as_of: date) -> float | None:
+            if not currency:
+                return None
+            value = PortfolioFXService.rate_from_table(
+                fx_table, quote_currency=currency, base_currency=base_currency, as_of=as_of
+            )
+            return float(value) if value is not None else None
+
+        # Precio inicial SIN ajustar (el ajustado ya descuenta dividendos
+        # futuros: usarlo y sumar dividendos contaría dos veces).
+        prior_close: dict[int, Any] = {}
+        if company_ids:
+            ranked = (
+                select(
+                    MarketPrice.id.label("id"),
+                    func.row_number()
+                    .over(
+                        partition_by=MarketPrice.company_id,
+                        order_by=(MarketPrice.date.desc(), MarketPrice.id.desc()),
+                    )
+                    .label("rn"),
+                )
+                .where(MarketPrice.company_id.in_(company_ids), MarketPrice.date < cutoff)
+                .subquery("accounting_prior_close")
+            )
+            prior_close = {
+                row.company_id: row
+                for row in db.execute(
+                    select(MarketPrice.company_id, MarketPrice.date, MarketPrice.close)
+                    .join(ranked, ranked.c.id == MarketPrice.id)
+                    .where(ranked.c.rn == 1)
+                ).all()
+            }
+
+        by_company: dict[int, list[Transaction]] = defaultdict(list)
+        external_net_flow: float | None = 0.0
+        unallocated: dict[str, float | None] = {"dividends": 0.0, "fees": 0.0, "taxes": 0.0}
+        for transaction in transactions:
+            if _is_external_transfer(transaction):
+                if transaction.trade_date >= cutoff and external_net_flow is not None:
+                    inflow_native = -_external_flow(transaction)
+                    fx_rate = rate(transaction.currency, transaction.trade_date)
+                    external_net_flow = (
+                        external_net_flow + inflow_native * fx_rate
+                        if fx_rate is not None
+                        else None
+                    )
+                continue
+            if transaction.company_id is not None:
+                by_company[transaction.company_id].append(transaction)
+            elif transaction.trade_date >= cutoff and is_cash_action(transaction.action):
+                # Caja sin compañía (interés de cuenta, comisión de custodia,
+                # retención): entra en el total sin inventar una posición.
+                action = (transaction.action or "").lower()
+                fx_rate = rate(transaction.currency, transaction.trade_date)
+                ambiguous = not cash_quantity_is_canonical(transaction)
+                if action in {"dividend", "div", "cash_dividend", "interest"}:
+                    key, amount = "dividends", float(cash_amount(transaction))
+                elif action == "withholding":
+                    key, amount = "taxes", -float(withholding_cost(transaction))
+                elif action == "fee":
+                    key, amount = "fees", -abs(float(cash_amount(transaction)))
+                else:
+                    continue
+                if ambiguous or fx_rate is None:
+                    unallocated[key] = None
+                elif unallocated[key] is not None:
+                    unallocated[key] = (unallocated[key] or 0.0) + amount * fx_rate
+
+        ledgers: list[PositionLedger] = []
+        for company_id in sorted(company_ids):
+            company = companies.get(company_id)
+            if company is None:
+                continue
+            position_row = positions_by_company.get(company_id)
+            position = position_row[0] if position_row else None
+            ledger = by_company.get(company_id, [])
+            currency = (
+                position.currency
+                if position is not None and position.currency
+                else (company.currency or "USD")
+            )
+            buy_qty = sum(
+                float(t.quantity) for t in ledger if (t.action or "").lower() in BUY_ACTIONS
+            )
+            sell_qty = sum(
+                float(t.quantity) for t in ledger if (t.action or "").lower() in SELL_ACTIONS
+            )
+            ledger_qty = buy_qty - sell_qty
+            current_qty = float(position.quantity) if position is not None else 0.0
+            # Reconciliación como en _ledger_contribution: sin legs o con
+            # ledger parcial, el P&L de precio sería el valor entero de la
+            # posición disfrazado de ganancia. Nulo honesto.
+            complete = True
+            reason: str | None = None
+            if not ledger and current_qty != 0:
+                complete, reason = False, "missing_ledger"
+            elif abs(ledger_qty - current_qty) > max(1e-6, abs(current_qty) * 1e-6):
+                complete, reason = False, "incomplete_ledger"
+            start_qty = sum(
+                float(t.quantity)
+                * (1 if (t.action or "").lower() in BUY_ACTIONS else -1)
+                for t in ledger
+                if t.trade_date < cutoff
+                and (t.action or "").lower() in BUY_ACTIONS | SELL_ACTIONS
+            )
+            events: list[LedgerEvent] = []
+            for transaction in ledger:
+                action = (transaction.action or "").lower()
+                if action in BUY_ACTIONS:
+                    normalized = "buy"
+                elif action in SELL_ACTIONS:
+                    normalized = "sell"
+                elif action in {"dividend", "div", "cash_dividend"}:
+                    normalized = "dividend"
+                else:
+                    normalized = action
+                events.append(
+                    LedgerEvent(
+                        day=transaction.trade_date,
+                        action=normalized,
+                        quantity=float(transaction.quantity or 0),
+                        price=float(transaction.price or 0),
+                        fees=float(transaction.fees or 0),
+                        cash_amount=(
+                            float(cash_amount(transaction))
+                            if is_cash_action(transaction.action)
+                            else None
+                        ),
+                        withholding_cost=(
+                            float(withholding_cost(transaction))
+                            if normalized == "withholding"
+                            else None
+                        ),
+                        fx_rate=rate(transaction.currency, transaction.trade_date),
+                        ambiguous_cash=(
+                            is_cash_action(transaction.action)
+                            and not cash_quantity_is_canonical(transaction)
+                        ),
+                        foreign_currency=(
+                            normalized in {"buy", "sell"}
+                            and normalize_currency(transaction.currency or "")[0]
+                            != normalize_currency(currency)[0]
+                        ),
+                    )
+                )
+            prior = prior_close.get(company_id)
+            end_native = (
+                float(position.market_value_native)
+                if position is not None and position.market_value_native is not None
+                else (
+                    float(position.market_value)
+                    if position is not None and position.market_value is not None
+                    else None
+                )
+            )
+            end_base = (
+                float(position.market_value_base)
+                if position is not None and position.market_value_base is not None
+                else None
+            )
+            if (
+                end_base is None
+                and end_native is not None
+                and normalize_currency(currency)[0] == normalize_currency(base_currency)[0]
+            ):
+                end_base = end_native / normalize_currency(currency)[1]
+            fx_end = rate(currency, today)
+            if fx_end is None and position is not None and position.fx_rate is not None:
+                fx_end = float(position.fx_rate)
+            ledgers.append(
+                PositionLedger(
+                    ticker=company.ticker,
+                    currency=currency,
+                    start_quantity=start_qty,
+                    end_quantity=current_qty,
+                    start_price_native=(
+                        float(prior.close) if prior is not None and prior.close else None
+                    ),
+                    end_value_native=end_native,
+                    end_value_base=end_base,
+                    fx_start=rate(currency, prior.date) if prior is not None else None,
+                    fx_end=fx_end,
+                    events=events,
+                    ledger_complete=complete,
+                    incomplete_reason=reason,
+                )
+            )
+        return accounting_attribution(
+            ledgers,
+            cutoff=cutoff,
+            period_end=today,
+            base_currency=base_currency,
+            external_net_flow_base=external_net_flow,
+            unallocated_cash=unallocated,
+        )
 
     @staticmethod
     def _exposures(
