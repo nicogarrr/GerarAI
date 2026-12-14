@@ -1,21 +1,49 @@
 import {beforeEach, expect, it, vi} from 'vitest';
-const {request,user}=vi.hoisted(()=>({request:vi.fn(),user:vi.fn()}));
+import type { AiAvailability } from '@/lib/actions/ai-availability.actions';
+const {request,user,availability}=vi.hoisted(()=>({request:vi.fn(),user:vi.fn(),availability:vi.fn()}));
+vi.mock('@/lib/actions/ai-availability.actions',()=>({getAiAvailability:availability}));
 vi.mock('@/lib/research/client',()=>({researchRequest:request,jsonBody:JSON.stringify}));
 vi.mock('@/lib/auth/require-user',()=>({requireAuthenticatedUser:user}));
 vi.mock('@/lib/research/backend-error-locale',()=>({requestLocale:async()=>'es'}));
 import {chatWithPortfolio} from '@/lib/actions/brain.actions';
 import {AppError,ExternalAPIError} from '@/lib/types/errors';
-beforeEach(()=>{request.mockReset().mockResolvedValue({answer:'ok',blocked:false,proposed_actions:[],sources:[]});user.mockReset().mockResolvedValue({id:'u1'});});
+const ready: AiAvailability = {
+  feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed',
+  retry_after_seconds: null, resets_at: null,
+};
+beforeEach(() => {
+  // Las respuestas y los errores de transporte de estos casos son del POST, no del preflight.
+  availability.mockReset().mockResolvedValue(ready);
+  request.mockReset().mockResolvedValue({answer:'ok',blocked:false,proposed_actions:[],sources:[]});
+  user.mockReset().mockResolvedValue({id:'u1'});
+});
 it('omits model by default and forwards only explicitly allowed selection',async()=>{
  await chatWithPortfolio('Consulta','u1');expect(JSON.parse(request.mock.calls[0][1].body)).not.toHaveProperty('model');
  await chatWithPortfolio('Consulta','u1',null,[], 'hy4-flash-free');expect(JSON.parse(request.mock.calls[1][1].body).model).toBe('hy4-flash-free');
  expect(request.mock.calls[1][0]).toBe('/api/chat');
+ expect(availability).toHaveBeenCalledTimes(1);
+ expect(availability).toHaveBeenCalledWith('chat');
 });
 it('rejects forged models, short questions and other users before a backend request',async()=>{
  await expect(chatWithPortfolio('Consulta','other')).rejects.toThrow();
  await expect(chatWithPortfolio('  ','u1')).rejects.toThrow();
  await expect(chatWithPortfolio('Consulta','u1',null,[], 'other' as 'hy4-flash-free')).rejects.toThrow();
+ expect(availability).not.toHaveBeenCalled();
  expect(request).not.toHaveBeenCalled();
+});
+it('does not send the question or history when the preflight confirms a pause', async () => {
+  availability.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota' });
+  const result = await chatWithPortfolio('Consulta', 'u1', null, [{ role: 'user', content: 'previa' }]);
+  expect(availability).toHaveBeenCalledWith('chat');
+  expect(request).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ success: false, transportFailed: false, citations: [] });
+});
+it('lets chat answer once if availability is unknown', async () => {
+  availability.mockRejectedValueOnce(new Error('offline'));
+  const result = await chatWithPortfolio('Consulta', 'u1');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith('/api/chat', expect.objectContaining({ method: 'POST' }));
+  expect(result.success).toBe(true);
 });
 it('keeps context, histories and blocked replies',async()=>{
  const page={path:'/portfolio',label:'Cartera',ticker:null};

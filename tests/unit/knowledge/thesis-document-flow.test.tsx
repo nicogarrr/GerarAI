@@ -1,4 +1,5 @@
 import React from 'react';
+import type { AiAvailability } from '@/lib/actions/ai-availability.actions';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -155,11 +156,19 @@ describe('Ficha → memoria publicada → Cerebro → pasaje', () => {
       type: 'knowledge_chunk', id: 99, chunk_id: 99, chunk_index: 350, knowledge_document_id: 21,
       title: 'Notas de lectura', source_type: 'personal_note', url: '/knowledge?document=21', text: 'Solo en el lector',
     };
-    api.request.mockResolvedValue({ answer: 'Respuesta', blocked: false, proposed_actions: [], sources: [sql, sql] });
+    const availability = '/api/settings/llm/availability?feature=chat';
+    api.request.mockImplementation(async (path: string) => {
+      if (path === availability) return {
+        feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed',
+        retry_after_seconds: null, resets_at: null,
+      } satisfies AiAvailability;
+      if (path === '/api/chat') return { answer: 'Respuesta', blocked: false, proposed_actions: [], sources: [sql, sql] };
+      throw new Error('Ruta inesperada: ' + path);
+    });
     await expect(chatWithPortfolio('¿Qué remarcan las notas?', 'u2')).rejects.toThrow();
     expect(api.request).not.toHaveBeenCalled();
     const result = await chatWithPortfolio('¿Qué remarcan las notas?', 'u1');
-    expect(api.request.mock.calls[0][0]).toBe('/api/chat');
+    expect(api.request.mock.calls.map(([path]) => path)).toEqual([availability, '/api/chat']);
     expect(result.citations).toHaveLength(1);
     const saved = serializeConversation([{ role: 'assistant', content: result.message, citations: result.citations }]);
     expect(saved).not.toContain('Solo en el lector');
@@ -184,6 +193,8 @@ describe('Ficha → memoria publicada → Cerebro → pasaje', () => {
     expect(api.page).toHaveBeenCalledTimes(2);
     expect(api.chunks).not.toHaveBeenCalled();
     await chatWithPortfolio('¿Y el resto?', 'u1', null, history);
-    expect(JSON.parse(api.request.mock.calls[1][1].body).history).toEqual([{ role: 'assistant', content: 'Respuesta' }]);
+    expect(api.request.mock.calls.map(([path]) => path)).toEqual([availability, '/api/chat', availability, '/api/chat']);
+    const posts = api.request.mock.calls.filter(([path]) => path === '/api/chat');
+    expect(JSON.parse(posts[1][1].body).history).toEqual([{ role: 'assistant', content: 'Respuesta' }]);
   });
 });
