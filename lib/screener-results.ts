@@ -27,7 +27,15 @@ export function formatScreenCriterionValue(
 ): string {
   if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return naFor(locale);
   const unit = metric ? metricUnit(metric) : 'number';
-  if (unit === 'ratio') return formatPercent(Number(value), { fromRatio: true, digits: 2 }, undefined, locale);
+  if (unit === 'ratio') {
+    // Margen de seguridad acotado al mostrar (≤ -100 %): el valor de
+    // filtrado/ranking sigue siendo el real del backend, pero un
+    // -400,00 % en pantalla se lee como dato imposible.
+    if (metric === 'margen_seguridad' && Number(value) < -1) {
+      return `≤ ${formatPercent(-1, { fromRatio: true, digits: 2 }, undefined, locale)}`;
+    }
+    return formatPercent(Number(value), { fromRatio: true, digits: 2 }, undefined, locale);
+  }
   if (unit === 'multiple') return `${formatNumber(value, { maximumFractionDigits: 2 }, undefined, locale)}×`;
   if (unit === 'usd') {
     // Sin toUpperCase: «GBp» (peniques) no es «GBP» (libras); formatMarketCap

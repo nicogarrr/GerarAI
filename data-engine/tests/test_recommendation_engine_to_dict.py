@@ -22,6 +22,7 @@ def _inputs(**over):
             "publishable": True,
         },
         "price": 100.0,
+        "price_currency": "USD",
         "thesis_version": 3,
         "thesis_status": "published",
     }

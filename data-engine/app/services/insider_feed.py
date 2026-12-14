@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import tenant_filters
 from app.models.entities import Form144Notice, InsiderFiling, InsiderTransaction
 from app.services import insider_service
+from app.services.insider_summary import dedupe_transactions
 from app.services.pdmr_monetary_quality import monetary_fields, transaction_money
 
 SIDES = {"buy": "P", "sell": "S"}
@@ -50,8 +51,34 @@ def primary_ticker(raw: str | None) -> str | None:
     return symbols[0] if symbols else raw
 
 
+def _identity_fields(data_quality: Any, fingerprint: Any, filing_hash: Any, amends: Any,
+                     tx_date: Any, raw_price: Any, raw_value: Any) -> dict[str, Any]:
+    """Identidad privada para deduplicar (nunca sale en la respuesta).
+
+    Es la misma evidencia que usa ``insider_summary.dedupe_transactions``
+    para la ficha: saldo tras la operación, titularidad y título. Sin ella
+    dos tramos idénticos del mismo día podrían ser operaciones distintas.
+    """
+    quality = data_quality if isinstance(data_quality, dict) else {}
+    return {
+        "_tx_date": tx_date,
+        "_raw_price": raw_price,
+        "_raw_value": raw_value,
+        "_holdings_after": quality.get("holdings_after"),
+        "_ownership": quality.get("ownership"),
+        "_security": quality.get("security_title"),
+        "_fingerprint": fingerprint,
+        "_filing_hash": filing_hash,
+        "_amends": amends,
+    }
+
+
 def _tx_dict(row: InsiderTransaction, filing: InsiderFiling, line: int) -> dict[str, Any]:
     return {
+        **_identity_fields(
+            row.data_quality, row.fingerprint, filing.raw_sha256,
+            filing.amends_accession, row.tx_date, row.price, row.value,
+        ),
         "ticker": primary_ticker(row.issuer_ticker or filing.issuer_ticker),
         "issuer_tickers_raw": row.issuer_ticker or filing.issuer_ticker,
         "issuer_name": filing.issuer_name,
@@ -90,6 +117,10 @@ def _tx_dict_from_row(row: Any, line: int) -> dict[str, Any]:
     data_quality = row["data_quality"]
     tx_form = row["tx_form"]
     return {
+        **_identity_fields(
+            data_quality, row["fingerprint"], row["filing_hash"],
+            row["amends_accession"], row["tx_date"], row["price"], row["value"],
+        ),
         "ticker": primary_ticker(row["tx_issuer_ticker"] or row["filing_issuer_ticker"]),
         "issuer_tickers_raw": row["tx_issuer_ticker"] or row["filing_issuer_ticker"],
         "issuer_name": row["issuer_name"],
@@ -121,6 +152,77 @@ def _tx_dict_from_row(row: Any, line: int) -> dict[str, Any]:
         "source_url": row["tx_source_url"] or row["filing_source_url"],
         "form": tx_form or row["filing_form"],
     }
+
+
+def _exact_copy_key(tx: dict) -> tuple | None:
+    """Copia exacta dentro de la MISMA presentación, o None si no hay prueba.
+
+    REPX salía dos veces idéntico en la tabla «Todas»: misma operación
+    reingestada en el mismo accession (a veces con la divisa declarada en
+    una copia y no en la otra, por eso la divisa no forma parte de la
+    clave). La prueba es el saldo tras la operación: dos tramos reales
+    idénticos dejan saldos distintos; una copia repite el mismo saldo.
+    Sin saldo no se presume duplicado (multiplicidad legítima).
+    """
+    holdings = tx.get("_holdings_after")
+    if holdings is None or not tx.get("accession_number"):
+        return None
+    insider = str(tx.get("insider_cik") or tx.get("insider") or "").strip().upper()
+    tx_date = tx.get("_tx_date") or tx.get("tx_date")
+    shares, price = tx.get("shares"), tx.get("_raw_price", tx.get("price"))
+    if not insider or not tx_date or shares is None or price is None:
+        return None
+    return (
+        tx["accession_number"], str(tx.get("ticker") or "").upper(), insider,
+        str(tx.get("type") or tx.get("code") or "").upper(), str(tx_date),
+        float(shares), float(price), float(tx.get("_raw_value") or 0) if tx.get("_raw_value") is not None else None,
+        bool(tx.get("is_derivative")),
+        str(tx.get("acquired_disposed") or "").upper(),
+        float(holdings), tx.get("_ownership"),
+        str(tx.get("_security") or "").strip().casefold(),
+    )
+
+
+def dedupe_insider_txs(txs: list[dict]) -> tuple[list[dict], int]:
+    """Una operación, una fila: copias exactas y repeticiones entre filings.
+
+    Misma regla que la ficha (``insider_summary.dedupe_transactions``):
+    enmienda/original y reingestas con saldo+titularidad+título que
+    corroboran cuentan una vez; tramos distintos se conservan. Lo usan el
+    feed (filas, totales y señales salen de las mismas filas) y el
+    agregado por empresa, para que totales y filas cuadren.
+    """
+    seen: set[tuple] = set()
+    unique: list[dict] = []
+    for tx in txs:
+        key = _exact_copy_key(tx)
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        unique.append(tx)
+    rows = [
+        {
+            **tx,
+            "_key": "{}|{}".format(
+                str(tx.get("ticker") or "").upper(),
+                str(tx.get("insider_cik") or tx.get("insider") or "?").strip().upper(),
+            ),
+            "tx_date": tx.get("_tx_date") or tx.get("tx_date"),
+            "code": tx.get("type") or tx.get("code"),
+            "price": tx.get("_raw_price", tx.get("price")),
+            "holdings_after": tx.get("_holdings_after"),
+            "ownership": tx.get("_ownership"),
+        }
+        for tx in unique
+    ]
+    deduped, removed = dedupe_transactions(rows)
+    for tx in deduped:
+        for private in ("_key", "_tx_date", "_raw_price", "_raw_value", "_holdings_after",
+                        "_ownership", "_security", "_fingerprint", "_filing_hash", "_amends",
+                        "holdings_after", "ownership"):
+            tx.pop(private, None)
+    return deduped, len(txs) - len(deduped)
 
 
 def _group_tranches(items: list[dict]) -> list[dict]:
@@ -225,6 +327,9 @@ def build_feed(
             InsiderFiling.source_url.label("filing_source_url"),
             tx_t.form.label("tx_form"),
             InsiderFiling.form.label("filing_form"),
+            tx_t.fingerprint.label("fingerprint"),
+            InsiderFiling.raw_sha256.label("filing_hash"),
+            InsiderFiling.amends_accession.label("amends_accession"),
         )
         .join(InsiderFiling, tx_t.filing_id == InsiderFiling.id)
         .where(
@@ -251,6 +356,11 @@ def build_feed(
     future_rows = [row for row in rows if is_future(row)]
     rows = [row for row in rows if not is_future(row)]
     txs = [_tx_dict_from_row(row, i) for i, row in enumerate(rows)]
+    # Deduplicar ANTES de totales, señales y filas: la misma operación
+    # reingestada (REPX duplicado en «Todas») contaba dos veces en los
+    # totales aunque la tabla la pintara una. Una sola lista deduplicada
+    # alimenta las tres lecturas y cuadran entre sí.
+    txs, duplicates_removed = dedupe_insider_txs(txs)
     txs.sort(key=lambda t: (str(t["date"] or ""), str(t["accession_number"])), reverse=True)
 
     # Totales y senales: solo Form 4/4A (SEC, importe declarado en USD).
@@ -376,6 +486,9 @@ def build_feed(
             "filings_with_transactions": with_data,
             "filings_pending": max(0, total_filings - with_data),
             "proposed_sales_count": len(proposed_sales),
+            # Copias de la misma operación retiradas antes de sumar: se
+            # declara, no se oculta (totales = filas deduplicadas).
+            "duplicates_removed": duplicates_removed,
         },
         "proposed_sales": proposed_sales[:50],
         "clusters": clusters[:10],

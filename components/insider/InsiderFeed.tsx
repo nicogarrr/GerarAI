@@ -202,7 +202,10 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
                     </div>
                 ))}
             </dl>
-            <p className="-mt-3 text-xs text-gray-500">{t('insider.feed.totalsNote')}</p>
+            <p className="-mt-3 text-xs text-gray-500">
+                {t('insider.feed.totalsNote')}
+                {(totals.duplicates_removed ?? 0) > 0 ? ` ${t('insider.feed.duplicatesRemoved', { count: f.formatNumber(totals.duplicates_removed ?? 0, { maximumFractionDigits: 0 }) })}` : ''}
+            </p>
             {/* Las filas con fecha futura excluidas se avisan una sola vez,
                 bajo la cabecera de /insider (antes salia tambien aqui y en
                 el agregado: el mismo aviso dos veces en la pantalla). */}

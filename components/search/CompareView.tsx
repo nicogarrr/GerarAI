@@ -7,7 +7,7 @@ import { useFormat, useT } from "@/lib/i18n/client";
 import { changeToneClass } from "@/lib/format";
 import { fetchExtendedQuotes } from "@/lib/market/extended-quotes-fetch";
 import type { ExtendedQuote } from "@/lib/market/extended-quote";
-import { safetyMargin, type ValuationSummary } from "@/lib/research/valuation-summary";
+import { boundedSafetyMargin, safetyMargin, type ValuationSummary } from "@/lib/research/valuation-summary";
 import { loadRecentStocks } from "@/lib/search/recent-stocks";
 import { requestOpenSearchCommand } from "@/lib/search/search-command-store";
 import {
@@ -145,7 +145,8 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                 const margin = fair ? safetyMargin(quote?.price ?? null, quote?.currency ?? null, fair) : null;
                 return margin == null ? noData : (
                     <span className={margin > 0 ? "text-good" : margin < 0 ? "text-bad" : "text-gray-100"}>
-                        {formatPercent(margin, { signDisplay: "always" })}
+                        {boundedSafetyMargin(margin).capped ? "≤ " : ""}
+                        {formatPercent(boundedSafetyMargin(margin).value, { signDisplay: "always" })}
                     </span>
                 );
             }

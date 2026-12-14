@@ -63,6 +63,7 @@ def _rec(ticker: str, *, fair: float | None = 130.0, price: float = 100.0):
                 else None
             ),
             price=price,
+            price_currency="USD",
             price_as_of="2026-01-05",
             thesis_version=3 if fair is not None else None,
             thesis_status="published" if fair is not None else None,

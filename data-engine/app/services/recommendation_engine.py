@@ -184,6 +184,10 @@ class RecommendationInputs:
     price: float | None = None
     price_as_of: str | None = None
     price_source: str | None = None
+    # Divisa declarada del precio (quote_currency, puede ser subunidad
+    # GBp/ZAc/ILa). Sin ella no se presume: solo se compara si el valor
+    # justo tampoco declara divisa (lecturas antiguas de test/motor).
+    price_currency: str | None = None
     # Tesis publicada vigente.
     thesis_version: int | None = None
     thesis_status: str | None = None
@@ -228,27 +232,83 @@ class RecommendationInputs:
     disabled_sources: list[str] = field(default_factory=list)
 
     @property
+    def comparable_price(self) -> float | None:
+        """Precio en la divisa/unidad del valor justo, o None si no comparable.
+
+        Comparar cifras en divisas distintas daba signos incoherentes
+        (MSFT −8,5 % con el valor justo por encima del precio en su
+        divisa) y peniques contra libras daba errores x100. Solo se
+        convierte la subunidad de la MISMA moneda (GBp→GBP); entre
+        monedas distintas no hay potencial evaluable sin FX fechado.
+        """
+        if self.fair_value is None or self.price is None or self.price <= 0:
+            return None
+        fair_currency = self.fair_value.get("currency")
+        if not fair_currency and not self.price_currency:
+            return float(self.price)
+        if not fair_currency or not self.price_currency:
+            return None
+        from app.valuation.currency import normalize_currency
+
+        price_major, price_divisor = normalize_currency(self.price_currency)
+        fair_major, fair_divisor = normalize_currency(str(fair_currency))
+        if not price_major or price_major != fair_major:
+            return None
+        return float(self.price) * fair_divisor / price_divisor
+
+    @property
+    def price_major(self) -> float | None:
+        """Precio en la unidad principal de su divisa (GBp→GBP), o el crudo."""
+        if self.price is None or self.price <= 0:
+            return None
+        if not self.price_currency:
+            return float(self.price)
+        from app.valuation.currency import normalize_currency
+
+        _major, divisor = normalize_currency(self.price_currency)
+        return float(self.price) / divisor
+
+    @property
+    def currency_mismatch(self) -> bool:
+        """Hay valor y precio, pero en divisas no comparables."""
+        return bool(
+            self.fair_value is not None
+            and self.fair_value.get("value") is not None
+            and self.price is not None
+            and self.comparable_price is None
+        )
+
+    @property
     def upside_pct(self) -> float | None:
-        """(valor justo − precio) / precio, o None si falta un dato."""
-        if self.fair_value is None or self.price is None:
+        """Potencial (valor justo − precio) / precio, o None si no evaluable.
+
+        No es el margen de seguridad (valor − precio) / valor del screener
+        y la tesis: son dos lecturas con nombre propio y no se mezclan.
+        Fuera de la banda de plausibilidad 0,2x-5x el potencial no se
+        publica (PRM +2.606 % era un DCF a 27x el precio, no una señal):
+        el dato falta, no se recorta al borde.
+        """
+        price = self.comparable_price
+        if self.fair_value is None or price is None or price <= 0:
             return None
         value = self.fair_value.get("value")
-        if value is None or self.price <= 0:
+        if value is None or not fair_value_plausible(value, price):
             return None
         try:
-            return (float(value) - float(self.price)) / float(self.price)
+            return (float(value) - price) / price
         except (TypeError, ValueError):
             return None
 
     @property
     def fair_value_plausible(self) -> bool | None:
         """Valor/precio en la banda 0,2x-5x del motor; None si no hay cifra comparable."""
-        if self.fair_value is None or self.price is None or self.price <= 0:
+        price = self.comparable_price
+        if self.fair_value is None or price is None or price <= 0:
             return None
         value = self.fair_value.get("value")
         if value is None:
             return None
-        return fair_value_plausible(value, self.price)
+        return fair_value_plausible(value, price)
 
 
 @dataclass
@@ -358,8 +418,9 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
     comps: dict[str, int] = {}
     comps["valoracion"] = _valuation_points(inp.upside_pct, inp.fair_value_plausible)
     comps["tesis"] = 10 if inp.thesis_version is not None and inp.thesis_status == "published" else 0
-    if inp.analyst_target_mean is not None and inp.price is not None and inp.price > 0:
-        analyst_upside = (inp.analyst_target_mean - inp.price) / inp.price
+    if inp.analyst_target_mean is not None and inp.price_major is not None:
+        # Objetivo en unidad principal; precio en peniques daría −99 %.
+        analyst_upside = (inp.analyst_target_mean - inp.price_major) / inp.price_major
         if analyst_upside < 0:  # objetivo por debajo del precio: no es una señal positiva
             comps["analistas"] = 0
         else:
@@ -501,15 +562,28 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                 else "The fair value comes from a stale thesis: it may not reflect current data."
             )
         if fair_value["plausible"] is False:
-            ratio = float(fair_value["value"]) / float(inp.price) if inp.price else 0.0
+            comparable = inp.comparable_price
+            ratio = float(fair_value["value"]) / comparable if comparable else 0.0
             risks.append(
                 f"El valor justo es {ratio:.2f}x el precio, fuera de la banda de plausibilidad "
-                "0,2x-5x del motor: se muestra con aviso, pero no puntúa como potencial ni "
-                "permite el veredicto «estudiar»."
+                "0,2x-5x del motor: el potencial no es evaluable, no se publica ningún "
+                "porcentaje, no puntúa ni permite el veredicto «estudiar»."
                 if not english
                 else f"The fair value is {ratio:.2f}x the price, outside the engine's 0.2x-5x "
-                "plausibility band: it is shown with this warning, but it scores no upside "
-                "points and cannot support a 'study' verdict."
+                "plausibility band: upside is not evaluable, no percentage is published, "
+                "it scores no points and cannot support a 'study' verdict."
+            )
+        if inp.currency_mismatch:
+            risks.append(
+                "El valor justo y el precio están en divisas no comparables "
+                f"({fair_value.get('currency') or 'sin divisa declarada'} frente a "
+                f"{inp.price_currency or 'sin divisa declarada'}): el potencial no es "
+                "evaluable sin un tipo de cambio fechado y no se publica ningún porcentaje."
+                if not english
+                else "Fair value and price are in non-comparable currencies "
+                f"({fair_value.get('currency') or 'no declared currency'} vs "
+                f"{inp.price_currency or 'no declared currency'}): upside is not "
+                "evaluable without a dated FX rate and no percentage is published."
             )
         if not fair_value["publishable"]:
             risks.append(
@@ -519,11 +593,12 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             )
 
     if inp.price is not None:
+        currency_suffix = f" {inp.price_currency}" if inp.price_currency else ""
         price_label = (
-            f"Precio {inp.price} (fuente: {inp.price_source or 'SIN_DATOS'}"
+            f"Precio {inp.price}{currency_suffix} (fuente: {inp.price_source or 'SIN_DATOS'}"
             f"{', a ' + str(inp.price_as_of) if inp.price_as_of else ''})"
             if not english
-            else f"Price {inp.price} (source: {inp.price_source or 'NO_DATA'}"
+            else f"Price {inp.price}{currency_suffix} (source: {inp.price_source or 'NO_DATA'}"
             f"{', as of ' + str(inp.price_as_of) if inp.price_as_of else ''})"
         )
         sources.append(SourceCitation(kind="precio", label="cached_market_data.get_latest_price", detail=price_label))
@@ -531,17 +606,12 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
 
     upside = inp.upside_pct
     if upside is not None:
+        # Potencial (V-P)/P, no margen de seguridad (V-P)/V: nombre propio.
         upside_label = (
             f"Potencial frente al valor justo: {_fmt_pct(upside)}"
             if not english
             else f"Upside vs fair value: {_fmt_pct(upside)}"
         )
-        if inp.fair_value_plausible is False:
-            upside_label += (
-                " (fuera de la banda de plausibilidad 0,2x-5x: no se puntúa)"
-                if not english
-                else " (outside the 0.2x-5x plausibility band: not scored)"
-            )
         why.append(upside_label)
         if upside < 0:
             risks.append(
@@ -1016,6 +1086,7 @@ def build_inputs(
             inp.price = float(quote["price"])
             inp.price_as_of = str(quote.get("as_of") or "")
             inp.price_source = str(quote.get("source") or "")
+            inp.price_currency = str(quote.get("currency") or "") or None
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: precio no disponible para %s", ticker, exc_info=True)
 

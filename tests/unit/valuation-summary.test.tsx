@@ -108,6 +108,23 @@ describe('shared valuation', () => {
     // Un valor justo rotulado en peniques no se compara a ciegas.
     expect(safetyMargin(12, 'GBP', { ...gbp, currency: 'GBp' })).toBeNull();
   });
+  it('márgenes imposibles: fuera de banda no evaluable, dentro acotado a ≤ -100 %', () => {
+    // AMD -779,5 % (valor 0,11x el precio) y PRM +96 % (27x): fuera de la
+    // banda 0,2x-5x del motor, la tarjeta dice «No evaluable».
+    expect(safetyMargin(879.5, 'USD', item.fair_value)).toBeNull();
+    expect(safetyMargin(12, 'USD', { ...item.fair_value, value: 322 })).toBeNull();
+    const amd = render(<ValuationSummaryCard item={item} quote={{ symbol: 'AMD', price: 879.5, currency: 'USD' }} />);
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/No evaluable/);
+    expect(screen.queryByTestId('valuation-verdict')).toBeNull();
+    amd.unmount();
+    // CRM -128 % (precio 2,28x el valor, dentro de banda): se acota a
+    // ≤ -100 % y el veredicto dice «más del doble», sin el extremo crudo.
+    expect(safetyMargin(228, 'USD', item.fair_value)).toBeCloseTo(-1.28);
+    render(<ValuationSummaryCard item={item} quote={{ symbol: 'CRM', price: 228, currency: 'USD' }} />);
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/≤\s?-100/);
+    expect(screen.getByTestId('valuation-margin').textContent).not.toMatch(/128/);
+    expect(screen.getByTestId('valuation-verdict').textContent).toMatch(/supera el doble del valor justo/);
+  });
   it('renders sourced points, dated model, partial not scored as zero', () => {
     render(<ValuationSummaryCard item={item} quote={quote} />);
     expect(screen.getByText('No evaluable (1/9 puntos con datos)')).toBeInTheDocument();

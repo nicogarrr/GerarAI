@@ -192,7 +192,10 @@ export function RecommendationsRanking({
                   ? t('recommendations.row.scoreLabel', { score: rec.score, max: rec.score_max })
                   : t('recommendations.row.noScore')}
               </span>
-              {rec.upside_pct !== null ? (
+              {/* Potencial (V-P)/P solo dentro de la banda 0,2x-5x del
+                  motor ([-80 %, +400 %]): un +2.606 % de una respuesta
+                  antigua/cacheada no se pinta como señal. */}
+              {rec.upside_pct !== null && rec.upside_pct >= -0.8 && rec.upside_pct <= 4 ? (
                 <span className="text-sm text-gray-300">
                   {fmt.formatPercent(rec.upside_pct, { digits: 1, signDisplay: 'always' })}{' '}
                   {t('recommendations.row.vsFairValue')}

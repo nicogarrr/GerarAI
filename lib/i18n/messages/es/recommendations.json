@@ -52,7 +52,7 @@
     "noScore": "Sin puntuación",
     "viewCompany": "Ver ficha",
     "viewThesis": "Ver tesis",
-    "vsFairValue": "frente al valor justo",
+    "vsFairValue": "potencial frente al valor justo",
     "scoreLabel": "Puntuación {score}/{max}"
   },
   "scoreBlocks": {

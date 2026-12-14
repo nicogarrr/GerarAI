@@ -41,7 +41,16 @@ export function baseRateText(rate: ValuationSummary['base_rate'], locale: string
   return typeof text === 'string' && text ? text : null;
 }
 
-/** Margin of safety is the discount to VALUE, not upside divided by price. */
+/**
+ * Margin of safety is the discount to VALUE, (V-P)/V, not upside (V-P)/P.
+ * Only evaluable inside the engine plausibility band V/P in [0.2, 5]
+ * (same band as screener context metrics, valuation levels and
+ * recommendations): outside it the fair value is not a readable signal
+ * (AMD -779,5 % at 0,11x, PRM +96 % at 27x) and the card says
+ * "No evaluable" instead of an absurd extreme. Inside the band the
+ * margin can still pass -100 % (price over twice fair value, CRM
+ * -128 %): display is bounded at -100 % (see boundedSafetyMargin).
+ */
 export function safetyMargin(price: number | null, currency: string | null, fair: ValuationSummary['fair_value']): number | null {
   if (!fair.publishable || !fair.value || !Number.isFinite(fair.value) || fair.value <= 0 || price == null || !Number.isFinite(price) || price <= 0) return null;
   // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Comparar en
@@ -51,7 +60,17 @@ export function safetyMargin(price: number | null, currency: string | null, fair
   const fairUnit = chartPriceUnit(fair.currency);
   if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
   const major = price / quoteUnit.divisor;
+  const ratio = fair.value / major;
+  if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
   return (fair.value - major) / fair.value;
+}
+
+/** Display floor for a safety margin: below -100 % it reads "≤ -100 %". */
+export const SAFETY_MARGIN_DISPLAY_FLOOR = -1;
+export function boundedSafetyMargin(margin: number): { value: number; capped: boolean } {
+  return margin < SAFETY_MARGIN_DISPLAY_FLOOR
+    ? { value: SAFETY_MARGIN_DISPLAY_FLOOR, capped: true }
+    : { value: margin, capped: false };
 }
 
 /**

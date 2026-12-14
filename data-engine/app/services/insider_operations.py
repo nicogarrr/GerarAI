@@ -29,6 +29,7 @@ Reglas de veracidad (auditor 2026-10-19):
 from __future__ import annotations
 
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -36,7 +37,7 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import InsiderFiling, InsiderTransaction
 from app.services.earnings_dates_service import followed_companies
-from app.services.insider_feed import primary_ticker
+from app.services.insider_feed import dedupe_insider_txs, primary_ticker
 
 SIDE_BY_CODE = {"P": "buy", "S": "sell"}
 
@@ -173,6 +174,15 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
             InsiderFiling.filing_date,
             InsiderFiling.accession_number,
             InsiderFiling.is_amendment,
+            # Identidad para deduplicar igual que el feed y la ficha.
+            InsiderTransaction.price,
+            InsiderTransaction.data_quality,
+            InsiderTransaction.fingerprint,
+            InsiderTransaction.acquired_disposed,
+            InsiderTransaction.insider_cik,
+            InsiderTransaction.form,
+            InsiderFiling.raw_sha256.label("filing_hash"),
+            InsiderFiling.amends_accession,
         )
         .join(InsiderFiling, InsiderTransaction.filing_id == InsiderFiling.id)
         .where(InsiderTransaction.form.in_(("4", "4/A", "5", "5/A")))
@@ -194,7 +204,47 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
     without_data: list[str] = []
     without_data_detail: list[dict[str, Any]] = []
     for ticker in sorted(followed):
-        entries = by_ticker.get(ticker, [])
+        # Misma deduplicación que el feed: la misma operación reingestada
+        # (REPX) no suma dos veces en los totales por empresa. Se conserva
+        # la copia más antigua (filing_date, accession).
+        raw_entries = sorted(
+            by_ticker.get(ticker, []),
+            key=lambda r: (r.filing_date or "", r.accession_number or ""),
+        )
+        deduped, duplicates_removed = dedupe_insider_txs([
+            {
+                "ticker": ticker,
+                "code": row.code,
+                "is_derivative": bool(row.is_derivative),
+                "tx_date": row.tx_date,
+                "_tx_date": row.tx_date,
+                "insider": row.insider,
+                "insider_cik": row.insider_cik,
+                "role": row.role,
+                "officer_title": row.officer_title,
+                "shares": row.shares,
+                "value": row.value,
+                "_raw_value": row.value,
+                "_raw_price": row.price,
+                "price": row.price,
+                "filing_date": row.filing_date,
+                "accession_number": row.accession_number,
+                "is_amendment": row.is_amendment,
+                "acquired_disposed": row.acquired_disposed,
+                "form": row.form,
+                "_holdings_after": (row.data_quality or {}).get("holdings_after")
+                if isinstance(row.data_quality, dict) else None,
+                "_ownership": (row.data_quality or {}).get("ownership")
+                if isinstance(row.data_quality, dict) else None,
+                "_security": (row.data_quality or {}).get("security_title")
+                if isinstance(row.data_quality, dict) else None,
+                "_fingerprint": row.fingerprint,
+                "_filing_hash": row.filing_hash,
+                "_amends": row.amends_accession,
+            }
+            for row in raw_entries
+        ])
+        entries = [SimpleNamespace(**entry) for entry in deduped]
         insiders: dict[str, dict[str, Any]] = {}
         totals = {"buy": _empty_side(), "sell": _empty_side()}
         excluded_codes = 0
@@ -295,6 +345,7 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
                 "excluded_codes": excluded_codes,
                 "excluded_derivative": excluded_derivative,
                 "rows_without_date": rows_without_date,
+                "duplicates_removed": duplicates_removed,
             }
         )
 
