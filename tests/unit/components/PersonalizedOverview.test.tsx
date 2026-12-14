@@ -1136,6 +1136,14 @@ describe('PersonalizedOverview', () => {
             expect(link).toHaveAttribute('href', 'https://example.test/aviso');
             expect(link).toHaveAttribute('rel', 'noopener noreferrer');
             expect(within(link).getByText('1 en 24 h')).toBeInTheDocument();
+            // Regresión captura 2026-12-14: con las píldoras «Decisión de
+            // hoy» + «1 en 24 h» la etiqueta se partía letra a letra en
+            // vertical. La etiqueta no se encoge ni se parte; las píldoras
+            // bajan de línea (flex-wrap en el contenedor).
+            const label = within(link).getByText('Alertas');
+            expect(label).toHaveClass('shrink-0', 'whitespace-nowrap');
+            expect(label).not.toHaveClass('wrap-anywhere');
+            expect(label.parentElement).toHaveClass('flex-wrap');
             // El cruce de medianoche en Madrid no cambia el conteo móvil de 24 h.
             expect(link).toHaveTextContent(/Fecha de aviso: 2 jul 2026.*00:15/);
             expect(priority.queryByText(/AST SpaceMobile/)).toBeNull();
