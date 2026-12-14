@@ -123,8 +123,13 @@ def cartera_payload(db: Session, tenant: int) -> dict:
         company.id: str(thesis.id)
         for thesis, company in _latest_published(db, tenant)
     }
+    # Canonico en EUR (la etiqueta es valor_eur): el ledger en otra divisa
+    # no se rotula euros, la suspendida es desconocida y la derivable
+    # eur/EUR sin ledger entra con su valor.
+    from app.services.position_value import position_base_value
+
     valores = [
-        float(pos.market_value_base) if pos.market_value_base is not None else None
+        float(v) if (v := position_base_value(pos, "EUR")) is not None else None
         for pos, _ in rows
     ]
     # Total y pesos solo si TODAS las posiciones tienen valor en EUR: un
