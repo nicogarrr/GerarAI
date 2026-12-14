@@ -357,6 +357,7 @@ def documents_page(
         "items": KnowledgeLibraryService.list_documents(db, limit=limit, offset=offset),
         "total": total,
         "collection_counts": {str(key): count for key, count in counts if key is not None},
+        "index_totals": KnowledgeLibraryService.library_index_totals(db),
     }
 
 

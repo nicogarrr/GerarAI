@@ -158,7 +158,11 @@
     "approved": "aprobado",
     "rejected": "rechazado",
     "merged": "fusionado",
-    "superseded": "sustituido"
+    "superseded": "sustituido",
+    "noText": "sin texto",
+    "notSearchable": "no buscable",
+    "partiallySearchable": "buscable en parte",
+    "indexUnknown": "buscabilidad sin datos"
   },
   "parsers": {
     "nativeText": "Texto",
@@ -246,5 +250,7 @@
   "thesisSyncError": "Error: {error}",
   "thesisSyncRetry": "Reintentar",
   "thesisSyncRetryAria": "Reintentar la sincronización {id}",
-  "thesisSyncRetried": "Sincronización reintentada"
+  "thesisSyncRetried": "Sincronización reintentada",
+  "indexPendingTitle": "Parte de la biblioteca aún no se puede buscar",
+  "indexPendingBody": "{pending} fragmentos pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto. Esos documentos no figuran como listos hasta que su texto sea buscable."
 }

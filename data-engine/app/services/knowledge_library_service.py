@@ -129,6 +129,44 @@ def document_freshness(document: KnowledgeDocument, *, today: date | None = None
     }
 
 
+def document_display_status(
+    status: str | None,
+    chunk_count: int | None,
+    rag_indexed_chunks: int | None,
+) -> str:
+    """Estado visible honesto: «lista» solo si todo el texto es buscable.
+
+    El ``status`` persistido (``ready``) significa «texto extraido y
+    fragmentado»: lo usan el lector y la extraccion de principios, y no se
+    toca. Pero pintar «lista» con 0 de 998 fragmentos buscables (auditoria
+    2026-12-14, Howard Marks) o con 0 fragmentos es falso: el documento no
+    se puede encontrar en la busqueda. Este derivado es solo de lectura:
+    sin texto -> ``no_text``; nada indexado -> ``not_searchable``; una
+    parte -> ``partially_searchable``; conteos sin calcular ->
+    ``index_unknown`` (nunca se inventa un cero ni un «lista»).
+    """
+    if status != "ready":
+        return status or "pending"
+    if chunk_count is None or rag_indexed_chunks is None:
+        return "index_unknown"
+    if chunk_count <= 0:
+        return "no_text"
+    if rag_indexed_chunks <= 0:
+        return "not_searchable"
+    if rag_indexed_chunks < chunk_count:
+        return "partially_searchable"
+    return "ready"
+
+
+def pending_chunk_count(
+    chunk_count: int | None, rag_indexed_chunks: int | None
+) -> int | None:
+    """Fragmentos aun no buscables; None si los conteos no se calcularon."""
+    if chunk_count is None or rag_indexed_chunks is None:
+        return None
+    return max(chunk_count - rag_indexed_chunks, 0)
+
+
 def is_publicly_shareable_knowledge_doc(document: KnowledgeDocument) -> bool:
     """True SOLO si el documento es público y redistribuible de forma explícita.
 
@@ -451,12 +489,34 @@ class KnowledgeLibraryService:
         if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") == "1":
             from app.services.rag import RAGIndex
 
-            vector_index = {
-                "status": "attempted",
-                **RAGIndex().ingest_knowledge_document(db, document),
-            }
+            try:
+                vector_index = {
+                    "status": "attempted",
+                    **RAGIndex().ingest_knowledge_document(db, document),
+                }
+            except Exception as exc:
+                # El documento y sus fragmentos ya estan guardados: un
+                # fallo del indice (Qdrant caido, modelo de embeddings,
+                # dims) no debe convertir la subida en un 502 que invita a
+                # re-subir el mismo archivo. Queda guardado y NO buscable,
+                # dicho tal cual; el backfill --missing-only lo repara.
+                logger.warning(
+                    "knowledge vector index failed for document %s: %s",
+                    document.id,
+                    extraction_error_message(exc),
+                )
+                vector_index = {
+                    "status": "failed",
+                    "chunks_indexed": 0,
+                    "error": extraction_error_message(exc),
+                }
+        indexed = int(vector_index.get("chunks_indexed") or 0)
         return {
             "status": "ingested",
+            "display_status": document_display_status(
+                document.status, len(chunks), indexed
+            ),
+            "pending_chunks": pending_chunk_count(len(chunks), indexed),
             "knowledge_document_id": document.id,
             "collection_id": document.collection_id,
             "checksum": checksum,
@@ -975,6 +1035,14 @@ class KnowledgeLibraryService:
             "publication_date": document.publication_date,
             "language": document.language,
             "status": document.status,
+            "display_status": document_display_status(
+                document.status,
+                counts.get("chunk_count"),
+                counts.get("rag_indexed_chunks"),
+            ),
+            "pending_chunks": pending_chunk_count(
+                counts.get("chunk_count"), counts.get("rag_indexed_chunks")
+            ),
             "checksum": document.checksum,
             "ticker": document.ticker,
             "metadata": document.metadata_,
@@ -1131,10 +1199,65 @@ class KnowledgeLibraryService:
         ]
 
     @staticmethod
+    def library_index_totals(db: Session) -> dict[str, int]:
+        """Totales de buscabilidad de TODA la biblioteca del tenant.
+
+        La pagina solo ve 20 documentos: sin este agregado, 3.194
+        fragmentos pendientes y 2 documentos sin texto (auditoria
+        2026-12-14) quedaban invisibles salvo recorriendo paginas.
+        Agregados con filtro de tenant explicito, como en la ruta.
+        """
+        doc_filters = tenant_filters(db, KnowledgeDocument)
+        documents = db.scalar(
+            select(func.count()).select_from(KnowledgeDocument).where(*doc_filters)
+        ) or 0
+        chunk_row = db.execute(
+            select(
+                func.count(KnowledgeChunk.id),
+                func.count(KnowledgeChunk.qdrant_point_id),
+            )
+            .join(
+                KnowledgeDocument,
+                KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id,
+            )
+            .where(*doc_filters)
+        ).one()
+        chunks = int(chunk_row[0] or 0)
+        indexed = int(chunk_row[1] or 0)
+        without_text = db.scalar(
+            select(func.count())
+            .select_from(KnowledgeDocument)
+            .where(
+                *doc_filters,
+                ~exists(
+                    select(KnowledgeChunk.id).where(
+                        KnowledgeChunk.knowledge_document_id == KnowledgeDocument.id
+                    )
+                ),
+            )
+        ) or 0
+        not_fully = db.scalar(
+            select(func.count(func.distinct(KnowledgeChunk.knowledge_document_id)))
+            .join(
+                KnowledgeDocument,
+                KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id,
+            )
+            .where(*doc_filters, KnowledgeChunk.qdrant_point_id.is_(None))
+        ) or 0
+        return {
+            "documents": int(documents),
+            "chunks": chunks,
+            "indexed_chunks": indexed,
+            "pending_chunks": max(chunks - indexed, 0),
+            "documents_without_text": int(without_text),
+            "documents_not_fully_searchable": int(not_fully),
+        }
+
+    @staticmethod
     def shared_documents_page(db: Session, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
         shared = KnowledgeLibraryService._shared_public_documents(db)
         if not shared:
-            return {"items": [], "total": 0, "collection_counts": {}}
+            return {"items": [], "total": 0, "collection_counts": {}, "index_totals": None}
         page = shared[offset : offset + limit]
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return {
@@ -1144,6 +1267,7 @@ class KnowledgeLibraryService:
             ],
             "total": len(shared),
             "collection_counts": {},
+            "index_totals": None,
             "scope": "shared",
         }
 
