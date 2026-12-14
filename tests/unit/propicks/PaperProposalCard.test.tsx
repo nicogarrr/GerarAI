@@ -98,7 +98,7 @@ describe('Paper proposal display without real orders', () => {
     it('warns when the thesis changed after the simulation started', () => {
         render(<PaperProposalCard trade={fixture({ thesis_version_id: 7,
             thesis_anchor: { id: 7, version: 2, created_at: null, latest_version: 4, superseded: true } })} />);
-        expect(screen.getByText(/La tesis ha cambiado desde entonces \(vigente: v4\)/)).toHaveClass('text-amber-200');
+        expect(screen.getByText(/La tesis ha cambiado desde entonces \(vigente: v4\)/)).toHaveClass('text-gray-300');
         expect(screen.queryByText(/Sigue siendo la tesis vigente/)).not.toBeInTheDocument();
     });
     it.each([
