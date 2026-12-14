@@ -21,6 +21,7 @@ from app.models import (
     ProPickCandidate,
     ProPickRun,
 )
+from app.services.data_quality_registry import ingestion_supervision
 
 
 def _eligible_total(db: Session, label: str, source_name: str | None) -> int | None:
@@ -389,7 +390,16 @@ def inventory(
         if timeout_ms is not None:
             _apply_query_timeouts(db, timeout_ms)
         connectors.append({"source": "ProPicks · último run", "last_success": None, "last_attempt": None, "status": "error", "errors": None})
+    # P5: supervision de ingestas sobre los conectores ya leidos (sin
+    # consultas extra): una carga empezada y no terminada se declara
+    # incomplete con su accion de recuperacion, no como exito.
+    p5_ingestion = ingestion_supervision(connectors, now=now)
+    quality_summary: dict[str, int] = {}
+    for row in rows:
+        quality_summary[row["status"]] = quality_summary.get(row["status"], 0) + 1
     return {"as_of": now.isoformat(), "total_companies": total, "sources": rows, "connectors": connectors,
+            "p5": {"quality_summary": quality_summary,
+                   "ingestion_supervision": p5_ingestion},
             "coverage_basis": "DERIVADO: empresas con al menos un registro / todas las empresas registradas. No mide completitud. Fuentes con alcance estructuralmente acotado (ESEF: emisores reviewed CNMV) llevan ademas eligible y coverage_pct_eligible con el denominador de elegibilidad real.",
             "freshness_basis": "Última escritura en la BD, no fecha del dato ni prueba de disponibilidad del proveedor."}
 
