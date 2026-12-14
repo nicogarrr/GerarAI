@@ -1,12 +1,17 @@
 # Despliegue permanente en Oracle Cloud Always Free (backend personal)
 
-Objetivo: que el backend de GerarAI (FastAPI + Postgres + Redis + Qdrant +
-MinIO + workers) este siempre disponible desde PC y movil, a **0 EUR/mes**,
-sin depender del portatil. El frontend se sirve desde la propia VM con
-`docker-compose.frontend.yml` (ver `docs/frontend-oracle.md`); la config de
-Vercel queda como respaldo. La auth sigue
+Objetivo: que GerarAI este siempre disponible desde PC y movil, a **0 EUR/mes**,
+sin depender del portatil. La produccion corre en la VM Oracle de Nicolas.
+Los usuarios abren el frontend Next.js en `https://gerarai.duckdns.org`
+(Caddy, en la misma VM). El backend es FastAPI + Postgres + Redis + Qdrant +
+Garage + workers. No hay otro hosting del frontend. La auth sigue
 en MongoDB Atlas M0 (gratis). Lo unico de pago potencial son las APIs
 externas de datos/LLM, como hoy.
+
+Esta guia es el alta de la cuenta, la VM y el dominio. El procedimiento de
+despliegue, migracion y copia esta en [deployment.md](deployment.md). El
+arranque en un portatil (FastAPI local + Next.js) esta en
+[development-setup.md](development-setup.md).
 
 ## Que incluye el repo (ya listo)
 
@@ -20,9 +25,11 @@ externas de datos/LLM, como hoy.
 - `scripts/deploy.sh` - despliegue idempotente con preflight (valida
   `.env.production`, rechaza placeholders y compila el compose antes de tocar
   nada).
-- `scripts/backup.sh` / `scripts/restore.sh` - backups de Postgres, Qdrant,
-  MinIO y DuckDB, con checksums verificados y subida opcional a Cloudflare R2
-  (free tier 10 GB).
+- Copias: `scripts/ops/pg-daily-backup.sh` (Postgres) y `scripts/mongo-backup.sh`
+  (auth). `scripts/backup.sh`, `scripts/restore.sh` y
+  `scripts/verify-backup-restore.sh` salen con error y no copian nada. No hay
+  un backup de objetos Garage validado en el repo. Detalle:
+  [deployment.md](deployment.md) y [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
 - CI ARM64 nativo (job `ARM64 compatibility smoke`) que ya prueba que el
   backend instala y arranca en aarch64.
 
@@ -30,7 +37,9 @@ externas de datos/LLM, como hoy.
 
 - VM.Standard.A1.Flex (Ampere ARM): hasta **2 OCPU y 12 GB RAM** en total
   en cuentas Always Free sin ampliar (cuentas con upgrade llegan a 4/24).
-  Esta app esta dimensionada para **2 OCPU / 12 GB**.
+  El compose de este repo esta dimensionado para la VM de produccion de
+  **4 OCPU / 24 GB** (cabecera de `docker-compose.prod.yml`). Una VM de
+  2/12 no cabe esa suma de limites.
 - **200 GB** de block storage en total (boot volumes incluidos).
 - 10 TB/mes de salida de red (de sobra para uso personal).
 - Cuentas nuevas de pago tardio ("Pay As You Go") pueden tener Always Free
@@ -45,15 +54,16 @@ externas de datos/LLM, como hoy.
   - Opcional pero recomendado: presupuesto con alerta a 1 EUR
     (Billing > Budgets) para enterarte si algo se sale.
 
-## Presupuesto de memoria (VM de 12 GB)
+## Presupuesto de memoria (VM de 24 GB)
 
-El compose suma **10.240 MiB (10 GiB justos)** de limites: backend 2G, worker
-1,25G, thesis 1G, gdelt 640M, knowledge 512M, kpis 448M, official-closes y
-dca-manual 384M cada uno, alerts 320M, scheduler 128M, Postgres 896M, Redis
-896M (maxmemory 768 MB), Qdrant 768M, MinIO 256M, Garage 192M y Caddy 64M.
-El resto de la VM (~2 GB) queda para kernel/page cache. La cola "computed"
-(ProPicks diario y calculos cortos) no anade contenedor: la consume el
-worker-alerts (29-oct), precisamente para no romper este techo.
+El compose de produccion ya no incluye MinIO. Garage (`cavaai-garage`,
+`dxflrs/garage:v2.4.1`) tiene limite 320M. La suma vigente de limites
+`memory` esta en la cabecera de `docker-compose.prod.yml`: 23.232 MiB en ese
+fichero; con el frontend y `docker-compose.ibkr-sync.yml` la misma cabecera
+da 24.768 MiB. No uses un desglose antiguo de 10 GiB que contaba MinIO. La
+cola "computed" (ProPicks diario y calculos cortos) no anade contenedor: la
+consume el worker-alerts. El resto de la VM queda para kernel, page cache y
+la swap de abajo.
 
 Ademas de los limites, crea **2-4 GB de swap** (recomendado 4 GB) para que un
 pico puntual de un worker no dispare el OOM killer del kernel:
@@ -68,10 +78,12 @@ sudo sysctl vm.swappiness=10
 echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.d/99-cavaai.conf
 ```
 
-Los `cpus` del compose son techos (no reservas): la VM tiene 2 OCPU y los
-servicios se turnan. Si un servicio empieza a reiniciarse por OOM, mira
-`docker stats` y `docker inspect --format '{{.State.OOMKilled}}' <container>`
-antes de subir su limite: el presupuesto global no debe pasar de 10 GiB.
+Los `cpus` del compose son techos (no reservas): la VM de produccion tiene
+4 OCPU y los servicios se turnan. Si un servicio empieza a reiniciarse por
+OOM, mira `docker stats` y
+`docker inspect --format '{{.State.OOMKilled}}' <container>`
+antes de subir su limite: la suma no debe pasar del techo escrito en la
+cabecera de `docker-compose.prod.yml`.
 
 ## Pasos exactos (cuenta de Oracle)
 
@@ -83,7 +95,9 @@ antes de subir su limite: el presupuesto global no debe pasar de 10 GiB.
    capacidad ARM limitada).
 2. **Crear la VM**: Compute > Instances > Create instance.
    - Image: **Ubuntu 24.04 (aarch64)**.
-   - Shape: `VM.Standard.A1.Flex`, 2 OCPU, 12 GB RAM (etiqueta Always Free).
+   - Shape: `VM.Standard.A1.Flex`, 4 OCPU, 24 GB RAM (Always Free solo si la
+     cuenta tiene el upgrade a 4/24; sin el, el tope es 2/12 y este compose
+     no cabe).
    - Boot volume: 100 GB (quedan 100 GB libres del cupo).
    - Networking: nueva VCN con IP publica.
    - Sube tu clave SSH publica.
@@ -91,9 +105,10 @@ antes de subir su limite: el presupuesto global no debe pasar de 10 GiB.
    - En la VCN: Security List > Add Ingress Rules: TCP 80 y 443 desde
      0.0.0.0/0.
    - En la VM (Ubuntu): `sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT && sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT && sudo netfilter-persistent save`
-4. **Dominio gratis para TLS**: DuckDNS (duckdns.org) > login > crea un
-   subdominio (p.ej. `<tu-subdominio>.duckdns.org`) apuntando a la IP publica de
-   la VM. Es gratis y Caddy saca el certificado solo.
+4. **Dominio gratis para TLS**: los usuarios entran por
+   `https://gerarai.duckdns.org`. En DuckDNS ese nombre apunta a la IP
+   publica de la VM. Caddy lo sirve por defecto
+   (`FRONTEND_DOMAIN`, ver `infra/caddy/Caddyfile`) y saca el certificado solo.
    - Por defecto Caddy publica en `0.0.0.0:80/443`. Si `tailscaled` ya ocupa
      el :443 en la IP tailnet (caso de la VM actual), define
      `BIND_IP=<ip-privada-de-la-VM>` en `.env.production` para que Docker
@@ -123,20 +138,23 @@ antes de subir su limite: el presupuesto global no debe pasar de 10 GiB.
    `docker-compose.frontend.yml` la fuerza a `http://backend:8000` (red
    Docker interna de la VM), que tiene prioridad sobre el env_file.
    Ojo: front y back responden en hostnames distintos (`gerarai.duckdns.org` y
-   `BACKEND_DOMAIN`) aunque ambos estan en la misma VM.
-   Si se usa la via de respaldo en Vercel, esas mismas variables van en el
-   proyecto de Vercel, con `BETTER_AUTH_URL=https://<tu-app>.vercel.app` y
-   `FMP_BACKEND_URL=https://<BACKEND_DOMAIN>` (el hostname publico del
-   backend; en la instalacion actual, `https://tu-ip-o-dominio.sslip.io`).
-8. **Backups**: `crontab -e` y anade (horas UTC, sin solapar con el deploy):
+   `BACKEND_DOMAIN`) aunque ambos estan en la misma VM. No hay un segundo
+   sitio donde poner estas variables.
+8. **Backups**: no programes `scripts/backup.sh` (sale con error). Postgres y
+   auth, horas UTC, sin solapar con el deploy:
    ```
-   17 4 * * * cd /home/ubuntu/GerarAI && RCLONE_REMOTE=r2:<tu-bucket-de-backups> ./scripts/backup.sh --stop-storage >> /var/log/cavaai-backup.log 2>&1
+   37 1 * * * /home/ubuntu/cavaai-pgbackup.sh
    30 4 * * 0 cd /home/ubuntu/GerarAI && ./scripts/mongo-backup.sh >> /var/log/cavaai-mongo-backup.log 2>&1
    ```
-   `--stop-storage` para backend, TODOS los workers, scheduler y MinIO durante
-   el tar; los snapshots de Qdrant se hacen antes por API. Mongo Atlas M0 no
-   tiene backups gestionados: `mongo-backup.sh` es la unica copia de la auth
-   (configura `AGE_RECIPIENT` y `MONGODB_URI`; ver docs/BACKUP_RESTORE.md).
+   La 01:37 UTC es la hora que [BACKUP_RESTORE.md](BACKUP_RESTORE.md) atribuye
+   al timer `cavaai-pgbackup` de la VM; el script ya escribe
+   `~/backups/pg-daily.log`. `cavaai-pgbackup.sh` es la copia instalada de
+   `scripts/ops/pg-daily-backup.sh`
+   (`scripts/ops/install-vm-backup-scripts.sh`). Hasta instalarla, el comando
+   del checkout es `./scripts/ops/pg-daily-backup.sh`. Mongo Atlas M0 no tiene
+   backups gestionados: `mongo-backup.sh` es la unica copia de la auth
+   (`AGE_RECIPIENT` y `MONGODB_URI`; ver docs/BACKUP_RESTORE.md). Objetos
+   Garage: no hay cron en el repo que este validado; ver docs/deployment.md.
 
 ## Cloudflare R2 para backups (gratis, 10 GB)
 
@@ -161,16 +179,16 @@ antes de subir su limite: el presupuesto global no debe pasar de 10 GiB.
 - En la app (frontend en la VM, `gerarai.duckdns.org`): /portfolio,
   /research, /knowledge cargan datos en vez
   del panel "motor de analisis desconectado".
-- Un backup manual: `./scripts/backup.sh --stop-storage` y comprobar
-  `backups/*/manifest.txt` (el script verifica sus checksums y aborta si no
-  cuadran).
-- Restore drill aislado: `./scripts/verify-backup-restore.sh`.
-- `docker stats --no-stream` debe quedar holgadamente por debajo del
-  presupuesto de 10 GiB.
+- Una copia manual de Postgres: `./scripts/ops/pg-daily-backup.sh` y comprobar
+  que aparece `~/backups/pg-daily-*.sql.gz` con marca `.verified` o
+  `.verified-light`. No uses `scripts/backup.sh` ni
+  `scripts/verify-backup-restore.sh`.
+- `docker stats --no-stream` debe quedar por debajo de la suma de limites
+  de la cabecera de `docker-compose.prod.yml` (23.232 MiB en ese fichero).
 
 ## Coste total
 
 0 EUR/mes (Oracle Always Free para backend y frontend + Atlas M0 + DuckDNS
-+ R2 10 GB; Vercel Hobby queda como respaldo sin uso activo). Se mantienen los
++ R2 10 GB si se usa para copias fuera de la VM). Se mantienen los
 costes actuales de APIs externas (datos/LLM), que
 no cambian con este despliegue.

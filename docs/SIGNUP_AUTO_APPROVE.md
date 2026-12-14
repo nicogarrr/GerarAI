@@ -9,8 +9,7 @@ Sin `x-forwarded-for` la alta queda pending (`ip_unknown`).
 
 | Despliegue | Quien escribe `x-forwarded-for` | Evidencia |
 | --- | --- | --- |
-| VM Oracle: Caddy (`caddy:2-alpine`, `docker-compose.prod.yml`) -> frontend | Caddy. Sin `trusted_proxies` (el `infra/caddy/Caddyfile` no lo define) Caddy ignora el valor entrante y lo reemplaza por la IP del socket | https://github.com/caddyserver/caddy/blob/master/modules/caddyhttp/reverseproxy/reverseproxy.go ("By default, no proxies are trusted, so existing values will be ignored") y PR https://github.com/caddyserver/caddy/pull/4507 |
-| Vercel | Vercel sobrescribe la cabecera con la IP publica del cliente | https://vercel.com/docs/headers/request-headers |
+| VM Oracle: Caddy (`caddy:2-alpine`, `docker-compose.prod.yml`) -> frontend en `gerarai.duckdns.org` | Caddy. Sin `trusted_proxies` (el `infra/caddy/Caddyfile` no lo define) Caddy ignora el valor entrante y lo reemplaza por la IP del socket | https://github.com/caddyserver/caddy/blob/master/modules/caddyhttp/reverseproxy/reverseproxy.go ("By default, no proxies are trusted, so existing values will be ignored") y PR https://github.com/caddyserver/caddy/pull/4507 |
 
 Condiciones que rompen esta garantia (y `tests/unit/infra/caddy-forwarded-for.test.ts` falla si se dan en el Caddyfile):
 - anadir `trusted_proxies` (global o en `reverse_proxy`): Caddy pasaria a conservar el valor del cliente;

@@ -59,9 +59,10 @@ Superficie cubierta por esta política:
   `.gitignore`). Generar secretos con `openssl rand -base64 32`.
 - Secretos independientes: `BETTER_AUTH_SECRET` ≠ `RESEARCH_AUTH_SECRET`.
   Rotar ambos si hay sospecha de filtración.
-- En producción (Vercel / Oracle / Render) los secretos van solo en el
-  dashboard de deploy, nunca en el repo ni en logs. Puertos de BD cerrados
-  al exterior.
+- En producción (VM Oracle: `.env.production` y `.env.frontend.production`)
+  los secretos van solo en esa máquina, nunca en el repo ni en logs.
+  Puertos de BD cerrados al exterior. `render.yaml` no es un destino de
+  producción.
 - Si un secreto llega a Git, considéralo comprometido: rótalo y purga el
   historial afectado.
 

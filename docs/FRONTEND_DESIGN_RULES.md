@@ -3,9 +3,9 @@
 Kit ya instalado (no añadir otro): **shadcn/ui** (`components.json`, estilo
 new-york) sobre **Radix** (dialog, popover, select, tabs, tooltip…), **CVA**
 para variantes, **lucide-react** como único set de iconos y Tailwind v4 con
-tokens en `app/globals.css`. Las reglas de abajo adaptan las
-[Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
-y WCAG 2.2 AA a este producto; lo que ya fija un guard en
+tokens en `app/globals.css`. Las reglas de abajo adaptan guías públicas de
+interfaz (jerarquía, foco visible, contraste) y WCAG 2.2 AA a este producto;
+lo que ya fija un guard en
 `tests/unit/design-system/` manda sobre este documento.
 
 ## Ruido fuera (la regla que más se incumple)

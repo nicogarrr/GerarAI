@@ -16,19 +16,22 @@ No contiene valores de secretos.
   revocacion del proveedor; una configuracion actual no prueba cada despliegue.
 
 La comparacion privada del 29-oct no encontro coincidencias entre el secreto
-Better Auth de Production en Vercel y tres asignaciones historicas revisadas.
-Marketstack no esta en las variables actuales de Vercel; falta acreditar su
-revocacion. La consola Atlas requiere login. No se rotaron credenciales en esta
-revision. Los detalles y limites estan en el inventario enlazado.
+Better Auth de aquel proyecto de frontend (hosting ya retirado; no es la VM
+Oracle) y tres asignaciones historicas revisadas. Marketstack no estaba en
+las variables de ese proyecto; falta acreditar su revocacion. Esa comparacion
+no miro `.env.frontend.production` de la VM, que es donde estan los secretos
+de produccion ahora. La consola Atlas requiere login. No se rotaron
+credenciales en esta revision. Los detalles y limites estan en el inventario
+enlazado.
 
 ## 2. Actualizar los entornos
 
 1. `.env` / `docker.env` locales (nunca se versionan).
-2. **Vercel** → Project → Settings → Environment Variables (Production y Preview) → *Redeploy*.
-3. **Render** → servicio → Environment → guardar (redespliega solo).
-4. Servidor propio (Oracle / docker compose): edita `docker.env` y
-   `docker compose --env-file docker.env up -d` para recargar.
-5. Comprueba en los logs del data-engine que los conectores responden.
+2. Producción (VM Oracle): `.env.frontend.production` y `.env.production`,
+   luego el frontend según [frontend-oracle.md](../frontend-oracle.md) y el
+   backend con `./scripts/deploy.sh` ([oracle-setup.md](../oracle-setup.md)).
+3. `render.yaml` no es un destino de producción.
+4. Comprueba en los logs del data-engine que los conectores responden.
 
 ## 3. Evitar que vuelva a pasar
 

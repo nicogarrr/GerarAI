@@ -6,10 +6,12 @@ ejecutable y un runbook para recuperar desde cero.
 
 - **Como recuperar**: [`RUNBOOK.md`](RUNBOOK.md) (sin contexto previo).
 - **Prueba del ciclo completo**: `python -m scripts.backup.disaster_drill`.
-- **Estado anterior del repo** (scripts en bash, sin verificar):
-  `scripts/backup.sh`, `scripts/restore.sh`, `scripts/verify-backup-restore.sh`.
-  Siguen funcionando para la VM de produccion; este arbol es el camino verificado
-  y el que comprueba CI.
+- **Scripts bash retirados:** `scripts/backup.sh`, `scripts/restore.sh` y
+  `scripts/verify-backup-restore.sh` salen con error y no copian ni restauran
+  la VM. La copia de Postgres en produccion es `scripts/ops/pg-daily-backup.sh`
+  ([docs/deployment.md](../../../docs/deployment.md)). Este arbol Python es el
+  kit de manifiesto que usa el drill aislado de CI; no es el cron de la VM y
+  no esta validado como restore de Garage en produccion.
 
 ## Por que viven en `data-engine/scripts/` y no en `scripts/` del repo
 
@@ -72,7 +74,7 @@ lo permite a proposito). Un dump anterior al head restaura bien y rompe en la
 primera peticion, y el fallo aparece dias despues, lejos de la causa.
 
 Los conteos por tabla se leen de la base viva **antes y despues** del dump. Si
-no coinciden, el backup falla: es la deuda que arrastraba `scripts/backup.sh`
+no coinciden, el backup falla: es la deuda del flujo bash ya retirado
 documentada como limitacion consciente. Con escrituras concurrentes no se puede
 producir un backup consistente con conteos exactos sin parar los escritores o
 exportar un snapshot consistente (`pg_dump --snapshot`); mientras tanto, el
@@ -150,17 +152,15 @@ host tenga un cliente instalado y compatible.
 ## Lo que este arbol NO cubre (a proposito)
 
 - **DuckDB y los ficheros locales** (`/data/analytics.duckdb`, `data-esef-snapshots`):
-  los cubre `scripts/backup.sh`. No son los tres pilares del enunciado y su
-  restauracion no se ha verificado aqui.
-- **MongoDB**: vive en MongoDB Atlas y lo respalda el proveedor. Si algún día
-  vuelve a ser local, necesita su propio pilar.
+  este arbol no los copia. Los scripts bash retirados tampoco: salen con error.
+- **MongoDB**: Atlas M0 no incluye copias gestionadas. La copia del repo es
+  `scripts/mongo-backup.sh` ([docs/BACKUP_RESTORE.md](../../../docs/BACKUP_RESTORE.md)).
 - **La copia fuera de maquina** de Postgres y Qdrant: el manifiesto y los
-  artefactos se pueden copiar tal cual (checksums incluidos), pero subir y
-  descargar desde R2 lo hace `scripts/backup.sh` con `rclone`. Conviven: este
-  arbol produce el backup verificable, el otro lo replica.
-- **Retencion**: la gestion de `backups/` la tiene `scripts/backup.sh`.
-  Aqui no hay limpieza automatica a proposito: borrar backups es una decision
-  destructiva que no debe depender de un script que nadie ha leido.
+  artefactos se pueden copiar tal cual (checksums incluidos). Este arbol no
+  los sube a R2.
+- **Retencion**: este arbol no borra `backups/`. Borrar copias es una decision
+  aparte. La retencion del volcado diario de Postgres la hace
+  `scripts/ops/pg-daily-backup.sh`.
 
 ## Verificacion en CI
 

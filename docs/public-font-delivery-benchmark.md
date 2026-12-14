@@ -6,7 +6,7 @@ Measured 2026-10-16, Europe/Madrid. Baseline commit: `8b4f374d3acfd941afb165821f
 
 Two isolated production builds of the same Next.js source/dependencies, running on the same VM with an empty temporary MongoDB. No production database, accounts or API keys. Base uses the existing TTF files with both fonts preloaded. Candidate uses lossless WOFF2 containers and disables preload only for Instrument Serif. Browser discovers that font through the actual landing heading; auth does not use it.
 
-Chromium, 390x900 viewport, CPU slowdown 4x, emulated 1.6 Mbps download and 150ms latency. Three cold-browser-cache samples per route/build, alternating the build order. Largest Contentful Paint from PerformanceObserver. These are not Lighthouse scores, forced server cold starts, or measurements of the deployed candidate on Vercel. Request handling/TTFB varies; do not attribute all timing changes to fonts.
+Chromium, 390x900 viewport, CPU slowdown 4x, emulated 1.6 Mbps download and 150ms latency. Three cold-browser-cache samples per route/build, alternating the build order. Largest Contentful Paint from PerformanceObserver. These are not Lighthouse scores, forced server cold starts, or measurements of the live site. Production is the Oracle VM at gerarai.duckdns.org; this run was an isolated build on the same VM. Request handling/TTFB varies; do not attribute all timing changes to fonts.
 
 | Route | Build | Font transfer bytes | JS transfer bytes | Subresource transfer bytes | Median TTFB ms | Median LCP ms |
 |---|---|---:|---:|---:|---:|---:|
@@ -27,7 +27,7 @@ Production candidate: build exit 0; ESLint exit 0; 12/12 browser tests: 10 respo
 
 ## Public baseline, not before/after
 
-Earlier on the live alias el alias de producción en Vercel (2026-10-16 09:28-09:30 CEST), three cold/warm browser-cache samples per route, viewport390x844 with the same CPU/network settings:
+Earlier on the then-live public alias (retired host, 2026-10-16 09:28-09:30 CEST), three cold/warm browser-cache samples per route, viewport 390x844 with the same CPU/network settings. Those figures are not a measurement of `gerarai.duckdns.org`:
 
 | Route | Cold TTFB ms | Cold LCP ms | Cold JS bytes | Warm TTFB ms | Warm LCP ms |
 |---|---:|---:|---:|---:|---:|

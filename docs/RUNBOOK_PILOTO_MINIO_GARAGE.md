@@ -1,5 +1,11 @@
 # Runbook del piloto MinIO -> Garage (bucket `research`)
 
+Historico. El compose de produccion ya no tiene servicio MinIO; los objetos
+vivos estan en Garage. No repitas estos pasos para reconstruir MinIO. El
+despliegue actual es [deployment.md](deployment.md) y
+[oracle-setup.md](oracle-setup.md). `scripts/backup.sh` no forma parte de
+ese procedimiento.
+
 Runbook operativo del piloto de migracion. La estrategia y el por que estan en
 [OBJECT_STORAGE_MIGRATION.md](OBJECT_STORAGE_MIGRATION.md); la copia la hace
 `data-engine/scripts/storage/migrate_minio_to_garage.py`. Este documento solo
@@ -208,8 +214,8 @@ docker compose -p cavaai -f docker-compose.prod.yml up -d --no-deps \
 La lista es la misma de la parada del paso 2, con los seis workers de colas
 de datos incluidos: llevan parados desde la ventana y no vuelven solos; sin
 ellos la ingesta de precios, cierres oficiales y noticias queda detenida
-(backup.sh para y rearranca esos mismos 14 servicios en cada backup:
-scripts/backup.sh).
+(no uses `scripts/backup.sh`: sale con error y no para ni rearranca nada;
+el procedimiento vigente esta en docs/deployment.md).
 
 Verificar `/health/ready` (sonda `minio` = ok; el nombre de la sonda es
 historico, el backend habla S3 contra Garage).
