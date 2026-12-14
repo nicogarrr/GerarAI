@@ -33,7 +33,7 @@ describe('informe de cartera (markdown)', () => {
         expect(cells[8]).toMatch(/^\+50,00\s?%$/);
     });
     it('con posiciones pero ninguna con coste valorado, la rentabilidad es N/D (no 0 %)', () => {
-        const md = build(summary({ totalCost: 0, totalGain: 0, totalGainPercent: 0, totalsExcluded: 1 }));
+        const md = build(summary({ totalCost: null, totalGain: null, totalGainPercent: null, totalsExcluded: 1 }));
         expect(md).toMatch(/Rentabilidad \| N\/D/);
         expect(md).toMatch(/Ganancia\/pérdida \| N\/D/);
     });
@@ -56,11 +56,18 @@ describe('informe de cartera (markdown)', () => {
         expect(md).not.toContain('Sharpe |');
     });
     it('una posición sin cotización muestra N/D, nunca un precio o G/P inventados, y dice por qué', () => {
-        const md = build(summary({ holdings: [holding({ currentPrice: null, quoteMissing: true, gain: 0, gainPercent: 0, value: 0, valueMissing: true })] }));
+        const md = build(summary({ holdings: [holding({ currentPrice: null, quoteMissing: true, gain: null, gainPercent: null, value: null, valueMissing: true })] }));
         const row = md.split('\n').find((l) => l.startsWith('| AAPL'))!;
         expect(row.split('|').map((c) => c.trim()).slice(4, 5)).toEqual(['N/D']);
         expect(row.split('|').map((c) => c.trim()).slice(6, 9)).toEqual(['N/D', 'N/D', 'N/D']);
         expect(row).toContain('Sin cotización actual');
+    });
+    it('coste medio ausente (null) es N/D en el PDF, nunca 0,00', () => {
+        const md = build(summary({ holdings: [holding({ avgPrice: null, cost: null, gain: null, gainPercent: null })] }));
+        const cells = md.split('\n').find((l) => l.startsWith('| AAPL'))!.split('|').map((c) => c.trim());
+        expect(cells[3]).toBe('N/D');
+        expect(cells.slice(7, 9)).toEqual(['N/D', 'N/D']);
+        expect(md.split('\n').find((l) => l.startsWith('| AAPL'))).not.toContain('| 0,00 |');
     });
     it('sin tipo de cambio la G/P es N/D aunque el número exista', () => {
         const row = build(summary({ holdings: [holding({ fxMissing: true })] })).split('\n').find((l) => l.startsWith('| AAPL'))!;
@@ -92,7 +99,7 @@ describe('informe de cartera (markdown)', () => {
         expect(md).toContain('El resumen es incompleto');
     });
     it('una cartera vacía no inventa coste ni rentabilidad', () => {
-        const md = build(summary({ holdings: [], totalCost: 0, totalGain: 0, totalGainPercent: 0 }));
+        const md = build(summary({ holdings: [], totalCost: null, totalGain: null, totalGainPercent: null }));
         expect(md).toContain('No hay posiciones abiertas.');
         expect(md).toMatch(/Rentabilidad \| N\/D/);
         expect(md).toMatch(/Coste \(posiciones valoradas\) \| N\/D/);
