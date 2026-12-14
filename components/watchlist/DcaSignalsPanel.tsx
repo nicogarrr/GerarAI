@@ -35,7 +35,7 @@ export default function DcaSignalsPanel({ data, unavailable, ti = esT, locale = 
         );
     }
     const runSummary = dcaRunSummary(data.last_run, ti, locale);
-    const runTone = { ok: 'text-emerald-400', warn: 'text-amber-300', error: 'text-red-300', neutral: 'text-gray-400' }[runSummary.tone];
+    const runTone = { ok: 'text-emerald-400', warn: 'text-gray-400', error: 'text-red-300', neutral: 'text-gray-400' }[runSummary.tone];
     const channels = data.channels.map((channel) => (channel === 'in_app' ? 'app' : channel === 'email' ? ti('watchlist.dca.panel.channelEmail') : channel));
     return (
         <details className="group rounded-lg border border-gray-700 bg-gray-800/30" data-testid="dca-signals">
@@ -67,7 +67,7 @@ export default function DcaSignalsPanel({ data, unavailable, ti = esT, locale = 
                     <DcaEvaluateButton />
                 </div>
                 {data.evaluation_enabled === false && data.items.length > 0 ? (
-                    <p className="rounded-md border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-200" data-testid="dca-evaluation-disabled" role="status">
+                    <p className="rounded-md border border-gray-700/60 bg-gray-800/30 px-3 py-2 text-sm text-gray-300" data-testid="dca-evaluation-disabled" role="status">
                         {data.items.some((item) => item.state)
                             ? ti('watchlist.dca.panel.evalOffStale')
                             : ti('watchlist.dca.panel.evalOffEmpty')}
