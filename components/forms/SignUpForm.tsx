@@ -174,8 +174,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
             <form method="post" onSubmit={(event) => { void handleSubmit(onSubmit, onInvalid)(event); }} className="space-y-5">
                 {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
                 <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-                    <label htmlFor="su-website">{t('auth.accessRequest.honeypotLabel')}</label>
-                    <input id="su-website" ref={honeypotRef} name="website" tabIndex={-1} autoComplete="off" />
+                    <input id="su-website" ref={honeypotRef} name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
                 </div>
                 <InputField
                     name="fullName"
@@ -219,7 +218,8 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     autoComplete="new-password"
                     register={register}
                     error={errors.password}
-                    validation={{ required: t('auth.signIn.passwordRequired'), minLength: { value: 8, message: t('auth.signIn.passwordMinLength') } }}
+                    hint={t('auth.signUp.passwordHint')}
+                    validation={{ required: t('auth.signIn.passwordRequired'), minLength: { value: 8, message: t('auth.signIn.passwordMinLength') }, maxLength: { value: 128, message: t('auth.signUp.passwordMaxLength') } }}
                 />
 
                 <CountrySelectField
