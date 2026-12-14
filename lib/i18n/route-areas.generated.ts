@@ -13,7 +13,7 @@ export const NOT_FOUND_AREAS: readonly string[] = [...BASE_AREAS];
 /** Patrón de ruta (como en app/, sin grupos) -> áreas extra que pide. */
 export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/": [...BASE_AREAS, "landing"],
-  "/alerts": [...BASE_AREAS, "alerts", "portfolio", "research"],
+  "/alerts": [...BASE_AREAS, "alerts", "research"],
   "/calendar": [...BASE_AREAS, "calendar"],
   "/calendar/dividendos": [...BASE_AREAS, "calendar"],
   "/calendar/ipos": [...BASE_AREAS, "calendar"],
@@ -65,6 +65,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/propicks": [...BASE_AREAS, "propicks", "watchlist"],
   "/propicks/estrategias": [...BASE_AREAS],
   "/recomendaciones": [...BASE_AREAS, "recommendations"],
+  "/resumenes": [...BASE_AREAS, "markets"],
   "/research": [...BASE_AREAS, "research", "workProducts"],
   "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "markets", "ownership", "portfolio", "propicks", "research", "screener", "shorts", "watchlist"],
   "/research/[ticker]/decision-lessons": [...BASE_AREAS],
