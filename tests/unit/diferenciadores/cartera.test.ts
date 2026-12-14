@@ -9,10 +9,11 @@ import {
 } from '@/lib/diferenciadores/cartera';
 
 describe('flag P13', () => {
-    it('apagado por defecto, solo se enciende con 1 exacto', () => {
-        expect(isDiferenciadoresP13Enabled({})).toBe(false);
-        expect(isDiferenciadoresP13Enabled({ DIFERENCIADORES_P13_ENABLED: 'true' })).toBe(false);
-        expect(isDiferenciadoresP13Enabled({ DIFERENCIADORES_P13_ENABLED: ' 1 ' })).toBe(true);
+    it('encendido por defecto; solo se apaga explícitamente (kill-switch)', () => {
+        expect(isDiferenciadoresP13Enabled({})).toBe(true);
+        expect(isDiferenciadoresP13Enabled({ DIFERENCIADORES_P13_ENABLED: '1' })).toBe(true);
+        expect(isDiferenciadoresP13Enabled({ DIFERENCIADORES_P13_ENABLED: ' 0 ' })).toBe(false);
+        expect(isDiferenciadoresP13Enabled({ DIFERENCIADORES_P13_ENABLED: 'off' })).toBe(false);
     });
 });
 
