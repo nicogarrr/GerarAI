@@ -9,7 +9,7 @@ import { AiAvailabilityNotice, useAiAvailability } from '@/components/ai/AiAvail
 import { Button } from '@/components/ui/button';
 import { inferThesisInputs, type InferThesisInputsResult } from '@/lib/actions/research.actions';
 import { showErrorToast } from '@/lib/toast';
-import { useT } from '@/lib/i18n/client';
+import { useFormat, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import { metricLabel } from '@/lib/research/metric-labels';
@@ -34,6 +34,7 @@ export default function InferInputsButton({
   locale: Locale;
 }) {
   const t = useT();
+  const fmt = useFormat();
   // A16 cerebro (F-9 de A15): la inferencia usa la cadena de análisis
   // (create_llm_provider en declared_input_inference_service), pero el
   // botón no estaba tras la puerta de disponibilidad: en pausa por cuota
@@ -99,7 +100,7 @@ export default function InferInputsButton({
           <ul className="grid gap-1.5">
             {result.inferred.map((item) => (
               <li key={item.inputKey} className="rounded-md border border-teal-900/60 bg-teal-950/20 p-2 text-xs leading-5 text-gray-300">
-                <span className="font-medium text-gray-200">{formatKey(item.inputKey)}: {item.value}</span>
+                <span className="font-medium text-gray-200">{formatKey(item.inputKey)}: {item.unit === '%' || item.unit === 'ratio' ? fmt.formatPercent(item.unit === '%' ? item.value : item.value, { fromRatio: item.unit !== '%', digits: 1 }) : fmt.formatNumber(item.value, { maximumFractionDigits: 4 })}</span>
                 {' '}
                 <span className="text-gray-500">({item.unit})</span>
                 <p className="mt-0.5 text-gray-400">{item.base}</p>
