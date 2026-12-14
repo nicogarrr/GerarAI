@@ -1,12 +1,12 @@
 'use client';
 import { changeToneClass, isValidCurrencyCode, naFor } from '@/lib/format';
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowRight, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Eye, Wallet } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Eye, SlidersHorizontal, Wallet } from 'lucide-react';
 import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
@@ -27,6 +27,11 @@ import { importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
+import {
+    DEFAULT_HOME_LAYOUT, HOME_VIEWS, homePresetLayout, isDefaultHomeLayout, moveHomeBlock,
+    parseHomeLayout, serializeHomeLayout, toggleHomeBlock, visibleHomeBlocks,
+    type HomeBlock, type HomeLayout, type HomePresetView,
+} from '@/lib/home/home-layout';
 
 // Secciones bajo el pliegue en chunks propios (auditoria-3, hueco P1 nº 10,
 // §2.1.2; presupuesto JS por ruta): su JS ya no viaja en la primera carga
@@ -52,6 +57,10 @@ interface PersonalizedOverviewProps {
      * la tira de abajo ya lo omite; aquí tampoco se inventa fila.
      */
     earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
+    /** Inicio configurable guardado en la cuenta (spec); null = por defecto. */
+    initialLayout?: string | null;
+    /** Noticias de la cartera: último bloque por defecto, configurable. */
+    news?: ReactNode;
 }
 
 /** Valor justo único de una posición en el inicio: margen frente al precio y su fuente. */
@@ -765,11 +774,143 @@ function alertHeading(heading: string, dateSuffix: string | null, createdAt: str
 }
 
 
+/**
+ * Panel «Personalizar Inicio»: vista preset o ajuste fino (mostrar/ocultar
+ * y subir/bajar cada bloque, sin arrastrar: funciona con teclado y en
+ * móvil). Cada cambio se aplica al instante y se guarda en la cuenta; si
+ * el guardado falla se dice y se puede reintentar, nunca se finge guardado.
+ */
+function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
+    layout: HomeLayout;
+    saveState: 'idle' | 'saving' | 'saved' | 'error';
+    onApply: (next: HomeLayout) => void;
+    onRetry: () => void;
+}) {
+    const t = useT();
+    const presetViews = HOME_VIEWS.filter((view): view is HomePresetView => view !== 'personalizada');
+    // Claves explícitas (no plantilla): el guard i18n las ve y el tipado
+    // impide pedir una clave que no exista en el diccionario.
+    const blockName = (block: HomeBlock) => t(({
+        today: 'home.customize.blocks.today',
+        market: 'home.customize.blocks.market',
+        portfolio: 'home.customize.blocks.portfolio',
+        onboarding: 'home.customize.blocks.onboarding',
+        attention: 'home.customize.blocks.attention',
+        alerts: 'home.customize.blocks.alerts',
+        calendar: 'home.customize.blocks.calendar',
+        watchlist: 'home.customize.blocks.watchlist',
+        opportunities: 'home.customize.blocks.opportunities',
+        news: 'home.customize.blocks.news',
+    } as const)[block]);
+    const viewName = (view: HomePresetView) => t(({
+        completa: 'home.customize.views.completa',
+        cartera: 'home.customize.views.cartera',
+        mercado: 'home.customize.views.mercado',
+        minima: 'home.customize.views.minima',
+    } as const)[view]);
+    const moveButtonClass = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-200 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gray-400';
+    return (
+        <Card>
+            <CardContent className="pt-4">
+                <h2 className="text-base font-semibold text-white">{t('home.customize.title')}</h2>
+                <p className="mt-1 text-sm text-gray-400">{t('home.customize.hint')}</p>
+
+                <p className="mt-4 text-sm font-medium text-gray-300" id="home-customize-view-label">{t('home.customize.viewLabel')}</p>
+                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="home-customize-view-label">
+                    {presetViews.map((view) => (
+                        <button
+                            key={view}
+                            type="button"
+                            aria-pressed={layout.view === view}
+                            onClick={() => onApply(homePresetLayout(view))}
+                            className={layout.view === view
+                                ? 'inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-sm font-medium text-teal-200'
+                                : 'inline-flex min-h-11 items-center rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200'}
+                        >
+                            {viewName(view)}
+                        </button>
+                    ))}
+                    {layout.view === 'personalizada' ? (
+                        <span aria-current="true" className="inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-sm font-medium text-teal-200">
+                            {t('home.customize.views.personalizada')}
+                        </span>
+                    ) : null}
+                </div>
+
+                <p className="mt-4 text-sm font-medium text-gray-300" id="home-customize-blocks-label">{t('home.customize.blocksLabel')}</p>
+                <ul className="mt-2 divide-y divide-gray-700/40" aria-labelledby="home-customize-blocks-label">
+                    {layout.order.map((block, index) => {
+                        const visible = !layout.hidden.includes(block);
+                        const name = blockName(block);
+                        return (
+                            <li key={block} className="flex items-center gap-1 py-1">
+                                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm text-gray-200">
+                                    <input
+                                        type="checkbox"
+                                        checked={visible}
+                                        aria-label={t('home.customize.showBlock', { block: name })}
+                                        onChange={() => onApply(toggleHomeBlock(layout, block))}
+                                        className="h-5 w-5 shrink-0 accent-teal-400"
+                                    />
+                                    <span className={visible ? 'min-w-0 wrap-anywhere' : 'min-w-0 wrap-anywhere text-gray-500'}>{name}</span>
+                                </label>
+                                <button
+                                    type="button"
+                                    aria-label={t('home.customize.moveUp', { block: name })}
+                                    disabled={index === 0}
+                                    onClick={() => onApply(moveHomeBlock(layout, block, -1))}
+                                    className={moveButtonClass}
+                                >
+                                    <ArrowUp aria-hidden="true" className="h-4 w-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label={t('home.customize.moveDown', { block: name })}
+                                    disabled={index === layout.order.length - 1}
+                                    onClick={() => onApply(moveHomeBlock(layout, block, 1))}
+                                    className={moveButtonClass}
+                                >
+                                    <ArrowDown aria-hidden="true" className="h-4 w-4" />
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <button
+                        type="button"
+                        onClick={() => onApply(homePresetLayout('completa'))}
+                        className="inline-flex min-h-11 items-center text-sm text-gray-400 underline underline-offset-2 hover:text-teal-200"
+                    >
+                        {t('home.customize.reset')}
+                    </button>
+                    <p className="text-sm text-gray-500" aria-live="polite">
+                        {saveState === 'saving' ? t('home.customize.saving')
+                            : saveState === 'saved' ? t('home.customize.saved')
+                                : saveState === 'error' ? t('home.customize.saveError')
+                                    : null}
+                    </p>
+                    {saveState === 'error' ? (
+                        <button
+                            type="button"
+                            onClick={onRetry}
+                            className="inline-flex min-h-11 items-center text-sm text-amber-200 underline underline-offset-2 hover:text-amber-100"
+                        >
+                            {t('home.customize.retry')}
+                        </button>
+                    ) : null}
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
 export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
     return <PersonalizedOverviewForUser key={props.userId} {...props} />;
 }
 
-function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar }: PersonalizedOverviewProps) {
+function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar, initialLayout, news }: PersonalizedOverviewProps) {
     const t = useT();
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
     const { formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
@@ -1054,245 +1195,315 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         />
     );
 
+    // Inicio configurable: vista, orden y bloques visibles, guardados en
+    // la cuenta (lib/home/home-layout). Sin preferencia, el orden de
+    // siempre; el panel solo aparece al pedirlo («Personalizar»).
+    const [layout, setLayout] = useState<HomeLayout>(
+        () => parseHomeLayout(initialLayout) ?? DEFAULT_HOME_LAYOUT,
+    );
+    const [customizing, setCustomizing] = useState(false);
+    const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const saveSeq = useRef(0);
+
+    const applyLayout = (next: HomeLayout) => {
+        setLayout(next);
+        const spec = serializeHomeLayout(next);
+        const seq = ++saveSeq.current;
+        setSaveState('saving');
+        // Import dinámico: la acción de servidor no viaja en el primer
+        // pintado de Inicio; solo se pide cuando el usuario personaliza.
+        void (async () => {
+            try {
+                const { updateHomeLayout } = await import('@/lib/actions/home-layout.actions');
+                const result = await updateHomeLayout(spec);
+                if (saveSeq.current === seq) setSaveState(result.ok ? 'saved' : 'error');
+            } catch {
+                if (saveSeq.current === seq) setSaveState('error');
+            }
+        })();
+    };
+
+    // Usuario nuevo con todo a cero y sin personalizar: «Primeros pasos»
+    // sigue yendo antes que la cartera vacía, como hasta ahora. En cuanto
+    // el usuario elige vista u orden, manda su elección.
+    const effectiveLayout: HomeLayout = allZero && isDefaultHomeLayout(layout)
+        ? { ...layout, order: ['today', 'market', 'onboarding', 'portfolio', 'attention', 'alerts', 'calendar', 'watchlist', 'opportunities', 'news'] }
+        : layout;
+
+    // Hoy: haz esto — una sola columna de prioridad arriba: 1 alerta
+    // accionable + 1 recomendación. El resto de las tarjetas queda
+    // debajo, sin tocar su contenido.
+    const todayBlock = (
+        <TodayPriority
+        triggeredAlerts={publishableTriggered}
+        alerts={alerts}
+        alertsLoading={alertsLoading}
+        alertsError={alertsError}
+        alertsStaleAt={alertsStaleAt}
+        opportunities={visibleOpportunities}
+        opportunitiesLoading={opportunitiesLoading}
+        opportunitiesError={opportunitiesError}
+        watchlist={watchlist}
+        watchlistTotal={watchlistTotal}
+        watchlistLoading={watchlistLoading}
+        watchlistError={watchlistError}
+        watchlistStaleAt={watchlistStaleAt}
+        portfolioDailyChange={portfolioSummary?.dailyChange ?? null}
+        portfolioLoading={portfolioLoading}
+        portfolioStaleAt={portfolioStaleAt}
+        earningsCalendar={earningsCalendar}
+    />
+    );
+
+    // 2 · Alertas: la sección que faltaba en el inicio pese a existir /alerts.
+    const alertsCard = (
+    <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
+            <CardTitle as="h2" className="text-xl text-gray-100 flex items-center gap-2">
+                <BellRing aria-hidden="true" className="h-5 w-5 text-amber-400" />
+                {t('home.alerts.title')}
+            </CardTitle>
+            <IntentLink href="/alerts" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-amber-400 hover:text-amber-300 text-sm transition-colors">
+                <span className="whitespace-nowrap">{t('home.alerts.manage')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
+            </IntentLink>
+        </CardHeader>
+        <CardContent className="pt-4">
+            {/* Con dato guardado el error va SOBRE la lista (como en
+                cartera y watchlist), no en lugar de ella; sin nada
+                guardado el error es la sección entera (A12). */}
+            {!alertsLoading && alertsError && (alerts.length > 0 || publishableTriggered.length > 0) ? (
+                <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
+            ) : null}
+            {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-sm text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
+            {alertsLoading ? (
+                <SectionSkeleton rows={2} />
+            ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
+                <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
+            ) : publishableTriggered.length > 0 ? (
+                <div className="space-y-3">
+                    {publishableTriggered.map((item) => {
+                        // F300-extensión: la tarjeta entera navega con el patrón
+                        // de enlace estirado (el CTA principal lleva
+                        // after:absolute after:inset-0 sobre la tarjeta
+                        // `relative`); el CTA secundario queda por encima con
+                        // relative z-10 y conserva su destino. Sin enlaces
+                        // anidados ni roles duplicados.
+                        const destination = alertCardDestination(item);
+                        const copy = alertCardCopy(item, t, locale);
+                        return (
+                        <article
+                            className={`min-w-0 rounded-lg border p-3 ${destination ? 'relative border-gray-700/50 bg-surface-2 transition-colors hover:border-teal-700/60 hover:bg-surface-1' : 'border-gray-700/50 bg-surface-2'}`}
+                            key={item.id}
+                        >
+                            <div className="flex flex-wrap items-center gap-2">
+                                {(item.severity === 'critical' || item.severity === 'high') && <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge>}
+                                <span className="text-sm text-gray-500">{formatUserDateTime(item.createdAt)}</span>
+                            </div>
+                            <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
+                            {copy.sourceHeadline ? (
+                                <ExternalNewsHeadline headline={copy.sourceHeadline} url={item.sourceUrl} className="mt-1 text-sm break-words text-gray-300" />
+                            ) : (
+                                <p className="mt-1 text-sm break-words text-gray-300">{copy.summary}</p>
+                            )}
+                            {!item.alert_type.includes('news') && <details className="relative z-10 mt-2 break-words text-sm text-gray-400"><summary className="min-h-11 cursor-pointer py-2 text-teal-300 sm:min-h-10">{t('home.alerts.originalNotice')}</summary><p className="whitespace-pre-wrap">{copy.technical}</p></details>}
+                            {(item.ticker || item.sourceUrl) && (
+                                <span className="mt-2 inline-flex flex-wrap gap-3">
+                                    {item.ticker && (
+                                        <IntentLink
+                                            className="inline-flex min-h-[44px] items-center text-sm text-teal-400 after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-teal-300 hover:underline"
+                                            href={alertThesisHref(item.ticker, item.id)}
+                                        >
+                                            {t('home.alerts.reviewThesis', { symbol: item.ticker })}
+                                        </IntentLink>
+                                    )}
+                                    {item.sourceUrl && (
+                                        <a
+                                            className={`inline-flex min-h-[44px] items-center text-sm text-teal-400 hover:text-teal-300 hover:underline ${item.ticker ? 'relative z-10' : "after:absolute after:inset-0 after:rounded-lg after:content-['']"}`}
+                                            href={item.sourceUrl}
+                                            rel="noopener noreferrer"
+                                            target="_blank"
+                                        >
+                                            {t('home.alerts.openDocument')}
+                                        </a>
+                                    )}
+                                </span>
+                            )}
+                        </article>
+                        );
+                    })}
+                    <p className="text-sm text-gray-500">
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.evaluated')}`}
+                    </p>
+                </div>
+            ) : alertsTotal > 0 ? (
+                <div className="space-y-2">
+                    {alerts.slice(0, 3).map((alert) => (
+                        <IntentLink
+                            href="/alerts"
+                            className="flex min-h-11 min-w-0 items-center break-words rounded px-1 -mx-1 py-0.5 text-sm text-gray-300 transition-colors hover:text-amber-300"
+                            key={alert._id}
+                        >
+                            <span className="min-w-0 wrap-anywhere"><HomeAlertRuleLabel alert={alert} tr={t} locale={locale} /></span>
+                        </IntentLink>
+                    ))}
+                    <p className="text-sm text-gray-500">
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.noneTriggered')}`}
+                    </p>
+                </div>
+            ) : (
+                <div className="text-center py-6">
+                    <p className="text-gray-400 text-sm">{t('common.states.noAlerts')}</p>
+                    <p className="text-gray-500 text-sm mt-2">{t('common.states.noAlertsHint')}</p>
+                    <IntentLink href="/alerts" className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-teal-400/20 px-5 text-sm text-teal-400 transition-colors hover:text-teal-300">
+                        {t('home.alerts.createFirst')}
+                    </IntentLink>
+                </div>
+            )}
+        </CardContent>
+    </Card>
+    );
+
+    // 3 · Watchlist: mirada de 3 filas. La lista completa es /watchlist. 
+    const watchlistCard = (
+    <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
+            <CardTitle as="h2" className="text-xl text-gray-100 flex items-center gap-2">
+                <Eye aria-hidden="true" className="h-5 w-5 text-yellow-400" />
+                {t('home.watchlist.recent')}
+            </CardTitle>
+            <IntentLink href="/watchlist" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-yellow-400 hover:text-yellow-300 text-sm transition-colors">
+                <span className="whitespace-nowrap">{t('home.watchlist.viewAll')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
+            </IntentLink>
+        </CardHeader>
+        <CardContent className="pt-4">
+            {watchlistLoading ? (
+                <SectionSkeleton rows={3} />
+            ) : watchlistError && watchlist.length === 0 ? (
+                <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} />
+            ) : watchlist.length > 0 ? (
+                <div className="space-y-3">
+                    {watchlistError ? <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} /> : null}
+                    {watchlistStaleAt ? <p className="text-sm text-gray-500" role="status">{t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) })}</p> : null}
+                    <div className="space-y-1">
+                        {watchlist.map((stock) => (
+                            <IntentLink
+                                key={stock.symbol}
+                                href={`/research/${stock.symbol}`}
+                                className="grid min-h-[44px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 p-3 bg-surface-2 rounded-lg hover:bg-gray-800/80 transition-colors group"
+                            >
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <div className="min-w-0">
+                                        <span className="block break-all text-white font-medium group-hover:text-yellow-400 transition-colors">{stock.symbol}</span>
+                                        <p className="block truncate text-sm text-gray-500" title={stock.name}>{stock.nameUnavailable ? t('home.watchlist.nameUnavailable') : stock.name}</p>
+                                    </div>
+                                </div>
+                                <div className="min-w-0 text-right">
+                                    {stock.price != null ? (
+                                        <>
+                                            <div className="text-white font-mono">{isValidCurrencyCode(stock.currency) ? formatPrice(stock.price, stock.currency) : formatNumber(stock.price)}</div>
+                                            {stock.priceKind === 'close' && (
+                                                <div className="text-sm text-gray-500">{stock.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(stock.priceAsOf) }) : t('home.watchlist.closeNoDate')}</div>
+                                            )}
+                                            {stock.changePercent != null && (
+                                                <div className={`text-sm ${changeToneClass(stock.changePercent)}`}>
+                                                    {formatPercent(stock.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                                </div>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <div className="font-mono text-gray-500" title={t('home.watchlist.noQuote')}>&mdash;</div>
+                                    )}
+                                </div>
+                                {stock.price == null ? (
+                                    <p className="col-span-2 min-w-0 break-words text-sm text-gray-500" data-testid="watchlist-quote-reason">
+                                        {stock.noQuoteReason === 'timedOut' ? t('home.watchlist.noQuoteTimedOut')
+                                            : stock.noQuoteReason === 'quoteTimedOut' ? t('home.watchlist.noQuoteProviderTimedOut')
+                                                : stock.noQuoteReason === 'error' ? t('home.watchlist.noQuoteError')
+                                                    : t('home.watchlist.noQuoteUnavailable')}
+                                    </p>
+                                ) : null}
+                            </IntentLink>
+                        ))}
+                    </div>
+                    <p className="text-sm text-gray-500">
+                        {watchlistTotal > watchlist.length ? t('home.watchlist.lastNOfTotal', { n: watchlist.length, total: watchlistTotal }) : t('home.watchlist.totalCount', { total: watchlistTotal })} ·{' '}
+                        {/* Enlace dentro de un párrafo: subrayado siempre (WCAG 2.2 SC 1.4.1),
+                            no solo distinguible por el color amarillo. */}
+                        <IntentLink href="/watchlist" className="inline-flex min-h-[44px] items-center text-yellow-400 underline underline-offset-2">
+                            {t('home.watchlist.seeFullList')}
+                        </IntentLink>
+                    </p>
+                </div>
+            ) : (
+                <div className="text-center py-8">
+                    <p className="text-gray-400 text-sm">{t('home.watchlist.empty')}</p>
+                    {/* /watchlist tiene su propio «Añadir empresa» (con alta por
+                        símbolo): es el destino directo, sin pasar por /search. */}
+                    <IntentLink href="/watchlist" className="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-yellow-400/30 px-4 text-sm text-yellow-400 hover:bg-yellow-950/30">
+                        {t('home.watchlist.addCompanies')}
+                    </IntentLink>
+                </div>
+            )}
+        </CardContent>
+    </Card>
+    );
+
+    // 4 · Oportunidades por valor intrínseco. Mientras carga, o sin candidatas y sin error, el bloque no se pinta (así no aparece y desaparece): una tarjeta que solo dice «ninguna» no aporta. 
+    const opportunitiesBlock = (
+    <>{!opportunitiesLoading && (opportunitiesError || opportunities.length > 0) && (
+        <HomeOpportunitiesSection
+            opportunities={opportunities}
+            dcfScope={dcfScope}
+            loading={opportunitiesLoading}
+            error={opportunitiesError}
+            minMarketCap={MIN_MARKET_CAP}
+            onRetry={() => retrySection('opportunities')}
+            retrying={retrying.opportunities}
+        />
+    )}</>
+    );
+
+    const blocks: Record<HomeBlock, ReactNode> = {
+        today: todayBlock,
+        market: afterToday,
+        portfolio: portfolioCard,
+        onboarding: onboardingCard,
+        attention: <HomeAttention />,
+        alerts: alertsCard,
+        calendar: afterAlerts,
+        watchlist: watchlistCard,
+        opportunities: opportunitiesBlock,
+        news,
+    };
+
     return (
         <div className="space-y-6">
             {/* Encabezado: el h1 es el dato accionable del día, no un saludo. */}
-            <div>
+            <div className="flex flex-wrap items-start justify-between gap-3">
                 <h1 className="text-3xl font-bold tracking-tight break-words text-gray-100 sm:text-4xl">{t('home.overview.title')}</h1>
+                <button
+                    type="button"
+                    aria-expanded={customizing}
+                    onClick={() => setCustomizing((open) => !open)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200"
+                >
+                    <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+                    {t('home.customize.button')}
+                </button>
             </div>
 
-            {/* Hoy: haz esto — una sola columna de prioridad arriba: 1 alerta
-                accionable + 1 recomendación. El resto de
-                las tarjetas queda debajo, sin tocar su contenido. */}
-            <TodayPriority
-                triggeredAlerts={publishableTriggered}
-                alerts={alerts}
-                alertsLoading={alertsLoading}
-                alertsError={alertsError}
-                alertsStaleAt={alertsStaleAt}
-                opportunities={visibleOpportunities}
-                opportunitiesLoading={opportunitiesLoading}
-                opportunitiesError={opportunitiesError}
-                watchlist={watchlist}
-                watchlistTotal={watchlistTotal}
-                watchlistLoading={watchlistLoading}
-                watchlistError={watchlistError}
-                watchlistStaleAt={watchlistStaleAt}
-                portfolioDailyChange={portfolioSummary?.dailyChange ?? null}
-                portfolioLoading={portfolioLoading}
-                portfolioStaleAt={portfolioStaleAt}
-                earningsCalendar={earningsCalendar}
-            />
-
-            {afterToday}
-
-            {allZero ? <>{onboardingCard}{portfolioCard}</> : <>{portfolioCard}{onboardingCard}</>}
-
-            <HomeAttention />
-
-            {/* 2 · Alertas: la sección que faltaba en el inicio pese a existir /alerts. */}
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
-                    <CardTitle as="h2" className="text-xl text-gray-100 flex items-center gap-2">
-                        <BellRing aria-hidden="true" className="h-5 w-5 text-amber-400" />
-                        {t('home.alerts.title')}
-                    </CardTitle>
-                    <IntentLink href="/alerts" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-amber-400 hover:text-amber-300 text-sm transition-colors">
-                        <span className="whitespace-nowrap">{t('home.alerts.manage')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    </IntentLink>
-                </CardHeader>
-                <CardContent className="pt-4">
-                    {/* Con dato guardado el error va SOBRE la lista (como en
-                        cartera y watchlist), no en lugar de ella; sin nada
-                        guardado el error es la sección entera (A12). */}
-                    {!alertsLoading && alertsError && (alerts.length > 0 || publishableTriggered.length > 0) ? (
-                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
-                    ) : null}
-                    {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-sm text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
-                    {alertsLoading ? (
-                        <SectionSkeleton rows={2} />
-                    ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
-                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
-                    ) : publishableTriggered.length > 0 ? (
-                        <div className="space-y-3">
-                            {publishableTriggered.map((item) => {
-                                // F300-extensión: la tarjeta entera navega con el patrón
-                                // de enlace estirado (el CTA principal lleva
-                                // after:absolute after:inset-0 sobre la tarjeta
-                                // `relative`); el CTA secundario queda por encima con
-                                // relative z-10 y conserva su destino. Sin enlaces
-                                // anidados ni roles duplicados.
-                                const destination = alertCardDestination(item);
-                                const copy = alertCardCopy(item, t, locale);
-                                return (
-                                <article
-                                    className={`min-w-0 rounded-lg border p-3 ${destination ? 'relative border-gray-700/50 bg-surface-2 transition-colors hover:border-teal-700/60 hover:bg-surface-1' : 'border-gray-700/50 bg-surface-2'}`}
-                                    key={item.id}
-                                >
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {(item.severity === 'critical' || item.severity === 'high') && <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge>}
-                                        <span className="text-sm text-gray-500">{formatUserDateTime(item.createdAt)}</span>
-                                    </div>
-                                    <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
-                                    {copy.sourceHeadline ? (
-                                        <ExternalNewsHeadline headline={copy.sourceHeadline} url={item.sourceUrl} className="mt-1 text-sm break-words text-gray-300" />
-                                    ) : (
-                                        <p className="mt-1 text-sm break-words text-gray-300">{copy.summary}</p>
-                                    )}
-                                    {!item.alert_type.includes('news') && <details className="relative z-10 mt-2 break-words text-sm text-gray-400"><summary className="min-h-11 cursor-pointer py-2 text-teal-300 sm:min-h-10">{t('home.alerts.originalNotice')}</summary><p className="whitespace-pre-wrap">{copy.technical}</p></details>}
-                                    {(item.ticker || item.sourceUrl) && (
-                                        <span className="mt-2 inline-flex flex-wrap gap-3">
-                                            {item.ticker && (
-                                                <IntentLink
-                                                    className="inline-flex min-h-[44px] items-center text-sm text-teal-400 after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-teal-300 hover:underline"
-                                                    href={alertThesisHref(item.ticker, item.id)}
-                                                >
-                                                    {t('home.alerts.reviewThesis', { symbol: item.ticker })}
-                                                </IntentLink>
-                                            )}
-                                            {item.sourceUrl && (
-                                                <a
-                                                    className={`inline-flex min-h-[44px] items-center text-sm text-teal-400 hover:text-teal-300 hover:underline ${item.ticker ? 'relative z-10' : "after:absolute after:inset-0 after:rounded-lg after:content-['']"}`}
-                                                    href={item.sourceUrl}
-                                                    rel="noopener noreferrer"
-                                                    target="_blank"
-                                                >
-                                                    {t('home.alerts.openDocument')}
-                                                </a>
-                                            )}
-                                        </span>
-                                    )}
-                                </article>
-                                );
-                            })}
-                            <p className="text-sm text-gray-500">
-                                {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.evaluated')}`}
-                            </p>
-                        </div>
-                    ) : alertsTotal > 0 ? (
-                        <div className="space-y-2">
-                            {alerts.slice(0, 3).map((alert) => (
-                                <IntentLink
-                                    href="/alerts"
-                                    className="flex min-h-11 min-w-0 items-center break-words rounded px-1 -mx-1 py-0.5 text-sm text-gray-300 transition-colors hover:text-amber-300"
-                                    key={alert._id}
-                                >
-                                    <span className="min-w-0 wrap-anywhere"><HomeAlertRuleLabel alert={alert} tr={t} locale={locale} /></span>
-                                </IntentLink>
-                            ))}
-                            <p className="text-sm text-gray-500">
-                                {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.noneTriggered')}`}
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="text-center py-6">
-                            <p className="text-gray-400 text-sm">{t('common.states.noAlerts')}</p>
-                            <p className="text-gray-500 text-sm mt-2">{t('common.states.noAlertsHint')}</p>
-                            <IntentLink href="/alerts" className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-teal-400/20 px-5 text-sm text-teal-400 transition-colors hover:text-teal-300">
-                                {t('home.alerts.createFirst')}
-                            </IntentLink>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            {afterAlerts}
-
-            {/* 3 · Watchlist: mirada de 3 filas. La lista completa es /watchlist. */}
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
-                    <CardTitle as="h2" className="text-xl text-gray-100 flex items-center gap-2">
-                        <Eye aria-hidden="true" className="h-5 w-5 text-yellow-400" />
-                        {t('home.watchlist.recent')}
-                    </CardTitle>
-                    <IntentLink href="/watchlist" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-yellow-400 hover:text-yellow-300 text-sm transition-colors">
-                        <span className="whitespace-nowrap">{t('home.watchlist.viewAll')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    </IntentLink>
-                </CardHeader>
-                <CardContent className="pt-4">
-                    {watchlistLoading ? (
-                        <SectionSkeleton rows={3} />
-                    ) : watchlistError && watchlist.length === 0 ? (
-                        <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} />
-                    ) : watchlist.length > 0 ? (
-                        <div className="space-y-3">
-                            {watchlistError ? <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} /> : null}
-                            {watchlistStaleAt ? <p className="text-sm text-gray-500" role="status">{t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) })}</p> : null}
-                            <div className="space-y-1">
-                                {watchlist.map((stock) => (
-                                    <IntentLink
-                                        key={stock.symbol}
-                                        href={`/research/${stock.symbol}`}
-                                        className="grid min-h-[44px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 p-3 bg-surface-2 rounded-lg hover:bg-gray-800/80 transition-colors group"
-                                    >
-                                        <div className="flex min-w-0 items-center gap-3">
-                                            <div className="min-w-0">
-                                                <span className="block break-all text-white font-medium group-hover:text-yellow-400 transition-colors">{stock.symbol}</span>
-                                                <p className="block truncate text-sm text-gray-500" title={stock.name}>{stock.nameUnavailable ? t('home.watchlist.nameUnavailable') : stock.name}</p>
-                                            </div>
-                                        </div>
-                                        <div className="min-w-0 text-right">
-                                            {stock.price != null ? (
-                                                <>
-                                                    <div className="text-white font-mono">{isValidCurrencyCode(stock.currency) ? formatPrice(stock.price, stock.currency) : formatNumber(stock.price)}</div>
-                                                    {stock.priceKind === 'close' && (
-                                                        <div className="text-sm text-gray-500">{stock.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(stock.priceAsOf) }) : t('home.watchlist.closeNoDate')}</div>
-                                                    )}
-                                                    {stock.changePercent != null && (
-                                                        <div className={`text-sm ${changeToneClass(stock.changePercent)}`}>
-                                                            {formatPercent(stock.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                                        </div>
-                                                    )}
-                                                </>
-                                            ) : (
-                                                <div className="font-mono text-gray-500" title={t('home.watchlist.noQuote')}>&mdash;</div>
-                                            )}
-                                        </div>
-                                        {stock.price == null ? (
-                                            <p className="col-span-2 min-w-0 break-words text-sm text-gray-500" data-testid="watchlist-quote-reason">
-                                                {stock.noQuoteReason === 'timedOut' ? t('home.watchlist.noQuoteTimedOut')
-                                                    : stock.noQuoteReason === 'quoteTimedOut' ? t('home.watchlist.noQuoteProviderTimedOut')
-                                                        : stock.noQuoteReason === 'error' ? t('home.watchlist.noQuoteError')
-                                                            : t('home.watchlist.noQuoteUnavailable')}
-                                            </p>
-                                        ) : null}
-                                    </IntentLink>
-                                ))}
-                            </div>
-                            <p className="text-sm text-gray-500">
-                                {watchlistTotal > watchlist.length ? t('home.watchlist.lastNOfTotal', { n: watchlist.length, total: watchlistTotal }) : t('home.watchlist.totalCount', { total: watchlistTotal })} ·{' '}
-                                {/* Enlace dentro de un párrafo: subrayado siempre (WCAG 2.2 SC 1.4.1),
-                                    no solo distinguible por el color amarillo. */}
-                                <IntentLink href="/watchlist" className="inline-flex min-h-[44px] items-center text-yellow-400 underline underline-offset-2">
-                                    {t('home.watchlist.seeFullList')}
-                                </IntentLink>
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="text-center py-8">
-                            <p className="text-gray-400 text-sm">{t('home.watchlist.empty')}</p>
-                            {/* /watchlist tiene su propio «Añadir empresa» (con alta por
-                                símbolo): es el destino directo, sin pasar por /search. */}
-                            <IntentLink href="/watchlist" className="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-yellow-400/30 px-4 text-sm text-yellow-400 hover:bg-yellow-950/30">
-                                {t('home.watchlist.addCompanies')}
-                            </IntentLink>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            {/* 4 · Oportunidades por valor intrínseco. Mientras carga, o sin candidatas y sin error, el bloque no se pinta (así no aparece y desaparece): una tarjeta que solo dice «ninguna» no aporta. */}
-            {!opportunitiesLoading && (opportunitiesError || opportunities.length > 0) && (
-                <HomeOpportunitiesSection
-                    opportunities={opportunities}
-                    dcfScope={dcfScope}
-                    loading={opportunitiesLoading}
-                    error={opportunitiesError}
-                    minMarketCap={MIN_MARKET_CAP}
-                    onRetry={() => retrySection('opportunities')}
-                    retrying={retrying.opportunities}
+            {customizing ? (
+                <HomeCustomizePanel
+                    layout={layout}
+                    saveState={saveState}
+                    onApply={applyLayout}
+                    onRetry={() => applyLayout(layout)}
                 />
-            )}
+            ) : null}
+
+            {visibleHomeBlocks(effectiveLayout).map((block) => (
+                <Fragment key={block}>{blocks[block]}</Fragment>
+            ))}
         </div>
     );
 }
