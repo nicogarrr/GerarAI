@@ -23,8 +23,6 @@
       "notApplicable": "la fuente no cubre la capitalización de ese mercado",
       "unverifiable": "la fuente no facilita una capitalización verificable"
     },
-    "capLegend": "* Capitalización N/D en {who}: {reason}.",
-    "capLegendAll": "todas las empresas de esta página",
     "fairValue": {
       "byThesis": "{count} con tesis publicada",
       "byEngine": "{count} con el motor de valoración",
@@ -73,7 +71,7 @@
     "closeOn": "Cierre {date}",
     "closeUndated": "Cierre sin fecha de la fuente",
     "noMetricsTitle": "Sin dato: cotiza fuera de EE. UU. y la fuente no da capitalización ni PER fiables de ese mercado",
-    "derived": "derivado",
+    "derived": "inferido",
     "capAsOf": "al {date}",
     "peLive": "vivo",
     "peTtm": "PER (TTM)",

@@ -375,7 +375,7 @@ describe('inicio en estados límite (datos reales del backend)', () => {
 
     it.each(['unquoted', 'partial_sold'] as const)('%s: sin cotización dice eso, no que falte la base de coste', async (name) => {
         const es = await renderHome(name, 'es');
-        expect(es).toContain('Ganancia/Pérdida desde la compraN/D');
+        expect(es).toContain('Ganancia/Pérdida desde la compra—'); // hueco discreto, sin N/D
         expect(es).toContain('Todavía no hay cotización de tus posiciones');
         expect(es).not.toContain('base de coste');
         const en = await renderHome(name, 'en');

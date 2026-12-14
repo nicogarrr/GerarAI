@@ -531,7 +531,7 @@ describe('PersonalizedOverview', () => {
         await waitFor(() => expect(screen.getByText(/motor \(orientativo\)/)).toBeInTheDocument());
     });
 
-    it('señales caídas (DCA y valor justo): un solo mensaje de error por posición, no dos', async () => {
+    it('señales caídas (DCA y valor justo): un solo mensaje para toda la tarjeta, no por posición', async () => {
         // Auditoría A10: en el inicio degradado cada posición repetía dos
         // veces «No se pudieron cargar el nivel DCA ni el valor justo…»
         // (el chip DCA y el valor justo pintaban el mismo texto).
@@ -540,8 +540,8 @@ describe('PersonalizedOverview', () => {
             signals: { fairValues: {}, dca: null, fairValuesFailed: true, dcaFailed: true },
         });
         await renderHome();
-        await waitFor(() => expect(screen.getAllByText('Señales no disponibles')).toHaveLength(2));
-        expect(screen.getAllByTitle('No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo.')).toHaveLength(2);
+        await waitFor(() => expect(screen.getAllByText('Señales no disponibles')).toHaveLength(1));
+        expect(screen.getAllByTitle('No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo.')).toHaveLength(1);
     });
 
     it('sin base de coste: valor y peso sin rentabilidad inventada, hueco discreto en la fila sin valor', async () => {
@@ -828,20 +828,22 @@ describe('PersonalizedOverview', () => {
         expect(getHomeWatchlistPreview).toHaveBeenCalledWith(3);
     });
 
-    it('puts all long watchlist quote reasons on a separate full-width line', async () => {
+    it('watchlist sin cotización: un solo aviso para la vista, guion por fila con motivo en title', async () => {
         setup({ watch: { unavailable: false, total: 3, items: [
             watch('ROW', { name: 'Row Corp', price: null, noQuoteReason: 'timedOut' }),
             watch('PROVIDER', { name: 'Provider Corp', price: null, noQuoteReason: 'quoteTimedOut' }),
             watch('ERROR', { name: 'Error Corp', price: null, noQuoteReason: 'error' }),
         ] } });
         await renderHome();
-        expect(screen.getAllByTestId('watchlist-quote-reason')).toHaveLength(3);
+        // Antes: el motivo repetido bajo cada fila. Ahora una sola línea.
+        expect(screen.getAllByTestId('watchlist-quote-reason')).toHaveLength(1);
         for (const symbol of ['ROW', 'PROVIDER', 'ERROR']) {
             const row = screen.getByText(symbol).closest('a')!;
-            expect(within(row).getByTestId('watchlist-quote-reason')).toHaveClass('col-span-2', 'break-words');
+            expect(within(row).queryByTestId('watchlist-quote-reason')).not.toBeInTheDocument();
             expect(within(row).getByText('—')).toBeInTheDocument();
             expect(within(row).getByText(/Corp$/)).toBeInTheDocument();
         }
+        expect(screen.getByText('ROW').closest('a')!.querySelector('[title*="no se cargó en 3 s"]')).not.toBeNull();
     });
 
     it('watchlist y posiciones: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono', async () => {
@@ -1062,6 +1064,10 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByRole('heading', { name: /Qué ha cambiado/ })).toHaveLength(1);
         const rows = priority.querySelectorAll('ul > li');
         expect(rows).toHaveLength(2);
+        // La primera fila es la decisión del día, etiquetada una sola vez.
+        expect(rows[0]).toHaveAttribute('data-decision', 'true');
+        expect(within(priority).getAllByText('Decisión de hoy')).toHaveLength(1);
+        expect(within(rows[0] as HTMLElement).getByText('Decisión de hoy')).toBeInTheDocument();
         // 1 alerta accionable: la disparada, a la tarjeta decidible de su
         // tesis (destino de #8300; la expectativa anterior quedó obsoleta).
         expect(within(priority).getByRole('link', { name: /AST SpaceMobile · 8-K/ })).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-1');
@@ -1194,7 +1200,7 @@ describe('PersonalizedOverview', () => {
         expect(within(screen.getByTestId('today-priority')).queryByText(/Foto de hoy/)).not.toBeInTheDocument();
     });
 
-    it('qué ha cambiado hoy: reglas sin disparos no se disfrazan de novedad y watchlist sin cotización no pinta fila', async () => {
+    it('qué ha cambiado hoy: sin disparos no hay fila de relleno y watchlist sin cotización no pinta fila', async () => {
         setup({
             portfolio: summary([holding('ASTS')]),
             alerts: [rule('1')],
@@ -1203,9 +1209,10 @@ describe('PersonalizedOverview', () => {
             opps: [],
         });
         await renderHome();
-        const priority = screen.getByTestId('today-priority');
-        expect(within(priority).getByRole('link', { name: /Ninguna alerta disparada todavía/ })).toHaveAttribute('href', '/alerts');
-        expect(within(priority).queryByText(/mayor movimiento/)).not.toBeInTheDocument();
+        // Sin hechos accionables no hay columna de prioridad: «ninguna
+        // alerta disparada» ya lo dice la tarjeta de Alertas, una vez.
+        expect(screen.queryByTestId('today-priority')).not.toBeInTheDocument();
+        expect(screen.queryByText(/mayor movimiento/)).not.toBeInTheDocument();
     });
 
     it('qué ha cambiado hoy: resultados de hoy de la misma lectura que la tira, y sin resultados hoy no hay fila', async () => {
@@ -1232,7 +1239,8 @@ describe('PersonalizedOverview', () => {
         const tomorrowIso = tomorrow.toISOString().slice(0, 10);
         setup({ portfolio: summary([holding('NVDA')]), alerts: [rule('1')], trig: [], opps: [] });
         await renderHome({ earningsCalendar: Promise.resolve({ ...calendar, days: [{ date: tomorrowIso, events: calendar.days[0].events }] }) });
-        expect(within(screen.getByTestId('today-priority')).queryByText(/Resultados hoy/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Resultados hoy/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('today-priority')).not.toBeInTheDocument();
     });
 
     it('P0 A22: la promesa de resultados llega como thenable de Flight (then sin retorno) y no tumba /inicio', async () => {
@@ -1271,9 +1279,9 @@ describe('PersonalizedOverview', () => {
         }));
         setup({ portfolio: new Error('cartera caída') });
         await renderHome();
-        const priority = await screen.findByTestId('today-priority');
-        expect(within(priority).queryByRole('link', { name: /Revisar ASTS/ })).not.toBeInTheDocument();
-        expect(within(priority).queryByText(/Guardado de/)).not.toBeInTheDocument();
+        // Sin hechos accionables no hay columna; la marca de guardado
+        // vive solo en la tarjeta de cartera.
+        expect(screen.queryByTestId('today-priority')).not.toBeInTheDocument();
         const mover = within(cardWithHeading('Tu cartera hoy')).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\)/ });
         expect(mover.textContent).toMatch(/-35,00\s%/);
         expect(within(cardWithHeading('Tu cartera hoy')).getByText(/Guardado de/)).toBeInTheDocument();

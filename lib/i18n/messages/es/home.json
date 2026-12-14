@@ -158,10 +158,10 @@
   },
   "changes": {
     "title": "Qué ha cambiado hoy",
+    "decision": "Decisión de hoy",
     "alertNoticeAt": "Fecha de aviso: {time}",
     "alerts24h": "{n} en 24 h",
     "alerts24hAtLeast": "al menos {n} en 24 h",
-    "noAlertsTriggered": "Ninguna alerta disparada todavía",
     "watchlistMover": "Watchlist · mayor movimiento",
     "watchlistMoverSnapshot": "{symbol} {value}",
     "watchlistMoverText": "{symbol} {value} hoy",
@@ -220,7 +220,6 @@
     "noQuoteProviderTimedOut": "Sin cotización: el proveedor no respondió a tiempo",
     "noQuoteError": "No se pudo cargar la cotización",
     "noQuoteUnavailable": "Sin cotización disponible ahora mismo",
-    "nameUnavailable": "Nombre no disponible",
     "cachedAt": "Guardado de {time}"
   },
   "sections": {

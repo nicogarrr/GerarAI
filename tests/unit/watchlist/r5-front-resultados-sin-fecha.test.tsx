@@ -138,16 +138,16 @@ describe('/watchlist: próximos resultados sin fecha', () => {
     expect(titles).toContain('watchlist.page.earningsNoDateTitle');
   });
 
-  it('calendario caído o parcial: la celda es N/D y la causa vive en el title', async () => {
+  it('calendario caído o parcial: la celda es guion discreto y la causa vive en title/sr-only', async () => {
     m.state.mockResolvedValue({ items: [item('NODATE')], unavailable: false });
     m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'unavailable' });
     const tree = await render();
     const painted = await Promise.all(find(tree, 'DatedRow').map((r) => (r.type as (p: unknown) => Promise<unknown>)(r.props).then(resolveMonitor)));
     const visible = painted.map(rawText).join('');
-    // P2-12: nada de «Calendario de resultados no disponible…» dentro de la celda.
-    expect(visible).not.toContain('watchlist.page.earningsUnavailable');
+    // Visible: guion discreto. La causa solo en sr-only (rawText la trae)
+    // y en el title; nunca como frase ni «N/D» en serie en la celda.
+    expect(visible).toContain('—');
     expect(visible).not.toContain('watchlist.page.earningsNoDate');
-    expect(visible).toContain('N/D');
     const titles = painted.flatMap((r) => attrValues(r, 'title')).map(String).join(' ');
     expect(titles).toContain('watchlist.page.earningsUnavailable');
   });
