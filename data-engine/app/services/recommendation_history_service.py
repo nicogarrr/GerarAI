@@ -137,7 +137,7 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
         if int(info["company"].id) not in existing
     ]
     # Materializar antes de los commits por empresa (expiran los objetos).
-    plan: list[tuple[int, str, str, Any]] = []
+    plan: list[tuple[int, str, str, Any, str | None]] = []
     if pending:
         recommendations = recommend_for_companies(
             db, [info["company"] for _ticker, info in pending]
@@ -145,10 +145,10 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
         for ticker, info in pending:
             rec = recommendations.get(ticker)
             if rec is not None:
-                plan.append((int(info["company"].id), ticker, str(info["origin"]), rec))
+                plan.append((int(info["company"].id), ticker, str(info["origin"]), rec, info["company"].currency))
     created = 0
     errors: list[dict[str, Any]] = []
-    for company_id, ticker, origin, rec in plan:
+    for company_id, ticker, origin, rec, currency in plan:
         fair = rec.fair_value or {}
         try:
             with db.begin_nested():
@@ -185,7 +185,7 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
                         price_at_snapshot=_dec(rec.price),
                         price_as_of=_text(rec.price_as_of, 40),
                         upside_pct=_dec(rec.upside_pct, positive=False),
-                        horizons=_initial_horizons(today),
+                        horizons=[dict(h, quote_currency=currency) for h in _initial_horizons(today)],
                         outcome="too_early",
                         counts_toward_hit_rate=False,
                         revision=1,
@@ -220,25 +220,13 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
 # --------------------------------------------------------------- resultado
 
 
-def _return_between(
-    prices: list[PriceRow], start_day: date, target: date
-) -> tuple[float, str, date] | None:
-    """Retorno entrada→horizonte con las ventanas anti-lookahead del repo."""
-    entry = _first_on_or_after(prices, start_day, ENTRY_WINDOW_DAYS)
-    end = _first_on_or_after(prices, target, HORIZON_WINDOW_DAYS)
-    if entry is None or end is None:
-        return None
-    if entry.adj_close is not None and end.adj_close is not None:
-        return end.adj_close / entry.adj_close - 1, "adj_close", end.day
-    return end.close / entry.close - 1, "close", end.day
-
-
 def score_snapshot(
     *,
     snapshot_day: date,
     price_at_snapshot: float | None,
     prices: list[PriceRow],
     benchmark_prices: list[PriceRow],
+    quote_currency: str | None = None,
     today: date,
 ) -> dict[str, Any]:
     """Puntúa una foto. Función pura: nada posterior al horizonte entra."""
@@ -246,11 +234,10 @@ def score_snapshot(
         (p for p in prices if p.close and p.close > 0 and p.day <= today),
         key=lambda p: p.day,
     )
-    benchmark = sorted(
-        (p for p in benchmark_prices if p.close and p.close > 0 and p.day <= today),
-        key=lambda p: p.day,
-    )
+    benchmark = {p.day: p for p in benchmark_prices if p.close > 0 and p.day <= today}
     horizons = _initial_horizons(snapshot_day)
+    for h in horizons:
+        h["quote_currency"] = quote_currency
     entry = _first_on_or_after(prices, snapshot_day, ENTRY_WINDOW_DAYS)
     if entry is None:
         status = (
@@ -284,9 +271,19 @@ def score_snapshot(
         p1 = end.adj_close if adjusted else end.close
         assert p0 is not None and p1 is not None
         realized = p1 / p0 - 1
-        # Benchmark anclado al día de entrada real y al mismo vencimiento:
-        # el exceso compara el mismo periodo, no dos ventanas desplazadas.
-        bench = _return_between(benchmark, entry.day, target)
+        # No desplazar festivos ni mezclar rentabilidad total y de precio.
+        first, last = benchmark.get(entry.day), benchmark.get(end.day)
+        bench = None
+        reason = "missing"
+        if first and last:
+            if (quote_currency or "").strip().upper() != "USD":
+                reason = "currency_mismatch" if quote_currency else "unknown_currency"
+            elif adjusted and first.adj_close and last.adj_close:
+                bench = last.adj_close / first.adj_close - 1
+            elif not adjusted:
+                bench = last.close / first.close - 1
+            else:
+                reason = "missing_adjustment"
         h.update(
             status="matured",
             price_basis="adj_close" if adjusted else "close",
@@ -296,11 +293,12 @@ def score_snapshot(
             price=round(p1, 6),
             realized_return=round(realized, 6),
             benchmark_ticker=BENCHMARK_SYMBOL,
-            benchmark_status="ok" if bench is not None else "missing",
-            benchmark_return=round(bench[0], 6) if bench is not None else None,
-            benchmark_price_basis=bench[1] if bench is not None else None,
-            benchmark_price_date=bench[2].isoformat() if bench is not None else None,
-            excess_return=round(realized - bench[0], 6) if bench is not None else None,
+            benchmark_status="ok" if bench is not None else reason,
+            benchmark_entry_date=entry.day.isoformat() if bench is not None else None,
+            benchmark_return=round(bench, 6) if bench is not None else None,
+            benchmark_price_basis=("adj_close" if adjusted else "close") if bench is not None else None,
+            benchmark_price_date=end.day.isoformat() if bench is not None else None,
+            excess_return=round(realized - bench, 6) if bench is not None else None,
         )
     return {"entry_status": "ok", "horizons": horizons}
 
@@ -382,6 +380,7 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
                 for row in items:
                     scored = score_snapshot(
                         snapshot_day=row.snapshot_date,
+                        quote_currency=(row.horizons or [{}])[0].get("quote_currency"),
                         price_at_snapshot=(
                             float(row.price_at_snapshot)
                             if row.price_at_snapshot is not None
@@ -515,6 +514,17 @@ def recommendation_history(db: Session) -> dict[str, Any]:
             label = h.get("horizon")
             if label not in HORIZON_LABELS:
                 continue
+            # Fotos anteriores al contrato de comparabilidad conservan su
+            # rendimiento absoluto, sin atribuirles un exceso no verificable.
+            if not (
+                h.get("benchmark_status") == "ok"
+                and (h.get("quote_currency") or "").strip().upper() == "USD"
+                and h.get("entry_date") and h["entry_date"] == h.get("benchmark_entry_date")
+                and h.get("price_date") and h["price_date"] == h.get("benchmark_price_date")
+                and h.get("price_basis") in ("close", "adj_close")
+                and h["price_basis"] == h.get("benchmark_price_basis")
+            ):
+                h = dict(h, excess_return=None)
             matured_total += 1
             if row.verdict in by_verdict:
                 by_verdict[row.verdict][label].append(h)
@@ -546,7 +556,7 @@ def recommendation_history(db: Session) -> dict[str, Any]:
         ),
         "note": (
             "Investigación, no asesoramiento financiero. Una muestra por "
-            "empresa y día; sin benchmark fechado el exceso es nulo y no "
-            "cuenta frente a SPY."
+            "empresa y d\u00eda. Solo se compara con SPY en USD, con las mismas "
+            "fechas y base de precios. Las observaciones diarias pueden solaparse."
         ),
     }
