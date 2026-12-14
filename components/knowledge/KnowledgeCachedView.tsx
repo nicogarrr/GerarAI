@@ -24,6 +24,10 @@ const STATUS_LABELS: Record<string, TranslationKey> = {
   pending: 'knowledge.status.pending',
   processing: 'knowledge.status.processing',
   ready: 'knowledge.status.ready',
+  no_text: 'knowledge.status.noText',
+  not_searchable: 'knowledge.status.notSearchable',
+  partially_searchable: 'knowledge.status.partiallySearchable',
+  index_unknown: 'knowledge.status.indexUnknown',
   proposed: 'knowledge.status.proposed',
   approved: 'knowledge.status.approved',
   rejected: 'knowledge.status.rejected',
@@ -56,7 +60,8 @@ function documentTypeLabel(value: string | null | undefined, t: TranslateFn): st
 
 function statusTone(status: string) {
   if (status === 'approved' || status === 'ready') return 'border-teal-800 text-teal-300';
-  if (status === 'rejected') return 'border-red-900 text-red-300';
+  if (status === 'rejected' || status === 'no_text' || status === 'not_searchable') return 'border-red-900 text-red-300';
+  if (status === 'partially_searchable' || status === 'index_unknown') return 'border-amber-800 text-amber-300';
   return 'border-gray-700 text-gray-400';
 }
 
@@ -166,7 +171,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
                   {document.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}
                   <Badge variant="outline">{document.collection_name ?? t('knowledge.noCollection')}</Badge>
                   <Badge variant="outline">{documentTypeLabel(document.document_type, t)}</Badge>
-                  <Badge className={statusTone(document.status)} variant="outline">{label(document.status, t)}</Badge>
+                  <Badge className={statusTone(document.display_status ?? document.status)} variant="outline">{label(document.display_status ?? document.status, t)}</Badge>
                 </div>
                 {document.ticker ? <p className="mt-2 text-xs font-medium text-teal-300">{document.ticker}</p> : null}
               </article>
