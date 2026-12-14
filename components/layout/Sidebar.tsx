@@ -236,7 +236,7 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
  */
 function linkClasses(active: boolean, collapsed: boolean, extra = 'text-sm', branch = false) {
     return [
-        'relative flex items-center gap-3 rounded-lg px-3 py-2 transition-colors',
+        'relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 transition-colors',
         extra,
         collapsed ? 'justify-center' : '',
         active

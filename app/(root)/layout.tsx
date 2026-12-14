@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 import BottomNav from "@/components/layout/BottomNav";
 import { GlobalBrain } from "@/components/brain/GlobalBrain";
 import CompareTray from "@/components/search/CompareTray";
-import GuidedTour from "@/components/GuidedTour";
+import GuidedTourGate from "@/components/GuidedTourGate";
 import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
 import { ExperienceModeProvider } from "@/components/ui/experience-mode";
@@ -121,9 +121,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
             <GlobalBrain userId={user.id} />
             {/* Tour de primera vez: tooltip «Paso N de 6» sobre la barra
                 inferior; una vez por usuario, repetible desde Ayuda. */}
-            <React.Suspense fallback={null}>
-                <GuidedTour userId={user.id} />
-            </React.Suspense>
+            {/* El tour solo existe con ?tour=1: la puerta lo importa
+                entonces, no en cada pagina autenticada. */}
+            <GuidedTourGate userId={user.id} />
         </div>
         </ExperienceModeProvider>
     );

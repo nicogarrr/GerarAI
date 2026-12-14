@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import IntentLink from '@/components/layout/IntentLink';
 import { usePathname } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import { buildCrumbs } from '@/lib/nav/build-crumbs';
@@ -36,7 +36,7 @@ export default function Breadcrumbs() {
             <li className="flex items-center gap-1.5" key={`${text}-${index}`}>
               {index > 0 && <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-500" />}
               {crumb.href ? (
-                <Link href={crumb.href} className="max-w-[24ch] truncate transition-colors hover:text-teal-300">{text}</Link>
+                <IntentLink href={crumb.href} className="inline-flex min-w-0 max-w-[24ch] items-center transition-colors hover:text-teal-300"><span className="truncate">{text}</span></IntentLink>
               ) : (
                 <span className="max-w-[24ch] truncate">{text}</span>
               )}
