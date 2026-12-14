@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { useT } from '@/lib/i18n/client';
-import { severitySummary } from '@/lib/alerts/badge';
+import { useFormat, useT } from '@/lib/i18n/client';
+import { actionableCount, severitySummary } from '@/lib/alerts/badge';
 import { inboxSize, type AlertInboxMeta } from '@/lib/alerts/inbox';
 
 const LABELS = {
@@ -20,40 +20,38 @@ export default function AlertInboxPager({ page, busy, onChange }: {
     onChange: (offset: number, priorityOnly: boolean) => void;
 }) {
     const t = useT();
+    const { formatNumber } = useFormat();
     const { offset, limit, priorityOnly, total, openCount } = page;
-    const pending = openCount.critical + openCount.high;
+    const pending = actionableCount(openCount);
+    const review = t('alerts.triggered.actionableCount', { count: formatNumber(pending) });
+    const all = t('alerts.triggered.allCount', { count: formatNumber(total) });
     const size = inboxSize(page);
     const end = Math.min(offset + limit, size);
     return <>
-        {openCount.open > 0 ? (
-            <p className="mt-1 text-sm text-gray-300" data-testid="triggered-severity-summary">
-                {t('alerts.triggered.globalSummary', {
-                    count: openCount.open,
-                    summary: severitySummary(openCount, (level) => t(LABELS[level])),
-                })}
-            </p>
-        ) : null}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             {pending > 0 && pending < total ? (
                 <div className="flex flex-wrap gap-1">
                     <button className={button} type="button" disabled={busy}
                         aria-pressed={priorityOnly} onClick={() => !priorityOnly && onChange(0, true)}>
-                        {t('alerts.triggered.actionableCount', { count: pending })}
+                        {review}
                     </button>
                     <button className={button} type="button" disabled={busy}
                         aria-pressed={!priorityOnly} onClick={() => priorityOnly && onChange(0, false)}>
-                        {t('alerts.triggered.allCount', { count: total })}
+                        {all}
                     </button>
                 </div>
-            ) : pending > 0 ? (
-                <span className="text-sm font-medium text-teal-200">
-                    {t('alerts.triggered.actionableCount', { count: pending })}
-                </span>
-            ) : null}
+            ) : (
+                <div className="flex flex-wrap gap-2 text-sm tabular-nums">
+                    <span className="font-medium text-teal-200">{review}</span>
+                    {pending === 0 ? <span className="text-gray-300">{all}</span> : null}
+                </div>
+            )}
             {size > limit ? (
                 <nav className="flex flex-wrap items-center gap-2" aria-label={t('alerts.triggered.title')}>
                     <span className="text-sm tabular-nums text-gray-300" aria-live="polite">
-                        {t('alerts.triggered.pageRange', { start: offset + 1, end, total: size })}
+                        {t('alerts.triggered.pageRange', {
+                            start: formatNumber(offset + 1), end: formatNumber(end), total: formatNumber(size),
+                        })}
                     </span>
                     <button className={button} type="button" disabled={busy || offset === 0}
                         aria-label={t('alerts.triggered.previousPage')}
@@ -67,5 +65,13 @@ export default function AlertInboxPager({ page, busy, onChange }: {
                 </nav>
             ) : null}
         </div>
+        {openCount.open > 0 ? (
+            <p className="mt-2 text-sm tabular-nums text-gray-400" data-testid="triggered-severity-summary">
+                {t('alerts.triggered.globalSummary', {
+                    count: formatNumber(openCount.open),
+                    summary: severitySummary(openCount, (level) => t(LABELS[level]), formatNumber),
+                })}
+            </p>
+        ) : null}
     </>;
 }

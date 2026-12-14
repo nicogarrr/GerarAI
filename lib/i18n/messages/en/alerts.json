@@ -140,7 +140,7 @@
     "changeDown": "below"
   },
   "triggered": {
-    "title": "Recent triggers and deliveries",
+    "title": "Alert inbox",
     "lastShot": "Last trigger {date}",
     "created": "Created {date}",
     "reviewThesis": "Review thesis of {ticker}",
@@ -187,7 +187,7 @@
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",
     "openSummary": "In this list, {count} not closed: {summary}",
-    "severityInfo": "Severity: critical only when actionable today with a verifiable headline, source and date (at most one per company); the rest drops to high, medium, low or info by evidence and age. Duplicates of the same event are grouped. Each alert shows headline, source and date when known; a missing source link is stated, never invented."
+    "severityInfo": "The bell and “To review” count open critical and high-priority alerts. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. “All” also includes alert history."
   },
   "confirm": {
     "title": "Delete alert",

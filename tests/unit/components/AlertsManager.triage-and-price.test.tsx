@@ -73,6 +73,7 @@ vi.mock('@/components/research/ExternalNewsHeadline', () => ({
     ),
 }));
 
+import { LocaleProvider } from '@/lib/i18n/client';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import HeaderAlertsLink from '@/components/layout/HeaderAlertsLink';
 import type { AlertInboxMeta } from '@/lib/alerts/inbox';
@@ -149,6 +150,56 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     const batch = (start: number, length: number) => Array.from({ length }, (_, i) => ({
         ...triggeredItem, id: start + i, ticker: `FIX${start + i}`,
     }));
+
+    it.each([
+        { locale: 'es', label: 'Alertas', review: '148 por revisar', open: 'Abiertas: 4.660', all: 'Todas (4.783)', next: 'Página siguiente de alertas', range: '16–30 de 148', full: '1–15 de 4.783', low: 'Baja ×2.780' },
+        { locale: 'en', label: 'Alerts', review: '148 to review', open: 'Open: 4,660', all: 'All (4,783)', next: 'Next alerts page', range: '16–30 of 148', full: '1–15 of 4,783', low: 'Low ×2,780' },
+    ] as const)('campana, lector y filtro coinciden sin confundir abiertas con el historial ($locale)', async ({
+        locale, label, review, open, all, next, range, full, low,
+    }) => {
+        const first = {
+            openCount: { open: 4660, critical: 14, high: 134, medium: 1730, low: 2780, info: 2 },
+            offset: 0, limit: 15, total: 4783, priorityOnly: true,
+        };
+        state.page = first;
+        api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 15));
+        api.fetchAlertInbox
+            .mockResolvedValueOnce({ recent: batch(16, 15), page: { ...first, offset: 15 } })
+            .mockResolvedValueOnce({ recent: batch(1, 15), page: { ...first, priorityOnly: false } });
+        render(<LocaleProvider locale={locale}><HeaderAlertsLink label={label} /><AlertsManager /></LocaleProvider>);
+
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^148$/);
+        const name = `${label}: ${review} · ${open}`;
+        const bell = screen.getByRole('link', { name });
+        expect(bell).toHaveAttribute('title', name);
+        expect(bell).toHaveAttribute('href', '/alerts');
+        const filter = screen.getByRole('button', { name: review });
+        expect(filter).toHaveAttribute('aria-pressed', 'true');
+        const summary = screen.getByTestId('triggered-severity-summary');
+        expect(summary).toHaveTextContent(open);
+        expect(summary).toHaveTextContent(low);
+        expect(filter.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: next }));
+        expect(await screen.findByText(range)).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: all }));
+        expect(await screen.findByText(full)).toBeVisible();
+        expect(bell).toHaveAccessibleName(name);
+        expect(filter).toHaveAttribute('aria-pressed', 'false');
+        expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [0, false]]);
+        expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
+    });
+
+    it('sin altas ni críticas muestra el historial sin hacer pasar las abiertas por pendientes', async () => {
+        state.page = metadata(0, 0, false);
+        api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 3).map((item, index) => ({
+            ...item, severity: 'medium', status: index === 0 ? 'open' : 'resolved',
+        })));
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+        expect(await screen.findByText('0 por revisar')).toBeVisible();
+        expect(screen.getByText('Todas (3)')).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Alertas: 0 por revisar · Abiertas: 1' })).toBeVisible();
+        expect(screen.queryByTestId('alerts-badge')).toBeNull();
+    });
 
     it('ofrece una muestra rotulada mientras calcula el total, sin publicarla en la campana', async () => {
         let finish!: () => void;
