@@ -72,16 +72,15 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
         <ResponsiveContainer
             width="100%"
             height="100%"
-            // Recharts 3.3: initialDimension por defecto es {-1,-1} y el primer
-            // render (antes de que el ResizeObserver mida) dispara el warning
-            // dev "width(-1) and height(-1)". Damos un tamano inicial positivo
-            // (200px de caja menos 44px de control; ancho estimado del caso
-            // movil, no una medicion real) y el ResizeObserver lo corrige al
-            // montar.
-            initialDimension={{ width: 320, height: 156 }}
+            // Recharts 3.11 mide antes de pintar si hay ResizeObserver.
+            // Adelantar un ancho móvil calibra mal el eje Y en escritorio:
+            // el primer dígito queda fuera del SVG hasta cambiar el periodo.
+            initialDimension={typeof ResizeObserver === 'undefined' ? { width: 320, height: 156 } : undefined}
         >
             {/* accessibilityLayer=false: Recharts 3 pinta el SVG focable con role=application; dentro del role=img con resumen seria un stop de Tab sin nombre. El dato va en la tabla sr-only de abajo. */}
-            <AreaChart data={data} margin={{ top: 5, right: 5, left: 5, bottom: 5 }} accessibilityLayer={false}>
+            {/* Al ampliar el texto, el máximo puede sobresalir por arriba y
+                los millares por la izquierda durante un cambio de rango. */}
+            <AreaChart data={data} margin={{ top: 14, right: 5, left: 12, bottom: 5 }} accessibilityLayer={false}>
                 <defs>
                     <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={color} stopOpacity={0.3} />
