@@ -83,6 +83,9 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
         requireEmailVerification: signupPolicy.requireEmailVerification,
         minPasswordLength: 8,
         maxPasswordLength: 128,
+        // Explícito (antes era el defecto de better-auth): la página de
+        // recuperación y el correo prometen «caduca en 1 hora».
+        resetPasswordTokenExpiresIn: 3600,
         // Con aprobación pendiente el alta NO crea sesión: una cuenta pending
         // nunca obtiene cookie (contrato con front: /cuenta-pendiente).
         autoSignIn: autoApprove && !signupPolicy.requireEmailVerification,
