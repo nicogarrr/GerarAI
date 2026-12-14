@@ -1,6 +1,7 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from math import isfinite
-from typing import Any, Mapping
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -64,10 +65,20 @@ def build_reconciliation(
     sustituye por cero.
     """
     clean = {name: _finite(values.get(name)) for name in _SCENARIO_ORDER}
-    probs = {
+    # Probabilidades normalizadas (suman 1 exacto) y reparto entero para
+    # mostrar que suma 100 exacto: redondear cada una por su cuenta daba
+    # 13+64+24=101 en NVDA (auditoría 2026-12-14).
+    from app.valuation.guardrails import (
+        display_probabilities_percent,
+        normalize_probabilities,
+    )
+
+    normalized = normalize_probabilities(probabilities)
+    probs = normalized or {
         name: _finite((probabilities or {}).get(name))
         for name in _SCENARIO_ORDER
     }
+    display_percent = display_probabilities_percent(normalized)
     official = _finite(expected)
     present = [v for v in clean.values() if v is not None]
     scenario_range = (
@@ -89,8 +100,8 @@ def build_reconciliation(
         )
     else:
         parts = ", ".join(
-            f"{_SCENARIO_LABEL_ES[name]} {probs[name]:.0%} ({clean[name]:.2f})"
-            if probs[name] is not None and clean[name] is not None
+            f"{_SCENARIO_LABEL_ES[name]} {display_percent[name]} % ({clean[name]:.2f})"
+            if display_percent is not None and clean[name] is not None
             else f"{_SCENARIO_LABEL_ES[name]} N/D"
             for name in _SCENARIO_ORDER
         )
@@ -122,6 +133,7 @@ def build_reconciliation(
         "bull_value": clean["bull"],
         "expected_value": official,
         "scenario_probabilities": probs,
+        "scenario_probabilities_display_percent": display_percent,
         "scenario_range": scenario_range,
         "scenario_range_note": (
             "Rango entre el escenario con menor valor y el de mayor valor. "
