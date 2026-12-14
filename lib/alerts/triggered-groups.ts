@@ -12,6 +12,7 @@ import { alertSourceForm, alertSourceHeadline } from './card-copy.ts';
  */
 export type TriggeredGroupable = {
   id: number;
+  companyId?: number | null;
   severity: string;
   alert_type: string;
   ticker: string | null;
@@ -60,13 +61,7 @@ export function displaySeverity(item: TriggeredGroupable): string {
  * reglas) es el ruido que la auditoría señaló.
  */
 export function countActionableTriggered(alerts: TriggeredGroupable[]): number {
-  return alerts.filter((item) => {
-    const severity = displaySeverity(item);
-    return (severity === 'critical' || severity === 'high')
-      && item.status !== 'acknowledged'
-      && item.status !== 'resolved'
-      && item.status !== 'snoozed';
-  }).length;
+  return alerts.filter(isActionable).length;
 }
 
 /** Máximo creíble visible por defecto: una lista de trabajo, no un volcado. */
@@ -81,12 +76,13 @@ export type TriggeredTriageView<T extends TriggeredGroupable> = {
   actionableCount: number;
 };
 
+function isOpen(item: TriggeredGroupable): boolean {
+  return item.status !== 'acknowledged' && item.status !== 'resolved' && item.status !== 'snoozed';
+}
+
 function isActionable(item: TriggeredGroupable): boolean {
   const severity = displaySeverity(item);
-  return (severity === 'critical' || severity === 'high')
-    && item.status !== 'acknowledged'
-    && item.status !== 'resolved'
-    && item.status !== 'snoozed';
+  return (severity === 'critical' || severity === 'high') && isOpen(item);
 }
 
 /**
@@ -150,32 +146,54 @@ export type TriggeredDedupable = TriggeredGroupable & {
   eventDate: string | null;
 };
 
-/**
- * Pliega las entregas duplicadas de un mismo hecho: la misma alerta
- * repetida en la respuesta (mismo id) o el mismo documento disparado por
- * dos reglas (mismo ticker, tipo, titular y URL fuente). Sin URL fuente no
- * se fusiona nada por parecido: dos avisos de precio distintos del mismo
- * valor no son un duplicado. Se conserva la primera, que es la que el
- * motor ordena antes.
- */
+/** Compatibilidad con respuestas antiguas. /ix?doc=... identifica un
+ * documento concreto de la SEC: se quita la campaña, nunca el documento. */
+function documentKey(item: TriggeredDedupable): string | null {
+  if (!item.sourceUrl) return null;
+  try {
+    const url = new URL(item.sourceUrl);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    const query = url.searchParams;
+    for (const key of [...query.keys()]) {
+      if (/^(?:utm_|(?:gclid|fbclid|msclkid)$)/i.test(key)) query.delete(key);
+    }
+    query.sort();
+    // Nunca plegar dos condiciones de precio o una valoración por
+    // compartir ficha. Solo estos productores se refieren al mismo hecho.
+    const kind = item.alert_type.toLowerCase();
+    const document = ['news', 'news_alert', 'tracked_news', 'news_material_update', 'thesis_invalidation'].includes(kind);
+    return JSON.stringify([
+      item.companyId ?? item.ticker?.trim().toUpperCase() ?? '', url.host,
+      document ? 'news' : kind, url.pathname.replace(/\/+$/, ''), query.toString(),
+      // Un enlace genérico de la SEC puede respaldar formularios distintos.
+      item.eventForm ?? '', item.eventDate ?? '',
+    ]);
+  } catch {
+    return null;
+  }
+}
+
+/** Un documento por empresa. A igualdad se conserva el orden del motor;
+ * ni una copia resuelta ni una sin evidencia ocultan una activa más útil. */
 export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[]): T[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const result: T[] = [];
   for (const item of alerts) {
-    const keys = [`id:${item.id}`];
-    if (item.sourceUrl) {
-      keys.push([
-        'event',
-        item.ticker?.trim().toUpperCase() ?? '',
-        item.alert_type,
-        item.eventForm ?? '',
-        item.eventDate ?? '',
-        item.sourceUrl,
-      ].join('|'));
+    const id = `id:${item.id}`;
+    const doc = documentKey(item);
+    const index = seen.get(id) ?? (doc ? seen.get(doc) : undefined);
+    seen.set(id, index ?? result.length);
+    if (doc) seen.set(doc, index ?? result.length);
+    if (index === undefined) {
+      result.push(item);
+      continue;
     }
-    if (keys.some((key) => seen.has(key))) continue;
-    for (const key of keys) seen.add(key);
-    result.push(item);
+    const previous = result[index];
+    if (isOpen(item) !== isOpen(previous)
+      ? isOpen(item)
+      : severityRank(displaySeverity(item)) < severityRank(displaySeverity(previous))) {
+      result[index] = item;
+    }
   }
   return result;
 }

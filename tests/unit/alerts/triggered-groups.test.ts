@@ -72,6 +72,40 @@ describe('dedupeTriggeredAlerts', () => {
     expect(result.map((i) => i.id)).toEqual([1, 3, 4]);
   });
 
+  it('distingue los documentos de la SEC y no deja que el histórico oculte el pendiente', () => {
+    const same = 'https://www.sec.gov/ix?doc=/Archives/a';
+    const result = dedupeTriggeredAlerts([
+      full(1, { status: 'resolved', severity: 'critical', sourceUrl: same }),
+      full(2, { status: 'open', sourceUrl: 'https://www.sec.gov/ix?doc=/Archives/b' }),
+      full(3, { status: 'open', sourceUrl: 'https://www.sec.gov/ix?utm_source=x&doc=%2FArchives%2Fa#part' }),
+      full(4, { status: 'open', sourceUrl: same, ticker: 'META' }),
+    ]);
+    expect(result.map((item) => item.id)).toEqual([3, 2, 4]);
+    expect(countActionableTriggered(result)).toBe(3);
+  });
+
+  it('no pliega un documento de dos emisores por faltar el ticker', () => {
+    expect(dedupeTriggeredAlerts([
+      full(1, { ticker: null, companyId: 7 }), full(2, { ticker: null, companyId: 8 }),
+    ])).toHaveLength(2);
+  });
+
+  it('prefiere la regla con evidencia del mismo hecho y no lo cuenta dos veces', () => {
+    const result = dedupeTriggeredAlerts([
+      full(1, { alert_type: 'tracked_news', severity: 'critical', eventForm: null }),
+      full(2, { alert_type: 'thesis_invalidation', severity: 'high', eventForm: null }),
+    ]);
+    expect(result.map((item) => item.id)).toEqual([2]);
+  });
+
+  it('una fuente genérica común no pliega acciones de distinta familia', () => {
+    const kinds = ['price_above', 'price_below', 'valuation', 'tracked_news'];
+    const result = dedupeTriggeredAlerts(kinds.map((kind, index) => full(index, {
+      alert_type: kind, eventForm: null, sourceUrl: 'https://example.com/quote/ASTS',
+    })));
+    expect(result.map((item) => item.alert_type)).toEqual(kinds);
+  });
+
   it('sin URL fuente no fusiona por parecido', () => {
     const result = dedupeTriggeredAlerts([
       full(1, { sourceUrl: null, eventForm: null, eventDate: null }),

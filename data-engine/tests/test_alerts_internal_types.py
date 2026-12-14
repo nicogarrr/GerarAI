@@ -12,7 +12,10 @@ from sqlalchemy.orm import Session
 from app.api.routes.alerts import INTERNAL_ALERT_TYPES, list_alerts
 from app.models.entities import Base, ResearchAlert
 
-TYPES = ["typesafe_credit_exhausted", "queue_stuck", "source_freshness", "source_health", "db_connection"]
+TYPES = [
+    "typesafe_credit_exhausted", "queue_stuck", "source_freshness",
+    "source_health", "db_connection", "queue_deadletter_growth",
+]
 
 
 @pytest.fixture
@@ -37,7 +40,7 @@ def _titles(db) -> set[str]:
     return {a.title for a in list_alerts(ticker=None, status=None, include_snoozed=True, limit=100, db=db)}
 
 
-def test_the_internal_type_list_is_exactly_the_five_operational_types():
+def test_the_internal_type_list_is_exactly_the_six_operational_types():
     assert frozenset(TYPES) == INTERNAL_ALERT_TYPES
 
 

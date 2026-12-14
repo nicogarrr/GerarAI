@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.api.routes.alerts import open_alerts_count
+from app.api.routes.alerts import list_alerts, open_alerts_count
 from app.models.entities import Base, ResearchAlert
 
 
@@ -67,3 +67,62 @@ def test_open_count_sin_alertas_es_cero(db):
     result = open_alerts_count(db=db)
     assert result.open == 0
     assert result.critical == 0
+
+
+def _feed(db, status=None):
+    return list_alerts(db=db, ticker=None, status=status, include_snoozed=True, limit=30)
+
+
+def test_sec_document_query_distinguishes_facts_without_counting_tracking_twice(db):
+    base = "https://www.sec.gov/ix?"
+    for key, query in [
+        ("a", "doc=/Archives/a.htm"),
+        ("b", "doc=/Archives/b.htm"),
+        ("a-copy", "utm_campaign=filing&doc=%2FArchives%2Fa.htm#summary"),
+    ]:
+        _alert(db, key, severity="critical", metadata={"source_url": base + query})
+    db.commit()
+
+    assert open_alerts_count(db=db).critical == 2
+    feed = _feed(db)
+    assert len(feed) == 2
+    assert any("b.htm" in row.source_url for row in feed)
+
+
+@pytest.mark.parametrize("state", ["open", "snoozed"])
+def test_resolved_copy_cannot_replace_the_open_fact_or_change_badge(db, state):
+    source = {"source_url": "https://example.com/event"}
+    _alert(db, "active", severity="high", status=state, metadata=source,
+           snoozed_until=datetime.now(UTC) - timedelta(minutes=2) if state == "snoozed" else None)
+    _alert(db, "closed", severity="critical", status="resolved", metadata=source)
+    db.commit()
+
+    assert open_alerts_count(db=db).high == 1
+    assert [(row.status, row.severity) for row in _feed(db)] == [("open", "high")]
+    assert [row.status for row in _feed(db, "resolved")] == ["resolved"]
+    assert db.query(ResearchAlert).filter_by(fingerprint="fp-active").one().status == state
+
+
+@pytest.mark.parametrize("kind", ["tracked_news", "news_material_update", "news", "news_alert"])
+def test_generic_rule_title_is_not_news_evidence_for_badge_or_feed(db, kind):
+    _alert(db, "unverified", severity="critical", alert_type=kind)
+    _alert(db, "verified", severity="critical", alert_type=kind,
+           metadata={"source_url": "https://example.com/report",
+                     "event_headline": "Company cuts quarterly guidance"})
+    db.commit()
+
+    counts = open_alerts_count(db=db)
+    assert (counts.open, counts.critical, counts.high, counts.medium) == (2, 1, 0, 1)
+    verified, unverified = _feed(db)
+    assert verified.event_headline == "Company cuts quarterly guidance"
+    assert unverified.severity == "medium"
+    assert unverified.metadata["severity_original"] == "critical"
+
+
+def test_legacy_embedded_news_headline_is_preserved(db):
+    _alert(db, "legacy", severity="critical", alert_type="tracked_news")
+    db.flush()
+    db.query(ResearchAlert).one().title = "Noticia sobre NVDA: NVIDIA recorta su previsión anual"
+    db.commit()
+    assert open_alerts_count(db=db).critical == 1
+    assert _feed(db)[0].severity == "critical"

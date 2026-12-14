@@ -413,6 +413,30 @@ def _parse_alert_date(value: object) -> datetime | None:
     return None
 
 
+def _source_evidence(alert, event, source_url):
+    """Triaje y tarjeta deben ver el mismo titular, enlace y formulario."""
+    metadata = alert.metadata_ or {}
+    event_metadata = (event.metadata_ or {}) if event else {}
+    source_headline = event_metadata.get("source_headline")
+    form = None
+    if isinstance(source_headline, str):
+        match = re.search(r"\b(10-K|10-Q|8-K|20-F|6-K)\b", source_headline, re.IGNORECASE)
+        form = match.group(1).upper() if match else None
+    if "news" not in (alert.alert_type or ""):
+        return None, None, form
+    candidates = (event.title if event else None, metadata.get("event_headline"), metadata.get("headline"))
+    title = next((value.strip() for value in candidates if isinstance(value, str) and value.strip()), None)
+    public = None
+    if (
+        event and event_metadata.get("public") is True
+        and event_metadata.get("headline_from_source") is not False
+        and source_url and source_url == _safe_http_url(event.url)
+        and isinstance(source_headline, str) and source_headline.strip()
+    ):
+        public = source_headline.strip()
+    return title, public, form
+
+
 def _triage_row(alert, company, event):
     """Evidencia de una alerta para el triaje (ver services/alert_triage)."""
     from app.services.alert_triage import TriageRow
@@ -434,9 +458,14 @@ def _triage_row(alert, company, event):
         or nested.get("signal_date") or nested.get("as_of")
     )
     event_metadata = (event.metadata_ or {}) if event else {}
-    headline = metadata.get("event_headline") or metadata.get("headline")
-    if not (isinstance(headline, str) and headline.strip()) and event:
-        headline = event.title
+    source_url = _safe_http_url(metadata.get("source_url")) or (_safe_http_url(event.url) if event else None)
+    headline, public_headline, event_form = _source_evidence(alert, event, source_url)
+    if "news" in (alert.alert_type or ""):
+        headline = headline or public_headline
+    else:
+        headline = metadata.get("event_headline") or metadata.get("headline")
+        if not (isinstance(headline, str) and headline.strip()) and event:
+            headline = event.title
     return TriageRow(
         id=alert.id,
         severity=alert.severity or "info",
@@ -446,8 +475,8 @@ def _triage_row(alert, company, event):
         company_id=alert.company_id,
         ticker=company.ticker if company else None,
         headline=headline if isinstance(headline, str) else None,
-        source_url=_safe_http_url(metadata.get("source_url"))
-        or (_safe_http_url(event.url) if event else None),
+        event_form=event_form if "news" in (alert.alert_type or "") else None,
+        source_url=source_url,
         source_name=metadata.get("source") or (event.source if event else None),
         event_date=event.date if event and event_metadata.get("date_source") in ("source", "gdelt_first_seen") else None,
         triggered_at=alert.last_triggered_at,
@@ -748,31 +777,10 @@ def list_alerts(
         out.source_url = _safe_http_url(metadata.get("source_url")) or (
             _safe_http_url(event.url) if event else None
         )
-        # news_alert es el mismo hecho de noticia con otro productor:
-        # excluirlo dejaba críticas de Inicio sin titular aunque el
-        # evento enlazado lo traía (auditoría 2026-12-14).
-        if alert.alert_type in ("tracked_news", "news_material_update", "news", "news_alert"):
-            meta_headline = metadata.get("event_headline") or metadata.get("headline")
-            title = ((event.title if event else "") or "").strip()
-            if not title and isinstance(meta_headline, str):
-                title = meta_headline.strip()
-            out.event_headline = title or None
-        if event and alert.alert_type in ("tracked_news", "news_material_update", "news", "news_alert"):
-            event_metadata = event.metadata_ or {}
-            source_headline = event_metadata.get("source_headline")
-            source_url = _safe_http_url(event.url)
-            if (event_metadata.get("public") is True
-                    and event_metadata.get("headline_from_source") is not False and source_url
-                    and source_url == out.source_url
-                    and isinstance(source_headline, str) and source_headline.strip()):
-                out.public_source_headline = source_headline.strip()
+        out.event_headline, out.public_source_headline, out.event_form = _source_evidence(
+            alert, event, out.source_url,
+        )
         if event:
-            # Document type only from a specific form token in the source
-            # headline, never from an arbitrary model summary or SEC domain.
-            headline = (event.metadata_ or {}).get("source_headline")
-            if isinstance(headline, str):
-                match = re.search(r"\b(10-K|10-Q|8-K|20-F|6-K)\b", headline, re.IGNORECASE)
-                out.event_form = match.group(1).upper() if match else None
             source = (event.metadata_ or {}).get("date_source")
             if source in ("source", "gdelt_first_seen"):
                 out.event_date = event.date

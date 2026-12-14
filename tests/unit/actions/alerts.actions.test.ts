@@ -253,6 +253,16 @@ describe('getRecentTriggeredAlerts', () => {
         });
     });
 
+    it('conserva el emisor y la prioridad original válida sin elevar la severidad de la lista', async () => {
+        researchRequest.mockResolvedValue([
+            { ...row, company_id: 7, severity: 'medium', metadata: { severity_original: 'critical' } },
+            { ...row, id: 4, severity: 'medium', metadata: { severity_original: 'invalid' } },
+        ]);
+        const [first, second] = await getRecentTriggeredAlerts();
+        expect(first).toMatchObject({ companyId: 7, severity: 'medium', originalSeverity: 'critical' });
+        expect(second.originalSeverity).toBeUndefined();
+    });
+
     it('fila antigua sin last_triggered_at: triggeredAt queda null, no se inventa con created_at', async () => {
         researchRequest.mockResolvedValue([{ ...row, last_triggered_at: null, metadata: undefined }]);
         const [alert] = await getRecentTriggeredAlerts();

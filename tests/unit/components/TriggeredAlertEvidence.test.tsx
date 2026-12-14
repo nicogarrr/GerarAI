@@ -54,6 +54,15 @@ it('sin anomalía (movimiento normal) no añade ruido', () => {
     expect(screen.queryByTestId('alert-anomaly')).toBeNull();
 });
 
+it.each([['es', 'Original: Crítica'], ['en', 'Original: Critical']] as const)(
+    'conserva la prioridad original en el detalle al recibir la efectiva del servidor (%s)', (locale, label) => {
+        render(<TriggeredAlertEvidence item={{ ...item, severity: 'medium', originalSeverity: 'critical', eventHeadline: null }}
+            t={createTranslator(locale)} locale={locale} />);
+        expect(screen.getByText(label).closest('details')).not.toBeNull();
+        expect(screen.getByText(label)).not.toBeVisible();
+    },
+);
+
 it('declara las copias del mismo hecho agrupadas por el triaje', () => {
     render(<TriggeredAlertEvidence item={{ ...item, groupedCount: 2 }} t={createTranslator('es')} locale="es" />);
     expect(screen.getByTestId('alert-grouped-copies')).toHaveTextContent('3 copias del mismo hecho, agrupadas');

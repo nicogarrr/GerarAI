@@ -15,6 +15,7 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
     locale: Locale;
 }) {
     const copy = alertCardCopy(item, t, locale);
+    const declared = item.originalSeverity ?? item.severity;
     const eventSource = safeHttpUrl(item.sourceUrl);
     const sourceLabel = alertSourceLabel(item);
     const publicHeadline = eventSource ? item.publicSourceHeadline?.trim() : null;
@@ -58,8 +59,8 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
         </div>
         <details className="mt-1 text-xs text-gray-400">
             <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
-            {displaySeverity(item) !== item.severity ? (
-                <p>{t('brain.library.original')}: {t(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
+            {(declared === 'critical' || declared === 'high') && displaySeverity(item) !== declared ? (
+                <p>{t('brain.library.original')}: {t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
             ) : null}
             <p className="whitespace-pre-wrap break-words">{copy.technical}</p>
         </details>
