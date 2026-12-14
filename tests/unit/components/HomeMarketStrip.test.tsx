@@ -1,123 +1,147 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ locale: 'es', result: null as unknown }));
+import { LIVE_INDICES, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => ({ get: () => null }) }));
-vi.mock('@/lib/actions/market.actions', () => ({
-    getMarketIndicesResult: async () => mocks.result,
+const mocks = vi.hoisted(() => ({ locale: 'es', getLiveMarketGroup: vi.fn() }));
+
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
+    headers: async () => ({ get: () => null }),
 }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: mocks.getLiveMarketGroup }));
 
 import HomeMarketStrip from '@/components/market/HomeMarketStrip';
 
-const index = {
-    symbol: '^GSPC',
-    name: 'S&P 500',
+const fetchedAt = Date.parse('2026-12-14T12:15:00Z');
+const index: LiveQuote = {
+    ...LIVE_INDICES.find((item) => item.symbol === '^GSPC')!,
     price: 5500.12,
     change: 67.8,
     changePercent: 1.25,
-    unit: 'index' as const,
-    priceAsOf: 1733000000,
+    timestamp: Date.parse('2026-12-11T17:45:00Z') / 1000,
+    session: 'regular',
+    currency: 'USD',
+    exchangeName: null,
+    instrumentType: null,
 };
+const nasdaq = { ...index, ...LIVE_INDICES.find((item) => item.symbol === '^IXIC')! };
+
+function snapshot(quotes: (LiveQuote | null)[], at = fetchedAt): LiveMarketsResult {
+    return { fetchedAt: at, groups: [{ key: 'indice', quotes }] };
+}
 
 describe('HomeMarketStrip', () => {
     beforeEach(() => {
         mocks.locale = 'es';
-        mocks.result = { data: [index], error: null };
+        mocks.getLiveMarketGroup.mockReset().mockResolvedValue(snapshot([index]));
     });
 
-    it('pinta nivel, variación y fecha de sesión sin inventar precio', async () => {
-        mocks.result = {
-            data: [index, { ...index, symbol: '^IXIC', name: 'Nasdaq', price: 0 }],
-            error: null,
-        };
+    it('muestra la única fuente visible y distingue la hora de consulta de la última sesión', async () => {
         render(await HomeMarketStrip());
 
-        expect(screen.getByText('S&P 500')).toBeTruthy();
-        expect(screen.getByText('5.500,12 ptos.')).toBeTruthy();
-        expect(screen.getByText('+1,25 %')).toBeTruthy();
-        // Fecha discreta junto al nombre, sin frases explicativas
-        // (priceAsOf 1733000000 = 30 nov en zona de mercado).
-        expect(screen.getByTestId('market-row-freshness')).toHaveTextContent('30 nov');
-        expect(screen.queryByText(/Sesión|Actualizado|vela diaria/)).toBeNull();
-        expect(screen.queryByText('Nasdaq')).toBeNull();
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('indice');
+        expect(screen.getByText('Fuente: Yahoo Finance · corte 13:15 (Madrid)')).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Abrir mercado' })).toHaveAttribute('href', '/mercados');
+        expect(screen.getByText('S&P 500')).toBeVisible();
+        expect(screen.getByText('5.500,12 ptos.')).toBeVisible();
+        expect(screen.getByText('+1,25 %')).toBeVisible();
+        const cut = screen.getByTestId('market-row-freshness');
+        expect(cut).toHaveTextContent('11/12/2026 18:45');
+        expect(cut.querySelector('time')).toHaveAttribute('datetime', '2026-12-11T17:45:00.000Z');
     });
 
-    it('sin fecha no pinta nada en vez de rellenarla o declararla', async () => {
-        mocks.result = { data: [{ ...index, priceAsOf: null }], error: null };
-        render(await HomeMarketStrip());
+    it.each([['es', 'postmercado'], ['en', 'after-hours']])(
+        'mantiene legibles nombre, fecha y sesión extendida en las columnas estrechas (%s)',
+        async (locale, session) => {
+            mocks.locale = locale;
+            mocks.getLiveMarketGroup.mockResolvedValue(snapshot([{ ...nasdaq, session: 'post' }]));
+            render(await HomeMarketStrip());
 
-        expect(screen.queryByText('Fecha N/D')).toBeNull();
-        expect(screen.queryByTestId('market-row-freshness')).toBeNull();
-        expect(screen.getByText('+1,25 %')).toBeTruthy();
-    });
+            const cut = screen.getByTestId('market-row-freshness');
+            expect(cut).toHaveTextContent(`11/12/2026 18:45 ${session}`);
+            expect(cut).not.toHaveClass('shrink-0');
+            expect(screen.getByText('Nasdaq Composite')).not.toHaveClass('truncate');
+        },
+    );
 
-    it('distingue un fallo del backend de una lista vacía', async () => {
-        mocks.result = { data: [], error: new Error('sin red') };
-        render(await HomeMarketStrip());
-
-        expect(screen.getByText(/No se pudieron cargar los índices/)).toBeTruthy();
-    });
-
-    it('con el backend operativo y sin datos lo dice sin hablar de fallo', async () => {
-        mocks.result = { data: [], error: null };
-        render(await HomeMarketStrip());
-
-        expect(screen.getByText('Sin datos de índices en este momento.')).toBeTruthy();
-    });
-
-    it('en inglés traduce el contexto y la fecha', async () => {
+    it('en inglés mantiene la misma fuente, el corte de Madrid y los destinos', async () => {
         mocks.locale = 'en';
-        mocks.result = { data: [index], error: null };
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([{ ...index, timestamp: fetchedAt / 1000 - 60 }]));
         render(await HomeMarketStrip());
 
-        expect(screen.getByText('Market')).toBeTruthy();
-        expect(screen.getByTestId('market-row-freshness')).toHaveTextContent('Nov 30');
-        expect(screen.queryByText(/Session|Updated|daily candle/)).toBeNull();
-        expect(screen.getByText('Open screener')).toBeTruthy();
+        expect(screen.getByText('Market')).toBeVisible();
+        expect(screen.getByText('Source: Yahoo Finance · as of 13:15 (Madrid)')).toBeVisible();
+        expect(screen.getByTestId('market-row-freshness')).toHaveTextContent(/^13:14$/);
+        expect(screen.getByText('5,500.12 pts.')).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Open screener' })).toHaveAttribute('href', '/screener');
     });
 
-    it('un índice con unit usd se pinta como precio en dólares, no en puntos', async () => {
-        mocks.result = { data: [{ ...index, symbol: 'BTC', name: 'Bitcoin', unit: 'usd', price: 97000.5 }], error: null };
-        render(await HomeMarketStrip());
+    it.each([null, -1, 0, Number.NaN, Number.MAX_VALUE, fetchedAt / 1000 + 1])(
+        'no atribuye al proveedor una fecha ausente, inválida o posterior al corte (%s)',
+        async (timestamp) => {
+            mocks.getLiveMarketGroup.mockResolvedValue(snapshot([{ ...index, timestamp }]));
+            render(await HomeMarketStrip());
+            expect(screen.queryByTestId('market-row-freshness')).toBeNull();
+            expect(screen.getByText('+1,25 %')).toBeVisible();
+        },
+    );
 
-        const value = screen.getByText(/97\.000,50/);
-        expect(value.textContent).toContain('$');
-        expect(screen.queryByText(/ptos\./)).toBeNull();
+    it.each([Number.NaN, 0, -1, Number.MAX_VALUE])('mantiene la fuente sin inventar el corte (%s)', async (at) => {
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([index], at));
+        render(await HomeMarketStrip());
+        expect(screen.getByText('Fuente: Yahoo Finance')).toBeVisible();
+        expect(screen.queryByTestId('market-row-freshness')).toBeNull();
+        expect(screen.getByText('5.500,12 ptos.')).toBeVisible();
     });
 
-    it('declara la variación ausente (NaN o undefined), nunca la inventa', async () => {
-        mocks.result = {
-            data: [
-                { ...index, changePercent: NaN },
-                { ...index, symbol: '^IXIC', name: 'Nasdaq', changePercent: undefined },
-            ],
-            error: null,
-        };
+    it('distingue un fallo del proveedor de una respuesta sin índices', async () => {
+        mocks.getLiveMarketGroup.mockRejectedValueOnce(new Error('sin red'));
+        const { unmount } = render(await HomeMarketStrip());
+        expect(screen.getByText(/No se pudieron cargar los índices/)).toBeVisible();
+        unmount();
+
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([]));
+        render(await HomeMarketStrip());
+        expect(screen.getByText('Sin datos de índices en este momento.')).toBeVisible();
+    });
+
+    it('no muestra como puntos precios no válidos ni instrumentos ajenos al índice', async () => {
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([
+            index,
+            { ...nasdaq, price: 0 },
+            { ...index, symbol: 'BTC', kind: 'divisa', unit: 'USD', price: 97000.5 },
+            { ...index, symbol: '^DJI', unit: 'USD', price: 43210.8 },
+        ]));
         render(await HomeMarketStrip());
 
+        expect(screen.getAllByText(/ptos\./)).toHaveLength(1);
+        expect(screen.getByText('5.500,12 ptos.')).toBeVisible();
+        expect(screen.queryByText(/97\.000,50|43\.210,80/)).toBeNull();
+        const row = screen.getByText('Nasdaq Composite').closest('li')!;
+        expect(within(row).queryByText(/%|ptos\./)).toBeNull();
+    });
+
+    it('la variación ausente o no finita tiene texto y color neutros', async () => {
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([
+            { ...index, changePercent: null },
+            { ...nasdaq, changePercent: Number.NaN },
+        ]));
+        render(await HomeMarketStrip());
         const missing = screen.getAllByText('Variación N/D');
         expect(missing).toHaveLength(2);
-        // N/D va neutro «text-gray-500» (doc de changeToneClass en lib/format).
-        for (const el of missing) expect(el.className).toContain('text-gray-500');
+        for (const label of missing) expect(label.className).toContain('text-gray-500');
     });
 
-    it('variación negativa en rojo con signo, y el cero no se cae a N/D', async () => {
-        mocks.result = {
-            data: [
-                { ...index, changePercent: -0.86 },
-                { ...index, symbol: '^IXIC', name: 'Nasdaq', changePercent: 0 },
-            ],
-            error: null,
-        };
+    it('variación negativa en rojo con signo, y el cero sigue siendo un dato', async () => {
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([
+            { ...index, changePercent: -0.86 },
+            { ...nasdaq, changePercent: 0 },
+        ]));
         render(await HomeMarketStrip());
-
-        const negative = screen.getByText('-0,86 %');
-        expect(negative.className).toContain('text-bad');
-        // El cero redondeado se pinta neutro (changeToneClass) pero sigue siendo
-        // un dato, no N/D.
-        const zero = screen.getByText('0,00 %');
-        expect(zero.className).toContain('text-gray-500');
+        expect(screen.getByText('-0,86 %').className).toContain('text-bad');
+        expect(screen.getByText('0,00 %').className).toContain('text-gray-500');
         expect(screen.queryByText('Variación N/D')).toBeNull();
     });
 });
