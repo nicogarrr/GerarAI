@@ -53,7 +53,7 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavItemActive('/calendars', '/calendar')).toBe(false); // sin barra: no prefija
     });
 
-    it('siete hubs principales sin titulo de seccion, Biblioteca fuera', () => {
+    it('siete hubs principales sin titulo de seccion, Biblioteca hija de Investigacion', () => {
         expect(NAV_SECTIONS.map((section) => section.titleKey)).toEqual([undefined]);
         const menu = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
         expect(menu).toEqual([
@@ -61,7 +61,8 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         ]);
         expect(menu).not.toContain('/knowledge');
         // Hijos (2026-12-13): los destinos del antiguo menu superior, sin
-        // perder enlaces al quitarlo. Biblioteca sigue fuera tambien aqui.
+        // perder enlaces al quitarlo. Biblioteca entra como hija de
+        // Investigacion en el lateral (orden de Nicolas, 2026-12-14).
         const hijos = NAV_SECTIONS.flatMap((section) => section.items.flatMap((item) => (item.children ?? []).map((child) => child.href)));
         expect(hijos).toEqual(expect.arrayContaining([
             '/portfolio/intelligence', '/risk', '/taxes', '/calendar', '/corporate-actions',
@@ -69,12 +70,12 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
             '/screener', '/propicks', '/insider', '/watchlist',
             '/ownership', '/temas', '/cuellos', '/inversores', '/inversores/cartas', '/inversores/aprender',
             '/macro-calendar', '/cripto',
-            '/research/news', '/recomendaciones', '/track-record',
+            '/research/news', '/recomendaciones', '/track-record', '/knowledge',
             '/plan', '/dca',
         ]));
-        // Ningún destino se pierde: 7 hubs + 26 hijos (entran Comunidad y Cartas).
-        expect(menu.length + hijos.length).toBe(33);
-        expect(hijos).not.toContain('/knowledge');
+        // Ningún destino se pierde: 7 hubs + 27 hijos (entra Biblioteca).
+        expect(menu.length + hijos.length).toBe(34);
+        expect(sectionForRoute('/knowledge')).toBe('/research');
         expect(hijos).not.toContain('/research/sources');
         // Hijo exacto: solo el se enciende en el menu, no su hub.
         expect(isNavItemActive('/propicks', '/propicks')).toBe(true);
