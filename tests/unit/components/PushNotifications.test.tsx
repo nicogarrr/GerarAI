@@ -55,14 +55,14 @@ function setBrowser(opts: { ua?: string; standalone?: boolean; push?: boolean; p
         (window as unknown as Record<string, unknown>).PushManager = class {};
     }
     (window as unknown as Record<string, unknown>).Notification = Object.assign(vi.fn(), {
-        permission: opts.permission ?? 'default',
+        permission: opts.permission ?? (opts.sub ? 'granted' : 'default'),
         requestPermission: vi.fn(async () => 'granted'),
     });
     return { pushManager, state };
 }
 
 beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mocks.status.mockResolvedValue(READY);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -221,15 +221,111 @@ describe('PushNotifications', () => {
         expect(mocks.register).not.toHaveBeenCalled();
     });
 
-    it('keeps the panel usable when the silent re-register fails', async () => {
-        const sub: Sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', getKey: () => new ArrayBuffer(0), unsubscribe: vi.fn(async () => true) };
+    it('no habilita preferencias mientras el servidor aún no ha registrado este navegador', async () => {
+        const sub: Sub = { endpoint: 'https://push.example.test/device', getKey: () => new ArrayBuffer(8), unsubscribe: vi.fn(async () => true) };
         setBrowser({ sub });
-        mocks.status.mockResolvedValue({ ...READY, devices: 0 });
-        mocks.register.mockRejectedValue(new Error('boom'));
+        let finish!: () => void;
+        mocks.register.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
         render(<PushNotifications />);
         await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
-        expect(await screen.findByRole('button', { name: 'Desactivar en este dispositivo' })).toBeInTheDocument();
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+        expect(screen.getByRole('status')).toBeVisible();
+        await act(async () => finish());
+        expect(await screen.findByRole('group')).toBeEnabled();
+    });
+
+    it('si falla la reparación no confunde otro dispositivo con este y permite reintentar sin duplicar la suscripción', async () => {
+        const sub: Sub = { endpoint: 'https://push.example.test/device', getKey: () => new ArrayBuffer(8), unsubscribe: vi.fn(async () => true) };
+        const { pushManager } = setBrowser({ sub });
+        mocks.status.mockResolvedValue({ ...READY, devices: 1, endpoint_hashes: ['0'.repeat(64)] });
+        mocks.register.mockRejectedValueOnce(new Error('offline'));
+        const view = render(<PushNotifications />);
+        await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
+        expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo activar');
+        expect(screen.getByRole('button', { name: 'Desactivar en este dispositivo' })).toBeEnabled();
+
+        // Un refresco del panel padre no repite el alta. Solo el usuario la reintenta.
+        view.rerender(<PushNotifications refreshSignal={1} />);
+        await waitFor(() => expect(mocks.status).toHaveBeenCalledTimes(2));
+        expect(mocks.register).toHaveBeenCalledTimes(1);
+        const { createHash } = await import('node:crypto');
+        const digest = createHash('sha256').update(sub.endpoint).digest('hex');
+        mocks.status.mockResolvedValue({ ...READY, devices: 2, endpoint_hashes: ['0'.repeat(64), digest] });
+        fireEvent.click(screen.getByRole('button', { name: 'Activar avisos en este dispositivo' }));
+        expect(await screen.findByRole('group')).toBeEnabled();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(mocks.register).toHaveBeenCalledTimes(2);
+        expect(pushManager.subscribe).not.toHaveBeenCalled();
+        expect(mocks.pref).not.toHaveBeenCalled();
+    });
+
+    it('no intenta reparar una suscripción si el permiso está bloqueado', async () => {
+        const sub: Sub = { endpoint: 'https://push.example.test/device', getKey: () => new ArrayBuffer(8), unsubscribe: vi.fn(async () => true) };
+        setBrowser({ sub, permission: 'denied' });
+        render(<PushNotifications />);
+        expect(await screen.findByTestId('push-denied')).toBeVisible();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it('no repara en segundo plano si el permiso volvió a estar pendiente', async () => {
+        const sub: Sub = { endpoint: 'https://push.example.test/device', getKey: () => new ArrayBuffer(8), unsubscribe: vi.fn(async () => true) };
+        setBrowser({ sub, permission: 'default' });
+        render(<PushNotifications />);
+        expect(await screen.findByRole('button', { name: 'Activar avisos en este dispositivo' })).toBeEnabled();
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(Notification.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it('sin acceso al estado de baja local no intenta dar de alta en segundo plano', async () => {
+        const sub: Sub = { endpoint: 'https://push.example.test/device', getKey: () => new ArrayBuffer(8), unsubscribe: vi.fn(async () => true) };
+        setBrowser({ sub });
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('unavailable'); });
+        render(<PushNotifications />);
+        const button = await screen.findByRole('button', { name: 'Activar avisos en este dispositivo' });
+        expect(button).toHaveAccessibleDescription(/No se pudo activar/);
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it('si el navegador rechaza la baja, no vuelve a registrar el dispositivo al refrescar', async () => {
+        const sub: Sub = { endpoint: 'https://push.example.test/device', getKey: () => new ArrayBuffer(8), unsubscribe: vi.fn(async () => false) };
+        setBrowser({ sub });
+        mocks.status.mockResolvedValueOnce({ ...READY, devices: 1 });
+        const view = render(<PushNotifications />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Desactivar en este dispositivo' }));
+        await waitFor(() => expect(sub.unsubscribe).toHaveBeenCalledTimes(1));
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toHaveTextContent('No se pudo desactivar');
+        view.rerender(<PushNotifications refreshSignal={1} />);
+        await waitFor(() => expect(mocks.status).toHaveBeenCalledTimes(2));
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+
+        view.unmount();
+        render(<PushNotifications />);
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo desactivar');
+        expect(mocks.register).not.toHaveBeenCalled();
+        mocks.status.mockResolvedValue({ ...READY, devices: 1 });
+        fireEvent.click(screen.getByRole('button', { name: 'Activar avisos en este dispositivo' }));
+        expect(await screen.findByRole('group')).toBeEnabled();
+        expect(mocks.register).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('si el navegador devuelve false pero la suscripción ya desapareció, termina la baja sin reactivar', async () => {
+        const { state } = setBrowser({ permission: 'granted' });
+        state.sub = {
+            endpoint: 'https://push.example.test/device',
+            getKey: () => new ArrayBuffer(8),
+            unsubscribe: vi.fn(async () => { state.sub = null; return false; }),
+        };
+        mocks.status.mockResolvedValueOnce({ ...READY, devices: 1 });
+        render(<PushNotifications />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Desactivar en este dispositivo' }));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Desactivar en este dispositivo' })).toBeNull());
+        expect(screen.getByRole('button', { name: 'Activar avisos en este dispositivo' })).toBeEnabled();
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(screen.queryByRole('alert')).toBeNull();
     });
 
     it('registers with empty keys if the subscription exposes none (getKey null)', async () => {

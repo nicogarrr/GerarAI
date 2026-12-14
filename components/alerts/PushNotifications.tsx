@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
 import {
@@ -33,6 +33,25 @@ export const PUSH_TYPE_LABELS: Record<PushEventType, string> = {
     screen_new_matches: esAlerts.push.types.screenNewMatches,
 };
 
+type Device = 'absent' | 'registered' | 'registration-failed' | 'removal-failed';
+
+// Si el navegador conserva la suscripción tras una baja, abrir Alertas
+// no debe darla de alta otra vez. Solo se guarda la decisión local,
+// nunca el endpoint, las claves ni un identificador de usuario.
+const DEVICE_OPT_OUT = 'gerarai:push:device-opt-out';
+
+function optedOut(): boolean | null {
+    try { return localStorage.getItem(DEVICE_OPT_OUT) !== null; }
+    catch { return null; } // Sin lectura fiable, solo alta explícita.
+}
+
+function rememberOptOut(value: boolean) {
+    try {
+        if (value) localStorage.setItem(DEVICE_OPT_OUT, '1');
+        else localStorage.removeItem(DEVICE_OPT_OUT);
+    } catch { /* El panel también bloquea el reintento en memoria. */ }
+}
+
 type Support = 'checking' | 'unsupported' | 'ios-install' | 'denied' | 'ready';
 
 /** Clave VAPID (base64url) a bytes, como pide pushManager.subscribe. */
@@ -61,69 +80,79 @@ function detectSupport(): Support {
     return Notification.permission === 'denied' ? 'denied' : 'ready';
 }
 
+function registerSubscription(subscription: PushSubscription) {
+    return registerPushDevice({
+        endpoint: subscription.endpoint,
+        keys: {
+            p256dh: bytesToBase64Url(subscription.getKey('p256dh')),
+            auth: bytesToBase64Url(subscription.getKey('auth')),
+        },
+        user_agent: navigator.userAgent.slice(0, 200),
+    });
+}
+
 export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal?: number }) {
     const ti = useT();
     const [support, setSupport] = useState<Support>('checking');
     const [status, setStatus] = useState<PushStatus | null>(null);
     const [statusLoading, setStatusLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
-    const [thisDevice, setThisDevice] = useState(false);
+    const [device, setDevice] = useState<Device>('absent');
+    const mayRepair = useRef(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const refresh = useCallback(async () => {
-        let pushStatus: PushStatus | null = null;
         try {
-            // UNA GET compartida con Telegram y correo (las tres lecturas
-            // en paralelo en el servidor) en vez de una action de cliente
-            // por canal: se ejecutaban EN SERIE (medido en prod, 7-dic-2026).
-            ({ pushStatus } = await fetchDeliveryChannels());
+            const { pushStatus } = await fetchDeliveryChannels();
             if (!pushStatus) throw new Error('push status ausente');
             setStatus(pushStatus);
             setLoadFailed(false);
+            if (!pushStatus.enabled || !pushStatus.public_key || detectSupport() !== 'ready') return;
+
+            const registration = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
+            const subscription = await registration?.pushManager?.getSubscription().catch(() => null);
+            if (!subscription) {
+                setDevice('absent');
+                return;
+            }
+            // Solo los servidores anteriores a endpoint_hashes necesitan el conteo.
+            const known = pushStatus.endpoint_hashes
+                ? pushStatus.endpoint_hashes.includes(await endpointHashHex(subscription.endpoint))
+                : pushStatus.devices > 0;
+            if (!known) {
+                const paused = optedOut();
+                if (paused !== false || !mayRepair.current || Notification.permission !== 'granted') {
+                    setDevice(paused ? 'removal-failed' : 'registration-failed');
+                    return;
+                }
+                // Un intento de recuperación por montaje. Un refresco del
+                // panel padre no repite un alta que haya fallado.
+                mayRepair.current = false;
+                try {
+                    await registerSubscription(subscription);
+                } catch {
+                    setDevice('registration-failed');
+                    return;
+                }
+            }
+            setDevice('registered');
         } catch {
-            // No confundir una lectura fallida con preferencias vacías o un
-            // servidor sin configurar. Conservamos el último estado leído.
+            // Si la lectura falla se mantiene el último estado, sin permitir cambios.
             setLoadFailed(true);
         } finally {
             setStatusLoading(false);
         }
-        if ('serviceWorker' in navigator) {
-            const registration = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
-            const subscription = await registration?.pushManager?.getSubscription().catch(() => null);
-            setThisDevice(Boolean(subscription));
-            // Autocuración fina: no basta el conteo de dispositivos —un
-            // navegador olvidado con OTRO dispositivo vivo no se curaba—
-            // sino si ESTE endpoint consta en el servidor (hash contra
-            // hash). Con un servidor viejo sin endpoint_hashes, el conteo.
-            if (subscription && pushStatus?.enabled === true && pushStatus.public_key) {
-                const known = pushStatus.endpoint_hashes
-                    ? pushStatus.endpoint_hashes.includes(await endpointHashHex(subscription.endpoint))
-                    : pushStatus.devices > 0;
-                if (known) return;
-                // El navegador sigue suscrito pero el servidor no conoce
-                // ESTE dispositivo (restauración de backup, limpieza).
-                try {
-                    await registerPushDevice({
-                        endpoint: subscription.endpoint,
-                        keys: {
-                            p256dh: bytesToBase64Url(subscription.getKey('p256dh')),
-                            auth: bytesToBase64Url(subscription.getKey('auth')),
-                        },
-                        user_agent: navigator.userAgent.slice(0, 200),
-                    });
-                } catch {
-                    // Reintento en la próxima carga: no ensuciar la vista.
-                }
-            }
-        }
     }, []);
 
     useEffect(() => {
+        let cancelled = false;
         queueMicrotask(() => {
+            if (cancelled) return;
             setSupport(detectSupport());
             void refresh();
         });
+        return () => { cancelled = true; };
     }, [refresh, refreshSignal]);
 
     async function retryStatus() {
@@ -152,14 +181,10 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                     userVisibleOnly: true,
                     applicationServerKey: urlBase64ToBytes(status.public_key) as BufferSource,
                 }));
-            await registerPushDevice({
-                endpoint: subscription.endpoint,
-                keys: {
-                    p256dh: bytesToBase64Url(subscription.getKey('p256dh')),
-                    auth: bytesToBase64Url(subscription.getKey('auth')),
-                },
-                user_agent: navigator.userAgent.slice(0, 200),
-            });
+            mayRepair.current = false;
+            setDevice('registration-failed');
+            await registerSubscription(subscription);
+            rememberOptOut(false);
             await refresh();
         } catch {
             setError(ti('alerts.push.errorEnable'));
@@ -172,13 +197,20 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
         setBusy(true);
         setError(null);
         try {
+            mayRepair.current = false;
+            rememberOptOut(true);
             const registration = await navigator.serviceWorker.getRegistration('/sw.js');
             const subscription = await registration?.pushManager.getSubscription();
-            if (subscription) {
-                await removePushDevice(subscription.endpoint);
-                await subscription.unsubscribe();
+            if (!registration || !subscription) {
+                await refresh();
+                return;
             }
-            await refresh();
+            await removePushDevice(subscription.endpoint);
+            setDevice('removal-failed');
+            const removed = await subscription.unsubscribe();
+            if (removed || !(await registration.pushManager.getSubscription())) {
+                setDevice('absent');
+            }
         } catch {
             setError(ti('alerts.push.errorDisable'));
         } finally {
@@ -200,12 +232,24 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
     }
 
     const serverReady = status?.enabled === true && Boolean(status.public_key);
+    const thisDevice = device === 'registered';
 
     // ¿Se está pintando el botón «Activar avisos en este dispositivo»?
     // (misma condición que la rama `!thisDevice` de abajo). El motivo del
     // botón deshabilitado vive junto a él; el aviso genérico de abajo solo
     // se pinta cuando el botón no está visible, para no duplicar la frase.
     const enableVisible = support === 'ready' && !statusLoading && !thisDevice && !(status && !serverReady);
+
+    let deviceError = error;
+    if (!deviceError && !busy && !loadFailed && enableVisible) {
+        if (device === 'registration-failed') deviceError = ti('alerts.push.errorEnable');
+        if (device === 'removal-failed') deviceError = ti('alerts.push.errorDisable');
+    }
+    const disableButton = (
+        <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" onClick={disableDevice} disabled={busy || loadFailed}>
+            {ti('alerts.push.disable')}
+        </Button>
+    );
 
     return (
         <section data-testid="push-notifications" id="alertas-push" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
@@ -235,9 +279,18 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                     <p className="text-sm text-gray-400">
                         {ti('alerts.push.intro')}
                     </p>
-                    <Button type="button" onClick={enableDevice} disabled={busy || loadFailed || !serverReady} aria-describedby={loadFailed ? 'push-enable-reason' : undefined}>
-                        {ti('alerts.push.enable')}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="button"
+                            className="h-auto min-h-11 max-w-full whitespace-normal"
+                            onClick={enableDevice}
+                            disabled={busy || loadFailed || !serverReady}
+                            aria-describedby={loadFailed ? 'push-enable-reason' : deviceError ? 'push-device-error' : undefined}
+                        >
+                            {ti('alerts.push.enable')}
+                        </Button>
+                        {device !== 'absent' ? disableButton : null}
+                    </div>
                     {loadFailed ? (
                         <p className="text-xs text-gray-400">{ti('alerts.push.enableDisabledLoad')}</p>
                     ) : null}
@@ -272,9 +325,7 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                             </label>
                         ))}
                     </fieldset>
-                    <Button type="button" variant="outline" onClick={disableDevice} disabled={busy || loadFailed}>
-                        {ti('alerts.push.disable')}
-                    </Button>
+                    {disableButton}
                 </>
             )}
             {loadFailed && !enableVisible ? (
@@ -285,9 +336,9 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                     </Button>
                 </div>
             ) : null}
-            {error ? (
-                <p role="alert" className="text-sm text-red-300">
-                    {error}
+            {deviceError ? (
+                <p id="push-device-error" role="alert" className="text-sm text-red-300">
+                    {deviceError}
                 </p>
             ) : null}
         </section>
