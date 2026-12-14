@@ -1872,6 +1872,46 @@ class ChatSynthesisService:
             **({"fallback_detail": detail} if detail else {}),
         }
         degraded = (baseline.llm_trace or {}).get("retrieval_degraded")
+        # Degradación con fuentes RAG (2026-12-14): sin datos de la app pero
+        # con fragmentos recuperados de la biblioteca, se enseñan tal cual,
+        # citados, en vez de tirarlos y responder sin fuentes con la cuota
+        # agotada. Sin síntesis del modelo: cada fragmento va entrecomillado
+        # con su título/autor y viaja en ``sources``; ninguna cifra sale de
+        # fuera del fragmento citado.
+        rag_sources = [
+            source for source in baseline.sources or []
+            if isinstance(source, dict)
+            and source.get("type") == "knowledge_chunk"
+            and str(source.get("text") or "").strip()
+        ][:3]
+        if not data_sources and rag_sources and not _casual_social(question or ""):
+            fragments = []
+            for source in rag_sources:
+                label = str(source.get("title") or "").strip()
+                author = str(source.get("author") or "").strip()
+                heading = " — ".join(part for part in (author, label) if part)
+                text = " ".join(str(source.get("text") or "").split())[:600]
+                fragments.append(f"{heading}\n«{text}»" if heading else f"«{text}»")
+            intro = (
+                "The model cannot write the synthesis right now, but these are "
+                "the retrieved library excerpts for your question:"
+                if en
+                else "El modelo no puede redactar la síntesis ahora mismo, pero "
+                "estos son los fragmentos de la biblioteca recuperados para tu pregunta:"
+            )
+            return ChatResponse(
+                answer=f"{intro}\n\n" + "\n\n".join(fragments) + f"\n\n{nd}",
+                sources=rag_sources,
+                risks=ChatSynthesisService._derived_risks(
+                    rag_sources, insufficient=True, degraded=degraded
+                ),
+                proposed_actions=baseline.proposed_actions,
+                proposed_action_targets=baseline.proposed_action_targets,
+                model="deterministic",
+                prompt_version=GENERAL_PROMPT_VERSION,
+                confidence=0,
+                llm_trace={**trace, "rag_fragments": len(rag_sources)},
+            )
         if data_sources and (baseline.answer or "").strip():
             return ChatResponse(
                 answer=f"{baseline.answer.strip()}\n\n{nd}",
