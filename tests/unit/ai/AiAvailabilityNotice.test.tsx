@@ -6,9 +6,9 @@ vi.mock('@/lib/ai/ai-availability-fetch', () => ({ fetchAiAvailability: m.get })
 vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es'), useLocale: () => 'es' }));
 import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
-function Demo({ blocks, failFastQuota }: { blocks?: AiAvailabilityBlocks; failFastQuota?: boolean }) {
+function Demo({ blocks, failFastQuota, dedupePriority }: { blocks?: AiAvailabilityBlocks; failFastQuota?: boolean; dedupePriority?: number }) {
     const availability = useAiAvailability('chat', blocks);
-    return <><AiAvailabilityNotice availability={availability} failFastQuota={failFastQuota} /><button disabled={!availability.canStart} onClick={async () => { if (await availability.refresh()) m.generate(); }}>Generate</button></>;
+    return <><AiAvailabilityNotice availability={availability} failFastQuota={failFastQuota} dedupePriority={dedupePriority} /><button disabled={!availability.canStart} onClick={async () => { if (await availability.refresh()) m.generate(); }}>Generate</button></>;
 }
 const ready = { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null };
 beforeEach(() => { vi.resetAllMocks(); m.get.mockResolvedValue(ready); });
@@ -314,6 +314,14 @@ describe('cuota larga y avisos no idénticos (14-dic-2026)', () => {
             await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled());
             expect(m.get).toHaveBeenCalledTimes(2);
         } finally { vi.useRealTimers(); }
+    });
+    it('bloqueo de cuota en pausa y en degradado con la misma renovación: un solo aviso, el de pausa', async () => {
+        const resets_at = '2999-12-25T00:00:00Z';
+        m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'fallback', resets_at });
+        render(<><Demo /><Demo failFastQuota dedupePriority={1} /></>);
+        await waitFor(() => expect(screen.getAllByText(/IA en pausa/)).toHaveLength(1));
+        expect(screen.queryByText(/IA limitada/)).not.toBeInTheDocument();
+        expect(screen.getAllByText(/25 dic/)).toHaveLength(1);
     });
     it('dos pausas con distinta espera visible no se tapan entre sí', async () => {
         m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null })
