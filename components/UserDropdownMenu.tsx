@@ -4,7 +4,7 @@
 // next/dynamic desde UserDropdown: radix-menu + floating-ui (~30-40 KB min)
 // solo se descargan cuando el menú va a abrirse (preload en hover/focus del
 // trigger), no en la primera carga del shell autenticado.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -16,17 +16,20 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { BrainCircuit, ChevronDown, CircleHelp, Download, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { BrainCircuit, ChevronDown, CircleHelp, Download, Eye, EyeOff, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { signOut } from "@/lib/actions/auth.actions";
 import { lazyToast } from "@/lib/lazy-toast";
 import { runSignOut } from "@/lib/auth/sign-out-flow";
 import { clearPrivateViewsOnSignOut } from "@/lib/auth/private-view-cache";
 import { useT } from "@/lib/i18n/client";
+import { applyPrivacyMode, initPrivacyMode } from "@/lib/privacy-mode";
 
 const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initiallyOpen?: boolean }) => {
     const router = useRouter();
     const t = useT();
     const [open, setOpen] = useState(initiallyOpen);
+    const [privacyMode, setPrivacyMode] = useState(false);
+    useEffect(() => { setPrivacyMode(initPrivacyMode()); }, []);
     const handleSignOut = async () => {
         await runSignOut({
             signOut,
@@ -129,6 +132,21 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                 >
                     <ShieldCheck aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                     {t('shell.user.security')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    onSelect={(event) => event.preventDefault()}
+                    onClick={() => {
+                        const next = !privacyMode;
+                        setPrivacyMode(next);
+                        applyPrivacyMode(next);
+                    }}
+                    aria-pressed={privacyMode}
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                >
+                    {privacyMode
+                        ? <EyeOff aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                        : <Eye aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />}
+                    {t('shell.user.privacyMode')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     onClick={handleSignOut}
