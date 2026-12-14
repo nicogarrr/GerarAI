@@ -34,4 +34,27 @@ describe('barra inferior móvil', () => {
     it('solo se ve en móvil (md:hidden)', () => {
         assert.match(readFileSync('components/layout/BottomNav.tsx', 'utf8'), /md:hidden/);
     });
+    it('no es una caja negra: superficie y borde visibles sobre el fondo', () => {
+        const nav = readFileSync('components/layout/BottomNav.tsx', 'utf8');
+        // gray-950 (#050506) es mas oscuro que el fondo de la app (#0a0a0b):
+        // con borde gray-800 la barra parecia una caja negra vacia.
+        assert.ok(!nav.includes('bg-gray-950'));
+        assert.ok(nav.includes('bg-surface-1'));
+        assert.ok(nav.includes('border-gray-700/60'));
+    });
+    it('activo inconfundible e inactivo legible, como el Sidebar', () => {
+        const nav = readFileSync('components/layout/BottomNav.tsx', 'utf8');
+        assert.ok(nav.includes('bg-teal-400/10'));
+        assert.ok(nav.includes('text-teal-300'));
+        assert.ok(nav.includes('aria-current'));
+        assert.ok(nav.includes('text-gray-400'));
+        assert.ok(!nav.includes('text-gray-500'));
+    });
+    it('safe-area en los tres lados y alto del token compartido', () => {
+        const nav = readFileSync('components/layout/BottomNav.tsx', 'utf8');
+        assert.ok(nav.includes('pb-[env(safe-area-inset-bottom)]'));
+        assert.ok(nav.includes('pl-[env(safe-area-inset-left)]'));
+        assert.ok(nav.includes('pr-[env(safe-area-inset-right)]'));
+        assert.ok(nav.includes('h-[var(--bottom-nav-h)]'));
+    });
 });
