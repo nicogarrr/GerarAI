@@ -5,6 +5,7 @@ import { moatLabel } from '@/lib/glossary';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createFormatters, type Formatters } from '@/lib/format';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import { InfoTip } from '@/components/ui/info-tip';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 /** Fallback español sin RequestScope (tests y render directo): el acceso es de main (lib/i18n/t). */
@@ -134,10 +135,10 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
   const score = trace.score ?? checks.filter((check) => check.passed === true).length;
   if ((trace.score_comparable === false || historicalScoreNotComparable) && !diagnostic) {
     return <div className="space-y-3 text-sm leading-6 text-gray-300">
-      <p className="font-semibold text-amber-300">{ti('research.moat.notComparable.title')}</p>
+      <p className="font-semibold text-gray-100">{ti('research.moat.notComparable.title')}</p>
       <p>{ti('research.moat.notComparable.profile', { profile: historicalScoreNotComparable ? profileLabel : ti('research.moat.profile.general') })}
         {' '}{traceMatchesCurrentProfile ? trace.profile_reason : ti('research.moat.notComparable.basis')}</p>
-      {!traceMatchesCurrentProfile && trace.profile ? <p className="text-amber-300">{ti('research.moat.notComparable.stale')}</p> : null}
+      {!traceMatchesCurrentProfile && trace.profile ? <p className="font-medium text-gray-200">{ti('research.moat.notComparable.stale')}</p> : null}
       <p>{ti('research.moat.notComparable.why')}</p>
       <p><span className="font-medium text-gray-100">{ti('research.moat.notComparable.lookAt')}</span>{evidenceToReview} {ti('research.moat.notComparable.noSources')}</p>
       <p className="text-xs text-gray-500">{ti('research.moat.notComparable.footer')}</p>
@@ -154,7 +155,7 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
 
   return (
     <div>
-      {diagnostic ? <p className="mb-3 text-sm leading-6 text-amber-300" role="status">
+      {diagnostic ? <p className="mb-3 text-sm leading-6 text-gray-300" role="status">
         {ti('research.moat.unknownProfileEvaluable', { evaluable, total })}
       </p> : <div className="mb-4 flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold text-gray-100">
@@ -165,7 +166,7 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
           {evaluable < total ? ti('research.moat.missing', { count: total - evaluable }) : ''}
         </span>
         {metric.status === 'partial' ? (
-          <span className="rounded-full border border-amber-800 bg-amber-950/40 px-2 py-0.5 text-xs text-amber-300">
+          <span className="rounded-full border border-gray-700 bg-surface-2 px-2 py-0.5 text-sm text-gray-300">
             {ti('research.moat.partial')}
           </span>
         ) : null}
@@ -178,7 +179,7 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
           >
             <CheckIcon passed={check.passed} ti={ti} />
             <span className="min-w-0 flex-1 break-words text-sm text-gray-200">
-              {CHECK_LABELS[check.check] ? ti(CHECK_LABELS[check.check]) : check.check}
+              {CHECK_LABELS[check.check] ? ti(CHECK_LABELS[check.check]) : ti('research.moat.noData')}
             </span>
             <span className="shrink-0 text-right text-xs text-gray-400">
               <span className="block font-medium text-gray-300">{formatCheckValue(check, ti, fmt)}</span>
@@ -234,34 +235,32 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
   const coveragePercent = coverage === null ? null
     : new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'percent', maximumFractionDigits: 0 }).format(coverage);
   return <section className="space-y-3" aria-label={ti('research.moat.method.label')}>
-    <h2 className="text-lg font-semibold text-gray-100">{ti('research.moat.method.title')}</h2>
+    <h2 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{ti('research.moat.method.title')}<InfoTip label={ti('research.moat.method.title')}><p>{ti('research.moat.method.notEvaluable')}</p></InfoTip></h2>
     <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
       <p className="text-sm text-gray-200">
         <span className="font-semibold text-gray-100">{ti('research.moat.method.aggregate')}: </span>
         {aggregate.strength === null
-          ? <span className="text-amber-300">{ti('research.moat.method.notEvaluable')}</span>
+          ? <span className="font-medium text-gray-300">{ti('research.moat.method.notEvaluableShort')}</span>
           : <span className="text-gray-100">{aggregate.strength}/100</span>}
       </p>
-      <p className="mt-1 text-xs text-gray-400">
+      <p className="mt-1 text-sm leading-6 text-gray-400">
         {evaluatedCount > 0 ? <>
           {ti('research.moat.method.evaluatedCount', { evaluated: evaluatedCount, total: totalCount })}
           {coveragePercent ? <>{' · '}{ti('research.moat.method.coverage', { percent: coveragePercent })}</> : null}
-          {partialCoverage ? <>{' · '}<span className="text-amber-300">{ti('research.moat.method.partialCoverage')}</span></> : null}
+          {partialCoverage ? <>{' · '}<span className="font-medium text-gray-300">{ti('research.moat.method.partialCoverage')}</span></> : null}
           {' · '}
-        </> : aggregate.strength !== null ? <>
-          <span className="text-amber-300">{ti('research.moat.method.notEvaluable')}</span>{' · '}
         </> : null}
         {aggregate.method}
       </p>
-      {aggregate.excluded_categories.length ? <div className="mt-3">
-        <h3 className="text-xs font-medium text-gray-300">{ti('research.moat.method.unevaluatedTitle')}</h3>
-        <ul className="mt-1 space-y-1 text-xs text-gray-400">
+      {aggregate.excluded_categories.length ? <details className="mt-2">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{ti('research.moat.method.unevaluatedTitle')}</summary>
+        <ul className="mt-1 space-y-1 text-sm leading-6 text-gray-400">
           {aggregate.excluded_categories.map((item) => <li key={item.type}>
-            <span className="text-gray-300">{moatLabel(item.type, ti)}</span>{': '}{reasonByType.get(item.type) ?? item.status}
+            <span className="text-gray-300">{moatLabel(item.type, ti)}</span>{': '}{reasonByType.get(item.type) ?? ti('research.moat.method.notEvaluableShort')}
           </li>)}
         </ul>
-      </div> : null}
-      <p className="mt-3 text-xs text-gray-500">
+      </details> : null}
+      <p className="mt-3 text-sm text-gray-500">
         {ti('research.moat.method.version', { version: moat.score_version })}
         {' · '}<a className="text-teal-300 underline" href="/metodologia#moat-evidencia">{ti('research.moat.method.link')}</a>
       </p>
