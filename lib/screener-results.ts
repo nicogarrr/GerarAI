@@ -28,11 +28,20 @@ export function formatScreenCriterionValue(
   if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return naFor(locale);
   const unit = metric ? metricUnit(metric) : 'number';
   if (unit === 'ratio') {
-    // Margen de seguridad acotado al mostrar (≤ -100 %): el valor de
-    // filtrado/ranking sigue siendo el real del backend, pero un
-    // -400,00 % en pantalla se lee como dato imposible.
-    if (metric === 'margen_seguridad' && Number(value) < -1) {
+    // Extremos acotados al mostrar: el valor de filtrado/ranking sigue
+    // siendo el real del backend (y la fila ya lleva «valor
+    // extraordinario» cuando supera la plausibilidad), pero un margen de
+    // -779,50 % o una rentabilidad por dividendo del 200,73 % en pantalla
+    // se leen como cifras imposibles, no como dato. Mismo criterio que el
+    // margen de seguridad (≤ -100 %): márgenes y yield se acotan a ±100 %.
+    const bounded = metric === 'margen_seguridad'
+      || metric === 'dividend_yield_ttm'
+      || (metric !== null && metric !== undefined && /^(gross|operating|net|fcf)_margin(_5y)?$/.test(metric));
+    if (bounded && Number(value) < -1) {
       return `≤ ${formatPercent(-1, { fromRatio: true, digits: 2 }, undefined, locale)}`;
+    }
+    if (bounded && metric !== 'margen_seguridad' && Number(value) > 1) {
+      return `≥ ${formatPercent(1, { fromRatio: true, digits: 2 }, undefined, locale)}`;
     }
     return formatPercent(Number(value), { fromRatio: true, digits: 2 }, undefined, locale);
   }
@@ -73,15 +82,15 @@ export function formatScreenCriterionRight(
 
 /**
  * Fórmula de ranking para la insignia de resultados: si es una métrica
- * conocida, etiqueta legible + slug entre paréntesis (la persona reconoce
- * lo que escribió); una fórmula libre («roic - wacc») se muestra tal
- * cual, nunca reinterpretada.
+ * conocida, solo su etiqueta legible (el slug interno entre paréntesis,
+ * «Margen neto (net_margin)», es ruido de código en una pantalla de
+ * producto); una fórmula libre («roic - wacc») se muestra tal cual,
+ * nunca reinterpretada.
  */
 export function screenRankingFormulaLabel(formula: string, locale: Locale = DEFAULT_LOCALE): string {
   const trimmed = formula.trim();
   if (trimmed === '') return naFor(locale);
-  const label = metricLabel(trimmed, locale);
-  return label !== trimmed ? `${label} (${trimmed})` : trimmed;
+  return metricLabel(trimmed, locale);
 }
 
 /** Campos sin dato (missing_fields) con etiqueta legible, no el slug técnico. */
