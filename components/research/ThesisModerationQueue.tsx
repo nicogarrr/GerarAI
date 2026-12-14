@@ -24,25 +24,33 @@ const REASON_KEYS: Record<string, 'reasonSpam' | 'reasonAbuse' | 'reasonFalseDat
  * Las acciones son del backend; aquí solo se quita la fila al confirmarse.
  */
 export function ThesisModerationQueue({ items, forum = false }: {
-  items: (ThesisModerationItem & { ticker?: string })[]; forum?: boolean;
+  items: (ThesisModerationItem & {
+    ticker?: string; author?: string; author_points?: number;
+    author_removed?: number; suspended_until?: string | null;
+  })[]; forum?: boolean;
 }) {
   const t = useT();
   const [queue, setQueue] = useState(items);
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [confirmingRemoveId, setConfirmingRemoveId] = useState<number | null>(null);
+  const [confirmingSuspendId, setConfirmingSuspendId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const act = async (id: number, action: 'restore' | 'remove') => {
+  const act = async (id: number, action: 'restore' | 'remove' | 'suspend') => {
     if (pendingId !== null) return;
     setPendingId(id);
     setError(null);
-    const moderate = forum ? moderateCompanyPost : moderateThesisComment;
+    const moderate = forum
+      ? moderateCompanyPost
+      : (itemId: number, itemAction: 'restore' | 'remove' | 'suspend') =>
+          moderateThesisComment(itemId, itemAction === 'suspend' ? 'remove' : itemAction);
     const result = await moderate(id, action).catch(() => ({
       ok: false as const, status: null, message: t('ui.rootError.unexpected'),
     }));
     if (result.ok) {
       setQueue((prev) => prev.filter((item) => item.id !== id));
       setConfirmingRemoveId(null);
+      setConfirmingSuspendId(null);
     } else {
       setError(result.status === 401 ? t('ui.thesisCommunity.signIn') : result.message);
     }
@@ -67,6 +75,18 @@ export function ThesisModerationQueue({ items, forum = false }: {
                       .join(', ')}`
                   : ''}
               </p>
+              {forum && item.author ? (
+                <p className="mt-1 text-sm text-gray-400">
+                  {t('research.forum.authorContext', {
+                    author: item.author, points: item.author_points ?? 0,
+                    removed: item.author_removed ?? 0,
+                  })}
+                  {item.suspended_until
+                    ? ` · ${t('research.forum.suspendedUntil', {
+                        date: item.suspended_until.slice(0, 10) })}`
+                    : ''}
+                </p>
+              ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -108,6 +128,37 @@ export function ThesisModerationQueue({ items, forum = false }: {
                     {t('ui.thesisModeration.remove')}
                   </button>
                 )}
+                {forum && (confirmingSuspendId === item.id ? (
+                  <>
+                    <span className="text-sm text-gray-400">{t('research.forum.suspendConfirm')}</span>
+                    <button
+                      type="button"
+                      disabled={pendingId !== null}
+                      onClick={() => act(item.id, 'suspend')}
+                      className="flex min-h-11 items-center rounded-lg border border-amber-800 px-3 text-sm text-amber-300 disabled:opacity-50"
+                      data-testid={`${scope}-suspend-yes-${item.id}`}
+                    >
+                      {t('research.forum.suspend')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingSuspendId(null)}
+                      className="flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-400"
+                    >
+                      {t('ui.thesisCommunity.cancel')}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pendingId !== null}
+                    onClick={() => setConfirmingSuspendId(item.id)}
+                    className="flex min-h-11 items-center rounded-lg border border-gray-700 px-4 text-sm text-gray-300 hover:border-gray-500 disabled:opacity-50"
+                    data-testid={`${scope}-suspend-${item.id}`}
+                  >
+                    {t('research.forum.suspend')}
+                  </button>
+                ))}
               </div>
             </li>
           ))}
