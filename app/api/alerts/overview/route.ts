@@ -6,8 +6,12 @@ import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
 import type { AlertsOverviewData } from '@/lib/alerts/alerts-overview-fetch';
 
-// Mismo tope que AlertsManager al montar.
-const RECENT_LIMIT = 10;
+// Trae margen para el triaje por defecto de AlertsManager (accionables
+// primero, máximo 15 visibles y el resto plegado): con 10, una crítica
+// podía quedar fuera tras avisos menores y la vista «por revisar»
+// enseñaba menos de lo que el badge cuenta. El backend ya tria y pliega
+// duplicados antes de paginar; pintar sigue acotado en el cliente.
+const RECENT_LIMIT = 30;
 
 /** Lectura de montaje de AlertsManager (/alerts): alertas + estado de
  *  Telegram + disparadas recientes en UNA GET propia, leídas en paralelo en
