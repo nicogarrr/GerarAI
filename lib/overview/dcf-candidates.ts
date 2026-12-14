@@ -56,12 +56,45 @@ export function dcfEmptyNote(t: TranslateFn, scope: DcfScope): string {
 }
 
 
+/**
+ * Candidatas del radar: primero las que tienen fundamentales persistidos
+ * (sin ellos el DCF no es calculable), orden estable dentro de cada grupo,
+ * y SIN duplicados: el screener puede devolver el mismo símbolo dos veces
+ * (listados/filas repetidas) y cada duplicado quemaba una sonda DCF de las
+ * 6 y pintaba la misma oportunidad dos veces en Inicio.
+ */
+export function selectDcfCandidates(
+    rows: Array<{ symbol: string; has_fundamentals?: boolean }>,
+    limit: number,
+): string[] {
+    const seen = new Set<string>();
+    const picked: string[] = [];
+    const ordered = [
+        ...rows.filter((row) => row.has_fundamentals),
+        ...rows.filter((row) => !row.has_fundamentals),
+    ];
+    for (const row of ordered) {
+        const symbol = row.symbol?.trim();
+        if (!symbol) continue;
+        const key = symbol.toUpperCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        picked.push(symbol);
+        if (picked.length >= limit) break;
+    }
+    return picked;
+}
+
 /** Una estimación antigua no desplaza una valoración vigente por tener más potencial. */
 export function compareOpportunities(
-    a: { upside: number; publishable?: boolean; stale?: boolean },
-    b: { upside: number; publishable?: boolean; stale?: boolean },
+    a: { upside: number; publishable?: boolean; stale?: boolean; symbol?: string },
+    b: { upside: number; publishable?: boolean; stale?: boolean; symbol?: string },
 ): number {
+    // Un potencial no finito no es el mayor: va al final, no a la cabeza
+    // del radar (NaN en el comparador dejaba el orden a merced del motor).
+    const upside = (row: { upside: number }) => (Number.isFinite(row.upside) ? row.upside : -Infinity);
     return Number(a.stale === true) - Number(b.stale === true)
         || Number(b.publishable === true) - Number(a.publishable === true)
-        || b.upside - a.upside;
+        || upside(b) - upside(a)
+        || (a.symbol ?? '').localeCompare(b.symbol ?? '');
 }
