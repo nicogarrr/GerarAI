@@ -1323,7 +1323,11 @@ export type PortfolioWealth = {
         net_worth_base: number | null;
         manual_net_base?: number | null;
         personal_net_worth_base?: number | null;
+        /** Caja positiva / activos brutos, en puntos porcentuales [0,100]. */
         liquidity_pct: number | null;
+        cash_as_of_oldest?: string | null;
+        cash_as_of_newest?: string | null;
+        positions_as_of_oldest?: string | null;
         positions_count: number;
         brokers_count: number;
         multi_broker_tickers: string[];
