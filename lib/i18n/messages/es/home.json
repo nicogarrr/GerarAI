@@ -9,7 +9,6 @@
     "unavailable": "No se pudieron cargar los índices ahora mismo. El resto del inicio sigue disponible.",
     "empty": "Sin datos de índices en este momento.",
     "changeMissing": "Variación N/D",
-    "source": "Fuente: Yahoo Finance",
     "note": "Yahoo Finance, la misma foto que Mercados y Explorar: precio en vivo contra el cierre de la sesión anterior. Junto a cada índice va la fecha de sesión y la hora del corte (Madrid); si difiere en minutos de otra pantalla, es la caché, no otra métrica."
   },
   "news": {
@@ -192,7 +191,8 @@
     "partial": "Entre las posiciones con base de coste: la ganancia/pérdida no incluye las demás.",
     "reviewMover": "Revisar {symbol} (mayor variación desde la compra)",
     "reviewAll": "Revisar tu cartera",
-    "cachedAt": "Guardado de {time}"
+    "cachedAt": "Guardado de {time}",
+    "shownScope": "Mostrando {n} de {total} posiciones; el detalle completo está en Cartera."
   },
   "alerts": {
     "title": "Alertas",
