@@ -58,7 +58,7 @@ function Analysis({ result }: { result: LibraryAnswer }) {
       <ul className="mt-2 flex flex-col gap-3">{a.modelos.map((p, i) => <li key={i}><Cited point={p} /></li>)}</ul></section>
     <section><h3 className="text-sm font-semibold text-teal-300">{t('brain.library.whatIDontKnow')}</h3>
       <ul className="mt-2 list-disc pl-5 text-sm text-gray-300">{a.no_se.map((t, i) => <li key={i}>{t}</li>)}</ul></section>
-    <p className="text-xs text-amber-300">{libraryText(a.aviso, t)}</p>
+    <p className="text-xs text-gray-400">{libraryText(a.aviso, t)}</p>
   </div>;
 }
 
