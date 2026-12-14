@@ -181,6 +181,59 @@ def get_cache_stats() -> dict[str, dict[str, Any]]:
         return stats
 
 
+# Singleflight por clave (P12): sin esto, al caducar una clave caliente
+# (valoración de cartera, precios) TODAS las peticiones concurrentes en
+# miss recalculaban a la vez (stampede) y saturaban BD/proveedor justo
+# cuando la caché debía protegerlos. Un hilo calcula; el resto espera y
+# relee la caché. Solo en proceso (entre procesos sigue habiendo un
+# cálculo por proceso, no por petición) y solo con Redis disponible:
+# sin Redis el que espera no encontraría nada al despertar.
+_inflight: dict[str, dict[str, Any]] = {}
+_inflight_guard = threading.Lock()
+_SINGLEFLIGHT_WAIT_S = 60.0
+
+
+def _acquire_inflight(key: str) -> threading.Lock | None:
+    """Lock por clave o None si hay que calcular sin esperar.
+
+    None en dos casos fail-open: reentrada del mismo hilo (una función
+    cacheada que se llama a sí misma con la misma clave no debe
+    autobloquearse) y espera agotada (el cálculo en curso tarda más que
+    el presupuesto: calcular en paralelo es mejor que colgar).
+    """
+    tid = threading.get_ident()
+    with _inflight_guard:
+        entry = _inflight.get(key)
+        if entry is None:
+            entry = {"lock": threading.Lock(), "refs": 0, "owner": None}
+            _inflight[key] = entry
+        if entry["owner"] == tid:
+            return None
+        entry["refs"] += 1
+    if not entry["lock"].acquire(timeout=_SINGLEFLIGHT_WAIT_S):
+        with _inflight_guard:
+            entry["refs"] -= 1
+            if entry["refs"] == 0 and _inflight.get(key) is entry:
+                del _inflight[key]
+        return None
+    with _inflight_guard:
+        entry["owner"] = tid
+    return entry["lock"]
+
+
+def _release_inflight(key: str, lock: threading.Lock | None) -> None:
+    if lock is None:
+        return
+    with _inflight_guard:
+        entry = _inflight.get(key)
+        if entry is not None and entry["lock"] is lock:
+            entry["owner"] = None
+            entry["refs"] -= 1
+            if entry["refs"] == 0:
+                del _inflight[key]
+    lock.release()
+
+
 def reset_cache_stats() -> None:
     """Resetea las metricas de cache (para tests)."""
     with _stats_lock:
@@ -351,46 +404,71 @@ def cached(
             # Generar clave de cache
             cache_key = _make_cache_key(prefix, tenant_id, *clean_args, **clean_kwargs)
             
-            # Intentar leer de cache
             client = _redis_client()
-            if client is not None:
+
+            _miss = object()
+
+            def _read_cache() -> Any:
+                """Valor cacheado o el centinela de miss (Redis caído: fail-open).
+
+                Centinela y no None: un resultado cacheado puede ser JSON
+                null legítimo y debe contar como hit, no recalcular siempre.
+                """
+                if client is None:
+                    return _miss
                 try:
                     cached_value = client.get(cache_key)
-                    if cached_value is not None:
-                        _record_hit(category)
-                        result = _restore_serialized(json.loads(cached_value))
-                        logger.debug(f"Cache hit: {cache_key}")
-                        return cast(T, result)
                 except Exception as exc:
                     logger.debug(f"Cache read failed for {cache_key}: {exc}")
                     _redis_down()
-            
-            # Cache miss: ejecutar funcion
-            _record_miss(category)
-            result = func(*args, **kwargs)
+                    return _miss
+                if cached_value is None:
+                    return _miss
+                _record_hit(category)
+                logger.debug(f"Cache hit: {cache_key}")
+                return _restore_serialized(json.loads(cached_value))
 
-            # Misma forma en miss y en hit: la respuesta recien calculada pasa
-            # por el mismo ciclo JSON que una leida de cache. Si no se puede
-            # serializar (p. ej. referencias circulares), se devuelve tal cual
-            # y no se cachea: la cache nunca rompe una respuesta.
+            hit = _read_cache()
+            if hit is not _miss:
+                return cast(T, hit)
+
+            # Miss: un solo hilo calcula por clave (singleflight); los
+            # demás esperan y releen. Sin Redis no hay nada que releer,
+            # así que no se serializa a nadie.
+            lock = _acquire_inflight(cache_key) if client is not None else None
             try:
-                serialized = json.dumps(result, default=_json_default)
-                result = cast(T, _restore_serialized(json.loads(serialized)))
-            except (TypeError, ValueError) as exc:
-                logger.debug(f"Result not cacheable for {func.__name__}: {exc}")
-                return result
+                if lock is not None:
+                    hit = _read_cache()
+                    if hit is not _miss:
+                        return cast(T, hit)
 
-            # Guardar en cache
-            if client is not None:
+                _record_miss(category)
+                result = func(*args, **kwargs)
+
+                # Misma forma en miss y en hit: la respuesta recien calculada pasa
+                # por el mismo ciclo JSON que una leida de cache. Si no se puede
+                # serializar (p. ej. referencias circulares), se devuelve tal cual
+                # y no se cachea: la cache nunca rompe una respuesta.
                 try:
-                    # redis-py depreco setex (DeprecationWarning desde 2.6.12): set con ex=ttl
-                    client.set(cache_key, serialized, ex=ttl)
-                    logger.debug(f"Cached result: {cache_key} (TTL={ttl}s)")
-                except Exception as exc:
-                    logger.debug(f"Cache write failed for {cache_key}: {exc}")
-                    _redis_down()
+                    serialized = json.dumps(result, default=_json_default)
+                    result = cast(T, _restore_serialized(json.loads(serialized)))
+                except (TypeError, ValueError) as exc:
+                    logger.debug(f"Result not cacheable for {func.__name__}: {exc}")
+                    return result
 
-            return result
+                # Guardar en cache
+                if client is not None:
+                    try:
+                        # redis-py depreco setex (DeprecationWarning desde 2.6.12): set con ex=ttl
+                        client.set(cache_key, serialized, ex=ttl)
+                        logger.debug(f"Cached result: {cache_key} (TTL={ttl}s)")
+                    except Exception as exc:
+                        logger.debug(f"Cache write failed for {cache_key}: {exc}")
+                        _redis_down()
+
+                return result
+            finally:
+                _release_inflight(cache_key, lock)
         
         return wrapper
     return decorator
