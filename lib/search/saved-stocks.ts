@@ -1,6 +1,7 @@
 /**
  * Favoritos y bandeja del comparador del buscador global: lo que el
- * usuario marca a mano, persistente en su navegador.
+ * usuario marca a mano, persistente en su navegador y sincronizado
+ * con su cuenta (saved-stocks-sync).
  *
  * Recientes (recent-stocks) ya cubría «lo último que abrí»; faltaban las
  * dos marcas deliberadas: favorito (estrella, para volver siempre) y
@@ -148,6 +149,23 @@ export function removeCompareStock(
 
 export function clearCompareStocks(storage: StorageLike | null = defaultStorage()): SavedStock[] {
     return save(COMPARE_STOCKS_KEY, [], storage);
+}
+
+/** Sustituye favoritos enteros (fusión con la cuenta al sincronizar). */
+export function replaceFavoriteStocks(
+    stocks: readonly SavedStock[],
+    storage: StorageLike | null = defaultStorage(),
+): SavedStock[] {
+    const seen = new Set<string>();
+    const list: SavedStock[] = [];
+    for (const stock of stocks) {
+        const symbol = cleanSymbol(stock.symbol);
+        if (!symbol || seen.has(symbol)) continue;
+        seen.add(symbol);
+        list.push({ ...stock, symbol });
+        if (list.length >= FAVORITE_STOCKS_MAX) break;
+    }
+    return save(FAVORITE_STOCKS_KEY, list, storage);
 }
 
 /** Sustituye la bandeja (deep-link /comparador?symbols=…): mismo tope y dedup. */

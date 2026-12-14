@@ -63,6 +63,7 @@ async function sessionProfile(fallback: {
             tradingHorizon: (user?.tradingHorizon as string | undefined) ?? null,
             benchmarkPreference: (user?.benchmarkPreference as string | undefined) ?? null,
             homeLayout: (user?.homeLayout as string | undefined) ?? null,
+            savedStocks: (user?.savedStocks as string | undefined) ?? null,
         };
     } catch {
         return {

@@ -12,6 +12,7 @@ import {
     subscribeSavedStocks,
     type SavedStock,
 } from "@/lib/search/saved-stocks";
+import { startSavedStocksSync } from "@/lib/search/saved-stocks-sync";
 
 /**
  * Bandeja persistente del comparador: vive en el shell autenticado, así
@@ -28,7 +29,13 @@ export default function CompareTray() {
     useEffect(() => {
         const sync = () => setStocks(loadCompareStocks());
         sync();
-        return subscribeSavedStocks(sync);
+        const unsubscribe = subscribeSavedStocks(sync);
+        // Favoritos/recientes/comparador siguen a la cuenta (P2.5).
+        const stopSync = startSavedStocksSync();
+        return () => {
+            unsubscribe();
+            stopSync();
+        };
     }, []);
 
     if (stocks.length === 0 || pathname === "/comparador") return null;
