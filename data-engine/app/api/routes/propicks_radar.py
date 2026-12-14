@@ -14,7 +14,10 @@ lista (el tamaño filtrado está en ``total``).
 
 from __future__ import annotations
 
+import logging
+import math
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -27,6 +30,8 @@ from app.services.propicks_dca_radar import PAGE_SIZE, page_candidates
 from app.services.propicks_radar_job import universe_company_ids
 from app.services.propicks_radar_quality import quality_for_companies
 from app.services.propicks_radar_store import latest_public_signals
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -43,6 +48,107 @@ def _tracked_symbols(db: Session) -> set[str]:
         .where(Position.quantity > 0, *tenant_filters(db, Position))
     ).all()
     return {str(s).upper() for s in (*watched, *held)}
+
+
+def _resolve_fair_values(db: Session, companies: list[Company]) -> dict:
+    # Import diferido: el resolver de valor justo es pesado y el radar debe
+    # seguir respondiendo (sin margen) si esa lectura falla.
+    from app.services.fair_value_service import resolve_fair_values
+
+    return resolve_fair_values(db, companies)
+
+
+def _build_contribution_split(db: Session) -> dict:
+    from app.services.plan_contribution_split import build_contribution_split
+
+    return build_contribution_split(db)
+
+
+def _decimal_or_none(value: object) -> Decimal | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return parsed if parsed.is_finite() else None
+
+
+def _overlay_margin(db: Session, items: list[dict], companies: dict[int, Company]) -> None:
+    """Margen de seguridad canónico ``(V - P) / V`` solo para la página visible.
+
+    Antes la oportunidad DCA no traía margen en ninguna fila (0 con margen):
+    la valoración nunca se cableó al radar. Misma banda 0,2x-5x que el
+    screener/ficha: fuera de ella el dato falta (null), nunca se recorta ni
+    se pinta un 0. Sin valor justo o sin precio comparable, null honesto.
+    """
+    for item in items:
+        item["margin_of_safety"] = None
+        item["margin_as_of"] = None
+    page_companies = [companies[i["_company_id"]] for i in items if i["_company_id"] in companies]
+    if not page_companies:
+        return
+    try:
+        with db.begin_nested():
+            readings = _resolve_fair_values(db, page_companies)
+    except Exception:  # noqa: BLE001 - sin margen antes que sin radar
+        logger.warning("radar: margen de seguridad no disponible", exc_info=True)
+        return
+    from app.services.price_units import price_in_currency
+    from app.valuation.currency import listing_currency
+
+    for item in items:
+        company = companies.get(item["_company_id"])
+        reading = readings.get(item["_company_id"]) or {}
+        fair = _decimal_or_none(reading.get("value"))
+        close = _decimal_or_none(item.get("close"))
+        if company is None or fair is None or fair <= 0 or close is None or close <= 0:
+            continue
+        target_ccy = reading.get("currency") or listing_currency(company.ticker, company.currency)
+        price = price_in_currency(
+            close, quote_currency=item.get("currency"),
+            target_currency=str(target_ccy), company=company,
+        )
+        if price is None or price <= 0:
+            continue
+        if not Decimal("0.2") <= fair / price <= Decimal("5"):
+            continue
+        item["margin_of_safety"] = float((fair - price) / fair)
+        item["margin_as_of"] = str(reading.get("as_of") or item.get("price_date") or "") or None
+
+
+def _overlay_suggested(db: Session, items: list[dict]) -> None:
+    """Importe sugerido este mes según el reparto del plan (nivel DCA²).
+
+    Solo las filas que el plan financia de verdad llevan importe; el resto
+    va a null. Antes no había importe cableado y la lectura era «0,00 €
+    sugerido en todas»: un cero inventado para valores fuera del plan (o en
+    recorte/concentración) es peor que la ausencia declarada.
+    """
+    for item in items:
+        item["suggested_amount"] = None
+        item["suggested_currency"] = None
+    if not items:
+        return
+    try:
+        with db.begin_nested():
+            split = _build_contribution_split(db)
+    except Exception:  # noqa: BLE001 - sin sugerido antes que sin radar
+        logger.warning("radar: reparto del plan no disponible", exc_info=True)
+        return
+    if not split.get("plan_exists"):
+        return
+    amounts = {}
+    for row in split.get("allocations") or []:
+        amount = row.get("amount")
+        if isinstance(amount, (int, float)) and math.isfinite(amount) and amount > 0:
+            amounts[str(row.get("ticker") or "").upper()] = float(amount)
+    currency = split.get("currency")
+    for item in items:
+        amount = amounts.get(str(item.get("ticker") or "").upper())
+        if amount is not None:
+            item["suggested_amount"] = amount
+            item["suggested_currency"] = currency
 
 
 @router.post("/radar/scan", status_code=202)
@@ -167,6 +273,10 @@ def list_radar_opportunities(
             db, [r["_company_id"] for r in paged["items"]], as_of=as_of)
         for row in paged["items"]:
             row["quality"] = verdicts.get(row["_company_id"])
+    # Margen de seguridad e importe sugerido del plan: overlays de la página
+    # visible (20 filas), como calidad. Degradan a null, nunca rompen el radar.
+    _overlay_margin(db, paged["items"], companies)
+    _overlay_suggested(db, paged["items"])
     for row in rows:
         row.pop("_company_id", None)
 

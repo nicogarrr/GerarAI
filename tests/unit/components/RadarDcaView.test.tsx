@@ -62,6 +62,21 @@ describe('RadarDcaView', () => {
     });
 
 
+    it('margen y sugerido solo con dato: nada de «0,00 €» en todas', async () => {
+        mockGet.mockResolvedValue({
+            ...RESULT,
+            items: [
+                { ...RESULT.items[0], margin_of_safety: 0.5, suggested_amount: 120, suggested_currency: 'EUR' },
+                { ...RESULT.items[1], margin_of_safety: null, suggested_amount: null, suggested_currency: null },
+            ],
+        });
+        render(<RadarDcaView />);
+        await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
+        expect(screen.getByText(/Margen de seguridad: 50/)).toBeInTheDocument();
+        expect(screen.getByText(/Sugerido este mes: 120,00/)).toBeInTheDocument();
+        expect(screen.queryByText(/0,00/)).not.toBeInTheDocument();
+    });
+
     it('badge con etiqueta única: nada de "4X · 4X DCA" duplicado', async () => {
         render(<RadarDcaView />);
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());

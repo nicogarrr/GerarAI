@@ -510,6 +510,8 @@
     "levelExplained": "4X es la zona de caída más profunda (desde un 40 % bajo el máximo de tres años, o un descuento equivalente bajo su media larga ajustado por volatilidad); 1X es la aportación normal. Con el mercado en caída casi todo puede marcar 4X: por eso cada tarjeta muestra la caída real.",
     "drawdown": "Caída desde el máximo: {value}",
     "belowSma": "Bajo su media larga: {value}",
+    "margin": "Margen de seguridad: {value}",
+    "suggested": "Sugerido este mes: {amount}",
     "levelWithCount": "{level}X · {count}",
     "distribution": "Distribución por nivel: {summary}. Dentro de cada nivel, primero las señales confirmadas y las caídas más profundas.",
     "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída. No es una recomendación de compra.",

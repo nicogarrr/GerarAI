@@ -259,3 +259,31 @@ def test_quality_solo_se_calcula_para_la_pagina(client, monkeypatch):
     energy = client.get("/api/propicks/radar/opportunities",
                         params={"sector": "Energy"}).json()
     assert set(energy["sectors"]) == {"Energy", "Technology"}
+
+def test_margen_y_sugerido_solo_cuando_hay_dato(client, monkeypatch):
+    # Regresión: «0,00 € sugerido en todas, 0 con margen». El margen sale del
+    # valor justo canónico (183 frente a cierre 91,5 => 50 %) y el sugerido
+    # del reparto del plan; sin dato, null honesto, nunca un cero pintado.
+    monkeypatch.setattr(
+        radar_module, "_resolve_fair_values",
+        lambda db, companies: {1: {"value": 183.0, "currency": "USD",
+                                   "as_of": "2026-10-30"}},
+    )
+    monkeypatch.setattr(
+        radar_module, "_build_contribution_split",
+        lambda db: {"plan_exists": True, "currency": "EUR", "allocations": [
+            {"ticker": "T01", "amount": 120.0},
+            {"ticker": "T02", "amount": 0.0},
+        ]},
+    )
+    res = client.get("/api/propicks/radar/opportunities",
+                     params={"level": 4}).json()
+    by_ticker = {i["ticker"]: i for i in res["items"]}
+    assert by_ticker["T01"]["margin_of_safety"] == pytest.approx(0.5)
+    assert by_ticker["T01"]["margin_as_of"] == "2026-10-30"
+    assert by_ticker["T01"]["suggested_amount"] == 120.0
+    assert by_ticker["T01"]["suggested_currency"] == "EUR"
+    # T02 está en el plan pero con 0 (recorte/tope): no se pinta «0,00 €».
+    assert by_ticker["T02"]["suggested_amount"] is None
+    assert by_ticker["T02"]["margin_of_safety"] is None
+    assert by_ticker["T03"]["suggested_amount"] is None
