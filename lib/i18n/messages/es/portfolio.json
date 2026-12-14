@@ -495,6 +495,8 @@
     "returnTitle": "Rendimiento",
     "emptyNote": "Sin posiciones todavía",
     "noDataMissingCost": "Sin base de coste válida: no se puede calcular el coste ni la rentabilidad.",
+    "noDataShort": "Sin base de coste registrada",
+    "costReviewShort": "Coste en revisión (extracto IBKR)",
     "reviewInSettings": "Revisar en Ajustes →",
     "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas"
   },

@@ -6,7 +6,7 @@ import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
-import { InfoTip } from '@/components/ui/info-tip';
+import Link from 'next/link';
 import { cashFreshness } from './PortfolioDataNotice';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
@@ -116,12 +116,18 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
             </div>
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
-                <p className="flex items-center gap-1 text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}{noData && !isEmpty && !(gainDisplay.displayable && summary.totalGain !== null) ? (
-                    <InfoTip label={ti('portfolio.summary.returnTitle')}><p>{ti(costReview ? 'portfolio.summary.costReviewNotice' : 'portfolio.summary.noDataMissingCost')}</p></InfoTip>
-                ) : null}</p>
+                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
                 <p className={`text-xl font-bold sm:text-2xl ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
                     {noData ? '—' : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                 </p>
+                {noData && !isEmpty && !(gainDisplay.displayable && summary.totalGain !== null) ? (
+                    <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-return-nodata-reason">
+                        {ti(costReview ? 'portfolio.summary.costReviewShort' : 'portfolio.summary.noDataShort')}
+                        {!costReview ? (
+                            <>{' · '}<Link href="/portfolio?anadir=1" className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('home.portfolio.noCostBasisAction')}</Link></>
+                        ) : null}
+                    </p>
+                ) : null}
                 {/* Sin % pero con ganancia calculable se enseña la ganancia:
                     falta la base del porcentaje, no el coste, y el motivo
                     tras la (i) no debe decir otra cosa. */}

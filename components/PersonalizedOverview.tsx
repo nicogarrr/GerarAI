@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Eye, SlidersHorizontal, Wallet } from 'lucide-react';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
-import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
+import { fairValueCoverage, fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { type HomeOpportunity, type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
 import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
@@ -1035,7 +1035,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     ), [portfolioSummary]);
 
     // Nivel DCA y valor justo único de las posiciones que se ven en el inicio.
-    const holdingSignals = useHoldingSignalsState(sortedHoldings.map((h) => h.symbol));
+    const holdingSignals = useHoldingSignalsState((portfolioSummary?.holdings ?? []).map((h) => h.symbol));
+    // Cobertura con el denominador de Cartera (símbolos únicos sin caja):
+    // pedir solo las 4 visibles leía «3 de 4» frente al «1 de 7» de Cartera.
+    const fairCoverage = holdingSignals.signals && portfolioSummary
+        ? fairValueCoverage(portfolioSummary.holdings, holdingSignals.signals.fairValues)
+        : null;
 
     /** Frase "tu cartera en una línea": derivada solo del resumen, nunca
      *  del waterfall de oportunidades (F38). */
@@ -1246,6 +1251,17 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         {portfolioSummary.holdings.length > sortedHoldings.length ? (
                             <p className="text-sm text-gray-400">
                                 {t('home.portfolio.shownScope', { n: sortedHoldings.length, total: portfolioSummary.holdings.length })}
+                            </p>
+                        ) : null}
+                        {(portfolioSummary.holdings.length > sortedHoldings.length || (fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed)) ? (
+                            <p className="text-sm text-gray-500" data-testid="home-fair-value-coverage">
+                                {portfolioSummary.holdings.length > sortedHoldings.length
+                                    ? t('home.portfolio.showingOfTotal', { shown: sortedHoldings.length, total: portfolioSummary.holdings.length })
+                                    : null}
+                                {portfolioSummary.holdings.length > sortedHoldings.length && fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? ' · ' : null}
+                                {fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed
+                                    ? t('portfolio.holdings.fairValueCoverage', { withFair: fairCoverage.withFairValue, total: fairCoverage.total })
+                                    : null}
                             </p>
                         ) : null}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

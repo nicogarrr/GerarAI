@@ -193,6 +193,7 @@
     "partial": "Entre las posiciones con base de coste: la ganancia/pérdida no incluye las demás.",
     "reviewMover": "Revisar {symbol} (mayor variación desde la compra)",
     "reviewAll": "Revisar tu cartera",
+    "showingOfTotal": "Mostrando {shown} de {total} posiciones",
     "cachedAt": "Guardado de {time}",
     "shownScope": "Mostrando {n} de {total} posiciones; el detalle completo está en Cartera."
   },
