@@ -22,6 +22,11 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
         {publicHeadline
             ? <ExternalNewsHeadline headline={publicHeadline} className="mt-1 text-sm text-gray-300" />
             : <p className="mt-1 text-sm text-gray-300">{copy.summary}</p>}
+        {item.groupedCount ? (
+            <p className="mt-1 text-sm text-gray-400" data-testid="alert-grouped-copies">
+                {t('alerts.triggered.groupedCopies', { count: item.groupedCount + 1 })}
+            </p>
+        ) : null}
         {item.anomaly ? (
             <p className="mt-1 text-sm font-medium text-gray-300" data-testid="alert-anomaly">
                 {t(item.anomaly.severity === 'extremo' ? 'alerts.triggered.anomalyExtreme' : 'alerts.triggered.anomalyNotable', {

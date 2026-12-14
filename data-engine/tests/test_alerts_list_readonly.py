@@ -520,6 +520,8 @@ def test_list_prioritises_open_critical_over_recent_minor(db):
             company_id=company.id, alert_type="thesis_invalidation", severity=severity,
             title=key, message="m", fingerprint=f"fp-{key}", channels=[],
             status=status, last_triggered_at=when,
+            metadata_={"source_url": f"https://example.com/{key}",
+                       "event_headline": f"Titular concreto verificable {key}"},
         ))
     db.commit()
     result = list_alerts(ticker=None, status=None, include_snoozed=True, limit=2, db=db)

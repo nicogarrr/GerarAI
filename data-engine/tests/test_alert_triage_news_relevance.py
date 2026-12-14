@@ -1,0 +1,209 @@
+"""Triaje de alertas + relevancia de noticias (auditoría 2026-12-14 19:02).
+
+4.953 abiertas / 491 críticas sin titular verificable; NVDA con titulares
+irrelevantes y repetidos; SAN con noticias de otras empresas.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.api.routes.alerts import list_alerts, open_alerts_count
+from app.api.routes.news import news_events
+from app.models.entities import Base, Company, NewsEvent, ResearchAlert
+from app.services.alert_triage import TriageRow, triage
+from app.services.news_relevance import company_is_relevant, is_promotional_noise
+from app.services.thesis_news_narrative import news_context
+
+NOW = datetime(2026, 12, 14, 19, 0, tzinfo=UTC)
+
+
+def _row(id_, **over):
+    base = dict(
+        id=id_, severity="critical", status="open", alert_type="thesis_invalidation",
+        title="NVDA: invalidación por control de exportaciones",
+        company_id=1, ticker="NVDA",
+        headline="Nvidia confirma restricción de exportaciones a China",
+        source_url="https://example.com/nvda-export",
+        triggered_at=NOW - timedelta(hours=2), created_at=NOW - timedelta(hours=2),
+    )
+    base.update(over)
+    return TriageRow(**base)
+
+
+def test_critica_solo_con_titular_fuente_y_fecha():
+    rows = triage([
+        _row(1),
+        _row(2, company_id=2, ticker="SAN", source_url=None, source_name=None,
+             headline=None, title="Alerta"),
+        _row(3, company_id=3, ticker="MSFT", source_url=None, source_name="Reuters"),
+    ], NOW)
+    by_id = {r.id: r.effective_severity for r in rows}
+    assert by_id[1] == "critical"
+    assert by_id[2] == "medium"  # sin titular ni fuente: no es crítica
+    assert by_id[3] == "high"    # fuente declarada sin URL verificable
+
+
+def test_oportunidad_y_vieja_nunca_critica():
+    rows = triage([
+        _row(1, alert_type="dca_signal"),
+        _row(2, company_id=2, triggered_at=NOW - timedelta(days=60),
+             created_at=NOW - timedelta(days=60)),
+        _row(3, company_id=3, triggered_at=NOW - timedelta(days=200),
+             created_at=NOW - timedelta(days=200)),
+    ], NOW)
+    by_id = {r.id: r.effective_severity for r in rows}
+    assert by_id == {1: "high", 2: "low", 3: "info"}
+
+
+def test_una_critica_por_empresa_y_dedup_mismo_hecho():
+    rows = triage([
+        _row(1),
+        _row(2, headline="Otro hecho grave de Nvidia con fuente",
+             source_url="https://example.com/otro",
+             triggered_at=NOW - timedelta(hours=1)),
+        # Misma URL fuente que la 1, disparada por otra regla: se pliega.
+        _row(3, alert_type="tracked_news",
+             source_url="https://example.com/nvda-export?utm_source=x"),
+    ], NOW)
+    assert len(rows) == 2
+    assert sum(r.grouped_count for r in rows) == 1
+    assert [r.effective_severity for r in rows].count("critical") == 1
+
+
+def test_relevancia_san_y_nvda():
+    assert company_is_relevant(
+        "SAN", "Banco Santander SA",
+        headline="Santander gana un 10 % más y eleva el dividendo",
+        summary="",
+    )
+    assert not company_is_relevant(
+        "SAN", "Banco Santander SA",
+        headline="El Banco de España sube los tipos de interés",
+        summary="La banca española reacciona; Santander cotiza plano.",
+    )
+    assert not company_is_relevant(
+        "NVDA", "NVIDIA Corp",
+        headline="NVDA Fastenal supera previsiones trimestrales",
+        summary="Fastenal eleva su guía anual.",
+    )
+    assert company_is_relevant(
+        "NVDA", "NVIDIA Corp",
+        headline="Nvidia presenta su nueva GPU Blackwell",
+        summary="",
+    )
+    assert is_promotional_noise(
+        headline="Is Nvidia stock a buy right now?", text="", source="Motley Fool",
+    )
+    assert is_promotional_noise(
+        headline="This stock could soar 300% — you won't believe why",
+        text="", source="",
+    )
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = "tenant-test"
+        yield session
+
+
+def _company(db, ticker, name):
+    company = Company(ticker=ticker, name=name, currency="USD", exchange="NASDAQ", company_type="standard", valuation_model="standard_dcf")
+    db.add(company)
+    db.flush()
+    return company
+
+
+def _news(db, company, title, *, hours=1, source="Reuters", url=None, summary=""):
+    event = NewsEvent(
+        company_id=company.id, title=title, summary=summary, source=source,
+        url=url or f"https://example.com/{abs(hash(title)) % 99999}",
+        date=NOW - timedelta(hours=hours), event_type="news",
+        materiality_score=5, impact_direction="neutral", requires_update=False,
+        metadata_={"date_source": "source", "public": True},
+    )
+    db.add(event)
+    db.flush()
+    return event
+
+
+def test_feed_por_ticker_descarta_ajenas_clickbait_y_agrupa_duplicados(db):
+    nvda = _company(db, "NVDA", "NVIDIA Corp")
+    _news(db, nvda, "Nvidia presenta su nueva GPU Blackwell para centros de datos")
+    _news(db, nvda, "Nvidia presenta su nueva GPU Blackwell para centros de datos",
+          source="Bloomberg", hours=2)
+    _news(db, nvda, "Fastenal supera previsiones y eleva su guía anual",
+          summary="Fastenal crece; Nvidia aparece citada una vez.")
+    _news(db, nvda, "Is Nvidia stock a buy right now?", source="Motley Fool")
+    _news(db, nvda, "SHAREHOLDER ALERT: Rosen Law Firm reminds Nvidia investors")
+    db.commit()
+
+    rows = news_events(db=db, limit=20, offset=0, lane=None, ticker="NVDA", tickers=None)
+    titles = [r["title"] for r in rows]
+    assert len(rows) == 1
+    assert "Blackwell" in titles[0]
+    assert rows[0]["coverage_count"] == 2
+
+
+def test_badge_y_lista_cuentan_lo_mismo_triado(db):
+    nvda = _company(db, "NVDA", "NVIDIA Corp")
+    for i in range(5):
+        db.add(ResearchAlert(
+            company_id=nvda.id, alert_type="thesis_invalidation",
+            severity="critical", status="open",
+            title=f"NVDA invalidación {i} con titular concreto",
+            message="m", fingerprint=f"fp-crit-{i}", channels=["in_app"],
+            last_triggered_at=NOW - timedelta(hours=i + 1),
+            metadata_={"source_url": f"https://example.com/hecho-{i}",
+                       "event_headline": f"Nvidia hecho grave número {i} confirmado"},
+        ))
+    # Duplicado del hecho 0 por otra regla + crítica sin evidencia.
+    db.add(ResearchAlert(
+        company_id=nvda.id, alert_type="tracked_news", severity="critical",
+        status="open", title="NVDA noticia repetida del mismo hecho",
+        message="m", fingerprint="fp-dup", channels=["in_app"],
+        last_triggered_at=NOW - timedelta(minutes=30),
+        metadata_={"source_url": "https://example.com/hecho-0"},
+    ))
+    db.add(ResearchAlert(
+        company_id=None, alert_type="review", severity="critical",
+        status="open", title="Alerta", message="m", fingerprint="fp-sin",
+        channels=["in_app"], last_triggered_at=NOW - timedelta(hours=1),
+        metadata_={},
+    ))
+    db.commit()
+
+    count = open_alerts_count(db=db)
+    listed = list_alerts(ticker=None, status=None, include_snoozed=False, limit=100, db=db)
+    assert count.open == 6  # 5 hechos + 1 sin evidencia; duplicado plegado
+    assert count.critical == 1  # una por empresa
+    assert len(listed) == count.open
+    assert [a.severity for a in listed].count("critical") == count.critical
+    assert any((a.metadata or {}).get("grouped_count") == 1 for a in listed)
+
+
+def test_narrativa_solo_piezas_relevantes_sin_repetir():
+    items = [
+        {"id": 1, "source_headline": "Nvidia presenta su nueva GPU Blackwell",
+         "date": (NOW - timedelta(hours=2)).isoformat(), "source": "Reuters",
+         "url": "https://example.com/1", "summary": ""},
+        {"id": 2, "source_headline": "Nvidia presenta su nueva GPU Blackwell",
+         "date": (NOW - timedelta(hours=3)).isoformat(), "source": "Bloomberg",
+         "url": "https://example.com/2", "summary": ""},
+        {"id": 3, "source_headline": "Fastenal supera previsiones trimestrales",
+         "date": (NOW - timedelta(hours=1)).isoformat(), "source": "Reuters",
+         "url": "https://example.com/3", "summary": "Nvidia citada de pasada."},
+        {"id": 4, "source_headline": "Is Nvidia stock a buy right now?",
+         "date": (NOW - timedelta(hours=1)).isoformat(), "source": "Motley Fool",
+         "url": "https://example.com/4", "summary": ""},
+        {"id": 5, "source_headline": "Nvidia firma un acuerdo de suministro con TSMC",
+         "date": (NOW - timedelta(hours=5)).isoformat(), "source": "Reuters",
+         "url": "https://example.com/5", "summary": ""},
+    ]
+    rows = news_context(items, NOW, ticker="NVDA", company_name="NVIDIA Corp")
+    assert [r["id"] for r in rows] == ["news:1", "news:5"]

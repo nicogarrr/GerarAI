@@ -387,6 +387,8 @@ export interface TriggeredAlertDelivery {
      *  se puntuó o fue normal: lo normal no se pinta, sería ruido. */
     anomaly?: { severity: 'destacado' | 'extremo'; todayPct: number; percentileAbs: number; sessions: number } | null;
     createdAt: string;
+    /** Copias del mismo hecho plegadas en este representante (triaje backend). */
+    groupedCount?: number;
 }
 
 type ResearchAlertRow = {
@@ -401,6 +403,7 @@ type ResearchAlertRow = {
         deliveries?: TriggeredAlertDelivery['deliveries'];
         digest_items?: unknown;
         anomaly?: unknown;
+        grouped_count?: unknown;
         as_of?: unknown;
         digest_date?: unknown;
         coverage?: unknown;
@@ -452,6 +455,7 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
         publicSourceHeadline: row.public_source_headline ?? null,
         digest: row.alert_type === 'daily_digest' ? parseDailyDigest(row.metadata) : null,
         anomaly: parseAnomaly(row.metadata?.anomaly),
+        groupedCount: typeof row.metadata?.grouped_count === 'number' && row.metadata.grouped_count > 0 ? row.metadata.grouped_count : undefined,
         createdAt: row.created_at,
     };
 }

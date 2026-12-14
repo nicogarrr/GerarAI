@@ -125,13 +125,14 @@ def origen_fecha_es(valor: object) -> str:
     return _ORIGEN_FECHA.get(str(valor), "origen de la fecha no verificado")
 
 
-def compendio_factual(items: list[dict], now: datetime, razon: str | None = None) -> list[dict]:
+def compendio_factual(items: list[dict], now: datetime, razon: str | None = None,
+                      ticker: str | None = None, company_name: str | None = None) -> list[dict]:
     """Enumeración factual de la evidencia reciente cuando la narrativa LLM
     está apagada por configuración (THESIS_NARRATIVE_LLM_ENABLED != "1").
     NO es análisis: lista titulares reales con fecha, medio y enlace, y lo
     dice. Nunca sustituye a la narrativa LLM ni se presenta como tal.
     """
-    headlines = news_context(list(items or []), now)
+    headlines = news_context(list(items or []), now, ticker=ticker, company_name=company_name)
     if not headlines:
         return sin_datos()
     parrafos = [
@@ -152,11 +153,23 @@ def compendio_factual(items: list[dict], now: datetime, razon: str | None = None
     return [{"titulo": "Compendio factual de evidencia (sin análisis automático)", "parrafos": parrafos, "mode": "factual"}]
 
 
-def news_context(items: list[dict], now: datetime) -> list[dict]:
-    """Copias acotadas del pipeline NewsEvent; sin noticias futuras/obsoletas."""
+def news_context(items: list[dict], now: datetime, ticker: str | None = None,
+                 company_name: str | None = None) -> list[dict]:
+    """Copias acotadas del pipeline NewsEvent; sin noticias futuras/obsoletas.
+
+    Con ticker, solo piezas relevantes de esa empresa (auditoría
+    2026-12-14: la narrativa NVDA citaba titulares irrelevantes,
+    sensacionalistas y repetidos): fuera clickbait promocional, fuera
+    menciones de pasada de otras empresas, fuera duplicados de la misma
+    historia y fuera piezas sin fuente ni URL. Máximo 5 piezas: una
+    narrativa creíble no necesita 8 titulares, necesita los que tratan
+    de la empresa.
+    """
     now = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
     rows = []
     seen = set()
+    seen_headlines: set[str] = set()
+    seen_signatures: list[set[str]] = []
     for item in items:
         if not isinstance(item, dict) or item.get("id") is None:
             continue
@@ -175,6 +188,36 @@ def news_context(items: list[dict], now: datetime) -> list[dict]:
         if identifier in seen:
             continue
         seen.add(identifier)
+        if ticker:
+            from app.services.news_relevance import company_is_relevant, is_promotional_noise
+            from app.services.news_story_cluster import exact_key, same_story, signature
+            from app.services.ticker_news_lane import VERIFIED_ALIASES
+
+            headline = str(title).strip()
+            if is_promotional_noise(
+                headline=headline, text=str(item.get("summary") or ""),
+                source=str(item.get("source") or ""),
+            ):
+                continue
+            connector = item.get("connector")
+            primary = connector in ("sec", "ir") or str(item.get("source") or "").strip().lower().startswith("sec") or "sec.gov" in str(item.get("url") or "")
+            if not primary and not company_is_relevant(
+                ticker, company_name, headline=headline,
+                summary=str(item.get("summary") or ""),
+                aliases=VERIFIED_ALIASES.get(ticker.upper(), ()),
+            ):
+                continue
+            if not item.get("url") and not str(item.get("source") or "").strip():
+                continue
+            key = exact_key(headline)
+            if key and key in seen_headlines:
+                continue
+            sig = signature(headline, {ticker.lower()})
+            if any(same_story(sig, other, at, at) for other in seen_signatures):
+                continue
+            if key:
+                seen_headlines.add(key)
+            seen_signatures.append(sig)
         url = item.get("url")
         try:
             parsed = urlsplit(url) if isinstance(url, str) else None
@@ -189,7 +232,7 @@ def news_context(items: list[dict], now: datetime) -> list[dict]:
             "fecha": at.isoformat(), "origen_fecha": item.get("date_source") or "no verificado",
             "url": url, "pendiente_actualizacion": bool(item.get("requires_update")),
         })
-    return sorted(rows, key=lambda row: row["fecha"], reverse=True)[:8]
+    return sorted(rows, key=lambda row: row["fecha"], reverse=True)[:5 if ticker else 8]
 
 
 def build_request(ticker: str, headlines: list[dict]) -> LLMRequest:
@@ -266,14 +309,16 @@ def validate_output(raw: dict, headlines: list[dict]) -> list[dict]:
 def maybe_news_narrative_sections(db, company, news_items, *, provider=None, now=None) -> list[dict]:
     """Invocado solo al generar una versión de tesis. Sin scheduler ni modelo de pago."""
     if os.getenv("THESIS_NARRATIVE_LLM_ENABLED") != "1":
-        return compendio_factual(news_items, now or datetime.now(UTC), "flag")
+        return compendio_factual(news_items, now or datetime.now(UTC), "flag",
+                                ticker=company.ticker, company_name=getattr(company, "name", None))
     try:
         # Nunca finaliza ni mueve la transacción del llamador: lectura y
         # presupuesto usan sesiones cortas propias (otra conexión) y la red solo
         # recibe escalares. Si el llamador ya tiene transacción abierta, su
         # conexión queda retenida (sin tocar) durante la llamada, acotada a
         # NETWORK_TIMEOUT_SECONDS.
-        headlines = news_context(list(news_items or []), now or datetime.now(UTC))
+        headlines = news_context(list(news_items or []), now or datetime.now(UTC),
+                                 ticker=company.ticker, company_name=getattr(company, "name", None))
         if not headlines:
             return sin_datos()
         request = build_request(company.ticker, headlines)
@@ -281,7 +326,8 @@ def maybe_news_narrative_sections(db, company, news_items, *, provider=None, now
         if provider.name == "disabled" or paid_model_risk(provider, request=request):
             # Modelo no disponible NO es ausencia de evidencia: compendio
             # factual (fuentes explícitas, sin LLM, EUR 0) en vez de «Sin datos».
-            return compendio_factual(list(news_items or []), now or datetime.now(UTC), "provider")
+            return compendio_factual(list(news_items or []), now or datetime.now(UTC), "provider",
+                                         ticker=company.ticker, company_name=getattr(company, "name", None))
         cache_key = thesis_news_cache.input_key(db, request, provider)
         cached_raw = thesis_news_cache.read(cache_key)
         if cached_raw is not None:
@@ -302,7 +348,8 @@ def maybe_news_narrative_sections(db, company, news_items, *, provider=None, now
                 return budget.can_spend(short, 0)
 
         if not allowed():
-            return compendio_factual(list(news_items or []), now or datetime.now(UTC), "budget")
+            return compendio_factual(list(news_items or []), now or datetime.now(UTC), "budget",
+                                         ticker=company.ticker, company_name=getattr(company, "name", None))
 
         validated_raw = None
 
@@ -366,7 +413,8 @@ def maybe_news_narrative_sections(db, company, news_items, *, provider=None, now
             detalle = "disabled"
         logger.warning("Narrativa de noticias: %s %s; compendio factual",
                        type(exc).__name__, detalle)
-        return compendio_factual(list(news_items or []), now or datetime.now(UTC), "error")
+        return compendio_factual(list(news_items or []), now or datetime.now(UTC), "error",
+                                         ticker=company.ticker, company_name=getattr(company, "name", None))
     except Exception as exc:  # noqa: BLE001 - upstream inestable nunca rompe la tesis
         # Salida LLM rechazada (cifras inventadas, URLs, JSON inválido,
         # inyección) y cualquier otro fallo: FAIL-CLOSED como antes.
@@ -393,10 +441,10 @@ def prepare_news_narrative(db: Session, ticker: str, *, provider=None, now=None)
             company = short.scalar(select(Company).where(Company.ticker == ticker.upper()))
             if company is None:
                 return sin_datos()
-            company_copy = SimpleNamespace(ticker=company.ticker)
+            company_copy = SimpleNamespace(ticker=company.ticker, name=company.name)
             now_utc = now or datetime.now(UTC)
             # Sin fecha en SQL (None) ni futuras: ambas consumirian huecos del
-            # limite y news_context las descarta despues. 40 filas de margen
+            # limite y news_context las descarta despues. 120 filas de margen
             # (como evidence: MAX_NEWS_ITEMS * 8) para que filas invalidas no
             # dejen el compendio vacio habiendo evidencia valida.
             rows = short.scalars(
@@ -405,7 +453,7 @@ def prepare_news_narrative(db: Session, ticker: str, *, provider=None, now=None)
                 .where(NewsEvent.date.is_not(None))
                 .where(NewsEvent.date <= now_utc)
                 .order_by(NewsEvent.date.desc())
-                .limit(40)
+                .limit(120)
             ).all()
             # Defensivo como _collect_news: una fila envenenada (fecha None,
             # metadata no dict) nunca tira TODO el snapshot a «Sin datos».
@@ -418,6 +466,8 @@ def prepare_news_narrative(db: Session, ticker: str, *, provider=None, now=None)
                         "date": row.date.isoformat() if row.date else None,
                         "source": row.source, "url": row.url,
                         "source_headline": metadata.get("source_headline"),
+                        "summary": row.summary,
+                        "connector": metadata.get("connector"),
                         "date_source": metadata.get("date_source"),
                         "requires_update": row.requires_update})
                 except Exception:  # noqa: BLE001 - se salta la fila, no el snapshot

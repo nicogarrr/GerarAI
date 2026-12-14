@@ -400,6 +400,104 @@ def _safe_http_url(value: object) -> str | None:
     return None
 
 
+
+def _parse_alert_date(value: object) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return None
+
+
+def _triage_row(alert, company, event):
+    """Evidencia de una alerta para el triaje (ver services/alert_triage)."""
+    from app.services.alert_triage import TriageRow
+
+    metadata = alert.metadata_ or {}
+    observation = metadata.get("observation") if isinstance(metadata.get("observation"), dict) else {}
+    nested = {}
+    for key in ("dca", "valuation"):
+        if isinstance(metadata.get(key), dict):
+            nested = metadata[key]
+            break
+    sources = nested.get("sources") if isinstance(nested.get("sources"), list) else []
+    observation_source = (
+        observation.get("source") or nested.get("price_source")
+        or (sources[0] if sources else None)
+    )
+    observation_date = _parse_alert_date(
+        observation.get("date") or observation.get("as_of")
+        or nested.get("signal_date") or nested.get("as_of")
+    )
+    event_metadata = (event.metadata_ or {}) if event else {}
+    headline = metadata.get("event_headline") or metadata.get("headline")
+    if not (isinstance(headline, str) and headline.strip()) and event:
+        headline = event.title
+    return TriageRow(
+        id=alert.id,
+        severity=alert.severity or "info",
+        status=alert.status or "open",
+        alert_type=alert.alert_type or "",
+        title=alert.title or "",
+        company_id=alert.company_id,
+        ticker=company.ticker if company else None,
+        headline=headline if isinstance(headline, str) else None,
+        source_url=_safe_http_url(metadata.get("source_url"))
+        or (_safe_http_url(event.url) if event else None),
+        source_name=metadata.get("source") or (event.source if event else None),
+        event_date=event.date if event and event_metadata.get("date_source") in ("source", "gdelt_first_seen") else None,
+        triggered_at=alert.last_triggered_at,
+        created_at=alert.created_at,
+        snoozed_until=alert.snoozed_until,
+        user_rule=metadata.get("alert_rule_id") is not None,
+        observation_source=str(observation_source) if observation_source else None,
+        observation_date=observation_date,
+        news_event_id=metadata.get("news_event_id") if isinstance(metadata.get("news_event_id"), int) else None,
+    )
+
+
+def _triaged(db, alerts, now):
+    """Representantes triados de `alerts` (dedup + severidad efectiva).
+
+    Las alertas de noticia ajena/clickbait se excluyen ANTES de contar o
+    paginar, con el mismo gate de relevancia del feed de noticias: el
+    badge y la lista ven el mismo universo.
+    """
+    from app.services.alert_triage import triage
+
+    company_ids = {a.company_id for a in alerts if a.company_id is not None}
+    companies = {
+        c.id: c
+        for c in db.scalars(select(Company).where(Company.id.in_(company_ids)))
+    } if company_ids else {}
+    news_ids = {
+        (a.metadata_ or {}).get("news_event_id") for a in alerts
+        if (a.metadata_ or {}).get("news_event_id")
+    }
+    events = {
+        e.id: e for e in db.scalars(select(NewsEvent).where(NewsEvent.id.in_(news_ids)))
+    } if news_ids else {}
+    rows = []
+    by_id = {}
+    for alert in alerts:
+        company = companies.get(alert.company_id)
+        event = events.get((alert.metadata_ or {}).get("news_event_id"))
+        if event and company and alert.alert_type in (
+            "tracked_news", "news_material_update", "news", "news_alert",
+        ):
+            from app.api.routes.news import _is_off_topic
+
+            if _is_off_topic(event, company):
+                continue
+        rows.append(_triage_row(alert, company, event))
+        by_id[alert.id] = alert
+    return triage(rows, now), by_id, companies, events
+
+
 # Estados que escribe ReviewAlertService (y el «open» de alta). Un filtro con
 # otro valor no puede casar nunca: antes devolvía 200 [] y un error de tecleo
 # parecía «no hay alertas».
@@ -408,17 +506,21 @@ _ALERT_STATUSES = frozenset({"open", "acknowledged", "snoozed", "resolved"})
 
 @router.get("/open-count", response_model=OpenAlertsCountOut)
 def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
-    """Conteo ligero para la campana: abiertas por severidad, sin cargar filas.
+    """Conteo de la campana: abiertas TRIADAS por severidad efectiva.
 
-    Mismo universo visible que el listado (sin tipos operativos ni
-    audiencia internal_ops) y misma semántica de snooze: caducado cuenta
-    como abierta; activo o indefinido no. Severidades desconocidas cuentan
-    en el total y en «info», nunca como críticas.
+    Mismo universo y misma proyección que el listado (sin tipos
+    operativos ni audiencia internal_ops; snooze caducado cuenta como
+    abierta): duplicados plegados, «critical» solo accionable con
+    titular/fuente/fecha y máximo una por empresa. Antes contaba la
+    severidad cruda guardada: 4.953 abiertas y 491 críticas sin titular
+    verificable (auditoría 2026-12-14), un badge increíble que además
+    no cuadraba con la lista. El escaneo lee solo las columnas del
+    triaje; shortcut: si las abiertas crecen a decenas de miles, mover
+    la proyección a SQL o cachear el conteo por tenant.
     """
     now = datetime.now(UTC)
-    rows = db.execute(
-        select(ResearchAlert.severity, func.count())
-        .where(
+    alerts = list(db.scalars(
+        select(ResearchAlert).where(
             ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
             or_(
                 ResearchAlert.metadata_["audience"].as_string().is_(None),
@@ -430,15 +532,13 @@ def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
                 & (ResearchAlert.snoozed_until.is_not(None))
                 & (ResearchAlert.snoozed_until <= now),
             ),
-        )
-        .group_by(ResearchAlert.severity)
-    ).all()
+        ).limit(20000)
+    ).all())
+    representatives, _by_id, _companies, _events = _triaged(db, alerts, now)
     counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
-    total = 0
-    for severity, count in rows:
-        total += int(count)
-        counts[severity if severity in counts else "info"] += int(count)
-    return OpenAlertsCountOut(open=total, **counts)
+    for row in representatives:
+        counts[row.effective_severity] += 1
+    return OpenAlertsCountOut(open=len(representatives), **counts)
 
 
 @router.get("", response_model=list[ResearchAlertOut])
@@ -515,16 +615,50 @@ def list_alerts(
         (ResearchAlert.severity == "low", 3),
         else_=4,
     )
-    alerts = list(
+    # Triaje antes de paginar (auditoría 2026-12-14): se escanea un
+    # margen amplio, se pliegan duplicados del mismo hecho, se recalcula
+    # la severidad efectiva (crítica solo accionable con evidencia) y
+    # recién entonces se corta a `limit`. Con el corte en SQL, 100
+    # copias/ruido ocupaban la página y el badge contaba otra cosa.
+    scan_limit = min(2000, max(limit * 20, 200))
+    scanned = list(
         db.scalars(
             statement.order_by(
                 status_rank,
                 severity_rank,
                 desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
                 desc(ResearchAlert.id),
-            ).limit(limit)
+            ).limit(scan_limit)
         ).all()
     )
+    representatives, _by_id, companies, news_events = _triaged(db, scanned, now)
+    _sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    representatives.sort(key=lambda row: (
+        0 if row.status in ("open", "acknowledged") else 1 if row.status == "snoozed" else 2,
+        _sev_rank[row.effective_severity],
+    ))
+    # Máximo creíble visible: sin filtro por empresa, una sola empresa no
+    # copa la página (3 por empresa en primera pasada; si sobran huecos
+    # se rellena con el resto en su orden de triaje).
+    selected_rows = []
+    if ticker:
+        selected_rows = representatives[:limit]
+    else:
+        per_company: dict[object, int] = {}
+        deferred = []
+        for row in representatives:
+            company_key = row.company_id if row.company_id is not None else row.alert_type
+            if per_company.get(company_key, 0) >= 3:
+                deferred.append(row)
+                continue
+            per_company[company_key] = per_company.get(company_key, 0) + 1
+            selected_rows.append(row)
+            if len(selected_rows) >= limit:
+                break
+        if len(selected_rows) < limit:
+            selected_rows.extend(deferred[: limit - len(selected_rows)])
+    triage_by_id = {row.id: row for row in selected_rows}
+    alerts = [_by_id[row.id] for row in selected_rows]
     # Un GET no escribe. Antes el handler reabria las alertas cuyo snooze habia
     # caducado y hacia commit, lo que hacia la operacion no idempotente (dos
     # GET seguidos no dan el mismo resultado), rompia cualquier cache HTTP de la
@@ -535,28 +669,10 @@ def list_alerts(
     # mutarlas dejaba la sesion sucia y cualquier commit posterior del mismo
     # request podia flushear una escritura desde un GET.
     _t1 = time.monotonic()
-    company_ids = {alert.company_id for alert in alerts if alert.company_id is not None}
-    companies = (
-        {
-            company.id: company
-            for company in db.scalars(select(Company).where(Company.id.in_(company_ids)))
-        }
-        if company_ids
-        else {}
-    )
-    # F172: la URL de la fuente viene de metadata.source_url (alertas insider)
-    # o del NewsEvent enlazado (alertas de filings/noticias). Sin URL no se
-    # inventa enlace: source_url queda None y la UI solo ofrece la ficha.
+    # companies/news_events ya vienen del triaje (una consulta IN por
+    # conjunto, no por fila). F172: la URL de la fuente viene de
+    # metadata.source_url o del NewsEvent enlazado; sin URL no se inventa.
     _t2 = time.monotonic()
-    news_ids = {
-        alert.metadata_.get("news_event_id")
-        for alert in alerts
-        if alert.metadata_ and alert.metadata_.get("news_event_id")
-    }
-    news_events = (
-        {event.id: event for event in db.scalars(select(NewsEvent).where(NewsEvent.id.in_(news_ids)))}
-        if news_ids else {}
-    )
     # Older insider alerts retain a transaction fingerprint even when the
     # issuer has no Company row. Read identity from that exact source row,
     # never from the alert title, and keep the tenant in the lookup key.
@@ -602,7 +718,17 @@ def list_alerts(
         metadata = alert.metadata_ or {}
         actual = deliveries.get((alert.tenant_id, alert.id), {})
         merged_deliveries = {**(metadata.get("deliveries") or {}), **actual}
+        triage_row = triage_by_id.get(alert.id)
         out.metadata = {**metadata, "deliveries": merged_deliveries}
+        if triage_row is not None:
+            # Severidad efectiva del triaje; la guardada queda declarada
+            # cuando difiere, y grouped_count dice cuántas copias del
+            # mismo hecho se plegaron en este representante.
+            out.severity = triage_row.effective_severity
+            if triage_row.grouped_count:
+                out.metadata["grouped_count"] = triage_row.grouped_count
+            if alert.severity != triage_row.effective_severity:
+                out.metadata["severity_original"] = alert.severity
         channels = list(dict.fromkeys(
             [c for c in (alert.channels or []) if isinstance(c, str) and c]
             + [c for c in merged_deliveries if isinstance(c, str) and c]
@@ -622,13 +748,6 @@ def list_alerts(
         out.source_url = _safe_http_url(metadata.get("source_url")) or (
             _safe_http_url(event.url) if event else None
         )
-        if event and company and alert.alert_type in ("tracked_news", "news_material_update"):
-            # Use the same legacy-identity gate as News. Feed ticker labels
-            # are not evidence that Novo headlines describe NVIDIA.
-            from app.api.routes.news import _is_off_topic
-
-            if _is_off_topic(event, company):
-                continue
         if alert.alert_type in ("tracked_news", "news_material_update", "news"):
             meta_headline = metadata.get("event_headline") or metadata.get("headline")
             title = ((event.title if event else "") or "").strip()

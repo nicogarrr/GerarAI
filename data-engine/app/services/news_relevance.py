@@ -124,6 +124,17 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\bwhy\s+you\s+should\s+(?:buy|sell)\b.{0,30}\bstock\b|\bshould\s+you\s+buy\b.{0,30}\bstock\b|\bstock\s+to\s+buy\s+and\s+hold\s+forever\b", re.IGNORECASE),
     ),
     (
+        "sensationalist_clickbait",
+        re.compile(
+            r"\byou won'?t believe\b|\bshocking\b.{0,40}\b(?:stock|shares|investors?)\b"
+            r"|\bthis (?:one )?stock could (?:soar|skyrocket|explode|double|triple)\b"
+            r"|\b(?:soar|skyrocket|explode) (?:to|by) \d{2,3}\s?%\b"
+            r"|\bno vas a creer\b|\bincre[ií]ble\b.{0,40}\b(?:acci[oó]n|acciones|bolsa)\b"
+            r"|\besta acci[oó]n (?:podr[ií]a|va a) (?:dispararse|explotar|multiplicarse)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
         "hazte_rico_hype",
         re.compile(
             r"\bhazte\s+(?:millonario|ric[oa])\b|\bte\s+har[aá]n?\s+(?:millonario|ric[oa])\b",
@@ -177,3 +188,114 @@ def company_is_central(
     if head and _count_mentions(terms, head) > 0:
         return True
     return _count_mentions(terms, _strip(text)) >= min_mentions
+
+
+# Palabras del nombre que NO citan a la empresa sueltas: «Banco de España»
+# no es Banco Santander, «Grupo México» no es Grupo Bimbo (medido
+# 2026-12-07). La cita válida es el token distintivo (Santander, Bimbo),
+# el nombre completo, un alias verificado o el ticker con contexto.
+_GENERIC_NAME_WORDS = {
+    "banco", "banca", "banque", "grupo", "groupe", "gruppo", "gruppe",
+    "sociedad", "sociedade", "societe", "compania", "compañia", "empresa",
+    "caixa", "cajas", "bank", "bancorp", "financial", "finance", "capital",
+    "energy", "energia", "power", "global", "international", "industries",
+    "technologies", "technology", "systems", "solutions", "services",
+    "health", "pharma", "motors", "airlines", "properties", "realty",
+    "inmobiliaria", "fidelity", "paramount", "patterson", "mueller",
+    "lineage", "american", "general", "united", "national", "first",
+    "new", "royal", "standard", "premier", "summit", "pinnacle",
+}
+_FINANCE_CONTEXT = re.compile(
+    r"\b(?:shares?|stock|acciones|bolsa|earnings|resultados|beneficio|"
+    r"dividendo|dividend|revenue|ingresos|guidance|analyst|analistas|"
+    r"price target|precio objetivo|NYSE|NASDAQ|BME|IBEX)\b",
+    re.IGNORECASE,
+)
+
+
+def distinctive_terms(
+    ticker: str | None, name: str | None, aliases: tuple[str, ...] = (),
+) -> list[str]:
+    """Términos que sí citan a la empresa en un titular."""
+    terms: list[str] = []
+    words = [w for w in re.split(r"\W+", name or "") if w]
+    distinctive = [
+        w for w in words
+        if len(w) >= 4 and w.lower() not in _NAME_NOISE
+        and w.lower() not in _GENERIC_NAME_WORDS
+    ]
+    terms.extend(distinctive)
+    if len(words) >= 2:
+        phrase = " ".join(
+            w for w in words if w.lower().strip(".") not in _NAME_NOISE
+        )
+        if phrase and phrase.lower() not in {t.lower() for t in terms}:
+            terms.append(phrase)
+    terms.extend(a for a in aliases if a)
+    return terms
+
+
+def headline_cites_company(
+    ticker: str | None, name: str | None, headline: str | None,
+    aliases: tuple[str, ...] = (),
+) -> bool:
+    """El titular trata de ESTA empresa (no la menciona de pasada).
+
+    Vale el token distintivo del nombre («Santander gana…»), el nombre
+    completo, un alias verificado, el cashtag/bolsa:ticker, o el ticker
+    suelto solo si es largo y no es palabra corriente o trae contexto
+    financiero. El prefijo «NVDA » que pega el feed no cuenta: tras
+    quitarlo debe quedar cita real en el resto del titular.
+    """
+    text = (headline or "").strip()
+    if not text:
+        return False
+    tk = (ticker or "").upper()
+    if tk:
+        if re.search(rf"\${re.escape(tk)}\b", text, flags=re.IGNORECASE):
+            return True
+        if re.search(
+            rf"\b(?:NYSE|NASDAQ|AMEX|BME|LSE|EPA|ETR|MCE)\s*:\s*{re.escape(tk)}\b",
+            text, flags=re.IGNORECASE,
+        ):
+            return True
+        # Prefijo de feed: ticker en MAYÚSCULAS («NVDA Fastenal…») o con
+        # separador («NVDA: …»). «Meta presenta…» es cita del nombre, no
+        # etiqueta: no se quita.
+        text = re.sub(rf"^\s*\$?{re.escape(tk)}\s*[:\-–]\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(rf"^\s*{re.escape(tk)}\s+", "", text)
+    terms = distinctive_terms(ticker, name, aliases)
+    if terms and _count_mentions(terms, text) > 0:
+        return True
+    if tk and re.search(rf"(?<![\w$]){re.escape(tk)}(?![\w])", text, flags=re.IGNORECASE):
+        # Ticker corto o palabra corriente: solo con contexto financiero.
+        # Ticker largo distintivo (NVDA, ASTS) cita por sí solo.
+        if len(tk) >= 4 and tk.lower() not in _GENERIC_NAME_WORDS:
+            return True
+        return bool(_FINANCE_CONTEXT.search(text))
+    return False
+
+
+def company_is_relevant(
+    ticker: str | None, name: str | None, *, headline: str | None,
+    summary: str | None, aliases: tuple[str, ...] = (),
+) -> bool:
+    """Relevancia para la ficha/feed de la empresa.
+
+    Titular que la cita, o resumen donde es protagonista (>=3 menciones
+    distintivas). Una mención de pasada en un artículo de otra empresa
+    (SAN recibía noticias ajenas; NVDA, titulares de Fastenal/Novo) no
+    entra. Sin nombre ni alias conocidos no se puede afirmar relevancia
+    por texto: solo el ticker con contexto (headline_cites_company).
+    """
+    if headline_cites_company(ticker, name, headline, aliases):
+        return True
+    terms = distinctive_terms(ticker, name, aliases)
+    if not terms:
+        return False
+    tk = re.escape((ticker or "").upper())
+    body = summary or ""
+    if tk:
+        body = re.sub(rf"^\s*\$?{tk}\s*[:\-–]\s*", "", body, flags=re.IGNORECASE)
+        body = re.sub(rf"^\s*{tk}\s+", "", body)
+    return _count_mentions(terms, body) >= MIN_BODY_MENTIONS

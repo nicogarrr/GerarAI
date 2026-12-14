@@ -165,6 +165,7 @@
     "analysisEmpty": "No analysis has been generated for this alert yet.",
     "analysisCitations": "Verified sources",
     "analysisMissingData": "Unverified data",
+    "groupedCopies": "{count} copies of the same event, grouped",
     "groupCount": "{count} alerts",
     "groupSeverityCritical": "Critical",
     "groupSeverityHigh": "High",
@@ -175,7 +176,7 @@
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",
     "openSummary": "In this list, {count} not closed: {summary}",
-    "severityInfo": "Severity: critical only when a negative event can invalidate the thesis; high, high materiality; medium and low, follow-up. The summary counts each severity separately: the total is not labelled critical when only part of it is. Each alert shows headline, source and date when they are known; when there is no source link it says so instead of inventing one."
+    "severityInfo": "Severity: critical only when actionable today with a verifiable headline, source and date (at most one per company); the rest drops to high, medium, low or info by evidence and age. Duplicates of the same event are grouped. Each alert shows headline, source and date when known; a missing source link is stated, never invented."
   },
   "confirm": {
     "title": "Delete alert",

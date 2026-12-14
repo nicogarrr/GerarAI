@@ -51,8 +51,9 @@ def test_list_alerts_loads_relations_in_bounded_queries():
         db.info["tenant_id"] = "t1"
         now = datetime.now(UTC)
         company = _company(db, "AAPL")
+        company.name = "Apple Inc"
         event = NewsEvent(
-            tenant_id="t1", company_id=company.id, title="H", url="https://example.com/1",
+            tenant_id="t1", company_id=company.id, title="Apple presenta un nuevo iPhone", url="https://example.com/1",
             date=now - timedelta(days=1), source="src", metadata_={},
         )
         db.add(event)
@@ -125,6 +126,7 @@ def test_read_analysis_loads_events_in_one_pass():
         db.info["tenant_id"] = "t1"
         now = datetime.now(UTC)
         company = _company(db, "AAPL")
+        company.name = "Apple Inc"
         events = [
             NewsEvent(tenant_id="t1", company_id=company.id, title=f"H{v}",
                       url=f"https://example.com/{v}", date=now - timedelta(days=v),
