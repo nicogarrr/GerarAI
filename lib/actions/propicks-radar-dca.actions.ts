@@ -45,6 +45,12 @@ export interface RadarDcaOpportunity {
     scan_date: string;
     /** Overlay quality-v1 (datos del tenant, calculado en lectura). */
     quality: RadarDcaQuality | null;
+    /** Margen de seguridad canónico (V-P)/V, ratio; null = sin valoración usable. */
+    margin_of_safety?: number | null;
+    margin_as_of?: string | null;
+    /** Importe que el reparto del plan sugiere este mes; null = fuera del plan o sin aportación. Nunca 0. */
+    suggested_amount?: number | null;
+    suggested_currency?: string | null;
 }
 
 export interface RadarDcaCoverage {
