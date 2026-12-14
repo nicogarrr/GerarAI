@@ -620,7 +620,7 @@ def _news_headline_line(news: list[NewsEvent]) -> str | None:
     return "Últimas noticias guardadas: " + "; ".join(headlines) + "."
 
 
-_MOS_SANE_RATIO = 10.0  # misma regla de cordura que el bloque de watchlist
+_MOS_SANE_RATIO = 5.0  # banda 0,2x-5x del motor, como el bloque de watchlist
 
 
 def _company_margin_answer(db: Session, company: Company) -> str:
@@ -637,7 +637,7 @@ def _company_margin_answer(db: Session, company: Company) -> str:
 
     from app.services.fair_value_service import resolve_fair_values
     from app.services.price_units import listing_price
-    from app.services.user_context import margin_of_safety, pct_es
+    from app.services.user_context import margin_of_safety, mos_pct_es
     from app.valuation.currency import normalize_currency
 
     en = _english()
@@ -718,13 +718,13 @@ def _company_margin_answer(db: Session, company: Company) -> str:
     ratio = (value / price) if price > 0 else None
     if ratio is None or ratio > _MOS_SANE_RATIO or ratio < 1 / _MOS_SANE_RATIO:
         return (
-            f"I won't calculate {ticker}'s margin of safety: the saved fair value and the last "
-            "close differ by more than 10x, a possible unit or currency mismatch between price "
-            "and value."
+            f"I won't calculate {ticker}'s margin of safety: the saved fair value is outside "
+            "the engine's 0.2x-5x plausibility band vs the last close, so the margin does not "
+            "read as a signal (possible unit or currency mismatch)."
             if en
-            else f"No calculo el margen de seguridad de {ticker}: el valor justo guardado y el "
-            "último cierre difieren en más de 10x, posible desajuste de unidades o divisa "
-            "entre precio y valor."
+            else f"No calculo el margen de seguridad de {ticker}: el valor justo guardado queda "
+            "fuera de la banda de plausibilidad 0,2x-5x frente al último cierre, así que el "
+            "margen no se lee como señal (posible desajuste de unidades o divisa)."
         )
     mos = margin_of_safety(value, price)
     if mos is None:
@@ -734,13 +734,14 @@ def _company_margin_answer(db: Session, company: Company) -> str:
             else f"No puedo medir el margen de seguridad de {ticker} con los datos guardados."
         )
     as_of = str(reading.get("as_of") or "").strip()
+    mos_en = f"{mos * 100:+.1f} %" if mos >= -1 else "\u2264 -100.0 %"
     if en:
         return (
             f"With the saved fair value ({label_en}: {_price_display(value, fair_major)}"
             + (f", as of {as_of}" if as_of else "")
             + ") and "
             f"the last saved close ({_price_display(price, quote_major)} on "
-            f"{latest.date.isoformat()}), the margin of safety is {mos * 100:+.1f} % "
+            f"{latest.date.isoformat()}), the margin of safety is {mos_en} "
             "((value − price) / value). These are saved figures, not a live quote."
         )
     return (
@@ -749,7 +750,7 @@ def _company_margin_answer(db: Session, company: Company) -> str:
         + ") y el "
         f"último cierre guardado ({_price_display(price, quote_major)} del "
         f"{_fmt_date_es(latest.date.isoformat())}), el margen de seguridad es "
-        f"{pct_es(mos, signed=True)} ((valor − precio) / valor). Son datos guardados, no una "
+        f"{mos_pct_es(mos)} ((valor − precio) / valor). Son datos guardados, no una "
         "cotización en directo."
     )
 
