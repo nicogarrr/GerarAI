@@ -1,0 +1,33 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+
+import { BackendStatusHistory } from '@/lib/system/backend-status-history';
+
+describe('BackendStatusHistory: historial de /estado', () => {
+    it('cuenta comprobaciones y operativas, con ventana declarada', () => {
+        const history = new BackendStatusHistory();
+        history.record('ok', new Date('2026-12-14T10:00:00Z'));
+        history.record('ok', new Date('2026-12-14T10:01:00Z'));
+        history.record('down', new Date('2026-12-14T10:02:00Z'));
+        const snapshot = history.snapshot();
+        expect(snapshot.since).toBe('2026-12-14T10:00:00.000Z');
+        expect(snapshot.checkedAt).toBe('2026-12-14T10:02:00.000Z');
+        expect(snapshot.checks).toBe(3);
+        expect(snapshot.okChecks).toBe(2);
+    });
+
+    it('solo anota transiciones cuando el estado cambia, la reciente primero', () => {
+        const history = new BackendStatusHistory();
+        history.record('ok', new Date('2026-12-14T10:00:00Z'));
+        history.record('ok', new Date('2026-12-14T10:01:00Z'));
+        history.record('degraded', new Date('2026-12-14T10:02:00Z'));
+        history.record('ok', new Date('2026-12-14T10:03:00Z'));
+        expect(history.snapshot().transitions.map((t) => t.status)).toEqual(['ok', 'degraded', 'ok']);
+    });
+
+    it('sin comprobaciones no inventa ventana ni porcentaje', () => {
+        expect(new BackendStatusHistory().snapshot()).toEqual({
+            since: null, checkedAt: null, checks: 0, okChecks: 0, transitions: [],
+        });
+    });
+});

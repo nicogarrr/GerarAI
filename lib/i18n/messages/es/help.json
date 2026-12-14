@@ -285,7 +285,15 @@
     },
     "problem": "¿Ves un problema que no sale aquí?",
     "helpLink": "Ir a Ayuda y contacto",
-    "link": "Ver el estado del servicio"
+    "link": "Ver el estado del servicio",
+    "checkedAt": "Última comprobación: {when}.",
+    "historyTitle": "Historial reciente",
+    "uptime": "Operativo en el {percent} de {checks} comprobaciones desde el {since}.",
+    "uptimeNote": "Registro en memoria del proceso web actual: se reinicia con cada despliegue y solo anota comprobaciones reales, así que describe esta ventana, no un compromiso de disponibilidad.",
+    "transitionSince": "desde el {when}",
+    "subscribeTitle": "Avisos de estado",
+    "subscribeText": "No hay suscripción automática a avisos de estado. Si una caída te afecta, escríbenos desde el centro de ayuda y te respondemos ahí.",
+    "subscribeLink": "Ir a Ayuda y contacto"
   },
   "contactResponse": "Puedes escribir sin iniciar sesión: déjanos un correo y te respondemos ahí. No hay un plazo de respuesta garantizado; indicar la página y qué esperabas ver ayuda a resolverlo antes.",
   "tourNote": "Los recorridos guiados de esta página se leen sin cuenta. El tour dentro de la aplicación y «Primeros pasos» requieren iniciar sesión.",
