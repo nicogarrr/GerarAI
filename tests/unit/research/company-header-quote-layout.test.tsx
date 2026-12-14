@@ -59,7 +59,10 @@ it('full view keeps real metrics and the chart outside the reserved price block'
     render(<CompanyHeaderQuote snapshot={snapshot} />);
     await respond({ ...live, metrics_timestamp: live.timestamp, metrics_session: 'regular', open: 330, high: 340, low: 329,
         previous_close: 334.22, previous_close_timestamp: live.timestamp });
-    expect(screen.getByTestId('company-metric-strip')).toHaveTextContent('330');
+    // Antes: scripts/company-metric-grid.test.ts (clases del grid en el
+    // fuente). Aquí se comprueba lo visible: las cuatro métricas OHLC.
+    const strip = screen.getByTestId('company-metric-strip');
+    for (const value of ['330', '340', '329', '334,22']) expect(strip).toHaveTextContent(value);
     expect(screen.getByTestId('chart')).toBeInTheDocument();
     expect(screen.getByTestId('company-header-price-block').querySelector('[data-testid="chart"]')).toBeNull();
 });
