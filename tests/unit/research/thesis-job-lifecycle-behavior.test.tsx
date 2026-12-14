@@ -7,7 +7,7 @@ vi.mock('@/lib/actions/thesis-jobs.actions', () => ({ getThesisJobStatus: m.poll
 vi.mock('@/lib/research/thesis-jobs-fetch', () => ({ fetchLatestThesisJob: m.latest }));
 vi.mock('next/navigation', () => { const router = { refresh: m.refresh }; return { useRouter: () => router, useSearchParams: () => ({ get: () => m.view }) }; });
 vi.mock('@/lib/utils/scroll-anchor', () => ({ scrollToIdWhenReady: m.scroll }));
-vi.mock('@/components/ai/AiAvailabilityNotice', () => ({ useAiAvailability: () => ({ canStart: m.canStart, refresh: m.available }), AiAvailabilityNotice: () => <p>Availability boundary</p> }));
+vi.mock('@/components/ai/AiAvailabilityNotice', () => ({ useAiAvailability: () => { const status = { feature: 'thesis', state: 'unverified', can_start: m.canStart, reason: 'not_probed', retry_after_seconds: null, resets_at: null }; return { status, canStart: m.canStart, refresh: m.available, refreshStatus: async () => ({ kind: 'known', status: { ...status, can_start: await m.available() } }) }; }, AiAvailabilityNotice: () => <p>Availability boundary</p> }));
 const job = (status: string, extra = {}) => ({ id: 71, ticker: 'A/B', status, current_phase: null, ...extra });
 const mount = async (props = {}) => { const ui = render(<LocaleProvider locale="en"><ThesisGenerateButton ticker="A/B" {...props} /></LocaleProvider>); await act(async () => {}); return ui; };
 const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
