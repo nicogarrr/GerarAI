@@ -23,6 +23,10 @@ export type TriggeredGroup<T extends TriggeredGroupable> = {
   alertType: string;
   /** Severidad más alta del grupo: critical | high | medium | low. */
   severity: string;
+  /** Cuántas alertas de cada severidad hay en el grupo: la cabecera dice
+   *  «Crítica ×1» en vez de etiquetar todo el grupo como crítico cuando
+   *  solo una lo es (743 reglas, todo «crítica», auditoría 2026-12-14). */
+  severityCounts: Record<string, number>;
   items: T[];
 };
 
@@ -106,13 +110,14 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
     if (!group) {
       group = {
         key, ticker, alertType: item.alert_type,
-        severity: item.severity, items: [],
+        severity: item.severity, severityCounts: {}, items: [],
       };
       groups.set(key, group);
     }
     if (severityRank(item.severity) < severityRank(group.severity)) {
       group.severity = item.severity;
     }
+    group.severityCounts[item.severity] = (group.severityCounts[item.severity] ?? 0) + 1;
     group.items.push(item);
   }
   const latest = (group: TriggeredGroup<T>) => Math.max(
