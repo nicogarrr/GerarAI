@@ -383,3 +383,65 @@ def test_thesis_worker_threads_memory_and_autopublish_switch():
     assert env["THESIS_SWEEP_AUTOPUBLISH"] == "${THESIS_SWEEP_AUTOPUBLISH:-1}"
     # worker-sec sigue en 768M: solo esta parado en la VM; deploy.sh y backup.sh lo arrancan.
     assert compose["services"]["worker-sec"]["deploy"]["resources"]["limits"]["memory"] == "768M"
+
+
+def test_feature_flags_reach_every_app_process_with_safe_defaults():
+    """Sin passthrough en x-app-env, el flag en .env.production no llegaba
+    a ningun proceso: encenderlo en la VM no encendia nada. Las seguras
+    nacen encendidas en compose; las que exigen credencial/derechos/cuota
+    quedan cableadas apagadas. Ver docs/FLAGS_Y_CABLEADO.md."""
+    compose = _load_compose()
+    encendidas = (
+        "ALERTAS_COMBINADAS_ENABLED",
+        "SESSION_BRIEFINGS_ENABLED",
+        "THESIS_WATCH_ENABLED",
+        "THESIS_CHANGE_CLOSED_ALERT_GUARD_ENABLED",
+        "WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED",
+        "PORTFOLIO_SCOPE_DECLARATION_ENABLED",
+        "VALUATION_NEGATIVE_SCENARIO_ND_ENABLED",
+        "THESIS_COMPLETENESS_GATE_ENABLED",
+        "THESIS_PROFESSIONAL_STANDARD_ENABLED",
+        "THESIS_DISCOVERY_SWEEP_ENABLED",
+        "THESIS_PDF_READABILITY_ENABLED",
+        "THESIS_PDF_EXPERT_SECTION_ENABLED",
+        "CNMV_PS_SURFACE_ENABLED",
+        "SHORTS_WATCHLIST_REFRESH_ENABLED",
+        "EDGAR_YAHOO_CONTRAST_ENABLED",
+        "BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED",
+        "DATA_LINEAGE_V2",
+    )
+    apagadas = (
+        "VALUATION_ALERTS_ENABLED",
+        "EARNINGS_ALERTS_ENABLED",
+        "CNMV_OIR_INGESTION_ENABLED",
+        "NEWS_RAG_ENABLED",
+        "RAG_HYBRID_ENABLED",
+        "RESEARCH_PRECOMPUTE_ENABLED",
+        "I18N_GENERATION_ENABLED",
+        "THESIS_LEAN_SEAL_ENABLED",
+        "THESIS_LEAN_GATE_ENABLED",
+        "PUBLIC_DEALS_ENABLED",
+        "PUBLIC_MARKET_DATA_ENABLED",
+        "ERROR_WATCHER_ENABLED",
+        "ERROR_WATCHER_AUTOFIX_ENABLED",
+        "ERROR_EVENTS_RETENTION_ENABLED",
+        "NEW_ACCOUNT_QUOTA_ENABLED",
+        "ANALYST_CONSENSUS_OPEN_TO_ALL",
+        "CRIPTO_MARKET_OPEN_TO_ALL",
+        "CRIPTO_ESCANER_ACTIVO",
+        "IBKR_DEDICATED_SYNC_ENABLED",
+        "MCP_SOLO_LECTURA_ENABLED",
+        "MCP_SOLO_LECTURA_CARTERA_ENABLED",
+        "ASISTENTA_LECTURA_ENABLED",
+    )
+    for service in APP_SERVICES:
+        env = _service_env(compose, service)
+        for flag in encendidas:
+            assert env.get(flag) == f"${{{flag}:-true}}", (service, flag)
+        for flag in apagadas:
+            assert env.get(flag) == f"${{{flag}:-false}}", (service, flag)
+        assert env.get("GERARAI_BDE_MACRO_ENABLED") == "${GERARAI_BDE_MACRO_ENABLED:-1}"
+        assert env.get("GERARAI_INE_MACRO_ENABLED") == "${GERARAI_INE_MACRO_ENABLED:-1}"
+        # Sin token/secreto propio, MCP y Asistenta siguen fail-closed.
+        assert env.get("MCP_SOLO_LECTURA_TOKEN") == "${MCP_SOLO_LECTURA_TOKEN:-}"
+        assert env.get("ASISTENTA_LECTURA_SECRET") == "${ASISTENTA_LECTURA_SECRET:-}"
