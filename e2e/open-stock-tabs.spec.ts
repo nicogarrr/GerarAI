@@ -42,6 +42,15 @@ for (const width of [320, 390, 1373]) {
                 await list.click();
                 await expect(group.getByRole('link')).toHaveCount(1);
                 await expect(group.getByRole('link')).toHaveAttribute('href', '/research/MSFT');
+
+                // Quitar el último símbolo no equivale a borrar la lista.
+                await group.getByRole('button', { name: /MSFT/ }).click();
+                await expect(list).toBeFocused();
+                await page.reload();
+                await expect(list).toHaveAttribute('aria-expanded', 'false');
+                await list.click();
+                await expect(group).toBeVisible();
+                await expect(group.getByRole('link')).toHaveCount(0);
                 await list.click();
 
                 // El peor caso de la barra: 12 listas, sin depender de datos de una cuenta real.

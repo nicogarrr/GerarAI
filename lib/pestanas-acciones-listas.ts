@@ -49,10 +49,11 @@ function normalizarTickers(tickers: string[]): string[] {
     return resultado.slice(0, MAX_TICKERS_POR_LISTA);
 }
 
-export function crearPestana(
-    pestanas: Pestana[],
-    nueva: { id: string; tipo: TipoPestana; titulo: string; tickers: string[] },
-): Pestana[] {
+export function crearPestana(pestanas: Pestana[], nueva: Pestana): Pestana[] {
+    return incorporarPestana(pestanas, nueva, "crear");
+}
+
+function incorporarPestana(pestanas: Pestana[], nueva: Pestana, origen: "crear" | "restaurar"): Pestana[] {
     const titulo = nueva.titulo.trim();
     if (!nueva.id.trim() || !titulo) return pestanas;
     if (pestanas.length >= MAX_PESTANAS) return pestanas;
@@ -60,7 +61,10 @@ export function crearPestana(
     if (pestanas.some((p) => p.titulo.toLowerCase() === titulo.toLowerCase())) return pestanas;
     const tickers = normalizarTickers(nueva.tickers);
     if (nueva.tipo === "accion" && tickers.length !== 1) return pestanas;
-    if (nueva.tipo === "lista" && tickers.length === 0) return pestanas;
+    // quitarTicker conserva la lista al retirar su último símbolo. Solo
+    // se restaura un [] explícito, nunca una lista de símbolos inválidos.
+    const vaciaGuardada = origen === "restaurar" && nueva.tickers.length === 0;
+    if (nueva.tipo === "lista" && tickers.length === 0 && !vaciaGuardada) return pestanas;
     return [...pestanas, { id: nueva.id, tipo: nueva.tipo, titulo, tickers }];
 }
 
@@ -116,7 +120,7 @@ export function deserializarPestanas(texto: string | null): Pestana[] {
         if (typeof id !== "string" || typeof titulo !== "string") continue;
         if (tipo !== "accion" && tipo !== "lista") continue;
         if (!Array.isArray(tickers) || !tickers.every((t) => typeof t === "string")) continue;
-        resultado = crearPestana(resultado, { id, tipo, titulo, tickers });
+        resultado = incorporarPestana(resultado, { id, tipo, titulo, tickers }, "restaurar");
     }
     return resultado;
 }
