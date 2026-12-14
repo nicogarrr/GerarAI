@@ -29,3 +29,45 @@ export function navItemMatchesSearch(haystacks: readonly string[], term: string)
 export function navSectionMatchesSearch(haystacksPorItem: readonly (readonly string[])[], term: string): boolean {
     return haystacksPorItem.some((haystacks) => navItemMatchesSearch(haystacks, term));
 }
+
+/**
+ * Coincidencia EXACTA de destino (etiqueta o alias, no el título del grupo):
+ * «tesis» casa con el alias Tesis de Biblioteca y «diario» con el alias
+ * «Diario de decisiones…» del Laboratorio. Es la señal para poner la sección
+ * por delante de las empresas homónimas (empresas turcas para «tesis»).
+ */
+export function navExactMatch(haystacks: readonly string[], term: string): boolean {
+    const needle = normalizeNavSearchTerm(term);
+    if (!needle) return false;
+    return haystacks.some((hay) => {
+        const value = normalizeNavSearchTerm(hay);
+        return value === needle || value.startsWith(`${needle} `);
+    });
+}
+
+/**
+ * Fusiona grupos con el mismo encabezado («Principal» salía dos veces: el
+ * catálogo tiene dos secciones con ese título) y deduplica destinos por
+ * href conservando el primer orden. Sin encabezado no se fusiona: cada
+ * sección anónima conserva su identidad.
+ */
+export function mergeNavGroups<G extends { sectionTitle: string; items: readonly { item: { href: string } }[] }>(
+    groups: readonly G[],
+): G[] {
+    const out: G[] = [];
+    const byTitle = new Map<string, G>();
+    for (const group of groups) {
+        const existing = group.sectionTitle ? byTitle.get(group.sectionTitle) : undefined;
+        if (!existing) {
+            const copy = { ...group, items: [...group.items] } as G;
+            out.push(copy);
+            if (group.sectionTitle) byTitle.set(group.sectionTitle, copy);
+            continue;
+        }
+        const seen = new Set(existing.items.map(({ item }) => item.href));
+        (existing as { items: { item: { href: string } }[] }).items.push(
+            ...group.items.filter(({ item }) => !seen.has(item.href)),
+        );
+    }
+    return out;
+}
