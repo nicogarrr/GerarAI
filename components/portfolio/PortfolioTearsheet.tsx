@@ -6,6 +6,7 @@ import type { PortfolioTearsheet } from '@/lib/actions/portfolio.actions';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import TwrRebuildSection from '@/components/portfolio/TwrRebuildSection';
+import { InfoTip } from '@/components/ui/info-tip';
 
 type Props = {
     tearsheet: PortfolioTearsheet | null;
@@ -32,6 +33,31 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
     const formatRatioPercent = (value: number | null, digits = 2, signDisplay?: 'always'): string =>
         f.formatPercent(value, { fromRatio: true, digits, ...(signDisplay ? { signDisplay } : {}) });
     const metrics = tearsheet?.metrics ?? null;
+    const performance = tearsheet?.performance ?? null;
+    const performanceRow = performance && performance.twrr_cumulative !== null ? (
+        <div className="mt-3" data-testid="tearsheet-performance">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+                {[
+                    { label: ti('portfolio.tearsheetExtra.twrrLabel'), value: formatRatioPercent(performance.twrr_annualized ?? performance.twrr_cumulative, 2, 'always') },
+                    { label: ti('portfolio.tearsheetExtra.mwrrLabel'), value: performance.mwrr_xirr === null ? ti('common.na') : formatRatioPercent(performance.mwrr_xirr, 2, 'always') },
+                    { label: ti('portfolio.tearsheetExtra.timingLabel'), value: performance.timing_effect === null ? ti('common.na') : formatRatioPercent(performance.timing_effect, 2, 'always') },
+                ].map((item) => (
+                    <div key={item.label} className="text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg">
+                        <div className="text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100">{item.value}</div>
+                        <div className="text-xs text-gray-400">{item.label}</div>
+                    </div>
+                ))}
+            </div>
+            <p className="mt-2 flex items-start gap-1 text-xs text-gray-500">
+                <span>{performance.reason === 'tramo_corto_sin_anualizar' && performance.days !== null
+                    ? ti('portfolio.tearsheetExtra.performanceShort', { days: performance.days })
+                    : null}</span>
+                <InfoTip label={ti('portfolio.tearsheetExtra.twrrLabel')}>
+                    <span className="block max-w-xs text-sm">{ti('portfolio.tearsheetExtra.performanceMethod')}</span>
+                </InfoTip>
+            </p>
+        </div>
+    ) : null;
 
     if (loadError) {
         return (
@@ -58,6 +84,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
                     <p className="text-sm text-gray-400">
                         {ti('portfolio.tearsheetExtra.noData')}
                     </p>
+                    {performanceRow}
                     {userId && tearsheet?.status !== 'no_portfolio' ? <TwrRebuildSection userId={userId} /> : null}
                 </CardContent>
             </Card>
@@ -133,6 +160,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
                         {userId ? <TwrRebuildSection userId={userId} /> : null}
                     </>
                 )}
+                {performanceRow}
                 {enoughHistory ? summary : null}
             </CardContent>
         </Card>
