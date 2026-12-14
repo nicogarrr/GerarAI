@@ -37,7 +37,7 @@ describe('FairValueWarnings', () => {
     render(<FairValueWarnings label="Model warnings" warnings={[warning, 'NAV llevado a 0.']} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     const list = screen.getByRole('list', { name: 'Model warnings' });
-    expect(list).toHaveClass('text-xs', 'break-words', 'min-w-0');
+    expect(list).toHaveClass('text-sm', 'break-words', 'min-w-0');
     expect(list).not.toHaveAttribute('aria-live');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText(warning)).toBeVisible();
