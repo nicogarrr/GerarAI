@@ -22,7 +22,7 @@ export default async function PrivacyPage() {
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12">
             <h1 className="text-3xl font-bold text-gray-100">{t('landing.privacidad.h1')}</h1>
-            <p className="mt-2 text-sm text-gray-500">{t('landing.privacidad.lastReview')}</p>
+            <p className="mt-2 text-sm text-gray-400">{t('landing.privacidad.lastReview')}</p>
 
             <div className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-200" role="note">
                 <p>
@@ -129,7 +129,7 @@ export default async function PrivacyPage() {
                     <p>
                         {t('landing.privacidad.s6.p1Pre')}{' '}
                         <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/security">/security</Link>{' '}
-                        <span className="text-xs text-gray-500">{t('landing.securityLinkNote')}</span>{' '}
+                        <span className="text-sm text-gray-400">{t('landing.securityLinkNote')}</span>{' '}
                         {t('landing.privacidad.s6.p1Post')}
                     </p>
                     <p>
@@ -173,7 +173,7 @@ export default async function PrivacyPage() {
                 </section>
             </article>
 
-            <p className="mt-10 text-sm text-gray-500">
+            <p className="mt-10 text-sm text-gray-400">
                 {t('landing.privacidad.footer.pre')}{' '}
                 <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/terminos">{t('landing.privacidad.footer.terms')}</Link>{' '}
                 {t('landing.privacidad.footer.mid')}{' '}
