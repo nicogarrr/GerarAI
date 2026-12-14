@@ -91,6 +91,15 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                             : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
                     </p>
                 ) : null}
+                {!nothingYet && summary.cashAsOf && summary.positionsAsOf
+                    && summary.cashAsOf !== summary.positionsAsOf ? (
+                    <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
+                        {ti('portfolio.summary.cashPositionsAsOf', {
+                            cash: f.formatDate(summary.cashAsOf),
+                            positions: f.formatDate(summary.positionsAsOf),
+                        })}
+                    </p>
+                ) : null}
             </div>
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
@@ -98,6 +107,9 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                 <p className={`text-xl font-bold sm:text-2xl ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
                     {noData ? '—' : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                 </p>
+                {noData && !isEmpty ? (
+                    <p className="mt-1 text-sm text-gray-500">{ti('portfolio.summary.noDataMissingCost')}</p>
+                ) : null}
                 {!noData && summary.totalGain !== null ? (
                     <p data-private-amount className="mt-1 text-sm text-gray-500">
                         {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}
