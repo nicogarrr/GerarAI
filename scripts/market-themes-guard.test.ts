@@ -124,7 +124,7 @@ describe('página /temas', () => {
     assert.equal(discover?.children?.find((item) => item.href === '/temas')?.labelKey, 'nav.items.temas');
     assert.equal(flattenNavItems().find((item) => item.href === '/temas')?.hub, '/discover');
     assert.equal(JSON.parse(source('lib/i18n/messages/es/nav.json')).items.temas, 'Temas');
-    assert.ok(source('app/(root)/discover/page.tsx').includes('flattenNavItems'));
+    assert.ok(source('app/(root)/discover/page.tsx').includes('HubChildren'));
     assert.ok(source('app/robots.ts').includes("'/temas'"));
   });
 });
