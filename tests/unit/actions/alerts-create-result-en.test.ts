@@ -7,7 +7,7 @@ const { researchRequest, requireAuthenticatedUser, invalidate, locale } = vi.hoi
     invalidate: vi.fn(),
     locale: { value: 'en' },
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: locale.value }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: locale.value }) }), headers: async () => new Headers() }));
 vi.mock('@/lib/research/client', () => ({ researchRequest, jsonBody: JSON.stringify }));
 vi.mock('@/lib/cache/memoryTTL', () => ({ cachedFetch: (_key: string, fetcher: () => Promise<unknown>) => fetcher() }));
 vi.mock('@/lib/cache/requestCache', () => ({ requestCache: { invalidate } }));
