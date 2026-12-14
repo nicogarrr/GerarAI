@@ -1667,6 +1667,37 @@ class PortfolioBenchmarkOut(BaseModel):
     observations: int
 
 
+class PortfolioAccountingPositionOut(BaseModel):
+    ticker: str
+    currency: str
+    total_pnl: float | None
+    # selection/entry_exit/fx/dividends/fees/taxes en divisa base; None =
+    # desconocido (nunca 0 inventado).
+    components: dict[str, float | None]
+    reason: str | None
+    reasons: list[str]
+
+
+class PortfolioAccountingCoverageOut(BaseModel):
+    positions: int
+    with_total: int
+    reasons: dict[str, int]
+
+
+class PortfolioAccountingAttributionOut(BaseModel):
+    basis: str
+    period_start: str
+    period_end: str
+    base_currency: str
+    total_pnl: float | None
+    components: dict[str, float | None]
+    incomplete_components: list[str]
+    # Aportaciones − retiradas del periodo (no es P&L); None sin FX.
+    external_net_flow: float | None
+    coverage: PortfolioAccountingCoverageOut
+    positions: list[PortfolioAccountingPositionOut]
+
+
 class PortfolioCoverageOut(BaseModel):
     positions: int
     positions_with_price_history: int
@@ -1693,6 +1724,7 @@ class PortfolioIntelligenceOut(BaseModel):
     xray: list[PortfolioXrayRuleOut] = []
     attribution: PortfolioAttributionOut
     ledger_contribution: PortfolioLedgerContributionOut
+    accounting_attribution: PortfolioAccountingAttributionOut
     benchmark: PortfolioBenchmarkOut
     coverage: PortfolioCoverageOut
 
