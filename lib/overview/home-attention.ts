@@ -47,5 +47,11 @@ export function attentionDcaItems(data: DcaSignalsResponse, now = new Date()): A
         || Number(b.inPortfolio) - Number(a.inPortfolio)
         || Number(a.forming) - Number(b.forming)
         || b.signalDate.localeCompare(a.signalDate)
-        || a.symbol.localeCompare(b.symbol));
+        || a.symbol.localeCompare(b.symbol))
+    // Un mismo símbolo puede venir dos veces (cartera + seguimiento, o
+    // listados repetidos): en el centro de decisiones es UNA decisión.
+    // Tras ordenar, la primera aparición es la de mayor prioridad.
+    .filter((item, index, items) => items.findIndex(
+        (other) => other.symbol.toUpperCase() === item.symbol.toUpperCase(),
+    ) === index);
 }
