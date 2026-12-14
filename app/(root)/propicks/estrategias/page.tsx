@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { getStrategyVerdicts } from '@/lib/actions/strategy-lab.actions';
 import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
 import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
-import { parseStrategyAudits, parseStrategyPanel } from '@/lib/research/strategy-audit';
+import { parseStrategyAudits, parseStrategyPanel, type StrategyAudit } from '@/lib/research/strategy-audit';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
 import { DegradedState } from '@/components/ui/degraded-state';
@@ -33,11 +33,17 @@ export default async function EstrategiasPage() {
     const nd = t('propicks.audit.nd');
     const num = (v: number | null) => (v === null ? nd : f.formatNumber(v, { maximumFractionDigits: 2 }));
     const pct = (v: number | null) => (v === null ? nd : f.formatPercent(v));
-    // Último veredicto por estrategia (la lista llega más reciente primero),
-    // ordenado por Sharpe con el riesgo y la consistencia a la vista.
-    const latest = [...new Map(audits.map((a) => [a.key, a])).values()].sort(
+    // /verdicts llega en orden de creación descendente; as_of es el corte
+    // de datos. Como en compare_verdicts, la primera fila de cada clave
+    // gana completa, aunque falten métricas o cambie el pre-registro.
+    const latestByKey = new Map<string, StrategyAudit>();
+    for (const audit of audits) {
+        if (!latestByKey.has(audit.key)) latestByKey.set(audit.key, audit);
+    }
+    const latest = [...latestByKey.values()].sort(
         (a, b) => (a.metrics.sharpe === null ? 1 : 0) - (b.metrics.sharpe === null ? 1 : 0)
-            || (b.metrics.sharpe ?? 0) - (a.metrics.sharpe ?? 0),
+            || (b.metrics.sharpe ?? 0) - (a.metrics.sharpe ?? 0)
+            || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
     );
     // Sin veredictos, el vacio que explica que falta (DTB3) va ANTES de
     // objetivos: debajo, en movil la primera pantalla era solo el panel
