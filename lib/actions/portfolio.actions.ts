@@ -1388,6 +1388,15 @@ export type PortfolioWealth = {
     };
 };
 
+/** X-ray declarativo (GET /api/portfolio/xray): misma evaluación para la
+ * tarjeta de Cartera y la sección de Alertas. Solo lectura. */
+export type PortfolioXray = components['schemas']['PortfolioXrayOut'];
+
+export async function getPortfolioXray(): Promise<PortfolioXray> {
+    await requireAuthenticatedUser();
+    return researchRequest<PortfolioXray>('/api/portfolio/xray', { fast: true });
+}
+
 export async function getPortfolioWealth(params?: {
     feeFixedBase?: number;
     feeBps?: number;

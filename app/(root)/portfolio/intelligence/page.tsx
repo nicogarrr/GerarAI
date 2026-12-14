@@ -65,6 +65,9 @@ const XRAY_LABEL_KEYS: Record<string, { aviso: TranslationKey; ok: TranslationKe
   sector_unico: { aviso: 'portfolio.intelligence.xraySectorUnicoAviso', ok: 'portfolio.intelligence.xraySectorUnicoOk' },
   pais_unico: { aviso: 'portfolio.intelligence.xrayPaisUnicoAviso', ok: 'portfolio.intelligence.xrayPaisUnicoOk' },
   solapamiento_indirecto: { aviso: 'portfolio.intelligence.xraySolapamientoAviso', ok: 'portfolio.intelligence.xraySolapamientoOk' },
+  cuenta_unica: { aviso: 'portfolio.intelligence.xrayCuentaUnicaAviso', ok: 'portfolio.intelligence.xrayCuentaUnicaOk' },
+  precio_obsoleto: { aviso: 'portfolio.intelligence.xrayPrecioObsoletoAviso', ok: 'portfolio.intelligence.xrayPrecioObsoletoOk' },
+  efectivo_ocioso: { aviso: 'portfolio.intelligence.xrayEfectivoOciosoAviso', ok: 'portfolio.intelligence.xrayEfectivoOciosoOk' },
 };
 
 // Etiqueta del horizonte guardado en el perfil, reutilizada de Ajustes.
@@ -355,14 +358,16 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
           <p className="mb-2 text-gray-300">{ti('portfolio.intelligence.xrayTitle')}</p>
           <ul className="space-y-1">
             {data.xray.map((rule) => (
-              <li className={rule.status === 'aviso' ? 'flex items-start gap-2 text-gray-400' : 'flex items-start gap-2 text-gray-400'} key={rule.id}>
+              <li className={rule.status === 'aviso' ? `flex items-start gap-2 ${rule.severity === 'high' ? 'text-red-300' : 'text-teal-200'}` : 'flex items-start gap-2 text-gray-400'} key={rule.id}>
                 {rule.status === 'aviso' ? <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /> : null}
                 <span>
-                  {ti(xrayLabelKey(rule.id, rule.status), {
-                    subject: rule.subject ?? 'N/D',
-                    value: rule.value == null ? 'N/D' : pct(rule.value),
-                    threshold: pct(rule.threshold),
-                  })}
+                  {rule.value == null
+                    ? ti('portfolio.intelligence.xraySinDatos')
+                    : ti(xrayLabelKey(rule.id, rule.status), {
+                        subject: rule.subject ?? '',
+                        value: rule.unit === 'days' ? f.formatNumber(rule.value, { maximumFractionDigits: 0 }) : pct(rule.value),
+                        threshold: rule.unit === 'days' ? f.formatNumber(rule.threshold, { maximumFractionDigits: 0 }) : pct(rule.threshold),
+                      })}
                 </span>
               </li>
             ))}

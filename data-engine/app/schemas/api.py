@@ -1579,9 +1579,21 @@ class PortfolioRiskOut(BaseModel):
 class PortfolioXrayRuleOut(BaseModel):
     id: str
     status: str
+    # Aditivo: severidad derivada del valor (none/medium/high), sujetos
+    # afectados (p. ej. tickers con precio obsoleto) y unidad del valor.
+    severity: str = "none"
     subject: str | None = None
+    subjects: list[str] = []
     value: float | None = None
     threshold: float
+    unit: str = "ratio"
+
+
+class PortfolioXrayOut(BaseModel):
+    enabled: bool
+    as_of: date
+    base_currency: str
+    rules: list[PortfolioXrayRuleOut] = []
 
 
 class PortfolioLookthroughSourceOut(BaseModel):
