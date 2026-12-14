@@ -491,15 +491,15 @@ def test_dca_texts_in_both_languages():
 
 
 def test_portfolio_texts_in_both_languages():
-    assert "En cartera con un peso del 12.5%." in _score(held=True, portfolio_weight_pct=12.5).why
+    assert "En cartera con un peso del 12.5% sobre la renta variable, sin caja." in _score(held=True, portfolio_weight_pct=12.5).why
     assert "En cartera." in _score(held=True).why
     assert "No está en cartera." in _score(held=False).why
     assert not any("cartera" in w.lower() for w in _score(held=None).why)
     en = _score(held=True, portfolio_weight_pct=12.5, language="en")
-    assert "In portfolio with a 12.5% weight." in en.why
+    assert "In portfolio with a 12.5% weight of equities, excluding cash." in en.why
     assert "The portfolio weight already exceeds 10%: adding more would concentrate risk." in en.risks
     assert "Not in the portfolio." in _score(held=False, language="en").why
-    assert "En cartera con un peso del 12.5%" in [s.detail for s in _score(held=True, portfolio_weight_pct=12.5).sources if s.kind == "cartera"]
+    assert "En cartera con un peso del 12.5% sobre la renta variable, sin caja" in [s.detail for s in _score(held=True, portfolio_weight_pct=12.5).sources if s.kind == "cartera"]
 
 
 def test_rag_citations_are_listed_only_with_their_detail():
