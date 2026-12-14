@@ -21,10 +21,11 @@ def test_daily_missing_total_does_not_claim_change(monkeypatch, english, unknown
     monkeypatch.setattr(tools, "local_today", lambda: date(2026, 11, 1))
     latest = SimpleNamespace(id=1, portfolio_id=1, base_currency="EUR", total_value_base=None,
                              snapshot_date=date(2026, 11, 1), daily_return=Decimal("0.1"))
-    previous = SimpleNamespace(total_value_base=Decimal("100"))
+    previous = SimpleNamespace(portfolio_id=1, total_value_base=Decimal("100"))
     db = Mock()
     db.scalars.return_value.all.return_value = [1]  # una sola cartera con foto
-    db.scalar.side_effect = [latest, previous]
+    # P12: última y anterior llegan en lote (rn=1 y rn=2), una consulta.
+    db.execute.return_value.all.return_value = [(latest, 1), (previous, 2)]
     answer = tools._daily_change_answer(db, 1).answer
     assert unknown in answer
     assert "0,00 €" not in answer and "0.00 €" not in answer
