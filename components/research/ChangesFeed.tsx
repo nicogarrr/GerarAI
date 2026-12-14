@@ -9,6 +9,7 @@ import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { isValidCurrencyCode } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { metricLabel } from '@/lib/research/metric-labels';
+import { etiquetaValor } from '@/lib/labels';
 import { changeHeadlineCopy, changeSummaryText, changeTypeLabel } from '@/lib/research/change-copy';
 import { groupReviews } from '@/lib/research/review-groups';
 import { buildChangeEvents, isOpenReview, paginate, type ChangeDirection, type ChangeEvent, type EventAlert, type EventReview } from '@/lib/research/change-events';
@@ -27,7 +28,7 @@ const DIRECTION_KEY: Record<ChangeDirection, TranslationKey> = {
   mixed: 'research.changesFeed.directionMixed',
   none: 'research.changesFeed.directionNone',
 };
-/** Severidad de la alerta del backend (critical/high/medium/low/info) -> texto (es/en); otra pasa tal cual. */
+/** Severidad de la alerta del backend (critical/high/medium/low/info) -> texto (es/en); otra se humaniza, nunca en crudo. */
 const SEVERITY_KEY: Record<string, TranslationKey> = {
   critical: 'home.severity.critical',
   high: 'home.severity.high',
@@ -203,7 +204,7 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
                 id={open && (lead || event.alerts[0]?.id !== a.id) ? `thesis-alert-${a.id}` : undefined}
                 tabIndex={-1}
                 key={`a${a.id}`}
-              ><span className="text-gray-500">{t('research.changesFeed.alertMeta', { severity: Object.hasOwn(SEVERITY_KEY, a.severity) ? t(SEVERITY_KEY[a.severity]) : a.severity, date: dateTime(a.created_at) })}</span><br />{a.message}</p>
+              ><span className="text-gray-500">{t('research.changesFeed.alertMeta', { severity: Object.hasOwn(SEVERITY_KEY, a.severity) ? t(SEVERITY_KEY[a.severity]) : etiquetaValor(a.severity, locale), date: dateTime(a.created_at) })}</span><br />{a.message}</p>
             ))}
           </div>
         </details>
