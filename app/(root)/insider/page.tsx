@@ -134,7 +134,7 @@ export default async function InsiderPage({ searchParams }: PageProps) {
                 <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{t('insider.header.title')}</h1>
             </header>
             {futureNotice ? (
-                <p role="status" className="-mt-3 text-sm text-amber-300">{futureNotice}</p>
+                <p role="status" className="-mt-3 text-sm text-gray-400">{futureNotice}</p>
             ) : null}
 
             {!ticker ? (
