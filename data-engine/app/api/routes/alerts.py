@@ -537,14 +537,14 @@ def _alert_relations(db, alerts, companies=None, events=None):
 
 def _triage_rows(alerts, companies, events, relevance=None):
     """Descartar noticias ajenas antes de contar y paginar."""
+    from app.services.alert_triage import TRIAGED_NEWS_TYPES
+
     relevance = {} if relevance is None else relevance
     rows = []
     for alert in alerts:
         company = companies.get(alert.company_id)
         event = events.get((alert.metadata_ or {}).get("news_event_id"))
-        if event and company and alert.alert_type in (
-            "tracked_news", "news_material_update", "news", "news_alert",
-        ):
+        if event and company and alert.alert_type in TRIAGED_NEWS_TYPES:
             from app.api.routes.news import _is_off_topic
 
             key = (event.id, company.id)

@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlparse
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -148,7 +148,12 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
         return False
     # Host real, no subcadena: «sec.gov» en un parámetro de una URL ajena
     # no acredita procedencia primaria ni salta el gate de relevancia.
-    host = (urlparse(event.url or "").hostname or "").lower()
+    try:
+        host = (urlparse(event.url or "").hostname or "").lower()
+    except ValueError:
+        # Un enlace antiguo ilegible no acredita un emisor ni debe
+        # interrumpir la bandeja: aplicar el resto del filtro.
+        host = ""
     if host == "sec.gov" or host.endswith(".sec.gov"):
         return False
     if (event.source or "").lower() == "manual" or metadata.get("public") is False:
