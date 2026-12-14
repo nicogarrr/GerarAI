@@ -72,6 +72,23 @@ export function safetyMargin(price: number | null, currency: string | null, fair
   return (fair.value - major) / fair.value;
 }
 
+/** Margen ya calculado (tesis, ProPicks, histórico): solo es señal dentro
+ *  de la banda 0,2x–5x, es decir margen en [-400 %, +80 %]. Fuera (AMD
+ *  -779,5 %, PRM +96 % a 27x) no se publica el porcentaje. */
+export function plausibleSafetyMargin(margin: number | null | undefined): number | null {
+  if (typeof margin !== 'number' || !Number.isFinite(margin)) return null;
+  if (margin < -4 * (1 + 1e-9) || margin > 0.8 * (1 + 1e-9)) return null;
+  return margin;
+}
+
+/** Potencial (V-P)/P en % ya calculado: banda 0,2x–5x = [-80 %, +400 %].
+ *  Fuera (PRM +2.606 %) no se publica. */
+export function plausibleUpsidePct(pct: number | null | undefined): number | null {
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
+  if (pct < -80 * (1 + 1e-9) || pct > 400 * (1 + 1e-9)) return null;
+  return pct;
+}
+
 /** Display floor for a safety margin: below -100 % it reads "≤ -100 %". */
 export const SAFETY_MARGIN_DISPLAY_FLOOR = -1;
 export function boundedSafetyMargin(margin: number): { value: number; capped: boolean } {
