@@ -5,8 +5,10 @@ import { createTranslator } from '../i18n/translate.ts';
 // disponibilidades distintas: sin base de coste no hay rentabilidad (N/D), pero
 // el valor sigue siendo válido si su conversión existe.
 export type HoldingDisplayInput = {
-    cost: number;
-    value: number;
+    cost: number | null;
+    value: number | null;
+    /** Si viaja y es null no hay G/P que pintar aunque haya coste. */
+    gainPercent?: number | null;
     valueMissing: boolean;
     fxMissing: boolean;
     quoteMissing?: boolean;
@@ -28,8 +30,8 @@ export function holdingDisplayMode(h: HoldingDisplayInput): HoldingDisplayMode {
     // guardado (rancio) con su peso sobre un total que ya la excluía (A21).
     if (h.valuationHold) return 'na';
     const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
-    if (h.cost > 0 && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
-    if (!h.valueMissing && h.value > 0) return 'value';
+    if (h.cost !== null && h.cost > 0 && h.gainPercent !== null && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
+    if (!h.valueMissing && h.value !== null && h.value > 0) return 'value';
     return 'na';
 }
 
