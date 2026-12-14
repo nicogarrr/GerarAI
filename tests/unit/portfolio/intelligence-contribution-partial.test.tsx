@@ -54,6 +54,7 @@ function build(n: number, weightOf: (i: number) => number | null = (i) => i, pnl
     concentration: { herfindahl: 0.1, top_1: 0.1, top_3: 0.3, top_5: 0.5 },
     coverage: { positions: n, positions_with_full_horizon: n, positions_with_price_history: n, price_history_window_percent: 100, snapshot_returns: 10 },
     ledger_contribution: { base_currency: 'EUR', coverage: { positions: n, with_contribution: n }, positions: tickers.map((ticker, i) => ({ ticker, start_value: 1, end_value: 2, net_invested: 3, income: 4, contribution_pnl: pnlOf(i + 1), contribution_share: 0.01, reason: null })), total_pnl: null },
+    accounting_attribution: { basis: 'ledger_fifo_accounting_v1', period_start: '2021-12-03', period_end: '2026-12-03', base_currency: 'EUR', total_pnl: null, components: { selection: null, entry_exit: null, fx: null, dividends: null, fees: null, taxes: null }, incomplete_components: ['selection', 'entry_exit', 'fx', 'dividends', 'fees', 'taxes'], external_net_flow: null, coverage: { positions: n, with_total: 0, reasons: { missing_ledger: n } }, positions: [] },
     performance: { annualized_return: 0.1, trace: { status: 'ok' }, twr: 0.1, twr_is_exact: true, xirr: 0.1 },
     risk: { beta: 1, calmar: 1, correlation_min_observations: 30, correlation_observations: observations, correlations, cvar_95: 0, max_drawdown: 0, sharpe: 1, sortino: 1, var_95: 0, volatility: 0.1 },
     xray: [],
