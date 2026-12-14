@@ -953,7 +953,7 @@
       "coverage": "cobertura {percent}",
       "partialCoverage": "parcial: menos del 90 % de categorías con evidencia",
       "unevaluatedTitle": "Consideradas y no puntuadas",
-      "version": "Método {version}",
+      "version": "Método de evidencia v{version}",
       "link": "Ver la política completa en Metodología"
     },
     "ranking": {
@@ -1607,7 +1607,10 @@
     "fPeriod": "Periodo",
     "fUrl": "URL",
     "fText": "Texto",
-    "optUserText": "Texto aportado por el usuario"
+    "optUserText": "Texto aportado por el usuario",
+    "optUrl": "Página web",
+    "typeSecFiling": "Documento SEC",
+    "typeEarningsCall": "Llamada de resultados"
   },
   "auditDetail": {
     "viewThesis": "Ver tesis",
