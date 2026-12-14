@@ -27,6 +27,7 @@ import { clearOnboardingComplete, isOnboardingComplete, markOnboardingComplete, 
 import { importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
+import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
 import {
     DEFAULT_HOME_LAYOUT, HOME_VIEWS, homePresetLayout, isDefaultHomeLayout, moveHomeBlock,
@@ -1508,6 +1509,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                             {stock.priceKind === 'close' && (
                                                 <div className="text-sm text-gray-500">{stock.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(stock.priceAsOf) }) : t('home.watchlist.closeNoDate')}</div>
                                             )}
+                                            <div><PriceProvenanceLine align="end" provenance={{ source: stock.priceSource, date: stock.priceAsOf, timestamp: stock.priceTimestamp, registeredAt: stock.priceRegisteredAt }} /></div>
                                             {stock.changePercent != null && (
                                                 <div className={`text-sm ${changeToneClass(stock.changePercent)}`}>
                                                     {formatPercent(stock.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
