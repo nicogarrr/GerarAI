@@ -329,3 +329,19 @@ describe('PortfolioTabs: cabecera con coste pendiente de revisión', () => {
         expect(screen.getAllByText(/no incluye las demás/).length).toBeGreaterThan(0);
     });
 });
+
+describe('Cartera móvil: pestañas sin solape', () => {
+    it('las 8 pestañas no se comprimen: etiqueta completa y tira desplazable', async () => {
+        await renderTabs();
+        const tabs = screen.getAllByRole('tab');
+        expect(tabs).toHaveLength(8);
+        for (const tab of tabs) {
+            expect(tab.className).toContain('shrink-0');
+            expect(tab.className).toContain('flex-none');
+            expect(tab.className).toContain('whitespace-nowrap');
+            expect(tab.className).toContain('min-h-11');
+        }
+        // Sin envoltorio region enfocable que no desplazaba nada.
+        expect(screen.queryByRole('region', { name: 'Secciones de la cartera' })).not.toBeInTheDocument();
+    });
+});
