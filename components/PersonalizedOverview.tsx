@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Eye, SlidersHorizontal, Wallet } from 'lucide-react';
-import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
@@ -115,6 +114,10 @@ interface OnboardingStepsProps {
     /** undefined = cargando; null = lectura fallida/N/D; array = tesis guardadas. */
     thesisTickers: string[] | null | undefined;
     visited: VisitState;
+    /** Lecturas de los pasos aún en vuelo: no se pinta la tarjeta hasta
+     *  saber si el alta ya está hecha (si no, a un usuario dado de alta le
+     *  parpadea «Primeros pasos» en cada carga hasta que resuelven). */
+    readingsPending?: boolean;
     /** Solo cuando alguna lectura de los pasos falló: reintenta solo esas. */
     onRetryFailedReads?: () => void;
 }
@@ -137,6 +140,7 @@ function OnboardingSteps({
     alertCount,
     thesisTickers,
     visited,
+    readingsPending = false,
     onRetryFailedReads,
 }: OnboardingStepsProps) {
     const t = useT();
@@ -289,6 +293,12 @@ function OnboardingSteps({
     // tarjeta se muestra en esta sesión aunque los pasos estén completados;
     // sin esto, el efecto de abajo la retiraría al instante.
     const [reshown, setReshown] = useState(false);
+    // Una vez pintada, un reintento de lectura no la esconde: solo se
+    // retiene antes de la primera resolución, que es cuando parpadearía.
+    const [shownOnce, setShownOnce] = useState(false);
+    useEffect(() => {
+        if (!readingsPending) setShownOnce(true);
+    }, [readingsPending]);
     const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
     useIsoLayoutEffect(() => {
@@ -330,6 +340,9 @@ function OnboardingSteps({
      
 
     if (dismissed) return null;
+    // Sin parpadeo de falso onboarding: mientras las lecturas resuelven no
+    // se sabe si la tarjeta toca; la vuelta desde Ayuda sí la muestra ya.
+    if (readingsPending && !reshown && !shownOnce) return null;
 
     return (
         <Card>
@@ -426,11 +439,8 @@ function OnboardingSteps({
 
 /**
  * Esqueleto de «Tu cartera hoy» con la MISMA estructura que la tarjeta con
- * posiciones (desglose, fila de G/P, nota, rejilla de hasta 4 posiciones y
- * enlace) y las mismas clases de rejilla, para que el hueco reservado crezca
- * igual por breakpoint. Con 5 filas fijas (≈330 px) la tarjeta real medía
- * ≈850 px a 375 px y ≈580 px en escritorio, y empujaba el resto del inicio:
- * CLS 0,16 en móvil (barrido del 29-oct-2026).
+ * posiciones (resumen de total y G/P, nota, rejilla de hasta 4 posiciones
+ * y enlace), para que el hueco reservado crezca igual por breakpoint.
  */
 function PortfolioCardSkeleton() {
     const t = useT();
@@ -438,15 +448,9 @@ function PortfolioCardSkeleton() {
         <div data-testid="portfolio-skeleton">
             <span className="sr-only" role="status">{t('common.states.loading')}</span>
             <div aria-hidden="true" className="space-y-5">
-                <div className="surface-card rounded-xl border border-gray-700/50 bg-surface-1 p-4">
-                    <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
-                        {Array.from({ length: 4 }).map((_, index) => (
-                            <div key={index}>
-                                <Skeleton className="h-5 w-28" />
-                                <Skeleton className="mt-1 h-7 w-32" />
-                            </div>
-                        ))}
-                    </div>
+                <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-5 w-36" />
+                    <Skeleton className="h-8 w-32" />
                 </div>
                 <Skeleton className="h-10 w-full sm:h-5" />
                 <Skeleton className="h-4 w-2/3" />
@@ -1056,7 +1060,22 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                     <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
                 ) : portfolioSummary && portfolioSummary.holdings.length > 0 ? (
                     <div className="space-y-5">
-                        <PortfolioValueBreakdown summary={portfolioSummary} />
+                        {/* Inicio es resumen: total y G/P. El desglose
+                            (posiciones brutas, caja, deuda de margen) vive
+                            en Cartera; repetirlo aquí duplicaba la misma
+                            pantalla en dos hubs. La fecha de valoración y
+                            el aviso de FX parcial sí se quedan: sin ellos
+                            el total se leería como completo y actual. */}
+                        <div className="flex items-center justify-between gap-3 text-base">
+                            <span className="text-gray-300">{t('portfolio.summary.totalValue')}{portfolioSummary.status === 'incomplete_fx' ? t('portfolio.breakdown.partialSuffix') : ''}</span>
+                            <span data-private-amount className="text-xl font-bold tabular-nums text-gray-50 sm:text-2xl">{formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)}</span>
+                        </div>
+                        {portfolioSummary.valuedAt ? (
+                            <p className="text-sm text-gray-500" data-testid="portfolio-valued-at">{t('portfolio.summary.valuedAt', { time: formatUserDateTime(portfolioSummary.valuedAt) })}</p>
+                        ) : null}
+                        {portfolioSummary.status === 'incomplete_fx' ? (
+                            <p className="text-sm text-amber-300">{t(portfolioSummary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: portfolioSummary.missingFx.length })}</p>
+                        ) : null}
                         <div className="flex items-center justify-between gap-3 text-base">
                             <span className="text-gray-300">{t('home.portfolio.gainLoss')}</span>
                             <span className={`text-lg font-bold tabular-nums ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
@@ -1204,6 +1223,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             alertCount={alertsLoading || alertsError ? null : alertsTotal}
             thesisTickers={thesisTickers}
             visited={visited}
+            readingsPending={portfolioLoading || watchlistLoading || alertsLoading || thesisTickers === undefined}
             onRetryFailedReads={stepsFailedReads ? retryFailedSteps : undefined}
         />
     );
