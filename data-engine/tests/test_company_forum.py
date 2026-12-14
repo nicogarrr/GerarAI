@@ -221,14 +221,19 @@ def test_migration_additive_and_non_destructive(sessions):
         migration.upgrade()
         for model in (CompanyPost, CompanyPostReport):
             table = model.__table__
-            assert set(table.c.keys()) == {c["name"] for c in sa.inspect(conn).get_columns(table.name)}
-            assert {i.name for i in table.indexes} == {i["name"] for i in sa.inspect(conn).get_indexes(table.name)}
+            # 0184 añade thesis_version_id/evidence_url sobre el esquema 0180.
+            assert set(table.c.keys()) - {"thesis_version_id", "evidence_url"} == {c["name"] for c in sa.inspect(conn).get_columns(table.name)}
+            assert {i.name for i in table.indexes} - {"ix_company_posts_thesis_version_id"} == {i["name"] for i in sa.inspect(conn).get_indexes(table.name)}
         actor = Tenant(external_id="account-test")
         db.add(actor)
         db.flush()
         db.info.update(tenant_id=actor.id, user_id="account-test")
-        db.add(CompanyPost(company_id=1, user_id="account-test", author_username="norte", body=TEXT))
-        db.flush()
+        # Esquema 0180 (sin columnas 0184): insertar sin pasar por el modelo.
+        conn.exec_driver_sql(
+            "INSERT INTO company_posts (tenant_id, user_id, company_id, is_reply,"
+            " author_username, body, status, created_at, updated_at) VALUES"
+            " (?, 'account-test', 1, 0, 'norte', ?, 'visible',"
+            " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (actor.id, TEXT))
         with pytest.raises(RuntimeError, match="publicaciones"):
             migration.downgrade()
         assert db.scalar(sa.select(CompanyPost.body)) == TEXT
