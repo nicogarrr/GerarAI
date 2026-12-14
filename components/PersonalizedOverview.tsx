@@ -1428,7 +1428,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             key={item.id}
                         >
                             <div className="flex flex-wrap items-center gap-2">
-                                {(item.severity === 'critical' || item.severity === 'high') && <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge>}
+                                {/* Severidad solo con titular o fuente que la respalde:
+                                    sin ninguno no se llama «crítica» en Inicio; queda el
+                                    resumen honesto con su fecha (auditoría móvil 2026-12-14). */}
+                                {(item.severity === 'critical' || item.severity === 'high') && (copy.sourceHeadline || sourceLabel) ? <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge> : null}
                                 {sourceLabel ? <Badge variant="outline">{t('home.opportunities.source', { label: sourceLabel })}</Badge> : null}
                                 <span className="text-sm text-gray-500">{formatUserDateTime(item.createdAt)}</span>
                             </div>
