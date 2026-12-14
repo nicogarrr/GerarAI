@@ -1235,7 +1235,13 @@
     "accountingReason_unclassified_cash": "unclassified cash movement",
     "accountingReason_oversell": "sales above purchases",
     "accountingReason_foreign_currency_trade": "trades in another currency",
-    "accountingReasonFallback": "insufficient data"
+    "accountingReasonFallback": "insufficient data",
+    "xrayCuentaUnicaAviso": "The {subject} account holds {value} of the portfolio, above {threshold}.",
+    "xrayCuentaUnicaOk": "No account is above {threshold} (largest, {subject}: {value}).",
+    "xrayPrecioObsoletoAviso": "The {subject} price is {value} days old, above {threshold} days.",
+    "xrayPrecioObsoletoOk": "No price is more than {threshold} days old.",
+    "xrayEfectivoOciosoAviso": "Uninvested cash is {value}, above {threshold}.",
+    "xrayEfectivoOciosoOk": "Uninvested cash is not above {threshold}."
   },
   "ledgerRejection": {
     "deleteInsufficient": "It can't be deleted: a later sale would be left without shares. Delete or fix that sale first.",
@@ -1522,5 +1528,23 @@
     "fxMissing": "Totals exclude {n} balance(s) for exchange rate",
     "review": "Review →",
     "positions": "See positions →"
+  },
+  "xray": {
+    "title": "Portfolio X-ray",
+    "alertsTitle": "Portfolio X-ray",
+    "openPortfolio": "Open portfolio →",
+    "severityMedium": "Medium",
+    "severityHigh": "High",
+    "posicion_unica": "{subject} is {value} of the portfolio (threshold {threshold}).",
+    "divisa_unica": "{value} is in {subject}, not your base currency (threshold {threshold}).",
+    "sector_unico": "The {subject} sector holds {value} (threshold {threshold}).",
+    "pais_unico": "{subject} holds {value} of the portfolio (threshold {threshold}).",
+    "cuenta_unica": "The {subject} account holds {value} of the portfolio (threshold {threshold}).",
+    "precio_obsoleto": "{subject} price is {value} days old (threshold {threshold} days).",
+    "efectivo_ocioso": "Uninvested cash is {value} of the portfolio (threshold {threshold}).",
+    "solapamiento_indirecto": "Known exposure to {subject}: {value} (threshold {threshold}).",
+    "detail": "Severity {severity}. Measured {value} against a {threshold} threshold. Indicative diversification thresholds, not a buy or sell recommendation.",
+    "detailSubjects": "Affects: {subjects}.",
+    "detailMethod": "Computed on read from your stored positions, cash and price dates; it creates no alerts or orders."
   }
 }
