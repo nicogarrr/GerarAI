@@ -167,6 +167,23 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
                                 ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
                                 : ti('portfolio.tearsheetExtra.insufficientNote', { n: verifiedSnapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
                         </p>
+                        {verifiedSnapshotCount !== null && (
+                            <div className="mt-2" data-testid="tearsheet-history-progress">
+                                <div
+                                    className="h-1.5 overflow-hidden rounded-full bg-gray-800"
+                                    role="progressbar"
+                                    aria-valuenow={Math.min(verifiedSnapshotCount, MIN_SESSIONS_FOR_RISK_STATS)}
+                                    aria-valuemin={0}
+                                    aria-valuemax={MIN_SESSIONS_FOR_RISK_STATS}
+                                    aria-label={ti('portfolio.tearsheetExtra.historyProgress', { n: Math.min(verifiedSnapshotCount, MIN_SESSIONS_FOR_RISK_STATS), min: MIN_SESSIONS_FOR_RISK_STATS })}
+                                >
+                                    <div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.min(100, (verifiedSnapshotCount / MIN_SESSIONS_FOR_RISK_STATS) * 100)}%` }} />
+                                </div>
+                                <p className="mt-1 text-sm text-gray-400">
+                                    {ti('portfolio.tearsheetExtra.historyProgress', { n: Math.min(verifiedSnapshotCount, MIN_SESSIONS_FOR_RISK_STATS), min: MIN_SESSIONS_FOR_RISK_STATS })}
+                                </p>
+                            </div>
+                        )}
                         {userId ? <TwrRebuildSection userId={userId} /> : null}
                     </>
                 )}
