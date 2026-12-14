@@ -5550,7 +5550,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Drift Analysis */
+        /**
+         * Drift Analysis
+         * @description Deriva frente a objetivos; ``min_trade_base`` es el minimo del broker
+         *     para el asignador de la cuota hacia objetivos infraponderados.
+         */
         get: operations["drift_analysis_api_plan_drift_get"];
         put?: never;
         post?: never;
@@ -7191,6 +7195,31 @@ export interface paths {
         get: operations["metric_coverage_api_screeners_metric_coverage_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/screeners/pro-score/validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Pro Score
+         * @description IC/RankIC/cuantiles/decaimiento de un panel pro_score t -> t+1.
+         *
+         *     Sin panel historico persistido todavia: el llamante aporta las
+         *     observaciones (senal en t, entrada en t+1 o despues, precios de salida
+         *     por horizonte) y el servidor calcula los retornos forward. Las filas
+         *     con entrada el mismo dia de la senal se descartan por fuga temporal.
+         */
+        post: operations["validate_pro_score_api_screeners_pro_score_validation_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12714,6 +12743,38 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** FactorObservation */
+        FactorObservation: {
+            /** Entry Date */
+            entry_date: string;
+            /** Entry Price */
+            entry_price: number;
+            /** Exit Prices */
+            exit_prices: {
+                [key: string]: number;
+            };
+            /** Score */
+            score: number;
+            /** Signal Date */
+            signal_date: string;
+            /** Ticker */
+            ticker: string;
+        };
+        /** FactorValidationRequest */
+        FactorValidationRequest: {
+            /**
+             * Min Names
+             * @default 10
+             */
+            min_names: number;
+            /** Observations */
+            observations: components["schemas"]["FactorObservation"][];
+            /**
+             * Quantiles
+             * @default 5
+             */
+            quantiles: number;
+        };
         /** FeedCreate */
         FeedCreate: {
             /**
@@ -16428,6 +16489,7 @@ export interface components {
         PortfolioTearsheetOut: {
             exposure: components["schemas"]["TearsheetExposureOut"] | null;
             metrics: components["schemas"]["TearsheetMetricsOut"] | null;
+            performance?: components["schemas"]["TearsheetPerformanceOut"] | null;
             qualification: components["schemas"]["TearsheetQualificationOut"] | null;
             /**
              * Status
@@ -18555,6 +18617,39 @@ export interface components {
             win_rate: number | null;
             /** Worst Day */
             worst_day: number | null;
+        };
+        /**
+         * TearsheetPerformanceOut
+         * @description TWRR frente a MWRR/XIRR del tramo continuo (hueco comparable 4).
+         */
+        TearsheetPerformanceOut: {
+            /** Base Currency */
+            base_currency: string | null;
+            /** Days */
+            days: number | null;
+            /** End Date */
+            end_date: string | null;
+            /** Method */
+            method: string;
+            /** Mwrr Xirr */
+            mwrr_xirr: number | null;
+            /** Net External Flow Base */
+            net_external_flow_base: number | null;
+            /** Reason */
+            reason: string | null;
+            /** Start Date */
+            start_date: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "insufficient_data";
+            /** Timing Effect */
+            timing_effect: number | null;
+            /** Twrr Annualized */
+            twrr_annualized: number | null;
+            /** Twrr Cumulative */
+            twrr_cumulative: number | null;
         };
         /** TearsheetQualificationOut */
         TearsheetQualificationOut: {
@@ -34248,7 +34343,9 @@ export interface operations {
     };
     drift_analysis_api_plan_drift_get: {
         parameters: {
-            query?: never;
+            query?: {
+                min_trade_base?: number;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
@@ -38508,6 +38605,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScreenerMetricCoverageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_pro_score_api_screeners_pro_score_validation_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactorValidationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
