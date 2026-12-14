@@ -22,8 +22,8 @@ type ChangesResponse = {
   items?: Record<
     string,
     {
-      price: number;
-  currency: string;
+      price: number | null;
+      currency: string | null;
       change: number | null;
       change_pct: number | null;
       previous_close: number | null;
@@ -51,10 +51,10 @@ export async function fetchDatedChanges(symbols: string[]): Promise<Record<strin
       if (typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0) continue;
       out[symbol.toUpperCase()] = {
         price: item.price,
-        currency: item.currency,
-        change: item.change,
+        currency: item.currency ?? '',
+        change: typeof item.change === 'number' && Number.isFinite(item.change) ? item.change : null,
         changePercent: typeof item.change_pct === 'number' && Number.isFinite(item.change_pct) ? item.change_pct : null,
-        previousClose: item.previous_close,
+        previousClose: typeof item.previous_close === 'number' && Number.isFinite(item.previous_close) && item.previous_close > 0 ? item.previous_close : null,
         date: item.date,
         source: item.source ?? null,
         registeredAt: item.registered_at ?? null,
