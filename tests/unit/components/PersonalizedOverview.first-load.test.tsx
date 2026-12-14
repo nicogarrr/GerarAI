@@ -267,7 +267,9 @@ describe('PersonalizedOverview primera carga', () => {
         localStorage.setItem('gerarai:home-portfolio:u1', stored);
         render(<PersonalizedOverview userId="u1" />);
         expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
-        const card = screen.getByText(/5\.000,00\s*€/).closest('[data-slot="card"]') ?? screen.getByText(/5\.000,00\s*€/).parentElement!.parentElement!;
+        // Inicio ya no pinta el desglose de Cartera: el total vive directo en
+        // la tarjeta, así que se acota por su encabezado, no por ancestros.
+        const card = screen.getByRole('heading', { name: 'Tu cartera hoy' }).closest('div[class*="rounded"]')!;
         // La marca se acota a la tarjeta: la columna de prioridad lleva la suya propia.
         expect(within(card as HTMLElement).getByText(/Guardado de/)).toBeInTheDocument();
         await act(async () => respond('/api/home/portfolio', { data: null, error: 'ui.sectionError.generic' }));
