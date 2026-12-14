@@ -3886,6 +3886,43 @@ class CompanyPostReport(TenantOwnedMixin, Base, TimestampMixin):
     resolved: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class CompanyPostVote(TenantOwnedMixin, Base, TimestampMixin):
+    """Voto «útil» de un miembro a una opinión ajena. La reputación del autor
+    se deriva de estos votos sobre publicaciones visibles: no hay contador
+    guardado que pueda desincronizarse al ocultar, retirar o borrar cuenta."""
+    __tablename__ = "company_post_votes"
+    __table_args__ = (
+        UniqueConstraint("post_id", "tenant_id", name="uq_company_vote_tenant"),
+        Index("ix_company_votes_actor", "tenant_id", "user_id", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(160))
+    post_id: Mapped[int] = mapped_column(ForeignKey("company_posts.id", ondelete="CASCADE"))
+
+
+class CompanyForumSanction(Base, TimestampMixin):
+    """Pausa temporal para publicar en el foro, impuesta por el propietario.
+
+    Sin TenantOwnedMixin a propósito: la fila la crea el propietario sobre el
+    tenant sancionado (tenant_id es el sujeto, no el autor de la fila) y el
+    guard de escritura entre tenants la rechazaría. Toda lectura filtra por
+    el par (tenant_id, user_id) sancionado de forma explícita. Viaja en el
+    export del sancionado y su borrado de cuenta la purga por tenant_id.
+    """
+    __tablename__ = "company_forum_sanctions"
+    __table_args__ = (
+        Index("ix_company_sanctions_subject", "tenant_id", "user_id", "until"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(160))
+    post_id: Mapped[int | None] = mapped_column(
+        ForeignKey("company_posts.id", ondelete="SET NULL"), nullable=True)
+    until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(String(40), default="moderacion")
+
+
 class ThesisComment(TenantOwnedMixin, Base, TimestampMixin):
     """Comentario corto de un titular sobre una tesis PUBLICADA. Opinion no
     verificada: nunca entra en valoracion, puerta de publicacion ni texto."""

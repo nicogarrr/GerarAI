@@ -64,7 +64,27 @@
     "hubDiscoverEmpty": "Todavía no hay debate en la comunidad. Abre el primero desde la ficha de una empresa.",
     "hubActiveSummary": "{posts} comentarios de {authors} miembros en 30 días",
     "hubRecentTitle": "Comentarios recientes fuera de tus seguidas",
-    "hubIsReply": "respuesta"
+    "hubIsReply": "respuesta",
+    "helpful": "Útil",
+    "suspended": "Tu cuenta está en pausa en el foro por moderación. Puedes leer, pero no publicar hasta que termine la pausa.",
+    "authorContext": "@{author} · {points} puntos · {removed} retirados antes",
+    "suspend": "Retirar y pausar 7 días",
+    "suspendConfirm": "Se retira el comentario y el autor no podrá publicar en el foro durante 7 días.",
+    "suspendedUntil": "En pausa hasta el {date}"
+  },
+  "community": {
+    "me": "Tu reputación",
+    "myPoints": "{points} puntos · {level}",
+    "myPosts": "{count} comentarios visibles",
+    "levelMiembro": "Miembro",
+    "levelActivo": "Activo",
+    "levelReferente": "Referente",
+    "leaders": "Referentes de la comunidad",
+    "emptyLeaders": "Aún no hay votos «útil». Marca como útil el comentario que te aporte y su autor sumará reputación.",
+    "suspended": "Tu cuenta está en pausa en el foro hasta el {date}. Puedes leer, pero no publicar.",
+    "howItWorks": "La reputación suma los votos «útil» que reciben tus comentarios visibles. Los reportes ocultan y el propietario modera: sin enlaces, datos personales ni promesas de rentabilidad.",
+    "you": "Tú",
+    "postsCount": "{count} comentarios"
   },
   "labels": {
     "final": "generada · pendiente de aprobación",

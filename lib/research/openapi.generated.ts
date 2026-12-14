@@ -579,6 +579,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/behavior/patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Patterns */
+        get: operations["behavior_patterns_api_behavior_patterns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/behavior/sim-vs-real": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sim Vs Real */
+        post: operations["sim_vs_real_api_behavior_sim_vs_real_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bottlenecks": {
         parameters: {
             query?: never;
@@ -3089,6 +3123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discussion/hub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Forum Hub */
+        get: operations["forum_hub_api_discussion_hub_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discussion/posts/{post_id}/moderate": {
         parameters: {
             query?: never;
@@ -3153,6 +3204,23 @@ export interface paths {
         post?: never;
         /** Forum Delete */
         delete: operations["forum_delete_api_discussion__ticker__posts__post_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discussion/{ticker}/posts/{post_id}/helpful": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forum Vote Helpful */
+        post: operations["forum_vote_helpful_api_discussion__ticker__posts__post_id__helpful_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -12781,18 +12849,106 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** ForumHub */
+        ForumHub: {
+            /** Active */
+            active: components["schemas"]["ForumHubActive"][];
+            /** Followed */
+            followed: components["schemas"]["ForumHubFollowed"][];
+            /** Leaders */
+            leaders: components["schemas"]["ForumLeader"][];
+            me: components["schemas"]["ForumMe"];
+            /** Recent */
+            recent: components["schemas"]["ForumHubPost"][];
+        };
+        /** ForumHubActive */
+        ForumHubActive: {
+            /** Authors 30D */
+            authors_30d: number;
+            /** Last At */
+            last_at: string | null;
+            /** Posts 30D */
+            posts_30d: number;
+            /** Ticker */
+            ticker: string;
+        };
+        /** ForumHubFollowed */
+        ForumHubFollowed: {
+            /** Last At */
+            last_at: string | null;
+            /** Posts 30D */
+            posts_30d: number;
+            /** Posts Total */
+            posts_total: number;
+            /** Ticker */
+            ticker: string;
+        };
+        /** ForumHubPost */
+        ForumHubPost: {
+            /** Author */
+            author: string;
+            /** Author Level */
+            author_level: string;
+            /** Author Points */
+            author_points: number;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Helpful */
+            helpful: number;
+            /** Id */
+            id: number;
+            /** Is Reply */
+            is_reply: boolean;
+            /** Mine */
+            mine: boolean;
+            /** Ticker */
+            ticker: string;
+        };
+        /** ForumLeader */
+        ForumLeader: {
+            /** Author */
+            author: string;
+            /** Level */
+            level: string;
+            /** Mine */
+            mine: boolean;
+            /** Points */
+            points: number;
+            /** Posts */
+            posts: number;
+        };
+        /** ForumMe */
+        ForumMe: {
+            /** Level */
+            level: string;
+            /** Points */
+            points: number;
+            /** Posts */
+            posts: number;
+            /** Suspended Until */
+            suspended_until: string | null;
+        };
         /** ForumModerateIn */
         ForumModerateIn: {
             /**
              * Action
              * @enum {string}
              */
-            action: "restore" | "remove";
+            action: "restore" | "remove" | "suspend";
         };
         /** ForumPost */
         ForumPost: {
             /** Author */
             author: string;
+            /** Author Level */
+            author_level: string;
+            /** Author Points */
+            author_points: number;
             /** Body */
             body: string;
             /** Can Report */
@@ -12802,6 +12958,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Helpful */
+            helpful: number;
             /** Hidden */
             hidden: boolean;
             /** Id */
@@ -12815,6 +12973,8 @@ export interface components {
             reply_to: components["schemas"]["ForumPreview"] | null;
             /** Reported */
             reported: boolean;
+            /** Voted */
+            voted: boolean;
         };
         /** ForumPostIn */
         ForumPostIn: {
@@ -12853,6 +13013,12 @@ export interface components {
         };
         /** ForumReviewItem */
         ForumReviewItem: {
+            /** Author */
+            author: string;
+            /** Author Points */
+            author_points: number;
+            /** Author Removed */
+            author_removed: number;
             /** Body */
             body: string;
             /** Company Id */
@@ -12865,8 +13031,17 @@ export interface components {
             reports: {
                 [key: string]: number;
             };
+            /** Suspended Until */
+            suspended_until: string | null;
             /** Ticker */
             ticker: string;
+        };
+        /** ForumVoteResult */
+        ForumVoteResult: {
+            /** Helpful */
+            helpful: number;
+            /** Voted */
+            voted: boolean;
         };
         /** GemOut */
         GemOut: {
@@ -17390,6 +17565,13 @@ export interface components {
             /** Ranking Formula */
             ranking_formula: string | null;
         };
+        /** SimVsRealRequest */
+        SimVsRealRequest: {
+            /** Demo Rows */
+            demo_rows?: {
+                [key: string]: unknown;
+            }[];
+        };
         /** SimpleConsensus */
         SimpleConsensus: {
             /** Firms */
@@ -20862,6 +21044,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_patterns_api_behavior_patterns_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sim_vs_real_api_behavior_sim_vs_real_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimVsRealRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -26906,6 +27180,50 @@ export interface operations {
             };
         };
     };
+    forum_hub_api_discussion_hub_get: {
+        parameters: {
+            query?: {
+                tickers?: string | null;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForumHub"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     forum_moderate_api_discussion_posts__post_id__moderate_post: {
         parameters: {
             query?: never;
@@ -27127,6 +27445,51 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forum_vote_helpful_api_discussion__ticker__posts__post_id__helpful_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForumVoteResult"];
                 };
             };
             /** @description Validation Error */

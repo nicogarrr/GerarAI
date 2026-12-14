@@ -1,10 +1,11 @@
 'use client';
 
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, Trash2 } from 'lucide-react';
+import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, ThumbsUp, Trash2 } from 'lucide-react';
 
 import {
   deleteCompanyPost, getCompanyForum, publishCompanyPost, reportCompanyPost,
+  toggleHelpfulCompanyPost,
   type ForumFeed, type ForumPost, type ForumPreview,
 } from '@/lib/actions/company-forum.actions';
 import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-community.actions';
@@ -143,6 +144,16 @@ export function CompanyForum({ ticker, initial, username }: Props) {
     });
   }
 
+  function vote(post: ForumPost) {
+    if (!feed) return;
+    return run(async () => {
+      const result = await toggleHelpfulCompanyPost(ticker, post.id);
+      if (!result.ok) return setError(result.message);
+      setFeed({ ...feed, posts: feed.posts.map(item => item.id === post.id
+        ? { ...item, helpful: result.data.helpful, voted: result.data.voted } : item) });
+    });
+  }
+
   function report(post: ForumPost, reason: ThesisReportReason) {
     if (!feed) return;
     if (target?.id === post.id && draft.trim()) return finishDraft();
@@ -218,7 +229,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
       )}
       {feed && feed.posts.length > 0 && (
         <PostList posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}
-          reply={reply} load={load} remove={remove} report={report} />
+          reply={reply} load={load} remove={remove} report={report} vote={vote} />
       )}
       {feed?.next_before && <button className={action} type="button" disabled={busy}
         onClick={() => load(parent?.id ?? null, feed.next_before)}>{t('research.forum.more')}</button>}
@@ -226,7 +237,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
   );
 }
 
-function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remove, report }: {
+function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote }: {
   posts: ForumPost[];
   inThread: boolean;
   busy: boolean;
@@ -236,6 +247,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
   load: (id: number) => void;
   remove: (post: ForumPost) => void;
   report: (post: ForumPost, reason: ThesisReportReason) => void;
+  vote: (post: ForumPost) => void;
 }) {
   const t = useT();
   const fmt = useFormat();
@@ -251,7 +263,20 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
         <li key={post.id} className="py-4 first:pt-0 [overflow-wrap:anywhere]">
           <article aria-label={t('research.forum.by', { name: post.author })}>
             <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="text-sm font-semibold text-teal-300">@{post.author}</span>
+              <span className="text-sm font-semibold text-teal-300">@{post.author}
+                {post.author_points > 0 && (
+                  <span className="ml-2 font-normal text-gray-400">
+                    {t('research.community.myPoints', {
+                      points: post.author_points,
+                      level: t(post.author_level === 'referente'
+                        ? 'research.community.levelReferente'
+                        : post.author_level === 'activo'
+                          ? 'research.community.levelActivo'
+                          : 'research.community.levelMiembro'),
+                    })}
+                  </span>
+                )}
+              </span>
               <time className="text-xs text-gray-400" dateTime={post.created_at}>{fmt.formatUserDateTime(post.created_at)}</time>
             </header>
             {post.is_reply && !inThread && (
@@ -270,6 +295,11 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                 onClick={() => load(post.id)}>
                 <MessageCircle aria-hidden className="size-4" />
                 {post.replies ? t('research.forum.showReplies', { count: post.replies }) : t('research.forum.reply')}
+              </button>}
+              {!post.mine && !post.hidden && <button type="button" className={action}
+                aria-pressed={post.voted} disabled={busy} onClick={() => vote(post)}>
+                <ThumbsUp aria-hidden className="size-4" />
+                {t('research.forum.helpful')}{post.helpful > 0 ? ` ${post.helpful}` : ''}
               </button>}
               {post.mine ? <button type="button" className={action} disabled={busy}
                 onClick={() => setPrompt({ kind: 'delete', id: post.id })}>

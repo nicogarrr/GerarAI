@@ -8,7 +8,7 @@ import type { ForumFeed, ForumPost } from '@/lib/actions/company-forum.actions';
 
 const forum = vi.hoisted(() => ({
   publishCompanyPost: vi.fn(), getCompanyForum: vi.fn(), reportCompanyPost: vi.fn(),
-  deleteCompanyPost: vi.fn(), moderateCompanyPost: vi.fn(),
+  deleteCompanyPost: vi.fn(), moderateCompanyPost: vi.fn(), toggleHelpfulCompanyPost: vi.fn(),
 }));
 const other = vi.hoisted(() => ({ updateUsername: vi.fn(), moderateThesisComment: vi.fn() }));
 vi.mock('@/lib/actions/company-forum.actions', () => forum);
@@ -18,6 +18,7 @@ vi.mock('@/lib/actions/thesis-community.actions', () => other);
 const post: ForumPost = {
   id: 8, author: 'norte', body: '¿Ha cambiado el margen?', replies: 1, hidden: false, mine: false,
   can_report: true, reported: false, created_at: '2026-12-01T10:00:00Z', is_reply: false, reply_to: null,
+  helpful: 3, voted: false, author_points: 7, author_level: 'activo',
 };
 const reply: ForumPost = {
   ...post, id: 9, author: 'sur', body: 'Revisaría el último informe.', mine: true, can_report: false,
@@ -133,5 +134,35 @@ describe('Foro por empresa', () => {
     fireEvent.click(screen.getByTestId('thesis-moderation-remove-yes-7'));
     await screen.findByTestId('thesis-moderation-empty');
     expect(other.moderateThesisComment).toHaveBeenCalledWith(7, 'remove');
+  });
+
+  it('vota útil, muestra la reputación del autor y refleja el estado del servidor', async () => {
+    forum.toggleHelpfulCompanyPost.mockResolvedValue(ok({ helpful: 4, voted: true }));
+    renderForum();
+    expect(screen.getByText(/7 puntos · Activo/)).toBeTruthy();
+    const vote = button('Útil 3');
+    expect(vote.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(vote);
+    await screen.findByRole('button', { name: 'Útil 4' });
+    expect(forum.toggleHelpfulCompanyPost).toHaveBeenCalledWith('NVDA', 8);
+    expect(button('Útil 4').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('la cola del foro muestra contexto del autor y puede retirarlo y pausarlo', async () => {
+    forum.moderateCompanyPost.mockResolvedValue(
+      ok({ id: 7, status: 'removed', suspended_until: '2026-12-21T00:00:00Z' }));
+    render(<LocaleProvider locale="es">
+      <ThesisModerationQueue forum items={[{
+        id: 7, company_id: 50, ticker: 'NVDA', body: 'Comentario', hidden_reason: null,
+        reports: { abuso: 2 }, author: 'norte', author_points: 12,
+        author_removed: 2, suspended_until: null,
+      }]} />
+    </LocaleProvider>);
+    expect(screen.getByText(/@norte · 12 puntos · 2 retirados antes/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('forum-moderation-suspend-7'));
+    expect(screen.getByText(/no podrá publicar en el foro durante 7 días/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('forum-moderation-suspend-yes-7'));
+    await screen.findByText('No hay reportes pendientes en el foro.');
+    expect(forum.moderateCompanyPost).toHaveBeenCalledWith(7, 'suspend');
   });
 });

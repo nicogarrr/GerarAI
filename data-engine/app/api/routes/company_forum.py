@@ -32,7 +32,7 @@ class ForumReportIn(BaseModel):
 
 class ForumModerateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["restore", "remove"]
+    action: Literal["restore", "remove", "suspend"]
 
 
 class ForumPreview(BaseModel):
@@ -50,6 +50,10 @@ class ForumPost(ForumPreview):
     replies: int
     is_reply: bool
     reply_to: ForumPreview | None
+    helpful: int
+    voted: bool
+    author_points: int
+    author_level: str
 
 
 class ForumFeed(BaseModel):
@@ -64,6 +68,26 @@ class ForumReportResult(BaseModel):
     hidden: bool
 
 
+class ForumVoteResult(BaseModel):
+    helpful: int
+    voted: bool
+
+
+class ForumLeader(BaseModel):
+    author: str
+    points: int
+    level: str
+    posts: int
+    mine: bool
+
+
+class ForumMe(BaseModel):
+    points: int
+    level: str
+    posts: int
+    suspended_until: str | None
+
+
 class ForumReviewItem(BaseModel):
     id: int
     body: str
@@ -71,6 +95,10 @@ class ForumReviewItem(BaseModel):
     company_id: int
     hidden_reason: str | None
     reports: dict[str, int]
+    author: str
+    author_points: int
+    author_removed: int
+    suspended_until: str | None
 
 
 class ForumReview(BaseModel):
@@ -86,6 +114,9 @@ class ForumHubPost(BaseModel):
     created_at: datetime
     mine: bool
     is_reply: bool
+    helpful: int
+    author_points: int
+    author_level: str
 
 
 class ForumHubActive(BaseModel):
@@ -106,6 +137,8 @@ class ForumHub(BaseModel):
     recent: list[ForumHubPost]
     active: list[ForumHubActive]
     followed: list[ForumHubFollowed]
+    leaders: list[ForumLeader]
+    me: ForumMe
 
 
 def _run(fn, db: Session, *args) -> dict:
@@ -149,3 +182,8 @@ def forum_delete(ticker: str, post_id: PostId, db: Session = Depends(get_db)) ->
 @router.post("/{ticker}/posts/{post_id}/report", response_model=ForumReportResult)
 def forum_report(ticker: str, post_id: PostId, payload: ForumReportIn, db: Session = Depends(get_db)) -> dict:
     return _run(forum.report, db, ticker, post_id, payload.reason)
+
+
+@router.post("/{ticker}/posts/{post_id}/helpful", response_model=ForumVoteResult)
+def forum_vote_helpful(ticker: str, post_id: PostId, db: Session = Depends(get_db)) -> dict:
+    return _run(forum.vote_helpful, db, ticker, post_id)
