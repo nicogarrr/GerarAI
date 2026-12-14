@@ -132,7 +132,9 @@
     "isolatedHint": "These nodes exist but no relation joins them to the rest yet. They are folded away so the drawing shows the connected part.",
     "sparseTitle": "The graph still has few relations",
     "sparseHint": "Relations come from your data: each company sector and industry, peers, tracked indicators, decisions, lessons and principles. Press “Sync graph” to rebuild it from what you already have stored.",
-    "allTypes": "All types"
+    "allTypes": "All types",
+    "emptyCompact": "The graph has no nodes with these filters yet. Sync it or clear the filter to see the stored relationships.",
+    "noEdgesCompact": "Nodes with no relationships between them under these filters."
   },
   "nodeType": {
     "company": "Company",
