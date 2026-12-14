@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { dcaPrice } from '@/lib/dca/format';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import {
@@ -64,14 +64,19 @@ function LevelBadge({ item }: { item: RadarDcaOpportunity }) {
     const label =
         (item.level_label ? dcaEngineText(item.level_label, t) : null) ?? (item.level > 0 ? `${item.level}X DCA` : t('propicks.radarDca.cutFallback'));
     return (
-        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${style}`}>
+        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold ${style}`}>
             {label}
         </span>
     );
 }
 
-function StatusLine({ item }: { item: RadarDcaOpportunity }) {
+function StatusLine({ item, pricedSignal }: { item: RadarDcaOpportunity; pricedSignal: boolean }) {
     const t = useT();
+    const { formatMarketDate } = useFormat();
+    const period = item.confirmed_period && /^\d{4}-(0[1-9]|1[0-2])$/.test(item.confirmed_period)
+        ? formatMarketDate(item.confirmed_period + '-01', { month: 'short', year: 'numeric' })
+        : null;
+    const since = formatMarketDate(item.change?.since_price_date, undefined, '');
     return (
         <div className="flex flex-wrap items-center gap-2 text-xs">
             {item.status === 'forming' && (
@@ -80,12 +85,12 @@ function StatusLine({ item }: { item: RadarDcaOpportunity }) {
             {item.status === 'confirmed' && (
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-300">{t('propicks.radarDca.confirmed')}</span>
             )}
-            {item.confirmed_level != null && item.confirmed_period && (
+            {item.confirmed_level != null && period && (
                 <span className="text-gray-400">
-                    {t('propicks.radarDca.lastConfirmed', { level: item.confirmed_level, period: item.confirmed_period })}
+                    {t('propicks.radarDca.lastConfirmed', { level: item.confirmed_level, period })}
                 </span>
             )}
-            {item.clear_price_signal === true && (
+            {pricedSignal && item.price_verified === true && item.clear_price_signal === true && (
                 <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 font-semibold text-emerald-200">
                     {t('propicks.radarDca.clear4x')}
                 </span>
@@ -102,8 +107,8 @@ function StatusLine({ item }: { item: RadarDcaOpportunity }) {
             )}
             {item.change?.status === 'compared' && item.change.changed === true && (
                 <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-violet-300">
-                    {item.change.since_price_date
-                        ? t('propicks.radarDca.changeSince', { from: item.change.from_level ?? '—', to: item.change.to_level ?? '—', date: item.change.since_price_date })
+                    {since
+                        ? t('propicks.radarDca.changeSince', { from: item.change.from_level ?? '—', to: item.change.to_level ?? '—', date: since })
                         : t('propicks.radarDca.change', { from: item.change.from_level ?? '—', to: item.change.to_level ?? '—' })}
                 </span>
             )}
@@ -127,6 +132,13 @@ function readFilters(params: Pick<URLSearchParams, 'get'> | null) {
 function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
     const t = useT();
     const locale = useLocale();
+    const { formatMarketDate } = useFormat();
+    // El radar evalúa cierres ajustados positivos, no efectivo ni precios en vivo.
+    // La fecha del barrido y la de consulta no sustituyen al día de mercado.
+    const price = typeof item.close === 'number' && item.close > 0 ? dcaPrice(item.close, { currency: item.currency }, locale) : null;
+    const priceDay = formatMarketDate(item.price_date, undefined, '');
+    const signalDay = formatMarketDate(item.signal_date, undefined, '');
+    const pricedSignal = Boolean(price && priceDay && item.price_date === item.signal_date);
     return (
         <li>
             <Card className="space-y-2 p-4">
@@ -152,15 +164,15 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                     </div>
                     <LevelBadge item={item} />
                 </div>
-                <StatusLine item={item} />
-                <div className="text-sm text-gray-300">
-                    {item.close != null && (
-                        <span>
-                            {t('propicks.radarDca.close', { price: dcaPrice(item.close, { currency: item.currency }, locale) ?? '—' })}
-                            {item.price_date ? ` · ${item.price_date}` : ''}
-                        </span>
-                    )}
-                    {item.signal_date && <span className="text-gray-500"> · {t('propicks.radarDca.signal', { date: item.signal_date })}</span>}
+                <StatusLine item={item} pricedSignal={pricedSignal} />
+                <div className="text-sm tabular-nums text-gray-300">
+                    {price && pricedSignal
+                        ? t('propicks.radarDca.closeAndSignal', { price, date: priceDay })
+                        : [
+                            price ? t('propicks.radarDca.close', { price }) : t('propicks.radarDca.noPrice'),
+                            price && priceDay,
+                            signalDay && t('propicks.radarDca.signal', { date: signalDay }),
+                        ].filter(Boolean).join(' · ')}
                 </div>
                 {(item.drawdown != null || (item.sma_gap != null && item.sma_gap > 0)
                     || item.margin_of_safety != null
@@ -207,6 +219,11 @@ export default function RadarDcaView() {
     const active = settled?.key === queryKey ? settled : null;
     const result = active?.kind === 'result' ? active.data : null;
     const sectorOptions = sector && !knownSectors.includes(sector) ? [...knownSectors, sector] : knownSectors;
+    const counts = result?.counts_by_level ?? {};
+    const distribution = [4, 3, 2, 1]
+        .filter((n) => counts[n] > 0)
+        .map((n) => `${n}X ${counts[n]}`)
+        .join(' · ');
     const loading = active === null;
     const error = active?.kind === 'error'
         ? t('propicks.radarDca.unavailable')
@@ -328,14 +345,9 @@ export default function RadarDcaView() {
                 </label>
             </div>
 
-            {result && result.coverage.ok > 0 && (
+            {result && result.coverage.ok > 0 && distribution && (
                 <p className="text-sm text-gray-400">
-                    {t('propicks.radarDca.distribution', {
-                        summary: [4, 3, 2, 1]
-                            .filter((n) => (result.counts_by_level?.[String(n)] ?? 0) > 0)
-                            .map((n) => `${n}X ${result.counts_by_level[String(n)]}`)
-                            .join(' · '),
-                    })}
+                    {t('propicks.radarDca.distribution', { summary: distribution })}
                 </p>
             )}
 
@@ -403,7 +415,7 @@ export default function RadarDcaView() {
             )}
 
             {!loading && !error && result && (result.total > 0 || page > 1) && (
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <Button
                         className="min-h-[44px]"
                         disabled={page <= 1}
@@ -411,7 +423,7 @@ export default function RadarDcaView() {
                     >
                         <ChevronLeft aria-hidden="true" className="h-4 w-4" /> {t('propicks.radarDca.previous')}
                     </Button>
-                    <span className="text-xs text-gray-500">
+                    <span className="order-first w-full text-center text-xs text-gray-400 sm:order-none sm:w-auto">
                         {t('propicks.radarDca.pageInfo', { page: result.page, size: result.page_size, total: result.total })}
                     </span>
                     <Button

@@ -4,13 +4,12 @@ import { intlLocale, type Locale } from '../i18n/locale.ts';
 // @ts-expect-error TS5097: idem
 import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.ts';
 // @ts-expect-error TS5097: idem
-import { currencySymbolEs, formatMoney, isValidCurrencyCode } from '../format.ts';
+import { currencySymbolEs, formatPrice, isValidCurrencyCode } from '../format.ts';
 
 /** Traductor del idioma elegido; por defecto el español de referencia. */
 export type DcaT = (key: TranslationKey, vars?: TranslationVars) => string;
 
 const PERCENT = (locale: Locale) => new Intl.NumberFormat(intlLocale(locale), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const NUMBER = (locale: Locale) => new Intl.NumberFormat(intlLocale(locale), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const RSI = (locale: Locale) => new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 });
 
 /** Etiqueta del estado del mes (forming/confirmed) en el idioma elegido. */
@@ -57,9 +56,11 @@ function dcaMoneyCode(unit: DcaCurrency | string | null | undefined): string | n
 export function dcaPrice(value: number | null | undefined, unit: DcaCurrency | string | null | undefined, locale: Locale = 'es'): string | null {
     if (typeof value !== 'number' || !Number.isFinite(value)) return null;
     const code = dcaMoneyCode(unit);
-    if (code) return formatMoney(value, code, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, undefined, locale);
+    // formatPrice conserva los subcéntimos. El código vacío solicita solo
+    // el número, sin la divisa por defecto ni cambiar la agrupación local.
+    if (code) return formatPrice(value, code, {}, undefined, locale);
     const label = typeof unit === 'string' ? unit : unit?.currency_label ?? null;
-    const number = NUMBER(locale).format(value);
+    const number = formatPrice(value, '', { useGrouping: 'auto' }, undefined, locale);
     return label ? `${number} ${label}` : number;
 }
 
