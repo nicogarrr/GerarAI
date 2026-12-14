@@ -10,6 +10,7 @@
  */
 
 import { rangeDistances } from './performance';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
 
 /** Lo mínimo del monitor que necesita el resumen (subconjunto estructural). */
 export type ValuationMonitorLike = {
@@ -18,7 +19,68 @@ export type ValuationMonitorLike = {
     fair_value_source: 'tesis' | 'motor' | 'motor_orientativo' | null;
     fair_value_label: string;
     valuation_side: 'infravalorada' | 'sobrevalorada' | null;
+    currency?: string | null;
+    fair_value_as_of?: string | null;
+    fair_value_reason?: string | null;
 } | null | undefined;
+
+/**
+ * Lectura de valor justo para la fila: publicable (tesis/motor), orientativa
+ * (motor con datos reales pero no publicable: se enseña etiquetada como
+ * inferida, nunca como cifra oficial ni escondida como «sin valoración») o
+ * ausente (sin cifra: el motivo viaja para el title). El margen es el de
+ * safetyMargin (lib/research/valuation-summary) sin importar ese módulo
+ * (arrastra i18n a todas las rutas): misma banda 0,2x-5x y misma guarda de
+ * divisa/unidad, sin porcentajes imposibles.
+ */
+function rowSafetyMargin(price: number | null, priceCurrency: string | null, value: number, valueCurrency: string | null): number | null {
+    if (price === null || !Number.isFinite(price) || price <= 0) return null;
+    const quoteUnit = chartPriceUnit(priceCurrency);
+    const fairUnit = chartPriceUnit(valueCurrency);
+    if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
+    const major = price / quoteUnit.divisor;
+    const ratio = value / major;
+    if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
+    return (value - major) / value;
+}
+export type FairValueReading = {
+    kind: 'publishable' | 'indicative' | 'none';
+    value: number | null;
+    currency: string | null;
+    margin: number | null;
+    source: 'tesis' | 'motor' | 'motor_orientativo' | null;
+    label: string | null;
+    asOf: string | null;
+    reason: string | null;
+};
+
+export function fairValueReading(
+    monitor: ValuationMonitorLike,
+    price: number | null | undefined,
+    priceCurrency: string | null | undefined,
+): FairValueReading {
+    const value = monitor && typeof monitor.fair_value === 'number'
+        && Number.isFinite(monitor.fair_value) && monitor.fair_value > 0
+        ? monitor.fair_value : null;
+    if (!monitor || value === null) {
+        return {
+            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null,
+            source: monitor?.fair_value_source ?? null, label: monitor?.fair_value_label ?? null,
+            asOf: monitor?.fair_value_as_of ?? null, reason: monitor?.fair_value_reason ?? null,
+        };
+    }
+    const currency = monitor.currency ?? priceCurrency ?? null;
+    return {
+        kind: monitor.fair_value_publishable ? 'publishable' : 'indicative',
+        value,
+        currency,
+        margin: rowSafetyMargin(price ?? null, priceCurrency ?? null, value, currency),
+        source: monitor.fair_value_source,
+        label: monitor.fair_value_label,
+        asOf: monitor.fair_value_as_of ?? null,
+        reason: monitor.fair_value_reason ?? null,
+    };
+}
 
 export type ValuationBreakdown = {
     /** Instrumentos de la lista que entran en el resumen. */
@@ -27,7 +89,9 @@ export type ValuationBreakdown = {
     overvalued: number;
     /** Precio por debajo del valor justo publicable. */
     undervalued: number;
-    /** Sin valor justo publicable (o sin lado): se declara, no se reparte. */
+    /** Valor orientativo del motor (inferido, no publicable): segmento propio. */
+    indicative: number;
+    /** Sin valor justo (o publicable sin lado comparable): se declara, no se reparte. */
     unrated: number;
     /** Procedencia de los valorados: tesis publicada frente a motor. */
     byThesis: number;
@@ -38,15 +102,16 @@ export type ValuationBreakdown = {
 
 /**
  * Conteos sobre/infravalorados SOLO con valor justo publicable y lado
- * declarado por el backend. Un valor justo no publicable (orientativo o sin
- * base) cuenta como «sin valoración»: pintar la barra con él daría una
- * precisión que el dato no tiene.
+ * declarado por el backend. El orientativo (cifra real del motor, no
+ * publicable) va en su propio segmento inferido: ni se mezcla con el
+ * publicable ni se declara «sin valoración» teniendo cifra en la fila.
  */
 export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): ValuationBreakdown {
     const breakdown: ValuationBreakdown = {
         total: monitors.length,
         overvalued: 0,
         undervalued: 0,
+        indicative: 0,
         unrated: 0,
         byThesis: 0,
         byEngine: 0,
@@ -60,7 +125,16 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
             && monitor.fair_value > 0
             && (monitor.valuation_side === 'infravalorada' || monitor.valuation_side === 'sobrevalorada');
         if (!rated) {
-            breakdown.unrated += 1;
+            // Orientativo con cifra real del motor: no es «sin valoración»,
+            // es valoración inferida y la barra lo declara como tal. Solo
+            // entra en sobre/infravalorados el publicable con lado.
+            const indicative = !!monitor
+                && !monitor.fair_value_publishable
+                && typeof monitor.fair_value === 'number'
+                && Number.isFinite(monitor.fair_value)
+                && monitor.fair_value > 0;
+            if (indicative) breakdown.indicative += 1;
+            else breakdown.unrated += 1;
             continue;
         }
         if (monitor.valuation_side === 'sobrevalorada') breakdown.overvalued += 1;
