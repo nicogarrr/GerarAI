@@ -134,9 +134,9 @@ export default function SavingsProjection() {
                 <p className="rounded-lg bg-gray-800/60 p-3 text-sm text-gray-300">{ti('portfolio.savings.assumptionsNote')}</p>
                 <button disabled={loading} className="min-h-[44px] rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{loading ? ti('portfolio.savings.calculating') : ti('portfolio.savings.simulateCta')}</button>
             </form>
-            {error ? <p id="savings-error" role="alert" className="rounded-lg border border-amber-700 p-3 text-sm text-amber-200">{error}</p> : null}
-            {dirty ? <p role="status" className="text-sm text-amber-200">{ti('portfolio.savings.dirtyNotice')}</p> : null}
-            {projection?.status === 'currency_missing' ? <p role="status" className="text-sm text-amber-200">{ti('portfolio.savings.currencyMissing')}</p> : null}
+            {error ? <p id="savings-error" role="alert" className="rounded-lg border border-gray-700 p-3 text-sm text-gray-300">{error}</p> : null}
+            {dirty ? <p role="status" className="text-sm text-gray-300">{ti('portfolio.savings.dirtyNotice')}</p> : null}
+            {projection?.status === 'currency_missing' ? <p role="status" className="text-sm text-gray-300">{ti('portfolio.savings.currencyMissing')}</p> : null}
             {selected && unit ? <div className={`${panel} grid gap-3`}>
                 <h3 className="text-lg font-semibold">{ti('portfolio.savings.inYears', { years: selected.years })}</h3>
                 <p className="text-3xl font-semibold text-teal-300">{money(selected.terminal_value)}</p>
