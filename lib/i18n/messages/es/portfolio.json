@@ -168,9 +168,6 @@
     "gainSinceBuy": "G/P desde compra:",
     "noChart": "Aún no hay una serie continua de valoraciones verificables: las valoraciones incompletas no se dibujan.",
     "rebuildReset": "Reconstrucción: serie reiniciada el {date}. El rendimiento acumulado (TWR) vuelve a empezar desde 0 en esa fecha; lo anterior era una serie reconstruida solo con posiciones.",
-    "riskLinksTitle": "Riesgo y exposiciones, en detalle:",
-    "riskLinkIntelligence": "Riesgo y rendimiento",
-    "riskLinkExposures": "Exposiciones",
     "forecastTitle": "Valoración de la cartera actual",
     "forecastLowCoverage": "Esta previsión solo cubre el {pct} de tu cartera: el resto no tiene tesis publicada vigente y no entra en el cálculo.",
     "forecastError": "No se pudo cargar la previsión. Reintenta en unos segundos.",
@@ -937,6 +934,21 @@
     "myPortfolio": "Mi cartera",
     "filterFormAria": "Analizar el estrés histórico de una empresa"
   },
+  "benchmarkComponentLabels": {
+    "euroAggregate": "Renta fija agregada euro (IEAG)",
+    "globalEurHedged": "Renta fija global cubierta a EUR (AGGH)",
+    "usAggregate": "Renta fija agregada EE. UU. (AGG)",
+    "treasuryLong": "Tesoro EE. UU. 20+ años (TLT)",
+    "treasuryIntermediate": "Tesoro EE. UU. 7-10 años (IEF)",
+    "investmentGrade": "Corporativa grado inversión EE. UU. (LQD)",
+    "highYield": "Alto rendimiento EE. UU. (HYG)",
+    "inflationLinked": "Bonos ligados a inflación EE. UU. (TIP)",
+    "emergingDollar": "Deuda emergente en USD (EMB)",
+    "treasuryBills": "Letras del Tesoro 1-3 meses (BIL)",
+    "gold": "Oro (GLD)",
+    "commodities": "Materias primas (DBC)",
+    "usRealEstate": "Inmobiliario cotizado EE. UU. (VNQ)"
+  },
   "intelligence": {
     "metaTitle": "Inteligencia de cartera",
     "metaDescription": "Rendimiento y riesgo histórico de la cartera: TWR, XIRR, caída máxima, volatilidad, VaR, correlaciones y atribución, con cobertura de datos y limitaciones explícitas. Las concentraciones están en Exposiciones de cartera.",
@@ -966,7 +978,6 @@
     "subtitleLink": "Exposiciones",
     "yearsLabel": "Periodo de análisis (años)",
     "apply": "Aplicar",
-    "stressLink": "Estrés histórico · 2008 / 2020 / 2022",
     "twrExactTitle": "TWR diario con historial de cartera",
     "twrIndicativeTitle": "Simulación histórica de tus posiciones actuales",
     "twrExactBody": "El TWR enlaza {n} retornos diarios completos con posiciones, caja, FX y flujos externos persistidos.",
@@ -1301,13 +1312,6 @@
       "reconciliation": "Cuadre: las contribuciones suman {sum} y el impacto total es {total}."
     },
     "helpJourney": "Cómo leer un escenario What-If"
-  },
-  "riskTabs": {
-    "aria": "Secciones de riesgo de cartera",
-    "exposures": "Exposiciones y X-Ray",
-    "performance": "Rendimiento y correlación",
-    "stress": "Estrés histórico",
-    "whatIf": "Simulador What-If"
   },
   "wealth": {
     "title": "Patrimonio consolidado",
