@@ -678,14 +678,26 @@ def position_snapshot(db: Session, company_id: int) -> dict:
 
 
 def decide_watch_event(
-    db: Session, event_id: int, *, decision: str, actor: str | None = None
+    db: Session,
+    event_id: int,
+    *,
+    decision: str,
+    actor: str | None = None,
+    company_id: int | None = None,
 ) -> dict:
-    """Decision auditable: journal + cierre de aviso/revision (+ borrador vN+1)."""
+    """Decision auditable: journal + cierre de aviso/revision (+ borrador vN+1).
+
+    ``company_id`` acota el evento a la compania de la URL: un evento de
+    otra compania (o inexistente) es LookupError, nunca una decision sobre
+    la tesis equivocada. Sin ``company_id`` (llamadas internas) el
+    comportamiento es el de siempre, salvo que el evento inexistente
+    tambien es LookupError y no un error de validacion.
+    """
     if decision not in ("mantener", "actualizar", "descartar"):
         raise ValueError(f"decision desconocida: {decision!r}")
     event = db.get(ThesisWatchEvent, event_id)
-    if event is None:
-        raise ValueError(f"evento desconocido: {event_id}")
+    if event is None or (company_id is not None and event.company_id != company_id):
+        raise LookupError(f"evento desconocido: {event_id}")
     if event.decision is not None:
         # Decision cerrada: repetir la misma es idempotente (doble clic o
         # reintento no duplica journal ni borrador); cambiarla sobre la
