@@ -27,14 +27,16 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     const [error, setError] = useState<string | null>(null);
 
     const base = data.base_currency;
+    // Sin dato: guion discreto, nunca «N/D» en grande ni un 0 inventado.
     const money = (value: number | null | undefined, currency = base) =>
-        value === null || value === undefined ? 'N/D' : f.formatMoney(value, currency);
-    // El backend ya manda los *_pct en tanto por ciento (3,51 = 3,51 %);
-    // formatPercent por defecto espera ratio y multiplicaba otra vez por
-    // 100 (liquidez 351 %, bróker 10000 % en producción).
+        value === null || value === undefined ? '—' : f.formatMoney(value, currency);
+    // El backend entrega los *_pct ya en unidades de porcentaje
+    // (liquidity_pct = caja / neto * 100, top_1_weight_pct = peso * 100):
+    // formatPercent por defecto espera una razón 0-1 y volvía a multiplicar
+    // por 100 (liquidez 3,51 % -> «351 %», mayor peso 96,14 % -> «9614 %»).
     const pct = (value: number | null | undefined) =>
         value === null || value === undefined
-            ? 'N/D'
+            ? '—'
             : f.formatPercent(value, { digits: 1, fromRatio: false });
 
     const recalculate = () => {
@@ -54,7 +56,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     };
 
     const wealth = data.wealth;
-    const cards: [string, string][] = [
+    const allCards: [string, string][] = [
         [ti('portfolio.wealth.netWorth'), money(wealth.net_worth_base)],
         // Solo si hay patrimonio manual declarado y convertido entero:
         // sin partidas no se inventa un total personal.
@@ -71,10 +73,12 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
         [
             ti('portfolio.wealth.effective'),
             wealth.concentration.effective_positions === null
-                ? 'N/D'
+                ? '—'
                 : f.formatNumber(wealth.concentration.effective_positions, { maximumFractionDigits: 1 }),
         ],
     ];
+    // Tarjeta sin dato fuera: un guion ocupando tarjeta es ruido, no información.
+    const cards = allCards.filter(([, value]) => value !== '—');
 
     const breakdown = (title: string, rows: typeof wealth.by_broker) => (
         <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
@@ -107,7 +111,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     return (
         <div className="space-y-6">
             {!wealth.complete ? (
-                <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
+                <p className="text-sm text-gray-400" role="status">
                     {ti('portfolio.wealth.partial')}
                 </p>
             ) : null}
@@ -156,7 +160,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                             {data.consolidated_positions.map((position) => (
                                 <tr className="border-t border-gray-800 text-gray-300" key={position.ticker}>
                                     <td className="px-3 py-2 font-medium text-gray-100">{position.ticker}</td>
-                                    <td className="px-3 py-2">{position.quantity === null ? 'N/D' : f.formatNumber(position.quantity, { maximumFractionDigits: 4 })}</td>
+                                    <td className="px-3 py-2">{position.quantity === null ? '—' : f.formatNumber(position.quantity, { maximumFractionDigits: 4 })}</td>
                                     <td className="px-3 py-2">{money(position.value_base)}</td>
                                     <td className="px-3 py-2">{pct(position.weight_pct)}</td>
                                     <td className="px-3 py-2">{money(position.unrealized_base)}</td>
@@ -297,7 +301,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                                 <tr className="border-t border-gray-800 text-gray-300" key={item.transaction_id}>
                                     <td className="px-3 py-2">{f.formatDate(item.trade_date)}</td>
                                     <td className="px-3 py-2">{item.action === 'buy' ? ti('portfolio.wealth.buy') : ti('portfolio.wealth.sell')}</td>
-                                    <td className="px-3 py-2 font-medium text-gray-100">{item.ticker ?? 'N/D'}</td>
+                                    <td className="px-3 py-2 font-medium text-gray-100">{item.ticker ?? '—'}</td>
                                     <td className="px-3 py-2">
                                         {item.alternative === 'mantener_caja'
                                             ? ti('portfolio.wealth.altCash')
