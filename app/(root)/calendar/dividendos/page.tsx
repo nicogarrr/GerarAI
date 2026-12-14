@@ -7,6 +7,7 @@ import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { DividendCalendarEvents } from '@/components/calendar/DividendCalendarEvents';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
+import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { getDividendCalendar, type DividendCalendar } from '@/lib/actions/catalysts.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
@@ -67,14 +68,28 @@ export default async function DividendCalendarPage({
   }
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <PageHeader
         kicker={ti('calendar.dividends.kicker')}
         title={ti('calendar.dividends.headerTitle')}
-        description={ti('calendar.dividends.headerDescription', {
-          desde: f.formatMarketDate(calendar.desde),
-          hasta: f.formatMarketDate(calendar.hasta),
-        })}
+        descriptionMode="inline"
+        description={(
+          <>
+            {ti('calendar.dividends.headerRange', {
+              desde: f.formatMarketDate(calendar.desde),
+              hasta: f.formatMarketDate(calendar.hasta),
+            })}
+            <CalendarInfoTip label={ti('calendar.dividends.headerTitle')}>
+              <p>{ti('calendar.dividends.headerDescription', {
+                desde: f.formatMarketDate(calendar.desde),
+                hasta: f.formatMarketDate(calendar.hasta),
+              })}</p>
+              <p>{ti('calendar.dividends.scopeNote')}</p>
+              <p>{ti('calendar.dividends.footnote')}</p>
+              <p>{ti('calendar.dividends.source')} · {ti('calendar.dividends.amountMissing')}</p>
+            </CalendarInfoTip>
+          </>
+        )}
         actions={
           <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
             <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
@@ -127,11 +142,8 @@ export default async function DividendCalendarPage({
         </Link>
       </div>
 
-      <p className="text-xs leading-5 text-gray-500">{ti('calendar.dividends.scopeNote')}</p>
-
       <DividendCalendarEvents calendar={calendar} />
 
-      <p className="text-xs leading-5 text-gray-500">{ti('calendar.dividends.footnote')}</p>
     </main>
   );
 }
