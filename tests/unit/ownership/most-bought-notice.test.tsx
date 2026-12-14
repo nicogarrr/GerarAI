@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 // Aviso de calidad del importe incompleto (#5484): la acción sirve el texto
 // traducido y la vista lo muestra sin etiquetas de fuente.
 const mocks = vi.hoisted(() => ({ locale: 'es', request: vi.fn(), user: vi.fn() }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => new Headers() }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: mocks.user }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: mocks.request }));
 vi.mock('@/app/(root)/inversores/_components/SyncPortfoliosButton', () => ({ SyncPortfoliosButton: () => null }));
