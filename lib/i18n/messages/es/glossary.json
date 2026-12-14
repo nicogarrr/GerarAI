@@ -176,7 +176,7 @@
   },
   "peso_cartera": {
     "term": "Peso en cartera",
-    "short": "Valor de la posición dividido entre el valor total de la cartera, en %. Es tu exposición real a esa empresa: un aviso de tesis importa en proporción a este peso. Si falta cotización o conversión de divisa, el peso puede ser N/D en vez de un número inventado.",
+    "short": "Valor de la posición dividido entre el valor total de la cartera, en %. Es tu exposición real a esa empresa: un aviso de tesis importa en proporción a este peso. Si falta cotización o conversión de divisa, el peso puede ser N/D en lugar de una estimación sin base.",
     "source": "Se calcula con los precios y tipos de cambio de la foto de cartera que estás viendo; recarga para actualizar la fecha."
   },
   "ganancia_perdida": {
