@@ -28,7 +28,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
     const f = useFormat();
     const [ticker, setTicker] = useState(holdings[0]?.symbol ?? '');
     const [action, setAction] = useState<'sell' | 'contribute'>('sell');
-    const [quantity, setQuantity] = useState('');
+    const [quantity, setQuantity] = useState(holdings[0] && holdings[0].quantity > 0 ? String(holdings[0].quantity) : '');
     const [price, setPrice] = useState('');
     const [result, setResult] = useState<PortfolioWhatIf | null>(null);
     // Cambiar un valor no borra el resultado (sirve para comparar), pero lo
@@ -145,7 +145,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>
                         <select
                             value={ticker}
-                            onChange={(e) => { setTicker(e.target.value); markEdited(); }}
+                            onChange={(e) => { setTicker(e.target.value); const next = holdings.find((h) => h.symbol === e.target.value); setQuantity(next && next.quantity > 0 ? String(next.quantity) : ''); markEdited(); }}
                             className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             {holdings.map((h) => (
@@ -175,7 +175,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                             className="min-h-11"
                             value={quantity}
                             onChange={(e) => { setQuantity(e.target.value); markEdited(); }}
-                            placeholder={selected ? String(selected.quantity) : ''}
+                            placeholder={ti('portfolio.whatIf.quantityPlaceholder')}
                         />
                     </label>
                     <div className="block text-sm">
@@ -189,7 +189,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                             className="min-h-11"
                             value={price}
                             onChange={(e) => { setPrice(e.target.value); markEdited(); }}
-                            placeholder={selected?.currentPrice != null ? String(selected.currentPrice) : ''}
+                            placeholder={ti('portfolio.whatIf.pricePlaceholder')}
                         />
                         <span id={priceHintId} className="mt-1 block text-xs text-gray-400">
                             {action === 'sell' ? ti('portfolio.whatIf.priceHintSell') : ti('portfolio.whatIf.priceHintContribute')}
