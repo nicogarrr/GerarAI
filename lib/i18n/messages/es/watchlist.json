@@ -6,7 +6,7 @@
     "refreshHint": "Vuelve a pedir los datos al servidor; con la pestaña visible se repite cada minuto. Los precios con cierre diario solo cambian una vez por sesión.",
     "lastUpdated": "Última actualización: {time}",
     "sort": {
-      "added": "Recientes",
+      "added": "Con valoración primero",
       "symbol": "Símbolo",
       "price": "Precio",
       "fairValue": "Valor justo",
