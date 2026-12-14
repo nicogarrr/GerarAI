@@ -53,6 +53,13 @@ describe('TaxHarvestView (lote 43)', () => {
         expect(screen.getByText('FIFO según art. 94 LIRPF')).toBeTruthy();
     });
 
+    it('el disclaimer no es bloque amarillo: tras la (i) del titulo, integro', () => {
+        render(<TaxHarvestView harvest={baseHarvest()} year={2026} force={false} />);
+        expect(screen.queryByText('Simulación.')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Borrador, no asesoramiento fiscal' }));
+        expect(screen.getByText('Simulación.')).toBeTruthy();
+    });
+
     it('fuentes del metodo: etiqueta conocida para claves LIRPF y la clave en crudo para desconocidas', () => {
         render(<TaxHarvestView harvest={baseHarvest({
             method: 'FIFO',
