@@ -6,7 +6,7 @@
 //
 //   <GlassButton icon={<ArrowRight />}>Get started</GlassButton>                     // clear glass
 //   <GlassButton material="tinted" className="bg-blue-500 text-white">Save</GlassButton>
-//   <GlassButton asChild><Link href="/docs">Read the docs</Link></GlassButton>       // any element
+//   <GlassButton asChild><Link href="/help">Read the docs</Link></GlassButton>       // any element
 //
 // Clear glass bends the page behind it. Tinted glass takes its colour from the button's
 // own CSS background, so you colour it with a normal class. With `asChild` the glass goes
