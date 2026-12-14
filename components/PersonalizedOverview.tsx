@@ -1441,7 +1441,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                     resumen honesto con su fecha (auditoría móvil 2026-12-14). */}
                                 {(item.severity === 'critical' || item.severity === 'high') && (copy.sourceHeadline || sourceLabel) ? <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge> : null}
                                 {sourceLabel ? <Badge variant="outline">{t('home.opportunities.source', { label: sourceLabel })}</Badge> : null}
-                                <span className="text-sm text-gray-500">{formatUserDateTime(item.createdAt)}</span>
+                                <span className="text-sm text-gray-500">{t('home.changes.alertNoticeAt', { time: formatUserDateTime(item.triggeredAt ?? item.createdAt) })}</span>
                             </div>
                             <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
                             {copy.sourceHeadline ? (
