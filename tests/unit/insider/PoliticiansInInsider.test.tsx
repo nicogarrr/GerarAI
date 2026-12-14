@@ -8,18 +8,17 @@ vi.mock('next/navigation', () => ({ redirect: (url: string) => redirect(url) }))
 import PoliticiansRedirect from '@/app/(root)/politicos/page';
 import { politiciansHref } from '@/components/insider/PoliticiansListSection';
 
-// Nico, 8-nov-2026 16:22: «No hagas más pestañas, solo mete lo que aporte valor
-// en cosas ya existentes». /politicos deja de ser página: es una sección de
-// /insider y su ruta solo redirige, con los mismos filtros.
+// /politicos deja de ser página: es la pestaña Políticos de /insider
+// (?vista=politicos, junto a Insider) y su ruta solo redirige, con filtros.
 describe('políticos dentro de /insider', () => {
   it('/politicos redirige a la sección de /insider conservando los filtros', async () => {
-    await expect(PoliticiansRedirect({ searchParams: Promise.resolve({ partido: 'D', orden: 'late', ticker: 'X' }) })).rejects.toThrow('REDIRECT:/insider?partido=D&orden=late#politicos');
-    await expect(PoliticiansRedirect({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT:/insider#politicos');
+    await expect(PoliticiansRedirect({ searchParams: Promise.resolve({ partido: 'D', orden: 'late', ticker: 'X' }) })).rejects.toThrow('REDIRECT:/insider?partido=D&orden=late&vista=politicos#politicos');
+    await expect(PoliticiansRedirect({ searchParams: Promise.resolve({}) })).rejects.toThrow('REDIRECT:/insider?vista=politicos#politicos');
   });
 
   it('los filtros de la lista enlazan a /insider#politicos, no a una página aparte', () => {
-    expect(politiciansHref({ camara: 'all', partido: 'all', orden: 'trades' }, { partido: 'R' })).toBe('/insider?partido=R#politicos');
-    expect(politiciansHref({ camara: 'house', partido: 'all', orden: 'late', q: 'pelosi' }, { n: '60' })).toBe('/insider?camara=house&orden=late&q=pelosi&n=60#politicos');
+    expect(politiciansHref({ camara: 'all', partido: 'all', orden: 'trades' }, { partido: 'R' })).toBe('/insider?vista=politicos&partido=R#politicos');
+    expect(politiciansHref({ camara: 'house', partido: 'all', orden: 'late', q: 'pelosi' }, { pagina: '2' })).toBe('/insider?vista=politicos&camara=house&orden=late&q=pelosi&pagina=2#politicos');
   });
 
   it('el menú lateral no tiene destino Políticos (vive dentro de /insider)', () => {
