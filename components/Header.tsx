@@ -21,7 +21,7 @@ const Header = async ({ user, initialStocks }: { user: User; initialStocks?: Sto
                 sumaba tres veces (container + header-wrapper + px-4 sm:px-6). */}
             <div className="container header-wrapper max-[360px]:gap-1">
                 <div className="flex min-w-0 shrink-0 items-center gap-1">
-                    <MobileNav initialStocks={initialStocks} />
+                    <MobileNav />
                     {/* Con seis accesos táctiles, el logotipo completo deja la cuenta fuera de pantalla en móviles estrechos. */}
                     <Link href="/inicio" prefetch={false} aria-label={t('shell.header.homeAria')} className="flex min-h-11 min-w-11 items-center justify-center gap-2">
                         <span className="min-[448px]:hidden"><GerarAIWordmark compact /></span>
