@@ -322,9 +322,27 @@ class RAGIndex:
         except Exception as exc:
             logger.warning("RAG payload index check failed: %s", type(exc).__name__)
 
-    def ingest_document(self, db, document) -> dict:
+    @staticmethod
+    def _point_id(chunk, tenant_id: int, entity_type: str) -> str:
+        """Id de punto estable para un chunk sin punto registrado.
+
+        Determinista (uuid5 de tenant+tipo+chunk): si el upsert entra en
+        Qdrant pero el commit de ``qdrant_point_id`` falla, el reintento
+        reescribe EL MISMO punto en vez de crear un duplicado huerfano.
+        Un id ya registrado se respeta tal cual (compatibilidad).
+        """
         import uuid
 
+        if chunk.qdrant_point_id:
+            return chunk.qdrant_point_id
+        return str(
+            uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"gerarai:tenant:{tenant_id}:{entity_type}:{chunk.id}",
+            )
+        )
+
+    def ingest_document(self, db, document) -> dict:
         from qdrant_client.models import PointStruct
         from sqlalchemy import select
 
@@ -376,13 +394,16 @@ class RAGIndex:
             company = db.get(Company, document.company_id)
             ticker = company.ticker if company else None
 
+        # El id NO se escribe en el chunk hasta que el upsert confirma:
+        # antes se asignaba al construir los puntos y un fallo de Qdrant
+        # dejaba la sesion sucia; cualquier commit posterior persistia
+        # qdrant_point_id sin punto detras (buscable falso en la UI).
+        point_ids = [
+            self._point_id(chunk, tenant_id, "document_chunk") for chunk in chunks
+        ]
         points = []
         for index, (chunk, vector) in enumerate(zip(chunks, vectors)):
-            if chunk.qdrant_point_id:
-                point_id = chunk.qdrant_point_id
-            else:
-                point_id = str(uuid.uuid4())
-                chunk.qdrant_point_id = point_id
+            point_id = point_ids[index]
             if sparse_vectors is not None:
                 from app.services.hybrid_retrieval import hybrid_point_vector
 
@@ -409,8 +430,16 @@ class RAGIndex:
             client = self.client()
             self._ensure_collection(client)
             client.upsert(collection_name=self._collection(), points=points)
+        except Exception as exc:
+            return {"chunks_indexed": 0, "error": redact_secrets(str(exc)), "collection": self._collection()}
+        # Solo con el punto dentro se registra el id; si el commit falla,
+        # el reintento reescribe el mismo punto determinista (idempotente).
+        for chunk, point_id in zip(chunks, point_ids):
+            chunk.qdrant_point_id = point_id
+        try:
             db.commit()
         except Exception as exc:
+            db.rollback()
             return {"chunks_indexed": 0, "error": redact_secrets(str(exc)), "collection": self._collection()}
 
         result: dict = {"chunks_indexed": len(points), "collection": self._collection()}
@@ -419,8 +448,6 @@ class RAGIndex:
         return result
 
     def ingest_knowledge_document(self, db, document) -> dict:
-        import uuid
-
         from qdrant_client.models import PointStruct
         from sqlalchemy import select
 
@@ -468,10 +495,14 @@ class RAGIndex:
             )
         else:
             sparse_name = ""
+        # Id determinista y sin escribir en el chunk hasta que el upsert
+        # confirma (ver ingest_document): un fallo no deja buscables falsos.
+        point_ids = [
+            self._point_id(chunk, tenant_id, "knowledge_chunk") for chunk in chunks
+        ]
         points = []
         for index, (chunk, vector) in enumerate(zip(chunks, vectors)):
-            point_id = chunk.qdrant_point_id or str(uuid.uuid4())
-            chunk.qdrant_point_id = point_id
+            point_id = point_ids[index]
             if sparse_vectors is not None:
                 from app.services.hybrid_retrieval import hybrid_point_vector
 
@@ -501,8 +532,18 @@ class RAGIndex:
             client = self.client()
             self._ensure_collection(client)
             client.upsert(collection_name=self._collection(), points=points)
+        except Exception as exc:
+            return {
+                "chunks_indexed": 0,
+                "error": redact_secrets(str(exc)),
+                "collection": self._collection(),
+            }
+        for chunk, point_id in zip(chunks, point_ids):
+            chunk.qdrant_point_id = point_id
+        try:
             db.commit()
         except Exception as exc:
+            db.rollback()
             return {
                 "chunks_indexed": 0,
                 "error": redact_secrets(str(exc)),
@@ -566,6 +607,123 @@ class RAGIndex:
             wait=True,
         )
         return 1
+
+    def backfill_missing_documents(
+        self,
+        db,
+        *,
+        limit_documents: int | None = None,
+        dry_run: bool = False,
+    ) -> dict:
+        """Indexa solo los documentos con chunks sin punto en Qdrant.
+
+        Reparacion segura de lo ingerido con la ingesta vectorial apagada
+        (``CAVAAI_ENABLE_VECTOR_INGEST`` sin poner: el documento entra, sus
+        chunks quedan con ``qdrant_point_id`` nulo y la biblioteca dice
+        «0 de N fragmentos buscables» para siempre, porque nada reintenta).
+
+        A diferencia de ``rebuild_tenant`` NO borra el indice del tenant
+        antes: un fallo a mitad deja lo ya indexado intacto. Es idempotente
+        (ids de punto deterministas, ver ``_point_id``; lo ya indexado se
+        salta porque su documento no aparece en la seleccion) y acotado al
+        tenant de la sesion. ``dry_run`` solo cuenta, sin embeber ni tocar
+        Qdrant. Un documento que falla se registra y no detiene el lote.
+        """
+        from sqlalchemy import func, select
+
+        from app.models import Document, DocumentChunk, KnowledgeChunk, KnowledgeDocument
+
+        tenant_id = db.info.get("tenant_id")
+        if tenant_id is None:
+            raise ValueError("Tenant context is required to backfill the vector index")
+        if limit_documents is not None and limit_documents < 1:
+            raise ValueError("limit_documents must be >= 1")
+
+        def _missing() -> tuple[list[int], list[int], int]:
+            knowledge_rows = db.execute(
+                select(
+                    KnowledgeChunk.knowledge_document_id,
+                    func.count(KnowledgeChunk.id),
+                )
+                .join(
+                    KnowledgeDocument,
+                    KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id,
+                )
+                .where(
+                    KnowledgeDocument.tenant_id == tenant_id,
+                    KnowledgeChunk.qdrant_point_id.is_(None),
+                )
+                .group_by(KnowledgeChunk.knowledge_document_id)
+                .order_by(KnowledgeChunk.knowledge_document_id)
+            ).all()
+            document_rows = db.execute(
+                select(DocumentChunk.document_id, func.count(DocumentChunk.id))
+                .join(Document, Document.id == DocumentChunk.document_id)
+                .where(
+                    Document.tenant_id == tenant_id,
+                    DocumentChunk.qdrant_point_id.is_(None),
+                )
+                .group_by(DocumentChunk.document_id)
+                .order_by(DocumentChunk.document_id)
+            ).all()
+            missing_chunks = sum(int(row[1]) for row in knowledge_rows) + sum(
+                int(row[1]) for row in document_rows
+            )
+            return (
+                [int(row[0]) for row in knowledge_rows],
+                [int(row[0]) for row in document_rows],
+                missing_chunks,
+            )
+
+        knowledge_ids, document_ids, missing_before = _missing()
+        result: dict = {
+            "tenant_id": tenant_id,
+            "collection": self._collection(),
+            "dry_run": dry_run,
+            "knowledge_documents_missing": len(knowledge_ids),
+            "documents_missing": len(document_ids),
+            "chunks_missing_before": missing_before,
+            "chunks_missing_after": missing_before,
+            "documents_indexed": 0,
+            "chunks_indexed": 0,
+            "errors": [],
+        }
+        if dry_run:
+            return result
+
+        budget = limit_documents
+        for document_id in knowledge_ids:
+            if budget is not None and budget <= 0:
+                break
+            budget = None if budget is None else budget - 1
+            document = db.get(KnowledgeDocument, document_id)
+            if document is None:
+                continue
+            outcome = self.ingest_knowledge_document(db, document)
+            if outcome.get("error"):
+                result["errors"].append(
+                    {"knowledge_document_id": document_id, "error": outcome["error"]}
+                )
+            else:
+                result["documents_indexed"] += 1
+                result["chunks_indexed"] += int(outcome.get("chunks_indexed", 0))
+        for document_id in document_ids:
+            if budget is not None and budget <= 0:
+                break
+            budget = None if budget is None else budget - 1
+            document = db.get(Document, document_id)
+            if document is None:
+                continue
+            outcome = self.ingest_document(db, document)
+            if outcome.get("error"):
+                result["errors"].append(
+                    {"document_id": document_id, "error": outcome["error"]}
+                )
+            else:
+                result["documents_indexed"] += 1
+                result["chunks_indexed"] += int(outcome.get("chunks_indexed", 0))
+        result["chunks_missing_after"] = _missing()[2]
+        return result
 
     def rebuild_tenant(self, db) -> dict:
         """Recreate one tenant's disposable Qdrant index from PostgreSQL chunks."""
