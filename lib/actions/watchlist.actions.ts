@@ -212,6 +212,9 @@ export type WatchlistEntryData = {
     // se pinta como cotización actual.
     priceKind: 'live' | 'close' | null;
     priceAsOf: string | null;
+    /** Procedencia del precio: proveedor e instante de la cotizacion (epoch s). */
+    priceSource: string | null;
+    priceTimestamp: number | null;
     /** true = cotiza fuera de EE. UU.: capitalización y PER no se piden a Finnhub (serían del ADR u homónimo). */
     metricsNotApplicable: boolean;
     /** Símbolo del listado real validado (p. ej. AENA.MC); null sin listado verificado. Lo usa la celda de objetivos de analistas. */
@@ -445,6 +448,8 @@ export async function getWatchlistEntryData(
         peSource: live.peSource,
         priceKind,
         priceAsOf,
+        priceSource: price !== null ? quote?.source ?? null : null,
+        priceTimestamp: price !== null ? quote?.t ?? null : null,
         metricsNotApplicable: !usListing,
         // Solo es «no se pudo leer» si falta alguna cifra que el backend
         // debía dar.
