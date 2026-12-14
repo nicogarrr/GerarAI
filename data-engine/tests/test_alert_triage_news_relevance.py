@@ -73,6 +73,26 @@ def test_una_critica_por_empresa_y_dedup_mismo_hecho():
     assert [r.effective_severity for r in rows].count("critical") == 1
 
 
+def test_history_does_not_spend_the_company_critical_slot():
+    rows = triage([
+        _row(1, status="resolved", source_url="https://example.com/closed", triggered_at=NOW),
+        _row(2),
+        _row(3, source_url="https://example.com/older", triggered_at=NOW - timedelta(days=1)),
+    ], NOW)
+    assert {row.id: row.effective_severity for row in rows if row.status == "open"} == {
+        2: "critical", 3: "high",
+    }
+
+
+def test_generic_news_titles_cannot_collapse_unrelated_rows_or_imply_urgency():
+    rows = triage([
+        _row(i, alert_type="news_alert", source_url=None, source_name="SEC",
+             title="Noticia sobre NVDA: NVIDIA anuncia nuevas inversiones", headline=None)
+        for i in (1, 2)
+    ], NOW)
+    assert [(row.id, row.effective_severity) for row in rows] == [(2, "medium"), (1, "medium")]
+
+
 def test_relevancia_san_y_nvda():
     assert company_is_relevant(
         "SAN", "Banco Santander SA",

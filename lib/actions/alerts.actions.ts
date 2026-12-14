@@ -362,6 +362,8 @@ export async function deleteAlert(alertId: string): Promise<void> {
 
 export interface TriggeredAlertDelivery {
     id: number;
+    companyId?: number | null;
+    originalSeverity?: 'critical' | 'high';
     title: string;
     message: string;
     severity: string;
@@ -395,6 +397,7 @@ export interface TriggeredAlertDelivery {
 
 type ResearchAlertRow = {
     id: number;
+    company_id?: number | null;
     title: string;
     message: string;
     severity: string;
@@ -406,6 +409,7 @@ type ResearchAlertRow = {
         digest_items?: unknown;
         anomaly?: unknown;
         grouped_count?: unknown;
+        severity_original?: unknown;
         source_name?: unknown;
         as_of?: unknown;
         digest_date?: unknown;
@@ -436,8 +440,11 @@ function parseAnomaly(value: unknown): TriggeredAlertDelivery['anomaly'] {
 }
 
 function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
+    const original = row.metadata?.severity_original;
     return {
         id: row.id,
+        companyId: row.company_id ?? null,
+        originalSeverity: original === 'critical' || original === 'high' ? original : undefined,
         title: row.title,
         message: row.message,
         severity: row.severity,

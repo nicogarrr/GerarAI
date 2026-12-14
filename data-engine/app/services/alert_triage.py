@@ -36,7 +36,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 _RANK = {name: index for index, name in enumerate(SEVERITIES)}
@@ -71,6 +71,7 @@ class TriageRow:
     company_id: int | None = None
     ticker: str | None = None
     headline: str | None = None
+    event_form: str | None = None
     source_url: str | None = None
     source_name: str | None = None
     event_date: datetime | None = None
@@ -114,6 +115,9 @@ def _safe_url(value: str | None) -> str | None:
     try:
         parsed = urlparse(str(value).strip())
         host = parsed.hostname
+        # Evaluar también el puerto aquí: urllib lo valida al acceder.
+        if parsed.port == 0:
+            return None
     except ValueError:
         return None
     if parsed.scheme in ("http", "https") and host:
@@ -126,12 +130,34 @@ def _canonical_url(value: str | None) -> str | None:
     if not url:
         return None
     parsed = urlparse(url)
-    # Tracking params no hacen otra noticia; la ruta sí identifica.
-    return f"{parsed.hostname}{parsed.path.rstrip('/')}".lower()
+    # La SEC usa /ix?doc=... para documentos distintos. Solo se ignoran
+    # parámetros de campaña, no el identificador ni las mayúsculas de la ruta.
+    params = [
+        (key, val) for key, val in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.lower().startswith("utm_") and key.lower() not in ("gclid", "fbclid", "msclkid")
+    ]
+    query = urlencode(sorted(params, key=lambda pair: pair[0]))
+    port = f":{parsed.port}" if parsed.port else ""
+    return f"{parsed.hostname}{port}{parsed.path.rstrip('/')}?{query}"
+
+
+def _evidence_headline(row: TriageRow) -> str:
+    if row.headline and row.headline.strip():
+        return row.headline.strip()
+    if "news" not in row.alert_type.lower():
+        return row.title.strip()
+    # En noticias el título genérico de la regla no es el del hecho.
+    # Las antiguas sí podían llevarlo incrustado (igual que la tarjeta).
+    if row.alert_type != "tracked_news":
+        return ""
+    match = re.match(r"^(?:Noticia sobre|News about) [^:]+:\s*(.+)$", row.title.strip(), re.I)
+    return match.group(1).strip() if match else ""
 
 
 def _headline_ok(row: TriageRow) -> bool:
-    text = (row.headline or row.title or "").strip()
+    if row.event_form:
+        return True
+    text = _evidence_headline(row)
     if normalize_headline(text) in _GENERIC_TITLES:
         return False
     return len(_tokens(text)) >= 3
@@ -164,11 +190,7 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     severity = row.severity if row.severity in _RANK else "info"
     if severity == "info":
         return "info"
-    actionable = row.status in ("open", "acknowledged") or (
-        row.status == "snoozed"
-        and _aware(row.snoozed_until) is not None
-        and _aware(row.snoozed_until) <= now
-    )
+    actionable = row.status == "acknowledged" or is_open(row, now)
     if not actionable:
         # Resuelta/silenciada: historial, no urgencia. Se conserva salvo
         # desconocida (ya info); el badge ni la cuenta.
@@ -229,16 +251,22 @@ def dedup_key(row: TriageRow) -> tuple:
         return (company, "url", url)
     if row.news_event_id is not None:
         return (company, "news", row.news_event_id)
-    headline = normalize_headline(row.headline or row.title)
+    headline = normalize_headline(_evidence_headline(row))
     if headline:
         return (company, family, "headline", headline)
     return (company, family, "id", row.id)
 
 
+def is_open(row: TriageRow, now: datetime) -> bool:
+    until = _aware(row.snoozed_until)
+    return row.status == "open" or (row.status == "snoozed" and until is not None and until <= now)
+
+
 def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow]:
     """Representantes deduplicados, ordenados por severidad efectiva.
 
-    Dentro de un duplicado manda la severidad efectiva más alta y, a
+    Dentro de un duplicado se prioriza una copia abierta. Entre las
+    abiertas manda la severidad efectiva más alta y, a
     igualdad, el disparo más reciente: el representante es el que el
     usuario debe leer, y ``grouped_count`` dice cuántas copias plegó.
     """
@@ -252,7 +280,7 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
         return (_RANK[row.effective_severity], -(at.timestamp() if at else 0), -row.id)
 
     representatives: dict[tuple, TriageRow] = {}
-    for row in sorted(rows, key=sort_key):
+    for row in sorted(rows, key=lambda item: (not is_open(item, now), sort_key(item))):
         key = dedup_key(row)
         existing = representatives.get(key)
         if existing is None:
@@ -265,7 +293,7 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
     # agrupadas bajo su empresa, pero no inflan el recuento crítico).
     seen_critical: set[object] = set()
     for row in result:
-        if row.effective_severity != "critical":
+        if row.effective_severity != "critical" or not is_open(row, now):
             continue
         company = row.company_id if row.company_id is not None else (row.ticker or f"row:{row.id}")
         if company in seen_critical:
