@@ -132,8 +132,8 @@ export function OptionsLab() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div role="note" className="rounded-2xl border border-amber-700/60 bg-amber-950/30 p-5">
-        <h2 className="text-lg font-medium text-amber-200">{t('investors.optionsLab.riskTitle')}</h2>
+      <div role="note" className="rounded-2xl border border-gray-700/60 bg-gray-800/30 p-5">
+        <h2 className="text-lg font-medium text-gray-300">{t('investors.optionsLab.riskTitle')}</h2>
         <p className="mt-2 text-sm leading-7 text-gray-200">{t('investors.optionsLab.riskBody')}</p>
         <p className="mt-2 text-xs text-gray-400">{t('investors.optionsLab.exampleNote')}</p>
       </div>
@@ -193,7 +193,7 @@ export function OptionsLab() {
           <title id="opt-chart-title">{t('investors.payoff.chartTitle')}</title>
           <desc id="opt-chart-desc">{t('investors.payoff.chartDesc')}</desc>
           <line x1="44" y1={chart.zeroY} x2="416" y2={chart.zeroY} stroke="#6b7280" />
-          <line x1={chart.beX} y1="16" x2={chart.beX} y2="184" stroke="#fbbf24" strokeDasharray="4 4" />
+          <line x1={chart.beX} y1="16" x2={chart.beX} y2="184" stroke="#93c5fd" strokeDasharray="4 4" />
           <polyline points={chart.points} fill="none" stroke={side === 'long' ? '#bef264' : '#fca5a5'} strokeWidth="3" />
           <circle cx={chart.spotX} cy={chart.spotY} r="5" fill="#f9fafb" />
           <g fill="#9ca3af" fontSize="12">
@@ -231,8 +231,8 @@ export function OptionsLab() {
           {greek(t('investors.optionsLab.vegaTitle'), `${signed(sign * bs.vegaPerPoint)} / +1 % IV`, t('investors.optionsLab.vegaBody'))}
           {greek(t('investors.optionsLab.gammaTitle'), formatNumber(sign * bs.gamma, { minimumFractionDigits: 3, maximumFractionDigits: 3, signDisplay: 'always' }), t('investors.optionsLab.gammaBody'))}
         </div>
-        <div className="rounded-xl border border-amber-800/60 bg-amber-950/20 p-4">
-          <p className="text-sm font-medium text-amber-200">{t('investors.optionsLab.ivCrushTitle')}</p>
+        <div className="rounded-xl border border-gray-700/60 bg-gray-800/20 p-4">
+          <p className="text-sm font-medium text-gray-300">{t('investors.optionsLab.ivCrushTitle')}</p>
           <p className="mt-2 text-sm leading-6 text-gray-300">
             {t('investors.optionsLab.ivCrushBody', { before: money(crushBefore.price), after: money(crushAfter.price) })}
           </p>
@@ -275,7 +275,7 @@ export function OptionsLab() {
               {stat(t('investors.optionsLab.paperPnl'), signed(paperPnl), paperPnl >= 0 ? 'text-lime-200' : 'text-red-300')}
             </div>
             {days === 0 ? (
-              <p role="status" className="text-sm leading-6 text-amber-200">
+              <p role="status" className="text-sm leading-6 text-gray-300">
                 {paperValuePerShare === 0
                   ? t('investors.optionsLab.paperExpiredWorthless')
                   : t('investors.optionsLab.paperExpiredItm')}
