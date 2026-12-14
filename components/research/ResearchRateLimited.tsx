@@ -46,7 +46,7 @@ export default function ResearchRateLimited({ waitSeconds, inline = false }: { w
     // (la lista del calendario), el aviso es una sección más, no otra
     // pantalla; la cuenta atrás y el reintento bloqueado son los mismos.
     const section = (
-            <section role="alert" className={inline ? "rounded-lg border border-amber-800/60 bg-amber-950/20 p-4" : "rounded-lg border border-amber-800/60 bg-amber-950/20 p-6"}>
+            <section role="alert" className={inline ? "rounded-lg border border-gray-700/60 bg-gray-800/20 p-4" : "rounded-lg border border-gray-700/60 bg-gray-800/20 p-6"}>
                 {inline
                     ? <h2 className="text-base font-semibold text-gray-100">{t('ui.rateLimit.title')}</h2>
                     : <h1 className="text-lg font-semibold text-gray-100">{t('ui.rateLimit.title')}</h1>}
