@@ -7,6 +7,8 @@ import { GlobalBrain } from "@/components/brain/GlobalBrain";
 import GuidedTour from "@/components/GuidedTour";
 import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
+import { ExperienceModeProvider } from "@/components/ui/experience-mode";
+import { EXPERIENCE_MODE_COOKIE, parseExperienceMode } from "@/lib/ui/experience-mode";
 import OnlineBanner from "@/components/OnlineBanner";
 import { ServiceStatusBanner } from "@/components/system/ServiceStatusBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -64,8 +66,13 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // resto de la sesion; el header se monta una sola vez igualmente.
     // Primera visita (sin cookie) = menu expandido. Solo se pliega cuando el
     // usuario lo eligio explicitamente ('1').
-    const collapsed = await ssr.measure('cookies', () => cookies().then(
-        (jar) => jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1',
+    const { collapsed, experienceMode } = await ssr.measure('cookies', () => cookies().then(
+        (jar) => ({
+            collapsed: jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1',
+            // Sin cookie = avanzado (comportamiento histórico): nadie
+            // pierde detalle por no haber elegido en Ajustes > Perfil.
+            experienceMode: parseExperienceMode(jar.get(EXPERIENCE_MODE_COOKIE)?.value),
+        }),
     ));
     const requestHeaders = await headers();
     const logLine = ssr.line(
@@ -75,7 +82,8 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     if (logLine) console.info(logLine);
 
     return (
-        <div data-brain-owner={user.id} className="flex min-h-dvh flex-col text-gray-300">
+        <ExperienceModeProvider mode={experienceMode}>
+        <div data-brain-owner={user.id} data-experience-mode={experienceMode} className="flex min-h-dvh flex-col text-gray-300">
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
 
             {/* Banner y header comparten un unico contenedor pegajoso: asi el
@@ -109,6 +117,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 <GuidedTour userId={user.id} />
             </React.Suspense>
         </div>
+        </ExperienceModeProvider>
     );
 };
 
