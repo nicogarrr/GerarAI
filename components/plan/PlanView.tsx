@@ -365,6 +365,16 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
         return (
             <div className="grid gap-6">
                 {staleBanner}
+                {initialDrift && typeof initialDrift.portfolio_value_base === 'number' && initialDrift.portfolio_value_base > 0 ? (
+                    <p className="text-sm text-gray-300" data-testid="plan-empty-portfolio">
+                        {t('plan.emptyPortfolio', {
+                            value: f.formatMoney(
+                                initialDrift.portfolio_value_base,
+                                typeof initialDrift.base_currency === 'string' ? initialDrift.base_currency : 'EUR',
+                            ),
+                        })}
+                    </p>
+                ) : null}
                 <EmptyState
                     icon={Target}
                     title={t('plan.empty')}
