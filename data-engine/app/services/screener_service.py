@@ -32,6 +32,7 @@ from app.models import (
     SavedScreen,
     SavedScreenMatch,
 )
+from app.services.cross_sectional_scoring import composite_scores
 from app.services.metric_plausibility import is_extraordinary
 from app.services.screener_context_metrics import context_metrics_with_data, context_observations
 
@@ -766,6 +767,41 @@ class ScreenerService:
             if ranking_unevaluable is not None:
                 entry["ranking_status"] = "unevaluable"
             results.append(entry)
+
+        # P9 screener pro: compuesto transversal robusto (percentil orientado
+        # por criterio sobre el universo evaluado, sin imputar ausencias).
+        # Direccion declarada por el operador del criterio; "==" no orienta.
+        # No cambia la membresia ni el orden (manda la formula de ranking):
+        # es una lectura comparable 0-100 con cobertura declarada.
+        _directions: dict[str, str] = {}
+        for _index, _criterion in enumerate(normalized):
+            _operator = _criterion.get("operator")
+            if _operator in (">", ">="):
+                _directions[f"c{_index}"] = "higher"
+            elif _operator in ("<", "<="):
+                _directions[f"c{_index}"] = "lower"
+        _score_rows: list[dict[str, float | None]] = []
+        for _entry in results:
+            _row: dict[str, float | None] = {}
+            for _index, _criterion_result in enumerate(_entry.get("criteria", [])):
+                _raw = _criterion_result.get("left_value")
+                try:
+                    _row[f"c{_index}"] = float(_raw) if _raw is not None else None
+                except (TypeError, ValueError):
+                    _row[f"c{_index}"] = None
+            _score_rows.append(_row)
+        for _entry, _pro in zip(results, composite_scores(_score_rows, _directions)):
+            _entry["pro_score"] = {
+                "score_0_100": _pro["score"],
+                "coverage": _pro["coverage"],
+                "scored_criteria": _pro["scored_metrics"],
+                "total_criteria": _pro["total_metrics"],
+                "percentiles": {
+                    normalized[int(key[1:])].get("left", key): value
+                    for key, value in _pro["percentiles"].items()
+                },
+                "method": "percentil_orientado_sin_imputacion_min5",
+            }
 
         def result_order(row: dict[str, Any]) -> tuple[Any, ...]:
             missing_rank = row["rank_value"] is None
