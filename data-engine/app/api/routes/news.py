@@ -58,19 +58,28 @@ _SCAN_CHUNK = 200
 _SCAN_LIMIT = 2000
 
 
-# Fragmento JSON compartido por el predicado y los indices parciales 0125.
-_NEWS_LANE_FRAGMENTO = "(news_events.metadata ->> 'news_lane')"
-_NEWS_LANES_INDEXADOS = ("macro", "gobierno")
+# Clausulas fijas. Un parametro ligado jamas matchea el predicado de un
+# indice parcial (0120 macro, 0125 gobierno), asi que el valor va en linea.
+# No se interpola: cada carril es SQL estatico y un valor fuera de la lista
+# lanza. Un assert no vale: python -O lo elimina.
+_LANE_PREDICADOS = {
+    "macro": sa.text("(news_events.metadata ->> 'news_lane') = 'macro'"),
+    "gobierno": sa.text("(news_events.metadata ->> 'news_lane') = 'gobierno'"),
+}
+_NEWS_LANES_INDEXADOS = tuple(_LANE_PREDICADOS)
 
 
 def _lane_predicado(lane: str):
-    """Predicado de carril con el literal EN LINEA (valores fijos del Literal
-    de la ruta, nunca entrada de usuario): un parametro ligado jamas matchea
-    el predicado de un indice parcial (0125), y la clave del ->> tambien va
-    en linea por el mismo motivo."""
-    assert lane in _NEWS_LANES_INDEXADOS
-    # nosemgrep: gerarai-sql-injection, python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- lane sale del Literal fijo de la ruta (assert arriba), nunca de entrada libre.
-    return sa.text(f"{_NEWS_LANE_FRAGMENTO} = '{lane}'")
+    """Predicado de carril con el literal EN LINEA.
+
+    Un parametro ligado jamas matchea el predicado de un indice parcial
+    (0125), y la clave del ``->>`` tambien va en linea por el mismo motivo.
+    ``lane`` solo elige una clausula constante; no entra en el SQL.
+    """
+    predicado = _LANE_PREDICADOS.get(lane)
+    if predicado is None:
+        raise ValueError(f"carril no indexado: {lane!r}")
+    return predicado
 
 
 def _public_news_predicate():
