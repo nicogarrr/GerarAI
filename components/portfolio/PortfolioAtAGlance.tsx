@@ -75,7 +75,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
         <section aria-label={ti('portfolio.glance.title')} className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
-                <p className="text-xl font-bold text-gray-100 sm:text-2xl">
+                <p data-private-amount className="text-xl font-bold text-gray-100 sm:text-2xl">
                     {nothingYet ? ti('common.na') : format(summary.totalValue)}
                 </p>
                 {!nothingYet ? (
@@ -97,7 +97,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                     {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                 </p>
                 {!noData ? (
-                    <p className="mt-1 text-sm text-gray-500">
+                    <p data-private-amount className="mt-1 text-sm text-gray-500">
                         {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}
                         {gainDisplay.partial ? ` · ${ti('home.portfolio.partial')}` : ''}
                     </p>
@@ -111,7 +111,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                         <p className="text-xl font-bold text-gray-100 sm:text-2xl">
                             {largest.symbol} · {f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 })}
                         </p>
-                        <p className="mt-1 text-sm text-gray-500">{format(largest.value)}</p>
+                        <p data-private-amount className="mt-1 text-sm text-gray-500">{format(largest.value)}</p>
                     </>
                 ) : (
                     <p className="text-xl font-bold text-gray-500 sm:text-2xl">{ti('portfolio.glance.empty')}</p>
