@@ -544,29 +544,29 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} guidance priceOnly />
         </div>
-        <div className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-4 text-sm text-amber-200">
-          <p className="font-semibold">{t('research.ficha.engineGuidanceTitle')}</p>
+        <div className="rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm leading-6 text-gray-300">
+          <p className="font-semibold text-gray-100">{t('research.ficha.engineGuidanceTitle')}</p>
           <p className="mt-1">
             {t('research.ficha.notPublishable', { status: label(valuation.status ?? 'unknown', t, locale) })}
           </p>
-          {blockers.length ? <p className="mt-2 text-xs">{t('research.ficha.blockers', { list: blockers.map((id) => blockerLabel(id, locale)).join('; ') })}</p> : null}
-          {missingInputs.length ? <p className="mt-2 text-xs">{t('research.ficha.missingInputs', { list: missingInputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
-          {engineNotice ? <p className="mt-2 text-xs text-amber-200/70">{t('research.ficha.engineNote', { note: engineNoticeText(engineNotice, locale) })}</p> : null}
+          {blockers.length ? <p className="mt-2">{t('research.ficha.blockers', { list: blockers.map((id) => blockerLabel(id, locale)).join('; ') })}</p> : null}
+          {missingInputs.length ? <p className="mt-2">{t('research.ficha.missingInputs', { list: missingInputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
+          {engineNotice ? <p className="mt-2 text-gray-400">{t('research.ficha.engineNote', { note: engineNoticeText(engineNotice, locale) })}</p> : null}
         </div>
         <div className="grid grid-cols-1 gap-4 opacity-60 sm:grid-cols-3">
           <ValuationPriceScenarioCards price={null} trace={valuation.trace} locale={locale} guidance />
         </div>
-        {scenarioNotes.length ? (
-          <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
-            {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
-          </ul>
-        ) : null}
-        {scenarioWarnings.length ? (
-          <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
-            {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
-          </ul>
-        ) : null}
         <MethodologyDisclosure>
+          {scenarioNotes.length ? (
+            <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
+              {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
+            </ul>
+          ) : null}
+          {scenarioWarnings.length ? (
+            <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
+              {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          ) : null}
           {reverseText ? <p className="text-sm leading-6 text-gray-400">{reverseText}</p> : null}
           {impliedGrowth ? <p className="text-sm leading-6 text-gray-400">{impliedGrowth}</p> : null}
           {trackRecord ? <p className="text-sm leading-6 text-gray-400">{trackRecord}</p> : null}
@@ -586,38 +586,38 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
         <div className="rounded-lg border border-teal-900/60 bg-teal-950/20 p-3" data-testid="dcf-reconciliation">
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-200">{t('research.ficha.dcfReconciliationTitle')}</p>
           <p className="mt-2 text-2xl font-bold tabular-nums text-gray-100">{fmt.formatMoney(reconciliation.official, reconciliation.currency)}</p>
-          <p className="mt-1 text-xs text-gray-400">{t(reconciliation.shareBasis === 'adr' ? 'research.ficha.dcfReconciliationPerAdr' : 'research.ficha.dcfReconciliationPerShare')}</p>
+          <p className="mt-1 text-sm text-gray-400">{t(reconciliation.shareBasis === 'adr' ? 'research.ficha.dcfReconciliationPerAdr' : 'research.ficha.dcfReconciliationPerShare')}</p>
           {reconciliation.range ? (
-            <p className="mt-1 text-xs text-gray-400">{t('research.ficha.dcfReconciliationRange', { low: fmt.formatMoney(reconciliation.range[0], reconciliation.currency), high: fmt.formatMoney(reconciliation.range[1], reconciliation.currency) })}</p>
-          ) : <p className="mt-1 text-xs text-gray-400">{t('research.ficha.dcfReconciliationRangeUnavailable')}</p>}
+            <p className="mt-1 text-sm text-gray-400">{t('research.ficha.dcfReconciliationRange', { low: fmt.formatMoney(reconciliation.range[0], reconciliation.currency), high: fmt.formatMoney(reconciliation.range[1], reconciliation.currency) })}</p>
+          ) : <p className="mt-1 text-sm text-gray-400">{t('research.ficha.dcfReconciliationRangeUnavailable')}</p>}
           <DcfReconciliationExplanation view={reconciliation} locale={locale} />
         </div>
       ) : null}
-      {scenarioNotes.length ? (
-        <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
-          {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
-        </ul>
-      ) : null}
-      {scenarioWarnings.length ? (
-        <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
-          {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
-        </ul>
-      ) : null}
       {methodView ? (
-        <div className="space-y-1 rounded-lg border border-sky-900/60 bg-sky-950/20 p-3 text-xs leading-5 text-sky-100">
+        <div className="space-y-1 rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm leading-6 text-gray-300">
           {methodView.label ? <p className="font-semibold">{t('research.ficha.methodLabel', { label: methodView.label })}</p> : null}
           {methodView.notes.map((note) => <p key={note}>{note}</p>)}
-          {methodView.warning ? <p className="text-amber-200">{t('research.ficha.methodWarning', { text: methodView.warning })}</p> : null}
+          {methodView.warning ? <p className="font-medium text-gray-100">{t('research.ficha.methodWarning', { text: methodView.warning })}</p> : null}
           {comparableRange?.currency ? (
             <p>
               {t('research.ficha.methodRange', { low: fmt.formatMoney(comparableRange.low, comparableRange.currency), high: fmt.formatMoney(comparableRange.high, comparableRange.currency) })}{' '}
               {comparableRange.components.map((item) => `${item.label}: ${fmt.formatMoney(item.value, comparableRange.currency ?? undefined)}`).join(' · ')}
             </p>
           ) : null}
-          {methodView.priceImplies ? <p className="text-sky-200/80">{t('research.ficha.methodPriceImplies', { text: methodView.priceImplies })}</p> : null}
+          {methodView.priceImplies ? <p className="text-gray-400">{t('research.ficha.methodPriceImplies', { text: methodView.priceImplies })}</p> : null}
         </div>
       ) : null}
       <MethodologyDisclosure>
+        {scenarioNotes.length ? (
+          <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
+            {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
+          </ul>
+        ) : null}
+        {scenarioWarnings.length ? (
+          <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
+            {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        ) : null}
         {reverseText ? <p className="text-sm leading-6 text-gray-400">{reverseText}</p> : null}
         {impliedGrowth ? <p className="text-sm leading-6 text-gray-400">{impliedGrowth}</p> : null}
         {trackRecord ? <p className="text-sm leading-6 text-gray-400">{trackRecord}</p> : null}
@@ -672,7 +672,7 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
                 <span className="text-gray-200">{formula.label}</span>
                 <span className="text-teal-300">{formula.value === null ? label(formula.status, t, locale) : metricValue(formula.value, formula.unit ?? '', t, locale)}</span>
               </div>
-              {formula.missing_inputs?.length ? <p className="mt-2 text-xs text-amber-300">{t('research.ficha.missingInputsShort', { list: formula.missing_inputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
+              {formula.missing_inputs?.length ? <p className="mt-2 text-sm text-gray-400">{t('research.ficha.missingInputsShort', { list: formula.missing_inputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
             </div>
           ))}
         </div>
@@ -1296,7 +1296,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   <p className="mt-2 text-xs tabular-nums text-gray-500">{t('research.fichaThesisUpdatedAt', { date: fmt.formatUserDateTime(overviewThesis.updatedAt) })}</p>
                 ) : null}
                 {overviewThesis.thesis.status === 'final' && !overviewThesis.thesis.shared ? (
-                  <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
+                  <p role="status" className="mt-3 rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm leading-6 text-gray-300">
                     {t('research.fichaAuditedDraftNotice')}
                   </p>
                 ) : null}
@@ -1371,7 +1371,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   ) : null}
                 </p>
                 {missing.length ? (
-                  <div className="mt-2 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200">
+                  <div className="mt-2 rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm leading-6 text-gray-300">
                     <p>{t('research.fichaMissingLayersHeading')}</p>
                     <ul className="mt-2 space-y-1">
                       {missing.map((layer) => {
@@ -1382,7 +1382,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                             {action ? (
                               <>
                                 {' — '}
-                                <Link className="inline-flex min-h-11 items-center underline hover:text-amber-100" href={action.href}>
+                                <Link className="inline-flex min-h-11 items-center underline hover:text-teal-200" href={action.href}>
                                   {action.label}
                                 </Link>
                               </>
@@ -1509,7 +1509,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // El flujo ya trae su propia sección con cabecera; sin Panel extra.
     return fichaNewsError ? (
       <Panel title={t('research.fichaCompanyNews')}>
-        <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+        <p className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm leading-6 text-gray-300" role="status">
           {t('research.fichaNewsLoadError')}
         </p>
       </Panel>
@@ -1709,7 +1709,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                           <p className="mt-2 text-xs text-gray-500">{t('research.fichaFirstVersionNoDiff')}</p>
                         )}
                         {entry.valuation?.withheld_reason ? (
-                          <p className="mt-1 text-xs leading-5 text-amber-200/80">{t('research.fichaHistoryArchived')}</p>
+                          <p className="mt-1 text-sm leading-6 text-gray-400">{t('research.fichaHistoryArchived')}</p>
                         ) : null}
                         {entry.diff?.affected_assumptions?.length ? (
                           <p className="mt-1 text-xs leading-5 text-gray-500">
@@ -2047,10 +2047,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </Panel>
         ) : null}
         {Object.keys(peers.comparison?.benchmarks ?? {}).length > 0 ? (
-        <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3" key={metric}><div className="text-sm text-gray-200">{metricLabel(metric, locale)}</div><div className="mt-2 text-sm tabular-nums text-gray-300">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-sm tabular-nums text-amber-300/90">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3" key={metric}><div className="text-sm text-gray-200">{metricLabel(metric, locale)}</div><div className="mt-2 text-sm tabular-nums text-gray-300">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-sm tabular-nums text-gray-400">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
         ) : null}
         {peers.analysis?.methodology || (peers.analysis?.insufficient_data ?? []).length > 0 ? (
-        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? peerLabel(t, PEERS_METHODOLOGY_KEYS, peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p>{(peers.analysis?.insufficient_data ?? []).length > 0 ? <p className="mt-3 text-sm text-amber-300">{(peers.analysis?.insufficient_data ?? []).map((item) => termLabel(item, locale)).join(', ')}</p> : null}</Panel>
+        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? peerLabel(t, PEERS_METHODOLOGY_KEYS, peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p>{(peers.analysis?.insufficient_data ?? []).length > 0 ? <p className="mt-3 text-sm text-gray-400">{(peers.analysis?.insufficient_data ?? []).map((item) => termLabel(item, locale)).join(', ')}</p> : null}</Panel>
         ) : null}
       </div>
     );
