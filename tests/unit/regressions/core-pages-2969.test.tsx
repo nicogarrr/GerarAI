@@ -79,13 +79,14 @@ describe('#2969 insider outages', () => {
     expect(html).not.toContain('Backend offline');
     expect(html).toContain('Operations available');
   });
-  it('la sección Políticos vive en /insider y su fallo no tumba la página', async () => {
-    mocks.feed.mockResolvedValue({});
-    mocks.operations.mockResolvedValue({});
+  it('si falla Políticos, mantiene su pestaña y no consulta ni mezcla el feed de Insider', async () => {
     mocks.politicians.mockRejectedValue(new Error('offline'));
     const html = renderToStaticMarkup(await InsiderPage({searchParams: Promise.resolve({partido: 'D'})}));
     expect(html).toContain('id="politicos"');
-    expect(html).toContain('Operations available');
+    expect(html).toContain('La lista de políticos no está disponible');
+    expect(html).toContain('href="/insider"');
+    expect(mocks.feed).not.toHaveBeenCalled();
+    expect(mocks.operations).not.toHaveBeenCalled();
     expect(html).not.toContain('Backend offline');
     expect(mocks.politicians).toHaveBeenCalledWith(expect.objectContaining({ party: 'D', chamber: 'all' }));
   });

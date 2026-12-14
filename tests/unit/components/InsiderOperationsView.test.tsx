@@ -52,6 +52,13 @@ function company(over: Partial<InsiderOperationsCompany> = {}): InsiderOperation
 const ok = (companies: InsiderOperationsCompany[], extra: Partial<InsiderOperationsResult> = {}): InsiderOperationsResult =>
     ({ status: 'ok', days: 365, companies, companies_without_data: [], ...extra }) as InsiderOperationsResult;
 
+function openOperations() {
+    const summary = screen.getByText(/.+/, { selector: 'summary' });
+    expect(summary).toBeVisible();
+    fireEvent.click(summary);
+    expect(summary.closest('details')).toHaveAttribute('open');
+}
+
 describe('InsiderOperationsView', () => {
     it.each([null, { status: 'unavailable', days: 365, companies: [], companies_without_data: [] } as InsiderOperationsResult])(
         'sin agregado muestra aviso honesto (%#)',
@@ -71,14 +78,16 @@ describe('InsiderOperationsView', () => {
     it.each([
         { locale: 'es', label: 'Más información: Cobertura de las operaciones', period: 'Últimos 365 días', scope: 'Concesiones y ejercicios no suman.' },
         { locale: 'en', label: 'More information: Operations coverage', period: 'Last 365 days', scope: 'Grants and exercises do not count.' },
-    ] as const)('la ayuda identifica la cobertura y explica el periodo sin repetir el título (%s)', async ({ locale, label, period, scope }) => {
+    ] as const)('el periodo se ve al desplegar el agregado y la ayuda aclara la cobertura (%s)', async ({ locale, label, period, scope }) => {
         render(<LocaleProvider locale={locale}><InsiderOperationsView result={ok([company()])} days={365} /></LocaleProvider>);
+        openOperations();
+        expect(screen.getByText(period, { exact: false })).toBeVisible();
         const trigger = screen.getByRole('button', { name: label });
         expect(screen.queryByRole('dialog')).toBeNull();
         trigger.focus();
         fireEvent.click(trigger);
         const info = await screen.findByRole('dialog', { name: label });
-        expect(info).toHaveTextContent(period);
+        expect(info).not.toHaveTextContent(period);
         expect(info).toHaveTextContent(scope);
         expect(trigger).toHaveAttribute('aria-controls', info.id);
         expect(trigger).toHaveFocus();
@@ -134,6 +143,7 @@ describe('InsiderOperationsView', () => {
 
     it('tabla: ventas y compras vacías con guion y operaciones sumadas', () => {
         render(<InsiderOperationsView result={ok([company()])} days={365} />);
+        openOperations();
         const rows = screen.getAllByRole('row');
         expect(within(rows[1]).getAllByText('—').length).toBeGreaterThan(0);
         expect(within(rows[1]).getByText('2')).toBeInTheDocument();

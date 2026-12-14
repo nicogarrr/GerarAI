@@ -69,14 +69,21 @@ export default async function InsiderPage({ searchParams }: PageProps) {
     let politicians: PoliticiansSectionView | null = null;
 
     if (ticker) {
-        try {
-            [signals, filings] = await Promise.all([getInsiderSignals(ticker), getInsiderFilings(ticker)]);
-        } catch (error) {
-            if (isBackendUnavailableError(error)) {
-                return <BackendOffline feature={t('insider.meta.backendFeature')} retryHref={retryHref} />;
-            }
-            if (!isUnknownTicker(error)) throw error;
-            // Ticker sin datos: la vista lo explica en vez de mostrar un error.
+        // La lectura de señales y el histórico guardado son independientes.
+        // Un fallo esperado en una de ellas no borra los datos de la otra.
+        let offline = false;
+        const failedRead = (error: unknown) => {
+            if (isAuthError(error)) throw error;
+            if (isBackendUnavailableError(error)) offline = true;
+            else if (!isUnknownTicker(error)) throw error;
+            return null;
+        };
+        [signals, filings] = await Promise.all([
+            getInsiderSignals(ticker).catch(failedRead),
+            getInsiderFilings(ticker).catch(failedRead),
+        ]);
+        if (offline && !signals && !filings) {
+            return <BackendOffline feature={t('insider.meta.backendFeature')} retryHref={retryHref} />;
         }
     }
 
@@ -159,7 +166,9 @@ export default async function InsiderPage({ searchParams }: PageProps) {
             ) : (
                 <>
                     {!ticker ? <InsiderFeedFilters days={days} side={side} /> : null}
+                    {/* El buscador, la página y las lecturas en vuelo pertenecen al emisor. */}
                     <InsiderSignalsView
+                        key={ticker ?? ''}
                         initialTicker={ticker ?? ''}
                         initialResult={signals}
                         initialFilings={filings}

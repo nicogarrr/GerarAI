@@ -94,12 +94,12 @@ describe('InsiderSignalsView: nombre accesible del formulario de búsqueda', () 
         expect(push).toHaveBeenCalledWith('/insider?ticker=META');
         fireEvent.click(screen.getByRole('button', { name: 'elegir META' }));
         expect(push).toHaveBeenLastCalledWith('/insider?ticker=META');
-        expect(screen.queryByText(/Lectura parcial/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('lectura parcial y fallo total de señales', () => {
+    it('sin ninguna lectura no presenta un fallo total como una lectura parcial', () => {
         render(<InsiderSignalsView initialTicker="ASTS" initialResult={null} initialFilings={null} />);
-        expect(screen.getByText(/Lectura parcial: una de las fuentes no respondió/)).toBeInTheDocument();
+        expect(screen.getByRole('alert')).not.toHaveTextContent(/Filings persistidos/);
         expect(screen.getByText(/No se pudieron cargar las señales de ASTS/)).toBeInTheDocument();
     });
 
