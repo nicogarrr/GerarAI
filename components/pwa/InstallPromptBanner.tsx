@@ -82,7 +82,7 @@ export default function InstallPromptBanner() {
         <div
             role="region"
             aria-label={t('ui.pwa.bannerAria')}
-            className="fixed inset-x-4 bottom-20 z-50 rounded-lg border border-gray-700 bg-surface-1 p-4 shadow-lg shadow-black/40 md:inset-x-auto md:bottom-6 md:right-6 md:max-w-sm"
+            className="fixed left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 rounded-lg border border-gray-700 bg-surface-1 p-4 shadow-lg shadow-black/40 md:left-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:max-w-sm"
         >
             <p className="text-sm text-gray-300">{t('ui.pwa.bannerText')}</p>
             <div className="mt-3 flex items-center gap-2">
