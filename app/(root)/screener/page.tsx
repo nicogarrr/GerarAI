@@ -1,5 +1,6 @@
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { quoteObserved } from '@/lib/market/quote-observed';
+import { isLatestSessionClose } from '@/lib/market/quote-freshness';
 import type { Metadata } from 'next';
 import { getMarketIndicesResult, getMarketMoversResult } from '@/lib/actions/market.actions';
 import { marketIndexName } from '@/lib/market/index-name';
@@ -411,7 +412,17 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               )
             ) : (
               <>
-              <ProvenanceLine asOf={latestPriceDate} className="mb-2" explain />
+              {/* Cierre de sesión: fresco si es la última sesión exigible,
+                  aunque el fin de semana lo haga >24 h (antes: «Dato
+                  antiguo» cada lunes con el cierre del viernes). Si falta
+                  una sesión, el aviso sale igual: umbral mínimo. */}
+              <ProvenanceLine
+                asOf={latestPriceDate}
+                source={latestPriceDate ? 'Yahoo Finance' : null}
+                staleAfterMs={isLatestSessionClose(latestPriceDate) ? Number.POSITIVE_INFINITY : 1}
+                className="mb-2"
+                explain
+              />
               <ColumnToggle
                 tableId="screener"
                 columns={[

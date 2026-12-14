@@ -36,6 +36,8 @@ from app.services.us_market_session import (
 logger = logging.getLogger(__name__)
 
 CHUNK = 100
+# Techo real medido en prod (2026-12-14): 2132 simbolos, un dia normal
+# escribe 1938 cierres (90,9 %); el resto no tiene barra escribible.
 MIN_TARGET_COVERAGE = 0.90
 
 
@@ -60,7 +62,6 @@ def sync_official_closes(
     now = now or datetime.now(UTC)
     skipped = 0
     target_date = last_completed_us_session(now)
-    target_covered = 0
     companies = list(db.scalars(select(Company).order_by(Company.ticker)).all())
     by_symbol = {s: c for c in companies if (s := yahoo_symbol(c)) is not None}
     symbols = list(by_symbol)
@@ -86,8 +87,6 @@ def sync_official_closes(
             bars = history.get(symbol) or []
             if not bars:
                 continue
-            target_covered += int(any(bar.day == target_date and _bar_is_final(by_symbol[symbol], bar, now)
-                                      and bar_unit_is_known(by_symbol[symbol], bar) for bar in bars))
             count = upsert_prices(db, by_symbol[symbol], bars, now=now)
             written += count
             if count:
@@ -102,7 +101,19 @@ def sync_official_closes(
         # Todo caido: se propaga para que el actor registre el error y
         # reintente como antes (no un «ok» vacio).
         raise last_error
-    target_coverage = target_covered / len(symbols) if symbols else 0.0
+    # Cobertura VERIFICADA en BD, no barras descargadas: contando lo
+    # descargado, la sesion del 2026-12-11 marco done (worker) con solo
+    # 1877/2132 cierres escritos (88,0 %; faltaban AAPL/MSFT/AMZN/GOOGL/
+    # AVGO/COST) y el recovery horario nunca reintento. Lo que decide si
+    # la sesion esta completa es lo que el screener puede leer.
+    target_covered = db.scalar(
+        select(func.count(func.distinct(MarketPrice.company_id))).where(
+            MarketPrice.source == "yfinance",
+            MarketPrice.date == target_date,
+            MarketPrice.company_id.in_([c.id for c in by_symbol.values()]),
+        )
+    ) or 0
+    target_coverage = min(1.0, target_covered / len(symbols)) if symbols else 0.0
     complete = target_coverage >= MIN_TARGET_COVERAGE
     status = "partial" if failed_chunks or not complete else "ok"
     return {

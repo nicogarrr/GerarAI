@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { classifyQuoteKind, mapBackendYahooQuote, sanitizeFinnhubQuote, sessionDateEt } from '@/lib/market/quote-freshness';
+import { classifyQuoteKind, expectedLatestCloseDate, isLatestSessionClose, mapBackendYahooQuote, sanitizeFinnhubQuote, sessionDateEt } from '@/lib/market/quote-freshness';
 import { isUsQuoteLine, quoteSymbolFor } from '@/lib/market/quote-symbol';
 
 const utc = (d: number, h: number, mi = 0, mo = 9) => Date.UTC(2026, mo, d, h, mi);
@@ -116,5 +116,25 @@ describe('quoteSymbolFor: nunca el ticker desnudo de otro emisor', () => {
         expect(isUsQuoteLine({ exchange: 'BME', currency: 'EUR' }, 'SAN')).toBe(false);
         expect(isUsQuoteLine({ exchange: 'BOLSA X', currency: 'EUR' }, 'ALM')).toBe(false);
         expect(isUsQuoteLine(null, 'ALM')).toBe(false);
+    });
+});
+
+describe('expectedLatestCloseDate / isLatestSessionClose (cierre de sesión del screener)', () => {
+    // EST (UTC-5): lunes 2026-12-14 10:52 UTC = 05:52 ET, antes de abrir.
+    const mondayPre = Date.UTC(2026, 11, 14, 10, 52);
+    it('el cierre del viernes es el vigente el fin de semana y el lunes premercado', () => {
+        expect(expectedLatestCloseDate(Date.UTC(2026, 11, 12, 17, 0))).toBe('2026-12-11'); // sábado
+        expect(expectedLatestCloseDate(Date.UTC(2026, 11, 13, 17, 0))).toBe('2026-12-11'); // domingo
+        expect(expectedLatestCloseDate(mondayPre)).toBe('2026-12-11');
+        expect(isLatestSessionClose('2026-12-11', mondayPre)).toBe(true);
+    });
+    it('si falta la sesión del viernes, el cierre del jueves sí es antiguo', () => {
+        expect(isLatestSessionClose('2026-12-10', mondayPre)).toBe(false);
+        expect(isLatestSessionClose(null, mondayPre)).toBe(false);
+    });
+    it('margen tras el cierre para el sync: la sesión de hoy se exige desde las 19:00 ET', () => {
+        expect(expectedLatestCloseDate(Date.UTC(2026, 11, 14, 23, 0))).toBe('2026-12-11'); // 18:00 ET
+        expect(expectedLatestCloseDate(Date.UTC(2026, 11, 15, 0, 30))).toBe('2026-12-14'); // 19:30 ET
+        expect(expectedLatestCloseDate(Date.UTC(2026, 11, 15, 14, 0))).toBe('2026-12-14'); // martes 09:00 ET
     });
 });

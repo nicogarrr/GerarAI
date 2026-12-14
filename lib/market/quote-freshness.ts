@@ -92,6 +92,35 @@ function lastCompletedSessionOpenMs(now: EtParts): number {
     return etWallToUtcMs(session.year, session.month, session.day, 9, 30);
 }
 
+/** Fecha (YYYY-MM-DD, ET) del último cierre diario que ya debería existir.
+ *
+ * Un cierre de sesión no envejece por reloj de pared: el del viernes es el
+ * dato vigente todo el fin de semana y el lunes hasta que cierra EE. UU.
+ * (con margen para el sync de las 22:30 UTC: no se exige la sesión de hoy
+ * antes de las 19:00 ET). Juzgarlo con un umbral de 24 h marcaba «Dato
+ * antiguo» cada mañana y cada fin de semana con el dato más fresco posible
+ * (medido 2026-12-14: último cierre 2026-12-11, lunes 05:52 ET).
+ * Festivos US se tratan como sesión (igual que el sync del backend): ese
+ * día el aviso puede salir aunque no hubiera mercado; se prefiere eso a
+ * esconder un hueco real de una sesión. */
+export function expectedLatestCloseDate(nowMs: number = Date.now()): string {
+    const now = etParts(nowMs);
+    let { year, month, day } = now;
+    if (now.hour < 19) ({ year, month, day } = shiftEtDate(year, month, day, -1));
+    while (true) {
+        const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+        if (weekday >= 1 && weekday <= 5) break;
+        ({ year, month, day } = shiftEtDate(year, month, day, -1));
+    }
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+/** True si la fecha de cierre es la última sesión exigible (o posterior). */
+export function isLatestSessionClose(priceDate: string | null | undefined, nowMs: number = Date.now()): boolean {
+    return typeof priceDate === 'string' && priceDate >= expectedLatestCloseDate(nowMs);
+}
+
 export function classifyQuoteKind(tSeconds: number, nowMs: number = Date.now()): QuoteKind {
     if (!Number.isFinite(tSeconds) || tSeconds <= 0) return 'stale';
     const tMs = tSeconds * 1000;
