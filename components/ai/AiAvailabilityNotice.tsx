@@ -81,7 +81,8 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
     // retry_after) se relee el estado una vez, sin gastar modelos: si la
     // cuota volvió, se desbloquea solo; si no, el nuevo estado trae su
     // nueva espera y se programa la siguiente. Solo en pausa/degradado con
-    // espera finita y razonable (<= 25 h, el tope del breaker es 24 h).
+    // espera finita y razonable: la cuota mensual puede renovarse a ~11 días
+    // (tope 20 días, por debajo del desbordamiento de setTimeout ~24,8).
     const knownStatus = snapshot?.feature === feature ? snapshot.status : null;
     const wakeAt = (() => {
         if (!knownStatus || (knownStatus.state !== 'paused' && knownStatus.state !== 'degraded')) return null;
@@ -98,7 +99,7 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
     useEffect(() => {
         if (wakeAt == null) return;
         const delay = wakeAt - Date.now();
-        if (delay <= 0 || delay > 25 * 3600 * 1000) return;
+        if (delay <= 0 || delay > 20 * 24 * 3600 * 1000) return;
         // +2 s de margen: releer justo en el borde puede pillar el breaker
         // aún vigente por relojes desalineados.
         const timer = setTimeout(() => { void refresh(); }, delay + 2000);
@@ -142,6 +143,10 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
  * redondean hacia arriba para no adelantar el reintento al mínimo real.
  */
 export function aiWaitCopy(t: TranslateFn, seconds: number): string {
+    if (seconds >= 48 * 3600) {
+        const days = Math.max(2, Math.ceil(seconds / 86400));
+        return t('brain.aiAvailability.waitDays', { days });
+    }
     if (seconds >= 3600) {
         const hours = Math.max(1, Math.ceil(seconds / 3600));
         return hours === 1 ? t('brain.aiAvailability.waitHour') : t('brain.aiAvailability.waitHours', { hours });
@@ -232,7 +237,6 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
     const redundantReason = (key === 'degraded' && status?.reason === 'fallback')
         || (key === 'off' && status?.reason === 'disabled');
     const reasonKey = status && !redundantReason ? aiAvailabilityReasonKey(status) : null;
-    const noticeVisible = useNoticeSlot(`${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${failed ? 'failed' : ''}`, dedupePriority);
     // La renovación de cuota (o la espera) va en la misma línea que el
     // estado, sin línea de «estado comprobado a las…»: ruido que no decide.
     const renewalCopy = !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
@@ -240,6 +244,9 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
         : !failed && status?.state === 'paused' && status.retry_after_seconds
             ? aiWaitCopy(t, status.retry_after_seconds)
             : null;
+    // La identidad incluye la espera visible: dos pausas con el mismo motivo
+    // pero distinta renovación/espera no son el mismo aviso y no se tapan.
+    const noticeVisible = useNoticeSlot(`${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${renewalCopy ?? ''}|${failed ? 'failed' : ''}`, dedupePriority);
     if (!noticeVisible) return null;
     return <div className="w-full rounded-md border border-gray-700/50 bg-gray-800/20 px-3 py-2.5 text-sm leading-6 text-gray-200">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
