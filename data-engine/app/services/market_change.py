@@ -270,6 +270,9 @@ def compute_session_changes(
             # la misma sesion conviven filas refrescadas a distinta hora y la
             # fecha diaria sola no las distingue en el ranking.
             "registered_at": registered.isoformat() if registered else None,
+            # Fuente del cierre oficial (OFFICIAL_CLOSE_SOURCES): viaja con
+            # la cifra para que cada pantalla declare la misma procedencia.
+            "source": OFFICIAL_CLOSE_SOURCES[0],
         }
 
     latest: dict[int, dict] = {}
