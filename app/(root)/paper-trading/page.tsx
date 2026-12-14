@@ -3,6 +3,10 @@ import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 
 import { ManualDemoPanel } from '@/components/paper-trading/ManualDemoPanel';
+import { EquityCurveCard } from '@/components/paper-trading/EquityCurveCard';
+import { isPaperEquityCurveEnabled } from '@/lib/config/paper-equity-curve';
+import { buildEquityCurve, type EquityCurve } from '@/lib/paper-trading/equity-curve';
+import { MANUAL_DEMO_STARTING_CASH_EUR } from '@/database/models/manual-demo.model';
 import { BehaviorSimPanel } from '@/components/paper-trading/BehaviorSimPanel';
 import { PageHeader } from '@/components/ui/page-header';
 import {
@@ -41,6 +45,8 @@ type DemoData = {
     loadError: string | null;
     valuation?: DemoValuation | null;
     valuationAsOf?: number | null;
+    /** Curva de capital (solo con PAPER_EQUITY_CURVE_ENABLED=1 y libro completo). */
+    equityCurve?: EquityCurve | null;
 };
 
 /**
@@ -175,7 +181,28 @@ async function loadDemoData(): Promise<DemoData> {
         getManualDemoValuation(),
     ]);
     if (!accountResult.ok) return { account: null, ledger: [], historyHasMore: false, historyNextBefore: null, loadError: accountResult.message };
+    // Curva de capital tras flag apagado por defecto: con el flag encendido
+    // se recorre el historial entero (la primera página no basta para
+    // reconstruir desde el saldo inicial); si el libro supera el tope de
+    // páginas no se pinta una curva parcial como si fuera completa.
+    let equityCurve: EquityCurve | null = null;
+    if (isPaperEquityCurveEnabled() && historyResult.ok) {
+        const rows = [...historyResult.orders];
+        let cursor = historyResult.nextBefore;
+        let complete = !historyResult.hasMore;
+        for (let page = 0; cursor && page < 20; page += 1) {
+            const next = await getManualDemoHistory({ before: cursor });
+            if (!next.ok) break;
+            rows.push(...next.orders);
+            cursor = next.nextBefore;
+            complete = !next.hasMore;
+        }
+        if (complete) {
+            equityCurve = buildEquityCurve(rows, { EUR: MANUAL_DEMO_STARTING_CASH_EUR, USD: 0 });
+        }
+    }
     return {
+        equityCurve,
         account: accountResult.state,
         valuation: valuationResult.ok ? valuationResult.valuation : null,
         valuationAsOf: valuationResult.ok ? valuationResult.asOf : null,
@@ -189,7 +216,7 @@ async function loadDemoData(): Promise<DemoData> {
 export default async function PaperTradingPage() {
     const ti = await getT();
     const horizon = await requireAuthenticatedUser().then((u) => u.tradingHorizon).catch(() => null);
-    const { account, ledger, historyHasMore, historyNextBefore, loadError, valuation, valuationAsOf } = await loadDemoData();
+    const { account, ledger, historyHasMore, historyNextBefore, loadError, valuation, valuationAsOf, equityCurve } = await loadDemoData();
     // Misma condicion que loadDemoData: fixtures dev sin Mongo. El comentario
     // de DEV_DATA prometia etiqueta en pantalla y no existia; sin ella la QA
     // visual leia saldos ficticios como si fueran una cuenta real.
@@ -280,6 +307,7 @@ export default async function PaperTradingPage() {
                 refreshValuation={refreshValuation}
                 refreshSeconds={horizonDefaults(horizon).paperRefreshSeconds}
             />
+            {equityCurve ? <EquityCurveCard curve={equityCurve} /> : null}
             <BehaviorSimPanel demoRows={usingFixtures ? [] : ledger} />
         </main>
     );
