@@ -727,9 +727,11 @@ function TodayPriority({
                     const content = (
                         <>
                             <span className="grid min-w-0 flex-1 items-baseline gap-x-6 gap-y-1 lg:grid-cols-[14rem_minmax(0,1fr)]">
-                                <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-gray-300">
+                                {/* Las píldoras bajan de línea si no caben en la
+                                    columna: la etiqueta nunca se parte letra a letra. */}
+                                <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium text-gray-300">
                                     <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
-                                    <span className="min-w-0 wrap-anywhere">{row.label}</span>
+                                    <span className="shrink-0 whitespace-nowrap">{row.label}</span>
                                     {isDecision ? <span className="shrink-0 rounded-full border border-teal-500/40 px-2 text-sm font-semibold text-teal-200">{t('home.changes.decision')}</span> : null}
                                     {row.extra ? <span className="shrink-0 rounded-full bg-teal-950 px-2 text-sm tabular-nums text-teal-200">{row.extra}</span> : null}
                                 </span>
