@@ -2,7 +2,7 @@ import { TICKER_BADGE_LABELS, TICKER_BADGE_LABELS_EN, tickerBadgesFor } from '@/
 
 const BADGE_CLASSES: Record<string, string> = {
     portfolio: 'bg-teal-950/60 text-teal-300',
-    watchlist: 'bg-amber-950/60 text-amber-300',
+    watchlist: 'bg-gray-800/60 text-gray-400',
 };
 
 /**
