@@ -130,8 +130,9 @@ describe('buscador: búsqueda con debounce', () => {
         expect(m.search).toHaveBeenCalledTimes(1);
         expect(m.search).toHaveBeenCalledWith('tes');
         expect(screen.getByText('TSM Corp')).toBeInTheDocument();
-        // La cuenta suma todo el grupo unico: 2 acciones + «Abrir la ficha de TES».
-        expect(screen.getByText(/3/, { selector: '[cmdk-group-heading]' })).toBeInTheDocument();
+        // La cuenta es de empresas (2): el pseudo-símbolo directo «TES» no
+        // suma como empresa (auditoría 0d1ed8cf: «Microsoft» contaba 2).
+        expect(screen.getByText(/Empresas \(2\)/, { selector: '[cmdk-group-heading]' })).toBeInTheDocument();
         // Cobertura sin verificar solo en el resultado que la declara.
         const hint = 'Cobertura de ficha no comprobada';
         expect(within(screen.getByRole('option', { name: /^TSLA / })).getByText(hint)).toBeVisible();
@@ -251,7 +252,9 @@ describe('buscador: búsqueda con debounce', () => {
         m.search.mockResolvedValue({ status: 'ok', stocks: [stock('MSFT')] });
         mount({ initialStocks: [] });
         type('MSFT T');
-        const heading = await screen.findByText(/Empresas \(2\)/, { selector: '[cmdk-group-heading]' });
+        // 1 empresa + comando parcial en el mismo grupo; la cuenta solo
+        // suma empresas, no comandos (auditoría 0d1ed8cf).
+        const heading = await screen.findByText(/Empresas \(1\)/, { selector: '[cmdk-group-heading]' });
         const group = heading.closest('[cmdk-group]') as HTMLElement;
         expect(within(group).getByText('MSFT Corp')).toBeInTheDocument();
         expect(within(group).getByRole('option', { name: /MSFT TESIS/ })).toBeInTheDocument();

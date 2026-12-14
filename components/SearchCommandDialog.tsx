@@ -9,9 +9,10 @@ import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
 import { isNextRedirectError } from "@/lib/types/errors";
-import { flattenNavItems, ROUTE_CATALOG, SYMBOL_VALIDATION } from "@/lib/constants";
+import { flattenNavItems, ROUTE_CATALOG } from "@/lib/constants";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { navItemMatchesSearch, navSectionMatchesSearch } from "@/lib/search/nav-search";
+import { mergeNavGroups, navExactMatch, navItemMatchesSearch, navSectionMatchesSearch } from "@/lib/search/nav-search";
+import { directSymbolFor } from "@/lib/search/direct-symbol";
 import { closeSearchCommand } from "@/lib/search/search-command-store";
 import { parseTickerCommand } from "@/lib/research/ticker-commands";
 import { hashFromHref, scrollToHashAnchor } from "@/lib/search/scroll-to-hash";
@@ -126,13 +127,18 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     };
     const providerLoading = isSearchMode ? loading : popularLoading;
     const providerError = isSearchMode ? searchError : popularError;
-    const visibleRoutes = ROUTE_CATALOG.flatMap((section) => {
+    // El título del grupo NO casa por destino: buscar «principal» devolvía
+    // Inicio y Explorar sin relación con lo tecleado, y «cartera» volcaba
+    // los once destinos del grupo. Casa la etiqueta, el alias (Cartera,
+    // Tesis, Diario de decisiones…) y la descripción de cada destino.
+    // Los grupos con el mismo encabezado se fusionan («Principal» salía
+    // dos veces: dos secciones del catálogo comparten título).
+    const visibleRoutes = mergeNavGroups(ROUTE_CATALOG.flatMap((section) => {
         const sectionTitle = section.titleKey ? t(section.titleKey) : '';
         const resolvedItems = flattenNavItems([section]).map((item) => ({
             item,
             label: t(item.labelKey),
             haystacks: [
-                sectionTitle,
                 t(item.labelKey),
                 item.searchAliasKey ? t(item.searchAliasKey) : '',
                 item.descriptionKey ? t(item.descriptionKey) : '',
@@ -141,7 +147,12 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         if (isSearchMode && !navSectionMatchesSearch(resolvedItems.map(({ haystacks }) => haystacks), searchTerm)) return [];
         const items = resolvedItems.filter(({ haystacks }) => !isSearchMode || navItemMatchesSearch(haystacks, searchTerm));
         return items.length ? [{ section, sectionTitle, items }] : [];
-    });
+    }));
+    // Sección exacta («tesis», «diario», «cartera»): la sección manda sobre
+    // las empresas homónimas y no se ofrece pseudo-símbolo directo.
+    const exactNavItem = isSearchMode
+        ? visibleRoutes.flatMap(({ items }) => items).find(({ haystacks }) => navExactMatch(haystacks.slice(0, 2), searchTerm))
+        : undefined;
 
     // Comandos de ficha tipo terminal: "ASTS FA" / "ASTS N"... Con codigo
     // exacto el comando ES el primer resultado (Enter lo abre, regla #1518);
@@ -161,11 +172,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     // «Sin resultados» y no había forma de llegar a la ficha desde aquí.
     const typedSymbol = searchTerm.trim().toUpperCase();
     const directSymbol = !commandQuery
-        && typedSymbol.length >= SYMBOL_VALIDATION.MIN_LENGTH
-        && typedSymbol.length <= SYMBOL_VALIDATION.MAX_LENGTH
-        && SYMBOL_VALIDATION.PATTERN.test(typedSymbol)
-        && !displayStocks.some((stock) => stock.symbol.toUpperCase() === typedSymbol)
-        ? typedSymbol
+        ? directSymbolFor(searchTerm, displayStocks, Boolean(exactNavItem))
         : null;
 
     const handleSearch = useCallback(async (query: string) => {
@@ -411,7 +418,10 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const libraryHref = trimmedSearch && !exactCommand
         ? `/search?q=${encodeURIComponent(trimmedSearch)}`
         : null;
-    const companyCount = displayStocks.length + partialCommands.length + (directSymbol ? 1 : 0);
+    // La cuenta del encabezado es de EMPRESAS: el pseudo-símbolo directo y
+    // los comandos parciales no son empresas («Microsoft» contaba 2).
+    const companyCount = displayStocks.length;
+    const companyGroupCount = companyCount + partialCommands.length + (directSymbol ? 1 : 0);
     // La identidad (ticker y mercado) precede al nombre: dos cotizaciones de
     // la misma empresa no se distinguen solo por su posición en la lista.
     const toggleFavorite = (stock: StockWithWatchlistStatus) => {
@@ -423,7 +433,11 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const stockSummary = (stock: StockWithWatchlistStatus) => {
         const isFavorite = favorites.some((row) => row.symbol === stock.symbol.toUpperCase());
         const inCompare = compare.some((row) => row.symbol === stock.symbol.toUpperCase());
-        const name = formatCompanyName(stock.name, locale);
+        // Nombre guardado = símbolo (perfil sin nombre): no title-casearlo
+        // («AAPL» salía «Aapl» en Recientes); se muestra el símbolo tal cual.
+        const name = stock.name.trim().toUpperCase() === stock.symbol.trim().toUpperCase()
+            ? stock.symbol
+            : formatCompanyName(stock.name, locale);
         const priority = priorityLabel(stock.symbol);
         return (
             <>
@@ -488,10 +502,39 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         </CommandItem>
     ) : null;
 
+    const routesFirst = Boolean(exactNavItem) && !exactCommand;
+    const routeGroups = (
+        <>
+        {visibleRoutes.map(({ section, sectionTitle, items }) => (
+                        <CommandGroup
+                            key={sectionTitle || section.items[0]?.href}
+                            heading={sectionTitle}
+                            className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-gray-500"
+                        >
+                            {items.map(({ item, label, haystacks }) => (
+                                <CommandItem
+                                    key={item.href}
+                                    value={`ir:${item.href}`}
+                                    keywords={haystacks.filter(Boolean)}
+                                    onSelect={() => goOnce(item.href)}
+                                    onMouseDown={(event) => handleMouseDownNavigate(event, item.href)}
+                                    onMouseEnter={() => router.prefetch(item.href)}
+                                    className="flex min-h-11 items-center gap-2 px-4"
+                                >
+                                    {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-gray-500" />}
+                                    <span className="flex-1 truncate">{label}</span>
+                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
+                    ))}
+        </>
+    );
+
     return (
             <CommandDialog
                 open={open}
-                commandProps={{shouldFilter:false, label:t('ui.command.inputAria'), value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && favoriteStocks[0] ? `stock:${favoriteStocks[0].symbol}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
+                commandProps={{shouldFilter:false, label:t('ui.command.inputAria'), value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : exactNavItem ? `ir:${exactNavItem.item.href}` : !isSearchMode && favoriteStocks[0] ? `stock:${favoriteStocks[0].symbol}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
                 onOpenChange={(nextOpen) => { if (!nextOpen) closeSearchCommand(); }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
@@ -576,7 +619,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     {providerError ? (
                         <div role="alert" className="search-list-indicator">{t('ui.command.error')}</div>
                     ) : null}
-                    {!providerLoading && !providerError && companyCount === 0 && recentStocks.length === 0 && favoriteStocks.length === 0 && compare.length === 0 && !exactCommand && !libraryHref
+                    {!providerLoading && !providerError && companyGroupCount === 0 && recentStocks.length === 0 && favoriteStocks.length === 0 && compare.length === 0 && !exactCommand && !libraryHref
                         && (!isSearchMode || visibleRoutes.length === 0) ? (
                         <div role="status" className="search-list-indicator">
                             {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
@@ -639,8 +682,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             </CommandItem>
                         </CommandGroup>
                     ) : null}
-                    {companyCount > 0 ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.companiesCount', { n: companyCount })}>
+                    {routesFirst ? routeGroups : null}
+                    {companyGroupCount > 0 ? (
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={companyCount > 0 ? t('ui.command.companiesCount', { n: companyCount }) : undefined}>
                             {displayStocks.map(stock => (
                                 <CommandItem
                                     key={stock.symbol}
@@ -690,29 +734,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             </CommandItem>
                         </CommandGroup>
                     ) : null}
-                    {visibleRoutes.map(({ section, sectionTitle, items }) => (
-                        <CommandGroup
-                            key={section.titleKey ?? section.items[0]?.href}
-                            heading={sectionTitle}
-                            className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-gray-500"
-                        >
-                            {items.map(({ item, label, haystacks }) => (
-                                <CommandItem
-                                    key={item.href}
-                                    value={`ir ${label}`}
-                                    keywords={haystacks.filter(Boolean)}
-                                    onSelect={() => goOnce(item.href)}
-                                    onMouseDown={(event) => handleMouseDownNavigate(event, item.href)}
-                                    onMouseEnter={() => router.prefetch(item.href)}
-                                    className="flex min-h-11 items-center gap-2 px-4"
-                                >
-                                    {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-gray-500" />}
-                                    <span className="flex-1 truncate">{label}</span>
-                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
-                                </CommandItem>
-                            ))}
-                        </CommandGroup>
-                    ))}
+                    {!routesFirst ? routeGroups : null}
                 </CommandList>
             </CommandDialog>
 

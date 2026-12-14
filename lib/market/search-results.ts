@@ -72,13 +72,27 @@ function marketRank(r: SearchRow): number {
  * Una coincidencia exacta con lo escrito (query) conserva el primer puesto y
  * el orden de Finnhub se mantiene dentro de cada grupo (CPT: Camden antes que CPT.BK).
  */
+function relevanceRank(r: SearchRow, q: string): number {
+    if (!q) return 0;
+    const symbol = foldSearchQuery(r.symbol).toUpperCase();
+    const name = foldSearchQuery(r.description ?? '').toUpperCase();
+    if (symbol.startsWith(q)) return 0;
+    if (name === q || name.startsWith(`${q} `) || name.startsWith(`${q}-`)) return 1;
+    if (name.split(/[^A-Z0-9]+/).some((word) => word.startsWith(q))) return 2;
+    if (symbol.includes(q) || name.includes(q)) return 3;
+    return 4;
+}
+
 export function marketPriority<T extends SearchRow>(rows: T[], query: string): T[] {
-    const q = query.trim().toUpperCase();
+    const q = foldSearchQuery(query).trim().toUpperCase();
     const exact = (r: T) => !!q && (r.symbol.toUpperCase() === q || (r.displaySymbol ?? '').toUpperCase() === q);
     const rest = rows.filter((r) => !exact(r));
+    // Relevancia textual ANTES que mercado: buscar un nombre («microsoft»,
+    // «tesis») no debe poner delante listados líquidos que solo contienen
+    // el término de pasada; el mercado desempata dentro de cada nivel.
     const ranked = rest
-        .map((r, i) => ({ r, i, k: marketRank(r) }))
-        .sort((a, b) => a.k - b.k || a.i - b.i)
+        .map((r, i) => ({ r, i, rel: relevanceRank(r, q), k: marketRank(r) }))
+        .sort((a, b) => a.rel - b.rel || a.k - b.k || a.i - b.i)
         .map((x) => x.r);
     return [...rows.filter(exact), ...ranked];
 }

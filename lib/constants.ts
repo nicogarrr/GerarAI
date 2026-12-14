@@ -242,7 +242,7 @@ export const ROUTE_CATALOG: NavSection[] = [
   {
     titleKey: 'nav.sections.cartera',
     items: [
-      { href: '/portfolio', labelKey: 'nav.items.resumen', icon: Briefcase, hub: '/portfolio' },
+      { href: '/portfolio', labelKey: 'nav.items.resumen', icon: Briefcase, hub: '/portfolio', searchAliasKey: 'nav.portfolio' },
       // Operaciones del buscador global (P2.3): la pestaña de movimientos
       // de Cartera, encontrable como «operaciones» sin menú nuevo.
       { href: '/portfolio?tab=movimientos', labelKey: 'nav.items.operaciones', icon: ArrowLeftRight, hub: '/portfolio' },
@@ -254,7 +254,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: Activity, hub: '/portfolio' },
       // What-if catalogada como sus hermanas de riesgo para buscador y migas.
       { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical, hub: '/portfolio' },
-      { href: '/portfolio/laboratorio', labelKey: 'nav.items.laboratorio', icon: TestTubes, hub: '/portfolio' },
+      { href: '/portfolio/laboratorio', labelKey: 'nav.items.laboratorio', icon: TestTubes, hub: '/portfolio', searchAliasKey: 'portfolio.laboratorio.diarioTitle' },
       // Cuenta demo manual: existía solo desde el menú de usuario y un enlace
       // en ProPicks; sin entrada aquí no tenía migas (guards rojos).
       { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet, hub: '/portfolio' },
@@ -296,6 +296,9 @@ export const ROUTE_CATALOG: NavSection[] = [
         labelKey: 'nav.items.knowledge',
         icon: BookOpen,
         hub: '/research',
+        // «Tesis» es como se busca el archivo de tesis/documentos: sin alias
+        // la paleta solo devolvía empresas homónimas y ninguna sección.
+        searchAliasKey: 'nav.subroutes.tesis',
         // Sin hijo /knowledge-graph en el catálogo: el Grafo se re-enlazó
         // en A22 solo desde las pestañas de Biblioteca (KnowledgeHubTabs)
         // y no se duplica en menú ni buscador. La coherencia de hub,

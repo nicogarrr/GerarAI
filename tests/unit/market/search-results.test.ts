@@ -30,6 +30,17 @@ describe('orden de resultados', () => {
         expect(syms(exactSymbolFirst(rows, ' sap '))).toEqual(['SAPX', 'SAP', 'SAP.TO']);
         expect(exactSymbolFirst(rows, '  ')).toBe(rows);
     });
+    it('marketPriority: la relevancia del nombre manda sobre el mercado («microsoft»)', () => {
+        const rows = [
+            r('MSFT.MX', 'Microsoft Corp'),
+            r('ZZZ', 'Contiene xmicrosoftx de pasada'),
+            r('MSFT', 'Microsoft Corp'),
+            r('AAA.L', 'Algo Microsoft Holdings'),
+        ];
+        // Nombre que empieza por lo tecleado primero (mercado desempata:
+        // MSFT desnudo antes que MSFT.MX); el que solo lo contiene, último.
+        expect(syms(marketPriority(rows, 'microsoft'))).toEqual(['MSFT', 'MSFT.MX', 'AAA.L', 'ZZZ']);
+    });
     it('marketPriority: exacto, luego EE. UU., luego bolsas líquidas, luego el resto, estable', () => {
         const rows = [r('CPT.BK'), r('CPT.MC'), r('CPT'), r('CPT.XX'), r('CPT.L')];
         expect(syms(marketPriority(rows, 'cpt.l'))).toEqual(['CPT.L', 'CPT', 'CPT.MC', 'CPT.BK', 'CPT.XX']);

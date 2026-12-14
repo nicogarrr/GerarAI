@@ -453,7 +453,13 @@ export const searchStocksWithStatus = cache(async (query?: string): Promise<Sear
     // seguia fallando para cualquier empresa no espanola («Amzn» -> «fallo
     // del proveedor») pese a tenerla en nuestro registro.
     const master = await searchMasterCompanies(normalizedQuery ?? '');
-    const coveredSymbols = new Set(local.map((row) => row.symbol.toUpperCase()));
+    // Cobertura comprobada = listado local verificado O registro propio
+    // (master): MSFT está en el master y aun así salía «cobertura de ficha
+    // no comprobada» en cada búsqueda (auditoría 0d1ed8cf). Solo el
+    // resultado que viene únicamente del proveedor queda «unknown».
+    const coveredSymbols = new Set(
+        [...local, ...master].map((row) => row.symbol.toUpperCase()),
+    );
     const withCoverage = (stocks: StockWithWatchlistStatus[]): StockWithWatchlistStatus[] =>
         stocks.map((stock) => ({
             ...stock,
