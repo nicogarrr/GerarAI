@@ -71,7 +71,7 @@ describe('PortfolioAtAGlance', () => {
         expect(screen.getByText(/portfolio.tearsheetExtra.returnMany/)).toBeInTheDocument();
     });
 
-    it('sin base de coste la rentabilidad es N/D, no 0', async () => {
+    it('sin base de coste la rentabilidad es hueco discreto, no 0 ni N/D', async () => {
         const noCost = summary({
             holdings: [
                 { symbol: 'A', quantity: 10, avgPrice: 0, cost: 0, value: 10000, gain: 0, gainPercent: 0, nativeCurrency: 'EUR', baseCurrency: 'EUR', fxMissing: false, valueMissing: false, firstBuyDate: null, holdingDays: null, fiscalBucket: null },
@@ -83,7 +83,8 @@ describe('PortfolioAtAGlance', () => {
         });
         await act(async () => {});
         expect(screen.getByText('M(16000,EUR)')).toBeInTheDocument();
-        expect(screen.getAllByText('common.na').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
+        expect(screen.queryByText('common.na')).not.toBeInTheDocument();
         expect(screen.queryByText('P(0)')).not.toBeInTheDocument();
     });
 
@@ -105,7 +106,7 @@ describe('PortfolioAtAGlance', () => {
         expect(screen.queryByText('diagnóstico interno')).not.toBeInTheDocument();
     });
 
-    it('sin posiciones el valor es N/D y no hay mayor peso', async () => {
+    it('sin posiciones el valor es hueco discreto y no hay mayor peso', async () => {
         const empty = summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 });
         await act(async () => {
             render(<PortfolioAtAGlance summary={empty} tearsheet={stream(null)} />);
