@@ -270,3 +270,90 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     assert len(page.items) == 15
     assert all(item.severity == "medium" for item in page.items)
     assert len(statements) == 5  # las tres anteriores, hidratación de la página y entregas
+
+
+def _price_alert(db, key, *, kind="price_above", title="FIX: price_above > 150,00",
+                 company_id=None, **metadata):
+    db.add(ResearchAlert(
+        company_id=company_id, alert_type=kind, severity="high", status="open",
+        title=title, message="m", fingerprint=f"price-{key}", channels=["in_app"],
+        last_triggered_at=datetime.now(UTC), metadata_=metadata,
+    ))
+
+
+@pytest.mark.parametrize("with_url", [False, True])
+def test_price_rules_keep_direction_and_group_only_copies_of_one_observation(db, with_url):
+    common = {"kind": "price_change_percent", "latest_date": "2026-12-14", "basis": "close"}
+    source = {"source_url": "https://example.test/quote/FIX"} if with_url else {}
+    for key, rule, op, value, prices in [
+        ("up", 1, ">", 5, [20, 19]),
+        ("copy", 1, ">", 5, [20, 19]),
+        ("down", 2, "<", -5, [21, 20]),
+        ("next", 1, ">", 5, [22, 21]),
+    ]:
+        _price_alert(db, key, kind="price_change", title=f"FIX: price_change {op} {value},0000",
+                     alert_rule_id=rule, condition={"operator": op, "value": value},
+                     observation={**common, "price_ids": prices}, **source)
+    db.commit()
+
+    counts = open_alerts_count(db=db)
+    assert (counts.open, counts.high) == (3, 3)
+    page = alert_inbox(db=db)
+    assert page.open_count == counts and page.total == len(page.items) == 3
+    assert {row.id for row in page.items} == {row.id for row in _feed(db)}
+    assert {tuple(row.metadata["observation"]["price_ids"]): row.metadata.get("grouped_count", 0)
+            for row in page.items} == {(20, 19): 1, (21, 20): 0, (22, 21): 0}
+    assert db.query(ResearchAlert).count() == 4
+    assert not db.new and not db.dirty and not db.deleted
+
+
+def test_price_rule_key_keeps_edits_source_and_tenant_scope(db):
+    companies = [Company(ticker=t, name=t, exchange="NASDAQ", currency="USD",
+                         company_type="holding", valuation_model="unassigned") for t in ("FIX", "OTH")]
+    db.add_all(companies)
+    db.flush()
+    a, b = [company.id for company in companies]
+
+    def emit(key, company=a, rule=1, op=">", value="150.001", source="market_price_id"):
+        ticker = "FIX" if company == a else "OTH"
+        _price_alert(db, key, company_id=company, title=f"{ticker}: price_above {op} ≈150,00",
+                     alert_rule_id=rule, condition={"operator": op, "value": value},
+                     observation={"kind": "market_price", source: 10, "date": "2026-12-14"})
+
+    emit("first")
+    emit("inclusive", op=">=")
+    emit("rounded", value="150.002")
+    emit("separate-rule", rule=2)
+    emit("position", source="position_id")
+    emit("company", company=b)
+    db.commit()
+    db.info["tenant_id"] = "tenant-other"
+    emit("foreign")
+    db.commit()
+    assert open_alerts_count(db=db).open == 1
+    db.info["tenant_id"] = "tenant-test"
+
+    counts = open_alerts_count(db=db)
+    assert (counts.open, counts.high, counts.medium) == (6, 4, 2)
+    history = alert_inbox(db=db, priority_only=False)
+    assert history.total == len(history.items) == 6
+    assert all("grouped_count" not in row.metadata for row in history.items)
+    assert len(_feed(db)) == 6
+
+
+@pytest.mark.parametrize("rule_id,price_id", [(None, 5), (True, 5), (3, None), (3, [5])])
+def test_price_rule_missing_identity_never_guesses_from_title_or_quote_url(db, rule_id, price_id):
+    for key in ("first", "second"):
+        rule = {"alert_rule_id": rule_id} if rule_id is not None else {}
+        _price_alert(db, key, **rule, source_url="https://example.test/quote/FIX",
+                     condition={"operator": ">", "value": 150},
+                     observation={"kind": "market_price", "market_price_id": price_id, "date": "2026-12-14"})
+    db.commit()
+    assert open_alerts_count(db=db).open == len(_feed(db)) == 2
+
+
+def test_legacy_price_rows_without_source_cannot_match_by_normalized_title(db):
+    _price_alert(db, "strict", title="FIX: price_below < 150,00", kind="price_below")
+    _price_alert(db, "inclusive", title="FIX: price_below <= 150,00", kind="price_below")
+    db.commit()
+    assert open_alerts_count(db=db).open == len(_feed(db)) == 2

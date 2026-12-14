@@ -463,7 +463,7 @@ def _valuation_ratio(metadata):
 
 def _triage_row(alert, company, event):
     """Evidencia de una alerta para el triaje (ver services/alert_triage)."""
-    from app.services.alert_triage import TriageRow
+    from app.services.alert_triage import TriageRow, price_rule_event
 
     metadata = alert.metadata_ or {}
     observation = metadata.get("observation") if isinstance(metadata.get("observation"), dict) else {}
@@ -507,6 +507,7 @@ def _triage_row(alert, company, event):
         created_at=alert.created_at,
         snoozed_until=alert.snoozed_until,
         user_rule=metadata.get("alert_rule_id") is not None,
+        price_rule_event=price_rule_event(alert.alert_type, alert.id, metadata, observation),
         observation_source=str(observation_source) if observation_source else None,
         observation_date=observation_date,
         news_event_id=metadata.get("news_event_id") if isinstance(metadata.get("news_event_id"), int) else None,
