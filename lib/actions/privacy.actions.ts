@@ -64,6 +64,7 @@ async function sessionProfile(fallback: {
             benchmarkPreference: (user?.benchmarkPreference as string | undefined) ?? null,
             homeLayout: (user?.homeLayout as string | undefined) ?? null,
             savedStocks: (user?.savedStocks as string | undefined) ?? null,
+            viewPrefs: (user?.viewPrefs as string | undefined) ?? null,
         };
     } catch {
         return {
