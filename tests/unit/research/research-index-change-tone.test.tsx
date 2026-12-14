@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     watchlist: vi.fn(),
     dated: vi.fn(),
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/research.actions', () => ({
     getResearchDashboard: mocks.dashboard,
     getResearchCompanySnapshots: mocks.snapshots,
