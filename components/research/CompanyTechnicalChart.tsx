@@ -141,7 +141,7 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     const priceLines = useMemo(() => [
         ...(fairValue ? [fairValuePriceLine(fairValue.value, fairValue.label, fairDistance, t, fmt)] : []),
         ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
-        ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#fbbf24', narrowLabel: '', narrowLegend: true }] : []),
+        ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#93c5fd', narrowLabel: '', narrowLegend: true }] : []),
     ], [fairValue, fairDistance, target, targetDistance, averageCost, t, fmt]);
 
     const levels = useMemo(() => dailyPivots(bars), [bars]);
@@ -172,7 +172,7 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
                     </div>
                     {needsRemote && requestState === 'loading' ? <div className="grid h-[380px] place-items-center text-xs text-gray-500 sm:h-[480px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[380px] place-items-center text-sm text-gray-500 sm:h-[480px]" role="alert">{t('research.chart.rangeError')}</div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={showMarkers ? markers : []} priceLines={priceLines} focusDate={focusDate} onSelectDay={(date) => { if (hourly) return; setFocusDate(date); setSelectedDay(date); }} />}
                     {eventsNotice ? <p className="mb-3 text-xs text-gray-400" role="status" data-testid="chart-events-notice">{eventsNotice}</p> : null}
-                    {holdingNotice ? <p className="mb-3 text-xs text-amber-300/90" role="status" data-testid="chart-holding-notice">{holdingNotice}</p> : null}
+                    {holdingNotice ? <p className="mb-3 text-xs text-gray-400/90" role="status" data-testid="chart-holding-notice">{holdingNotice}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex w-full flex-wrap gap-1 sm:w-auto" aria-label={t('research.chart.rangeAria')}>
                             {/* basis-[21%] + flex-1 en móvil: 8 rangos x min-w-11 no caben a 390 px
@@ -548,7 +548,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         {focusedBar ? <p className="sr-only" role="status">{fmt.formatMarketDate(focusedBar.date)} · {t('research.chart.dayClose', { close: price(focusedBar.close, currency, fmt) })}</p> : null}
         {legend ? <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-300">
             <span aria-hidden="true" className="w-5 border-t border-dashed" style={{ borderColor: legend.color }} />
-            {legend.label} <span className="font-medium tabular-nums text-amber-300">{price(legend.price, currency, fmt)}</span>
+            {legend.label} <span className="font-medium tabular-nums text-gray-400">{price(legend.price, currency, fmt)}</span>
         </p> : null}
         {bars.length < 2 && (
             <p role="status" className="absolute inset-0 grid place-items-center bg-surface-1 text-sm text-gray-500">{t('research.chart.notEnoughData')}</p>
