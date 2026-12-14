@@ -223,7 +223,12 @@
       "fmp": "FMP",
       "fmpProfile": "Perfil FMP",
       "gdelt": "GDELT",
-      "calculatedMetric": "Métrica calculada"
+      "calculatedMetric": "Métrica calculada",
+      "ibkrFlex": "Extracto del bróker (IBKR)",
+      "marketRefresh": "Actualización de mercado",
+      "secFiling": "Documento SEC",
+      "investorRelations": "Relaciones con inversores",
+      "earningsCall": "Llamada de resultados"
     },
     "tier": {
       "tier1Regulatory": "Regulador (T1)",
