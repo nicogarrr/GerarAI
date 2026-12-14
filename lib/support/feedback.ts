@@ -67,8 +67,15 @@ export function parseFeedback(body: unknown): FeedbackInput | null {
     };
 }
 
+/**
+ * Encendido por defecto (orden de Nicolás, 2026-12-14); apagado de
+ * emergencia con SUPPORT_FEEDBACK_ENABLED=false (o 0/off). La puerta
+ * real sigue siendo el SMTP: sin SMTP configurado el endpoint responde
+ * 503 honesto y la UI ofrece el correo publicado.
+ */
 export function feedbackEnabled(env: Record<string, string | undefined>): boolean {
-    return env.SUPPORT_FEEDBACK_ENABLED === 'true';
+    const valor = (env.SUPPORT_FEEDBACK_ENABLED ?? '').trim().toLowerCase();
+    return valor !== 'false' && valor !== '0' && valor !== 'off';
 }
 
 /** Asunto y cuerpo del correo a soporte. Todo lo del usuario va acotado. */
