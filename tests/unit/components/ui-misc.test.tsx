@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Inbox } from 'lucide-react';
 
@@ -20,6 +20,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Panel } from '@/components/ui/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 
 describe('PageHeader', () => {
     it('pinta kicker, h1, descripción, volver, acciones y contenido extra', () => {
@@ -100,6 +102,14 @@ describe('EmptyState', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Sin resultados' })).toBeInTheDocument();
         expect(screen.getByText('Prueba otros filtros')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    });
+    it('título y descripción rompen tokens largos sin espacios (URL pegada no desborda)', () => {
+        // Antes: scripts/mobile-emptystate-breakwords-guard.test.ts (regex sobre
+        // el fuente). La geometría real la cubre e2e/mobile-clipped-content.
+        render(<EmptyState title="Sin coincidencias para «https://ejemplo.example/ruta-muy-larga-sin-espacios»"
+            description="Prueba con https://ejemplo.example/otra-ruta-muy-larga-sin-espacios" />);
+        expect(screen.getByText(/Sin coincidencias/)).toHaveClass('break-words');
+        expect(screen.getByText(/Prueba con/)).toHaveClass('break-words');
     });
     it('EmptyLink enlaza al primer paso', () => {
         render(<EmptyLink href="/importar">Importar cartera</EmptyLink>);
@@ -231,5 +241,21 @@ describe('Table', () => {
         expect(region.className).toContain('scroll-affordance-x');
         expect(region.className).toContain('overflow-x-auto');
         expect(region).toHaveAttribute('tabIndex', '0');
+    });
+});
+
+describe('Toaster', () => {
+    it('sale arriba-centro, lejos del FAB del Cerebro y de la navegación inferior', async () => {
+        // Antes: scripts/toaster-position-guard.test.ts (regex sobre el fuente).
+        render(<Toaster />);
+        act(() => { toast('Aviso de prueba'); });
+        // Sonner monta en un portal sobre document.body, no en el contenedor.
+        const list = await waitFor(() => {
+            const el = document.querySelector('ol[data-sonner-toaster]');
+            expect(el).not.toBeNull();
+            return el;
+        });
+        expect(list).toHaveAttribute('data-y-position', 'top');
+        expect(list).toHaveAttribute('data-x-position', 'center');
     });
 });

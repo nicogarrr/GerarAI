@@ -44,6 +44,15 @@ describe('GemsView: estados de carga, error y revision', () => {
         expect(getGems).toHaveBeenCalledTimes(2);
     });
 
+    it('el nombre SEC en mayúsculas se pinta legible, no en crudo', async () => {
+        // Antes: scripts/guard-gems-nombres-legibles.test.ts (regex de la
+        // llamada a formatCompanyName en el fuente).
+        getGems.mockResolvedValue([gem({ name: 'COCA-COLA CONSOLIDATED INC' })]);
+        render(<GemsView />);
+        await waitFor(() => expect(screen.getByText(/Coca-Cola Consolidated Inc/)).toBeInTheDocument());
+        expect(screen.queryByText('COCA-COLA CONSOLIDATED INC')).not.toBeInTheDocument();
+    });
+
     it('mientras carga, los botones quedan deshabilitados', async () => {
         let resolve!: (v: GemItem[]) => void;
         getGems.mockReturnValue(new Promise<GemItem[]>((r) => { resolve = r; }));

@@ -118,6 +118,16 @@ describe('PortfolioValueBreakdown', () => {
         expect(screen.getByText('Patrimonio neto')).toBeInTheDocument();
         expect(screen.queryByText(/Faltan tipos de cambio/)).not.toBeInTheDocument();
     });
+
+    it('el patrimonio neto se pinta formateado con su divisa, junto a la etiqueta', () => {
+        // Antes: scripts/inicio-hero-money-guard.test.ts (clases del grid y
+        // llamada a formatMoney en el fuente; ya estaba en rojo tras mover el
+        // hero fuera de PersonalizedOverview). Lo que importa es la cifra
+        // visible con divisa; el ancho real lo cubre e2e de móvil.
+        render(<PortfolioValueBreakdown summary={summary()} />);
+        expect(screen.getByText('Patrimonio neto').nextSibling!.textContent).toMatch(/8\.?000,00\s?€/);
+        expect(screen.getByText('Posiciones (bruto)').nextSibling!.textContent).toMatch(/10\.?000,00\s?€/);
+    });
 });
 
 describe('fxBasisText', () => {

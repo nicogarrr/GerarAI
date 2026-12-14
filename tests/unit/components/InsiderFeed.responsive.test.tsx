@@ -61,7 +61,9 @@ describe('InsiderFeed responsivo (una fila por operación)', () => {
         expect(within(rows[1]).getByText(/oct 2026/)).toBeInTheDocument();
         expect(within(rows[1]).getByText('Doe John')).toBeInTheDocument();
         expect(within(rows[1]).getByText('CFO')).toBeInTheDocument();
-        expect(within(rows[1]).getByText('3 tramos · precio medio')).toBeInTheDocument();
+        // Antes: scripts/insider-tranche-note-wrap-guard.test.ts (regex sobre
+        // el fuente): la nota debe poder envolver dentro de la celda nowrap.
+        expect(within(rows[1]).getByText('3 tramos · precio medio')).toHaveClass('whitespace-normal');
         expect(within(rows[1]).getByText('Plan 10b5-1')).toBeInTheDocument();
         expect(within(rows[1]).getByRole('link', { name: /12\.500/ })).toHaveAttribute('href', 'https://sec.gov/x');
         // La fila canadiense conserva su aviso y el enlace SEDI (antes solo en la tarjeta).
