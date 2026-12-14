@@ -14,6 +14,7 @@ import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
 import { useT, useLocale } from '@/lib/i18n/client';
 import { chatWithPortfolio } from '@/lib/actions/brain.actions';
+import { isHistoryTurn } from '@/lib/brain/history';
 import { aiAvailabilityReasonKey, knownQuotaBlock } from '@/lib/ai/availability-reason';
 import { askResearchAssistantAction } from '@/lib/research/assistant-actions';
 import type { AssistantResponse } from '@/lib/research/assistant-contract';
@@ -95,6 +96,8 @@ export interface BrainMessage {
     /** Burbuja de error/espera interrumpida, no una respuesta: no lleva
         aviso de «sin fuentes» ni se confunde con contenido del Cerebro. */
     failed?: boolean;
+    /** Turno optimista: solo pasa al historial al recibir una respuesta válida. */
+    needsReply?: boolean;
 }
 
 export interface GlobalBrainPanelProps {
@@ -408,9 +411,6 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const isKnowledgeMode = !!knowledge;
 
     const preflightPending = useRef(false);
-    // El intento fallido se ve mientras se corrige, pero no es historial
-    // para el modelo ni debe duplicarse al reenviar la pregunta.
-    const failedAttempt = useRef<BrainMessage[]>([]);
     // Un estado ya conocido manda sobre «comprobando»: al revalidar una pausa
     // confirmada el envío sigue bloqueado por la pausa (con su motivo y su
     // renovación), no por una comprobación genérica; y si el estado conocido
@@ -536,12 +536,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         const userMsg = text;
         setLastQuestion(userMsg);
         setRetryQuestion(null);
-        const previousFailure = failedAttempt.current;
-        failedAttempt.current = [];
-        const keep = (message: BrainMessage) => !previousFailure.includes(message);
-        const history = messages.filter(keep).map(({ role, content }) => ({ role, content }));
-        const turn: BrainMessage = { role: 'user', content: userMsg };
-        setMessages(prev => [...prev.filter(keep), turn]);
+        const history = messages.filter(isHistoryTurn).map(({ role, content }) => ({ role, content }));
+        const turn: BrainMessage = { role: 'user', content: userMsg, needsReply: true };
+        setMessages(prev => [...prev.filter(isHistoryTurn), turn]);
         // No borres lo que el usuario haya editado durante la comprobación.
         // Se borra solo si el borrador no cambió desde el envío (la
         // comprobación de disponibilidad va con await y el usuario pudo
@@ -560,9 +557,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 setInput(current => current || rawAtSend);
             }
             if (message) setRetryQuestion(userMsg);
-            const error: BrainMessage | null = message ? { role: 'assistant', content: message, failed: true } : null;
-            failedAttempt.current = error ? [turn, error] : [turn];
-            if (error) setMessages(prev => [...prev, error]);
+            if (message) setMessages(prev => [...prev, { role: 'assistant', content: message, failed: true }]);
+            else setMessages(prev => prev.filter(item => item !== turn));
         };
 
         if (knowledge) {
@@ -622,11 +618,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 recover(); // El pie ya muestra la causa y la renovación: no repetirlas en una burbuja.
             } else if (result.rateLimited) {
                 recover(rateLimitedMessage(result));
-            } else if (result.transportFailed) {
-                recover(result.message);
             } else {
-                setRetryQuestion(userMsg);
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError'), failed: true }]);
+                recover(result.message || t('brain.panel.unknownError'));
             }
         } catch {
             recover(t('brain.panel.responseError'));

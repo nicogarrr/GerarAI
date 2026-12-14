@@ -265,3 +265,95 @@ describe('Biblioteca desde el Cerebro bloqueado', () => {
         expect(request).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('Cerebro: distinguir un aviso de una respuesta sin perder la pregunta', () => {
+    it.each([
+        { ...quota },
+        { ...quota, state: 'degraded', can_start: true },
+    ] as const)('cuota sin fecha en la acción ($state) después de una lectura apta en el panel', async block => {
+        const input = await open();
+        request.mockResolvedValueOnce(block);
+        await act(async () => { enter(input); });
+        expect(chat).not.toHaveBeenCalled();
+        expect(send()).toBeDisabled();
+        expect(input).toHaveValue(question);
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/Cuota del proveedor de IA agotada/);
+        expect(screen.queryByText(/La cuota se renueva el/)).toBeNull();
+        expect(JSON.stringify(window.sessionStorage)).not.toContain(question);
+        fireEvent.click(check());
+        await waitFor(() => expect(send()).toBeEnabled());
+        expect(chat).not.toHaveBeenCalled();
+        enter(input);
+        expect(await screen.findByText('Respuesta local POOL')).toBeInTheDocument();
+        expect(chat).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(chat.mock.calls[0][0].history)).not.toContain(question);
+        expect(screen.getAllByText(question)).toHaveLength(1);
+    });
+
+    it.each([
+        { path: 'chat_busy', fallback: true, fallback_reason: 'chat_busy' },
+        { path: 'chat_hard_deadline', fallback: true, fallback_reason: 'chat_hard_deadline', deadline_seconds: 45 },
+        { fallback: true, fallback_reason: 'chat_total_deadline', deadline_seconds: 45 },
+        { path: 'hy4_blocked', fallback: false, fallback_reason: 'hy4_zero_cost_unverified' },
+    ])('HTTP 200 sin respuesta ($fallback_reason): no persiste el aviso ni lo manda al reintentar', async trace => {
+        const hy4 = trace.path === 'hy4_blocked';
+        if (hy4) window.localStorage.setItem('gerarai.brain.chatModel', 'hy4-flash-free');
+        const notice = 'Aviso de prueba, sin respuesta.';
+        chat.mockResolvedValueOnce({
+            answer: notice, blocked: false, proposed_actions: [], sources: [], confidence: 0,
+            model: hy4 ? 'hy4-flash-free' : 'deterministic', llm_trace: trace,
+        });
+        const input = await open();
+        enter(input);
+        expect(await screen.findByText(notice)).toBeInTheDocument();
+        expect(input).toHaveValue(question);
+        expect(screen.queryByText(/El asistente no ha adjuntado fuentes/)).toBeNull();
+        expect(JSON.stringify(window.sessionStorage)).not.toContain(notice);
+        expect(JSON.stringify(window.sessionStorage)).not.toContain(question);
+        expect(chat).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        expect(await screen.findByText('Respuesta local POOL')).toBeInTheDocument();
+        expect(chat).toHaveBeenCalledTimes(2);
+        expect(chat.mock.calls[1][0]).toEqual(chat.mock.calls[0][0]);
+        expect(screen.getAllByText(question)).toHaveLength(1);
+        expect(JSON.stringify(window.sessionStorage)).toContain('Respuesta local POOL');
+    });
+
+    it('mantiene la respuesta determinista válida si solo agotó el plazo la recuperación de fuentes', async () => {
+        status = { ...ready, state: 'degraded', reason: 'fallback' };
+        chat.mockResolvedValueOnce({
+            answer: 'Respuesta determinista útil.', blocked: false, proposed_actions: [], sources: [],
+            model: 'deterministic', llm_trace: { fallback: true, fallback_reason: 'chat_total_deadline' },
+        });
+        const input = await open();
+        enter(input);
+        expect(await screen.findByText('Respuesta determinista útil.')).toBeInTheDocument();
+        expect(input).toHaveValue('');
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+        expect(JSON.stringify(window.sessionStorage)).toContain('Respuesta determinista útil.');
+    });
+
+    it('un 429 de Hy4 no hereda la pausa ni la espera de la cadena por defecto', async () => {
+        window.localStorage.setItem('gerarai.brain.chatModel', 'hy4-flash-free');
+        status = quota;
+        chat.mockRejectedValueOnce(new AppError('internal-only', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 180 }));
+        const input = await open();
+        await act(async () => { enter(input); });
+        expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/chat']);
+        expect(chat.mock.calls[0][0].model).toBe('hy4-flash-free');
+        expect(await screen.findByText(/Hay demasiadas consultas ahora.*3 minutos/)).toBeInTheDocument();
+        expect(input).toHaveValue(question);
+        expect(chat).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['AbortError', 'TimeoutError'])('%s no se guarda como respuesta ni reenvía solo', async name => {
+        chat.mockRejectedValueOnce(new ExternalAPIError('internal-only', 'research', new DOMException('internal-only', name)));
+        const input = await open();
+        enter(input);
+        const diagnostic = await screen.findByText(name === 'TimeoutError' ? /tarda más de lo normal/ : /asistente no está disponible/);
+        expect(JSON.stringify(window.sessionStorage)).not.toContain(diagnostic.textContent);
+        expect(screen.queryByText(/internal-only/)).toBeNull();
+        expect(input).toHaveValue(question);
+        expect(chat).toHaveBeenCalledTimes(1);
+    });
+});

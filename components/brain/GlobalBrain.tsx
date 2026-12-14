@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { brainStorageKey, restoreConversation, serializeConversation, type StoredBrainMessage } from '@/lib/brain/conversation';
 import { BRAIN_LIBRARY_CONTEXT_ID, markBrainReady, normalizeBrainOpen, takeBrainOpen, clearBrainOpen, type OpenBrainDetail, knowledgeHandoff, readLibraryContext, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
 import type { BrainMessage } from './GlobalBrainPanel';
+import { isHistoryTurn } from '@/lib/brain/history';
 import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
 // El panel del cerebro (chat, guía, biblioteca: ~16 KB gz con sus dependencias)
@@ -189,7 +190,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
             // consultada y los riesgos también: sin ellos la respuesta se
             // releía sin saber de qué vista salió ni con qué riesgos.
             window.sessionStorage.setItem(brainStorageKey(userId), serializeConversation(
-                messages.map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}), ...(m.role === 'assistant' && typeof m.viewUsed === 'boolean' ? { viewUsed: m.viewUsed } : {}), ...(m.role === 'assistant' && m.viewLabel ? { viewLabel: m.viewLabel } : {}), ...(m.role === 'assistant' && m.risks?.length ? { risks: m.risks } : {}), ...(m.proposedActions?.length ? { proposedActions: m.proposedActions } : {}), ...(typeof m.confidence === 'number' && m.confidence > 0 ? { confidence: m.confidence } : {}) })),
+                messages.filter(isHistoryTurn).map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}), ...(m.role === 'assistant' && typeof m.viewUsed === 'boolean' ? { viewUsed: m.viewUsed } : {}), ...(m.role === 'assistant' && m.viewLabel ? { viewLabel: m.viewLabel } : {}), ...(m.role === 'assistant' && m.risks?.length ? { risks: m.risks } : {}), ...(m.proposedActions?.length ? { proposedActions: m.proposedActions } : {}), ...(typeof m.confidence === 'number' && m.confidence > 0 ? { confidence: m.confidence } : {}) })),
             ));
         } catch {
             // Cuota llena o almacenamiento bloqueado: no pasa nada, se sigue sin persistir.

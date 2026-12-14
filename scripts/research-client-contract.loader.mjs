@@ -24,7 +24,6 @@ export async function resolve(specifier, context, nextResolve) {
     ['@/lib/news-landing', new URL('../lib/news-landing.ts', import.meta.url).href],
     ['@/lib/research/backend-error-locale', 'guard-stub:request-locale'],
     ['next/cache', 'guard-stub:next-cache'],
-    ['@/lib/actions/ai-availability.actions', 'guard-stub:ai-availability'],
   ]);
   const mapped = map.get(specifier);
   if (mapped) return { url: mapped, shortCircuit: true };
@@ -79,13 +78,6 @@ export async function load(url, context, nextLoad) {
     return {
       format: 'module',
       source: "export async function requestLocale() { return 'es'; }",
-      shortCircuit: true,
-    };
-  }
-  if (url === 'guard-stub:ai-availability') {
-    return {
-      format: 'module',
-      source: "export async function getAiAvailability(feature) { return { feature, state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null }; }",
       shortCircuit: true,
     };
   }
