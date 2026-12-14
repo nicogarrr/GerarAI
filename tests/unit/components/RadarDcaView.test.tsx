@@ -25,7 +25,7 @@ const RESULT: RadarDcaResult = {
             confirmed_level: 1, confirmed_period: '2026-09', clear_price_signal: true,
             change: { status: 'compared', changed: true, from_level: 3, to_level: 4, since_price_date: '2026-10-15' },
             formula_version: 'nico-v1', scan_date: '2026-10-30',
-            quality: { passed: true, reasons: [], policy: 'quality-v1', market_cap_usd: 2_000_000_000 },
+            drawdown: 0.5, sma_gap: 0.25, quality: { passed: true, reasons: [], policy: 'quality-v1', market_cap_usd: 2_000_000_000 },
         },
         {
             ticker: 'T01', name: 'Co 1', sector: 'Technology', currency: 'USD',
@@ -34,7 +34,7 @@ const RESULT: RadarDcaResult = {
             confirmed_level: 1, confirmed_period: '2026-10', clear_price_signal: false,
             change: { status: 'history_pending', changed: null },
             formula_version: 'nico-v1', scan_date: '2026-10-30',
-            quality: { passed: false, reasons: ['quality_funnel_not_passed'], policy: 'quality-v1', market_cap_usd: null },
+            drawdown: 0.5, sma_gap: 0.25, quality: { passed: false, reasons: ['quality_funnel_not_passed'], policy: 'quality-v1', market_cap_usd: null },
         },
     ],
 };

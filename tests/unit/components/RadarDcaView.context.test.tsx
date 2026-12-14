@@ -21,7 +21,7 @@ const item = (ticker: string): RadarDcaOpportunity => ({
     ticker, name: null, sector: 'Energy', currency: null, level: 4, level_label: '4X DCA', status: 'forming',
     signal_date: null, close: null, price_date: null, source: null, price_verified: null,
     confirmed_level: null, confirmed_period: null, clear_price_signal: false,
-    change: { status: 'history_pending', changed: null }, formula_version: 'fixture', scan_date: '2026-07-14', quality: null,
+    change: { status: 'history_pending', changed: null }, formula_version: 'fixture', scan_date: '2026-07-14', drawdown: null, sma_gap: null, quality: null,
 });
 function result(query: RadarDcaQuery = {}): RadarDcaResult {
     const page = query.page ?? 1;
