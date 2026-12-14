@@ -677,6 +677,10 @@ export type PortfolioScores = {
     cagr3y: number | null;
     analytics?: PortfolioAnalyticsResult;
     history?: PortfolioPerformanceHistory;
+    /** La lectura falló (backend): distinto de «sin historial verificado»,
+     *  que también devuelve los cinco factores a null. Sin esta marca la
+     *  pestaña Factores pintaba cinco «sin datos» ante un error de carga. */
+    loadError?: boolean;
 };
 
 const NO_PORTFOLIO_SCORES = {
@@ -788,7 +792,7 @@ export async function getPortfolioScores(userId: string): Promise<PortfolioScore
         };
     } catch (error) {
         console.error('Error getting portfolio scores:', error);
-        return { ...NO_PORTFOLIO_SCORES };
+        return { ...NO_PORTFOLIO_SCORES, loadError: true };
     }
 }
 
