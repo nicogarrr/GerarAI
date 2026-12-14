@@ -37,8 +37,17 @@ beforeEach(() => {
 });
 
 describe('/research/news: parsing de searchParams', () => {
-    it('carril fuera de la lista conocida cae a null (todas)', async () => {
+    it('sin carril o fuera de la lista conocida entra por «Para ti»', async () => {
+        await show({});
+        expect(sectionProps.lane).toBe('para-ti');
         await show({ lane: 'crypto' });
+        expect(sectionProps.lane).toBe('para-ti');
+    });
+
+    it('lane=todas es el feed general explícito; con ticker manda la empresa', async () => {
+        await show({ lane: 'todas' });
+        expect(sectionProps.lane).toBeNull();
+        await show({ ticker: 'aapl' });
         expect(sectionProps.lane).toBeNull();
     });
 
