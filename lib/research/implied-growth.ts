@@ -21,8 +21,15 @@ export function impliedGrowthView(input: { implied_perpetual_growth?: number | n
         ? pct(input.implied_perpetual_growth)
         : null;
     const s = input.value_split;
-    const split = s
-        ? ([['Años 1–5', s.years_1_5], ['Años 6–10', s.years_6_10], ['Año 11 en adelante', s.years_11_plus]] as const).map(([label, share]) => ({
+    // Un reparto que no suma ~100 % o trae NaN/negativos no es un reparto:
+    // pintarlo daba «NaN %» y barras sin sentido en la ficha profesional.
+    // Se retiene entero antes que mostrar expectativas imposibles.
+    const shares = s ? [s.years_1_5, s.years_6_10, s.years_11_plus] : [];
+    const splitUsable = shares.length === 3
+        && shares.every((share) => Number.isFinite(share) && share >= 0 && share <= 1)
+        && Math.abs(shares.reduce((total, share) => total + share, 0) - 1) <= 0.02;
+    const split = splitUsable
+        ? ([['Años 1–5', shares[0]], ['Años 6–10', shares[1]], ['Año 11 en adelante', shares[2]]] as const).map(([label, share]) => ({
             label,
             share: pct(share, 0),
             width: Math.max(0, Math.min(100, Math.round(share * 100))),
@@ -30,13 +37,15 @@ export function impliedGrowthView(input: { implied_perpetual_growth?: number | n
         : [];
     const g = input.sensitivity;
     const grid = g && g.wacc.length === 3 && g.fcf_margin.length === 3
+        && g.wacc.every((value) => Number.isFinite(value))
+        && g.fcf_margin.every((value) => Number.isFinite(value))
         ? {
             columns: g.fcf_margin.map((margin) => `Margen ${pct(margin)}`),
             rows: g.wacc.map((wacc, i) => ({
                 label: `WACC ${pct(wacc)}`,
                 cells: g.fcf_margin.map((_, j) => {
                     const value = g.required_growth[i]?.[j];
-                    return { text: typeof value === 'number' ? pct(value) : '—', base: i === 1 && j === 1 };
+                    return { text: typeof value === 'number' && Number.isFinite(value) ? pct(value) : '—', base: i === 1 && j === 1 };
                 }),
             })),
         }

@@ -179,11 +179,22 @@ export function toggleHomeBlock(layout: HomeLayout, block: HomeBlock): HomeLayou
     return normalize(layout.order, [...hidden]);
 }
 
-/** Mueve un bloque un puesto arriba (-1) o abajo (+1); en el borde, nada. */
+/**
+ * Mueve un bloque un puesto VISIBLE arriba (-1) o abajo (+1); en el borde
+ * visible, nada. Intercambiar con el vecino en `order` cuando ese vecino
+ * está oculto no cambiaba nada en pantalla: el usuario pulsaba «subir» en
+ * su centro de decisiones y el bloque no se movía (el intercambio era con
+ * un bloque invisible). Se salta a los ocultos hasta el siguiente visible.
+ */
 export function moveHomeBlock(layout: HomeLayout, block: HomeBlock, direction: -1 | 1): HomeLayout {
     const index = layout.order.indexOf(block);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= layout.order.length) return layout;
+    if (index < 0) return layout;
+    const hidden = new Set(layout.hidden);
+    let target = index + direction;
+    while (target >= 0 && target < layout.order.length && hidden.has(layout.order[target])) {
+        target += direction;
+    }
+    if (target < 0 || target >= layout.order.length) return layout;
     const order = [...layout.order];
     [order[index], order[target]] = [order[target], order[index]];
     return normalize(order, layout.hidden);

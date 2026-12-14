@@ -87,3 +87,18 @@ it('prioriza decisiones pendientes sin añadir ruido de mercado', () => {
     expect(visible).not.toContain('market');
     expect(visible).toContain('portfolio');
 });
+
+it('mover salta los bloques ocultos: un puesto visible, no un intercambio invisible', () => {
+    // Decisiones oculta market/news/onboarding: subir «portfolio» debe
+    // pasar por delante del siguiente VISIBLE, no intercambiarse con un
+    // oculto sin que nada cambie en pantalla.
+    const decisiones = homePresetLayout('decisiones');
+    const before = visibleHomeBlocks(decisiones);
+    const moved = moveHomeBlock(decisiones, 'portfolio', -1);
+    const after = visibleHomeBlocks(moved);
+    expect(after.indexOf('portfolio')).toBe(before.indexOf('portfolio') - 1);
+    expect(after).not.toEqual(before);
+    // Y bajar desde el primer visible tampoco se pierde entre ocultos.
+    const down = moveHomeBlock(decisiones, 'today', 1);
+    expect(visibleHomeBlocks(down)[0]).toBe('attention');
+});
