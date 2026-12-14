@@ -243,3 +243,110 @@ def test_hybrid_search_fusiona_rrf_y_degrada_a_denso(monkeypatch):
     assert len(rows2) == 1
     assert rows2[0]["text"] == "denso"
     assert "scores" not in rows2[0]
+
+
+def test_ingest_knowledge_fallo_qdrant_no_deja_buscable_falso(db, monkeypatch):
+    """Si el upsert falla, qdrant_point_id sigue nulo tras cualquier commit.
+
+    Regresion: el id se asignaba al construir los puntos y un commit
+    posterior del llamador lo persistia sin punto detras; la biblioteca
+    contaba «buscables» que la busqueda nunca encontraba.
+    """
+    _index(monkeypatch)
+    doc = _knowledge_doc(db)
+    client = _FakeQdrantClient()
+
+    def boom(collection_name, points):
+        raise RuntimeError("qdrant caido")
+
+    client.upsert = boom
+    monkeypatch.setattr(rag.RAGIndex, "client", lambda self: client)
+    monkeypatch.setattr(rag.RAGIndex, "_dense_vectors", lambda self, texts: [[0.1] * 384 for _ in texts])
+    out = rag.RAGIndex().ingest_knowledge_document(db, doc)
+    assert out["chunks_indexed"] == 0
+    assert "error" in out
+    db.commit()  # commit posterior del llamador: no debe persistir ids
+    chunks = db.query(KnowledgeChunk).all()
+    assert all(c.qdrant_point_id is None for c in chunks)
+
+
+def test_ingest_knowledge_id_determinista_entre_reintentos(db, monkeypatch):
+    """Reintentar tras un fallo reescribe el mismo punto, no crea otro."""
+    _index(monkeypatch)
+    doc = _knowledge_doc(db)
+    client = _FakeQdrantClient()
+    monkeypatch.setattr(rag.RAGIndex, "client", lambda self: client)
+    monkeypatch.setattr(rag.RAGIndex, "_dense_vectors", lambda self, texts: [[0.1] * 384 for _ in texts])
+    rag.RAGIndex().ingest_knowledge_document(db, doc)
+    first_ids = [p.id for p in client.upserts[0][1]]
+    # Simula commit perdido: el punto entro pero el id no se registro.
+    for chunk in db.query(KnowledgeChunk).all():
+        chunk.qdrant_point_id = None
+    db.commit()
+    rag.RAGIndex().ingest_knowledge_document(db, doc)
+    assert [p.id for p in client.upserts[1][1]] == first_ids
+
+
+def test_backfill_missing_indexa_solo_sin_punto_y_es_idempotente(db, monkeypatch):
+    """Lo ingerido con el flag apagado (0 de N buscables) se repara sin
+    borrar el indice; la segunda corrida no toca nada."""
+    _index(monkeypatch)
+    missing = _knowledge_doc(db)  # 2 chunks sin punto
+    indexed = _knowledge_doc(db)
+    for chunk in db.query(KnowledgeChunk).filter_by(knowledge_document_id=indexed.id):
+        chunk.qdrant_point_id = f"ya-{chunk.id}"
+    # El guard de tenancy bloquea escrituras cross-tenant: se crea el
+    # documento ajeno con su propio contexto y se vuelve al tenant 1.
+    db.info["tenant_id"] = 2
+    other_tenant = KnowledgeDocument(
+        tenant_id=2, title="Ajeno", document_type="fund_letter", metadata_={},
+    )
+    db.add(other_tenant)
+    db.flush()
+    db.add(KnowledgeChunk(
+        tenant_id=2, knowledge_document_id=other_tenant.id, chunk_index=0,
+        content="ajeno", token_count=1,
+    ))
+    db.commit()
+    db.info["tenant_id"] = 1
+    client = _FakeQdrantClient()
+    monkeypatch.setattr(rag.RAGIndex, "client", lambda self: client)
+    monkeypatch.setattr(rag.RAGIndex, "_dense_vectors", lambda self, texts: [[0.1] * 384 for _ in texts])
+
+    dry = rag.RAGIndex().backfill_missing_documents(db, dry_run=True)
+    assert dry["chunks_missing_before"] == 2
+    assert dry["knowledge_documents_missing"] == 1
+    assert client.upserts == [] and client.deletes == []
+
+    out = rag.RAGIndex().backfill_missing_documents(db)
+    assert out["errors"] == []
+    assert out["documents_indexed"] == 1
+    assert out["chunks_indexed"] == 2
+    assert out["chunks_missing_after"] == 0
+    assert client.deletes == []  # nunca borra el indice del tenant
+    assert len(client.upserts) == 1
+    assert all(
+        c.qdrant_point_id
+        for c in db.query(KnowledgeChunk).filter_by(knowledge_document_id=missing.id)
+    )
+    # El documento de otro tenant no se toca (se lee con su contexto: el
+    # filtro de tenancy oculta sus filas al tenant 1).
+    db.info["tenant_id"] = 2
+    assert db.query(KnowledgeChunk).filter_by(
+        knowledge_document_id=other_tenant.id
+    ).one().qdrant_point_id is None
+    db.info["tenant_id"] = 1
+
+    again = rag.RAGIndex().backfill_missing_documents(db)
+    assert again["chunks_missing_before"] == 0
+    assert again["documents_indexed"] == 0
+    assert len(client.upserts) == 1
+
+
+def test_backfill_missing_exige_tenant_y_limite_valido(db):
+    db.info.pop("tenant_id")
+    with pytest.raises(ValueError, match="Tenant context"):
+        rag.RAGIndex().backfill_missing_documents(db, dry_run=True)
+    db.info["tenant_id"] = 1
+    with pytest.raises(ValueError, match="limit_documents"):
+        rag.RAGIndex().backfill_missing_documents(db, limit_documents=0, dry_run=True)
