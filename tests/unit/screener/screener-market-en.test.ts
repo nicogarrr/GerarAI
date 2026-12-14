@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ locale: 'en' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/market.actions', () => ({}));
 vi.mock('@/lib/actions/ticker-context.actions', () => ({}));
 vi.mock('@/lib/actions/screener.actions', () => ({}));
