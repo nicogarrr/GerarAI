@@ -49,7 +49,7 @@ const blockedStatus: AiAvailability = {
 };
 
 async function openPanel() {
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 }
 
