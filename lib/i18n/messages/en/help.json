@@ -285,7 +285,15 @@
     },
     "problem": "Seeing a problem that is not shown here?",
     "helpLink": "Go to Help and contact",
-    "link": "See the service status"
+    "link": "See the service status",
+    "checkedAt": "Last checked: {when}.",
+    "historyTitle": "Recent history",
+    "uptime": "Operational in {percent} of {checks} checks since {since}.",
+    "uptimeNote": "In-memory record of the current web process: it resets on every deploy and only logs real checks, so it describes this window, not an availability commitment.",
+    "transitionSince": "since {when}",
+    "subscribeTitle": "Status alerts",
+    "subscribeText": "There is no automatic subscription to status alerts. If an outage affects you, write to us from the help centre and we will reply there.",
+    "subscribeLink": "Go to Help and contact"
   },
   "contactResponse": "You can write without signing in: leave an email and we will reply there. There is no guaranteed response time; naming the page and what you expected to see helps resolve it sooner.",
   "tourNote": "The guided journeys on this page can be read without an account. The in-app tour and “First steps” require signing in.",
