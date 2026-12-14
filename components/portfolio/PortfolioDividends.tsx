@@ -72,10 +72,10 @@ function WithholdingNote({ position, ti = esT, f = esF }: { position: DividendPo
                 <span className="block text-xs text-gray-500">{ti('portfolio.dividends.withholdingCapNote')}</span>
             ) : null}
             {position.source_withholding_rate !== null && position.scenario_conditions ? (
-                <span className="block max-w-xs text-xs text-amber-300/80 max-md:max-w-none">{dividendProjectionText(position.scenario_conditions, f.locale)}</span>
+                <span className="block max-w-xs text-xs text-gray-400/80 max-md:max-w-none">{dividendProjectionText(position.scenario_conditions, f.locale)}</span>
             ) : null}
             {position.source_withholding_rate === null && position.unverified_reason ? (
-                <span className="block max-w-xs text-xs text-amber-300/80 max-md:max-w-none">{dividendProjectionText(position.unverified_reason, f.locale)}</span>
+                <span className="block max-w-xs text-xs text-gray-400/80 max-md:max-w-none">{dividendProjectionText(position.unverified_reason, f.locale)}</span>
             ) : null}
         </>
     );
@@ -105,7 +105,7 @@ function FiscalYearCard({ year, data, baseCurrency, ti = esT, f = esF }: { year:
                 ) : null}
             </dl>
             {data.excluded_tickers.length > 0 ? (
-                <p className="mt-3 text-xs text-amber-400/90">
+                <p className="mt-3 text-xs text-gray-500/90">
                     {ti('portfolio.dividends.subsetPrefix')}<TickerList tickers={data.excluded_tickers} />{ti('portfolio.dividends.subsetSuffix')}
                 </p>
             ) : null}
@@ -224,7 +224,7 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                     ) : null}
                     . {ti('portfolio.dividends.grossInferredNote')}
                     {projection.coverage.fx_missing.length > 0 ? (
-                        <span className="text-amber-400/90">
+                        <span className="text-gray-500/90">
                             {' '}{ti('portfolio.dividends.grossFxExcluded', { count: projection.coverage.fx_missing.length, positions: positionWord, tickers: projection.coverage.fx_missing.join(', ') })}
                         </span>
                     ) : null}
@@ -283,7 +283,7 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                                                             <span>
                                                                 {f.formatMoney(month.gross_base, baseCurrency)}
                                                                 {month.gross_unverified_base != null && month.gross_unverified_base > 0 ? (
-                                                                    <span className="block text-xs text-amber-400/90">
+                                                                    <span className="block text-xs text-gray-500/90">
                                                                         {ti('portfolio.dividends.unverifiedGross', { amount: f.formatMoney(month.gross_unverified_base, baseCurrency) })}
                                                                     </span>
                                                                 ) : null}
@@ -293,7 +293,7 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                                                             ? (
                                                                 <span title={ti('portfolio.dividends.grossOnlyTitle')}>
                                                                     {f.formatMoney(month.gross_unverified_base, baseCurrency)}
-                                                                    <span className="block text-xs text-amber-400/90">{ti('portfolio.dividends.grossOnly')}</span>
+                                                                    <span className="block text-xs text-gray-500/90">{ti('portfolio.dividends.grossOnly')}</span>
                                                                 </span>
                                                             )
                                                             : ti('common.na')}
@@ -306,8 +306,8 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                                                 <td className="py-2">
                                                     <TickerList tickers={month.covered_tickers} />
                                                     {month.excluded_tickers.length > 0 ? (
-                                                        <span className="block text-xs text-amber-400/90">
-                                                            {ti('portfolio.dividends.excludedNoData')}<TickerList tickers={month.excluded_tickers} className="font-medium text-amber-300 underline-offset-2 hover:text-amber-200 hover:underline" />
+                                                        <span className="block text-xs text-gray-500/90">
+                                                            {ti('portfolio.dividends.excludedNoData')}<TickerList tickers={month.excluded_tickers} className="font-medium text-gray-400 underline-offset-2 hover:text-gray-300 hover:underline" />
                                                         </span>
                                                     ) : null}
                                                 </td>
@@ -393,14 +393,14 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
             )}
 
             {coverageLists.length > 0 ? (
-                <div className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
-                    <p className="text-sm font-medium text-amber-200">{ti('portfolio.dividends.outsideTitle')}</p>
-                    <ul className="mt-1 space-y-1 text-sm text-amber-100/80">
+                <div className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3">
+                    <p className="text-sm font-medium text-gray-300">{ti('portfolio.dividends.outsideTitle')}</p>
+                    <ul className="mt-1 space-y-1 text-sm text-gray-200/80">
                         {coverageLists.map((entry) => (
                             <li key={entry.label}>
-                                {entry.label}: <TickerList tickers={entry.tickers} className="font-medium text-amber-300 underline-offset-2 hover:text-amber-200 hover:underline" />
+                                {entry.label}: <TickerList tickers={entry.tickers} className="font-medium text-gray-400 underline-offset-2 hover:text-gray-300 hover:underline" />
                                 {entry.key === coverageLabels.unknown_source_withholding && projection.coverage.unverified_reasons ? (
-                                    <ul className="ml-4 mt-1 list-disc space-y-0.5 text-xs text-amber-100/70">
+                                    <ul className="ml-4 mt-1 list-disc space-y-0.5 text-xs text-gray-200/70">
                                         {entry.tickers.map((ticker) => (
                                             <li key={ticker}>
                                                 {ticker}: {dividendProjectionText(projection.coverage.unverified_reasons?.[ticker], f.locale) ?? ti('portfolio.dividends.reasonFallback')}
