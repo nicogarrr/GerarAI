@@ -81,12 +81,20 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   const reach = baseRateReach(r.base_rate_check);
   // #5381: el backend explica el N/D de la tasa base (plazo no medido, divisa sin tipo oficial…); sin esta línea la tarjeta callaba.
   const reachMissing = r.status === 'ok' ? reverseBaseRateMissing(r.base_rate_check, locale === 'en' ? 'en' : 'es') : null;
-  return <article className="surface-card min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
-    <h3 className="text-xl font-bold text-gray-100"><Link className="inline-flex min-h-[44px] min-w-11 items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
-    <dl className="mt-4 space-y-4 text-base">
-      <div><dt className="text-sm font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="mt-1"><CanonicalFairValueInline emphasis asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
-        {fair.value == null && fair.reason ? <dd className="mt-2 text-sm leading-relaxed text-gray-300">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</dd> : null}
-        {baseRate ? <dd className="mt-2 text-sm leading-relaxed text-gray-400">{baseRate}</dd> : null}
+  // Tarjeta compacta (screener, cartera, watchlist): cabecera con ticker y
+  // margen en una fila y métricas en dos columnas. Antes cada métrica iba
+  // apilada a text-xl/2xl con p-5 y space-y-4: una tarjeta ocupaba media
+  // pantalla y escanear 20 valores era interminable. Mismos datos y mismo
+  // detalle desplegable; solo cambia la densidad.
+  return <article className="surface-card min-w-0 rounded-lg border border-gray-800 bg-surface-1 p-3">
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <h3 className="min-w-0 text-base font-bold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
+      <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : formatPercent(margin)}</span></p>
+    </div>
+    <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
+      <div className="col-span-2"><dt className="text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="mt-0.5"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
+        {fair.value == null && fair.reason ? <dd className="mt-1 text-xs leading-snug text-gray-300">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</dd> : null}
+        {baseRate ? <dd className="mt-1 text-xs leading-snug text-gray-400">{baseRate}</dd> : null}
         {/* Veredicto en llano según el VALOR INTRÍNSECO (mismo margen que la
             fila de abajo, misma divisa): la tarjeta mostraba el valor justo,
             la etiqueta de método del backend y un % sin decir si el precio
@@ -96,7 +104,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
             UBER «Muy infravalorado» a 91,07 US$ con objetivo 71,00 US$).
             Sin margen (misma divisa y valor publicable) no hay veredicto. */}
         {margin !== null && fair.value != null && quote.price != null && fair.currency && quote.currency === fair.currency ? (
-          <dd className="mt-2 text-base font-medium leading-relaxed text-gray-100" data-testid="valuation-verdict">
+          <dd className="mt-1 text-sm font-medium leading-snug text-gray-100" data-testid="valuation-verdict">
             {margin > 0
               ? t('researchShared.valuationSummary.verdictBelow', { pct: formatPercent(margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
               : margin < 0
@@ -104,15 +112,14 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
                 : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
           </dd>
         ) : null}</div>
-      <div><dt className="text-sm font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</dt><dd className={`text-2xl font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : formatPercent(margin)}</dd></div>
-      <div><dt className="flex items-center gap-1 text-sm font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}{(r.as_of || reach || reachMissing) ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}>{r.as_of ? <p>{t('researchShared.valuationSummary.scenarioNote')}</p> : null}{r.status === 'ok' && reach ? <><p data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</p>{r.base_rate_check?.formula ? <p>{r.base_rate_check.formula}</p> : null}</> : null}{reachMissing ? <p data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</p> : null}</InfoTip> : null}</dt><dd className="text-xl font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
-        {r.as_of ? <dd className="mt-1 text-sm leading-relaxed text-gray-400 tabular-nums">{valuationSummaryText(r.source, locale)} · {formatMarketDate(r.as_of)}{r.market_price != null && fair.currency && isValidCurrencyCode(fair.currency) ? t('researchShared.valuationSummary.modelPrice', { price: formatPrice(r.market_price, fair.currency) }) : ''}.</dd> : null}
-        {r.status !== 'ok' && r.reason ? <dd className="mt-1 text-sm leading-relaxed text-gray-300">{valuationSummaryText(r.reason, locale)}</dd> : null}
+      <div className="min-w-0"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}{(r.as_of || reach || reachMissing) ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}>{r.as_of ? <p>{t('researchShared.valuationSummary.scenarioNote')}</p> : null}{r.status === 'ok' && reach ? <><p data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</p>{r.base_rate_check?.formula ? <p>{r.base_rate_check.formula}</p> : null}</> : null}{reachMissing ? <p data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</p> : null}</InfoTip> : null}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
+        {r.as_of ? <dd className="mt-0.5 text-xs leading-snug text-gray-400 tabular-nums">{valuationSummaryText(r.source, locale)} · {formatMarketDate(r.as_of)}{r.market_price != null && fair.currency && isValidCurrencyCode(fair.currency) ? t('researchShared.valuationSummary.modelPrice', { price: formatPrice(r.market_price, fair.currency) }) : ''}.</dd> : null}
+        {r.status !== 'ok' && r.reason ? <dd className="mt-0.5 text-xs leading-snug text-gray-300">{valuationSummaryText(r.reason, locale)}</dd> : null}
 </div>
-      <div><dt className="text-sm font-medium text-gray-400">{t('researchShared.valuationSummary.piotroski')}</dt><dd className="text-lg font-semibold text-gray-100 tabular-nums">{p.score == null ? t('researchShared.valuationSummary.piotroskiPartial', { count: p.evaluated }) : p.partial ? t('researchShared.valuationSummary.piotroskiPartialScore', { score: p.score, count: p.evaluated }) : `${p.score}/9`}</dd>
-        <dd className="mt-1 text-sm leading-relaxed text-gray-400">{health.period_end ? t('researchShared.valuationSummary.fiscalYear', { date: formatMarketDate(health.period_end) }) : valuationSummaryText(health.reason ?? '', locale)}</dd></div>
+      <div className="min-w-0"><dt className="text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.piotroski')}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{p.score == null ? t('researchShared.valuationSummary.piotroskiPartial', { count: p.evaluated }) : p.partial ? t('researchShared.valuationSummary.piotroskiPartialScore', { score: p.score, count: p.evaluated }) : `${p.score}/9`}</dd>
+        <dd className="mt-0.5 text-xs leading-snug text-gray-400">{health.period_end ? t('researchShared.valuationSummary.fiscalYear', { date: formatMarketDate(health.period_end) }) : valuationSummaryText(health.reason ?? '', locale)}</dd></div>
     </dl>
-    <details className="mt-4 text-sm leading-relaxed text-gray-300"><summary className="flex min-h-[44px] cursor-pointer items-center py-2 text-base font-medium text-teal-300">{t('researchShared.valuationSummary.details')}</summary>
+    <details className="mt-2 border-t border-gray-800/70 text-sm leading-relaxed text-gray-300"><summary className="flex min-h-11 cursor-pointer items-center py-1 text-sm font-medium text-teal-300">{t('researchShared.valuationSummary.details')}</summary>
       {health.reason ? <p className="my-2">{valuationSummaryText(health.reason, locale)}</p> : null}
       <ul className="space-y-3">{p.signals.map(signal => <li key={signal.id} className="border-t border-gray-800 pt-2"><p className="text-gray-200">{piotroskiSignalText(signal, locale).label}: {signal.point ?? na}</p><p className="mt-1 break-words">{piotroskiSignalText(signal, locale).formula}</p>{signal.missing_input ? <p>{t('researchShared.valuationSummary.pending', { item: healthMissingLabel(signal.missing_input, locale) })}</p> : null}<Evidence evidence={signal.evidence} /></li>)}</ul>
       <p className="mt-3">Altman Z&apos;&apos;: {z.score == null ? na : z.score.toLocaleString(intlLocale(locale), { maximumFractionDigits: 2 })}. {t('researchShared.valuationSummary.altmanNote')}</p>
@@ -170,14 +177,14 @@ export default function ValuationSummaryGrid({ quotes }: { quotes: SummaryQuote[
   }, [key, attempt]);
   if (!key) return null;
   const current = loaded?.key === key && loaded.attempt === attempt ? loaded : null;
-  return <section aria-label={t('researchShared.valuationSummary.title')} className="min-w-0 space-y-3">
-    <h2 className="flex items-center gap-1 text-xl font-bold text-gray-100">{t('researchShared.valuationSummary.title')}<InfoTip label={t('researchShared.valuationSummary.title')}><p>{t('researchShared.valuationSummary.marginHelp')}</p><p>{t('researchShared.valuationSummary.reconcileNote')}</p></InfoTip></h2>
+  return <section aria-label={t('researchShared.valuationSummary.title')} className="min-w-0 space-y-2">
+    <h2 className="flex items-center gap-1 text-lg font-bold text-gray-100">{t('researchShared.valuationSummary.title')}<InfoTip label={t('researchShared.valuationSummary.title')}><p>{t('researchShared.valuationSummary.marginHelp')}</p><p>{t('researchShared.valuationSummary.reconcileNote')}</p></InfoTip></h2>
     {/* Reconciliación (auditoría 8 §3): en la misma tarjeta conviven valor
         justo, margen de seguridad y DCF inverso con su «precio del modelo».
         Ese precio NO es una valoración: es el precio de mercado que usó el
         DCF inverso (backend: reverse_dcf.market_price = current_price del
         snapshot), por eso se reetiqueta. El margen y el DCF inverso
         responden preguntas distintas y no se contradicen. */}
-    {!current ? <p role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />{t('researchShared.valuationSummary.loading')}</p> : current.failed ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-gray-400">{t('researchShared.valuationSummary.failed')}</p><button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700 hover:text-teal-200" onClick={() => setAttempt(n => n + 1)} type="button">{t('researchShared.valuationSummary.retry')}</button></div> : <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">{orderedSummaries(current.items, quotes).map(item => <ValuationSummaryCard key={item.ticker} item={item} quote={quotes.find(q => q.symbol.toUpperCase() === item.ticker) ?? { symbol: item.ticker, price: null, currency: null }} />)}{Object.keys(current.items).length === 0 ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.empty')}</p> : null}</div>}
+    {!current ? <p role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />{t('researchShared.valuationSummary.loading')}</p> : current.failed ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-gray-400">{t('researchShared.valuationSummary.failed')}</p><button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700 hover:text-teal-200" onClick={() => setAttempt(n => n + 1)} type="button">{t('researchShared.valuationSummary.retry')}</button></div> : <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{orderedSummaries(current.items, quotes).map(item => <ValuationSummaryCard key={item.ticker} item={item} quote={quotes.find(q => q.symbol.toUpperCase() === item.ticker) ?? { symbol: item.ticker, price: null, currency: null }} />)}{Object.keys(current.items).length === 0 ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.empty')}</p> : null}</div>}
   </section>;
 }
