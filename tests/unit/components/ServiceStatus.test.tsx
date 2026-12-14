@@ -64,4 +64,27 @@ describe('ServiceStatus: estado por componente en /estado', () => {
             expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument(),
         );
     });
+
+    // La hora de /estado es la de Madrid (CET/CEST) en servidor y cliente:
+    // 16:31 UTC en diciembre son las 17:31 CET, no las 16:31 del servidor.
+    it('la última comprobación se pinta en hora de Madrid', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'ok', components: ALL_OK }),
+        ));
+        render(
+            <ServiceStatus
+                initialStatus="ok"
+                initialComponents={ALL_OK}
+                initialHistory={{
+                    since: '2026-12-14T16:31:39.000Z',
+                    checkedAt: '2026-12-14T16:31:39.000Z',
+                    checks: 1,
+                    okChecks: 1,
+                    transitions: [{ status: 'ok', at: '2026-12-14T16:31:39.000Z' }],
+                }}
+            />,
+        );
+        expect(screen.getByText(/Última comprobación:.*17:31 CET/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
 });

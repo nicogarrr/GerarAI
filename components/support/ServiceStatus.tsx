@@ -108,8 +108,13 @@ export default function ServiceStatus({
     const t = useT();
     const locale = useLocale();
     const intlLocale = locale === 'en' ? 'en-GB' : 'es-ES';
+    // Hora de Madrid siempre, con su sigla (CET/CEST): sin timeZone el SSR
+    // (servidor en UTC) pintaba una hora y el navegador otra según dónde
+    // estuviera el visitante, y la «última comprobación» parecía de otra
+    // hora. Fijada, servidor y cliente coinciden.
     const formatWhen = (iso: string) => new Intl.DateTimeFormat(intlLocale, {
         day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+        timeZone: 'Europe/Madrid', timeZoneName: 'short',
     }).format(new Date(iso));
     const [status, setStatus] = useState<Status>(initialStatus ?? 'loading');
     const [components, setComponents] = useState<ServiceComponents | null>(
