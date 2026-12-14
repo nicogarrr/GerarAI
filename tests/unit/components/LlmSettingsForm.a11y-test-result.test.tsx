@@ -50,7 +50,7 @@ describe('LlmSettingsForm: resultado de la prueba accesible', () => {
         expect(alert).toHaveTextContent('HTTP 401');
         // Sufijo con el código, además del mensaje del proveedor.
         expect(alert.textContent).toMatch(/\(HTTP 401\)$/);
-        expect(alert.className).toContain('text-amber-300');
+        expect(alert.className).toContain('text-gray-400');
     });
 
     it('una excepción en la prueba también es alerta, sin filtrar el error', async () => {
