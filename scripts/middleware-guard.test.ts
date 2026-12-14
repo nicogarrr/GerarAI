@@ -14,6 +14,8 @@ import { existsSync, readFileSync } from 'node:fs';
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
 // en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
 import { requiresSession } from '../lib/auth/session-gate.ts';
+// @ts-expect-error -- mismo motivo que arriba: extensión .ts en runtime.
+import { legacyRedirect } from '../lib/routing/legacy-redirects.ts';
 
 describe('middleware de sesión', () => {
     it('existe en la raíz del repo', () => {
@@ -90,5 +92,27 @@ describe('middleware de sesión', () => {
         }
         // Lista compartida pública /l/<token>: mismo trato que /t/.
         assert.equal(requiresSession('/l/token-de-lista'), false, '/l/<token> debe quedar pública');
+    });
+});
+
+describe('redirects de rutas históricas (auditoría 2026-12-14)', () => {
+    it('las cinco URL en inglés aterrizan en su página en español, no en 404', () => {
+        assert.equal(legacyRedirect('/13f'), '/ownership');
+        assert.equal(legacyRedirect('/themes'), '/temas');
+        assert.equal(legacyRedirect('/bottlenecks'), '/cuellos');
+        assert.equal(legacyRedirect('/crypto'), '/cripto');
+        assert.equal(legacyRedirect('/screener/filtros'), '/screener?tab=filtros');
+    });
+
+    it('los destinos existen y exigen sesión como cualquier página de la app', () => {
+        for (const dest of ['/ownership', '/temas', '/cuellos', '/cripto', '/screener']) {
+            assert.equal(requiresSession(dest), true, `${dest} debe ser ruta conocida protegida`);
+        }
+    });
+
+    it('sign-in queda público y su alias /login redirige a él', () => {
+        assert.equal(requiresSession('/sign-in'), false);
+        assert.equal(legacyRedirect('/login'), '/sign-in');
+        assert.equal(legacyRedirect('/sign-in'), null, 'sign-in no redirige a sí mismo');
     });
 });
