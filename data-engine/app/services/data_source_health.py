@@ -253,6 +253,16 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "bis": DataSourceStatus(
+                name="Tipos oficiales de bancos centrales (BIS WS_CBPOL)",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "dbnomics": DataSourceStatus(
+                name="Deuda pública FMI WEO vía DBnomics",
+                is_primary=False,
+                fallback_source=None,
+            ),
             "ecb_data": DataSourceStatus(
                 name="BCE (Data Portal)",
                 is_primary=True,
@@ -298,6 +308,21 @@ class DataSourceHealthRegistry:
             ),
             "cnmv": DataSourceStatus(
                 name="CNMV",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "esma_firds": DataSourceStatus(
+                name="ESMA FIRDS (identidad ISIN/MIC, tras flag)",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "bde": DataSourceStatus(
+                name="Banco de España (series, tras flag)",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "ine": DataSourceStatus(
+                name="INE (Tempus, tras flag)",
                 is_primary=False,
                 fallback_source=None,
             ),
