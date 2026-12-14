@@ -6624,6 +6624,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/xray": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Portfolio Xray Route
+         * @description X-ray declarativo de solo lectura: la misma evaluación alimenta la
+         *     tarjeta de Cartera y la sección de Alertas. No persiste ni emite
+         *     alertas; ``PORTFOLIO_XRAY=0`` lo apaga.
+         */
+        get: operations["portfolio_xray_route_api_portfolio_xray_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/{portfolio_id}/pdf": {
         parameters: {
             query?: never;
@@ -16981,16 +17003,48 @@ export interface components {
             /** Total Impact Pct */
             total_impact_pct: number | null;
         };
+        /** PortfolioXrayOut */
+        PortfolioXrayOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Base Currency */
+            base_currency: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Rules
+             * @default []
+             */
+            rules: components["schemas"]["PortfolioXrayRuleOut"][];
+        };
         /** PortfolioXrayRuleOut */
         PortfolioXrayRuleOut: {
             /** Id */
             id: string;
+            /**
+             * Severity
+             * @default none
+             */
+            severity: string;
             /** Status */
             status: string;
             /** Subject */
             subject?: string | null;
+            /**
+             * Subjects
+             * @default []
+             */
+            subjects: string[];
             /** Threshold */
             threshold: number;
+            /**
+             * Unit
+             * @default ratio
+             */
+            unit: string;
             /** Value */
             value?: number | null;
         };
@@ -37393,6 +37447,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioWhatIfScenarioOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portfolio_xray_route_api_portfolio_xray_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioXrayOut"];
                 };
             };
             /** @description Validation Error */
