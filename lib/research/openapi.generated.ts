@@ -16245,6 +16245,7 @@ export interface components {
             estimator: components["schemas"]["RiskMatrixEstimatorOut"] | null;
             /** Excluded */
             excluded: components["schemas"]["RiskMatrixExcludedOut"][];
+            factor_risk?: components["schemas"]["RiskMatrixFactorRiskOut"] | null;
             portfolio: components["schemas"]["RiskMatrixPortfolioOut"] | null;
             /** Positions */
             positions: components["schemas"]["RiskMatrixPositionOut"][];
@@ -17579,12 +17580,60 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** RiskMatrixFactorOut */
+        RiskMatrixFactorOut: {
+            /** Factor */
+            factor: number;
+            /** Loadings */
+            loadings: {
+                [key: string]: number;
+            };
+            /** Portfolio Exposure */
+            portfolio_exposure: number;
+            /** Portfolio Variance Share */
+            portfolio_variance_share: number;
+            /** Variance Share Universe */
+            variance_share_universe: number;
+        };
+        /** RiskMatrixFactorRiskOut */
+        RiskMatrixFactorRiskOut: {
+            /** Assumptions */
+            assumptions: string[];
+            /** Diversification Ratio */
+            diversification_ratio: number | null;
+            /** Effective Bets */
+            effective_bets: number | null;
+            /** Factors */
+            factors: components["schemas"]["RiskMatrixFactorOut"][];
+            /** Method */
+            method: string;
+            parametric_var: components["schemas"]["RiskMatrixParametricVarOut"];
+            /** Portfolio Vol Annualized */
+            portfolio_vol_annualized: number;
+            /** Stress Scenarios */
+            stress_scenarios: components["schemas"]["RiskMatrixStressScenarioOut"][];
+        };
         /** RiskMatrixGridOut */
         RiskMatrixGridOut: {
             /** Matrix */
             matrix: (number | null)[][];
             /** Tickers */
             tickers: string[];
+        };
+        /** RiskMatrixParametricVarOut */
+        RiskMatrixParametricVarOut: {
+            /** Component Share 1D 99 */
+            component_share_1d_99: {
+                [key: string]: number;
+            };
+            /** Horizons */
+            horizons: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Method */
+            method: string;
         };
         /** RiskMatrixPortfolioOut */
         RiskMatrixPortfolioOut: {
@@ -17619,6 +17668,23 @@ export interface components {
             weight: number;
             /** Weight Included */
             weight_included?: number | null;
+        };
+        /** RiskMatrixStressScenarioOut */
+        RiskMatrixStressScenarioOut: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+            /** Portfolio Return */
+            portfolio_return: number;
+            /** Position Returns */
+            position_returns: {
+                [key: string]: number;
+            };
+            /** Vol Annualized Scenario */
+            vol_annualized_scenario?: number | null;
+            /** Vol Multiplier Vs Current */
+            vol_multiplier_vs_current?: number | null;
         };
         /** RiskMatrixWarningOut */
         RiskMatrixWarningOut: {
