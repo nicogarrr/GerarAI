@@ -3,16 +3,15 @@
 /**
  * Barra de pestañas de acciones abiertas y listas con nombre.
  *
- * Solo se monta con NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS=1 (el layout
- * decide en el servidor; apagado por defecto no se pinta nada). El modelo
+ * El layout decide si la barra está habilitada en el servidor. El modelo
  * puro vive en lib/pestanas-acciones-listas; aquí solo se pinta y se
  * persiste en el navegador, con clave por cuenta para no mezclar usuarios
  * en un equipo compartido. La explicación va tras la viñeta (i).
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { ListPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,67 +41,102 @@ function newId(): string {
     }
 }
 
-function tickerFromPath(pathname: string | null): string | null {
-    const match = /^\/research\/([^/]+)/.exec(pathname ?? '');
-    if (!match) return null;
-    try {
-        return normalizarTicker(decodeURIComponent(match[1]));
-    } catch {
-        return null;
-    }
+// Al cerrar una ficha o quitar un símbolo, el botón desaparece. Dejar
+// el teclado en el siguiente elemento de la misma fila, nunca en el body.
+function focusNeighbour(button: HTMLButtonElement, fallback: HTMLButtonElement | null) {
+    const chip = button.parentElement;
+    const adjacent = chip?.nextElementSibling ?? chip?.previousElementSibling;
+    (adjacent?.querySelector<HTMLElement>('a, button') ?? fallback)?.focus();
 }
 
+const subscribeHydration = () => () => {};
+
 export default function OpenStockTabs({ userId }: { userId: string }) {
+    // Solo el navegador conoce las listas. Reservar la fila durante la
+    // hidratación evita que el título salte al cargar el almacenamiento.
+    const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
+    if (!hydrated) return <div aria-hidden="true" className="mb-1 h-11" />;
+
+    // No reutilizar el borrador ni persistir la selección de otra cuenta
+    // durante el render intermedio del cambio de usuario.
+    return <AccountTabs key={userId} userId={userId} />;
+}
+
+function AccountTabs({ userId }: { userId: string }) {
     const ti = useT();
     const pathname = usePathname();
-    const currentTicker = useMemo(() => tickerFromPath(pathname), [pathname]);
-    const [tabs, setTabs] = useState<Pestana[]>([]);
-    const [loaded, setLoaded] = useState(false);
+    const { ticker } = useParams<{ ticker?: string }>();
+    // /research/news, /research/sources y demás destinos fijos no son símbolos.
+    // Es el segmento dinámico [ticker], no la forma de la URL, quien decide.
+    const currentTicker = pathname?.startsWith('/research/') && typeof ticker === 'string'
+        ? normalizarTicker(ticker) : null;
+    const newListButton = useRef<HTMLButtonElement>(null);
+    const openListButton = useRef<HTMLButtonElement>(null);
+    const nameInput = useRef<HTMLInputElement>(null);
+    const strip = useRef<HTMLDivElement>(null);
+    const panelId = useId();
+    const formId = useId();
+    const [tabs, setTabs] = useState<Pestana[]>(() => {
+        try {
+            return deserializarPestanas(window.localStorage.getItem(storageKey(userId)));
+        } catch {
+            return [];
+        }
+    });
+    const [previousTicker, setPreviousTicker] = useState<string | null>(null);
     const [openListId, setOpenListId] = useState<string | null>(null);
     const [showForm, setShowForm] = useState(false);
     const [listName, setListName] = useState('');
     const [listTickers, setListTickers] = useState('');
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        try {
-            setTabs(deserializarPestanas(window.localStorage.getItem(storageKey(userId))));
-        } catch {
-            setTabs([]);
+    // Solo al entrar en otra ficha. Si se cierra la pestaña actual no
+    // debe reaparecer por abrir el formulario o editar una lista.
+    if (previousTicker !== currentTicker) {
+        setPreviousTicker(currentTicker);
+        if (currentTicker && !tabs.some(tab => tab.tipo === 'accion' && tab.tickers[0] === currentTicker)) {
+            setTabs(crearPestana(tabs, {
+                id: `accion:${currentTicker}`, tipo: 'accion', titulo: currentTicker, tickers: [currentTicker],
+            }));
         }
-        setLoaded(true);
-    }, [userId]);
+    }
 
     useEffect(() => {
-        if (!loaded) return;
         try {
             window.localStorage.setItem(storageKey(userId), serializarPestanas(tabs));
         } catch {
             // Almacenamiento lleno o bloqueado: las pestañas son una ayuda,
             // nunca un motivo para romper la navegación.
         }
-    }, [loaded, tabs, userId]);
+    }, [tabs, userId]);
 
-    // La ficha abierta entra como pestaña (sin duplicar si ya estaba).
+    const activeId = tabs.find(tab => tab.tipo === 'accion' && tab.tickers[0] === currentTicker)?.id;
     useEffect(() => {
-        if (!loaded || !currentTicker) return;
-        setTabs((previous) =>
-            previous.some((tab) => tab.tipo === 'accion' && tab.tickers[0] === currentTicker)
-                ? previous
-                : crearPestana(previous, {
-                    id: `accion:${currentTicker}`,
-                    tipo: 'accion',
-                    titulo: currentTicker,
-                    tickers: [currentTicker],
-                }),
-        );
-    }, [loaded, currentTicker]);
+        // Mover solo la tira: abrir una ficha por un enlace profundo no
+        // debe devolver el documento al principio.
+        const row = strip.current;
+        const chip = row?.querySelector('[aria-current="page"]')?.parentElement;
+        if (!row || !chip) return;
+        const bounds = row.getBoundingClientRect();
+        const item = chip.getBoundingClientRect();
+        if (item.right > bounds.right) row.scrollLeft += item.right - bounds.right;
+        else if (item.left < bounds.left) row.scrollLeft += item.left - bounds.left;
+    }, [activeId]);
+
+    useEffect(() => {
+        if (showForm) nameInput.current?.focus();
+    }, [showForm]);
+
+    useEffect(() => {
+        if (openListId) openListButton.current?.focus();
+    }, [openListId]);
 
     function createList() {
         setError(null);
         const tickers = listTickers.split(',').map((part) => part.trim()).filter(Boolean);
+        const id = newId();
         const next = crearPestana(tabs, {
-            id: newId(),
+            id,
             tipo: 'lista',
             titulo: listName,
             tickers: tickers.length > 0 ? tickers : currentTicker ? [currentTicker] : [],
@@ -112,108 +146,131 @@ export default function OpenStockTabs({ userId }: { userId: string }) {
             return;
         }
         setTabs(next);
+        setOpenListId(id);
         setListName('');
         setListTickers('');
         setShowForm(false);
     }
 
-    if (!loaded) return null;
-
     const openList = tabs.find((tab) => tab.id === openListId && tab.tipo === 'lista') ?? null;
 
     return (
-        <nav aria-label={ti('watchlist.tabs.openTabs')} className="mb-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-                <span className="flex items-center text-sm font-medium text-gray-300">
-                    {ti('watchlist.tabs.title')}
+        <nav aria-label={ti('watchlist.tabs.openTabs')} className="mb-1 min-w-0">
+            <div className="flex min-h-11 items-center gap-1">
+                <span className="flex items-center text-sm font-medium text-gray-300 xl:shrink-0">
+                    <span className={tabs.length ? 'hidden xl:inline' : undefined}>
+                        {ti('watchlist.tabs.title')}
+                    </span>
                     <InfoTip label={ti('watchlist.tabs.title')}>
+                        {tabs.length === 0 && <span className="mb-1 block font-medium">{ti('watchlist.tabs.empty')}</span>}
                         {ti('watchlist.tabs.info')}
                     </InfoTip>
                 </span>
-                {tabs.map((tab) => (
-                    <span
-                        key={tab.id}
-                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2 text-sm ${
-                            tab.tipo === 'accion' && tab.tickers[0] === currentTicker
-                                ? 'border-teal-500/60 bg-surface-2 text-teal-200'
-                                : 'border-gray-700 bg-surface-1 text-gray-200'
-                        }`}
-                    >
-                        {tab.tipo === 'accion' ? (
-                            <Link
-                                href={`/research/${encodeURIComponent(tab.tickers[0])}`}
-                                className="inline-flex min-h-9 items-center font-medium hover:text-teal-200"
+                {tabs.length > 0 && (
+                    // Mantener los recuentos sr-only absolutos dentro de la
+                    // tira: fuera del scroll ensanchan la página en móvil.
+                    <div ref={strip} className="relative flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain">
+                        {tabs.map((tab) => (
+                            <span
+                                key={tab.id}
+                                className={`inline-flex max-w-full shrink-0 items-center rounded-lg text-sm ring-1 ring-inset ${
+                                    tab.id === activeId
+                                        ? 'bg-surface-2 text-teal-200 ring-teal-500/60'
+                                        : 'bg-surface-1 text-gray-200 ring-gray-700'
+                                }`}
                             >
-                                {tab.titulo}
-                            </Link>
-                        ) : (
-                            <button
-                                type="button"
-                                aria-expanded={openListId === tab.id}
-                                onClick={() =>
-                                    setOpenListId(openListId === tab.id ? null : tab.id)}
-                                className="inline-flex min-h-9 items-center gap-1.5 font-medium hover:text-teal-200"
-                            >
-                                {tab.titulo}
-                                <span className="text-xs text-gray-400">
-                                    {ti('watchlist.tabs.listCount', { count: tab.tickers.length })}
-                                </span>
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            aria-label={ti(
-                                tab.tipo === 'lista'
-                                    ? 'watchlist.tabs.deleteList'
-                                    : 'watchlist.tabs.closeTab',
-                                { title: tab.titulo },
-                            )}
-                            onClick={() => {
-                                setTabs((previous) => eliminarPestana(previous, tab.id));
-                                if (openListId === tab.id) setOpenListId(null);
-                            }}
-                            className="inline-flex size-7 items-center justify-center rounded-md text-gray-400 hover:text-gray-100"
-                        >
-                            <X aria-hidden="true" className="size-3.5" />
-                        </button>
-                    </span>
-                ))}
+                                {tab.tipo === 'accion' ? (
+                                    <Link
+                                        href={`/research/${encodeURIComponent(tab.tickers[0])}`}
+                                        aria-current={tab.id === activeId ? 'page' : undefined}
+                                        title={tab.titulo}
+                                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
+                                    >
+                                        <span className="truncate">{tab.titulo}</span>
+                                    </Link>
+                                ) : (
+                                    <button
+                                        ref={openListId === tab.id ? openListButton : null}
+                                        type="button"
+                                        aria-expanded={openListId === tab.id}
+                                        aria-controls={openListId === tab.id ? panelId : undefined}
+                                        title={tab.titulo}
+                                        onClick={() => setOpenListId(openListId === tab.id ? null : tab.id)}
+                                        className="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px] aria-expanded:text-teal-300"
+                                    >
+                                        <span className="truncate">{tab.titulo}</span>
+                                        <span aria-hidden="true" className="shrink-0 rounded-full bg-gray-700 px-1.5 text-xs tabular-nums text-gray-300">
+                                            {tab.tickers.length}
+                                        </span>
+                                        <span className="sr-only">
+                                            {tab.tickers.length === 1
+                                                ? `1 ${ti('common.labels.ticker')}`
+                                                : ti('watchlist.tabs.listCount', { count: tab.tickers.length })}
+                                        </span>
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    aria-label={ti(
+                                        tab.tipo === 'lista' ? 'watchlist.tabs.deleteList' : 'watchlist.tabs.closeTab',
+                                        { title: tab.titulo },
+                                    )}
+                                    onClick={(event) => {
+                                        focusNeighbour(event.currentTarget, newListButton.current);
+                                        setTabs((previous) => eliminarPestana(previous, tab.id));
+                                        if (openListId === tab.id) setOpenListId(null);
+                                    }}
+                                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-gray-400 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
+                                >
+                                    <X aria-hidden="true" className="size-3.5" />
+                                </button>
+                            </span>
+                        ))}
+                    </div>
+                )}
                 <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="min-h-9 text-gray-300 hover:text-teal-200"
-                    onClick={() => setShowForm((value) => !value)}
+                    ref={newListButton}
+                    aria-expanded={showForm}
+                    aria-controls={showForm ? formId : undefined}
+                    title={ti('watchlist.tabs.newList')}
+                    className="min-h-11 min-w-11 shrink-0 text-gray-300 hover:text-teal-200 has-[>svg]:px-2"
+                    onClick={() => {
+                        setError(null);
+                        setShowForm((value) => !value);
+                    }}
                 >
                     <ListPlus aria-hidden="true" className="size-4" />
-                    {ti('watchlist.tabs.newList')}
+                    <span className={tabs.length ? 'max-sm:sr-only' : undefined}>{ti('watchlist.tabs.newList')}</span>
                 </Button>
             </div>
 
-            {tabs.length === 0 && !showForm && (
-                <p className="mt-1 text-sm text-gray-400">{ti('watchlist.tabs.empty')}</p>
-            )}
-
             {openList && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-gray-700/60 bg-surface-1 p-2">
+                <div id={panelId} role="group" aria-label={openList.titulo} className="mt-1 flex items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-lg border border-gray-700/60 bg-surface-1 p-1.5">
+                    {openList.tickers.length === 0 && !currentTicker && (
+                        <p className="px-2 py-1 text-sm text-gray-400">{ti('watchlist.tabs.empty')}</p>
+                    )}
                     {openList.tickers.map((ticker) => (
                         <span
                             key={ticker}
-                            className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 text-sm text-gray-200"
+                            className="inline-flex shrink-0 items-center rounded-md bg-surface-2 text-sm text-gray-200"
                         >
                             <Link
                                 href={`/research/${encodeURIComponent(ticker)}`}
-                                className="inline-flex min-h-8 items-center font-medium hover:text-teal-200"
+                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
                             >
                                 {ticker}
                             </Link>
                             <button
                                 type="button"
-                                aria-label={ti('watchlist.tabs.closeTab', { title: ticker })}
-                                onClick={() =>
-                                    setTabs((previous) =>
-                                        quitarTicker(previous, openList.id, ticker))}
-                                className="inline-flex size-6 items-center justify-center rounded text-gray-400 hover:text-gray-100"
+                                aria-label={`${ti('watchlist.tabs.closeTab', { title: ticker })} (${openList.titulo})`}
+                                onClick={(event) => {
+                                    focusNeighbour(event.currentTarget, openListButton.current);
+                                    setTabs((previous) => quitarTicker(previous, openList.id, ticker));
+                                }}
+                                className="inline-flex size-11 items-center justify-center rounded text-gray-400 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
                             >
                                 <X aria-hidden="true" className="size-3" />
                             </button>
@@ -224,10 +281,11 @@ export default function OpenStockTabs({ userId }: { userId: string }) {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="min-h-8 text-gray-300 hover:text-teal-200"
-                            onClick={() =>
-                                setTabs((previous) =>
-                                    anadirTicker(previous, openList.id, currentTicker))}
+                            className="min-h-11 text-gray-300 hover:text-teal-200"
+                            onClick={() => {
+                                openListButton.current?.focus();
+                                setTabs((previous) => anadirTicker(previous, openList.id, currentTicker));
+                            }}
                         >
                             {ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}
                         </Button>
@@ -236,17 +294,32 @@ export default function OpenStockTabs({ userId }: { userId: string }) {
             )}
 
             {showForm && (
-                <div className="mt-2 grid gap-3 rounded-lg border border-gray-700/60 bg-surface-1 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <form
+                    id={formId}
+                    aria-label={ti('watchlist.tabs.newList')}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        createList();
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key !== 'Escape') return;
+                        event.stopPropagation();
+                        setShowForm(false);
+                        newListButton.current?.focus();
+                    }}
+                    className="mt-2 grid gap-3 rounded-lg border border-gray-700/60 bg-surface-1 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                >
                     <div>
                         <Label htmlFor="tabs-list-name" className="text-gray-300">
                             {ti('watchlist.tabs.listName')}
                         </Label>
                         <Input
+                            ref={nameInput}
                             id="tabs-list-name"
                             value={listName}
                             onChange={(event) => setListName(event.target.value)}
                             placeholder={ti('watchlist.tabs.listNamePlaceholder')}
-                            className="h-11 border-gray-600 bg-surface-2 text-base text-gray-100 sm:h-9 sm:text-sm"
+                            className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 sm:text-sm"
                         />
                     </div>
                     <div>
@@ -258,16 +331,16 @@ export default function OpenStockTabs({ userId }: { userId: string }) {
                             value={listTickers}
                             onChange={(event) => setListTickers(event.target.value)}
                             placeholder={currentTicker ?? 'AAPL, MSFT'}
-                            className="h-11 border-gray-600 bg-surface-2 text-base text-gray-100 sm:h-9 sm:text-sm"
+                            className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 sm:text-sm"
                         />
                     </div>
-                    <Button type="button" onClick={createList} className="min-h-11 sm:min-h-9">
+                    <Button type="submit" className="min-h-11">
                         {ti('watchlist.tabs.createList')}
                     </Button>
                     {error && (
                         <p role="alert" className="text-sm text-red-300 sm:col-span-3">{error}</p>
                     )}
-                </div>
+                </form>
             )}
         </nav>
     );
