@@ -8,7 +8,7 @@
  * - Con historial insuficiente (n < 30): el riesgo es N/D con el motivo.
  * - Sin posiciones: valor N/D y mayor peso «Sin posiciones».
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const { translate } = vi.hoisted(() => ({
@@ -120,7 +120,11 @@ describe('PortfolioAtAGlance', () => {
         await act(async () => {});
         expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-11-30)');
         expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-12-14)');
-        expect(screen.getByText('portfolio.summary.noDataMissingCost')).toBeInTheDocument();
+        // El motivo del «—» de rendimiento vive tras la (i), no como texto
+        // suelto bajo la cifra.
+        expect(screen.queryByText('portfolio.summary.noDataMissingCost')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /ui\.infoTip.*portfolio\.summary\.returnTitle/ }));
+        expect(await screen.findByText('portfolio.summary.noDataMissingCost')).toBeInTheDocument();
     });
 
     it('sin posiciones el valor es hueco discreto y no hay mayor peso', async () => {

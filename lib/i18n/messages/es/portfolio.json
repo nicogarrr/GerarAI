@@ -64,6 +64,10 @@
     "colSince": "En cartera desde",
     "colDca": "Nivel DCA",
     "colFairValue": "Valor justo",
+        "fairValueCoverage": "Valor justo publicado en {withFair} de {total} posiciones (símbolos únicos, sin caja)",
+        "fairValueCoverageFailed": "Valor justo: no se pudo cargar la cobertura",
+        "cashAsOf": "Caja a {date}",
+        "positionsAsOf": "posiciones a {date}",
     "colAnalyst": "Obj. analistas",
     "colDcaFair": "DCA · Valor justo",
     "analystTitle": "Consenso medio de precios objetivo por firma. Fuente no oficial.",
@@ -175,7 +179,8 @@
     "noChartAction": "Ver historial y reconstrucción",
     "noChartCurrent": "Valor actual: {value}",
     "tabWealth": "Patrimonio",
-    "noChartShort": "Aún no hay dos valoraciones verificables enlazadas para dibujar la evolución."
+    "noChartShort": "Aún no hay dos valoraciones verificables enlazadas para dibujar la evolución.",
+        "chartLoadError": "No se pudo cargar la serie de valoraciones. Reintenta en unos segundos."
   },
   "glance": {
     "title": "De un vistazo",

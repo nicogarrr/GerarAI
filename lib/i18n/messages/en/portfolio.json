@@ -64,6 +64,10 @@
     "colSince": "Held since",
     "colDca": "DCA level",
     "colFairValue": "Fair value",
+        "fairValueCoverage": "Published fair value for {withFair} of {total} positions (unique symbols, excluding cash)",
+        "fairValueCoverageFailed": "Fair value: coverage could not be loaded",
+        "cashAsOf": "Cash as of {date}",
+        "positionsAsOf": "positions as of {date}",
     "colAnalyst": "Analyst target",
     "colDcaFair": "DCA · Fair value",
     "analystTitle": "Average analyst price target consensus by firm. Unofficial source.",
@@ -175,7 +179,8 @@
     "noChartAction": "See history and rebuild",
     "noChartCurrent": "Current value: {value}",
     "tabWealth": "Wealth",
-    "noChartShort": "There are not yet two linked verifiable valuations to draw the trend."
+    "noChartShort": "There are not yet two linked verifiable valuations to draw the trend.",
+        "chartLoadError": "The valuation series could not be loaded. Retry in a few seconds."
   },
   "glance": {
     "title": "At a glance",

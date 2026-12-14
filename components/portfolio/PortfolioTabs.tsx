@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useActiveTabVisible } from './use-active-tab-visible';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import dynamic from 'next/dynamic';
-import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
+import PortfolioDataNotice, { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
@@ -20,15 +20,43 @@ import LazyMount from '@/components/ui/lazy-mount';
 import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
+/**
+ * Esqueleto de un panel de cartera con plazo: pasado el plazo sin datos, el
+ * panel declara el error con reintento en vez de quedarse en «Cargando…»
+ * Antes: «Distribución» atascada, paneles en esqueleto sin fin.
+ */
+function TimedTabFallback({ skeleton, timeoutMs }: { skeleton: ReactNode; timeoutMs?: number }) {
+    const ti = useT();
+    return (
+        <TimedFallback
+            timeoutMs={timeoutMs}
+            description={ti('ui.system.timedOutBody', { seconds: timeoutMs ? timeoutMs / 1000 : DEGRADED_TIMEOUT_SECONDS })}
+            retryLabel={ti('common.actions.retry')}
+            skeleton={skeleton}
+            title={ti('ui.system.timedOutTitle')}
+        />
+    );
+}
+
 const NavChartLoading = () => {
     const ti = useT();
     return (
         <div className="h-full w-full animate-pulse rounded-lg border border-gray-800 bg-gray-900/40" aria-label={ti('portfolio.tabs.loadingChart')} role="status" />
     );
 };
+// Plazo propio del gráfico: 8 s. El plazo global (15 s) dejaba «Cargando
+// gráfico» en pantalla tras dos comprobaciones de auditoría móvil; pasado
+// este plazo se declara el fallo con reintento, no un esqueleto eterno.
+const CHART_TIMEOUT_MS = 8_000;
 const PortfolioNavChart = dynamic(() => import('./PortfolioNavChart'), {
     ssr: false,
-    loading: NavChartLoading,
+    // El chunk de recharts también tiene plazo: si su descarga se cuelga,
+    // el esqueleto se sustituye por el estado degradado con reintento.
+    // Solo se monta tras LazyMount (visible o a 400 px), así que el plazo
+    // no corre mientras el gráfico sigue bajo el pliegue sin pedir.
+    loading: () => (
+        <TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavChartLoading />} />
+    ),
 });
 import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
 import RefreshPortfolioButton from '@/components/portfolio/RefreshPortfolioButton';
@@ -49,22 +77,6 @@ const TabFallback = () => {
     );
 };
 
-/**
- * Esqueleto de un panel de cartera con plazo: pasado el plazo sin datos, el
- * panel declara el error con reintento en vez de quedarse en «Cargando…»
- * Antes: «Distribución» atascada, paneles en esqueleto sin fin.
- */
-function TimedTabFallback({ skeleton }: { skeleton: ReactNode }) {
-    const ti = useT();
-    return (
-        <TimedFallback
-            description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
-            retryLabel={ti('common.actions.retry')}
-            skeleton={skeleton}
-            title={ti('ui.system.timedOutTitle')}
-        />
-    );
-}
 
 const PortfolioHoldings = dynamic(() => import('@/components/portfolio/PortfolioHoldings'), { loading: TabFallback });
 const PortfolioTransactions = dynamic(() => import('@/components/portfolio/PortfolioTransactions'), { loading: TabFallback });
@@ -188,7 +200,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod }: { promise: P
 function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentValue }: { promise: Props['scores']; chartPeriod: string; totalGain: number | null; baseCurrency: string; currentValue: number }) {
     const ti = useT();
     const f = useFormat();
-    const { value: scores } = use(promise);
+    const { value: scores, error: scoresError } = use(promise);
     const periodData = useNavPeriods(scores.history);
     const effectivePeriod = periodData[chartPeriod].length >= 2 ? chartPeriod : 'Todo';
     const points = periodData[effectivePeriod];
@@ -205,7 +217,9 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentVa
         <div className="h-[200px]">
             {chartData.length < 2 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-gray-800 p-4 text-center text-sm text-gray-500">
-                    <p>{ti('portfolio.tabs.noChartShort')}</p>
+                    {/* Fallo de lectura ≠ historial insuficiente: si la API
+                        no respondió se dice, no se finge que no hay serie. */}
+                    <p>{scoresError ? ti('portfolio.tabs.chartLoadError') : ti('portfolio.tabs.noChartShort')}</p>
                     {/* El valor actual sí existe (es el del resumen): se ancla
                         aquí para que el hueco no se lea como «sin cartera» ni
                         haga falta un N/D. No se dibuja ningún punto inventado. */}
@@ -223,7 +237,7 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentVa
             ) : (
             // Justo bajo el pliegue a 390px (top 864px medido): recharts no
             // se descarga hasta que el gráfico asoma al viewport.
-            <LazyMount className="h-full" fallback={<NavChartLoading />}>
+            <LazyMount className="h-full" rootMargin="400px" fallback={<NavChartLoading />}>
                 <PortfolioNavChart data={chartData} positive={totalGain !== null && totalGain >= 0} currency={baseCurrency} />
             </LazyMount>
             )}
@@ -372,61 +386,66 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     pestañas alcanzables con las flechas (WCAG 2.1.1). */}
                 {/* La lista desplaza dentro de su propio ancho (patrón único
                     de TabsList); con w-max/max-w-none la barra se salía del
-                    hueco y quedaba cortada a ≤900px. */}
-                <div ref={tabViewportRef} role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="min-w-0 max-w-full pb-1">
-                    <TabsList className="mb-4">
+                    hueco y quedaba cortada a ≤900px. Cada pestaña va
+                    flex-none/shrink-0: el flex-1 del trigger base, con
+                    min-w-fit, encogía Resumen/Historial/Posiciones por
+                    debajo de su texto en móvil y se leían solapadas; con
+                    ancho propio la tira desplaza en horizontal y cada
+                    etiqueta se lee entera. */}
+                <div ref={tabViewportRef} role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="min-w-0 max-w-full overflow-x-clip pb-1">
+                    <TabsList className="mb-4 max-sm:scroll-px-3">
                     <TabsTrigger
                         value="resumen"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <LayoutDashboard aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabSummary')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="historial"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <LineChart aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabHistory')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="posiciones"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <Briefcase aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabPositions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="movimientos"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <History aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabTransactions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="dividendos"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <Coins aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabDividends')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="prevision"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <TrendingUp aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabForecast')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="factores"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <Brain aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabFactors')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="patrimonio"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
                         <Landmark aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabWealth')}
@@ -450,7 +469,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-6">
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
                                 <h2 className="flex items-center gap-1 text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}<InfoTip label={ti('portfolio.tabs.chartTitle')}><p>{ti('portfolio.tabs.noChartShort')}</p></InfoTip></h2>
-                                <Suspense fallback={<TimedTabFallback skeleton={<NavPeriodButtonsFallback />} />}>
+                                <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavPeriodButtonsFallback />} />}>
                                     <NavPeriodButtons promise={scores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} />
                                 </Suspense>
                             </div>
@@ -466,7 +485,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                             ) : null}
 
                             {/* Gráfico de área + aviso de reconstrucción */}
-                            <Suspense fallback={<TimedTabFallback skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
+                            <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
                                 <NavChartBody promise={scores} chartPeriod={chartPeriod} totalGain={summary.totalGain} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} />
                             </Suspense>
                         </div>
@@ -535,7 +554,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 </TabsContent>
 
                 <TabsContent value="posiciones" className="mt-0">
-                    <PortfolioHoldings holdings={summary.holdings} userId={userId} cash={summary.cash} baseCurrency={summary.baseCurrency} fxRates={summary.fxRates} />
+                    <PortfolioHoldings holdings={summary.holdings} userId={userId} cash={summary.cash} baseCurrency={summary.baseCurrency} fxRates={summary.fxRates}
+                        cashAsOf={summary.cashAsOf ?? (summary.quality ? cashFreshness(summary.quality).cashDate ?? null : null)}
+                        positionsAsOf={summary.positionsAsOf ?? (summary.quality ? cashFreshness(summary.quality).positionsDate ?? null : null)} />
                 </TabsContent>
 
                 {/* Tab: Movimientos */}

@@ -6,6 +6,8 @@ import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
+import { InfoTip } from '@/components/ui/info-tip';
+import { cashFreshness } from './PortfolioDataNotice';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
 type TearsheetStream = Promise<{ value: PortfolioTearsheetType | null; error: string | null }>;
@@ -64,6 +66,14 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
         const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
         return buildAllocationSlices(known)[0] ?? null;
     }, [summary.holdings]);
+    // Fechas caja/posiciones: las del resumen y, si el backend no las
+    // trae, las de calidad de datos (misma fuente que la línea de
+    // frescura). Sin este respaldo el total mezclaba fechas sin decirlo
+    // cuando cash_as_of/data_as_of venían nulos pero quality sí fechaba.
+    const freshness = summary.quality ? cashFreshness(summary.quality) : null;
+    const cashAsOf = summary.cashAsOf ?? freshness?.cashDate ?? null;
+    const positionsAsOf = summary.positionsAsOf ?? freshness?.positionsDate ?? null;
+    const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
     const marginDebt = summary.marginDebt ?? 0;
     const cashAssets = summary.cashAssets ?? summary.cash;
     const format = (value: number) => Number.isFinite(value)
@@ -91,25 +101,27 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                             : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
                     </p>
                 ) : null}
-                {!nothingYet && summary.cashAsOf && summary.positionsAsOf
-                    && summary.cashAsOf !== summary.positionsAsOf ? (
+                {!nothingYet && cashAsOf && positionsAsOf && cashAsOf !== positionsAsOf ? (
                     <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
                         {ti('portfolio.summary.cashPositionsAsOf', {
-                            cash: f.formatDate(summary.cashAsOf),
-                            positions: f.formatDate(summary.positionsAsOf),
+                            cash: f.formatDate(cashAsOf),
+                            positions: f.formatDate(positionsAsOf),
                         })}
+                    </p>
+                ) : !nothingYet && summary.cash !== 0 && positionsAsOf && !cashAsOf ? (
+                    <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
+                        {ti('portfolio.dataNotice.freshnessUnknownShort')}
                     </p>
                 ) : null}
             </div>
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
-                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
+                <p className="flex items-center gap-1 text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}{noData && !isEmpty ? (
+                    <InfoTip label={ti('portfolio.summary.returnTitle')}><p>{ti(costReview ? 'portfolio.summary.costReviewNotice' : 'portfolio.summary.noDataMissingCost')}</p></InfoTip>
+                ) : null}</p>
                 <p className={`text-xl font-bold sm:text-2xl ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
                     {noData ? '—' : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                 </p>
-                {noData && !isEmpty ? (
-                    <p className="mt-1 text-sm text-gray-500">{ti('portfolio.summary.noDataMissingCost')}</p>
-                ) : null}
                 {!noData && summary.totalGain !== null ? (
                     <p data-private-amount className="mt-1 text-sm text-gray-500">
                         {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}

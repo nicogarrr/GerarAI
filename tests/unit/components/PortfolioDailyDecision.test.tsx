@@ -56,8 +56,10 @@ describe('PortfolioDailyDecision (decisión diaria sin ruido)', () => {
         const section = screen.getByTestId('portfolio-daily-decision');
         expect(section.textContent).toMatch(/ASTS concentra el 58,6\s?%/);
         expect(section.textContent).toMatch(/Coste por verificar/);
-        expect(section.textContent).toMatch(/Caja a 27 nov 2026, posiciones a 11 dic 2026/);
-        expect(section.querySelectorAll('li')).toHaveLength(3);
+        // La caja desfasada no se repite en «Hoy»: sus fechas van junto al
+        // total y tras la (i) de frescura (tercera copia = ruido).
+        expect(section.textContent).not.toMatch(/Caja a 27 nov 2026/);
+        expect(section.querySelectorAll('li')).toHaveLength(2);
         expect(section.innerHTML).not.toContain('amber');
         expect(section.textContent).not.toContain('N/D');
         expect(section.textContent).not.toContain('Divisa del coste de IBKR sin verificar');
