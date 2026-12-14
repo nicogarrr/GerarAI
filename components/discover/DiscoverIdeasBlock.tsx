@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
+import { InfoTip } from '@/components/ui/info-tip';
 
 import { getUnifiedProPicks } from '@/lib/actions/propicks-unified.actions';
 import { deriveUnifiedViewState, toOpportunityRow, type OpportunityRow } from '@/lib/propicks/unified';
@@ -61,7 +62,7 @@ export default async function DiscoverIdeasBlock() {
         <section aria-labelledby="discover-ideas-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-ideas-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
+                    <h2 id="discover-ideas-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}<InfoTip label={t('discover.ideas.title')}><p>{t('discover.ideas.criterion')}</p></InfoTip></h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.ideas.subtitle')}</p>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks">
@@ -74,7 +75,7 @@ export default async function DiscoverIdeasBlock() {
             {rows.length === 0 ? (
                 <EmptyState
                     action={<EmptyLink href="/propicks">{t('discover.ideas.open')}</EmptyLink>}
-                    description={t('discover.ideas.empty')}
+                    description={t('discover.ideas.empty', { date: fmt.formatMarketDate(fetch.result.asOf) })}
                     title={t('discover.ideas.title')}
                 />
             ) : (
