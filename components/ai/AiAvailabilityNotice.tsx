@@ -109,6 +109,29 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
     const failed = current?.failed ?? false;
     const checking = current?.checking ?? true;
     const completedCheck = current?.completedCheck ?? null;
+    // Watchdog anti-«comprobando» infinito: la lectura ya tiene timeout de
+    // 10 s (ai-availability-fetch), pero si aun así no se resuelve (proxy
+    // que retiene el cuerpo, pestaña congelada al despertar), a los 12 s el
+    // estado pasa a «no se pudo comprobar» conservando el último bloqueo
+    // confirmado y con «Volver a comprobar» operativo. La respuesta tardía
+    // se descarta por secuencia, como cualquier lectura superada.
+    useEffect(() => {
+        if (!checking) return;
+        const timer = setTimeout(() => {
+            request.current += 1;
+            setSnapshot(previous => {
+                if (previous?.feature === feature && !previous.checking) return previous;
+                const retained = previous?.feature === feature
+                    ? previous.status
+                    : (sharedBlocks ?? localBlocks.current).get(feature) ?? null;
+                return {
+                    feature, status: retained, failed: true, checking: false,
+                    completedCheck: { at: Date.now(), result: 'unreachable' },
+                };
+            });
+        }, 12_000);
+        return () => clearTimeout(timer);
+    }, [checking, feature, sharedBlocks]);
     return { status, failed, checking, completedCheck, canStart: !checking && status?.can_start === true, refresh, refreshStatus, recordQuotaPause };
 }
 
@@ -196,7 +219,11 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
         off: 'brain.aiAvailability.off', paused: 'brain.aiAvailability.paused',
         degraded: 'brain.aiAvailability.degraded', unverified: 'brain.aiAvailability.unverified',
     } as const;
-    const key = checking ? 'checking' : status?.state ?? 'unknown';
+    // Un estado ya conocido no se enmascara como «comprobando» al revalidar:
+    // la pausa confirmada (motivo + renovación) sigue visible mientras se
+    // relee, en vez de degradarse a una comprobación genérica que parecía
+    // colgada. «Comprobando» solo se pinta sin ningún estado conocido.
+    const key = status?.state ?? (checking ? 'checking' : 'unknown');
     // Una sola línea clara (bug 13-dic-2026 01:49): el texto de estado ya
     // dice lo mismo que el motivo en degradado («se usará un respaldo… la
     // respuesta puede quedar incompleta») y en desactivada, así que ahí el
@@ -204,13 +231,13 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
     // botón de envío del panel, donde va solo.
     const redundantReason = (key === 'degraded' && status?.reason === 'fallback')
         || (key === 'off' && status?.reason === 'disabled');
-    const reasonKey = !checking && status && !redundantReason ? aiAvailabilityReasonKey(status) : null;
+    const reasonKey = status && !redundantReason ? aiAvailabilityReasonKey(status) : null;
     const noticeVisible = useNoticeSlot(`${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${failed ? 'failed' : ''}`, dedupePriority);
     // La renovación de cuota (o la espera) va en la misma línea que el
     // estado, sin línea de «estado comprobado a las…»: ruido que no decide.
-    const renewalCopy = !checking && !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
+    const renewalCopy = !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
         ? aiResetsAtCopy(t, locale, status.resets_at) ?? (status.retry_after_seconds ? aiWaitCopy(t, status.retry_after_seconds) : null)
-        : !checking && !failed && status?.state === 'paused' && status.retry_after_seconds
+        : !failed && status?.state === 'paused' && status.retry_after_seconds
             ? aiWaitCopy(t, status.retry_after_seconds)
             : null;
     if (!noticeVisible) return null;

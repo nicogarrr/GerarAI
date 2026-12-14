@@ -18,15 +18,29 @@ import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice'
 // se precarga al rozar el gatillo (pointerdown/focus) o al llegar una apertura
 // por evento/handoff.
 const loadBrainPanel = () => import('./GlobalBrainPanel');
-function BrainPanelLoading({ tourActive = false }: { tourActive?: boolean }) {
+function BrainPanelLoading({ tourActive = false, onClose }: { tourActive?: boolean; onClose?: () => void }) {
     const t = useT();
+    // Cerrable siempre: si el chunk tarda o falla, este marcador no puede
+    // quedarse tapando la pantalla sin salida (en móvil no hay Escape). El
+    // fallback de dynamic() no recibe props, así que sin onClose se cierra
+    // por el mismo evento que ya escucha el shell.
+    const close = onClose ?? (() => window.dispatchEvent(new Event('gerarai:end-brain-preview')));
     return (
         <div
-            role="status"
-            aria-label={t('brain.loading')}
-            className={`fixed z-50 inset-x-2 top-[calc(var(--shell-top)+0.5rem)] rounded-lg border border-indigo-500/30 bg-slate-950/95 p-4 md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:h-dvh md:rounded-none md:pr-[env(safe-area-inset-right)] ${tourActive ? 'bottom-[calc(17.5rem+env(safe-area-inset-bottom))] md:w-[380px]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:w-[420px]'}`}
+            data-testid="brain-panel-loading"
+            className={`fixed z-40 left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] top-[calc(var(--shell-top)+0.5rem)] rounded-lg border border-indigo-500/30 bg-slate-950/95 p-4 md:left-auto md:top-0 md:bottom-0 md:right-0 md:h-dvh md:rounded-none md:pr-[env(safe-area-inset-right)] ${tourActive ? 'bottom-[calc(17.5rem+env(safe-area-inset-bottom))] md:w-[min(380px,calc(100vw-2rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:w-[min(480px,calc(100vw-2rem))] lg:w-[min(560px,calc(100vw-2rem))]'}`}
         >
-            <span className="block h-4 w-1/2 animate-pulse rounded bg-slate-700/60" aria-hidden="true" />
+            <div className="flex items-start justify-between gap-2">
+                <span role="status" aria-label={t('brain.loading')} className="mt-2 block h-4 w-1/2 animate-pulse rounded bg-slate-700/60" />
+                <button
+                    type="button"
+                    onClick={close}
+                    aria-label={t('brain.panel.closeAria')}
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-xl leading-none text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+                >
+                    <span aria-hidden="true">×</span>
+                </button>
+            </div>
         </div>
     );
 }
@@ -226,7 +240,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
 
     if (isOpen) {
         return (
-            <Suspense fallback={<BrainPanelLoading tourActive={tourActive} />}>
+            <Suspense fallback={<BrainPanelLoading tourActive={tourActive} onClose={() => { setIsOpen(false); setOpenDetail(null); }} />}>
                 <GlobalBrainPanel
                     userId={userId}
                     availabilityBlocks={availabilityBlocks}
@@ -253,15 +267,18 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // y solo el botón del Cerebro captura clics. Sin esto, la etiqueta y el
     // propio contenedor tapaban el CTA «Nueva alerta» de /alerts (y cualquier
     // botón que cayera bajo la pastilla en otras páginas).
+    // z-40, no z-50: la cabecera pegajosa y los diálogos (Radix) viven en
+    // z-50 y el flotante, montado al final del layout, quedaba POR ENCIMA de
+    // cualquier diálogo abierto, tapando su esquina y capturando el clic.
     return (
         <div
             data-testid="brain-fab"
             aria-hidden={fabAway || undefined}
-            className={`group pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-50 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabAway ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
+            className={`group pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-40 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabAway ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
         >
             <span
                 aria-hidden="true"
-                className={`whitespace-nowrap rounded-full border border-indigo-500/30 bg-slate-950/90 px-3 py-1.5 text-sm text-indigo-100 shadow-lg motion-safe:transition-all motion-safe:duration-500 ${showHint
+                className={`max-w-[calc(100vw-6rem)] truncate rounded-full border border-indigo-500/30 bg-slate-950/90 px-3 py-1.5 text-sm text-indigo-100 shadow-lg motion-safe:transition-all motion-safe:duration-500 ${showHint
                     ? 'translate-x-0 opacity-100'
                     : 'translate-x-2 opacity-0'
                     } group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100`}

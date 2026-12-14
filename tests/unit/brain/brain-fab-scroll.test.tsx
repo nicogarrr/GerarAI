@@ -32,6 +32,15 @@ describe('GlobalBrain: el flotante se aparta al bajar', () => {
     expect(fab.className).toContain('opacity-100');
   });
 
+  it('queda bajo cabecera y diálogos (z-40) y solo el botón captura clics', () => {
+    render(<GlobalBrain userId="u1" />);
+    const fab = screen.getByTestId('brain-fab');
+    expect(fab.className).toContain('z-40');
+    expect(fab.className).not.toContain('z-50');
+    expect(fab.className).toContain('pointer-events-none');
+    expect(screen.getByRole('button', { name: 'Abrir el cerebro' }).className).toContain('pointer-events-auto');
+  });
+
   it('se pliega al bajar más de 120 px y el botón deja de ser tabulable', () => {
     render(<GlobalBrain userId="u1" />);
     scrollTo(400);

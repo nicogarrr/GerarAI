@@ -235,6 +235,39 @@ describe('reanudación automática al renovarse la cuota (A16, H4 de A15)', () =
     });
 });
 
+describe('«comprobando» honesto: ni enmascara la pausa ni se cuelga (14-dic-2026)', () => {
+    it('al revalidar una pausa conocida sigue viéndose la pausa, no «comprobando»', async () => {
+        m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
+        // La relectura queda en vuelo: el aviso no debe degradarse.
+        m.get.mockImplementationOnce(() => new Promise(() => undefined));
+        render(<Demo />);
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
+        await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2));
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/IA en pausa/);
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/Cuota agotada/);
+        expect(screen.queryByText(/Comprobando disponibilidad/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Volver a comprobar' })).toBeDisabled();
+    });
+
+    it('si la lectura nunca se resuelve, a los 12 s deja de «comprobar» y ofrece reintentar', async () => {
+        vi.useFakeTimers();
+        try {
+            m.get.mockImplementation(() => new Promise(() => undefined));
+            const { renderHook } = await import('@testing-library/react');
+            const { result } = renderHook(() => useAiAvailability('chat'));
+            expect(result.current.checking).toBe(true);
+            await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+            expect(result.current.checking).toBe(false);
+            expect(result.current.failed).toBe(true);
+            expect(result.current.canStart).toBe(false);
+            expect(result.current.completedCheck?.result).toBe('unreachable');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe('aviso idéntico una sola vez por pantalla (duplicados 13-dic-2026)', () => {
     function PriorityDemo() {
         const availability = useAiAvailability('chat');
