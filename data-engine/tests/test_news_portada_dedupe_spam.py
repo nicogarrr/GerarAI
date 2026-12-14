@@ -78,7 +78,8 @@ def test_portada_dedupa_titulares_literales():
     body = client.get("/api/news").json()
     titles = [row["title"] for row in body]
     assert len([t for t in titles if t.strip().lower() == "acme beats expectations"]) == 1
-    assert "Otra noticia distinta" in titles
+    # «Otra noticia distinta» no cita a Acme: ajena, no se sirve como suya.
+    assert "Otra noticia distinta" not in titles
 
 
 def test_portada_filtra_spam_legal():
@@ -94,7 +95,7 @@ def test_portada_filtra_spam_legal():
     assert "Acme beats expectations" in titles
 
 
-def test_ficha_empresa_conserva_spam_legal_etiquetado():
+def test_ficha_empresa_tambien_filtra_spam_legal():
     def events(cid):
         return [
             _event(cid, SPAM_TITLE, "https://pub.example/20"),
@@ -103,6 +104,7 @@ def test_ficha_empresa_conserva_spam_legal_etiquetado():
 
     client = _client(events)
     body = client.get("/api/news?ticker=ACME").json()
-    spam = [row for row in body if row["title"] == SPAM_TITLE]
-    assert len(spam) == 1, "en la ficha de la empresa la solicitud se conserva"
-    assert spam[0]["event_type"] == "legal_solicitation"
+    # Auditoría 2026-12-14: la captación de bufete es ruido también en la
+    # ficha; no se conserva etiquetada.
+    assert [row for row in body if row["title"] == SPAM_TITLE] == []
+    assert any(row["title"] == "Acme beats expectations" for row in body)
