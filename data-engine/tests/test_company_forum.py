@@ -15,7 +15,14 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.routes.company_forum import router
 from app.core import auth, database
-from app.models import Company, CompanyPost, CompanyPostReport, Tenant
+from app.models import (
+    Company,
+    CompanyForumSanction,
+    CompanyPost,
+    CompanyPostReport,
+    CompanyPostVote,
+    Tenant,
+)
 from app.services import company_forum as forum
 from app.services import privacy_service as privacy
 from tests.auth_helpers import auth_settings, bound_headers
@@ -231,7 +238,10 @@ def test_hub_aggregates_followed_active_and_recent_without_hidden(api, sessions)
     assert api(HUB, actor=None).status_code == 401
     empty = api(HUB, alias=None)
     assert empty.headers["cache-control"] == "private, no-store"
-    assert empty.json() == {"recent": [], "active": [], "followed": []}
+    assert empty.json() == {
+        "recent": [], "active": [], "followed": [], "leaders": [],
+        "me": {"points": 0, "level": "miembro", "posts": 0, "suspended_until": None},
+    }
     root = api(data={"body": TEXT}).json()
     api(data={"body": REPLY, "reply_to": root["id"]}, actor="account-b", alias="norte")
     api(MSFT, {"body": "¿Qué dato cambiaría tu opinión sobre MSFT?"}, actor="account-b", alias="norte")
@@ -252,3 +262,113 @@ def test_hub_aggregates_followed_active_and_recent_without_hidden(api, sessions)
     assert hub["followed"][0]["posts_total"] == 1
     assert api(HUB, params={"tickers": "no es ticker"}).status_code == 422
     assert api(HUB, params={"tickers": ",".join(f"T{i}" for i in range(51))}).status_code == 422
+
+
+def test_helpful_votes_build_reputation_and_hub(api):
+    post_id = api(data={"body": TEXT}).json()["id"]
+    helpful = f"{NVDA}/{post_id}/helpful"
+    assert api(helpful, {}, actor=None).status_code == 401
+    assert api(helpful, {}).status_code == 403  # propio
+    assert api(f"{MSFT}/{post_id}/helpful", {}, "account-b").status_code == 404
+    assert api(helpful, {}, "account-b").json() == {"helpful": 1, "voted": True}
+    api(helpful, {}, "account-c")
+    feed = api(actor="account-b").json()["posts"][0]
+    assert feed["helpful"] == 2 and feed["voted"]
+    assert feed["author_points"] == 2 and feed["author_level"] == "miembro"
+    # Alternar retira el voto y la reputación derivada baja sola.
+    assert api(helpful, {}, "account-b").json() == {"helpful": 1, "voted": False}
+    api(helpful, {}, "account-b")
+    hub = api(HUB).json()
+    assert hub["recent"][0]["ticker"] == "NVDA" and hub["recent"][0]["helpful"] == 2
+    assert hub["recent"][0]["author_points"] == 2
+    assert hub["active"][0]["ticker"] == "NVDA" and hub["active"][0]["posts_30d"] == 1
+    assert hub["leaders"] == [{"author": "luz_3", "points": 2, "level": "miembro",
+                               "posts": 1, "mine": True}]
+    assert hub["me"] == {"points": 2, "level": "miembro", "posts": 1,
+                         "suspended_until": None}
+    assert not any(key in api(HUB, actor="account-b").text
+                   for key in ("account-", "tenant", "user_id", "email"))
+    # Ocultar la publicación retira sus votos de la reputación y del hub.
+    for actor in ("support-a", "support-b", "support-c"):
+        api(f"{NVDA}/{post_id}/report", {"reason": "spam"}, actor)
+    hub = api(HUB).json()
+    assert hub["recent"] == [] and hub["leaders"] == [] and hub["me"]["points"] == 0
+
+
+def test_suspend_removes_post_and_pauses_author(api, sessions):
+    post_id = api(data={"body": TEXT}).json()["id"]
+    api(f"{NVDA}/{post_id}/helpful", {}, "account-b")
+    api(f"{NVDA}/{post_id}/report", {"reason": "abuso"}, "account-b")
+    item = api(REVIEW, actor="owner").json()["items"][0]
+    assert item["author"] == "luz_3" and item["author_points"] == 1
+    assert item["author_removed"] == 0 and item["suspended_until"] is None
+    moderate = f"/api/discussion/posts/{post_id}/moderate"
+    assert api(moderate, {"action": "suspend"}, "account-b").status_code == 403
+    result = api(moderate, {"action": "suspend"}, "owner").json()
+    assert result["status"] == "removed" and result["suspended_until"]
+    assert api().json()["posts"] == []
+    # En pausa: no publica ni responde, pero sí lee; el hub se lo dice.
+    assert api(data={"body": REPLY}).status_code == 423
+    assert api(HUB).json()["me"]["suspended_until"] == result["suspended_until"]
+    assert api(actor="account-b").status_code == 200
+    # Otra cuenta no hereda la pausa.
+    assert api(data={"body": REPLY}, actor="account-b", alias="norte").status_code == 201
+    # Al vencer la pausa puede volver a publicar.
+    with sessions.begin() as db:
+        sanction = db.scalar(sa.select(CompanyForumSanction))
+        sanction.until = sanction.created_at
+    assert api(data={"body": REPLY}).status_code == 201
+
+
+def test_votes_and_sanctions_export_and_erasure(api, sessions, monkeypatch):
+    post_id = api(data={"body": TEXT}).json()["id"]
+    api(f"{NVDA}/{post_id}/helpful", {}, "account-b")
+    api(f"{NVDA}/{post_id}/report", {"reason": "spam"}, "account-b")
+    api(f"/api/discussion/posts/{post_id}/moderate", {"action": "suspend"}, "owner")
+    monkeypatch.setattr(privacy.DocumentStore, "delete_tenant_prefix", lambda *args: 0)
+    monkeypatch.setattr(privacy.RAGIndex, "delete_tenant_points", lambda *args: 0)
+    monkeypatch.setattr(privacy.PrivacyService, "_delete_knowledge_vectors", staticmethod(lambda tid: 0))
+    monkeypatch.setattr(privacy, "purge_llm_response_cache", lambda **kw: 0)
+    with sessions() as db:
+        tenant_a = db.scalar(sa.select(Tenant.id).where(Tenant.external_id == "account-a"))
+        db.info.update(tenant_id=tenant_a, user_id="account-a")
+        service = privacy.PrivacyService()
+        exported = service.export_account(db)
+        # La sanción es del sancionado y viaja en su export; el voto ajeno no.
+        assert len(exported["company_forum_sanctions"]) == 1
+        assert exported["company_post_votes"] == []
+        service.delete_account(db, confirmation=privacy.DELETE_CONFIRMATION)
+    with sessions() as db:
+        assert db.scalar(sa.select(CompanyForumSanction.id)) is None
+        # El voto de account-b cae con la publicación borrada (FK CASCADE).
+        assert db.scalar(sa.select(CompanyPostVote.id)) is None
+
+
+def test_migration_0183_additive_and_non_destructive(sessions):
+    path = Path(__file__).parents[1] / "alembic/versions/0183_comunidad_hub.py"
+    spec = importlib.util.spec_from_file_location("hub_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert migration.down_revision == "0182_recommendation_snapshots"
+    with sessions.begin() as db:
+        conn = db.connection()
+        migration.op = Operations(MigrationContext.configure(conn))
+        migration.downgrade()
+        migration.upgrade()
+        migration.upgrade()
+        for model in (CompanyPostVote, CompanyForumSanction):
+            table = model.__table__
+            assert set(table.c.keys()) == {c["name"] for c in sa.inspect(conn).get_columns(table.name)}
+            assert {i.name for i in table.indexes} == {i["name"] for i in sa.inspect(conn).get_indexes(table.name)}
+        actor = Tenant(external_id="account-hub")
+        db.add(actor)
+        db.flush()
+        db.info.update(tenant_id=actor.id, user_id="account-hub")
+        post = CompanyPost(company_id=1, user_id="account-hub",
+                           author_username="norte", body=TEXT)
+        db.add(post)
+        db.flush()
+        db.add(CompanyPostVote(post_id=post.id, user_id="account-hub"))
+        db.flush()
+        with pytest.raises(RuntimeError, match="votos o sanciones"):
+            migration.downgrade()
