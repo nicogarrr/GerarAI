@@ -39,6 +39,18 @@ const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     // Cerebro enlazaba a /strategy-lab (nombre del módulo del motor),
     // que no es una ruta de página y devolvía 404.
     '/strategy-lab': '/propicks/estrategias',
+    // Nombres en inglés que enlazaban la portada, el Cerebro y enlaces ya
+    // compartidos: las páginas viven con nombre en español y estas cinco
+    // URL respondían 404 en producción (auditoría 2026-12-14). 308 al
+    // destino real, antes del gating: sin sesión el destino protegido
+    // sigue pidiendo entrar en /sign-in con ?next= al destino español.
+    '/13f': '/ownership',
+    '/themes': '/temas',
+    '/bottlenecks': '/cuellos',
+    '/crypto': '/cripto',
+    // «Mis filtros» es la pestaña de filtros guardados del screener
+    // (/screeners redirige allí); directo, sin doble salto.
+    '/screener/filtros': '/screener?tab=filtros',
 };
 
 /**
