@@ -35,6 +35,10 @@ export interface RadarDcaOpportunity {
     confirmed_period: string | null;
     /** 4X claro: nivel 4 confirmado y vigente con precio verificado. */
     clear_price_signal: boolean | null;
+    /** Caída desde el máximo de cierres mensuales (0-1); discrimina dentro del nivel. */
+    drawdown: number | null;
+    /** Distancia bajo la media larga (0-1; negativo = sobre la media). */
+    sma_gap: number | null;
     change: RadarDcaChange;
     formula_version: string | null;
     /** Fecha del barrido que produjo la fila: la vigencia se muestra, no se adivina. */

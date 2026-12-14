@@ -47,6 +47,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+function formatPct(value: number, locale: string): string {
+    return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(value);
+}
+
 function LevelBadge({ item }: { item: RadarDcaOpportunity }) {
     const t = useT();
     if (item.level == null) return null;
@@ -159,6 +163,16 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                     )}
                     {item.signal_date && <span className="text-gray-500"> · {t('propicks.radarDca.signal', { date: item.signal_date })}</span>}
                 </div>
+                {(item.drawdown != null || (item.sma_gap != null && item.sma_gap > 0)) && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-400">
+                        {item.drawdown != null && (
+                            <span>{t('propicks.radarDca.drawdown', { value: formatPct(item.drawdown, locale) })}</span>
+                        )}
+                        {item.sma_gap != null && item.sma_gap > 0 && (
+                            <span>{t('propicks.radarDca.belowSma', { value: formatPct(item.sma_gap, locale) })}</span>
+                        )}
+                    </div>
+                )}
             </Card>
         </li>
     );
@@ -248,7 +262,7 @@ export default function RadarDcaView() {
 
     return (
         <section ref={region} tabIndex={-1} aria-label={t('propicks.radarDca.ariaLabel')} className="space-y-4">
-            <h3 className="flex items-center gap-1 text-lg font-bold text-gray-100">{t('propicks.radarDca.ariaLabel')}<InfoTip label={t('propicks.radarDca.ariaLabel')}><p>{t('propicks.radarDca.intro')}</p></InfoTip></h3>
+            <h3 className="flex items-center gap-1 text-lg font-bold text-gray-100">{t('propicks.radarDca.ariaLabel')}<InfoTip label={t('propicks.radarDca.ariaLabel')}><p>{t('propicks.radarDca.intro')}</p><p>{t('propicks.radarDca.levelExplained')}</p><p>{t('propicks.radarDca.orderExplained')}</p></InfoTip></h3>
 
             <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -258,10 +272,13 @@ export default function RadarDcaView() {
                     onChange={(e) => updateFilters({ level: e.target.value === '' ? null : Number(e.target.value) })}
                 >
                     <option value="">{t('propicks.radarDca.allLevels')}</option>
-                    <option value="4">4X</option>
-                    <option value="3">3X</option>
-                    <option value="2">2X</option>
-                    <option value="1">1X</option>
+                    {[4, 3, 2, 1].map((n) => (
+                        <option key={n} value={String(n)}>
+                            {result?.counts_by_level?.[String(n)] != null
+                                ? t('propicks.radarDca.levelWithCount', { level: n, count: result.counts_by_level[String(n)] })
+                                : `${n}X`}
+                        </option>
+                    ))}
                 </select>
                 {/* El filtro de sector solo se ensena cuando puede filtrar:
                     en vivo solo tenia una opcion («Todos los sectores») y
@@ -300,11 +317,16 @@ export default function RadarDcaView() {
                 </label>
             </div>
 
-            {/* Que es «X» (vivo A12): sin esta frase, 4X/3X/2X/1X no
-                significa nada para un usuario real. */}
-            <p className="text-xs text-gray-500">
-                {t('propicks.radarDca.levelExplained')}
-            </p>
+            {result && result.coverage.ok > 0 && (
+                <p className="text-sm text-gray-400">
+                    {t('propicks.radarDca.distribution', {
+                        summary: [4, 3, 2, 1]
+                            .filter((n) => (result.counts_by_level?.[String(n)] ?? 0) > 0)
+                            .map((n) => `${n}X ${result.counts_by_level[String(n)]}`)
+                            .join(' · '),
+                    })}
+                </p>
+            )}
 
             {result && (
                 <p className="text-xs text-gray-500">

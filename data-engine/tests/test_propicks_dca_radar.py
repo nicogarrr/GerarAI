@@ -106,6 +106,21 @@ def test_stable_twenty_row_pages_and_tracked_exclusion():
     assert page_candidates(rows, page=0)['page'] == 1
 
 
+def test_pages_order_by_relevance_not_alphabet():
+    """Con el nivel saturado (900/1000 en 4X) manda la relevancia real:
+    señal clara, confirmado y profundidad; el ticker solo desempata."""
+    from app.services.propicks_dca_radar import page_candidates
+    rows = [
+        {'ticker': 'AAA', 'level': 4, 'drawdown': 0.05, 'sma_gap': 0.07},
+        {'ticker': 'ZZZ', 'level': 4, 'drawdown': 0.62, 'sma_gap': 0.30},
+        {'ticker': 'MMM', 'level': 4, 'drawdown': 0.45, 'clear_price_signal': True,
+         'confirmed_level': 4, 'status': 'confirmed', 'price_verified': True},
+        {'ticker': 'BBB', 'level': 3, 'drawdown': 0.90},
+    ]
+    ordered = [row['ticker'] for row in page_candidates(rows)['items']]
+    assert ordered == ['MMM', 'ZZZ', 'AAA', 'BBB']
+
+
 def test_clear_opportunity_needs_both_quality_and_current_confirmed_prices():
     from app.services.propicks_dca_radar import explain_candidate
     price = dict(status='ok', price_verified=True, current={'level': 4, 'status': 'forming'},

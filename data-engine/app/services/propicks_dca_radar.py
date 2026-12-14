@@ -105,12 +105,42 @@ def quality_checks(*, sector: str, funnel_passed: bool,
             'policy': 'quality-v1: leverage<3x, comparable positive growingFCF, facts<=150d, 20sessions dollarvolume>=5MUSD, cap>=1BUSD'}
 
 
+def _depth(row: dict) -> float:
+    """Profundidad real de la caída: la mayor de las dos familias.
+
+    Con ~900 de 1.000 empresas en 4X el nivel solo no discrimina y el orden
+    alfabético enterraba las caídas de verdad. La profundidad cruda (caída
+    desde el máximo y distancia bajo la media larga, sin ajustar) ordena
+    dentro del nivel: un 4X por baja volatilidad con un 7 % bajo su media
+    no va delante de un desplome del 60 %.
+    """
+    values = []
+    for key in ('drawdown', 'sma_gap'):
+        value = row.get(key)
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            values.append(float(value))
+    return max(values) if values else 0.0
+
+
 def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None = None,
                     outside_tracked: set[str] | None = None) -> dict:
-    """Deterministic20-row pages; tenant tracked symbols supplied by caller."""
+    """Deterministic 20-row pages ordered by relevance, not alphabet.
+
+    Relevancia: nivel, señal clara (4X confirmado y verificado), nivel del
+    último mes confirmado, mes en curso confirmado, precio verificado y
+    profundidad de la caída; el ticker solo desempata.
+    """
     selected = [row for row in candidates if (level is None or row.get('level') == level)
                 and (outside_tracked is None or row['ticker'] not in outside_tracked)]
-    selected.sort(key=lambda r: (-int(r.get('level') or 0), str(r['ticker'])))
+    selected.sort(key=lambda r: (
+        -int(r.get('level') or 0),
+        0 if r.get('clear_price_signal') else 1,
+        -int(r.get('confirmed_level') or 0),
+        0 if r.get('status') == 'confirmed' else 1,
+        0 if r.get('price_verified') else 1,
+        -_depth(r),
+        str(r['ticker']),
+    ))
     page = max(1, page)
     return {'page': page, 'page_size': PAGE_SIZE, 'total': len(selected),
             'items': selected[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
