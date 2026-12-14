@@ -51,6 +51,7 @@ from app.models import (
     Tenant,
 )
 from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.position_value import position_base_value
 
 THRESHOLD_720 = Decimal("50000")
 
@@ -418,7 +419,9 @@ class Modelo720Service:
                 provenance_unproven=position.portfolio_snapshot_id in position_unproven,
             ):
                 continue
-            value_base = position.market_value_base
+            # Canonico en EUR a fecha del snapshot: derivable eur/EUR sin
+            # valor del ledger entra; sin conversion a EUR sigue fuera.
+            value_base = position_base_value(position, "EUR")
             if value_base is None:
                 unvalued.append({
                     "ticker": ticker,
