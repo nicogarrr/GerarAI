@@ -64,6 +64,7 @@ const XRAY_LABEL_KEYS: Record<string, { aviso: TranslationKey; ok: TranslationKe
   divisa_unica: { aviso: 'portfolio.intelligence.xrayDivisaUnicaAviso', ok: 'portfolio.intelligence.xrayDivisaUnicaOk' },
   sector_unico: { aviso: 'portfolio.intelligence.xraySectorUnicoAviso', ok: 'portfolio.intelligence.xraySectorUnicoOk' },
   pais_unico: { aviso: 'portfolio.intelligence.xrayPaisUnicoAviso', ok: 'portfolio.intelligence.xrayPaisUnicoOk' },
+  solapamiento_indirecto: { aviso: 'portfolio.intelligence.xraySolapamientoAviso', ok: 'portfolio.intelligence.xraySolapamientoOk' },
 };
 
 // Etiqueta del horizonte guardado en el perfil, reutilizada de Ajustes.
@@ -309,6 +310,46 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('portfolio.intelligence.top5')}</span><span className="text-gray-200">{pct(data.concentration.top_5)}</span></div>
         <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('portfolio.intelligence.herfindahl')}</span><span className="text-gray-200">{f.formatNumber(data.concentration.herfindahl, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</span></div>
       </div>
+      {data.lookthrough && data.lookthrough.funds.length > 0 ? (
+        <div className="mt-4 border-t border-gray-800 pt-3 text-sm">
+          <p className="mb-2 text-gray-300">{ti('portfolio.intelligence.lookthroughTitle')}</p>
+          <p className="text-gray-400">{ti('portfolio.intelligence.lookthroughScope')}</p>
+          {data.lookthrough.funds.some((fund) => fund.status === 'fresco' && typeof fund.covered_pct === 'number') ? (
+            <ul className="mt-2 space-y-1 text-gray-400">
+              {data.lookthrough.funds.filter((fund) => fund.status === 'fresco' && typeof fund.covered_pct === 'number').map((fund) => (
+                <li key={fund.ticker}>{ti('portfolio.intelligence.lookthroughCoverage', {
+                  ticker: fund.ticker,
+                  percent: f.formatPercent(fund.covered_pct, { fromRatio: false, digits: 1 }),
+                })}</li>
+              ))}
+            </ul>
+          ) : null}
+          {data.lookthrough.funds.some((fund) => fund.status !== 'fresco') ? (
+            <p className="mt-2 text-amber-300">
+              {ti('portfolio.intelligence.lookthroughPartial', {
+                funds: data.lookthrough.funds.filter((fund) => fund.status !== 'fresco').map((fund) => fund.ticker).join(', '),
+              })}
+            </p>
+          ) : null}
+          {data.lookthrough.overlaps.length > 0 ? (
+            <ul className="space-y-1">
+              {data.lookthrough.overlaps.slice(0, 5).map((overlap) => (
+                <li className="text-gray-400" key={overlap.ticker}>
+                  {ti('portfolio.intelligence.lookthroughLine', {
+                    ticker: overlap.ticker,
+                    direct: pct(overlap.direct),
+                    indirect: pct(overlap.indirect),
+                    total: pct(overlap.total),
+                    funds: overlap.sources.map((source) => source.fund).join(', '),
+                  })}
+                </li>
+              ))}
+            </ul>
+          ) : data.lookthrough.status !== 'sin_datos' ? (
+            <p className="text-gray-400">{ti('portfolio.intelligence.lookthroughNone')}</p>
+          ) : null}
+        </div>
+      ) : null}
       {data.xray && data.xray.length > 0 ? (
         <div className="mt-4 border-t border-gray-800 pt-3 text-sm">
           <p className="mb-2 text-gray-300">{ti('portfolio.intelligence.xrayTitle')}</p>

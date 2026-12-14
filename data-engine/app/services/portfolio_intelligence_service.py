@@ -27,8 +27,11 @@ from app.models import (
     Position,
     Transaction,
 )
+from app.models.entities import EtfHolding
 from app.services.async_bridge import run_from_any_context
 from app.services.benchmark_catalog import BenchmarkSpec, blend_daily_returns, parse_benchmark_spec
+from app.services.etf_holdings import MAX_AGE_DAYS as ETF_HOLDINGS_MAX_AGE_DAYS
+from app.services.etf_holdings import SOURCES as ETF_HOLDINGS_SOURCES
 from app.services.portfolio_accounting_attribution import (
     LedgerEvent,
     PositionLedger,
@@ -36,6 +39,7 @@ from app.services.portfolio_accounting_attribution import (
 )
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
+from app.services.portfolio_lookthrough import portfolio_lookthrough
 from app.services.portfolio_reconstruction_service import (
     PortfolioReconstructionService,
     is_external_transfer,
@@ -605,6 +609,29 @@ class PortfolioIntelligenceService:
         mean_horizon_coverage = (
             round(100 * fmean(share for share, _ in horizon_coverages.values()), 1) if rows else 100.0
         )
+        weights_by_ticker = {
+            company.ticker: weights[company.id] for _, company in rows if company.id in weights
+        }
+        # Look-through ETF/fondos: solo fondos con fuente oficial de holdings
+        # (EtfHolding del emisor). Sin holdings frescos no se inventa
+        # exposición: el fondo queda declarado caducado/sin_datos.
+        held_known_funds = [ticker for ticker in weights_by_ticker if ticker.upper() in ETF_HOLDINGS_SOURCES]
+        fund_holdings: list[tuple[str, str, float, date]] = []
+        if held_known_funds:
+            fund_holdings = [
+                (row.etf, row.ticker, float(row.weight_pct), row.as_of)
+                for row in db.execute(
+                    select(EtfHolding.etf, EtfHolding.ticker, EtfHolding.weight_pct, EtfHolding.as_of)
+                    .where(EtfHolding.etf.in_([ticker.upper() for ticker in held_known_funds]))
+                ).all()
+            ]
+        lookthrough = portfolio_lookthrough(
+            weights_by_ticker,
+            fund_holdings,
+            known_funds=ETF_HOLDINGS_SOURCES,
+            today=today_,
+            max_age_days=ETF_HOLDINGS_MAX_AGE_DAYS,
+        )
         return {
             "as_of": today_,
             "base_currency": base_currency,
@@ -660,20 +687,16 @@ class PortfolioIntelligenceService:
                 "top_1": max(weights.values(), default=0),
                 "top_5": sum(sorted(weights.values(), reverse=True)[:5]),
                 "herfindahl": sum(weight**2 for weight in weights.values()),
-                "weights": {
-                    company.ticker: weights[company.id] for _, company in rows if company.id in weights
-                },
+                "weights": weights_by_ticker,
             },
             "exposures": exposures,
             "xray": portfolio_xray(
-                {
-                    "weights": {
-                        company.ticker: weights[company.id] for _, company in rows if company.id in weights
-                    }
-                },
+                {"weights": weights_by_ticker},
                 exposures,
                 base_currency,
+                lookthrough=lookthrough,
             ),
+            "lookthrough": lookthrough,
             "attribution": attribution,
             "ledger_contribution": ledger_contribution,
             "accounting_attribution": accounting,

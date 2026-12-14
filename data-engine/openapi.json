@@ -18701,6 +18701,16 @@
           "ledger_contribution": {
             "$ref": "#/components/schemas/PortfolioLedgerContributionOut"
           },
+          "lookthrough": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioLookthroughOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "missing_fx": {
             "items": {
               "additionalProperties": true,
@@ -18911,6 +18921,149 @@
           "reason"
         ],
         "title": "PortfolioLedgerPositionOut",
+        "type": "object"
+      },
+      "PortfolioLookthroughFundOut": {
+        "properties": {
+          "covered_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered Pct"
+          },
+          "holdings_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdings As Of"
+          },
+          "status": {
+            "enum": [
+              "fresco",
+              "caducado",
+              "sin_datos"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ticker",
+          "weight",
+          "status"
+        ],
+        "title": "PortfolioLookthroughFundOut",
+        "type": "object"
+      },
+      "PortfolioLookthroughOut": {
+        "properties": {
+          "funds": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioLookthroughFundOut"
+            },
+            "title": "Funds",
+            "type": "array"
+          },
+          "overlaps": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioLookthroughOverlapOut"
+            },
+            "title": "Overlaps",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "parcial",
+              "sin_datos"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "funds",
+          "overlaps"
+        ],
+        "title": "PortfolioLookthroughOut",
+        "type": "object"
+      },
+      "PortfolioLookthroughOverlapOut": {
+        "properties": {
+          "direct": {
+            "title": "Direct",
+            "type": "number"
+          },
+          "indirect": {
+            "title": "Indirect",
+            "type": "number"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioLookthroughSourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ticker",
+          "direct",
+          "indirect",
+          "total",
+          "sources"
+        ],
+        "title": "PortfolioLookthroughOverlapOut",
+        "type": "object"
+      },
+      "PortfolioLookthroughSourceOut": {
+        "properties": {
+          "fund": {
+            "title": "Fund",
+            "type": "string"
+          },
+          "indirect": {
+            "title": "Indirect",
+            "type": "number"
+          },
+          "weight_pct": {
+            "title": "Weight Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fund",
+          "indirect",
+          "weight_pct"
+        ],
+        "title": "PortfolioLookthroughSourceOut",
         "type": "object"
       },
       "PortfolioMovementOut": {
@@ -105600,7 +105753,7 @@
     },
     "/api/portfolio/forecast": {
       "get": {
-        "description": "Prevision de rentabilidad de la cartera desde el valor intrinseco.\n\nDeterminista (ningun numero lo escribe un LLM). Reglas de veracidad:\n- Solo tesis PUBLICADAS y modelos publicables (un draft no es vigente).\n- Solo se suman valores en moneda base (market_value_base): sin\n  conversion la posicion es N/D y queda excluida, nunca suma silenciosa.\n- Probabilidades validadas en [0, 1] y SIN renormalizar huecos: el\n  esperado usa masa explicita y etiquetada.\n- Cada escenario agregado lleva su cobertura; covered_only divide por la\n  cobertura DE ESE escenario, nunca presenta parciales como cartera\n  completa.\n- ADR: se comparan valores por accion cotizada; sin ellos, N/D.\n- El CAGR de convergencia es HIPOTESIS etiquetada (los intrinsecos son\n  valores presentes descontados), no un objetivo a 5 anos.",
+        "description": "Prevision de rentabilidad de la cartera desde el valor intrinseco.\n\nDeterminista (ningun numero lo escribe un LLM). Reglas de veracidad:\n- Solo tesis PUBLICADAS y modelos publicables (un draft no es vigente).\n- Solo se suman valores en moneda base canonicos (position_base_value,\n  la misma regla que Inicio/Cartera): sin conversion la posicion es N/D\n  y queda excluida, nunca suma silenciosa.\n- Probabilidades validadas en [0, 1] y SIN renormalizar huecos: el\n  esperado usa masa explicita y etiquetada.\n- Cada escenario agregado lleva su cobertura; covered_only divide por la\n  cobertura DE ESE escenario, nunca presenta parciales como cartera\n  completa.\n- ADR: se comparan valores por accion cotizada; sin ellos, N/D.\n- El CAGR de convergencia es HIPOTESIS etiquetada (los intrinsecos son\n  valores presentes descontados), no un objetivo a 5 anos.",
         "operationId": "portfolio_forecast_api_portfolio_forecast_get",
         "parameters": [
           {
