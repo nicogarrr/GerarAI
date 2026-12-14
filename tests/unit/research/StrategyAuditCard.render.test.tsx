@@ -16,7 +16,7 @@ import type { StrategyAudit } from '@/lib/research/strategy-audit';
 
 const base: StrategyAudit = {
     key: 'rot', runKey: 'r1', verdict: 'no_concluyente', state: 'ok', asOf: '2026-12-01', dsr: 0.4, variants: 12, obs: 200,
-    metrics: { sharpe: 0.8, annualReturn: 0.07, vol: 0.1, maxDrawdown: -0.2, n: 200 },
+    metrics: { sharpe: 0.8, annualReturn: 0.07, vol: 0.1, maxDrawdown: -0.2, n: 200, positiveMonths: null, worstMonth: null },
     benchmarkBeaten: null, sharpeDeltaBenchmark: null, costBp: null, breakEvenCostBp: null, pbo: null,
     prereg: null, drawdown: null, market: null, delay: null, regimes: null,
     checks: [
@@ -52,7 +52,7 @@ describe('StrategyAuditCard', () => {
         expect(screen.getByText('Rentabilidad anual: N/D')).toBeInTheDocument();
         expect(screen.getByText('Peor caída desde un máximo: N/D')).toBeInTheDocument();
     });
-    it('pre-registro con datos nuevos, sha corto, drawdown, mercado y retraso', async () => {
+    it('pre-registro con datos nuevos sin huella interna, drawdown, mercado y retraso', async () => {
         await show({
             ...base,
             prereg: { registered: true, sha: 'abcdef1234567890', registeredAt: '2026-11-01', dataUntil: '2026-10-31', newData: true, rulesChanged: false },
@@ -60,8 +60,7 @@ describe('StrategyAuditCard', () => {
             market: { name: 'SPY', sharpe: 0.5, maxDrawdown: -0.3, delta: 0.3, beaten: true },
             delay: { state: 'ok', baseSharpe: 0.8, delaySharpe: 0.6, note: null },
         });
-        expect(screen.getByTestId('audit-prereg').textContent).toContain('abcdef1234');
-        expect(screen.getByTestId('audit-prereg').textContent).not.toContain('abcdef12345');
+        expect(screen.getByTestId('audit-prereg').textContent).not.toContain('abcdef1234');
         expect(screen.getByTestId('audit-prereg').textContent).toContain('Hay datos nuevos');
         expect(screen.getByText('Peor caída desde un máximo: -25 %')).toBeInTheDocument();
         expect(screen.getByText(/Duración de la mayor caída \(sesiones\): 40/)).toBeInTheDocument();
