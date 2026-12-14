@@ -113,6 +113,30 @@ describe('monitor latency is not document latency',()=>{
  });
 });
 
+describe('una sola lectura del monitor por carga', () => {
+  const items = (count: number) => ({
+    items: Array.from({ length: count }, (_, i) => ({ symbol: `S${i}`, addedAt: new Date(0), analysis: null })),
+    unavailable: false,
+  });
+
+  it('con más símbolos que la página visible pide la lista entera una vez y la reutiliza', async () => {
+    m.state.mockResolvedValue(items(13));
+    m.basics.mockResolvedValue({});
+    await renderPage();
+    expect(m.monitor).toHaveBeenCalledTimes(1);
+    expect(m.monitor.mock.calls[0][0]).toHaveLength(13);
+  });
+
+  it('por encima del tope de 60 del backend mantiene página y lista por separado', async () => {
+    m.state.mockResolvedValue(items(61));
+    m.basics.mockResolvedValue({});
+    await renderPage();
+    expect(m.monitor).toHaveBeenCalledTimes(2);
+    expect(m.monitor.mock.calls[0][0]).toHaveLength(12);
+    expect(m.monitor.mock.calls[1][0]).toHaveLength(61);
+  });
+});
+
 describe('primer enlace de Seguimiento', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
@@ -136,7 +160,12 @@ describe('primer enlace de Seguimiento', () => {
     expect(visible(row)).toContain('common.states.loading');
     expect(visible(row)).not.toContain('watchlist.page.noData');
     expect(find(row, 'WatchlistBuyAction')).toHaveLength(0);
-    expect(m.entry).not.toHaveBeenCalled();
+    // La entrada ya arrancó (las métricas del backend no esperan al master),
+    // pero recibe la PROMESA del master: la cotización sigue sin poder salir
+    // antes de conocer el listado real.
+    expect(m.entry).toHaveBeenCalledTimes(1);
+    expect(m.entry.mock.calls[0][0]).toBe('AAPL');
+    expect(await Promise.race([m.entry.mock.calls[0][1], Promise.resolve('pending')])).toBe('pending');
     expect(m.single).not.toHaveBeenCalled();
 
     // Un lote más lento que los 3 s de la fila no consume su presupuesto.
@@ -145,7 +174,8 @@ describe('primer enlace de Seguimiento', () => {
     batch.resolve({ AAPL: master });
     const details = await resolveStream(find(shell, 'BasicsRowStream')[0]);
     const quoted = await resolveStream(find(details, 'EntryRowStream')[0]);
-    expect(m.entry).toHaveBeenCalledExactlyOnceWith('AAPL', master);
+    expect(m.entry).toHaveBeenCalledTimes(1);
+    expect(await m.entry.mock.calls[0][1]).toEqual(master);
     expect(visible(quoted)).toContain('$100');
     expect(m.basics).toHaveBeenCalledTimes(1);
     expect(m.single).not.toHaveBeenCalled();
@@ -165,7 +195,8 @@ describe('primer enlace de Seguimiento', () => {
     expect(rows).toHaveLength(2);
     const fast = await resolveStream(rows[1]);
     expect(visible(fast)).toContain(master.name);
-    expect(m.entry).toHaveBeenCalledExactlyOnceWith('FAST', master);
+    const fastCall = m.entry.mock.calls.find((call: unknown[]) => call[0] === 'FAST');
+    expect(await fastCall[1]).toEqual(master);
     slow.resolve(null);
     await resolveStream(rows[0]);
     const [summary] = find(shell, 'StocksStream');

@@ -244,14 +244,20 @@ export default async function WatchlistPage({
     // fila se pinta sin cierre y el cierre datado la repinta vía <Suspense>
     // (la ruta /api/market/changes no bloquea el documento).
     const datedChangesPromise = fetchDatedChanges(pageSymbols);
-    const monitorPromise = getWatchlistMonitor(pageSymbols);
-    // Resumen de valoración de la LISTA ENTERA (no solo de la página visible):
-    // una segunda lectura batch del monitor con todos los símbolos, por
-    // streaming como el resto. Con orden por métrica el monitor ya cubre
-    // toda la lista y se reutiliza la misma promesa.
-    const overviewMonitorPromise = !metricSort && watchlistItems.length > pageSymbols.length
-        ? getWatchlistMonitor(watchlistItems.map((item) => item.symbol))
-        : monitorPromise;
+    // UNA lectura del monitor para filas, franja de puestos y resumen de
+    // valoración de la LISTA ENTERA: antes, con más símbolos que la página
+    // visible, salían dos peticiones (página + lista entera) y el backend
+    // repetía SQL de precios, valor justo y puestos para los símbolos de la
+    // página, compitiendo con el resto de lecturas de la carga. El monitor
+    // es batch (consultas constantes por lote), así que pedir la lista
+    // entera cuesta poco más que la página. Tope del backend: 60 tickers;
+    // por encima se mantiene la doble lectura para que las filas de la
+    // página nunca queden fuera del corte. Con orden por métrica
+    // pageSymbols ya es la lista entera.
+    const allSymbols = watchlistItems.map((item) => item.symbol);
+    const monitorCoversAll = metricSort || allSymbols.length <= 60;
+    const monitorPromise = getWatchlistMonitor(monitorCoversAll ? allSymbols : pageSymbols);
+    const overviewMonitorPromise = monitorCoversAll ? monitorPromise : getWatchlistMonitor(allSymbols);
     // La línea pre/post-mercado (decorativa) NO se espera en el render:
     // la pide el cliente tras el primer pintado (components/watchlist/
     // ExtendedHoursLine). Antes cada carga en frío pagaba el tope de 700 ms
@@ -275,14 +281,24 @@ export default async function WatchlistPage({
         const batch = await batchedBasics;
         return batch ? batch[symbol] ?? null : getResearchCompanyBasics(symbol);
     });
+    // La entrada arranca ya, con la promesa del master: dentro, las
+    // métricas del backend (cap/PER, solo dependen del símbolo) salen en
+    // paralelo con el lote de basics y la cotización espera al listado
+    // real, como siempre. Antes todo esperaba al lote y luego sumaba.
+    const entryDataPromises = pageItems.map((item, index) => {
+        const promise = getWatchlistEntryData(item.symbol, basicsPromises[index]);
+        // El presupuesto de abajo puede ganar la carrera y nadie más
+        // observar un rechazo tardío: sin este catch sería unhandled.
+        promise.catch(() => {});
+        return promise;
+    });
     const entryPromises = pageItems.map(async (item, index) => {
         // Como antes: el lote queda fuera del presupuesto de cotización;
         // la lectura individual de respaldo sí cuenta dentro de los 3 s.
         await batchedBasics;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const basicsPromise = basicsPromises[index];
         return Promise.race([
-            basicsPromise.then((basics) => getWatchlistEntryData(item.symbol, basics)),
+            entryDataPromises[index],
             new Promise<null>((resolve) => {
                 timer = setTimeout(() => resolve(null), ENTRY_DATA_BUDGET_MS);
             }),
