@@ -29,6 +29,7 @@ import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
 import { cn } from '@/lib/utils';
+import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 
@@ -88,7 +89,7 @@ function NativePnlLine({ holding, gainKnown, format, ti, f }: { holding: Portfol
     baseCurrency: holding.baseCurrency,
   });
   if (!native) return null;
-  const pct = native.percent == null ? '' : ` (${f.formatPercent(native.percent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na'))})`;
+  const pct = native.percent == null ? '' : ` (${f.formatPercent(native.percent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ABSENCE_TOKEN)})`;
   return (
     <span
       className={cn('block text-right text-sm', native.amount >= 0 ? 'text-green-400' : 'text-red-400')}
@@ -116,7 +117,7 @@ function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; form
             </>
         );
     }
-    return <>{ti('common.na')}</>;
+    return <>{ABSENCE_TOKEN}</>;
 }
 
 /**
@@ -128,7 +129,7 @@ function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: Por
     const gain = holding.nativeGainUnverified ?? null;
     const cost = holding.nativeCostUnverified ?? null;
     if (gain === null || cost === null || cost <= 0) return null;
-    const pct = ` (${f.formatPercent((gain / cost) * 100, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na'))})`;
+    const pct = ` (${f.formatPercent((gain / cost) * 100, { fromRatio: false, digits: 2, signDisplay: 'always' }, ABSENCE_TOKEN)})`;
     return (
         <span
             className="block text-right text-sm text-amber-300"
@@ -202,6 +203,9 @@ export function holdingGainKnown(h: PortfolioHolding): boolean {
 
 type HoldingItemProps = {
   holding: PortfolioHolding;
+  /** Columnas mayoritariamente vacías: se ocultan enteras (ver padre). */
+  hideAverage?: boolean;
+  hideGain?: boolean;
   /** Peso ya formateado: un string estable deja a memo saltarse la fila. */
   weightLabel: string;
   signals: ReturnType<typeof useHoldingSignalsState>;
@@ -215,7 +219,7 @@ type HoldingItemProps = {
 // posiciones ×2 (tarjeta móvil + fila de escritorio) — solo cambia la fila
 // afectada, o el orden de las ya pintadas.
 /** Tarjeta de una posición (móvil). */
-const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates }: HoldingItemProps) {
+const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates, hideAverage, hideGain }: HoldingItemProps) {
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
@@ -251,25 +255,25 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           fila con el mismo texto): vive una sola vez arriba de la tabla. */}
       <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="text-right font-medium text-gray-200">{holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}<PriceAsOfLine holding={holding} ti={ti} f={f} /></dd></div>
+        {hideAverage ? null : <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>}
+        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="text-right font-medium text-gray-200">{holding.currentPrice === null ? ABSENCE_TOKEN : format(holding.currentPrice, holding.nativeCurrency)}<PriceAsOfLine holding={holding} ti={ti} f={f} /></dd></div>
         <div className="-mt-1 flex justify-end"><ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} /></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ti('common.na') : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ABSENCE_TOKEN : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></dt><dd className="font-semibold text-gray-100">{weightLabel}</dd></div>
-        <div className="flex items-center justify-between gap-2">
+        {hideGain ? null : <div className="flex items-center justify-between gap-2">
           <dt className="text-gray-500"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></dt>
           <dd className="flex items-center gap-2">
             <span className={`font-semibold ${!gainKnown ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`}>
-              {gainKnown ? format(holding.gain, holding.baseCurrency) : ti('common.na')}
+              {gainKnown ? format(holding.gain, holding.baseCurrency) : ABSENCE_TOKEN}
             </span>
             <Badge
               variant={!gainKnown ? 'outline' : isPositive ? 'default' : 'destructive'}
               className={`${!gainKnown ? 'text-gray-400' : isPositive ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30' : 'bg-red-500/20 text-red-400 hover:bg-red-500/30'}`}
             >
-              {gainKnown ? f.formatPercent(holding.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na')) : ti('common.na')}
+              {gainKnown ? f.formatPercent(holding.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ABSENCE_TOKEN) : ABSENCE_TOKEN}
             </Badge>
           </dd>
-        </div>
+        </div>}
         <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
@@ -292,7 +296,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
                 {holding.holdingDays !== null ? ` · ${holding.holdingDays}d` : ''}
               </Badge>
             ) : (
-              <span className="text-sm text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ti('common.na')}</span>
+              <span className="text-sm text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ABSENCE_TOKEN}</span>
             )}
           </dd>
         </div>
@@ -317,7 +321,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
 });
 
 /** Fila de una posición (tabla de escritorio). */
-const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates }: HoldingItemProps) {
+const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates, hideAverage, hideGain }: HoldingItemProps) {
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
@@ -342,7 +346,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
                     {holding.holdingDays !== null ? ` · ${holding.holdingDays}d` : ''}
                   </span>
                 ) : (
-                  <span className="text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ti('portfolio.holdings.fiscalNa', { na: ti('common.na') })}</span>
+                  <span className="text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ti('portfolio.holdings.fiscalNa', { na: ABSENCE_TOKEN })}</span>
                 )}
                 <span className="block text-gray-500">{ti('portfolio.holdings.sincePrefix', { date: f.formatDate(holding.firstBuyDate) })}</span>
               </div>
@@ -359,35 +363,35 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       <TableCell className="text-right text-gray-300">
         {formatQuantity(holding.quantity)}
       </TableCell>
-      <TableCell className="text-right text-gray-300">
+      {hideAverage ? null : <TableCell className="text-right text-gray-300">
         <AvgCostValue holding={holding} format={format} ti={ti} />
-      </TableCell>
+      </TableCell>}
       <TableCell className="text-right text-gray-300 font-medium">
-        {holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}
+        {holding.currentPrice === null ? ABSENCE_TOKEN : format(holding.currentPrice, holding.nativeCurrency)}
         <PriceAsOfLine holding={holding} ti={ti} f={f} />
         <ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} />
       </TableCell>
       <TableCell className="text-right font-semibold text-gray-100">
-        {holding.valuationHold ? <Badge variant="outline">{valuationHoldLabel(holding.valuationHold, locale)}</Badge> : holding.costReviewMessage ? (holding.valueMissing ? ti('common.na') : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? <Badge variant="outline">{ti('portfolio.holdings.valueNoConversion')}</Badge> : format(holding.value, holding.baseCurrency)}
+        {holding.valuationHold ? <Badge variant="outline">{valuationHoldLabel(holding.valuationHold, locale)}</Badge> : holding.costReviewMessage ? (holding.valueMissing ? ABSENCE_TOKEN : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? <Badge variant="outline">{ti('portfolio.holdings.valueNoConversion')}</Badge> : format(holding.value, holding.baseCurrency)}
       </TableCell>
       <TableCell className="text-right font-semibold text-gray-100">{weightLabel}</TableCell>
-      <TableCell className="text-right">
+      {hideGain ? null : <TableCell className="text-right">
         <div className="flex flex-col items-end gap-1">
           <span className={`font-semibold ${!gainKnown ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`}>
-            {gainKnown ? format(holding.gain, holding.baseCurrency) : ti('common.na')}
+            {gainKnown ? format(holding.gain, holding.baseCurrency) : ABSENCE_TOKEN}
           </span>
           <Badge
             variant={!gainKnown ? 'outline' : isPositive ? 'default' : 'destructive'}
             className={`${!gainKnown ? 'text-gray-400' : isPositive ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30' : 'bg-red-500/20 text-red-400 hover:bg-red-500/30'}`}
           >
-            {gainKnown ? f.formatPercent(holding.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na')) : ti('common.na')}
+            {gainKnown ? f.formatPercent(holding.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ABSENCE_TOKEN) : ABSENCE_TOKEN}
           </Badge>
           <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
           <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
           {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
       {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         </div>
-      </TableCell>
+      </TableCell>}
       <TableCell className="text-right text-sm">
         <AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} />
       </TableCell>
@@ -462,7 +466,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const weights = new Map(buildAllocationSlices(currentHoldings.filter(
     (holding) => !holding.valueMissing && !holding.valuationHold,
   )).map((slice) => [slice.symbol, slice.percentage]));
-  const weight = (symbol: string) => f.formatPercent(weights.get(symbol), { fromRatio: false, digits: 1 }, ti('common.na'));
+  const weight = (symbol: string) => f.formatPercent(weights.get(symbol), { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
   const signals = useHoldingSignalsState(currentHoldings.map((holding) => holding.symbol));
   const sortedHoldings = sortHoldings(currentHoldings, sort, locale);
@@ -499,6 +503,12 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
     ? ti('portfolio.holdings.smallPositionsHide')
     : ti('portfolio.holdings.smallPositionsShow', { count: smallCountLabel, total: format(smallTotal, cashCurrency) });
   const sortLabels = holdingSortLabels(ti);
+  // Columnas mayoritariamente vacías (coste sin conciliar en casi toda la
+  // cartera, G/P desconocida): una columna de guiones es ruido; se oculta
+  // entera y el dato sigue en la ficha de cada posición.
+  const hideAverage = majorityMissing(currentHoldings.map((h) => (h.avgPrice ?? h.avgPriceUnverified ?? null)));
+  const hideGain = majorityMissing(currentHoldings.map((h) => (holdingGainKnown(h) ? h.gain : null)));
+  const columnCount = 9 - (hideAverage ? 1 : 0) - (hideGain ? 1 : 0);
 
   // Sync props if they change (e.g. from server revalidation): ajuste
   // durante el render (reset al cambiar la prop), no efecto con setState.
@@ -649,6 +659,8 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     deleting={deleting === holding.symbol}
                     setConfirmSymbol={setConfirmSymbol}
                     fxRates={fxRates}
+                    hideAverage={hideAverage}
+                    hideGain={hideGain}
                   />
                 ))}
               {groupSmall ? (
@@ -670,6 +682,8 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     deleting={deleting === holding.symbol}
                     setConfirmSymbol={setConfirmSymbol}
                     fxRates={fxRates}
+                    hideAverage={hideAverage}
+                    hideGain={hideGain}
                   />
                 )) : null}
               {showCash && (
@@ -679,8 +693,8 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   </div>
                   <dl className="mt-3 space-y-1.5 text-sm">
                     <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{format(cash, cashCurrency)}</dd></div>
-                    <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colWeight')}</dt><dd className="text-gray-500">{ti('common.na')}</dd></div>
-                    <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colGain')}</dt><dd className="text-gray-500">{ti('common.na')}</dd></div>
+                    <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colWeight')}</dt><dd className="text-gray-500">{ABSENCE_TOKEN}</dd></div>
+                    <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colGain')}</dt><dd className="text-gray-500">{ABSENCE_TOKEN}</dd></div>
                   </dl>
                 </div>
               )}
@@ -693,11 +707,11 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                 <TableRow className="hover:bg-transparent border-gray-700">
                   <TableHead className="text-gray-400">{ti('portfolio.holdings.colSymbol')}</TableHead>
                   <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colQuantity')}</TableHead>
-                  <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colAverage')}</TableHead>
+                  {hideAverage ? null : <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colAverage')}</TableHead>}
                   <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colCurrent')}</TableHead>
                   <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colValue')}</TableHead>
                   <TableHead className="text-right text-gray-400"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></TableHead>
-                  <TableHead className="text-right text-gray-400"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></TableHead>
+                  {hideGain ? null : <TableHead className="text-right text-gray-400"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></TableHead>}
                   <TableHead className="text-right text-gray-400" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</TableHead>
                   <TableHead className="text-right text-gray-400" title={ti('portfolio.holdings.dcaFairTitle')}>{ti('portfolio.holdings.colDcaFair')}</TableHead>
 
@@ -713,11 +727,13 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                       deleting={deleting === holding.symbol}
                       setConfirmSymbol={setConfirmSymbol}
                       fxRates={fxRates}
+                      hideAverage={hideAverage}
+                      hideGain={hideGain}
                     />
                   ))}
                 {groupSmall ? (
                   <TableRow className="border-gray-700 hover:bg-gray-800/50">
-                    <TableCell colSpan={9}>
+                    <TableCell colSpan={columnCount}>
                       <button
                         type="button"
                         onClick={() => setShowSmall((v) => !v)}
@@ -738,6 +754,8 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                       deleting={deleting === holding.symbol}
                       setConfirmSymbol={setConfirmSymbol}
                       fxRates={fxRates}
+                      hideAverage={hideAverage}
+                      hideGain={hideGain}
                     />
                   )) : null}
                 {showCash && (
@@ -745,16 +763,16 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     <TableCell>
                       <span className="font-bold text-gray-300">{ti('portfolio.holdings.cash')}</span>
                     </TableCell>
-                    <TableCell className="text-right text-gray-500">{ti('common.na')}</TableCell>
-                    <TableCell className="text-right text-gray-500">{ti('common.na')}</TableCell>
-                    <TableCell className="text-right text-gray-500">{ti('common.na')}</TableCell>
+                    <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
+                    {hideAverage ? null : <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>}
+                    <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
                     <TableCell className="text-right font-semibold text-gray-100">
                       {format(cash, cashCurrency)}
                     </TableCell>
-                    <TableCell className="text-right text-gray-500">{ti('common.na')}</TableCell>
-                    <TableCell className="text-right text-gray-500">{ti('common.na')}</TableCell>
-                    <TableCell className="text-right text-gray-500">{ti('common.na')}</TableCell>
-                    <TableCell className="text-right text-gray-500">{ti('common.na')}</TableCell>
+                    <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
+                    {hideGain ? null : <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>}
+                    <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
+                    <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
 
                   </TableRow>
                 )}
