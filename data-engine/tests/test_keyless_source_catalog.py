@@ -28,6 +28,8 @@ EXPECTED_IDS = {
     "official_fx",
     "macro_calendar",
     "bde",
+    "bis",
+    "dbnomics",
 }
 
 
@@ -70,6 +72,7 @@ def test_el_catalogo_no_toca_el_enrutado_macro_del_cerebro():
         "ecb",
         "eurostat",
         "bde",
+        "ine",
         "treasury",
         "fed_h41",
         "nyfed",
@@ -79,6 +82,8 @@ def test_el_catalogo_no_toca_el_enrutado_macro_del_cerebro():
         "cot_cftc",
         "oecd",
         "worldbank",
+        "bis",
+        "dbnomics",
     ]
     assert [s.id for s in sources_for_question("paro de la zona euro")] == ["eurostat"]
     assert sources_for_question("informe de cortos de la AMF") == []
