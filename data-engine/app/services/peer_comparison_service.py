@@ -12,6 +12,7 @@ from app.core.sql_chunks import sql_in_chunks
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact, PeerRelationship
 from app.models.entities import InstrumentReference
+from app.services.cross_sectional_scoring import robust_z
 from app.services.metric_calculation_service import METRIC_DEFINITIONS, MetricCalculationService, MetricResult
 from app.services.research_quality import peer_benchmark_quality
 from app.services.shared_public_fundamentals import (
@@ -811,7 +812,22 @@ class PeerComparisonService:
             # estadistico. Se omite; el valor del target sigue visible.
             insufficient = len(peer_values) < MIN_PEER_SAMPLE
             peer_median = None if insufficient else self._median(peer_values)
+            # P9 comparador pro: direccion declarada y z robusto orientado
+            # (positivo = mejor que el par mediano en la direccion buena).
+            _direction = (
+                "lower" if metric in {"net_debt_to_ebitda", "debt_to_equity", "pe_ratio", "ev_to_ebitda"}
+                else "higher"
+            )
+            _z = (
+                robust_z(float(target_value), [float(v) for v in peer_values])
+                if target_value is not None and not insufficient
+                else None
+            )
             benchmarks[metric] = {
+                "direction": _direction,
+                "target_robust_z_directional": (
+                    round(_z if _direction == "higher" else -_z, 4) if _z is not None else None
+                ),
                 "peer_median": _decimal_string(peer_median),
                 "peer_average": None
                 if insufficient
