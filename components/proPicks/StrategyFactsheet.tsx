@@ -112,7 +112,7 @@ export default function StrategyFactsheet({
     if (!available) {
         return (
             <Card className="p-6 text-center">
-                <Badge variant="outline" className="mb-3 border-amber-500/50 text-amber-300">
+                <Badge variant="outline" className="mb-3 border-gray-600/50 text-gray-400">
                     {t('propicks.factsheet.unavailableBadge')}
                 </Badge>
                 <h3 className="flex items-center justify-center gap-1 text-lg font-semibold text-gray-100">{name}<InfoTip label={name}><p>{description}</p></InfoTip></h3>
@@ -145,7 +145,7 @@ export default function StrategyFactsheet({
                     </Badge>
                 </div>
                 {error && (
-                    <p role="alert" className="mt-2 text-sm leading-6 text-amber-200/90">{error}</p>
+                    <p role="alert" className="mt-2 text-sm leading-6 text-gray-300/90">{error}</p>
                 )}
 
                 {strategy ? (
