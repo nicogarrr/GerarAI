@@ -23,7 +23,7 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
     if (!enough) {
         return (
             <>
-                <p className="text-xl font-bold text-gray-500 sm:text-2xl">{ti('common.na')}</p>
+                <p className="text-xl font-bold text-gray-500 sm:text-2xl">{'—'}</p>
                 <p className="mt-1 text-sm text-gray-500">{error ? ti('portfolio.glance.riskUnavailable') : !metrics ? ti('portfolio.glance.riskInsufficient') : snapshotCount === null
                     ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
                     : ti('portfolio.tearsheetExtra.insufficientNote', { n: snapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}</p>
@@ -57,7 +57,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     // Misma regla que Inicio (portfolioGainDisplay, A21): parcial declarado
     // en cuanto hay posiciones valoradas; N/D solo sin ninguna.
     const gainDisplay = portfolioGainDisplay(summary);
-    const noData = isEmpty || !gainDisplay.displayable;
+    const noData = isEmpty || !gainDisplay.displayable || summary.totalGainPercent === null;
     const nothingYet = isBlankPortfolio(summary);
     const isPositive = summary.totalGain !== null && summary.totalGain >= 0;
     const largest = useMemo(() => {
@@ -66,17 +66,19 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     }, [summary.holdings]);
     const marginDebt = summary.marginDebt ?? 0;
     const cashAssets = summary.cashAssets ?? summary.cash;
-    const format = (value: number) => f.formatMoney(value, summary.baseCurrency, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    });
+    const format = (value: number) => Number.isFinite(value)
+        ? f.formatMoney(value, summary.baseCurrency, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        })
+        : '—';
 
     return (
         <section aria-label={ti('portfolio.glance.title')} className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
                 <p data-private-amount className="text-xl font-bold text-gray-100 sm:text-2xl">
-                    {nothingYet ? ti('common.na') : format(summary.totalValue)}
+                    {nothingYet ? '—' : format(summary.totalValue)}
                 </p>
                 {!nothingYet ? (
                     <p className="mt-1 text-sm text-gray-500">
@@ -94,9 +96,9 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
                 <p className={`text-xl font-bold sm:text-2xl ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
-                    {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                    {noData ? '—' : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                 </p>
-                {!noData ? (
+                {!noData && summary.totalGain !== null ? (
                     <p data-private-amount className="mt-1 text-sm text-gray-500">
                         {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}
                         {gainDisplay.partial ? ` · ${ti('home.portfolio.partial')}` : ''}
