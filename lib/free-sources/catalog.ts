@@ -12,6 +12,12 @@
  * - DBnomics: sin clave, pero cada serie conserva los términos de su
  *   proveedor original; por eso queda catalogada y NO se sirve hasta
  *   verificar serie a serie.
+ * - ESEF (ESMA/OAM): integración parcial previa en backend; el reuso de
+ *   filings por canal/dataset no está validado, así que queda catalogada
+ *   y NO se sirve desde este catálogo.
+ * - BCE Data Portal y Eurostat: cableados en Mercados tras
+ *   FREE_SOURCES_ENABLED y su flag propio (tipo BCE y paro, #8718);
+ *   `wired` no implica lectura sin esos flags.
  */
 import type { TradingHorizon } from '../profile/horizon';
 import type { TranslateFn } from '../i18n/translate';
@@ -27,7 +33,7 @@ export interface FreeSource {
     cadence: string;
     license: string;
     keyless: true;
-    /** true = adaptador cableado tras FREE_SOURCES_ENABLED. */
+    /** true = adaptador cableado tras FREE_SOURCES_ENABLED (y flag propio si lo tiene). */
     wired: boolean;
 }
 
@@ -35,11 +41,12 @@ export const FREE_SOURCES: readonly FreeSource[] = [
     { id: 'treasury-fiscal', ...esSourceCopy.treasuryFiscal, horizons: ['medio', 'largo'], keyless: true, wired: true },
     { id: 'frankfurter-ecb', ...esSourceCopy.frankfurterEcb, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: true },
     { id: 'dbnomics', ...esSourceCopy.dbnomics, horizons: ['medio', 'largo'], keyless: true, wired: false },
-    { id: 'ecb-data', ...esSourceCopy.ecbData, horizons: ['medio', 'largo'], keyless: true, wired: false },
-    { id: 'eurostat', ...esSourceCopy.eurostat, horizons: ['largo'], keyless: true, wired: false },
+    { id: 'ecb-data', ...esSourceCopy.ecbData, horizons: ['medio', 'largo'], keyless: true, wired: true },
+    { id: 'eurostat', ...esSourceCopy.eurostat, horizons: ['largo'], keyless: true, wired: true },
     { id: 'sec-edgar', ...esSourceCopy.secEdgar, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: false },
     { id: 'cftc-cot', ...esSourceCopy.cftcCot, horizons: ['corto', 'medio'], keyless: true, wired: false },
     { id: 'bis', ...esSourceCopy.bis, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: false },
+    { id: 'esef', ...esSourceCopy.esef, horizons: ['medio', 'largo'], keyless: true, wired: false },
     { id: 'gdelt', ...esSourceCopy.gdelt, horizons: ['corto', 'medio'], keyless: true, wired: false },
     { id: 'kraken-coinbase', ...esSourceCopy.krakenCoinbase, horizons: ['intradia', 'corto'], keyless: true, wired: false },
 ];
@@ -53,6 +60,7 @@ const SOURCE_COPY_KEYS = {
     'sec-edgar': { name: 'markets.horizon.sourceCopy.secEdgar.name', cadence: 'markets.horizon.sourceCopy.secEdgar.cadence', license: 'markets.horizon.sourceCopy.secEdgar.license' },
     'cftc-cot': { name: 'markets.horizon.sourceCopy.cftcCot.name', cadence: 'markets.horizon.sourceCopy.cftcCot.cadence', license: 'markets.horizon.sourceCopy.cftcCot.license' },
     'bis': { name: 'markets.horizon.sourceCopy.bis.name', cadence: 'markets.horizon.sourceCopy.bis.cadence', license: 'markets.horizon.sourceCopy.bis.license' },
+    'esef': { name: 'markets.horizon.sourceCopy.esef.name', cadence: 'markets.horizon.sourceCopy.esef.cadence', license: 'markets.horizon.sourceCopy.esef.license' },
     'gdelt': { name: 'markets.horizon.sourceCopy.gdelt.name', cadence: 'markets.horizon.sourceCopy.gdelt.cadence', license: 'markets.horizon.sourceCopy.gdelt.license' },
     'kraken-coinbase': { name: 'markets.horizon.sourceCopy.krakenCoinbase.name', cadence: 'markets.horizon.sourceCopy.krakenCoinbase.cadence', license: 'markets.horizon.sourceCopy.krakenCoinbase.license' },
 } as const;
