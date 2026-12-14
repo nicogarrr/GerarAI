@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({ getSignals: vi.fn() }));
 vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({ fetchHoldingSignals: h.getSignals }));
@@ -37,11 +37,14 @@ describe('PortfolioDataNotice', () => {
 
     it('falta de coste: avisa y dice que no se sustituye por ceros; IBKR explica por que', () => {
         const { unmount } = render(<PortfolioDataNotice quality={quality({ missing_cost_positions: 2 })} />);
+        expect(screen.queryByText(/Falta una base de coste válida/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/Falta una base de coste válida en 2 posiciones/)).toBeInTheDocument();
         expect(screen.getByText(/No se sustituyen por ceros ni estimaciones/)).toBeInTheDocument();
         expect(screen.queryByText(/IBKR no entrega/)).not.toBeInTheDocument();
         unmount();
         render(<PortfolioDataNotice quality={quality({ missing_cost_positions: 1, position_sources: ['ibkr_flex'] })} />);
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/IBKR no entrega/)).toBeInTheDocument();
     });
 
@@ -51,6 +54,8 @@ describe('PortfolioDataNotice', () => {
         const details = screen.getByText(/Datos de cartera: posiciones a/).closest('details');
         expect(details).not.toBeNull();
         expect(details).not.toHaveAttribute('open');
+        expect(screen.queryByText(/posiciones importadas desde una captura/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/posiciones importadas desde una captura/)).toBeInTheDocument();
     });
 
@@ -82,13 +87,12 @@ describe('PortfolioAllocation', () => {
         expect(legend.textContent).toMatch(/BBB.*25,0\s?%/);
         expect(legend.textContent).not.toContain('CCC');
         expect(legend.textContent).not.toContain('DDD');
-        expect(screen.getByText(/Distribución incompleta: 2 posiciones sin valor/)).toBeInTheDocument();
-        // El donut se monta en el próximo frame (LazyMount): findBy, no getBy.
-        expect(await screen.findByTestId('donut')).toHaveAttribute('data-currency', 'EUR');
-        expect(screen.getByText('Posiciones').previousSibling!.textContent).toBe('2');
+        expect(screen.getByText(/Reparto incompleto: 2 posiciones sin valor/)).toBeInTheDocument();
+        // Barras compactas, sin donut grande ni contador protagonista.
+        expect(screen.queryByTestId('donut')).not.toBeInTheDocument();
     });
 
-    it('coste pendiente de conciliación (fxMissing) NO excluye del donut: pesos sobre valor de mercado', () => {
+    it('coste pendiente de conciliación (fxMissing) NO excluye del reparto: pesos sobre valor de mercado', () => {
         // Estado real de prod 2026-10-29: base de coste IBKR pendiente en toda
         // la cartera; el donut decía «ninguna posición tiene valor disponible»
         // con el valor bruto a la vista.
@@ -106,21 +110,20 @@ describe('PortfolioAllocation', () => {
         expect(screen.getByText(/1 posición sin valor/)).toBeInTheDocument();
     });
 
-    it('ninguna valorada: N/D, sin donut ni contador falso', () => {
+    it('ninguna valorada: hueco discreto, sin donut ni contador falso', () => {
         render(<PortfolioAllocation holdings={[holding('CCC', 0, { valueMissing: true })]} />);
-        expect(screen.getByText(/Distribución N\/D/)).toBeInTheDocument();
+        expect(screen.getByText(/ninguna posición tiene valor disponible/)).toBeInTheDocument();
         expect(screen.queryByTestId('donut')).not.toBeInTheDocument();
-        expect(screen.queryByText('Posiciones')).not.toBeInTheDocument();
     });
 
-    it('caja negativa se muestra como margen en rojo y fuera del donut', async () => {
+    it('caja negativa se muestra como margen en rojo y fuera del reparto', async () => {
         render(<PortfolioAllocation holdings={[holding('AAA', 100)]} cash={-2500} baseCurrency="EUR" />);
         const label = screen.getByText('Caja (margen)');
         expect(label).toBeInTheDocument();
         const row = label.parentElement!;
         expect(row.textContent).toMatch(/-\s?2\.?500/);
         expect(row.querySelector('.text-red-400')).not.toBeNull();
-        expect(await screen.findByTestId('donut')).toHaveAttribute('data-n', '1');
+        expect(document.getElementById('portfolio-allocation-legend')?.textContent).toMatch(/AAA.*100,0\s?%/);
     });
 
     it('caja positiva y caja 0', () => {
@@ -134,7 +137,7 @@ describe('PortfolioAllocation', () => {
     it('solo caja (sin posiciones) no cae en el estado vacio', () => {
         render(<PortfolioAllocation holdings={[]} cash={100} />);
         expect(screen.queryByText('Añade posiciones para ver la distribución')).not.toBeInTheDocument();
-        expect(screen.getByText(/Distribución N\/D/)).toBeInTheDocument();
+        expect(screen.getByText(/ninguna posición tiene valor disponible/)).toBeInTheDocument();
     });
 });
 
