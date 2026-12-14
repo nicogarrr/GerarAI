@@ -8,6 +8,12 @@
  * 3. Every href='/api/...' in app/components must map to a real
  *    app/api proxy (route.ts, honouring [dynamic] segments):
  *    dead buttons against a backend that does not exist fail CI.
+ * 4. Every internal page href in app/components/lib, and every page
+ *    URL the brain emits as a source/action target
+ *    (data-engine/app/services/brain_*.py, chat_service.py), must map
+ *    to a real page route or a legacy redirect: the brain used to
+ *    link /companies/<ticker>, /investors/<slug> and /strategy-lab,
+ *    which are engine names, not pages, and answered 404.
  *
  * Runs in CI (npm run test:routes) — no browser needed.
  */
@@ -28,7 +34,8 @@ const routeGroups = readdirSync(join(root, 'app')).filter(
 );
 
 function routeExists(href) {
-  const segment = href.replace(/^\//, '');
+  // La query no forma parte de la ruta ('/portfolio?tab=movimientos').
+  const segment = href.split(/[?#]/)[0].replace(/^\//, '');
   if (href === '/') {
     return (
       routeGroups.some((group) => existsSync(join(root, 'app', group, 'page.tsx'))) ||
@@ -137,6 +144,79 @@ if (failures.length) {
   for (const failure of failures) console.error(`  - ${failure}`);
   process.exit(1);
 }
+// --- 4. Page hrefs (frontend + brain sources) -> real page routes -----------
+const pagePatterns = [...walk(join(root, 'app'))]
+  .filter((file) => file.endsWith('page.tsx'))
+  .map((file) =>
+    file
+      .slice(join(root, 'app').length)
+      .replace(/\\/g, '/')
+      .replace(/\/page\.tsx$/, '')
+      .split('/')
+      .filter((seg) => seg && !(seg.startsWith('(') && seg.endsWith(')'))),
+  );
+const legacySrc = readFileSync(join(root, 'lib/routing/legacy-redirects.ts'), 'utf8');
+const legacyExact = new Set([...legacySrc.matchAll(/^\s*'([^']+)':/gm)].map((m) => m[1]));
+const legacyPrefixes = [...legacySrc.matchAll(/^\s*'([^']+\/)':/gm)].map((m) => m[1]);
+
+function pageRouteExists(rawPath) {
+  const pathOnly = rawPath.split(/[?#]/)[0];
+  if (legacyExact.has(pathOnly)) return true;
+  if (legacyPrefixes.some((prefix) => pathOnly.startsWith(prefix))) return true;
+  const segments = pathOnly.split('/').filter(Boolean);
+  return pagePatterns.some(
+    (pattern) =>
+      pattern.length === segments.length &&
+      pattern.every(
+        (seg, i) => seg.startsWith('[') || segments[i] === '*' || seg === segments[i],
+      ),
+  );
+}
+
+let pageHrefCount = 0;
+function checkPageHref(file, raw) {
+  const normalized = raw.split('${').join('*').split('}').join('').split('{').join('*');
+  const pathOnly = normalized.split(/[?#]/)[0];
+  if (pathOnly.startsWith('/api/')) return;
+  // Static files (icons, downloads) are not page routes.
+  if (pathOnly.split('/').pop().includes('.')) return;
+  pageHrefCount += 1;
+  if (!pageRouteExists(normalized)) {
+    failures.push(`${file} links to ${raw} but no page route or legacy redirect serves that path`);
+  }
+}
+
+const pageHrefPattern = /href\s*[:=]\s*[{]?[`'"](\/[a-z][^`'"]*)[`'"][}]?/g;
+for (const [file, content] of [...sources, ...[...walk(join(root, 'lib'))].map((f) => [f, readFileSync(f, 'utf8')])]) {
+  if (file.includes('.test.')) continue;
+  for (const line of content.split('\n')) {
+    if (line.trimStart().startsWith('//')) continue;
+    for (const match of line.matchAll(pageHrefPattern)) checkPageHref(file, match[1]);
+  }
+}
+
+// Brain source/action URLs are plain string literals in Python; regex
+// patterns and API paths are not page links.
+const brainFiles = readdirSync(join(root, 'data-engine/app/services'))
+  .filter((name) => (name.startsWith('brain_') || name === 'chat_service.py') && name.endsWith('.py'))
+  .map((name) => join(root, 'data-engine/app/services', name));
+const brainUrlPattern = /["'](\/[a-z][a-z0-9/_-]*(?:\{[^}]*\}[a-z0-9/_-]*)?(?:\?[^"']*)?)["']/g;
+for (const file of brainFiles) {
+  const content = readFileSync(file, 'utf8');
+  for (const match of content.matchAll(brainUrlPattern)) {
+    const url = match[1];
+    // Only URLs used as a link: source/action fields or _source(...) args.
+    const before = content.slice(Math.max(0, match.index - 120), match.index);
+    if (!/(url|href|link|_source\(|source\s*=|sources\.append)/.test(before)) continue;
+    checkPageHref(file, url);
+  }
+}
+
+if (failures.length) {
+  console.error('Route/link check failed:');
+  for (const failure of failures) console.error(`  - ${failure}`);
+  process.exit(1);
+}
 console.log(
-  `Route/link check OK: ${navHrefs.length} nav routes resolve, off-nav routes are discoverable, ${apiHrefCount} /api hrefs resolve to app/api proxies.`,
+  `Route/link check OK: ${navHrefs.length} nav routes resolve, off-nav routes are discoverable, ${apiHrefCount} /api hrefs resolve to app/api proxies, ${pageHrefCount} page hrefs resolve to page routes or legacy redirects.`,
 );

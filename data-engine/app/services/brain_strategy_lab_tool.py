@@ -215,7 +215,7 @@ def answer_strategy_lab_question(db: Session, question: str) -> ChatResponse | N
             {
                 "kind": "strategy_lab_verdict",
                 "title": f"Veredicto Lab {row.strategy_key}",
-                "url": "/strategy-lab",
+                "url": "/propicks/estrategias",
             }
         ],
     )

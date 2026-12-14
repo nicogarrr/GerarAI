@@ -454,7 +454,7 @@ def test_respuesta_con_veredicto_completa(db):
     _verdict(db, strategy_key="hmp04")
     r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
     assert (r.confidence, r.insufficient_data, r.llm_trace) == (0, False, _TRACE)
-    assert r.sources == [{"kind": "strategy_lab_verdict", "title": "Veredicto Lab hmp04", "url": "/strategy-lab"}]
+    assert r.sources == [{"kind": "strategy_lab_verdict", "title": "Veredicto Lab hmp04", "url": "/propicks/estrategias"}]
 
 
 def test_varias_sin_nombre_respuesta_completa(db):
@@ -492,4 +492,4 @@ def test_cabecera_y_lineas_de_avisos_exactas(db, monkeypatch):
     db.query(StrategyLabVerdict).delete()
     _verdict(db, avisos=[])
     assert not any("verbatim" in linea for linea in _lineas(db))
-    assert tool.answer_strategy_lab_question(db, "¿cómo salió el backtest?").sources[0]["url"] == "/strategy-lab"
+    assert tool.answer_strategy_lab_question(db, "¿cómo salió el backtest?").sources[0]["url"] == "/propicks/estrategias"

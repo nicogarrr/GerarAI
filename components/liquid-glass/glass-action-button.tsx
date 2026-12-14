@@ -37,7 +37,7 @@
 //     pendingLabel="Publishing"
 //     successLabel="Published"
 //     onAction={publish}                                   // what the page waits on
-//     sweep={{ change: () => router.push('/published') }}  // what turns it; `from` and `colors` too
+//     sweep={{ change: () => router.push('/inicio') }}  // what turns it; `from` and `colors` too
 //   >
 //     Publish
 //   </GlassActionButton>

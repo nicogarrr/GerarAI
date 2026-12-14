@@ -35,8 +35,36 @@ const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     '/login': '/sign-in',
     '/register': '/sign-up',
     '/signup': '/sign-up',
+    // El laboratorio de estrategias vive en /propicks/estrategias; el
+    // Cerebro enlazaba a /strategy-lab (nombre del módulo del motor),
+    // que no es una ruta de página y devolvía 404.
+    '/strategy-lab': '/propicks/estrategias',
 };
 
+/**
+ * Prefijos históricos con un segmento dinámico: el Cerebro emitía
+ * `/companies/<ticker>` e `/investors/<slug>` (nombres del motor) como
+ * URL de fuente, pero las fichas viven en `/research/<ticker>` e
+ * `/inversores/<slug>`. Esos enlaces ya quedaron guardados en
+ * conversaciones y avisos, así que el destino viejo redirige al real
+ * en vez de responder 404. El segmento se valida y se recodifica: el
+ * destino siempre es una ruta interna de un solo segmento.
+ */
+const LEGACY_PREFIX_REDIRECTS: Readonly<Record<string, string>> = {
+    '/companies/': '/research/',
+    '/investors/': '/inversores/',
+};
+
+const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+
 export function legacyRedirect(pathname: string): string | null {
-    return LEGACY_REDIRECTS[pathname] ?? null;
+    const exact = LEGACY_REDIRECTS[pathname];
+    if (exact) return exact;
+    for (const [prefix, target] of Object.entries(LEGACY_PREFIX_REDIRECTS)) {
+        if (!pathname.startsWith(prefix)) continue;
+        const segment = pathname.slice(prefix.length);
+        if (!SAFE_SEGMENT.test(segment)) return null;
+        return `${target}${encodeURIComponent(segment)}`;
+    }
+    return null;
 }
