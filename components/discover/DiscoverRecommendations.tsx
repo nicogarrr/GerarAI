@@ -67,7 +67,7 @@ export default async function DiscoverRecommendations() {
             ) : null}
 
             {picks.length === 0 ? (
-                <p className="text-sm text-gray-500">{t('discover.ideas.empty')}</p>
+                <p className="text-sm text-gray-500">{t('discover.recommendations.empty')}</p>
             ) : (
                 <ol className="divide-y divide-gray-700/40">
                     {picks.map((pick) => {

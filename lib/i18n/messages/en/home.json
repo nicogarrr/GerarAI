@@ -11,7 +11,8 @@
     "changeMissing": "Change N/A",
     "source": "Source: Yahoo Finance",
     "sourceCut": "Source: Yahoo Finance · as of {time} (Madrid)",
-    "note": "Yahoo Finance, the same snapshot as Markets and Explore: live price against the previous session close. Each index shows its session date and cut-off time (Madrid); a difference of a few minutes versus another screen is cache timing, not a different metric."
+    "note": "Yahoo Finance, the same snapshot as Markets and Explore: live price against the previous session close. Each index shows its session date and cut-off time (Madrid); a difference of a few minutes versus another screen is cache timing, not a different metric.",
+    "snapshot": "Yahoo Finance · snapshot at {time} (Madrid), the same as in Markets"
   },
   "news": {
     "title": "Top news",
@@ -193,9 +194,9 @@
     "partial": "Among the positions with a cost basis: the gain/loss does not include the others.",
     "reviewMover": "Review {symbol} (largest move since purchase)",
     "reviewAll": "Review your portfolio",
-    "showingOfTotal": "Showing {shown} of {total} positions",
     "cachedAt": "Saved at {time}",
-    "shownScope": "Showing {n} of {total} positions; full detail is in Portfolio."
+    "shownScope": "Showing {n} of {total} positions; full detail is in Portfolio.",
+    "showingOfTotal": "Showing {shown} of {total} positions"
   },
   "alerts": {
     "title": "Alerts",
@@ -208,7 +209,8 @@
     "evaluated": "the engine evaluates them every 5 min.",
     "noneTriggered": "none has triggered yet.",
     "createFirst": "Create your first alert",
-    "cachedAt": "Saved at {time}"
+    "cachedAt": "Saved at {time}",
+    "noHeadline": "No verified headline or source: not shown as an actionable critical alert"
   },
   "watchlist": {
     "recent": "Recently added",

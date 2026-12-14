@@ -478,6 +478,9 @@ interface TodayRow {
     extra?: string;
     /** Fecha, alcance y advertencias que dan contexto al dato. */
     note?: string;
+    /** false = no se presenta como «Decisión de hoy» (p. ej. alerta
+     *  crítica sin titular ni fuente que la respalde). */
+    actionable?: boolean;
 }
 
 interface TodayPriorityProps {
@@ -559,7 +562,13 @@ function TodayPriority({
             const dateNote = copy.dateSuffix ? null : noticeAt
                 ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
                 : t('home.news.noDate');
+            // Crítica/alta sin titular ni fuente: se cuenta, pero no como
+            // decisión accionable del día (misma regla que la tarjeta de
+            // Alertas con su distintivo de severidad).
+            const alertHasEvidence = Boolean(copy.sourceHeadline || alertSourceLabel(item));
+            const alertActionable = !((item.severity === 'critical' || item.severity === 'high') && !alertHasEvidence);
             alertRow = {
+                actionable: alertActionable,
                 icon: BellRing,
                 label: t('home.alerts.title'),
                 // Misma cabecera que la tarjeta: sin repetir la fecha del
@@ -574,7 +583,7 @@ function TodayPriority({
                 extra: inDay > 0
                     ? t(inDay >= 3 ? 'home.changes.alerts24hAtLeast' : 'home.changes.alerts24h', { n: inDay })
                     : undefined,
-                note: [dateNote, alertsStaleNote].filter(Boolean).join(' · '),
+                note: [alertActionable ? null : t('home.alerts.noHeadline'), dateNote, alertsStaleNote].filter(Boolean).join(' · '),
             };
         } else {
             // Sin disparos (o sin reglas) no hay fila: «ninguna alerta» y
@@ -723,7 +732,7 @@ function TodayPriority({
                 {rows.map(({ icon: Icon, ...row }, index) => {
                     // La primera fila es LA decisión del día: etiquetada y
                     // destacada; las demás son contexto compacto debajo.
-                    const isDecision = index === 0;
+                    const isDecision = index === 0 && row.actionable !== false;
                     const content = (
                         <>
                             <span className="grid min-w-0 flex-1 items-baseline gap-x-6 gap-y-1 lg:grid-cols-[14rem_minmax(0,1fr)]">
