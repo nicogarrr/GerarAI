@@ -55,11 +55,11 @@ describe('frente D: cartas duplicadas', () => {
 });
 
 describe('frente D: gramática y barra de calendarios', () => {
-    it('«1 alerta activa» en singular en es y en', () => {
+    it('«1 regla de alerta activa» en singular en es y en, sin confundirla con eventos', () => {
         const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
         const en = JSON.parse(readFileSync('lib/i18n/messages/en/research.json', 'utf8'));
-        expect(es.forum.hubAlertsSummaryOne).toBe('Tienes 1 alerta activa.');
-        expect(en.forum.hubAlertsSummaryOne).toBe('You have 1 active alert.');
+        expect(es.forum.hubAlertsSummaryOne).toBe('Tienes 1 regla de alerta activa. Es tu configuración, no el número de eventos abiertos en la bandeja.');
+        expect(en.forum.hubAlertsSummaryOne).toBe('You have 1 active alert rule. That is your configuration, not the number of open inbox events.');
         const page = readFileSync('app/(root)/comunidad/page.tsx', 'utf8');
         expect(page).toContain('hubAlertsSummaryOne');
         // Las 50 seguidas no se pintan todas: el resto va plegado.
