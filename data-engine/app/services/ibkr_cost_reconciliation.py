@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import tenant_filters
 from app.models import IbkrRawRow, Position, Transaction
 from app.services.portfolio_fx_service import currency_key
+from app.valuation.currency import normalize_currency
 
 COST_ABSOLUTE_TOLERANCE = Decimal("0.05")
 COST_RELATIVE_TOLERANCE = Decimal("0.001")  # 0.1%, plus a five-cent floor
@@ -200,6 +201,44 @@ def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, di
     return result
 
 
+def cost_review_masks(review: dict | None) -> bool:
+    """Única regla de enmascarado: coste IBKR no conciliado no es un hecho.
+
+    La aplican Cartera/posiciones, export, Cerebro y Patrimonio; si una
+    superficie la omite, enseña G/P mientras el resto dice que no hay coste.
+    """
+    return bool(
+        review
+        and (review["status"] != "ok" or not review.get("cost_unit_verified", True))
+    )
+
+
+def verified_position_cost_base(
+    position: Position, base_currency: str, review: dict | None = None,
+) -> Decimal | None:
+    """Coste en la divisa base pedida, o None si no es publicable.
+
+    Misma puerta que Cartera (``has_cost`` + máscara de conciliación):
+    sin coste medio positivo, con ``cost_basis_base`` ausente o cero
+    (marcador, no coste medido), en revisión IBKR o guardado en otra
+    divisa base que la pedida, el coste es desconocido: nunca se suma
+    como cero ni se rotula en una divisa que no es la suya.
+    """
+    if cost_review_masks(review):
+        return None
+    average_cost = _number(getattr(position, "average_cost", None))
+    cost = _number(getattr(position, "cost_basis_base", None))
+    if average_cost is None or average_cost <= 0 or cost is None or cost <= 0:
+        return None
+    base_major, base_divisor = normalize_currency(base_currency)
+    stored_major, stored_divisor = normalize_currency(
+        getattr(position, "base_currency", None) or "EUR"
+    )
+    if base_major is None or stored_major != base_major:
+        return None
+    return cost * base_divisor / stored_divisor
+
+
 def mask_cost_under_review(
     payload: dict, review: dict | None, *, include_unverified: bool = False,
 ) -> dict:
@@ -207,7 +246,7 @@ def mask_cost_under_review(
     if review and review["status"] == "not_comparable":
         review = {**review, "message": review.get("message") or UNKNOWN_MESSAGE}
     payload["cost_reconciliation"] = review
-    if review and (review["status"] != "ok" or not review.get("cost_unit_verified", True)):
+    if cost_review_masks(review):
         # Only the positions view opts in, and only when the ledger
         # verified the currency unit. A disputed amount is not a license
         # to guess its currency or compute a return in an unknown unit.
