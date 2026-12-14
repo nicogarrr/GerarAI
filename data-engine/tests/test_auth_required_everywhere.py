@@ -35,6 +35,10 @@ PUBLIC = (
     re.compile(r"^/api/calendar/feed/\{filename\}$"),
     # Enlace publico de tesis: token portador en la URL, solo GET.
     re.compile(r"^/api/thesis/share/\{token\}$"),
+    # Enlace publico de lista compartida (P6): token portador en la URL,
+    # solo GET (public_router); token invalido = 404 anti-enumeracion.
+    # La copia (POST .../by-token/{token}/copy) sigue privada.
+    re.compile(r"^/api/community/lists/by-token/\{token\}$"),
     re.compile(r"^/api/telegram/"),
     # Errores del navegador: sin auth, 8KB, limite por IP y global, 204 sin cuerpo.
     re.compile(r"^/api/client-errors$"),
