@@ -1,8 +1,10 @@
 import { Suspense, use } from 'react';
 import Link from 'next/link';
 
-import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
-import { getMarketIndicesResult, getMarketMoversResult, type MarketMover } from '@/lib/actions/market.actions';
+import { MarketSnapshotGrid } from '@/components/market/MarketSnapshotGrid';
+import { InfoTip } from '@/components/ui/info-tip';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
+import { getMarketMoversResult, type MarketMover } from '@/lib/actions/market.actions';
 import { changeToneClass } from '@/lib/format';
 import { DiscoverPending } from './DiscoverPending';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -55,20 +57,20 @@ function MarketRetry({ t }: Pick<MarketLabels, 't'>) {
     );
 }
 
-function Indices({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof getMarketIndicesResult> }) {
-    const indicesResult = use(reading);
+function Indices({ t, fmt, reading }: MarketLabels & { reading: Promise<Awaited<ReturnType<typeof getLiveMarketGroup>> | null> }) {
+    // Misma foto que Inicio y Mercados (Yahoo Finance, misma caché): antes
+    // Explorar leía la vela diaria del backend y podía contradecir a
+    // Mercados en la misma visita.
+    const snapshot = use(reading);
     return (
         <>
-            <MarketIndicesGrid
-                emptyLabel={t('discover.market.indicesEmpty')}
-                error={indicesResult.error}
+            <MarketSnapshotGrid
                 fmt={fmt}
-                indices={indicesResult.data}
-                locale={fmt.locale}
+                snapshot={snapshot}
                 t={t}
                 unavailableLabel={t('discover.market.indicesUnavailable')}
             />
-            {indicesResult.error ? <MarketRetry t={t} /> : null}
+            {snapshot === null ? <MarketRetry t={t} /> : null}
         </>
     );
 }
@@ -96,6 +98,11 @@ function Movers({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof
                     )}
                 </div>
             </div>
+            {!moversResult.error && (movers?.session_date ?? movers?.as_of) ? (
+                <p className="mt-3 text-sm text-gray-400">
+                    {t('discover.market.moversAsOf', { date: fmt.formatMarketDate((movers?.session_date ?? movers?.as_of) as string) })}
+                </p>
+            ) : null}
             {moversResult.error ? <MarketRetry t={t} /> : null}
         </>
     );
@@ -104,14 +111,14 @@ function Movers({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof
 // Las dos lecturas arrancan una sola vez. Ni los enlaces ni los primeros datos
 // listos dependen del plazo de la otra fuente.
 export default async function DiscoverMarketBlock() {
-    const indices = getMarketIndicesResult();
+    const indices = getLiveMarketGroup('indice').catch(() => null);
     const movers = getMarketMoversResult(5);
     const [t, fmt] = await Promise.all([getT(), getFormat()]);
     return (
         <section aria-labelledby="discover-market-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-market-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('discover.market.title')}</h2>
+                    <h2 id="discover-market-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('discover.market.title')}<InfoTip label={t('discover.market.title')}><p>{t('home.market.note')}</p></InfoTip></h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.market.subtitle')}</p>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/screener">
