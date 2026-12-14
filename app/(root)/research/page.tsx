@@ -35,6 +35,7 @@ import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
+import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import { Panel } from '@/components/ui/panel';
 import { sectorIndustryLine } from '@/lib/labels';
 import { sortCompaniesByRelevance } from '@/lib/research/relevance';
@@ -760,6 +761,7 @@ async function ResearchIndexSection({
                                     title={tab.partial ? t('research.scopePartial') : undefined}
                                 >
                                     <span>{tab.label}</span>
+                                    <LinkPendingIndicator />
                                     <span className={`text-xs ${active ? 'text-teal-200' : 'text-gray-500'}`}>
                                         {tab.scope === 'valuable' && deferValuableCount ? (
                                             <Suspense fallback={<span aria-label={t('research.scope.valuable')} className="inline-block h-3 w-6 animate-pulse rounded bg-gray-700/60 align-middle" />}>
@@ -942,7 +944,13 @@ export default async function ResearchPage({
                 title={t('research.registryTitle')}
                 description={t('research.coverageNote')}
             >
+                {/* Clave por ámbito/orden/búsqueda/página: sin ella, al pulsar
+                    «Valorables» o «Todas» React conservaba la lista anterior
+                    hasta que el servidor resolvía (la clasificación bloquea
+                    en «Valorables») y la pestaña parecía muerta. Con clave,
+                    el esqueleto entra al instante y el ámbito cambia. */}
                 <Suspense
+                  key={`${scope}-${sort}-${query}-${requestedPage}`}
                   fallback={
                     <TimedFallback
                       description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
