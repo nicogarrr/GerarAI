@@ -34,7 +34,7 @@ export function RedFlagsPanel({ data, locale = DEFAULT_LOCALE }: { data: RedFlag
               <span
                 className={
                   flag.status === 'alerta'
-                    ? 'shrink-0 rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300'
+                    ? 'shrink-0 rounded-full bg-gray-800/60 px-2 py-0.5 text-xs text-gray-400'
                     : flag.status === 'ok'
                       ? 'shrink-0 rounded-full bg-teal-950/60 px-2 py-0.5 text-xs text-teal-300'
                       : 'shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-gray-400'
@@ -50,7 +50,7 @@ export function RedFlagsPanel({ data, locale = DEFAULT_LOCALE }: { data: RedFlag
             <p className="mt-1 text-xs leading-5 text-gray-400">{t('research.redFlags.formula')}: {flag.formula}</p>
             {flag.detail ? <p className="mt-1 text-xs leading-5 text-gray-400">{flag.detail}</p> : null}
             {flag.missing_inputs.length > 0 ? (
-              <p className="mt-1 text-xs leading-5 text-amber-300/80">
+              <p className="mt-1 text-xs leading-5 text-gray-400/80">
                 {t('research.redFlags.missingInputs')}: {flag.missing_inputs.join(', ')}
               </p>
             ) : null}
