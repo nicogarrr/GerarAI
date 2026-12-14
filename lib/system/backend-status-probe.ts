@@ -27,6 +27,17 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
 
 export type BackendStatus = 'ok' | 'degraded' | 'down';
 
+/** Estado de un componente en /estado: `unknown` = no se pudo comprobar. */
+export type ComponentState = 'ok' | 'degraded' | 'down' | 'unknown';
+
+export type BackendComponents = {
+  web: ComponentState;
+  engine: ComponentState;
+  database: ComponentState;
+  schema: ComponentState;
+  scheduler: ComponentState;
+};
+
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 const PROBE_TIMEOUT_MS = 3_000;
 
@@ -34,6 +45,7 @@ type BackendHealth = {
   status?: unknown;
   database?: unknown;
   schema?: unknown;
+  scheduler?: unknown;
   version?: unknown;
   statement_timeout_ms?: unknown;
 };
@@ -61,10 +73,45 @@ function versionOf(data: BackendHealth): string | undefined {
     : undefined;
 }
 
+function schedulerOf(data: BackendHealth): { enabled?: unknown; running?: unknown } {
+  return typeof data.scheduler === 'object' && data.scheduler !== null
+    ? (data.scheduler as { enabled?: unknown; running?: unknown })
+    : {};
+}
+
+/** Tareas programadas paradas conociéndolo: el global no puede decir «operativo». */
+function schedulerStopped(data: BackendHealth): boolean {
+  const scheduler = schedulerOf(data);
+  return scheduler.enabled === true && scheduler.running === false;
+}
+
 function degradedReason(data: BackendHealth): string {
   if (data.database !== 'ok') return 'database';
   if (Array.isArray(data.schema) && data.schema.length > 0) return 'schema';
+  if (schedulerStopped(data)) return 'scheduler';
   return 'degraded';
+}
+
+/**
+ * Desglose por componente para /estado, solo con lo que la sonda sabe:
+ * la web responde (está sirviendo esta respuesta), el motor responde o
+ * no, y BD/esquema/tareas salen del /api/health del backend. Con el motor
+ * caído, BD/esquema/tareas son `unknown`, nunca `ok`: sin respuesta no se
+ * puede afirmar que estén bien. El scheduler externo (running: null en
+ * producción) también es `unknown`, no «operativo».
+ */
+function componentsOf(data: BackendHealth, engineResponds: boolean): BackendComponents {
+  if (!engineResponds) {
+    return { web: 'ok', engine: 'down', database: 'unknown', schema: 'unknown', scheduler: 'unknown' };
+  }
+  const scheduler = schedulerOf(data);
+  return {
+    web: 'ok',
+    engine: 'ok',
+    database: data.database === 'ok' ? 'ok' : 'down',
+    schema: Array.isArray(data.schema) && data.schema.length > 0 ? 'degraded' : 'ok',
+    scheduler: scheduler.running === true ? 'ok' : schedulerStopped(data) ? 'down' : 'unknown',
+  };
 }
 
 async function probeBackend(): Promise<PublicProbeResult> {
@@ -79,14 +126,16 @@ async function probeBackend(): Promise<PublicProbeResult> {
     const version = versionOf(backend);
     const statementTimeoutMs = statementTimeoutOf(backend);
     const ceiling = statementTimeoutMs === undefined ? {} : { statement_timeout_ms: statementTimeoutMs };
-    if (res.ok && backend.status === 'ok') {
-      return { status: 200, body: { status: 'ok', ...(version ? { version } : {}), ...ceiling } };
+    const components = componentsOf(backend, res.ok);
+    if (res.ok && backend.status === 'ok' && !schedulerStopped(backend)) {
+      return { status: 200, body: { status: 'ok', components, ...(version ? { version } : {}), ...ceiling } };
     }
     if (res.ok) {
       return {
         status: 200,
         body: {
           status: 'degraded',
+          components,
           ...(version ? { version } : {}),
           ...ceiling,
           reason: degradedReason(backend),
@@ -100,10 +149,10 @@ async function probeBackend(): Promise<PublicProbeResult> {
     // 503 también se cachea 5 s (#8049): no enmascara la caída, la repite.
     return {
       status: 503,
-      body: { status: 'down', ...(version ? { version } : {}), reason: 'unreachable' },
+      body: { status: 'down', components, ...(version ? { version } : {}), reason: 'unreachable' },
     };
   } catch {
-    return { status: 503, body: { status: 'down', reason: 'unreachable' } };
+    return { status: 503, body: { status: 'down', components: componentsOf({}, false), reason: 'unreachable' } };
   }
 }
 
@@ -120,4 +169,29 @@ export function getBackendStatusProbe(): Promise<PublicProbeResult> {
 export async function getBackendStatus(): Promise<BackendStatus> {
   const { body } = await getBackendStatusProbe();
   return body.status === 'ok' || body.status === 'degraded' ? body.status : 'down';
+}
+
+const COMPONENT_STATES: ReadonlySet<string> = new Set(['ok', 'degraded', 'down', 'unknown']);
+
+/**
+ * Desglose por componente para pintar en servidor (/estado), de la misma
+ * sonda cacheada. Cualquier valor fuera de la lista blanca se lee como
+ * `unknown`: la página nunca pinta «operativo» sin evidencia.
+ */
+export async function getBackendComponents(): Promise<BackendComponents> {
+  const { body } = await getBackendStatusProbe();
+  const raw = (typeof body.components === 'object' && body.components !== null
+    ? body.components
+    : {}) as Record<string, unknown>;
+  const pick = (key: keyof BackendComponents): ComponentState =>
+    typeof raw[key] === 'string' && COMPONENT_STATES.has(raw[key])
+      ? (raw[key] as ComponentState)
+      : 'unknown';
+  return {
+    web: pick('web'),
+    engine: pick('engine'),
+    database: pick('database'),
+    schema: pick('schema'),
+    scheduler: pick('scheduler'),
+  };
 }
