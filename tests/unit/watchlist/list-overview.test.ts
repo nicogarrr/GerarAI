@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextualTags, daysUntil, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
+import { contextualTags, daysUntil, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 
 const rated = (side: 'infravalorada' | 'sobrevalorada', source: 'tesis' | 'motor' = 'motor', label = 'INFERIDO'): ValuationMonitorLike => ({
     fair_value: 120,
@@ -10,12 +10,12 @@ const rated = (side: 'infravalorada' | 'sobrevalorada', source: 'tesis' | 'motor
 });
 
 describe('valuationBreakdown (barra sobre/infravalorados)', () => {
-    it('cuenta solo valor justo publicable con lado, y declara el resto sin valoración', () => {
+    it('cuenta publicable con lado, orientativo aparte y el resto sin valoración', () => {
         const breakdown = valuationBreakdown([
             rated('sobrevalorada', 'tesis', 'OFICIAL'),
             rated('infravalorada'),
             rated('infravalorada'),
-            // No publicable: no entra en la barra aunque traiga lado.
+            // No publicable: segmento orientativo propio, no sobre/infravalorado.
             { fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' },
             // Sin lado o sin monitor: sin valoración, nunca repartido.
             { fair_value: 90, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: null },
@@ -26,7 +26,8 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
             total: 7,
             overvalued: 1,
             undervalued: 2,
-            unrated: 4,
+            indicative: 1,
+            unrated: 3,
             byThesis: 1,
             byEngine: 2,
             labels: ['OFICIAL', 'INFERIDO'],
@@ -35,7 +36,7 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
 
     it('lista vacía: todo a cero, sin etiquetas inventadas', () => {
         expect(valuationBreakdown([])).toEqual({
-            total: 0, overvalued: 0, undervalued: 0, unrated: 0, byThesis: 0, byEngine: 0, labels: [],
+            total: 0, overvalued: 0, undervalued: 0, indicative: 0, unrated: 0, byThesis: 0, byEngine: 0, labels: [],
         });
     });
 
@@ -80,5 +81,33 @@ describe('daysUntil', () => {
         expect(daysUntil('2026-12-19', '2026-12-12')).toBe(7);
         expect(daysUntil(null, '2026-12-12')).toBeNull();
         expect(daysUntil('2026-13-40', '2026-12-12')).toBeNull();
+    });
+});
+
+describe('fairValueReading (valor justo por fila)', () => {
+    const base = { fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' as const, currency: 'USD', fair_value_as_of: '2026-12-10' };
+    it('publicable: cifra y margen de seguridad frente al precio', () => {
+        const r = fairValueReading({ ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
+        expect(r.kind).toBe('publishable');
+        expect(r.value).toBe(125);
+        expect(r.margin).toBeCloseTo(0.2);
+    });
+    it('orientativo: cifra real etiquetada inferida, no «sin valoración»', () => {
+        const r = fairValueReading({ ...base, fair_value: 80, fair_value_publishable: false, fair_value_source: 'motor_orientativo' }, 100, 'USD');
+        expect(r.kind).toBe('indicative');
+        expect(r.value).toBe(80);
+        expect(r.margin).toBeCloseTo(-0.25);
+    });
+    it('fuera de banda 0,2x-5x o divisa distinta: cifra sin margen imposible', () => {
+        const extreme = fairValueReading({ ...base, fair_value: 2700, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
+        expect(extreme.value).toBe(2700);
+        expect(extreme.margin).toBeNull();
+        const fx = fairValueReading({ ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'EUR');
+        expect(fx.margin).toBeNull();
+    });
+    it('sin cifra: none con el motivo del backend, nunca inventada', () => {
+        const r = fairValueReading({ ...base, fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_reason: 'faltan ingresos' }, 100, 'USD');
+        expect(r).toMatchObject({ kind: 'none', value: null, margin: null, reason: 'faltan ingresos' });
+        expect(fairValueReading(null, 100, 'USD').kind).toBe('none');
     });
 });

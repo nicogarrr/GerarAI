@@ -89,7 +89,7 @@ describe('vista de seguimiento: cabecera, accesos y barra de valoración', () =>
             items: {
                 AAPL: { fair_value: 80, fair_value_publishable: true, fair_value_source: 'tesis', fair_value_label: 'OFICIAL', valuation_side: 'sobrevalorada' },
                 MSFT: { fair_value: 140, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' },
-                // Orientativo no publicable: no entra en la barra.
+                // Orientativo no publicable: segmento inferido propio.
                 SAN: { fair_value: 9, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' },
             },
             earningsStatus: 'ok',
@@ -108,7 +108,8 @@ describe('vista de seguimiento: cabecera, accesos y barra de valoración', () =>
         expect(json).toContain('watchlist-valuation-overview');
         expect(json).toContain('watchlist.page.overview.overvalued:{\\"count\\":1}');
         expect(json).toContain('watchlist.page.overview.undervalued:{\\"count\\":1}');
-        expect(json).toContain('watchlist.page.overview.unrated:{\\"count\\":1}');
+        expect(json).toContain('watchlist.page.overview.indicative:{\\"count\\":1}');
+        expect(json).not.toContain('watchlist.page.overview.unrated');
         // Solo una procedencia de cada clase; el valor orientativo no
         // debe contar como segunda valoración del motor.
         const source = JSON.stringify({
