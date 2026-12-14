@@ -29,6 +29,7 @@ from scripts.backup._kit import (  # noqa: E402
     FailClosedError,
     artifacts_by_pillar,
     load_manifest,
+    object_storage_env_credentials,
     redact,
     require,
     sha256_file,
@@ -128,8 +129,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Obligatorio: el restore vacia el bucket de destino.",
     )
     parser.add_argument("--endpoint", default="127.0.0.1:9002", help="host:port de MinIO destino.")
-    parser.add_argument("--access-key", default="portfolio")
-    parser.add_argument("--secret-key", default="portfoliosecret")
+    env_access, env_secret = object_storage_env_credentials()
+    parser.add_argument("--access-key", default=env_access)
+    parser.add_argument(
+        "--secret-key",
+        default=env_secret,
+        help="Por defecto, OBJECT_STORAGE_SECRET_KEY/GARAGE_SECRET_KEY del "
+        "entorno. No pasarlo por argv en produccion: es visible en ps.",
+    )
     parser.add_argument("--bucket", default=None, help="Bucket destino (por defecto, el del backup).")
     parser.add_argument(
         "--no-versioning",
