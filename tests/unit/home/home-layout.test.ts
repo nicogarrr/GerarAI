@@ -22,7 +22,7 @@ describe('home-layout', () => {
     });
 
     it('la spec persiste y se relee igual (vista, orden y ocultos)', () => {
-        for (const view of ['completa', 'cartera', 'mercado', 'minima'] as const) {
+        for (const view of ['completa', 'cartera', 'mercado', 'decisiones', 'minima'] as const) {
             const layout = homePresetLayout(view);
             const spec = serializeHomeLayout(layout);
             expect(spec.length).toBeLessThanOrEqual(64);
@@ -78,4 +78,12 @@ describe('home-layout', () => {
         expect(back.view).toBe('completa');
         expect(isDefaultHomeLayout(back)).toBe(true);
     });
+});
+
+
+it('prioriza decisiones pendientes sin añadir ruido de mercado', () => {
+    const visible = visibleHomeBlocks(homePresetLayout('decisiones'));
+    expect(visible.slice(0, 5)).toEqual(['today', 'attention', 'alerts', 'calendar', 'opportunities']);
+    expect(visible).not.toContain('market');
+    expect(visible).toContain('portfolio');
 });

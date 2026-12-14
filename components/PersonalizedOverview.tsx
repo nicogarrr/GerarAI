@@ -822,6 +822,7 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
         completa: 'home.customize.views.completa',
         cartera: 'home.customize.views.cartera',
         mercado: 'home.customize.views.mercado',
+        decisiones: 'home.customize.views.decisiones',
         minima: 'home.customize.views.minima',
     } as const)[view]);
     const moveButtonClass = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-200 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gray-400';
@@ -1237,6 +1238,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     const [customizing, setCustomizing] = useState(false);
     const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
     const saveSeq = useRef(0);
+    const saveQueue = useRef(Promise.resolve());
 
     const applyLayout = (next: HomeLayout) => {
         setLayout(next);
@@ -1245,7 +1247,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         setSaveState('saving');
         // Import dinámico: la acción de servidor no viaja en el primer
         // pintado de Inicio; solo se pide cuando el usuario personaliza.
-        void (async () => {
+        // Solo una escritura en vuelo. Si se reordena varias veces, guardar
+        // únicamente la última edición pendiente después de la anterior.
+        saveQueue.current = saveQueue.current.then(async () => {
+            if (seq !== saveSeq.current) return;
             try {
                 const { updateHomeLayout } = await import('@/lib/actions/home-layout.actions');
                 const result = await updateHomeLayout(spec);
@@ -1253,7 +1258,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             } catch {
                 if (saveSeq.current === seq) setSaveState('error');
             }
-        })();
+        });
     };
 
     // Usuario nuevo con todo a cero y sin personalizar: «Primeros pasos»
@@ -1552,6 +1557,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 </button>
             </div>
 
+            {!customizing && saveState === 'error' ? (
+                <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-amber-200">
+                    {t('home.customize.saveError')}
+                    <button className="min-h-11 underline" type="button" onClick={() => applyLayout(layout)}>
+                        {t('home.customize.retry')}
+                    </button>
+                </div>
+            ) : null}
             {customizing ? (
                 <HomeCustomizePanel
                     layout={layout}

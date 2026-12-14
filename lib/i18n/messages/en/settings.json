@@ -356,6 +356,7 @@
     "invalid": "Invalid horizon."
   },
   "experience": {
+    "failed": "Could not save this mode. Check cookie permissions and try again.",
     "title": "Experience mode",
     "description": "Beginner explains every figure in plain language and folds technical detail away. Advanced shows everything up front.",
     "options": {
