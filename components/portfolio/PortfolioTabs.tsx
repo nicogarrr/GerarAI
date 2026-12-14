@@ -13,7 +13,7 @@ import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import PortfolioXray from '@/components/portfolio/PortfolioXray';
 import { InfoTip } from '@/components/ui/info-tip';
-import { windowNav } from '@/lib/portfolio-nav';
+import { downsampleNav, windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
@@ -195,7 +195,9 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentVa
     const spansYears = points[0]?.date.slice(0, 4) !== points.at(-1)?.date.slice(0, 4);
     // Solo se formatea la ventana visible. Las fotos son días de calendario,
     // no instantes; una etiqueta día/mes no identifica dos años distintos.
-    const chartData = points.map(({ date, value }) => ({
+    // Acotada para pintar (extremos y forma intactos): la serie completa
+    // de «Todo» hacía el gráfico móvil lentísimo de renderizar.
+    const chartData = downsampleNav(points).map(({ date, value }) => ({
         date: f.formatMarketDate(date, { day: '2-digit', month: 'short', year: spansYears ? 'numeric' : undefined }),
         value,
     }));
