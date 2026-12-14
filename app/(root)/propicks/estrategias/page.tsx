@@ -4,6 +4,8 @@ import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
 import { parseStrategyAudits } from '@/lib/research/strategy-audit';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
+import { DegradedState } from '@/components/ui/degraded-state';
+import { HubChildren } from '@/components/layout/HubChildren';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -35,7 +37,10 @@ export default async function EstrategiasPage() {
     return (
         <main className="mx-auto w-full max-w-4xl space-y-4">
             <h1 className="flex items-center gap-1 text-xl font-semibold">{t('propicks.audit.title')}<InfoTip label={t('propicks.audit.title')}><p>{t('propicks.audit.intro')}</p></InfoTip></h1>
-            <p className="text-xs text-amber-300">{t('propicks.audit.dataCaveat')}</p>
+            {/* Índice del hub: Plan y Oportunidades DCA, los hijos de
+                Estrategia del lateral. Sin nota interna de cobertura:
+                lo que no está verificado no se le cuenta al usuario. */}
+            <HubChildren hubHref="/propicks/estrategias" />
             {latest.length > 0 ? (
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
                     <h2 className="text-lg font-semibold">{t('propicks.audit.comparison')}</h2>
@@ -69,7 +74,13 @@ export default async function EstrategiasPage() {
                 </section>
             ) : null}
             {failed ? (
-                <p className="text-sm text-red-400" data-testid="audit-error">{t('propicks.audit.loadError')}</p>
+                <div data-testid="audit-error">
+                    <DegradedState
+                        title={t('propicks.audit.loadError')}
+                        description={t('common.states.errorHint')}
+                        retryLabel={t('common.actions.retry')}
+                    />
+                </div>
             ) : audits.length === 0 ? (
                 <p className="text-sm" data-testid="audit-empty">{t('propicks.audit.empty')}</p>
             ) : (
