@@ -414,5 +414,26 @@
             "dca": "DCA",
             "taxes": "Fiscalidad"
         }
+    },
+    "hoy": {
+        "metaTitle": "Hoy",
+        "metaDescription": "Pulso del mercado de hoy: amplitud de los índices, mediana de la sesión y valores extremos.",
+        "description": "Lectura agregada de los índices de Mercados: cuántos suben y bajan, la mediana del cambio de la sesión y los extremos. El VIX se muestra aparte porque sube con la volatilidad, al contrario que un índice de precios. Las horas son las del proveedor; cada plaza puede llevar su propio retraso.",
+        "tono": {
+            "positivo": "Sesión en positivo",
+            "negativo": "Sesión en negativo",
+            "mixto": "Sesión mixta"
+        },
+        "amplitud": "Amplitud",
+        "amplitudDetalle": "{suben} de {medidos} índices en positivo",
+        "mediana": "Mediana de la sesión",
+        "suben": "Suben",
+        "bajan": "Bajan",
+        "lideres": "Mayores subidas",
+        "rezagados": "Mayores bajadas",
+        "volatilidad": "Volatilidad (VIX)",
+        "actualizado": "Dato más reciente del proveedor: {time} (hora de Madrid)",
+        "sinDatos": "Todavía no hay índices con cambio medible en esta sesión. La lectura aparecerá en cuanto el proveedor publique cotizaciones con cierre de referencia.",
+        "verMercados": "Ver todos los mercados"
     }
 }

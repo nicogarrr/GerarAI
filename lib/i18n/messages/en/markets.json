@@ -414,5 +414,26 @@
             "dca": "DCA",
             "taxes": "Taxes"
         }
+    },
+    "hoy": {
+        "metaTitle": "Today",
+        "metaDescription": "Today's market pulse: index breadth, session median and extremes.",
+        "description": "Aggregated reading of the Markets indices: how many rise and fall, the median session change and the extremes. The VIX is shown separately because it rises with volatility, unlike a price index. Times are the provider's; each exchange may carry its own delay.",
+        "tono": {
+            "positivo": "Positive session",
+            "negativo": "Negative session",
+            "mixto": "Mixed session"
+        },
+        "amplitud": "Breadth",
+        "amplitudDetalle": "{suben} of {medidos} indices in positive territory",
+        "mediana": "Session median",
+        "suben": "Rising",
+        "bajan": "Falling",
+        "lideres": "Largest gains",
+        "rezagados": "Largest falls",
+        "volatilidad": "Volatility (VIX)",
+        "actualizado": "Latest provider data: {time} (Madrid time)",
+        "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
+        "verMercados": "See all markets"
     }
 }

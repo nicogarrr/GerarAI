@@ -1,0 +1,138 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { getFormat, getT } from '@/lib/i18n/server';
+import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { isHoyPulsoEnabled } from '@/lib/config/hoy-resumenes';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
+import { pulsoHoy } from '@/lib/market/pulso-hoy';
+import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
+import { changeToneClass } from '@/lib/format';
+import { PageHeader } from '@/components/ui/page-header';
+import type { LiveQuote } from '@/lib/market/live-quotes';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function generateMetadata(): Promise<Metadata> {
+    return i18nPageMetadata('markets.hoy.metaTitle', 'markets.hoy.metaDescription');
+}
+
+function FilaExtremo({ quote, nombre, pct }: { quote: LiveQuote; nombre: string; pct: string }) {
+    return (
+        <li className="flex items-baseline justify-between gap-3 py-1.5">
+            <span className="min-w-0 truncate text-sm text-gray-200">{nombre}</span>
+            <span className={`shrink-0 text-sm font-medium tabular-nums ${changeToneClass(quote.changePercent)}`}>
+                {pct}
+            </span>
+        </li>
+    );
+}
+
+/**
+ * Pantalla «Hoy»: pulso agregado de los índices que /mercados ya
+ * cotiza (misma acción y misma caché; ninguna petición extra al
+ * proveedor). Tras `PULSO_HOY_ENABLED=1`, apagada por defecto: sin el
+ * flag la ruta no existe para el usuario.
+ */
+export default async function HoyPage() {
+    if (!isHoyPulsoEnabled()) notFound();
+    const [t, fmt, snapshot] = await Promise.all([
+        getT(),
+        getFormat(),
+        getLiveMarketGroup('indice').catch(() => null),
+    ]);
+    const pulso = pulsoHoy(snapshot?.groups[0]?.quotes ?? []);
+    const pct = (value: number | null) =>
+        fmt.formatPercent(value, { fromRatio: false, digits: 2, signDisplay: 'always' });
+    const nombre = (quote: LiveQuote) => t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey]);
+
+    return (
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
+            <PageHeader title={t('markets.hoy.metaTitle')} description={t('markets.hoy.description')} />
+            {pulso.tono === 'sin_datos' ? (
+                <p className="mt-6 text-sm leading-relaxed text-gray-400">{t('markets.hoy.sinDatos')}</p>
+            ) : (
+                <>
+                    <section aria-label={t('markets.hoy.metaTitle')} className="mt-6 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                        <p className="text-lg font-semibold text-gray-100">{t(`markets.hoy.tono.${pulso.tono}`)}</p>
+                        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                            <div>
+                                <dt className="text-sm text-gray-400">{t('markets.hoy.amplitud')}</dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums text-gray-100">
+                                    {fmt.formatPercent(pulso.amplitud, { digits: 0 })}
+                                </dd>
+                                <dd className="text-sm text-gray-400">
+                                    {t('markets.hoy.amplitudDetalle', { suben: pulso.suben, medidos: pulso.medidos })}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="text-sm text-gray-400">{t('markets.hoy.mediana')}</dt>
+                                <dd className={`mt-1 text-xl font-semibold tabular-nums ${changeToneClass(pulso.medianaPct)}`}>
+                                    {pct(pulso.medianaPct)}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="text-sm text-gray-400">{t('markets.hoy.suben')}</dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums text-good">{pulso.suben}</dd>
+                            </div>
+                            <div>
+                                <dt className="text-sm text-gray-400">{t('markets.hoy.bajan')}</dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums text-bad">{pulso.bajan}</dd>
+                            </div>
+                        </dl>
+                        {pulso.actualizadoEn !== null ? (
+                            <p className="mt-4 text-sm text-gray-400">
+                                {t('markets.hoy.actualizado', {
+                                    time: fmt.formatUserDateTime(pulso.actualizadoEn * 1000, {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                    }),
+                                })}
+                            </p>
+                        ) : null}
+                    </section>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        {pulso.lideres.length ? (
+                            <section aria-label={t('markets.hoy.lideres')} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                                <h2 className="text-sm font-semibold text-gray-200">{t('markets.hoy.lideres')}</h2>
+                                <ul className="mt-2 divide-y divide-gray-800/60">
+                                    {pulso.lideres.map((quote) => (
+                                        <FilaExtremo key={quote.symbol} quote={quote} nombre={nombre(quote)} pct={pct(quote.changePercent)} />
+                                    ))}
+                                </ul>
+                            </section>
+                        ) : null}
+                        {pulso.rezagados.length ? (
+                            <section aria-label={t('markets.hoy.rezagados')} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                                <h2 className="text-sm font-semibold text-gray-200">{t('markets.hoy.rezagados')}</h2>
+                                <ul className="mt-2 divide-y divide-gray-800/60">
+                                    {pulso.rezagados.map((quote) => (
+                                        <FilaExtremo key={quote.symbol} quote={quote} nombre={nombre(quote)} pct={pct(quote.changePercent)} />
+                                    ))}
+                                </ul>
+                            </section>
+                        ) : null}
+                    </div>
+                    {pulso.vix ? (
+                        <section aria-label={t('markets.hoy.volatilidad')} className="mt-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <div className="flex items-baseline justify-between gap-3">
+                                <h2 className="text-sm font-semibold text-gray-200">{t('markets.hoy.volatilidad')}</h2>
+                                <p className="text-sm tabular-nums text-gray-200">
+                                    {fmt.formatNumber(pulso.vix.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {' · '}
+                                    <span className={changeToneClass(pulso.vix.changePercent)}>{pct(pulso.vix.changePercent)}</span>
+                                </p>
+                            </div>
+                        </section>
+                    ) : null}
+                </>
+            )}
+            <p className="mt-6">
+                <Link href="/mercados" className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                    {t('markets.hoy.verMercados')}
+                </Link>
+            </p>
+        </main>
+    );
+}
