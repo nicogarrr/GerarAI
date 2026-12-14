@@ -107,3 +107,41 @@ export async function moderateCompanyPost(id: number, action: 'restore' | 'remov
     return researchRequest(`/api/discussion/posts/${id}/moderate`, { method: 'POST', body: jsonBody({ action }) });
   });
 }
+
+
+export type ForumHubPost = {
+  id: number; ticker: string; author: string; body: string;
+  created_at: string; mine: boolean; is_reply: boolean;
+};
+export type ForumHubActive = {
+  ticker: string; posts_30d: number; authors_30d: number; last_at: string | null;
+};
+export type ForumHubFollowed = {
+  ticker: string; posts_30d: number; posts_total: number; last_at: string | null;
+};
+export type ForumHub = {
+  recent: ForumHubPost[]; active: ForumHubActive[]; followed: ForumHubFollowed[];
+};
+
+/**
+ * Agregado del hub de Comunidad en una sola llamada: actividad de tus
+ * seguidas, foros activos (30 días) y comentarios recientes. Los
+ * tickers solo acotan el resumen; el motor valida su forma y el tope.
+ */
+export async function getCommunityHub(tickers: string[]) {
+  return run<ForumHub>(async () => {
+    const clean = [...new Set(tickers.map((ticker) => ticker.trim().toUpperCase()))]
+      .filter((ticker) => looksLikeTicker(ticker))
+      .slice(0, 50);
+    const query = clean.length ? `?tickers=${encodeURIComponent(clean.join(','))}` : '';
+    const data = await researchRequest<ForumHub>(`/api/discussion/hub${query}`, {
+      fast: true, retryOnTimeout: false,
+    });
+    // Un motor antiguo o una respuesta sin contrato no son un hub vacío.
+    if (!Array.isArray(data?.recent) || !Array.isArray(data?.active) || !Array.isArray(data?.followed) ||
+        data.recent.some((post) => !post.ticker || typeof post.body !== 'string')) {
+      throw new Error('forum hub');
+    }
+    return data;
+  });
+}

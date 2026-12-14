@@ -78,6 +78,36 @@ class ForumReview(BaseModel):
     more: bool
 
 
+class ForumHubPost(BaseModel):
+    id: int
+    ticker: str
+    author: str
+    body: str
+    created_at: datetime
+    mine: bool
+    is_reply: bool
+
+
+class ForumHubActive(BaseModel):
+    ticker: str
+    posts_30d: int
+    authors_30d: int
+    last_at: datetime | None
+
+
+class ForumHubFollowed(BaseModel):
+    ticker: str
+    posts_30d: int
+    posts_total: int
+    last_at: datetime | None
+
+
+class ForumHub(BaseModel):
+    recent: list[ForumHubPost]
+    active: list[ForumHubActive]
+    followed: list[ForumHubFollowed]
+
+
 def _run(fn, db: Session, *args) -> dict:
     try:
         return fn(db, *args)
@@ -94,6 +124,11 @@ def forum_review(db: Session = Depends(get_db)) -> dict:
 def forum_moderate(post_id: PostId, payload: ForumModerateIn, db: Session = Depends(get_db)) -> dict:
     return _run(forum.moderate, db, post_id, payload.action)
 
+
+
+@router.get("/hub", response_model=ForumHub)
+def forum_hub(tickers: str | None = Query(None, max_length=800), db: Session = Depends(get_db)) -> dict:
+    return _run(forum.hub, db, tickers)
 
 @router.get("/{ticker}/posts", response_model=ForumFeed)
 def forum_feed(ticker: str, before: int | None = Query(None, gt=0, le=2_147_483_647),
