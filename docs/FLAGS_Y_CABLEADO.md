@@ -27,6 +27,8 @@ que ya nacían encendidos):
 | `NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS` | Barra de pestañas/listas (persistencia en navegador por cuenta) |
 | `NEXT_PUBLIC_PRICE_PROVENANCE_ENABLED` | Hora y fuente junto a cada precio (Inicio, Cartera, ficha, screener) |
 | `ALERTAS_COMBINADAS_ENABLED` (front) | Panel de alertas combinadas/cruce de medias en `/alerts` |
+| `FREE_SOURCES_ENABLED` + `FREE_SOURCES_ECB_MRO_ENABLED` + `FREE_SOURCES_EUROSTAT_UNEMPLOYMENT_ENABLED` | Treasury/Frankfurter y tipo BCE/paro Eurostat por horizonte (CC BY 4.0 citando fuente, sin clave). BIS y DBnomics/FMI siguen tras su flag propio exacto `=1` |
+| `SUPPORT_FEEDBACK_ENABLED` | Formulario de soporte en Ayuda; sin SMTP el endpoint sigue respondiendo 503 honesto |
 
 Backend, por defecto en `docker-compose.prod.yml` (`x-app-env`, llega a
 backend, workers y scheduler; se apaga con la variable en la VM):
@@ -43,6 +45,8 @@ lo activa además en Alertas), `THESIS_WATCH_ENABLED`,
 `CNMV_PS_SURFACE_ENABLED`, `SHORTS_WATCHLIST_REFRESH_ENABLED`,
 `EDGAR_YAHOO_CONTRAST_ENABLED`, `BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED`,
 `DATA_LINEAGE_V2` (bloquea en la exportación campos sin derechos),
+`CURVA_PAPER_ENABLED` y `OBJETIVOS_FIRE_ENABLED` (motor puro de la
+curva paper y los objetivos FIRE, en línea con su superficie front),
 `GERARAI_BDE_MACRO_ENABLED=1` y `GERARAI_INE_MACRO_ENABLED=1` (CC BY 4.0
 citando la fuente, sin clave, solo pregunta directa al Cerebro).
 
@@ -90,12 +94,22 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `OPTIONS_CHAIN_RICH_ENABLED` | Sin consumidor y dato OPRA sin licencia de redistribución. |
 | `PLAN_CURRENCY_ENFORCED` | Reinterpreta despliegues existentes del plan; exige migración/decisión. |
 | `TELEGRAM_*`, `WEB_PUSH_ENABLED`, `INSIDER_ALERTS_ENABLED`, `LANGFUSE_ENABLED`, `THESIS_GO_ENABLED` | Exigen token/claves VAPID/claves propias del dueño; ya cableadas en compose. |
+| `BILLING_ENABLED` + `PRICING_PAGE_ENABLED` | Cobro y página de precios: exigen cuenta Stripe y parte legal/comercial aprobada. |
+| `ACCESS_REQUEST_TTL_ENABLED` | Borrado por TTL de solicitudes de acceso en Mongo: retención/borrado es decisión del dueño. |
+| `PASSKEYS_ENABLED` | Solo existe en el plan de seguridad; no hay código que encender (exige dominio). |
+| `SEC_DOCUMENT_JOBS_ENABLED` | Apagada a propósito: la SEC bloquea la IP de producción (403) y esos jobs envenenaban la cola; la metadata entra por el espejo HF. |
+| `TELEGRAM_APPROVAL_ENABLED` | Aprobación de tesis por Telegram: exige bot/chat del dueño configurados. |
+| `GROQ/GEMINI/OPENROUTER_CHAT_FALLBACK_ENABLED`, `OPENCODE_FREE_CHAT_FALLBACK_ENABLED`, `LLM_FREE_ONLY`, `LLM_RUN_GUARD_REQUIRED`, `OPENCODE_GO_ALLOW_UNVERIFIED_MODEL` | Rutas LLM alternativas/guardas: cuota, términos de plan gratuito y decisión de proveedor. |
+| `RETRIEVAL_DIAGNOSTICS_ENABLED`, `KNOWLEDGE_RAG_DOCLING_OCR`, `CACHE_PREWARM_TOP_N`, `MEMORY_DIAGNOSTICS_ENABLED` | Diagnóstico/OCR/precalentado: herramientas de operación, no funcionalidad de usuario. |
+| `AUTH_RATE_LIMIT_ENABLED` | Ya encendida en producción por `NODE_ENV/APP_ENV=production`; el flag solo la fuerza fuera de producción. |
 
 ## Huecos de cableado que no son un flag
 
-- `/hoy` y `/resumenes` no están en la navegación lateral ni en el
-  catálogo de rutas: encendidas, solo se llega por URL directa o desde
-  enlaces internos. Falta entrada en el hub Mercados con claves i18n.
+- `/hoy` y `/resumenes` ya están en el hub Mercados (hijas en el menú
+  lateral y en el catálogo de rutas con hub `/mercados`, etiqueta =
+  título de cada página). El laboratorio P13
+  (`/portfolio/laboratorio`, `DIFERENCIADORES_P13_ENABLED` encendido por
+  defecto) ya estaba enlazado como hijo de Cartera.
 - `/deals` tampoco está en navegación (ver `PUBLIC_DEALS_ENABLED`).
 - Productores `parcial`/`sin_consumidor` del registro de cableado
   (`data-engine/app/providers/wiring_registry.py`, `KNOWN_GAPS`): la
