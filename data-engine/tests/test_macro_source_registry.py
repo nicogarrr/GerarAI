@@ -11,7 +11,7 @@ from app.services.macro_source_registry import (
 )
 
 
-def test_registry_has_all_thirteen_sources_with_resolvable_fetchers():
+def test_registry_has_all_fifteen_sources_with_resolvable_fetchers():
     ids = {spec.id for spec in MACRO_SOURCES}
     assert ids == {
         "ecb",
@@ -27,6 +27,8 @@ def test_registry_has_all_thirteen_sources_with_resolvable_fetchers():
         "worldbank",
         "bde",
         "ine",
+        "bis",
+        "dbnomics",
     }
     for spec in MACRO_SOURCES:
         assert callable(resolve_fetcher(spec))
@@ -90,6 +92,19 @@ def test_routing_us_questions_reach_the_new_live_sources():
     assert [s.id for s in sources_for_question("¿Cuánta población tiene Estados Unidos según el censo?")] == [
         "census"
     ]
+
+
+def test_routing_bis_and_dbnomics_direct_questions_only():
+    # P4: BIS/DBnomics responden a su pregunta directa, nunca al panorama.
+    assert [s.id for s in sources_for_question("¿Qué tipos oficiales publica el BIS?")] == ["bis"]
+    # BdE (primaria PDE) y FMI/DBnomics responden las dos, cada una citada:
+    # contraste sin mezclar definiciones, como Eurostat/INE/OCDE en el paro.
+    assert [s.id for s in sources_for_question("¿Cuál es la deuda pública de España según el FMI?")] == [
+        "bde",
+        "dbnomics",
+    ]
+    panorama = [s.id for s in sources_for_question("Dame el contexto macro")]
+    assert "bis" not in panorama and "dbnomics" not in panorama
 
 
 def test_routing_fed_policy_rate_has_no_source_and_stays_unrouted():
