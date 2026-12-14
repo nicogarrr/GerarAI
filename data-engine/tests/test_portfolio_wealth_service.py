@@ -103,7 +103,36 @@ def test_consolidates_same_ticker_across_brokers_and_net_worth(db):
     assert {b["source"] for b in aaa["brokers"]} == {"ibkr", "degiro"}
     by_broker = {b["label"]: b["value_base"] for b in wealth["by_broker"]}
     assert by_broker == {"ibkr": 1600.0, "degiro": 400.0}
-    assert wealth["concentration"]["top_1_weight_pct"] == pytest.approx(50.0)
+    # Concentración sobre posiciones brutas (1500), no sobre el neto
+    # (2000): AAA pesa 1000/1500.
+    assert wealth["concentration"]["top_1_weight_pct"] == pytest.approx(1000 / 1500 * 100)
+    assert wealth["concentration"]["top_5_weight_pct"] == pytest.approx(100.0)
+    assert wealth["liquidity_pct"] == pytest.approx(25.0)
+
+
+def test_concentration_with_margin_debt_stays_in_range(db):
+    # Regresión producción: con deuda de margen los pesos sobre el neto
+    # daban top5 161 % y posiciones efectivas ~1 con 7 posiciones.
+    main = _portfolio(db, "Main")
+    values = [960, 200, 150, 120, 100, 80, 60]
+    for index, value in enumerate(values):
+        company = _company(db, f"P{index}")
+        _position(db, main, company, qty="10", value=str(value), cost="10", source="ibkr")
+    db.add_all([
+        CashBalance(currency="EUR", balance=Decimal("60"),
+                    settled_cash=Decimal("60"), source="ibkr", as_of=date.today()),
+        CashBalance(currency="EUR", balance=Decimal("-1100"),
+                    settled_cash=Decimal("-1100"), source="ibkr", as_of=date.today()),
+    ])
+    db.commit()
+    wealth = PortfolioWealthService().build(db)["wealth"]
+    assert wealth["net_worth_base"] == pytest.approx(1670 + 60 - 1100)
+    concentration = wealth["concentration"]
+    assert concentration["top_1_weight_pct"] == pytest.approx(960 / 1670 * 100)
+    assert concentration["top_5_weight_pct"] == pytest.approx(1530 / 1670 * 100)
+    assert concentration["top_5_weight_pct"] <= 100
+    assert 1 <= concentration["effective_positions"] <= 7
+    assert wealth["liquidity_pct"] == pytest.approx(60 / 630 * 100)
 
 
 def test_excluded_position_makes_total_partial_not_zero(db):
