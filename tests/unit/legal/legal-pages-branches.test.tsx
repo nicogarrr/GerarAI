@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({ locale: 'es' }));
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
+  headers: async () => new Headers(),
 }));
 
 import PrivacyPage, { generateMetadata as privacyMetadata } from '@/app/(public)/privacidad/page';
