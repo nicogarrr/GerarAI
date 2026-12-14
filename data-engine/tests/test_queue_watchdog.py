@@ -459,9 +459,21 @@ def test_kpis_con_consumidor_fresco_usa_el_mensaje_generico(db, redis_client, mo
     assert "variacion neta" in alert.message
 
 
-def test_otras_colas_nunca_afirman_sin_consumidor(redis_client):
+def test_otras_colas_tambien_afirman_sin_consumidor(redis_client):
+    # P5: toda cola publica lease de consumidor; sin lease fresco y con
+    # mensajes pendientes, "sin consumidor" es medible en cualquier cola.
     _push(redis_client, "yahoo")
     samples = wd.sample_queues(redis_client, queues=("yahoo",), now_ms=NOW.timestamp() * 1000)
+    assert samples[0].no_consumer is True
+    redis_client.zadd("dramatiq:yahoo:consumers", {"tok": int(NOW.timestamp()) - 5})
+    samples = wd.sample_queues(redis_client, queues=("yahoo",), now_ms=NOW.timestamp() * 1000)
+    assert samples[0].no_consumer is False
+
+
+def test_cola_opt_in_sin_consumidor_no_afirma_averia(redis_client):
+    # ibkr-sync sin overlay espera por diseno: sin lease no es averia.
+    _push(redis_client, "ibkr-sync")
+    samples = wd.sample_queues(redis_client, queues=("ibkr-sync",), now_ms=NOW.timestamp() * 1000)
     assert samples[0].no_consumer is False
 
 
