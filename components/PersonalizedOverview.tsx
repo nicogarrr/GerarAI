@@ -1060,6 +1060,17 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     /** Frase "tu cartera en una línea": derivada solo del resumen, nunca
      *  del waterfall de oportunidades (F38). */
     const insight = useMemo(() => buildPortfolioInsight(portfolioSummary), [portfolioSummary]);
+    // El importe de una operación puede coincidir con el coste, pero no
+    // es necesariamente el coste medio (p. ej., una venta parcial).
+    // Contamos la cartera completa, no solo el recorte de cuatro filas.
+    const unquotedCount = portfolioSummary?.holdings.filter((h) => h.quoteMissing && !h.valuationHold).length ?? 0;
+    const allUnquoted = unquotedCount > 0 && unquotedCount === portfolioSummary?.holdings.length;
+    const showCostAction = insight.kind === 'no-cost-basis'
+        && portfolioSummary?.holdings.some((h) => !h.valuationHold && !h.costReviewMessage && (h.cost === null || h.cost <= 0));
+    const gainHelp = insight.kind === 'empty' ? t('home.portfolio.empty')
+        : showCostAction ? t('home.portfolio.noCostBasis')
+        : insight.kind === 'movement' && insight.partial ? t('home.portfolio.partial')
+        : null;
 
     /** Mayor variación absoluta desde la compra, no cambio de hoy ni su causa.
      *  Sin base de coste no hay dato para elegir esta posición. */
@@ -1068,6 +1079,20 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         if (!conCoste.length) return null;
         return conCoste.reduce((a, b) => Math.abs(b.gainPercent ?? 0) > Math.abs(a.gainPercent ?? 0) ? b : a);
     }, [portfolioSummary]);
+    const estimatedMover = topMover?.quoteMissing && topMover.pnlBasis === 'last_sell';
+
+    function holdingDetail(h: PortfolioHolding) {
+        const hasPrice = !h.valuationHold && h.currentPrice !== null && isValidCurrencyCode(h.nativeCurrency);
+        const lastTrade = h.quoteMissing && hasPrice;
+        const key = !lastTrade ? 'home.portfolio.holdingDetail'
+            : h.pnlBasis === 'last_sell' ? 'home.portfolio.holdingLastSale'
+            : 'home.portfolio.holdingLastTrade';
+        const caption = t(key, {
+            quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
+            price: hasPrice ? formatPrice(h.currentPrice, h.nativeCurrency) : NA,
+        });
+        return lastTrade && h.markDate ? `${caption} · ${formatMarketDate(h.markDate)}` : caption;
+    }
 
     // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,
     // local a ese chunk): la tarjeta de prioridad mira solo las visibles.
@@ -1152,17 +1177,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             <span className="min-w-0 text-right">
                                 <span className="flex items-center justify-end gap-1 text-sm text-gray-400">
                                     {t('home.portfolio.gainLoss')}
-                                    {insight.kind !== 'movement' || insight.partial ? (
+                                    {gainHelp ? (
                                         <InfoTip label={t('home.portfolio.gainLoss')}>
-                                            <p>
-                                                {insight.kind === 'empty'
-                                                    ? t('home.portfolio.empty')
-                                                    : insight.kind === 'no-cost-basis'
-                                                        ? (portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0)
-                                                            ? t('home.portfolio.noQuote')
-                                                            : t('home.portfolio.noCostBasis'))
-                                                        : t('home.portfolio.partial')}
-                                            </p>
+                                            <p>{gainHelp}</p>
                                         </InfoTip>
                                     ) : null}
                                 </span>
@@ -1171,6 +1188,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 </span>
                             </span>
                         </div>
+                        {unquotedCount > 0 ? (
+                            <p className="text-sm text-gray-300" data-testid="home-portfolio-no-quote">
+                                {allUnquoted
+                                    ? t('home.portfolio.noQuote')
+                                    : t('home.portfolio.partialQuotes', { missing: unquotedCount, total: portfolioSummary.holdings.length })}
+                            </p>
+                        ) : null}
                         {/* Fecha de valoración y foto de caja/posiciones en UNA
                             línea: eran dos párrafos para dos fechas (captura
                             2026-12-14: tarjeta enorme y vacía). Mismos datos. */}
@@ -1198,9 +1222,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         {holdingSignals.signals !== null && holdingSignals.dcaFailed && holdingSignals.fairValuesFailed ? (
                             <p className="text-sm text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</p>
                         ) : null}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {sortedHoldings
-                                .map((h) => (
+                        {sortedHoldings.length > 0 ? (
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="home-holding-grid">
+                                {sortedHoldings.map((h) => (
                                     <IntentLink
                                         key={h.symbol}
                                         href={`/research/${h.symbol}`}
@@ -1216,6 +1240,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                                 <span className="text-white font-semibold">{h.symbol}</span>
                                                 {holdingDisplayMode(h) === 'gain' ? (
                                                     <span className={`font-mono ${changeToneClass(h.gainPercent)}`}>
+                                                        {h.quoteMissing && h.pnlBasis === 'last_sell' ? <span className="font-sans text-sm">{t('home.portfolio.estimatedGain')}{' '}</span> : null}
                                                         {formatPercent(h.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                                     </span>
                                                 ) : holdingDisplayMode(h) === 'value' && isValidCurrencyCode(h.baseCurrency) ? (
@@ -1234,22 +1259,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                                     <span className="font-mono text-gray-500">{NA}</span>
                                                 )}
                                             </span>
-                                            {/* Acciones y precio por acción, siempre del dato que ya
-                                                trae el resumen. Cantidad con la misma regla que en
-                                                Cartera (entera sin decimales, fraccionaria con hasta
-                                                4); sin cotización, N/D. */}
-                                            {/* Detalle y señales en la misma línea que envuelve:
-                                                dos líneas fijas por posición hacían la tarjeta
-                                                enorme en móvil sin aportar cifra nueva. */}
+                                            {/* Sin cotización se conserva el importe del resumen,
+                                                pero no se presenta la marca como un precio actual. */}
                                             <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-5 text-gray-400 tabular-nums">
-                                                <span>
-                                                    {t('home.portfolio.holdingDetail', {
-                                                        quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
-                                                        price: h.currentPrice !== null && isValidCurrencyCode(h.nativeCurrency)
-                                                            ? formatPrice(h.currentPrice, h.nativeCurrency)
-                                                            : '—',
-                                                    })}
-                                                </span>
+                                                <span>{holdingDetail(h)}</span>
                                                 {/* Las señales solo se pintan cuando han llegado:
                                                     mientras cargaban, el chip DCA pintaba un «…»
                                                     solo y la línea se veía vacía. */}
@@ -1263,7 +1276,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                         </span>
                                     </IntentLink>
                                 ))}
-                        </div>
+                            </div>
+                        ) : null}
                         {/* Alcance del recorte: Inicio pinta 4 posiciones; sin el
                             denominador, el valor justo de las visibles se leía
                             como «3 de 4» de toda la cartera (7 en Cartera). */}
@@ -1272,19 +1286,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 {t('home.portfolio.shownScope', { n: sortedHoldings.length, total: portfolioSummary.holdings.length })}
                             </p>
                         ) : null}
-                        {(portfolioSummary.holdings.length > sortedHoldings.length || (fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed)) ? (
+                        {fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? (
                             <p className="text-sm text-gray-500" data-testid="home-fair-value-coverage">
-                                {portfolioSummary.holdings.length > sortedHoldings.length
-                                    ? t('home.portfolio.showingOfTotal', { shown: sortedHoldings.length, total: portfolioSummary.holdings.length })
-                                    : null}
-                                {portfolioSummary.holdings.length > sortedHoldings.length && fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? ' · ' : null}
-                                {fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed
-                                    ? t('portfolio.holdings.fairValueCoverage', { withFair: fairCoverage.withFairValue, total: fairCoverage.total })
-                                    : null}
+                                {t('portfolio.holdings.fairValueCoverage', { withFair: fairCoverage.withFairValue, total: fairCoverage.total })}
                             </p>
                         ) : null}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                        {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0) ? (
+                        {showCostAction ? (
                             // Qué dato falta y cómo completarlo, en la fila de
                             // acciones: sin base de coste la G/P seguirá en guion.
                             <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200">
@@ -1296,9 +1304,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             className="inline-flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-1 text-sm text-teal-300 hover:text-teal-200"
                         >
                             <span className="min-w-0">
-                                {topMover ? t('home.portfolio.reviewMover', { symbol: topMover.symbol }) : t('home.portfolio.reviewAll')}
+                                {topMover
+                                    ? t(estimatedMover ? 'home.portfolio.reviewEstimate' : 'home.portfolio.reviewMover', { symbol: topMover.symbol })
+                                    : t('home.portfolio.reviewAll')}
                             </span>
-                            {topMover?.gainPercent != null ? (
+                            {topMover?.gainPercent != null && !estimatedMover ? (
                                 <span className="shrink-0 tabular-nums">{formatPercent(topMover.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}</span>
                             ) : null}
                             <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />

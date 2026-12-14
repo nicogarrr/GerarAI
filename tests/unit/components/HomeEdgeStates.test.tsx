@@ -344,11 +344,19 @@ const SCENARIOS = {
 } as const;
 type Name = keyof typeof SCENARIOS;
 
-async function renderHome(name: Name, locale: 'es' | 'en') {
+async function renderHome(name: Name, locale: 'es' | 'en', overrides?: {
+    items?: Record<string, unknown>[];
+    summary?: Record<string, unknown>;
+}) {
     h.requireAuthenticatedUser.mockResolvedValue({ id: 'u1' });
     h.researchRequest.mockImplementation(async (path: string) => {
-        if (path.startsWith('/api/portfolio/positions')) return SCENARIOS[name].positions;
-        if (path === '/api/portfolio/summary') return SCENARIOS[name].summary;
+        if (path.startsWith('/api/portfolio/positions')) {
+            const page = SCENARIOS[name].positions;
+            return overrides?.items
+                ? { ...page, items: overrides.items, page_info: { ...page.page_info, total_items: overrides.items.length } }
+                : page;
+        }
+        if (path === '/api/portfolio/summary') return { ...SCENARIOS[name].summary, ...overrides?.summary };
         throw new Error(`sin datos para ${path}`);
     });
     const view = render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" /></LocaleProvider>);
@@ -377,10 +385,79 @@ describe('inicio en estados límite (datos reales del backend)', () => {
         const es = await renderHome(name, 'es');
         expect(es).toContain('Ganancia/Pérdida desde la compra—'); // hueco discreto, sin N/D
         expect(es).toContain('Todavía no hay cotización de tus posiciones');
+        expect(es).toContain(name === 'unquoted' ? '50,00 €' : '42,00 €');
+        expect(screen.getByTestId('home-holding-grid')).toHaveTextContent('ZZQX');
+        expect(es).toContain(name === 'unquoted' ? 'Última operación: 5,00 €' : 'Última operación: 7,00 €');
+        expect(es).not.toContain('por acción');
+        expect(es).not.toContain('Registrar el coste');
         expect(es).not.toContain('base de coste');
         const en = await renderHome(name, 'en');
         expect(en).toContain("There's no quote for your positions yet");
+        expect(en).toContain('Last trade:');
+        expect(en).not.toContain('per share');
         expect(en).not.toContain('cost basis');
+    });
+
+    it('solo caja: conserva el total y la salida a cartera sin montar una rejilla vacía', async () => {
+        await renderHome('empty', 'es', {
+            summary: { total_value: 160, cash_assets_base: 160, cash: { EUR: 160 } },
+        });
+        const card = screen.getByTestId('home-portfolio-compact');
+        expect(card).toHaveTextContent('160,00 €');
+        expect(card.querySelector('a[href="/portfolio"]')).toHaveTextContent('Revisar tu cartera');
+        expect(screen.queryByTestId('home-holding-grid')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('home-portfolio-no-quote')).not.toBeInTheDocument();
+    });
+
+    it('distingue la estimación de última venta sin presentarla como una ganancia de la cartera', async () => {
+        const sale = {
+            ...SCENARIOS.partial_sold.positions.items[0],
+            pnl_basis: 'last_sell', mark_date: '2026-02-05',
+            unrealized_pnl: 12, unrealized_pnl_base: 12, unrealized_pnl_native: 12,
+        };
+        const es = await renderHome('partial_sold', 'es', { items: [sale] });
+        expect(es).toContain('Ganancia/Pérdida desde la compra—');
+        expect(es).toContain('Última venta: 7,00 €');
+        expect(es).toMatch(/G\/P estimada \+40,00\s?%/);
+        expect(es.match(/\+40,00\s?%/g)).toHaveLength(1);
+        expect(es).toContain('Revisar la estimación de ZZQX');
+        expect(es).not.toContain('Registrar el coste');
+        const en = await renderHome('partial_sold', 'en', { items: [sale] });
+        expect(en).toContain('Est. P/L');
+        expect(en).toContain('Last sale:');
+    });
+
+    it('cuenta también la operación sin cotización fuera de los cuatro destacados; el alcance sale una sola vez', async () => {
+        const base = SCENARIOS.unquoted.positions.items[0];
+        const prices = ['ONE', 'TWO', 'THR', 'FOU'].map((ticker) => ({
+            ...base, ticker, quote_missing: false, market_price: 6, market_value: 60,
+            market_value_native: 60, market_value_base: 60, unrealized_pnl: 10,
+            unrealized_pnl_base: 10, unrealized_pnl_native: 10,
+        }));
+        const fixture = { items: [...prices, base], summary: { total_value: 290, equity_value: 290 } };
+        const es = await renderHome('unquoted', 'es', fixture);
+        expect(es).toContain('290,00 €');
+        expect(es).toContain('Sin cotización en 1 de 5 posiciones.');
+        expect(es.match(/Mostrando 4 de 5 posiciones/g)).toHaveLength(1);
+        expect(es).toContain('6,00 € por acción');
+        expect(es).not.toContain('Última operación:');
+        expect(es).not.toContain('ZZQX');
+        expect(es).toMatch(/\+20,00\s?%/);
+        const en = await renderHome('unquoted', 'en', fixture);
+        expect(en).toContain('No quote for 1 of 5 positions.');
+        expect(en.match(/Showing 4 of 5 positions/g)).toHaveLength(1);
+    });
+
+    it('una posición en suspensión no usa el importe guardado ni cuenta como última operación', async () => {
+        const held = {
+            ...SCENARIOS.unquoted.positions.items[0],
+            valuation_hold: { reason: 'split', effective_date: '2026-01-05' },
+        };
+        const es = await renderHome('unquoted', 'es', { items: [held], summary: { total_value: 0, equity_value: 0 } });
+        expect(es).not.toContain('Última operación');
+        expect(es).not.toContain('5,00 €');
+        expect(es).not.toContain('Todavía no hay cotización');
+        expect(es).toContain('Valoración pendiente: split del 05/01/2026');
     });
 
     it('en inglés, el botón de la watchlist vacía también', async () => {

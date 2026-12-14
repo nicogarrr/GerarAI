@@ -190,13 +190,17 @@
     "noCostBasis": "Todavía no tenemos la base de coste de tus posiciones. Cuando esté cargada, aquí verás cómo va tu cartera desde la compra.",
     "noCostBasisAction": "Registrar el coste en tu cartera",
     "holdingDetail": "{quantity} títulos · {price} por acción",
-    "noQuote": "Todavía no hay cotización de tus posiciones. Cuando la haya, aquí verás cómo va tu cartera desde la compra.",
-    "partial": "Entre las posiciones con base de coste: la ganancia/pérdida no incluye las demás.",
+    "holdingLastTrade": "{quantity} títulos · Última operación: {price}",
+    "holdingLastSale": "{quantity} títulos · Última venta: {price}",
+    "estimatedGain": "G/P estimada",
+    "reviewEstimate": "Revisar la estimación de {symbol}",
+    "noQuote": "Todavía no hay cotización de tus posiciones.",
+    "partialQuotes": "Sin cotización en {missing} de {total} posiciones.",
+    "partial": "Solo con precio y coste verificados: la ganancia/pérdida no incluye las demás.",
     "reviewMover": "Revisar {symbol} (mayor variación desde la compra)",
     "reviewAll": "Revisar tu cartera",
     "cachedAt": "Guardado de {time}",
-    "shownScope": "Mostrando {n} de {total} posiciones; el detalle completo está en Cartera.",
-    "showingOfTotal": "Mostrando {shown} de {total} posiciones"
+    "shownScope": "Mostrando {n} de {total} posiciones."
   },
   "alerts": {
     "title": "Alertas",
