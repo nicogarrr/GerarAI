@@ -495,6 +495,8 @@
     "returnTitle": "Return",
     "emptyNote": "No positions yet",
     "noDataMissingCost": "No valid cost basis: cost and performance cannot be calculated.",
+    "noDataShort": "No cost basis recorded",
+    "costReviewShort": "Cost under review (IBKR statement)",
     "reviewInSettings": "Review in Settings →",
     "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates"
   },
