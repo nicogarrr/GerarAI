@@ -77,9 +77,17 @@ export function freeSourcesFor(horizon: TradingHorizon, t?: TranslateFn): FreeSo
     });
 }
 
-/** Flag de encendido: apagado por defecto, sin claves que pedir. */
+/**
+ * Interruptor maestro: encendido por defecto (orden de Nicolás,
+ * 2026-12-14: encender todo lo seguro; Treasury sin restricción y
+ * Frankfurter/BCE citando la fuente, sin claves). Apagado de emergencia
+ * con FREE_SOURCES_ENABLED=0 (o false/off). Las fuentes con derechos por
+ * verificar (BIS, DBnomics/FMI) siguen tras su flag propio en
+ * official-macro.ts: este maestro no las enciende.
+ */
 export function freeSourcesEnabled(env: Record<string, string | undefined>): boolean {
-    return env.FREE_SOURCES_ENABLED === '1';
+    const valor = (env.FREE_SOURCES_ENABLED ?? '').trim().toLowerCase();
+    return valor !== '0' && valor !== 'false' && valor !== 'off';
 }
 
 export interface FreeIndicator {

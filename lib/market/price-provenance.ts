@@ -1,9 +1,9 @@
 /**
  * Procedencia visible de un precio: hora y fuente junto a la cifra.
  *
- * Idea portada de OpenStock, tras flag apagado por defecto
- * (NEXT_PUBLIC_PRICE_PROVENANCE_ENABLED=true para encenderla en el build).
- * Con el flag apagado ninguna pantalla cambia; la fontanería de datos
+ * Idea portada de OpenStock, encendida por defecto (orden de Nicolás,
+ * 2026-12-14); apagado de emergencia en el build con
+ * NEXT_PUBLIC_PRICE_PROVENANCE_ENABLED=false (o 0/off). La fontanería de datos
  * (fuente y hora viajando con el precio) sí queda cableada para que, al
  * encenderlo, Inicio, Cartera, ficha y screener enseñen la misma cifra con
  * la misma hora y la misma fuente cuando leen el mismo cierre.
@@ -22,11 +22,12 @@ export type PriceProvenance = {
     registeredAt?: string | null;
 };
 
-/** Flag de build, apagado por defecto: solo el literal 'true' lo enciende. */
+/** Encendida por defecto; solo 'false'/'0'/'off' en el build la apagan. */
 export function priceProvenanceEnabled(
     value: string | undefined = process.env.NEXT_PUBLIC_PRICE_PROVENANCE_ENABLED,
 ): boolean {
-    return value === 'true';
+    const valor = (value ?? '').trim().toLowerCase();
+    return valor !== 'false' && valor !== '0' && valor !== 'off';
 }
 
 const SOURCE_LABELS: Record<string, string> = {

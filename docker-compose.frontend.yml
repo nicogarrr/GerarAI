@@ -11,6 +11,13 @@ services:
         NEXT_PUBLIC_SUPPORT_EMAIL_DISPLAY: ${NEXT_PUBLIC_SUPPORT_EMAIL_DISPLAY:-}
         # SHA del commit a desplegar (git rev-parse HEAD); vacío = build "unknown" y el descarte de ChunkLoadError por build queda inactivo.
         APP_BUILD_SHA: ${APP_BUILD_SHA:-}
+        # Procedencia de precio: encendida por defecto en codigo; =false
+        # en .env.frontend.production la apaga en el siguiente build.
+        NEXT_PUBLIC_PRICE_PROVENANCE_ENABLED: ${NEXT_PUBLIC_PRICE_PROVENANCE_ENABLED:-true}
+        # Analitica agregada: cableada pero apagada hasta decision de
+        # privacidad (ademas exige ANALYTICS_AGGREGATE_ENABLED=true en
+        # el env_file del servidor).
+        NEXT_PUBLIC_ANALYTICS_AGGREGATE_ENABLED: ${NEXT_PUBLIC_ANALYTICS_AGGREGATE_ENABLED:-}
     restart: unless-stopped
     env_file: ${FRONTEND_ENV_FILE:-.env.frontend.production}
     environment:

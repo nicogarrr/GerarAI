@@ -55,7 +55,8 @@ test('analítica apagada por defecto, retención 90 días y k-anonimato', () => 
 });
 
 test('feedback: validación, anti-inyección de cabeceras y flag', () => {
-    assert.equal(feedback.feedbackEnabled({}), false);
+    assert.equal(feedback.feedbackEnabled({}), true);
+    assert.equal(feedback.feedbackEnabled({ SUPPORT_FEEDBACK_ENABLED: 'false' }), false);
     assert.equal(feedback.feedbackEnabled({ SUPPORT_FEEDBACK_ENABLED: 'true' }), true);
     const ok = feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', page: '/portfolio?x=1' });
     assert.deepEqual(ok, { category: 'bug', message: 'La cartera no cuadra hoy', page: '/portfolio', email: null, spam: false });

@@ -21,10 +21,13 @@ const base: Pestana[] = [
 ];
 
 describe("pestañas de acciones y listas", () => {
-    it("flag apagado por defecto", () => {
-        expect(pestanasEnabled({})).toBe(false);
+    it("encendidas por defecto; se apagan con 0/false/off", () => {
+        expect(pestanasEnabled({})).toBe(true);
         expect(pestanasEnabled({ NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS: "1" })).toBe(true);
-        expect(pestanasEnabled({ NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS: "true" })).toBe(false);
+        expect(pestanasEnabled({ NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS: "true" })).toBe(true);
+        expect(pestanasEnabled({ NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS: "0" })).toBe(false);
+        expect(pestanasEnabled({ NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS: "false" })).toBe(false);
+        expect(pestanasEnabled({ NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS: "off" })).toBe(false);
     });
 
     it("normaliza tickers y rechaza los imposibles", () => {

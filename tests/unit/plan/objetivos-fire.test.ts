@@ -4,12 +4,13 @@ import { isObjetivosFireEnabled } from '@/lib/config/objetivos-fire';
 import { calcularFire, filasRebalanceo } from '@/lib/plan/objetivos-fire';
 
 describe('flag de objetivos FIRE', () => {
-    it('apagado por defecto; se enciende con 1 o true como el motor', () => {
-        expect(isObjetivosFireEnabled({})).toBe(false);
-        expect(isObjetivosFireEnabled({ OBJETIVOS_FIRE_ENABLED: '0' })).toBe(false);
-        expect(isObjetivosFireEnabled({ OBJETIVOS_FIRE_ENABLED: 'yes' })).toBe(false);
+    it('encendido por defecto; se apaga con 0/false/off', () => {
+        expect(isObjetivosFireEnabled({})).toBe(true);
         expect(isObjetivosFireEnabled({ OBJETIVOS_FIRE_ENABLED: '1' })).toBe(true);
         expect(isObjetivosFireEnabled({ OBJETIVOS_FIRE_ENABLED: ' true ' })).toBe(true);
+        expect(isObjetivosFireEnabled({ OBJETIVOS_FIRE_ENABLED: '0' })).toBe(false);
+        expect(isObjetivosFireEnabled({ OBJETIVOS_FIRE_ENABLED: 'false' })).toBe(false);
+        expect(isObjetivosFireEnabled({ OBJETIVOS_FIRE_ENABLED: ' off ' })).toBe(false);
     });
 });
 

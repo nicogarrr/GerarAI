@@ -6,12 +6,14 @@ import {
     priceSourceLabel,
 } from '@/lib/market/price-provenance';
 
-describe('priceProvenanceEnabled (flag apagado por defecto)', () => {
-    it('solo el literal true lo enciende', () => {
-        expect(priceProvenanceEnabled(undefined)).toBe(false);
-        expect(priceProvenanceEnabled('false')).toBe(false);
-        expect(priceProvenanceEnabled('1')).toBe(false);
+describe('priceProvenanceEnabled (encendida por defecto)', () => {
+    it('solo false/0/off en el build la apagan', () => {
+        expect(priceProvenanceEnabled(undefined)).toBe(true);
         expect(priceProvenanceEnabled('true')).toBe(true);
+        expect(priceProvenanceEnabled('1')).toBe(true);
+        expect(priceProvenanceEnabled('false')).toBe(false);
+        expect(priceProvenanceEnabled(' 0 ')).toBe(false);
+        expect(priceProvenanceEnabled('off')).toBe(false);
     });
 });
 

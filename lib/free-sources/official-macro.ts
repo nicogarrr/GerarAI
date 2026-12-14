@@ -1,10 +1,12 @@
 import type { TranslationKey } from '../i18n/t';
 
 /**
- * Opt-in official macro indicators in Markets (P4): every source behind
- * FREE_SOURCES_ENABLED plus its own flag, off by default, medium/long only.
- * BIS and DBnomics/IMF are flagged for licensing (BIS commercial clause;
- * IMF commercial reuse needs prior permission), not for lack of adapter.
+ * Official macro indicators in Markets (P4), medium/long only. Master
+ * switch FREE_SOURCES_ENABLED and the ECB/Eurostat flags are on by
+ * default (CC BY 4.0 citing the source, no key; emergency off with
+ * =0/false/off). BIS and DBnomics/IMF stay opt-in with their own flag
+ * exactly '1' for licensing (BIS commercial clause; IMF commercial
+ * reuse needs prior permission), not for lack of adapter.
  */
 export const OFFICIAL_MACRO_PROVIDERS = {
     ecb: {
@@ -65,12 +67,21 @@ export type OfficialMacroRow = {
     fetchedAt: string | null;
 };
 
+const ON_BY_DEFAULT: ReadonlySet<OfficialMacroProvider> = new Set(['ecb', 'eurostat']);
+
+function apagado(valor: string | undefined): boolean {
+    const normalizado = (valor ?? '').trim().toLowerCase();
+    return normalizado === '0' || normalizado === 'false' || normalizado === 'off';
+}
+
 export function officialMacroProviders(
     horizon: unknown, env: Record<string, string | undefined>,
 ): OfficialMacroProvider[] {
-    if (env.FREE_SOURCES_ENABLED !== '1' || (horizon !== 'medio' && horizon !== 'largo')) return [];
+    if (apagado(env.FREE_SOURCES_ENABLED) || (horizon !== 'medio' && horizon !== 'largo')) return [];
     return (Object.keys(OFFICIAL_MACRO_PROVIDERS) as OfficialMacroProvider[])
-        .filter((provider) => env[OFFICIAL_MACRO_PROVIDERS[provider].flag] === '1');
+        .filter((provider) => ON_BY_DEFAULT.has(provider)
+            ? !apagado(env[OFFICIAL_MACRO_PROVIDERS[provider].flag])
+            : env[OFFICIAL_MACRO_PROVIDERS[provider].flag] === '1');
 }
 
 function isoDate(value: unknown): string | null {

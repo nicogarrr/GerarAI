@@ -7,7 +7,9 @@
  * normalizados y sin duplicados. La persistencia y la barra de pestañas se
  * cablean encima; con el flag apagado no se pinta ninguna.
  *
- * Flag: NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS=1 (apagado por defecto).
+ * Encendidas por defecto (orden de Nicolás, 2026-12-14); apagado de
+ * emergencia con NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS=0 (o false/off),
+ * leído en el servidor al montar el layout.
  */
 
 export const MAX_PESTANAS = 12;
@@ -25,7 +27,8 @@ export interface Pestana {
 const TICKER_VALIDO = /^[A-Z0-9][A-Z0-9.\-]{0,14}$/;
 
 export function pestanasEnabled(env: Record<string, string | undefined> = process.env): boolean {
-    return env.NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS === "1";
+    const valor = (env.NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS ?? "").trim().toLowerCase();
+    return valor !== "0" && valor !== "false" && valor !== "off";
 }
 
 export function normalizarTicker(ticker: string): string | null {

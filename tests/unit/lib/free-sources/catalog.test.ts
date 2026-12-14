@@ -57,10 +57,12 @@ describe('fuentes gratuitas por horizonte', () => {
         expect(freeIndicatorsForHorizon([], 'largo')).toEqual([]);
     });
 
-    it('el flag nace apagado', () => {
-        expect(freeSourcesEnabled({})).toBe(false);
+    it('el maestro nace encendido y se apaga con 0/false/off', () => {
+        expect(freeSourcesEnabled({})).toBe(true);
         expect(freeSourcesEnabled({ FREE_SOURCES_ENABLED: '1' })).toBe(true);
-        expect(freeSourcesEnabled({ FREE_SOURCES_ENABLED: 'true' })).toBe(false);
+        expect(freeSourcesEnabled({ FREE_SOURCES_ENABLED: 'true' })).toBe(true);
+        expect(freeSourcesEnabled({ FREE_SOURCES_ENABLED: '0' })).toBe(false);
+        expect(freeSourcesEnabled({ FREE_SOURCES_ENABLED: ' off ' })).toBe(false);
     });
 
     it('parsea FiscalData y Frankfurter, y rechaza basura sin inventar', () => {

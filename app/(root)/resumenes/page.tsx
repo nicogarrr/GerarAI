@@ -22,8 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * Resúmenes de sesión (antes de la apertura, mediodía, cierre y
  * semanal): horario en hora de Madrid, resumen de datos determinista
  * desde el pulso de índices y redacción IA opcional a petición.
- * Tras `RESUMENES_SESION_ENABLED=1`, apagada por defecto: sin el flag
- * la ruta no existe para el usuario.
+ * Encendida por defecto y enlazada en el hub Mercados; apagado de
+ * emergencia con `RESUMENES_SESION_ENABLED=0`.
  */
 export default async function ResumenesPage() {
     if (!isResumenesSesionEnabled()) notFound();
