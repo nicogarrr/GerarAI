@@ -67,12 +67,12 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
         </p>
       </header>
       {result.metrics_without_data && result.metrics_without_data.length > 0 ? (
-        <p className="rounded-md border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200" role="alert">
+        <p className="rounded-md border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-300" role="alert">
           {t('screener.metricsWithoutData', { metrics: screenMissingFieldsLabel(result.metrics_without_data, locale) })}
         </p>
       ) : null}
       {result.match_count === 0 && result.company_count > 0 && topMissing.length > 0 ? (
-        <p className="rounded-md border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200" role="alert">
+        <p className="rounded-md border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-300" role="alert">
           {t('screener.noMatchMissingData', { details: topMissing.map(([field, count]) => screenMissingDataEntry(field, count, result.company_count, locale)).join(', ') })}
         </p>
       ) : null}
@@ -113,7 +113,7 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
               </div>
             </div>
             {row.missing_fields.length ? (
-              <p className="mt-3 text-sm text-amber-300">
+              <p className="mt-3 text-sm text-gray-400">
                 {t('screener.missing')}: {screenMissingFieldsLabel(row.missing_fields, locale)}
               </p>
             ) : null}
@@ -122,13 +122,13 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
                 <div className="flex flex-wrap items-baseline gap-2 rounded-md border border-gray-800 p-3 text-xs" key={index}>
                   {/* Sin dato (o no evaluable) no es incumplimiento: el motor devuelve
                       passed=false en ambos casos y «NO CUMPLE» afirmaba algo que no se sabe. */}
-                  <span className={criterion.passed ? 'text-teal-300' : criterion.missing_fields?.length || criterion.status === 'unevaluable' ? 'text-amber-300' : 'text-red-300'}>
+                  <span className={criterion.passed ? 'text-teal-300' : criterion.missing_fields?.length || criterion.status === 'unevaluable' ? 'text-gray-400' : 'text-red-300'}>
                     {criterion.passed ? t('screener.criterionPass') : criterion.missing_fields?.length || criterion.status === 'unevaluable' ? t('screener.criterionNoData') : t('screener.criterionFail')}
                   </span>
                   <span className="text-gray-300">
                     {screenCriterionMetricLabel(criterion.left, locale)} {criterion.operator} {formatScreenCriterionRight(criterion.right, locale)}
                   </span>
-                  {criterion.extraordinary ? <span className="text-amber-300">· {t('screener.extraordinaryValue')}</span> : null}
+                  {criterion.extraordinary ? <span className="text-gray-400">· {t('screener.extraordinaryValue')}</span> : null}
                 </div>
               ))}
             </div>
