@@ -307,6 +307,31 @@ export default async function CommunityHubPage() {
           <p className="mt-1 text-sm leading-6 text-gray-400">
             {t('research.forum.hubQuietHint')}
           </p>
+          {/* Foros reales de tus seguidas a un toque: abrir el primer
+              debate sin pasar por la watchlist ni por la ficha. Sin
+              contenido inventado: son tus empresas seguidas. */}
+          {followed.length > 0 && (
+            <>
+              <h3 className="mt-4 text-sm font-semibold text-gray-100">
+                {t('research.forum.hubQuietFollowedTitle')}
+              </h3>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {followed.slice(0, 8).map(({ ticker }) => (
+                  <li key={ticker}>
+                    <Link
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 transition-colors hover:border-teal-500/40 hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                      data-testid="community-quiet-forum-link"
+                      href={`/research/${encodeURIComponent(ticker)}/foro`}
+                      prefetch={false}
+                    >
+                      <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
+                      {ticker}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {/* Siguiente accion concreta, no solo el aviso de pueblo vacio:
               sin username no se puede publicar; con el, abrir el primer
               debate desde una seguida o descubrir una empresa. */}
