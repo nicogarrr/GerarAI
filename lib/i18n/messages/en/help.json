@@ -45,7 +45,7 @@
     },
     "item5": {
       "title": "ProPicks",
-      "text": "Scores from 0 to 100 with auditable reasons (each reason shows its metric and value) and a per-strategy backtest against the S&P 500."
+      "text": "Scores from 0 to 100 with auditable reasons (each reason shows its metric and value). No per-strategy backtest is published yet: the existing walk-forward backtest is a price-only momentum baseline, not a ProPicks backtest."
     },
     "item6": {
       "title": "Alerts",
@@ -96,6 +96,18 @@
     "item6": {
       "question": "How do I prepare my taxes?",
       "answer": "Taxes holds the indicative report for the year (FIFO, dividends and withholding), the preparation checklist and tax-loss harvesting. It files nothing for you and is not tax advice: it is for reviewing and taking to your accountant. Your declarant details are edited in Settings, Tax."
+    },
+    "item7": {
+      "question": "What company coverage is there?",
+      "answer": "The persisted universe holds about 2,110 companies from SEC (US) and ESEF (Spain/EU) with calculated metrics. Coverage is not uniform: if filings or metrics are missing, the company page shows them as unavailable instead of estimating them."
+    },
+    "item8": {
+      "question": "Which markets and hours are covered?",
+      "answer": "US companies (SEC filings) and Spain/EU companies (ESEF), with prices from identified providers. Prices may be delayed depending on the source and its licence: the app shows the time of each price and never presents it as real-time when it is not."
+    },
+    "item9": {
+      "question": "How much does it cost? What plans are there?",
+      "answer": "Today GerarAI is a free invite-only beta and nothing is charged. The planned tiers (Free, Core and Pro) are on the pricing page, prepared but not active: when billing starts, it will be announced in advance."
     }
   },
   "login": {
@@ -131,7 +143,7 @@
     "taxLink": "Go to Taxes"
   },
   "glossary": {
-    "text": "Technical terms (DCF, WACC, reverse DCF, moat, margin of safety, look-ahead, owner earnings, TAM/SAM/SOM, ROIC, VaR, drawdown, Sharpe) carry a tooltip with their definition wherever they appear. The valuation engines with their assumptions, the data sources (Finnhub, Yahoo Finance, SEC EDGAR), the limits and the costs are documented in"
+    "text": "Technical terms (DCF, WACC, reverse DCF, moat, margin of safety, look-ahead, owner earnings, TAM/SAM/SOM, ROIC) carry a tooltip with their definition wherever they appear. The valuation engines with their assumptions, the data sources (Finnhub, Yahoo Finance, SEC EDGAR), the limits and the costs are documented in"
   },
   "tourReplay": "Replay the first-time tour",
   "onboardingReplay": "Show “First steps” on Home again",
@@ -274,5 +286,13 @@
     "problem": "Seeing a problem that is not shown here?",
     "helpLink": "Go to Help and contact",
     "link": "See the service status"
-  }
+  },
+  "contactResponse": "You can write without signing in: leave an email and we will reply there. There is no guaranteed response time; naming the page and what you expected to see helps resolve it sooner.",
+  "tourNote": "The guided journeys on this page can be read without an account. The in-app tour and “First steps” require signing in.",
+  "docsShotAlt": "Screenshot of a company page in GerarAI with sample data",
+  "docsShotCaption": "Real screenshot of the company page with sample data: every figure declares its source or that no source is available.",
+  "docsIndexAria": "Documentation index",
+  "docsIndexFirst": "First steps",
+  "docsIndexModules": "Modules",
+  "docsIndexGlossary": "Glossary"
 }
