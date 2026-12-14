@@ -6,7 +6,7 @@ const esT: TranslateFn = createTranslator('es');
 export function ArchivedThesisNotice({ documentType, t = esT }: { documentType: string; t?: TranslateFn }) {
   if (documentType !== 'own_thesis') return null;
   return (
-    <aside className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200" role="note">
+    <aside className="mb-4 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm leading-6 text-gray-300" role="note">
       {t('knowledge.archivedNotice')}
     </aside>
   );
