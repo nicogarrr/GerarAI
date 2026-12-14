@@ -1,7 +1,11 @@
 """Validacion fuera de muestra del Laboratorio: walk-forward y holdout. Puro (sin BD ni red).
 
-* ``walk_forward_windows``: ventanas train/test sin solape; cada test empieza
-  justo donde acaba su train y los tests no se pisan entre si.
+* ``walk_forward_windows``: ventanas train/test sin solape; con ``embargo``
+  > 0 el test empieza ``embargo`` sesiones despues del fin del train (purga
+  de fuga por horizonte de etiqueta/ejecucion, Lopez de Prado) y esas
+  sesiones no entran ni en train ni en test.
+* ``oos_stability``: Sharpe por segmentos contiguos del OOS y consistencia
+  de signo; un Sharpe agregado sostenido por un solo tramo se declara.
 * ``split_holdout``: reserva los ultimos ``HOLDOUT_SESSIONS`` para destaparlos UNA vez.
 * ``HoldoutLedger``: registro de destapados (en memoria; la persistencia en
   servidor, no editable por el usuario, llega con la API).
@@ -51,16 +55,56 @@ def annual_sharpe(returns: Sequence[float]) -> float | None:
     return sum(returns) / len(returns) / sd * math.sqrt(TRADING_DAYS)
 
 
-def walk_forward_windows(n: int, *, train: int = DEFAULT_TRAIN, test: int = DEFAULT_TEST) -> list[Window]:
-    """Ventanas deslizantes de ``test`` sesiones: train=[a,b) y test=[b,b+test); avanza ``test``."""
+DEFAULT_EMBARGO = 5  # sesiones purgadas entre train y test en la bateria
+
+
+def walk_forward_windows(n: int, *, train: int = DEFAULT_TRAIN, test: int = DEFAULT_TEST,
+                         embargo: int = 0) -> list[Window]:
+    """Ventanas deslizantes: train=[a,b), purga [b,b+embargo), test despues.
+
+    Avanza ``test + embargo`` para que los tests no se pisen. Con embargo=0
+    reproduce el comportamiento historico exacto.
+    """
     if train < 1 or test < 1:
         raise ValueError("train y test deben ser >= 1")
+    if embargo < 0:
+        raise ValueError("embargo debe ser >= 0")
     windows: list[Window] = []
     start = 0
-    while start + train + test <= n:
-        windows.append((start, start + train, start + train, start + train + test))
-        start += test
+    while start + train + embargo + test <= n:
+        test_start = start + train + embargo
+        windows.append((start, start + train, test_start, test_start + test))
+        start += test + embargo
     return windows
+
+
+def oos_stability(returns: Sequence[float], *, segments: int = 4) -> dict:
+    """Estabilidad del OOS por segmentos contiguos de igual tamano.
+
+    Devuelve Sharpe por segmento (None si no calculable), peor segmento y
+    fraccion de segmentos con Sharpe positivo. Sin segmentos calculables,
+    todo None: no se fabrica consistencia.
+    """
+    if segments < 1:
+        raise ValueError("segments debe ser >= 1")
+    values = [float(x) for x in returns]
+    if len(values) < segments * MIN_SESSIONS:
+        return {"segmentos": [], "peor_sharpe": None, "fraccion_positiva": None,
+                "motivo": "OOS insuficiente para segmentar"}
+    size = len(values) // segments
+    sharpes = [
+        annual_sharpe(values[i * size:(i + 1) * size if i < segments - 1 else len(values)])
+        for i in range(segments)
+    ]
+    calculable = [value for value in sharpes if value is not None]
+    return {
+        "segmentos": sharpes,
+        "peor_sharpe": min(calculable) if calculable else None,
+        "fraccion_positiva": (
+            sum(1 for value in calculable if value > 0) / len(calculable) if calculable else None
+        ),
+        "motivo": None,
+    }
 
 
 def split_holdout(n: int, holdout: int = HOLDOUT_SESSIONS) -> tuple[int, int]:
@@ -94,14 +138,14 @@ def _returns(evaluate: Evaluate, params: Mapping[str, object], lo: int, hi: int)
 
 
 def walk_forward(grid: Sequence[Mapping[str, object]], evaluate: Evaluate, n: int, *, train: int = DEFAULT_TRAIN,
-                 test: int = DEFAULT_TEST) -> dict:
+                 test: int = DEFAULT_TEST, embargo: int = 0) -> dict:
     """Optimiza en cada train, evalua en su test y une los tramos de prueba.
 
     ``evaluate(params, ini, fin)`` devuelve los retornos diarios de [ini, fin).
     """
     if not grid:
         raise ValueError("La rejilla de parametros no puede estar vacia")
-    windows = walk_forward_windows(n, train=train, test=test)
+    windows = walk_forward_windows(n, train=train, test=test, embargo=embargo)
     records: list[dict] = []
     oos: list[float] = []
     in_sample: list[float] = []
@@ -145,6 +189,9 @@ def walk_forward(grid: Sequence[Mapping[str, object]], evaluate: Evaluate, n: in
         avisos.append("Historia insuficiente para una ventana train + test.")
     if gap is not None and gap > GAP_WARN:
         avisos.append(f"Brecha grande entre Sharpe dentro y fuera de muestra ({gap:.2f}): posible sobreajuste.")
+    if embargo:
+        avisos.append(f"Embargo de {embargo} sesiones purgadas entre train y test.")
     return {"ventanas": records, "n_ventanas": len(windows), "pruebas": trials, "sharpe_is": sharpe_is,
             "sharpe_oos": sharpe_oos, "brecha": gap, "sesiones_oos": len(oos), "oos_retornos": oos,
+            "embargo": embargo, "estabilidad_oos": oos_stability(oos),
             "avisos": avisos}
