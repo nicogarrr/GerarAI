@@ -328,7 +328,9 @@ def test_ticker_feed_hides_rows_that_only_carry_the_ticker_label():
         response = client.get("/api/news?ticker=NVDA")
         assert response.status_code == 200, response.text
         titles = {row["title"] for row in response.json()}
-        assert titles == {"NVDA NVIDIA unveils new Blackwell chip", "Chipmakers rally on export news"}
+        # «Chipmakers rally…» no cita a NVDA ni en titular ni en resumen:
+        # noticia sectorial ajena, fuera de la ficha (auditoría 2026-12-14).
+        assert titles == {"NVDA NVIDIA unveils new Blackwell chip"}
 
         # El feed global no se toca: las filas siguen en la base.
         # Marca verificada (Google para GOOGL): se conserva; Unity solo con etiqueta: se oculta.
@@ -336,7 +338,7 @@ def test_ticker_feed_hides_rows_that_only_carry_the_ticker_label():
         assert googl_titles == {"GOOGL Google launches new Gemini model"}
         # Feed global: tambien oculta las filas con solo la etiqueta (Unity, Novo) y el offset cuenta visibles.
         visible = [row["title"] for row in client.get("/api/news").json()]
-        assert len(visible) == 3
+        assert len(visible) == 2  # sin la sectorial ajena «Chipmakers rally»
         assert not any("Novo Nordisk" in t or "Unity" in t for t in visible)
         second = client.get("/api/news?limit=1&offset=1").json()
         assert [row["title"] for row in second] == [visible[1]]
