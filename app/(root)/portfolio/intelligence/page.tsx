@@ -200,6 +200,52 @@ function attributionCell(ti: TFunction, f: Formatters, value: number | null, key
   return f.formatPercent(value, { digits: 1 });
 }
 
+/** Una sola tabla por matriz: la misma selección rige ambos ejes.
+ * La cabecera superior y la primera columna siguen visibles al desplazarse. */
+function CorrelationMatrix({ label, caption, axis, tickers, cell, ratio, na }: {
+  label: string;
+  caption: string;
+  axis: string;
+  tickers: string[];
+  cell: (left: string, right: string, row: number, column: number) => { value: number | null | undefined; title?: string };
+  ratio: (value: number) => string;
+  na: string;
+}) {
+  return (
+    <div aria-label={label} className="scroll-affordance-x mt-4 overflow-x-auto [contain:layout_paint] -mx-3 max-h-[min(60dvh,36rem)] overflow-y-auto sm:mx-0" role="region" tabIndex={0}>
+      <table className="w-max min-w-full border-separate border-spacing-0 text-sm tabular-nums">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            <th className="sticky top-0 left-0 z-20 bg-surface-1 p-2" scope="col"><span className="sr-only">{axis}</span></th>
+            {tickers.map((ticker) => (
+              <th className="sticky top-0 z-10 max-w-[min(34vw,10rem)] bg-surface-1 p-2 text-gray-300 wrap-anywhere" key={ticker} scope="col">{ticker}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {tickers.map((left, row) => (
+            <tr key={left}>
+              <th className="sticky left-0 z-10 max-w-[min(34vw,10rem)] bg-surface-1 p-2 text-left font-medium text-gray-300 wrap-anywhere" scope="row">{left}</th>
+              {tickers.map((right, column) => {
+                const { value, title } = cell(left, right, row, column);
+                const backgroundColor = value == null ? 'transparent' : value >= 0
+                  ? `rgb(13 148 136 / ${Math.abs(value) * 0.35})`
+                  : `rgb(239 68 68 / ${Math.abs(value) * 0.35})`;
+                return (
+                  <td className="min-w-14 border border-gray-900 p-2 text-center whitespace-nowrap text-gray-300 sm:min-w-16" key={right} title={title} style={{ backgroundColor }}>
+                    {value == null ? na : ratio(value)}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -265,6 +311,15 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
   const attributionRows = capRowsByMagnitude(data.attribution.positions, (row) => row.weight, query.atribucion === 'todas');
   const tickers = topWeightIndices(allTickers.map((ticker) => attributionWeight.get(ticker))).map((i) => allTickers[i]);
   const rmCorrelation = riskMatrix.correlation;
+  const rmShrunk = rmCorrelation?.source === 'shrunk_covariance';
+  const rmMethod = rmShrunk ? ti('portfolio.intelligence.rmBadgeShrunk')
+    : rmCorrelation?.source === 'pearson_pairwise_min_20' ? ti('portfolio.intelligence.rmBadgePairwise')
+    : na;
+  const rmLabel = rmShrunk ? ti('portfolio.intelligence.rmAria') : `${ti('portfolio.intelligence.rmTitle')} · ${rmMethod}`;
+  // Cada respuesta lleva su propia fecha de corte. Nunca usar la de la otra matriz.
+  const matrixDate = (date: string) => date ? (
+    <time className="text-sm text-gray-400 tabular-nums" dateTime={date}>{f.formatMarketDate(date)}</time>
+  ) : null;
   const rmWeight = new Map(riskMatrix.positions.map((row) => [row.ticker, row.weight]));
   const rmKept = rmCorrelation ? topWeightIndices(rmCorrelation.tickers.map((ticker) => rmWeight.get(ticker))) : [];
   const rmTickers = rmCorrelation ? rmKept.map((i) => rmCorrelation.tickers[i]) : [];
@@ -507,11 +562,38 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
       </div>
     </section>
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5"><div className="flex flex-col gap-2 md:flex-row md:items-center"><h2 className="flex items-center gap-1 font-semibold text-gray-100">{ti('portfolio.intelligence.attributionTitle')}<InfoTip label={ti('portfolio.intelligence.attributionTitle')}><p>{ti('portfolio.intelligence.attributionNoteStart')}{data.attribution.period_start && data.attribution.period_end ? ti('portfolio.intelligence.attributionNotePeriod', { start: f.formatMarketDate(data.attribution.period_start), end: f.formatMarketDate(data.attribution.period_end) }) : ti('portfolio.intelligence.attributionNoteHorizon', { years: data.horizon_years })}{ti('portfolio.intelligence.attributionNoteEnd')}</p></InfoTip></h2><Badge className="md:ml-auto" variant="outline">{ti('portfolio.intelligence.attributionBadge')}</Badge></div><div aria-label={ti('portfolio.intelligence.attributionAria')} className="scroll-affordance-x mt-4 overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}><table className="w-full min-w-[1050px] text-left text-sm"><caption className="sr-only">{ti('portfolio.intelligence.attributionCaption')}</caption><thead className="text-xs uppercase text-gray-500"><tr><th className="border-b border-gray-800 py-2" scope="col">{ti('portfolio.intelligence.colTicker')}</th><th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('portfolio.intelligence.colWeightOnEquity')}</th><th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('portfolio.intelligence.colPriceReturn')}</th>{Object.keys(data.attribution.portfolio_components).map((key) => <th className="border-b border-gray-800 py-2 text-right" key={key} scope="col">{etiquetaComponenteAtribucion(key, f.locale)}</th>)}</tr></thead><tbody>{attributionRows.rows.map((row) => <tr className="border-b border-gray-900" key={row.ticker}><th className="py-3 text-left text-sm font-semibold text-teal-300" scope="row">{row.ticker}{row.partial_history && row.period_start ? <Badge className="ml-2" variant="outline" title={ti('portfolio.intelligence.partialHistoryTitle')}>{ti('portfolio.intelligence.partialHistoryText', { date: f.formatMarketDate(row.period_start) })}</Badge> : null}</th><td className="py-3 text-right">{pct(row.weight)}</td><td className="py-3 text-right" title={row.period_start && row.period_end ? `${f.formatMarketDate(row.period_start)} - ${f.formatMarketDate(row.period_end)}` : undefined}>{pct(row.total_return)}</td>{Object.keys(data.attribution.portfolio_components).map((key) => <td className="py-3 text-right text-gray-400" key={key}>{attributionCell(ti, f, row.components[key] ?? null, key)}</td>)}</tr>)}</tbody></table></div>{attributionRows.capped ? <p className="mt-3 text-sm text-gray-400">{ti('portfolio.intelligence.attributionCapNote', { shown: attributionRows.rows.length, total: attributionRows.total })}{' '}<Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href={`${baseHref}${contributionExpanded}&atribucion=todas`}>{ti('portfolio.intelligence.showAllPositions', { total: attributionRows.total })}</Link></p> : null}{!attributionRows.capped && attributionExpanded && attributionRows.total > PORTFOLIO_ROWS_CAP ? <p className="mt-3 text-sm text-gray-400"><Link className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200" href={`${baseHref}${contributionExpanded}`}>{ti('portfolio.intelligence.showTopPositions', { cap: PORTFOLIO_ROWS_CAP })}</Link></p> : null}{data.attribution.excluded_partial_histories && data.attribution.excluded_partial_histories.length > 0 ? <p className="mt-3 text-xs text-gray-400/90">{ti('portfolio.intelligence.excludedNote', { tickers: data.attribution.excluded_partial_histories.join(', ') })}</p> : null}</section>
-    <section className="rounded-xl border border-gray-800 bg-surface-1 p-5"><h2 className="font-semibold text-gray-100">{ti('portfolio.intelligence.correlationsTitle')}</h2><p className="mt-2 text-xs text-gray-500">{ti('portfolio.intelligence.correlationsNote', { min: data.risk.correlation_min_observations, na })}</p><p className="mt-1 text-xs text-gray-400">{ti('portfolio.intelligence.correlationLegend')}</p><div aria-label={ti('portfolio.intelligence.correlationsAria')} className="scroll-affordance-x mt-4 overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}><table className="text-sm"><caption className="sr-only">{ti('portfolio.intelligence.correlationsCaption')}</caption><thead><tr><th className="p-2" scope="col"><span className="sr-only">{ti('portfolio.intelligence.correlationsVariable')}</span></th>{tickers.map((ticker) => <th className="p-2 text-gray-400" key={ticker} scope="col">{ticker}</th>)}</tr></thead><tbody>{tickers.map((left) => <tr key={left}><th className="p-2 text-left text-sm font-normal text-gray-400" scope="row">{left}</th>{tickers.map((right) => { const correlation = data.risk.correlations[left]?.[right]; const observations = data.risk.correlation_observations?.[left]?.[right] ?? 0; const insufficient = left !== right && observations < data.risk.correlation_min_observations; const title = left === right ? undefined : insufficient ? ti('portfolio.intelligence.corrTitleInsufficient', { n: observations, min: data.risk.correlation_min_observations }) : ti('portfolio.intelligence.corrTitleOk', { n: observations }); return <td className="min-w-16 border border-gray-900 p-2 text-center text-gray-300" key={right} title={title} style={{ backgroundColor: correlation === null || correlation === undefined ? 'transparent' : correlation >= 0 ? `rgb(13 148 136 / ${Math.abs(correlation) * 0.35})` : `rgb(239 68 68 / ${Math.abs(correlation) * 0.35})` }}>{correlation === null || correlation === undefined ? na : f.formatNumber(correlation, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>; })}</tr>)}</tbody></table></div>{allTickers.length > tickers.length ? <p className="mt-3 text-xs text-gray-500">{ti('portfolio.intelligence.correlationsCapNote', { shown: tickers.length, total: allTickers.length })}</p> : null}</section>
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold text-gray-100">{ti('portfolio.intelligence.correlationsTitle')}</h2>
+        {matrixDate(data.as_of)}
+      </div>
+      <p className="mt-2 text-xs text-gray-400">{ti('portfolio.intelligence.correlationsNote', { min: data.risk.correlation_min_observations, na })}</p>
+      <p className="mt-1 text-xs text-gray-400">{ti('portfolio.intelligence.correlationLegend')}</p>
+      <CorrelationMatrix
+        label={ti('portfolio.intelligence.correlationsAria')}
+        caption={ti('portfolio.intelligence.correlationsCaption')}
+        axis={ti('portfolio.intelligence.correlationsVariable')}
+        tickers={tickers}
+        ratio={ratio}
+        na={na}
+        cell={(left, right) => {
+          const observations = data.risk.correlation_observations?.[left]?.[right] ?? 0;
+          const min = data.risk.correlation_min_observations;
+          const title = left === right ? undefined : observations < min
+            ? ti('portfolio.intelligence.corrTitleInsufficient', { n: observations, min })
+            : ti('portfolio.intelligence.corrTitleOk', { n: observations });
+          return { value: data.risk.correlations[left]?.[right], title };
+        }}
+      />
+      {allTickers.length > tickers.length ? (
+        <p className="mt-3 text-xs text-gray-400">{ti('portfolio.intelligence.correlationsCapNote', { shown: tickers.length, total: allTickers.length })}</p>
+      ) : null}
+    </section>
+    <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold text-gray-100">{ti('portfolio.intelligence.rmTitle')}</h2>
-        {rmCorrelation ? <Badge className="md:ml-auto" variant="outline">{rmCorrelation.source === 'shrunk_covariance' ? ti('portfolio.intelligence.rmBadgeShrunk') : ti('portfolio.intelligence.rmBadgePairwise')}</Badge> : null}
+        {rmCorrelation ? <Badge variant="outline">{rmMethod}</Badge> : null}
+        {matrixDate(riskMatrix.as_of)}
       </div>
       {riskMatrix.warnings.length > 0 ? (
         <div className="mt-3 space-y-2">
@@ -523,26 +605,20 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
           ))}
         </div>
       ) : null}
-      {riskMatrix.estimator && riskMatrix.window.sessions_common > 0 ? (<>
+      {rmShrunk && riskMatrix.estimator && riskMatrix.window.sessions_common > 0 ? (<>
         <p className="mt-2 text-xs text-gray-500">{ti('portfolio.intelligence.rmNote', { n: riskMatrix.window.sessions_common, min: riskMatrix.window.min_sessions, s: f.formatNumber(riskMatrix.estimator.shrinkage, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</p>
         <p className="mt-1 text-xs text-gray-400">{ti('portfolio.intelligence.correlationLegend')}</p>
       </>) : null}
       {rmCorrelation && rmCorrelation.tickers.length > 0 ? (
-        <div aria-label={ti('portfolio.intelligence.rmAria')} className="scroll-affordance-x mt-4 overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}>
-          <table className="text-sm">
-            <caption className="sr-only">{ti('portfolio.intelligence.rmCaption')}</caption>
-            <thead><tr><th className="p-2" scope="col"><span className="sr-only">{ti('portfolio.intelligence.rmVariable')}</span></th>{rmTickers.map((ticker) => <th className="p-2 text-gray-400" key={ticker} scope="col">{ticker}</th>)}</tr></thead>
-            <tbody>{rmTickers.map((left, rowPos) => (
-              <tr key={left}>
-                <th className="p-2 text-left text-sm font-normal text-gray-400" scope="row">{left}</th>
-                {rmTickers.map((right, columnPos) => {
-                  const value = rmCorrelation.matrix[rmKept[rowPos]]?.[rmKept[columnPos]];
-                  return <td className="min-w-16 border border-gray-900 p-2 text-center text-gray-300" key={right} style={{ backgroundColor: value === null || value === undefined ? 'transparent' : value >= 0 ? `rgb(13 148 136 / ${Math.abs(value) * 0.35})` : `rgb(239 68 68 / ${Math.abs(value) * 0.35})` }}>{value === null || value === undefined ? na : f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>;
-                })}
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
+        <CorrelationMatrix
+          label={rmLabel}
+          caption={rmShrunk ? ti('portfolio.intelligence.rmCaption') : rmLabel}
+          axis={ti('portfolio.intelligence.rmVariable')}
+          tickers={rmTickers}
+          ratio={ratio}
+          na={na}
+          cell={(_left, _right, row, column) => ({ value: rmCorrelation.matrix[rmKept[row]]?.[rmKept[column]] })}
+        />
       ) : null}
       {rmCorrelation && rmCorrelation.tickers.length > rmTickers.length ? (
         <p className="mt-3 text-xs text-gray-500">{ti('portfolio.intelligence.correlationsCapNote', { shown: rmTickers.length, total: rmCorrelation.tickers.length })}</p>
