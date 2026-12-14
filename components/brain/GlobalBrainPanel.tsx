@@ -724,6 +724,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         viewingHref ? (
                             <Link
                                 href={viewingHref}
+                                onClick={closePanel}
                                 data-testid="brain-page-context"
                                 title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
                                 className="inline-flex min-h-11 min-w-0 max-w-full items-center justify-center gap-1 rounded-full min-[480px]:max-w-28 sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
@@ -801,6 +802,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             sourceRefs={sourceIndex.byMessage[i]}
                             onCopy={copyMessage}
                             onPanelAction={handlePanelAction}
+                            onNavigate={closePanel}
                         />
                     ))}
                     {/* Una sola sección de fuentes por conversación, al final
@@ -948,9 +950,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
  * real o un botón que ejecuta su acción; sin destino es texto con la
  * nota de que no hay acción directa.
  */
-function BrainAnswerMeta({ message: m, onPanelAction }: {
+function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
     message: BrainMessage;
     onPanelAction: (action: PanelActionId) => void;
+    onNavigate?: () => void;
 }) {
     const t = useT();
     const locale = useLocale();
@@ -992,7 +995,7 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
                             return (
                                 <li key={action.label}>
                                     {isInternalHref(action.href) ? (
-                                        <Link href={action.href} className="inline-flex min-h-11 items-center text-sm text-indigo-200 underline underline-offset-2 hover:text-indigo-200">
+                                        <Link href={action.href} onClick={onNavigate} className="inline-flex min-h-11 items-center text-sm text-indigo-200 underline underline-offset-2 hover:text-indigo-200">
                                             {action.label}
                                         </Link>
                                     ) : panelAction ? (
@@ -1053,7 +1056,7 @@ function conversationCitations(messages: BrainMessage[], prefix: string) {
  * el markdown de TODAS las respuestas (30 mensajes ≈ 95 ms por tecla en el
  * banco). Ahora solo se repinta el mensaje que cambia (p. ej. «Copiado»).
  */
-const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, sourceRefs, onCopy, onPanelAction }: {
+const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, sourceRefs, onCopy, onPanelAction, onNavigate }: {
     message: BrainMessage;
     index: number;
     copied: boolean;
@@ -1061,6 +1064,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
     sourceRefs?: SourceRef[];
     onCopy: (index: number, content: string) => Promise<void>;
     onPanelAction: (action: PanelActionId) => void;
+    onNavigate?: () => void;
 }) {
     const t = useT();
     // Un mensaje del asistente sin texto no se dibuja: antes se veía como
@@ -1112,7 +1116,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                         </nav>
                     ) : null}
                     {m.role === 'assistant' && (
-                        <BrainAnswerMeta message={m} onPanelAction={onPanelAction} />
+                        <BrainAnswerMeta message={m} onPanelAction={onPanelAction} onNavigate={onNavigate} />
                     )}
                     {m.role === 'assistant' && i > 0 && (
                         <button
