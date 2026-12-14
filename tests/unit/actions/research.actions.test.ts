@@ -40,7 +40,6 @@ import {
     saveThesisInvalidationRules,
     createResearchClaim,
     askResearchCompanyChat,
-    getResearchSources,
     importResearchSource,
     importResearchDocumentFile,
     importResearchDocumentUrl,
@@ -259,7 +258,7 @@ describe('createResearchDecision (diario de decisiones)', () => {
             decision: 'buy', rationale: 'moat y caja', what_must_be_true: ' margen > 20%\n\ncaja neta\n ', transaction_id: '12',
         }));
         expect(researchRequest).toHaveBeenCalledWith('/api/companies/AAPL/decision-journal', expect.objectContaining({
-            body: JSON.stringify({ decision: 'buy', rationale: 'moat y caja', what_must_be_true: ['margen > 20%', 'caja neta'], transaction_id: 12 }),
+            body: JSON.stringify({ decision: 'buy', rationale: 'moat y caja', what_must_be_true: ['margen > 20%', 'caja neta'], risks: [], invalidation_conditions: [], transaction_id: 12 }),
         }));
         expect(revalidatePath).toHaveBeenCalledWith('/research/AAPL');
     });
@@ -368,16 +367,16 @@ describe('askResearchCompanyChat', () => {
     });
 });
 
-describe('getResearchSources: total honesto y página acotada', () => {
+describe('getResearchDocumentsWorkspace: total honesto y página acotada', () => {
     it('/count caído -> total desconocido (null), nunca 0 con tabla poblada', async () => {
         researchRequest.mockImplementation(async (path: string) => {
             if (path.includes('/count')) throw notFound();
             return [];
         });
-        const result = await getResearchSources({ page: 3 });
+        const result = await getResearchDocumentsWorkspace(' aapl ', false, { page: 3 });
         expect(result.documentsTotal).toBeNull();
         expect(result.pageInfo).toBeNull();
-        expect(researchRequest).toHaveBeenCalledWith('/api/sources/documents?page=3', { cache: 'no-store' });
+        expect(researchRequest).toHaveBeenCalledWith('/api/sources/documents?ticker=AAPL&scope=all&include_chunks=false&page=3', { cache: 'no-store' });
     });
 
     it('página fuera de rango cae en la última, filtros en ambos endpoints', async () => {
@@ -385,16 +384,16 @@ describe('getResearchSources: total honesto y página acotada', () => {
             if (path.includes('/count')) return { total: 120 };
             return [];
         });
-        const result = await getResearchSources({ ticker: ' aapl ', scope: 'all', sourceType: 'sec', q: '  informe  ', page: 99 });
+        const result = await getResearchDocumentsWorkspace(' aapl ', false, { sourceType: 'sec', q: '  informe  ', page: 99 });
         expect(result.documentsTotal).toBe(120);
         expect(result.pageInfo).toMatchObject({ page: 3, pages: 3, from: 101, to: 120 });
         expect(researchRequest).toHaveBeenCalledWith('/api/sources/documents/count?ticker=AAPL&scope=all&source_type=sec&q=informe', { cache: 'no-store' });
-        expect(researchRequest).toHaveBeenCalledWith('/api/sources/documents?ticker=AAPL&scope=all&source_type=sec&q=informe&page=3', { cache: 'no-store' });
+        expect(researchRequest).toHaveBeenCalledWith('/api/sources/documents?ticker=AAPL&scope=all&source_type=sec&q=informe&include_chunks=false&page=3', { cache: 'no-store' });
     });
 
     it('la búsqueda se acota a 120 caracteres', async () => {
         researchRequest.mockImplementation(async (path: string) => (path.includes('/count') ? { total: 0 } : []));
-        await getResearchSources({ q: 'x'.repeat(200) });
+        await getResearchDocumentsWorkspace(' aapl ', false, { q: 'x'.repeat(200) });
         const countCall = researchRequest.mock.calls.find((c) => String(c[0]).includes('/count'));
         expect(countCall?.[0]).toContain(`q=${'x'.repeat(120)}`);
     });

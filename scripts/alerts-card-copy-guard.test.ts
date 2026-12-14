@@ -165,6 +165,7 @@ test('parser del resumen diario descarta basura y no convierte huecos en 0', () 
       { pct: 1 },
     ],
   });
+  if (!digest) throw new Error('digest esperado');
   assert.equal(digest.asOf, null);
   assert.equal(digest.coverage, 'parcial');
   assert.deepEqual(digest.items, [
@@ -175,6 +176,7 @@ test('parser del resumen diario descarta basura y no convierte huecos en 0', () 
   ]);
   // Un pct no finito con status disponible cuenta como sin datos, no como movimiento.
   const summary = dailyDigestSummary({ digest }, t, LOCALE);
+  if (!summary) throw new Error('resumen esperado');
   assert.match(summary, /NVDA \+2,50 % — 1 de 2 valores con variación; sin datos: BN; cobertura parcial\./);
 });
 

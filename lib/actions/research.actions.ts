@@ -1100,14 +1100,29 @@ export async function getResearchValuationWorkspace(ticker: string) {
 export async function getResearchDocumentsWorkspace(
   ticker: string,
   includeChunks = false,
+  options: { page?: number; q?: string; sourceType?: string } = {},
 ) {
-  const encoded = encodeURIComponent(ticker.toUpperCase());
-  // La ficha de una empresa debe listar SUS documentos aunque no este en
-  // cartera/watchlist: el default `followed` es solo para el inventario global.
-  return getJson<ResearchSourceDocument[]>(
-    `/api/sources/documents?ticker=${encoded}&scope=all&include_chunks=${includeChunks ? 'true' : 'false'}`,
-    [],
-  );
+  const filters = new URLSearchParams({ ticker: ticker.trim().toUpperCase(), scope: 'all' });
+  const title = options.q?.trim().slice(0, 120);
+  if (options.sourceType?.trim()) filters.set('source_type', options.sourceType.trim().slice(0, 80));
+  if (title) filters.set('q', title);
+  const count = await getJson<{ total: number } | null>(
+    `/api/sources/documents/count?${filters}`, null,
+  ).catch(() => null);
+  const documentsTotal = count?.total ?? null;
+  const requested = options.page && Number.isSafeInteger(options.page) && options.page > 0
+    ? Math.min(options.page, 1_000_000) : 1;
+  const pages = documentsTotal === null ? null : Math.max(1, Math.ceil(documentsTotal / 50));
+  const page = pages === null ? requested : Math.min(requested, pages);
+  filters.set('include_chunks', String(includeChunks));
+  if (page > 1) filters.set('page', String(page));
+  const documents = await getJson<ResearchSourceDocument[]>(`/api/sources/documents?${filters}`, []);
+  return {
+    documents, documentsTotal, page,
+    pageInfo: pages === null ? null : {
+      page, pages, from: documentsTotal ? (page - 1) * 50 + 1 : 0, to: Math.min(page * 50, documentsTotal ?? 0),
+    },
+  };
 }
 
 export async function getResearchSourceAuditsWorkspace(ticker?: string) {
