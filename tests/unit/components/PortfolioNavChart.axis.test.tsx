@@ -33,7 +33,7 @@ const data = [
 
 describe('PortfolioNavChart (ejes)', () => {
     it('el eje Y usa el dominio proporcional de navYDomain, no 50 EUR fijos', () => {
-        render(<PortfolioNavChart data={data} positive />);
+        render(<PortfolioNavChart data={data} />);
         // Antes: ['dataMin - 50', 'dataMax + 50'] -> con NAV de ~100k la curva
         // llenaba todo el alto y una variacion del 1 % parecia un desplome.
         expect(captured.yDomain).toEqual(navYDomain([100_000, 101_500, 99_800]));
@@ -41,17 +41,17 @@ describe('PortfolioNavChart (ejes)', () => {
     });
 
     it('marca solo extremos observados en la divisa base, sin inventar escala en una serie plana', () => {
-        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        render(<PortfolioNavChart data={data} currency="EUR" />);
         expect(captured.yAxis?.hide).not.toBe(true);
         expect(captured.yAxis?.ticks).toEqual([99_800, 101_500]);
         expect(captured.yAxis?.tickFormatter?.(99_800)).toMatch(/99\.800,00\s*€/);
-        render(<PortfolioNavChart data={data.map(p => ({ ...p, value: 100 }))} positive currency="USD" />);
+        render(<PortfolioNavChart data={data.map(p => ({ ...p, value: 100 }))} currency="USD" />);
         expect(captured.yAxis?.ticks).toEqual([100]);
         expect(captured.yAxis?.tickFormatter?.(100)).toContain('$');
     });
 
     it('las etiquetas del eje X son legibles: tinta secundaria y al menos 11px', () => {
-        render(<PortfolioNavChart data={data} positive />);
+        render(<PortfolioNavChart data={data} />);
         // Antes #6b7280 a 10px: 3,9:1 sobre el fondo real del grafico
         // (#111111, medido en prod), bajo el AA 4,5:1. #a1a1aa es el
         // gray-500 de la paleta del repo (globals.css): 7,4:1.

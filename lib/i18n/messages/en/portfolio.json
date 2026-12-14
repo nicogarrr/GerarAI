@@ -752,6 +752,10 @@
     "historyProgress": "Verified history: {n} of {min} sessions for Sharpe and maximum drawdown."
   },
   "navChart": {
+    "help": "The direction compares the last visible value with the first. Deposits and withdrawals also change the balance. This chart does not measure your investment return.",
+    "higher": "Higher",
+    "lower": "Lower",
+    "unchanged": "Unchanged",
     "showTable": "Show table",
     "showChart": "Show chart",
     "truncated": "Continuous series from {date}. Earlier valuations are not shown.",

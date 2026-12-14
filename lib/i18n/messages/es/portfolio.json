@@ -752,6 +752,10 @@
     "historyProgress": "Historial verificado: {n} de {min} sesiones para Sharpe y caída máxima."
   },
   "navChart": {
+    "help": "La dirección compara el último valor visible con el primero. Las aportaciones y retiradas también cambian el saldo. No mide la rentabilidad de tus inversiones.",
+    "higher": "Sube",
+    "lower": "Baja",
+    "unchanged": "Sin cambio",
     "showTable": "Ver tabla",
     "showChart": "Ver gráfico",
     "truncated": "Serie continua desde el {date}. No se muestran las valoraciones anteriores al corte.",

@@ -14,8 +14,8 @@ vi.mock('next/dynamic', () => ({
     // sustituido por un stub ligero con los props que asertan los tests.
     default: (loader: () => Promise<{ default: LazyComponent }>, opts?: { ssr?: boolean }) => {
         if (opts?.ssr === false) {
-            const NavChartStub = (props: { data: unknown[]; positive: boolean; currency: string }) =>
-                <div data-testid="nav-chart" data-series={JSON.stringify(props.data)} data-points={props.data.length} data-positive={String(props.positive)} data-currency={props.currency} />;
+            const NavChartStub = (props: { data: unknown[]; currency: string }) =>
+                <div data-testid="nav-chart" data-series={JSON.stringify(props.data)} data-points={props.data.length} data-currency={props.currency} />;
             NavChartStub.displayName = "NavChartStub";
             return NavChartStub;
         }
@@ -262,6 +262,20 @@ describe('PortfolioTabs contenido', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Todo' }));
         expect(points()).toBeGreaterThan(month);
         expect(screen.getByTestId('nav-chart')).toHaveAttribute('data-currency', 'EUR');
+    });
+
+    it('la ayuda del gráfico con serie explica flujos y valor en lugar de anunciar que faltan datos', async () => {
+        await renderTabs({
+            summary: summary({ totalGain: null, totalCost: null }),
+            scores: { history: { dates: ['2026-01-01', '2026-01-02'], nav: [100, 110] } },
+        });
+        await screen.findByTestId('nav-chart');
+        const title = screen.getByRole('heading', { name: /^Valor de la cartera/ });
+        fireEvent.click(within(title).getByRole('button'));
+        const help = await screen.findByRole('dialog', { name: /Valor de la cartera/ });
+        expect(help).toHaveTextContent(/aportaciones y retiradas/);
+        expect(help).toHaveTextContent(/No mide la rentabilidad/);
+        expect(help).not.toHaveTextContent(/Aún no hay dos valoraciones/);
     });
 
     it('serie con fechas pero sin nav no dibuja', async () => {
