@@ -67,8 +67,10 @@ export function FairValueCard({
   const valuationHref = `/research/${encodeURIComponent(ticker)}?view=valoracion`;
   const assumptionsHref = `${valuationHref}#supuestos`;
   // Rango de escenarios de la misma fuente que la cifra (backend): sin
-  // ambos extremos positivos y ordenados no se pinta rango alguno.
-  const range = hasValue && reading.scenario_range
+  // ambos extremos positivos y ordenados no se pinta rango alguno. Sin
+  // cifra publicable el rango del backend se muestra igual, etiquetado
+  // como estimado: es lo único que hay y no se inventa un punto central.
+  const range = reading.scenario_range
     && Number.isFinite(reading.scenario_range.low) && Number.isFinite(reading.scenario_range.high)
     && reading.scenario_range.low > 0 && reading.scenario_range.low < reading.scenario_range.high
     ? reading.scenario_range
@@ -109,19 +111,21 @@ export function FairValueCard({
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
-        <Badge variant={hasValue && reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}{!hasValue && reading.reason ? <p>{t('research.fairValueCard.whyNoValue', { reason: reading.reason })}</p> : null}{!hasValue && missing.length ? <p>{t('research.fairValueCard.missingInputs', { list: missing.join(', ') })}</p> : null}{!hasValue ? <p>{t('research.fairValueCard.noValueHint')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
+        {/* Sin cifra el titular ya lo dice: la insignia «Sin dato» lo repetía. */}
+        {hasValue ? <Badge variant={reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge> : null}
       </div>
 
       {hasValue ? (
         <p className="mt-2.5 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-gray-50">≈ {valueText}</p>
       ) : (
-        <p className="mt-2.5 text-lg font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
+        <p className="mt-2 text-base font-semibold text-gray-200">{t('research.fairValueCard.noValue')}</p>
       )}
 
       {range ? (
         <p className="mt-1 text-sm tabular-nums text-gray-400" data-testid="fair-value-range">
           {t('research.fairValueCard.range', { low: money(range.low), high: money(range.high) })}
+          {!hasValue ? <>{' · '}<span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span></> : null}
         </p>
       ) : null}
       {margin !== null && livePrice !== null ? (
@@ -144,15 +148,17 @@ export function FairValueCard({
           {' · '}{sourceLabel}
         </p>
       ) : null}
-      <p className="mt-0.5 text-sm text-gray-500">
-        {reading.as_of
-          ? t('research.fairValueCard.asOf', { date: formatMarketDate(reading.as_of) })
-            + (ageText ? ` · ${ageText}` : '')
-          : t('research.fairValueCard.noDate')}
-      </p>
+      {hasValue || reading.as_of ? (
+        <p className="mt-0.5 text-sm text-gray-500">
+          {reading.as_of
+            ? t('research.fairValueCard.asOf', { date: formatMarketDate(reading.as_of) })
+              + (ageText ? ` · ${ageText}` : '')
+            : t('research.fairValueCard.noDate')}
+        </p>
+      ) : null}
 
       {estimated.length ? (
-        <p className="mt-1 text-sm leading-6 text-amber-200/90">
+        <p className="mt-1 text-sm leading-6 text-gray-300">
           {t('research.fairValueCard.estimatedInputs', { list: estimated.join(', ') })}
         </p>
       ) : null}
@@ -161,21 +167,6 @@ export function FairValueCard({
         <p className="mt-1 text-sm leading-6 text-amber-200/90" data-testid="fair-value-plausibility-warning">
           {t('research.fairValueCard.plausibilityWarning', { message: reading.plausibility_warning.message_es })}
         </p>
-      ) : null}
-
-      {!hasValue && reading.reason ? (
-        <p className="mt-2 text-sm leading-6 text-gray-400">
-          {t('research.fairValueCard.whyNoValue', { reason: reading.reason })}
-        </p>
-      ) : null}
-      {!hasValue && missing.length ? (
-        <p className="mt-1 text-sm leading-6 text-gray-400">
-          {t('research.fairValueCard.missingInputs', { list: missing.join(', ') })}
-        </p>
-      ) : null}
-
-      {!hasValue ? (
-        <p className="mt-1 text-sm leading-6 text-gray-500">{t('research.fairValueCard.noValueHint')}</p>
       ) : null}
 
       <span className="mt-1 flex flex-wrap gap-x-4">
