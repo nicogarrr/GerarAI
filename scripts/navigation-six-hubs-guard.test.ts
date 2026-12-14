@@ -101,7 +101,8 @@ test('barra inferior: su pestaña o ninguna, nunca una falsa (hubs sin pestaña)
   '/watchlist': ['/watchlist'],
   '/portfolio': ['/portfolio'],
   '/portfolio/intelligence': ['/portfolio'],
-  '/alerts': ['/portfolio'],
+  // Alertas: campana propia en cabecera; ninguna pestaña (no Cartera).
+  '/alerts': [],
   '/paper-trading': ['/portfolio'],
   '/propicks/estrategias': [],
   '/plan': [],
