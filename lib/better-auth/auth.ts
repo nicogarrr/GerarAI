@@ -314,6 +314,9 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             // Inicio configurable: spec v1:<vista>:<orden>:<ocultos>
             // (lib/home/home-layout); sin campo, orden por defecto.
             homeLayout: { type: 'string', required: false },
+            // Favoritos/recientes/comparador: spec v1|F:..|R:..|C:..
+            // (lib/search/saved-stocks-spec); sin campo, solo local.
+            savedStocks: { type: 'string', required: false },
         },
         // Autoservicio real: delete-user borra user, sessions y accounts de
         // Mongo. El endpoint publico NO acepta una sesion fresca como unica
