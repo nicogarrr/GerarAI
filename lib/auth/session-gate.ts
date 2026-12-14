@@ -1,3 +1,6 @@
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { isKnownRoute } from '../routing/known-routes.ts';
+
 /**
  * Qué rutas exigen cookie de sesión en el middleware.
  *
@@ -9,54 +12,39 @@
  * también cubre las páginas públicas y `/api/*` para que TODAS las
  * respuestas HTML lleven la CSP con nonce. La decisión de sesión es esta.
  *
- * La lista es de rutas AUTENTICADAS conocidas (primer segmento de cada
- * carpeta de `app/(root)/`), no de públicas: una ruta que no existe no
- * exige sesión, así Next responde su 404 real en vez de redirigir a
- * /sign-in (antes cualquier URL inventada expulsaba al visitante al login
- * y el 404 solo se veía con sesión). Añadir una página a `app/(root)/`
- * exige añadir su primer segmento aquí; el layout de `(root)` sigue
- * exigiendo sesión válida en servidor, así que olvidar el segmento no
- * abre la página, solo pierde el corte temprano del middleware.
+ * Solo se protege lo que EXISTE y no es público: una ruta desconocida no
+ * exige sesión, pasa al enrutador y Next responde su 404 real. Antes todo
+ * lo no listado redirigía a /sign-in (307), así que una URL inventada
+ * parecía una página privada y el 404 solo aparecía tras iniciar sesión
+ * (medido en producción 2026-12-14). El registro de rutas conocidas y su
+ * guard anti-desincronización viven en lib/routing/known-routes.ts.
  */
-const AUTHENTICATED_SEGMENTS = new Set([
-    'alerts',
-    'calendar',
-    'comparador',
-    'comunidad',
-    'corporate-actions',
-    'cripto',
-    'cuellos',
-    'dca',
-    'deals',
-    'discover',
-    'export',
-    'inicio',
-    'insider',
-    'inversores',
-    'knowledge',
-    'knowledge-graph',
-    'macro-calendar',
-    'mercados',
-    'moderacion',
-    'ownership',
-    'paper-trading',
-    'plan',
-    'politicos',
-    'portfolio',
-    'propicks',
-    'recomendaciones',
-    'research',
-    'risk',
-    'screener',
-    'screeners',
-    'search',
-    'security',
-    'settings',
-    'stocks',
-    'taxes',
-    'temas',
-    'track-record',
-    'watchlist',
+
+/**
+ * Páginas que no exigen sesión. Son las mismas que el antiguo `matcher`
+ * excluía del gating.
+ */
+const PUBLIC_PATHS = new Set([
+    '/',
+    '/precios',
+    '/metodologia',
+    '/help',
+    '/estado',
+    '/privacidad',
+    '/terminos',
+    // Enlazada desde privacidad y términos: sin esto el enlace legal
+    // expulsaba al visitante sin cuenta a /sign-in (auditoría r34).
+    '/cookies',
+    '/sign-in',
+    '/sign-up',
+    // Pantalla de estado tras el alta (autoSignIn=false) o el acceso
+    // rechazado: la cuenta pendiente/rechazada NUNCA tiene sesión, así que
+    // exigir cookie aquí la redirigía a /sign-in en bucle.
+    '/cuenta-pendiente',
+    '/forgot-password',
+    '/reset-password',
+    // RFC 9116: el canal de reporte responsable se lee sin sesion.
+    '/.well-known/security.txt',
 ]);
 
 export function requiresSession(pathname: string): boolean {
@@ -64,8 +52,13 @@ export function requiresSession(pathname: string): boolean {
     // rompería los clientes de API.
     if (pathname.startsWith('/api/')) return false;
     // Enlaces públicos con token (tesis /t/, lista compartida /l/): el
-    // token de la URL es la única credencial.
+    // token de la URL es la única credencial. Sin la exención de /l/, el
+    // enlace de lista compartida expulsaba a /sign-in a quien no tenía
+    // cuenta, aunque la página vive en (public) y se anuncia como pública.
     if (pathname.startsWith('/t/') || pathname.startsWith('/l/')) return false;
-    const segment = pathname.split('/')[1] ?? '';
-    return AUTHENTICATED_SEGMENTS.has(segment);
+    if (PUBLIC_PATHS.has(pathname)) return false;
+    // Ruta inexistente: no es una página privada, es un 404. Dejarla pasar
+    // para que Next responda app/not-found.tsx con su código real.
+    if (!isKnownRoute(pathname)) return false;
+    return true;
 }
