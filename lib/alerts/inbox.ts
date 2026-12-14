@@ -1,5 +1,5 @@
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
-import { parseOpenAlertsCount, type OpenAlertsCount } from '@/lib/alerts/badge';
+import { actionableCount, parseOpenAlertsCount, type OpenAlertsCount } from '@/lib/alerts/badge';
 
 export const INBOX_PAGE_SIZE = 15;
 
@@ -18,7 +18,7 @@ export type AlertInbox = {
 };
 
 export function inboxSize(page: AlertInboxMeta): number {
-    return page.priorityOnly ? page.openCount.critical + page.openCount.high : page.total;
+    return page.priorityOnly ? actionableCount(page.openCount) : page.total;
 }
 
 export function parseInboxPage(value: unknown, length: number): AlertInboxMeta | null {

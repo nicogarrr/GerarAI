@@ -493,6 +493,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         // memoria: las recargas de fondo tras una mutación no deben
         // resucitar el dato viejo por encima del fresco.
         let cachedShown = staleRef.current;
+        // Al entrar desde otra pantalla su campana puede traer un total
+        // anterior. Una muestra, copia local o error no lo confirman.
+        if (!initialLoadStarted.current) publishInboxCount(null);
         if (!initialLoadStarted.current && userId) {
             const cached = readCachedAlertsOverview(cache, userId);
             if (cached) {

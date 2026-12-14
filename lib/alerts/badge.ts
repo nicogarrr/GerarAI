@@ -16,7 +16,7 @@ export type OpenAlertsCount = {
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
 
 function nonNegativeInt(value: unknown): number | null {
-    return typeof value === 'number' && Number.isInteger(value) && value >= 0
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
         ? value
         : null;
 }
@@ -39,32 +39,28 @@ export function parseOpenAlertsCount(value: unknown): OpenAlertsCount | null {
     return { open, ...counts };
 }
 
-/**
- * Texto del badge: solo lo accionable (críticas + altas del triaje).
- * Contar todas las abiertas —miles de medium/low/info ya decaídas por
- * edad— dejaba un «99+» permanente que no discrimina nada (auditoría
- * 2026-12-14: 4.953 abiertas). Sin críticas ni altas no hay badge; el
- * desglose completo sigue en el título/lector de pantalla
- * (severitySummary) y en la lista de /alerts.
- */
-export function badgeLabel(count: OpenAlertsCount | null): string | null {
-    if (!count) return null;
-    const actionable = count.critical + count.high;
-    if (actionable <= 0) return null;
-    return actionable > 99 ? '99+' : String(actionable);
+/** Mismo filtro que la bandeja del servidor, antes de paginar. */
+export function actionableCount(count: OpenAlertsCount): number {
+    return count.critical + count.high;
 }
 
-/**
- * Resumen discriminado por severidad para lector de pantalla y título:
- * solo severidades presentes, en orden de importancia. El total nunca se
- * etiqueta como crítico si solo una parte lo es.
- */
+/** Tres cifras aún caben en la campana. El nombre accesible y la
+ * bandeja conservan el número exacto incluso al abreviar la insignia. */
+export function badgeLabel(count: OpenAlertsCount | null): string | null {
+    if (!count) return null;
+    const actionable = actionableCount(count);
+    if (actionable <= 0) return null;
+    return actionable > 999 ? '999+' : String(actionable);
+}
+
+/** Desglose de TODAS las abiertas, no solo las prioritarias de esta página. */
 export function severitySummary(
     count: OpenAlertsCount,
     label: (severity: (typeof SEVERITIES)[number]) => string,
+    format: (value: number) => string = String,
 ): string {
     return SEVERITIES
         .filter((severity) => count[severity] > 0)
-        .map((severity) => `${label(severity)} ×${count[severity]}`)
+        .map((severity) => `${label(severity)} ×${format(count[severity])}`)
         .join(' · ');
 }

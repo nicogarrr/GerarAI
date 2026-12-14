@@ -15,6 +15,7 @@ describe('parseOpenAlertsCount', () => {
     expect(parseOpenAlertsCount({ open: -1 })).toBeNull();
     expect(parseOpenAlertsCount({ open: 1.5, critical: 1 })).toBeNull();
     expect(parseOpenAlertsCount('6')).toBeNull();
+    expect(parseOpenAlertsCount({ open: 2 ** 53, high: 2 ** 53 })).toBeNull();
   });
 });
 
@@ -26,7 +27,9 @@ describe('badgeLabel', () => {
     expect(badgeLabel({ open: 4953, critical: 0, high: 0, medium: 700, low: 2000, info: 2253 })).toBeNull();
     expect(badgeLabel({ open: 3, critical: 0, high: 1, medium: 2, low: 0, info: 0 })).toBe('1');
     expect(badgeLabel({ open: 743, critical: 1, high: 2, medium: 700, low: 40, info: 0 })).toBe('3');
-    expect(badgeLabel({ open: 500, critical: 60, high: 50, medium: 390, low: 0, info: 0 })).toBe('99+');
+    expect(badgeLabel({ open: 500, critical: 60, high: 50, medium: 390, low: 0, info: 0 })).toBe('110');
+    expect(badgeLabel({ open: 1000, critical: 1, high: 998, medium: 1, low: 0, info: 0 })).toBe('999');
+    expect(badgeLabel({ open: 1000, critical: 1, high: 999, medium: 0, low: 0, info: 0 })).toBe('999+');
   });
 });
 
