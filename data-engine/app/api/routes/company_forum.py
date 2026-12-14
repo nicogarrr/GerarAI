@@ -23,6 +23,10 @@ class ForumPostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     body: str = Field(min_length=1, max_length=280)
     reply_to: PostId | None = None
+    # P6: vínculo opcional a tesis publicada de la empresa y/o evidencia.
+    thesis_version_id: PostId | None = None
+    evidence_url: str | None = Field(default=None, max_length=500)
+    attach_thesis: bool = False
 
 
 class ForumReportIn(BaseModel):
@@ -54,6 +58,8 @@ class ForumPost(ForumPreview):
     voted: bool
     author_points: int
     author_level: str
+    thesis_version: int | None = None
+    evidence_url: str | None = None
 
 
 class ForumFeed(BaseModel):
@@ -119,6 +125,8 @@ class ForumHubPost(BaseModel):
     helpful: int
     author_points: int
     author_level: str
+    thesis_version: int | None = None
+    evidence_url: str | None = None
 
 
 class ForumHubActive(BaseModel):
@@ -174,7 +182,8 @@ def forum_feed(ticker: str, before: int | None = Query(None, gt=0, le=2_147_483_
 
 @router.post("/{ticker}/posts", status_code=201, response_model=ForumPost)
 def forum_publish(ticker: str, payload: ForumPostIn, db: Session = Depends(get_db)) -> dict:
-    return _run(forum.publish, db, ticker, payload.body, payload.reply_to)
+    return _run(forum.publish, db, ticker, payload.body, payload.reply_to,
+                payload.thesis_version_id, payload.evidence_url, payload.attach_thesis)
 
 
 @router.delete("/{ticker}/posts/{post_id}")
