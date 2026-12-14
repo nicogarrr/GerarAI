@@ -58,11 +58,30 @@ const VERDICT_BADGE: Record<Recommendation['verdict'], string> = {
   sin_base: 'bg-gray-500/15 text-gray-400 ring-gray-500/30',
 };
 
-/** Ranking por puntuación (sin base al final), desempate por confianza y ticker. */
-export function sortRecommendations<T extends Pick<Recommendation, 'ticker' | 'score' | 'confidence'>>(items: T[]): T[] {
+/** Valor justo no publicable: ni potencial ni puntos de valoración son
+ *  señal decisoria (defensa frente a respuestas cacheadas del motor). */
+export function valuationNotPublishable(
+  rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value'>,
+): boolean {
+  return rec.confidence_cap_reason === 'not_publishable' || rec.fair_value?.publishable === false;
+}
+
+/** Puntuación decisoria: sin los puntos de valoración si el valor justo
+ *  no es publicable (el motor ya no los suma; esto corrige respuestas
+ *  antiguas/cacheadas que aún traen el 35/35). */
+export function decisionScore(rec: RankingItem): number | null {
+  if (rec.score === null) return null;
+  if (!valuationNotPublishable(rec)) return rec.score;
+  return Math.max(0, rec.score - (rec.score_components?.valoracion ?? 0));
+}
+
+/** Ranking por puntuación decisoria; lo no publicable va tras lo
+ *  publicable (orientación, no decisión), sin base al final. */
+export function sortRecommendations(items: RankingItem[]): RankingItem[] {
   return [...items].sort(
     (a, b) =>
-      (b.score ?? -1) - (a.score ?? -1) ||
+      Number(valuationNotPublishable(a)) - Number(valuationNotPublishable(b)) ||
+      (decisionScore(b) ?? -1) - (decisionScore(a) ?? -1) ||
       b.confidence - a.confidence ||
       a.ticker.localeCompare(b.ticker),
   );
@@ -163,6 +182,8 @@ export function RecommendationsRanking({
               ? t('recommendations.row.capNotPublishable')
               : null;
         const mainGap = rec.missing_data.length > 0 ? stripMissingTag(rec.missing_data[0]) : null;
+        const notPublishable = valuationNotPublishable(rec);
+        const shownScore = decisionScore(rec);
         return (
           <li
             key={rec.ticker}
@@ -188,14 +209,14 @@ export function RecommendationsRanking({
                 <span className="text-xs text-gray-400">{t('recommendations.row.inWatchlist')}</span>
               ) : null}
               <span className="ml-auto text-sm font-semibold text-gray-50">
-                {rec.score !== null
-                  ? t('recommendations.row.scoreLabel', { score: rec.score, max: rec.score_max })
+                {shownScore !== null
+                  ? t('recommendations.row.scoreLabel', { score: shownScore, max: rec.score_max })
                   : t('recommendations.row.noScore')}
               </span>
               {/* Potencial (V-P)/P solo dentro de la banda 0,2x-5x del
                   motor ([-80 %, +400 %]): un +2.606 % de una respuesta
                   antigua/cacheada no se pinta como señal. */}
-              {rec.upside_pct !== null && rec.upside_pct >= -0.8 && rec.upside_pct <= 4 ? (
+              {!notPublishable && rec.upside_pct !== null && rec.upside_pct >= -0.8 && rec.upside_pct <= 4 ? (
                 <span className="text-sm text-gray-300">
                   {fmt.formatPercent(rec.upside_pct, { digits: 1, signDisplay: 'always' })}{' '}
                   {t('recommendations.row.vsFairValue')}
@@ -223,15 +244,15 @@ export function RecommendationsRanking({
                 t('recommendations.row.coverageUnavailable')
               )}
             </p>
-            {rec.score !== null && Object.keys(components).length > 0 ? (
+            {shownScore !== null && Object.keys(components).length > 0 ? (
               <div className="mt-3">
                 <div
                   className="flex h-2 w-full overflow-hidden rounded-full bg-gray-800"
                   role="img"
-                  aria-label={`${rec.score}/${rec.score_max}`}
+                  aria-label={`${shownScore}/${rec.score_max}`}
                 >
                   {SCORE_BLOCK_ORDER.map((block) => {
-                    const points = components[block] ?? 0;
+                    const points = notPublishable && block === 'valoracion' ? 0 : components[block] ?? 0;
                     if (points <= 0) return null;
                     return (
                       <span
@@ -246,7 +267,10 @@ export function RecommendationsRanking({
                 <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs leading-relaxed text-gray-400">
                   {SCORE_BLOCK_ORDER.map((block) => (
                     <span key={block} className="whitespace-nowrap">
-                      {blockLabels[block]} {components[block] ?? 0}/{SCORE_BLOCK_MAX[block]}
+                      {blockLabels[block]}{' '}
+                      {notPublishable && block === 'valoracion'
+                        ? t('recommendations.row.valuationNotPublishable')
+                        : `${components[block] ?? 0}/${SCORE_BLOCK_MAX[block]}`}
                     </span>
                   ))}
                 </p>
