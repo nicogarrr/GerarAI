@@ -1,29 +1,28 @@
 import Link from 'next/link';
 
-import { getMarketIndicesResult } from '@/lib/actions/market.actions';
-import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
+import { MarketSnapshotGrid } from '@/components/market/MarketSnapshotGrid';
 import { InfoTip } from '@/components/ui/info-tip';
-import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 
 /**
- * Contexto de mercado del inicio, tras «Qué ha cambiado». Cabecera mínima:
- * título, una sola (i) con el detalle y enlace al screener con área; la
- * fuente y el corte van visibles en el pie de la rejilla compartida.
- * táctil de 44 px. Sin frases explicativas (ruido, Nicolás 2026-12-13):
- * cada índice lleva su fecha y hora de corte junto al nombre.
+ * Contexto de mercado del inicio, tras «Qué ha cambiado». Misma foto que
+ * Explorar y Mercados (`getLiveMarketGroup('indice')`, Yahoo Finance):
+ * antes leía la vela diaria del backend y el S&P 500 podía contradecir a
+ * Mercados en la misma visita. La hora de la foto y la del proveedor van
+ * visibles; el porqué, tras la (i).
  */
 export default async function HomeMarketStrip() {
-    const [t, fmt, locale, result] = await Promise.all([
+    const [t, fmt, snapshot] = await Promise.all([
         getT(),
         getFormat(),
-        getLocale(),
-        getMarketIndicesResult(),
+        getLiveMarketGroup('indice').catch(() => null),
     ]);
 
     return (
         <section aria-labelledby="home-market-title" className="min-w-0">
             <div className="mb-1 flex items-center justify-between gap-x-3">
-                <h2 id="home-market-title" className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <h2 id="home-market-title" className="flex min-w-0 flex-wrap items-center gap-x-1">
                     <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
                         {t('home.market.title')}
                     </span>
@@ -37,7 +36,7 @@ export default async function HomeMarketStrip() {
                 </Link>
             </div>
 
-            <MarketIndicesGrid error={result.error} fmt={fmt} indices={result.data} locale={locale} t={t} />
+            <MarketSnapshotGrid fmt={fmt} snapshot={snapshot} t={t} />
         </section>
     );
 }
