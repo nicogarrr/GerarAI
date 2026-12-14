@@ -341,7 +341,9 @@
                   "price_below",
                   "price_change",
                   "news",
-                  "earnings"
+                  "earnings",
+                  "ma_cross",
+                  "combined"
                 ],
                 "type": "string"
               },
@@ -398,6 +400,18 @@
               }
             ],
             "title": "Snoozed Until"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
           },
           "ticker": {
             "anyOf": [
@@ -15259,12 +15273,15 @@
               "price_below",
               "price_change",
               "news",
-              "earnings"
+              "earnings",
+              "ma_cross",
+              "combined"
             ],
             "title": "Alert Type",
             "type": "string"
           },
           "operator": {
+            "default": "==",
             "enum": [
               ">",
               "<",
@@ -15274,6 +15291,18 @@
             ],
             "title": "Operator",
             "type": "string"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
           },
           "ticker": {
             "maxLength": 20,
@@ -15290,14 +15319,13 @@
                 "type": "string"
               }
             ],
+            "default": 1,
             "title": "Value"
           }
         },
         "required": [
           "ticker",
-          "alert_type",
-          "operator",
-          "value"
+          "alert_type"
         ],
         "title": "ManualAlertCreate",
         "type": "object"
