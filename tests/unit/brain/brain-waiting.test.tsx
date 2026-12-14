@@ -26,7 +26,7 @@ vi.mock('react-markdown', () => ({ default: ({ children }: { children: string })
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
 
 async function openPanel() {
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
     await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 }
 
