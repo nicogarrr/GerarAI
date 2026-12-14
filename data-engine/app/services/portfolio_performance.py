@@ -1,0 +1,192 @@
+"""TWRR frente a MWRR/XIRR sobre el tramo continuo de instantáneas.
+
+Patrón de los comparables (Wealthfolio/LibreFolio/Portfolio Performance,
+ver docs de huecos): enseñar las dos rentabilidades lado a lado.
+
+- TWRR (time-weighted): encadena los ``daily_return`` ya persistidos, que
+  excluyen los flujos externos ((NAV - flujo) / NAV previo - 1). Mide la
+  gestión, no cuándo entró el dinero.
+- MWRR/XIRR (money-weighted): TIR de los flujos del inversor (NAV inicial
+  como salida, aportaciones como salida, retiradas y NAV final como
+  entrada), con cada flujo fechado en su instantánea (la convención que ya
+  usa ``daily_return``: flujo al final del intervalo). Mide la experiencia
+  del dinero que entró.
+- Efecto timing = MWRR - TWRR anualizado: positivo si aportar cuando se
+  aportó ayudó frente a estar siempre invertido.
+
+Sin dependencias nuevas: XIRR por bisección sobre una rejilla de tasas.
+Nada se inventa: sin tramo continuo, con divisa base cambiante, con flujos
+ambiguos o con NAV inicial no positivo, el MWRR va a None con su motivo.
+La anualización exige >= 30 días; por debajo, anualizar un tramo corto
+inflaría la cifra y el timing no sería comparable.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from datetime import date
+from typing import Any
+
+MIN_DAYS_TO_ANNUALIZE = 30
+_DAYS_PER_YEAR = 365.25
+
+# Metadatos que invalidan la lectura de flujos del intervalo.
+_FLOW_BLOCKERS = (
+    "ambiguous_external_flows",
+    "manual_cash_change",
+    "unexplained_cash_delta",
+    "twr_blocked_by_gap_flows",
+    "twr_blocked_by_scope_change",
+    "positions_only",
+)
+
+
+def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
+    """TIR anual (ACT/365.25) de flujos fechados; None si no hay raíz.
+
+    Busca el primer cambio de signo del VAN en una rejilla creciente de
+    tasas y bisecta. Con flujos mixtos puede haber varias raíces: se
+    devuelve la menor mayor que -100 %, que es la lectura conservadora.
+    """
+    flows = [(day, float(amount)) for day, amount in cashflows if amount]
+    if len(flows) < 2:
+        return None
+    flows.sort(key=lambda item: item[0])
+    origin = flows[0][0]
+    if flows[-1][0] == origin:
+        return None
+    if not (any(amount < 0 for _, amount in flows) and any(amount > 0 for _, amount in flows)):
+        return None
+
+    def npv(rate: float) -> float:
+        return sum(
+            amount / (1.0 + rate) ** ((day - origin).days / _DAYS_PER_YEAR)
+            for day, amount in flows
+        )
+
+    grid = [-0.9999, -0.99, -0.9, -0.5, -0.25, 0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
+    previous_rate, previous_value = grid[0], npv(grid[0])
+    for rate in grid[1:]:
+        value = npv(rate)
+        if value == 0.0:
+            return rate
+        if (previous_value < 0) != (value < 0):
+            low, high, low_value = previous_rate, rate, previous_value
+            for _ in range(200):
+                mid = (low + high) / 2
+                mid_value = npv(mid)
+                if (low_value < 0) == (mid_value < 0):
+                    low, low_value = mid, mid_value
+                else:
+                    high = mid
+            return (low + high) / 2
+        previous_rate, previous_value = rate, value
+    return None
+
+
+def _annualize(cumulative: float | None, days: int) -> float | None:
+    if cumulative is None or days < MIN_DAYS_TO_ANNUALIZE or cumulative <= -1.0:
+        return None
+    return (1.0 + cumulative) ** (_DAYS_PER_YEAR / days) - 1.0
+
+
+def performance_from_segment(
+    segment: Sequence[Any],
+    returns: Sequence[float],
+) -> dict[str, Any]:
+    """Bloque TWRR/MWRR del tramo continuo (base incluida en ``segment``).
+
+    ``segment[0]`` es la foto base y ``returns`` los retornos de las fotos
+    siguientes, en el mismo orden. Cada fila expone ``snapshot_date``,
+    ``total_value_base``, ``net_external_flow_base``, ``base_currency`` y
+    ``metadata_`` (PortfolioDailySnapshot o un doble con esos atributos).
+    """
+    result: dict[str, Any] = {
+        "status": "insufficient_data",
+        "reason": None,
+        "start_date": None,
+        "end_date": None,
+        "days": None,
+        "base_currency": None,
+        "twrr_cumulative": None,
+        "twrr_annualized": None,
+        "mwrr_xirr": None,
+        "timing_effect": None,
+        "net_external_flow_base": None,
+        "method": "twrr_chain_vs_xirr_snapshot_flows_v1",
+    }
+    if len(segment) < 2 or not returns:
+        result["reason"] = "sin_tramo_continuo"
+        return result
+
+    if len(segment) == len(returns):
+        # Sin foto base: el primer retorno encadena contra una foto que no
+        # esta en el tramo; el TWRR acumulado vale, el XIRR no tiene NAV
+        # inicial fechado y no se inventa.
+        wealth = 1.0
+        for ret in returns:
+            wealth *= 1.0 + float(ret)
+        result.update(
+            status="ok",
+            reason="sin_foto_base",
+            end_date=segment[-1].snapshot_date.isoformat(),
+            base_currency=segment[-1].base_currency,
+            twrr_cumulative=wealth - 1.0,
+        )
+        return result
+    base, end = segment[0], segment[-1]
+    days = (end.snapshot_date - base.snapshot_date).days
+    result.update(
+        start_date=base.snapshot_date.isoformat(),
+        end_date=end.snapshot_date.isoformat(),
+        days=days,
+        base_currency=base.base_currency,
+    )
+    if days <= 0:
+        result["reason"] = "tramo_sin_duracion"
+        return result
+
+    wealth = 1.0
+    for ret in returns:
+        wealth *= 1.0 + float(ret)
+    twrr_cumulative = wealth - 1.0
+    twrr_annualized = _annualize(twrr_cumulative, days)
+    result["twrr_cumulative"] = twrr_cumulative
+    result["twrr_annualized"] = twrr_annualized
+
+    if any(row.base_currency != base.base_currency for row in segment):
+        result["reason"] = "divisa_base_cambiante"
+        return result
+    if any((row.metadata_ or {}).get(key) for row in segment[1:] for key in _FLOW_BLOCKERS):
+        result["reason"] = "flujos_ambiguos"
+        return result
+    base_nav = float(base.total_value_base)
+    end_nav = float(end.total_value_base)
+    if not (math.isfinite(base_nav) and math.isfinite(end_nav)) or base_nav <= 0:
+        result["reason"] = "nav_inicial_no_positivo"
+        return result
+
+    flows: list[tuple[date, float]] = [(base.snapshot_date, -base_nav)]
+    net_flow = 0.0
+    for row in segment[1:]:
+        flow = float(row.net_external_flow_base or 0)
+        net_flow += flow
+        if flow:
+            flows.append((row.snapshot_date, -flow))
+    flows.append((end.snapshot_date, end_nav))
+    result["net_external_flow_base"] = net_flow
+
+    if days < MIN_DAYS_TO_ANNUALIZE:
+        result["status"] = "ok"
+        result["reason"] = "tramo_corto_sin_anualizar"
+        return result
+    mwrr = xirr(flows)
+    if mwrr is None:
+        result["reason"] = "xirr_sin_raiz"
+        return result
+    result["status"] = "ok"
+    result["mwrr_xirr"] = mwrr
+    if twrr_annualized is not None:
+        result["timing_effect"] = mwrr - twrr_annualized
+    return result
