@@ -104,7 +104,7 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
                     {saving ? t('settings.common.saving') : t('settings.common.save')}
                 </DisabledButton>
             </div>
-            {error ? <p id="base-currency-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
+            {error ? <p id="base-currency-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-gray-400">{error}</p> : null}
             <details className="text-xs text-gray-400">
                 <summary className="min-h-11 cursor-pointer py-3 text-teal-300">{t('settings.currency.howTitle')}</summary>
                 <p className="pb-2 leading-relaxed">
