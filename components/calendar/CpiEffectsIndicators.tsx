@@ -25,7 +25,7 @@ function CpiEffectsTableBlock({ table, ti = esT, formatValue }: {
         <div className="mt-4">
             <h3 className="text-base font-semibold text-gray-100">{ti(titleKey)}</h3>
             {table.status === 'unavailable' ? (
-                <p className="mt-1 text-xs text-amber-300">{ti('calendar.macro.cpiEffectsTableUnavailable')}</p>
+                <p className="mt-1 text-xs text-gray-400">{ti('calendar.macro.cpiEffectsTableUnavailable')}</p>
             ) : (
             <ul className="mt-2 divide-y divide-gray-800 rounded-xl border border-gray-800">
                 {CATEGORIES.map((category) => {
@@ -73,8 +73,8 @@ export function CpiEffectsSection({ data, ti = esT, formatValue, formatMonth }: 
                     ))}
                 </>
             )}
-            {data?.status === 'partial' ? <p role="status" className="mt-2 text-xs text-amber-300">{ti('calendar.macro.cpiEffectsPartial')}</p> : null}
-            {period && (data?.stale === true || data?.status === 'desfasado') ? <p role="status" className="mt-2 text-xs text-amber-300">{ti('calendar.macro.cpiEffectsStale')}</p> : null}
+            {data?.status === 'partial' ? <p role="status" className="mt-2 text-xs text-gray-400">{ti('calendar.macro.cpiEffectsPartial')}</p> : null}
+            {period && (data?.stale === true || data?.status === 'desfasado') ? <p role="status" className="mt-2 text-xs text-gray-400">{ti('calendar.macro.cpiEffectsStale')}</p> : null}
             {data !== null && data.atribucion ? (
                 <p lang="es" className="mt-2 text-xs text-gray-400">{data.atribucion}</p>
             ) : null}
