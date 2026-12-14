@@ -317,7 +317,7 @@ function CompanyCard({
                                 {margin ? (
                                     <Explained className="text-base font-bold tabular-nums text-gray-100" explanation={t('research.marginTitle')}>
                                         {t('research.margin', {
-                                            pct: fmt.formatPercent(margin.value, { digits: 1, signDisplay: 'always' }),
+                                            pct: `${margin.capped ? '≤ ' : ''}${fmt.formatPercent(margin.displayValue, { digits: 1, signDisplay: 'always' })}`,
                                         })}
                                         {margin.indicative ? ` · ${t('research.marginIndicative')}` : ''}
                                     </Explained>
@@ -468,7 +468,14 @@ async function PricedCompanyGrid({
     locale: Locale;
     datedPromise: Promise<DatedMap>;
 }) {
-    const dated = await datedPromise.catch((): DatedMap => ({}));
+    // Presupuesto propio: el esqueleto de precio no puede quedar eterno si
+    // el lote de cierres se cuelga (móvil 14-dic: >15 s en el registro).
+    // Pasado el plazo la tarjeta declara precio N/D; la lectura sigue en
+    // vuelo y calienta la caché para la siguiente carga.
+    const dated = await Promise.race([
+        datedPromise.catch((): DatedMap => ({})),
+        new Promise<DatedMap>((resolve) => { setTimeout(() => resolve({}), 8_000); }),
+    ]);
     return <CompanyGrid dated={dated} fmt={fmt} locale={locale} rows={rows} t={t} />;
 }
 
