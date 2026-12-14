@@ -24,8 +24,13 @@ from collections.abc import Iterable
 # tapar el de las lecturas. El resto cae en el defecto de 5 s, que es
 # el umbral historico de "peticion lenta" de pool_probe.
 _BUDGETS_MS: tuple[tuple[str, float], ...] = (
+    # Salud: sonda de orquestación; si tarda >1 s p95 algo va mal aunque
+    # responda «ok». El detalle de fuentes es lectura local/Redis.
+    ("/api/health", 1_000.0),
+    ("/api/data-sources", 2_000.0),
     ("/api/data-health", 2_000.0),
     ("/api/portfolio", 2_500.0),
+    ("/api/watchlist", 2_500.0),
     ("/api/markets", 2_500.0),
     ("/api/search", 3_000.0),
     ("/api/research", 4_000.0),
@@ -40,7 +45,15 @@ def budget_for_route(template: str) -> float:
     path = template.split(" ", 1)[-1] if " " in template else template
     best: tuple[int, float] | None = None
     for prefix, budget in _BUDGETS_MS:
-        if path.startswith(prefix) and (best is None or len(prefix) > best[0]):
+        # Frontera de segmento (P12): «/api/portfolio» no debe casar con
+        # «/api/portfolios-x» ni «/api/chat» con «/api/chatbot»; el
+        # prefijo casa exacto o seguido de «/» o de parámetro «{...}».
+        if not path.startswith(prefix):
+            continue
+        rest = path[len(prefix):]
+        if rest and rest[0] not in "/{":
+            continue
+        if best is None or len(prefix) > best[0]:
             best = (len(prefix), budget)
     return best[1] if best else DEFAULT_BUDGET_MS
 
