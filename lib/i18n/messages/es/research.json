@@ -369,6 +369,49 @@
     "back": "Volver a Research",
     "link": "Cómo acertamos"
   },
+    "decisionLedger": {
+      "title": "Libro de decisiones: qué dijimos y qué pasó",
+      "description": "Tesis publicadas, cambios de veredicto de la recomendación y veredictos de expertos, evaluados a 30, 90 y 365 días frente a {benchmark}.",
+      "method": "Entrada: primer cierre en o tras el día de la decisión. Horizonte: primer cierre al vencer. El exceso frente a SPY solo se calcula en USD, con las mismas fechas y base de precios. La recomendación entra solo cuando cambia su veredicto; la convicción solo se muestra si la fuente la declaró.",
+      "biasesTitle": "Sesgos de esta muestra",
+      "bias": {
+        "survivorship": "Supervivencia: las empresas que dejaron de cotizar pueden no tener precio de salida y quedan fuera del resultado.",
+        "lookahead": "Fuga temporal: la fecha de una tesis es la de su versión, no siempre la de publicación; por eso la entrada usa el primer cierre posterior.",
+        "selection": "Selección: solo entran tesis publicadas, cambios de veredicto y veredictos de expertos; no es todo lo que se analizó.",
+        "overlap": "Solape: decisiones cercanas de la misma empresa comparten ventana; la muestra no son observaciones independientes.",
+        "benchmark_currency": "Benchmark: el exceso frente a SPY solo vale en USD; en otra divisa se muestra el retorno sin comparar."
+      },
+      "type": {
+        "thesis": "Tesis",
+        "recommendation": "Recomendación",
+        "expert": "Expertos"
+      },
+      "stance": {
+        "attractive": "Atractiva",
+        "watch": "Vigilar",
+        "expensive": "Cara",
+        "estudiar": "Estudiar",
+        "vigilar": "Vigilar",
+        "no_prioritaria": "No prioritaria",
+        "sin_base": "Sin base",
+        "positive": "Positivo",
+        "negative": "Negativo",
+        "neutral": "Neutral"
+      },
+      "draft": "borrador",
+      "conviction": "Convicción {value}",
+      "matured": "{days} d: {samples} evaluadas",
+      "pending": "Aún no vence el primer horizonte; el primer resultado llega el {date}.",
+      "empty": "Todavía no hay decisiones registradas. El libro se llena con tesis publicadas, cambios de veredicto y veredictos de expertos.",
+      "unavailable": "No se pudo cargar el libro de decisiones. No es un cero: es un fallo de lectura.",
+      "detail": "Qué dijimos: tesis, disenso e invalidación",
+      "dissent": "Disenso",
+      "invalidation": "Se invalida si",
+      "citations": "Citas",
+      "price": "Precio al decidir: {price} {currency} · {benchmark}: {benchmarkPrice}",
+      "excessHint": "Exceso frente a {benchmark}",
+      "outcome": "{days} días: retorno {realized}, exceso frente a {benchmark} {excess}"
+    },
   "thesisDecision": {
     "priceAtThesis": "Precio al {date}",
     "priceThesis": "Precio de la tesis",
