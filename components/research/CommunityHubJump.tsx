@@ -41,8 +41,8 @@ export function CommunityHubJump() {
       <label className="text-sm font-medium text-gray-200" htmlFor="community-ticker">
         {t('research.forum.hubJumpLabel')}
       </label>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <div className="w-64 max-w-full">
+      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+        <div className="w-full min-w-0 flex-1">
           <TickerSearchInput
             id="community-ticker"
             ariaLabel={t('research.forum.hubJumpLabel')}
@@ -58,7 +58,7 @@ export function CommunityHubJump() {
           />
         </div>
         <button
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700"
+          className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 sm:w-auto"
           type="submit"
         >
           {t('research.forum.hubJumpAction')}

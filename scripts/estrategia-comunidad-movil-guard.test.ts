@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const source = (p: string) => readFileSync(p, 'utf8');
+
+// Estrategia + Comunidad + barra inferior en movil (2026-12-14): la pagina
+// no se titula «auditadas» mientras declara que no hay auditoria (falta la
+// serie DTB3; no se inventa ninguna rentabilidad comparable), los vacios
+// dicen que falta y cual es la siguiente accion sin enlaces flotantes, y la
+// barra inferior no enciende una pestaña falsa fuera de las cinco.
+test('Estrategia no se titula auditadas sin auditoria y el vacio es util', () => {
+  const es = JSON.parse(source('lib/i18n/messages/es/propicks.json')).audit;
+  assert.doesNotMatch(es.title, /auditad/i);
+  assert.match(es.emptyMissing, /DTB3/);
+  const page = source('app/(root)/propicks/estrategias/page.tsx');
+  assert.match(page, /<HubChildren hubHref="\/propicks\/estrategias" compact \/>/);
+  assert.match(page, /data-testid="audit-empty"/);
+  // Que aparecera cuando exista la auditoria + una sola accion en chip.
+  assert.match(page, /propicks\.audit\.emptyHint/);
+  assert.match(page, /min-h-11 w-full[^"]*rounded-lg border[^"]*\/propicks\?tab=backtest|href="\/propicks\?tab=backtest"/);
+  // Tabla comparativa: scroll horizontal con celdas sin partir en movil.
+  assert.match(page, /min-w-\[640px\][^"]*tabular-nums/);
+  assert.match(page, /whitespace-nowrap py-1\.5/);
+});
+
+test('Comunidad vacia: (i) unica, siguiente accion y salto al foro sin flotar', () => {
+  const page = source('app/(root)/comunidad/page.tsx');
+  // La descripcion va tras la (i) del titulo, no como parrafo en linea.
+  assert.doesNotMatch(page, /descriptionMode="inline"/);
+  assert.match(page, /<HubChildren hubHref="\/comunidad" compact \/>/);
+  // Pueblo vacio con accion concreta (username / watchlist / descubrir).
+  assert.match(page, /data-testid="community-quiet-actions"/);
+  assert.match(page, /research\.forum\.chooseUsername/);
+  assert.match(page, /ACTION_CHIP/);
+  const jump = source('components/research/CommunityHubJump.tsx');
+  assert.match(jump, /flex flex-col gap-2 sm:flex-row/);
+  assert.doesNotMatch(jump, /w-64/);
+});
+
+test('barra inferior: ninguna pestaña falsa fuera de las cinco', () => {
+  const constants = source('lib/constants.ts');
+  assert.doesNotMatch(constants, /MOBILE_TAB_FOR_HUB/);
+  const bottomNav = source('components/layout/BottomNav.tsx');
+  assert.match(bottomNav, /ninguna va activa, nunca una falsa/);
+  // Sin ambar en estas superficies.
+  for (const src of [
+    source('app/(root)/propicks/estrategias/page.tsx'),
+    source('app/(root)/comunidad/page.tsx'),
+    bottomNav,
+  ]) assert.doesNotMatch(src, /amber/);
+});
