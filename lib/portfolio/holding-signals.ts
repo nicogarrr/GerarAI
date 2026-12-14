@@ -158,3 +158,24 @@ export function fairValueGapPercent(
     if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
     return ((fair.value - major) / major) * 100;
 }
+
+/**
+ * Cobertura de valor justo con denominador único y declarado, para que
+ * Cartera e Inicio cuenten lo mismo: símbolos únicos con cantidad > 0
+ * (o sin cantidad registrada), sin caja y sin contar dos veces las filas
+ * duplicadas de una misma empresa en varias carteras. El numerador es
+ * cuántos de esos símbolos tienen valor justo publicado; nunca se
+ * inventa un valor justo para completar la fracción.
+ */
+export function fairValueCoverage(
+    holdings: readonly { symbol: string; quantity?: number | null }[],
+    fairValues: Record<string, HoldingFairValue> | null | undefined,
+): { withFairValue: number; total: number; missing: string[] } {
+    const symbols = [...new Set(
+        holdings
+            .filter((holding) => holding.quantity === undefined || holding.quantity === null || holding.quantity > 0)
+            .map((holding) => holding.symbol.toUpperCase()),
+    )].sort();
+    const missing = symbols.filter((symbol) => !fairValues?.[symbol]);
+    return { withFairValue: symbols.length - missing.length, total: symbols.length, missing };
+}
