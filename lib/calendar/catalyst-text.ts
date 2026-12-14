@@ -83,3 +83,29 @@ export function catalystActionTitle(title: string, locale: Locale): string {
   if (locale !== 'en') return title;
   return Object.hasOwn(ACTIONS_EN, title) ? ACTIONS_EN[title] : title;
 }
+
+/**
+ * Detalle de un catalizador partido en lo que aporta en la lista (hora,
+ * BPA estimado, importe, fecha de pago, ratio) y la explicación larga
+ * (cómo se calcula el plazo 10-Q/10-K, categoría del emisor, fecha
+ * aproximada de emisores 52/53), que va a la viñeta (i) del evento.
+ * Ningún trozo se pierde: visible + info = detalle íntegro.
+ */
+export function catalystDetailParts(
+  event: Pick<CatalystEvent, 'type' | 'detail'>,
+  locale: Locale,
+): { visible: string | null; info: string | null } {
+  const detail = catalystDetailText(event, locale);
+  if (!detail) return { visible: null, info: null };
+  const separator = event.type === 'filing_deadline' ? '; ' : event.type === 'earnings' ? ', ' : ' · ';
+  const visible: string[] = [];
+  const info: string[] = [];
+  for (const part of detail.split(separator)) {
+    // Los trozos explicativos son frases largas; el dato útil es corto.
+    (part.length > 48 || /categoría|category|EDGAR/.test(part) ? info : visible).push(part);
+  }
+  return {
+    visible: visible.length ? visible.join(separator) : null,
+    info: info.length ? info.join(separator) : null,
+  };
+}
