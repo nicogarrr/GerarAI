@@ -106,13 +106,16 @@ describe('portfolio-history: solo una serie continua, completa y con retornos cu
         const rows = [snap('2026-01-05', 100, 0, 0), snap('2026-01-05', 100, 0, 0)];
         expect(verifiedPortfolioHistory(rows, 'EUR')).toBeUndefined();
     });
-    it('un hueco invalido corta la serie; si el sufijo no llega a 2 puntos: undefined', () => {
+    it('foto final incompleta: se muestra el tramo verificado previo, sin puentear', () => {
         const rows = [
             snap('2026-01-05', 100, 0, 0),
             snap('2026-01-06', 101, 0.01, 0.01),
             snap('2026-01-07', 50, 0.02, 0.03, { pricing_coverage: 0.5 }), // cobertura incompleta: corta
         ];
-        expect(verifiedPortfolioHistory(rows, 'EUR')).toBeUndefined();
+        const h = verifiedPortfolioHistory(rows, 'EUR');
+        expect(h?.dates).toEqual(['2026-01-05', '2026-01-06']);
+        expect(h?.end_date).toBe('2026-01-06');
+        expect(h?.truncated_before).toBe(true);
         // Otra moneda: todo corta.
         expect(verifiedPortfolioHistory(rows.slice(0, 2), 'USD')).toBeUndefined();
     });
