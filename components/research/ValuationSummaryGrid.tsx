@@ -6,7 +6,7 @@ import { isUnofficialSource } from '@/lib/research/source-quality';
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { InfoTip } from '@/components/ui/info-tip';
-import { baseRateReach, baseRateText, reverseBaseRateMissing, healthMissingLabel, piotroskiSignalText, safetyMargin, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
+import { baseRateReach, baseRateText, boundedSafetyMargin, reverseBaseRateMissing, healthMissingLabel, piotroskiSignalText, safetyMargin, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { intlLocale } from '@/lib/i18n/locale';
@@ -89,7 +89,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   return <article className="surface-card min-w-0 rounded-lg border border-gray-800 bg-surface-1 p-3">
     <div className="flex min-w-0 items-center justify-between gap-2">
       <h3 className="min-w-0 text-base font-bold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
-      <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : formatPercent(margin)}</span></p>
+      <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value)}`}</span></p>
     </div>
     <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
       <div className="col-span-2"><dt className="text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="mt-0.5"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
@@ -107,9 +107,11 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
           <dd className="mt-1 text-sm font-medium leading-snug text-gray-100" data-testid="valuation-verdict">
             {margin > 0
               ? t('researchShared.valuationSummary.verdictBelow', { pct: formatPercent(margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
-              : margin < 0
-                ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
-                : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
+              : margin < -1
+                ? t('researchShared.valuationSummary.verdictAboveDouble', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+                : margin < 0
+                  ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+                  : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
           </dd>
         ) : null}</div>
       <div className="min-w-0"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}{(r.as_of || reach || reachMissing) ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}>{r.as_of ? <p>{t('researchShared.valuationSummary.scenarioNote')}</p> : null}{r.status === 'ok' && reach ? <><p data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</p>{r.base_rate_check?.formula ? <p>{r.base_rate_check.formula}</p> : null}</> : null}{reachMissing ? <p data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</p> : null}</InfoTip> : null}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
