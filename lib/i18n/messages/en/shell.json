@@ -19,7 +19,7 @@
   "header": {
     "homeAria": "GerarAI, home",
     "alerts": "Alerts",
-    "alertsOpen": "{label}: {pending} to review · Open: {count}"
+    "alertsOpen": "{label}: {pending} events to review (critical or high) out of {count} open inbox events. These are not active rules."
   },
   "offline": {
     "banner": "No connection. Some data may be outdated until the connection is restored."
