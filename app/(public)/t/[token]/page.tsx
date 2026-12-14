@@ -86,7 +86,7 @@ export default async function PublicThesisPage({ params }: PageProps) {
           <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{t('researchShared.publicThesis.margin')}</p>
             <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100">
-              {f.formatPercent(thesis.margin_of_safety, { fromRatio: true, digits: 1 }, f.na)}
+              {f.marginOfSafety(thesis.margin_of_safety, thesis.expected_value)}
             </p>
           </div>
         </section>
