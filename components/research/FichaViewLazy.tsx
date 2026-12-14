@@ -26,3 +26,16 @@ export const TranscriptPdfButton = dynamic(
 export const BrainAskForm = dynamic(
   () => import('@/components/research/BrainAskForm'),
 );
+// Frente E (2026-12-14): tres cliente mas que solo existen en una vista
+// (ChangesFeed + ThesisWatchPanel en Cambios, ThesisApproveButton en
+// Tesis) y viajaban en el JS inicial de cualquier ficha: ~38 KB de
+// fuente entre los tres. Mismo criterio: sin fallback visible.
+export const ChangesFeed = dynamic(
+  () => import('@/components/research/ChangesFeed').then((m) => m.ChangesFeed),
+);
+export const ThesisWatchPanel = dynamic(
+  () => import('@/components/research/ThesisWatchPanel').then((m) => m.ThesisWatchPanel),
+);
+export const ThesisApproveButton = dynamic(
+  () => import('@/components/research/ThesisApproveButton'),
+);
