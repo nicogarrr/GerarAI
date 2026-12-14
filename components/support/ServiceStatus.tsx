@@ -66,7 +66,7 @@ function componentStateLabel(
 
 function dotClass(status: Status | ComponentStatus): string {
     return status === 'ok' ? 'bg-teal-400'
-        : status === 'degraded' ? 'bg-amber-400'
+        : status === 'degraded' ? 'bg-orange-400'
         : status === 'down' ? 'bg-red-400' : 'bg-gray-500';
 }
 
@@ -171,6 +171,12 @@ export default function ServiceStatus({
                 <p className="mt-2 text-sm text-gray-400">
                     {t('help.status.checkedAt', { when: formatWhen(initialHistory.checkedAt) })}
                 </p>
+            ) : null}
+            {components && components.llm !== 'ok' ? (
+                <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.llmNote')}</p>
+            ) : null}
+            {components && components.scheduler !== 'ok' ? (
+                <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.schedulerNote')}</p>
             ) : null}
             {components ? (
                 <>
