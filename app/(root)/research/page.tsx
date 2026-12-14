@@ -31,7 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { Explained } from '@/components/ui/explained';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
-import { DEGRADED_TIMEOUT_MS, DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
+import { DEGRADED_TIMEOUT_MS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
@@ -47,9 +47,11 @@ import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import {
     researchIndexCoverage,
     researchIndexMargin,
+    researchIndexMarginWithheld,
     researchIndexRating,
     type ResearchIndexSnapshot,
     type ResearchMargin,
+    type ResearchMarginWithheld,
 } from '@/lib/research/index-metrics';
 import {
     filterResearchIndex,
@@ -66,6 +68,12 @@ import {
 } from '@/lib/research/index-filter';
 
 export const dynamic = 'force-dynamic';
+
+/** Plazo del esqueleto del registro antes de declarar el fallo con
+ *  reintento: 10 s, no los 15 s genéricos (auditoría móvil 14-dic:
+ *  >15 s de esqueleto sin texto). Si los datos llegan después, React
+ *  sustituye el aviso por las tarjetas igual. */
+const RESEARCH_INDEX_TIMEOUT_MS = 10_000;
 export const revalidate = 0;
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -134,6 +142,8 @@ type CompanyRow = {
     /** null = valorable; si no, el motivo exacto que se pinta en la tarjeta. */
     reason: ResearchNotValuableReason | null;
     margin: ResearchMargin | null;
+    /** Motivo de retención si el margen no se publica (fuera de banda, etc.). */
+    marginWithheld: ResearchMarginWithheld | null;
     /** Margen numérico para el orden; null si no hay convención conocida. */
     marginValue: number | null;
     rating: string | null;
@@ -187,6 +197,7 @@ function buildRow(
             unreadable: true,
             reason: null,
             margin: null,
+            marginWithheld: null,
             marginValue: null,
             rating: null,
             coverage: null,
@@ -202,6 +213,7 @@ function buildRow(
                 unreadable: true,
                 reason: null,
                 margin: null,
+                marginWithheld: null,
                 marginValue: null,
                 rating: null,
                 coverage: null,
@@ -213,6 +225,7 @@ function buildRow(
             unreadable: false,
             reason: 'no_thesis',
             margin: null,
+            marginWithheld: null,
             marginValue: null,
             rating: null,
             coverage: null,
@@ -227,6 +240,7 @@ function buildRow(
         unreadable: false,
         reason: reasonValue === 'valuable' ? null : reasonValue,
         margin,
+        marginWithheld: researchIndexMarginWithheld(snapshot as ResearchIndexSnapshot),
         marginValue: margin?.value ?? null,
         rating: researchIndexRating(snapshot as ResearchIndexSnapshot),
         coverage: researchIndexCoverage(snapshot as ResearchIndexSnapshot),
@@ -254,7 +268,7 @@ function CompanyCard({
     /** undefined = precio todavía en vuelo; null = sin cierre comparable. */
     dated: DatedChange | null | undefined;
 }) {
-    const { company, snapshot, unreadable, reason, margin, rating } = row;
+    const { company, snapshot, unreadable, reason, margin, marginWithheld, rating } = row;
     const health = snapshot?.research_health;
     const thesis = snapshot?.latest_thesis ?? null;
     const sectorLine = sectorIndustryLine(company.sector, company.industry, locale);
@@ -321,7 +335,11 @@ function CompanyCard({
                                         })}
                                         {margin.indicative ? ` · ${t('research.marginIndicative')}` : ''}
                                     </Explained>
-                                ) : reason === null ? (
+                                ) : reason === null || marginWithheld === 'out_of_band' ? (
+                                    // Fuera de banda creíble no se publica la cifra:
+                                    // «Margen N/D» compacto y el motivo (banda
+                                    // 0,2x-5x) en la (i), también si ya hay otro
+                                    // motivo de no valorable en la tarjeta.
                                     <Explained className="text-xs text-gray-500" explanation={t('research.marginTitle')}>
                                         {t('research.marginMissing')}
                                     </Explained>
@@ -338,33 +356,39 @@ function CompanyCard({
                         )}
                     </div>
                     <div className="shrink-0 text-right">
-                        <p className="font-mono text-lg font-bold tabular-nums text-gray-100">
-                            {pricePending ? (
+                        {pricePending ? (
+                            <>
                                 <Skeleton className="ml-auto h-5 w-16" />
-                            ) : price === null ? (
-                                <span className="text-xs text-gray-500">{t('research.priceMissing')}</span>
-                            ) : isValidCurrencyCode(dated?.currency) ? (
-                                fmt.formatPrice(price, dated?.currency)
-                            ) : (
-                                fmt.formatNumber(price)
-                            )}
-                        </p>
-                        <p className={`font-mono text-sm font-semibold tabular-nums ${changeToneClass(change)}`}>
-                            {pricePending ? (
                                 <Skeleton className="ml-auto mt-1 h-4 w-12" />
-                            ) : change === null ? (
-                                t('research.changeMissing')
-                            ) : (
-                                fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })
-                            )}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-500">
-                            {pricePending || !dated ? null : dated.date ? (
-                                t('research.sessionDate', { date: fmt.formatMarketDate(dated.date) })
-                            ) : (
-                                t('research.dateMissing')
-                            )}
-                        </p>
+                            </>
+                        ) : price === null ? (
+                            // N/D compacto: una sola línea. Sin precio no hay
+                            // variación ni sesión que declarar (antes se
+                            // apilaban «Precio N/D / Variación N/D / Fecha
+                            // N/D» en cada tarjeta sin cierre, p. ej. AMZN).
+                            <p className="text-xs text-gray-500">{t('research.priceMissing')}</p>
+                        ) : (
+                            <>
+                                <p className="font-mono text-lg font-bold tabular-nums text-gray-100">
+                                    {isValidCurrencyCode(dated?.currency)
+                                        ? fmt.formatPrice(price, dated?.currency)
+                                        : fmt.formatNumber(price)}
+                                </p>
+                                {change === null ? null : (
+                                    <p className={`font-mono text-sm font-semibold tabular-nums ${changeToneClass(change)}`}>
+                                        {fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                    </p>
+                                )}
+                                {/* La fecha de sesión siempre visible junto al
+                                    precio: un cierre del 11-dic no puede leerse
+                                    como precio de hoy. */}
+                                <p className="mt-1 text-xs text-gray-500">
+                                    {dated?.date
+                                        ? t('research.sessionDate', { date: fmt.formatMarketDate(dated.date) })
+                                        : t('research.dateMissing')}
+                                </p>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
@@ -487,9 +511,15 @@ async function PricedCompanyGrid({
     return <CompanyGrid dated={dated} fmt={fmt} locale={locale} rows={rows} t={t} />;
 }
 
-function ResearchIndexSkeleton() {
+function ResearchIndexSkeleton({ t }: { t: TranslateFn }) {
     return (
-        <ol aria-hidden="true" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <>
+            {/* Texto visible, no solo esqueleto mudo: en móvil el registro
+                tardó >15 s y la pantalla parecía muerta. */}
+            <p className="mb-3 text-sm text-gray-400" role="status">
+                {t('common.states.loading')} {t('research.registryTitle')}
+            </p>
+            <ol aria-hidden="true" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {[0, 1, 2, 3, 4, 5].map((i) => (
                 <li className="rounded-xl border border-gray-700/50 bg-surface-1 p-3.5" key={i}>
                     <div className="flex items-center gap-3">
@@ -502,7 +532,8 @@ function ResearchIndexSkeleton() {
                     <Skeleton className="mt-3 h-4 w-32 max-w-full" />
                 </li>
             ))}
-        </ol>
+            </ol>
+        </>
     );
 }
 
@@ -968,9 +999,10 @@ export default async function ResearchPage({
                   key={`${scope}-${sort}-${query}-${requestedPage}`}
                   fallback={
                     <TimedFallback
-                      description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+                      description={t('ui.system.timedOutBody', { seconds: RESEARCH_INDEX_TIMEOUT_MS / 1000 })}
                       retryLabel={t('common.actions.retry')}
-                      skeleton={<ResearchIndexSkeleton />}
+                      skeleton={<ResearchIndexSkeleton t={t} />}
+                      timeoutMs={RESEARCH_INDEX_TIMEOUT_MS}
                       title={t('ui.system.timedOutTitle')}
                     />
                   }
