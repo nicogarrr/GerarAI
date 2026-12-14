@@ -27,7 +27,9 @@ Nota: ese `pytest` es la comprobacion local MINIMA, no el comando de CI. La fuen
 `pytest -n 2 --dist worksteal -m "not services" --durations=20` mas los pasos fail-closed de
 RAG activation, cuota de Redis y `run_financial_evals.py`. No reescribir los gates ni quitar los 4 tests conocidos.
 Dependencias: `requirements.txt` se genera con `scripts/sync_requirements.py --write`.
-Frontend: `npm run lint` y `npm run typecheck`.
+Frontend: `npm run lint` y `npm run typecheck`. Reglas de diseno/interfaz:
+`docs/FRONTEND_DESIGN_RULES.md` (kit shadcn/Radix ya instalado, ruido fuera,
+disclaimers tras la (i), nunca `transition-all`).
 
 ## Flujo
 - PRs pequenas, una por tema; declara en el cuerpo lo agrupado y los limites.
