@@ -23,6 +23,7 @@ export function AlertChannelSummary({
     blocking,
     onGoToChannels,
     onRetryChannels,
+    id,
 }: {
     summary: AlertChannelSummary | null;
     loadError: boolean;
@@ -30,6 +31,8 @@ export function AlertChannelSummary({
     blocking: boolean;
     onGoToChannels: () => void;
     onRetryChannels: () => void;
+    /** Para que el botón bloqueado (Crear/Guardar) se describa con este resumen. */
+    id?: string;
 }) {
     const ti = useT();
     const isPriceType =
@@ -37,7 +40,7 @@ export function AlertChannelSummary({
 
     if (!summary && !loadError) {
         return (
-            <div className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
+            <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
                 <p role="status" className="mt-1 text-xs text-gray-500">{ti('alerts.form.channelsLoading')}</p>
             </div>
@@ -46,7 +49,7 @@ export function AlertChannelSummary({
 
     if (!summary) {
         return (
-            <div className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
+            <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
                 <p className="mt-1 text-xs text-gray-300" role="alert">
                     {ti('alerts.form.channelsUnavailable')}
@@ -119,7 +122,7 @@ export function AlertChannelSummary({
     ));
 
     return (
-        <div className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
+        <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
             <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
             <ul className="mt-2 space-y-1.5">
                 {channelRow(
