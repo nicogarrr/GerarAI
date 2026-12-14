@@ -21,18 +21,20 @@ describe('Sidebar (navegación de escritorio)', () => {
         render(<Sidebar collapsed={false} />);
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-        // 11 primarios; los hijos son los destinos del antiguo menú
-        // superior (eliminado 2026-12-13), indentados bajo su hub.
-        // Biblioteca (/knowledge) fuera por decisión de Nicolás (2026-12-12).
+        // 6 hubs (Inicio, Cartera, Explorar, Mercados, Investigación,
+        // Estrategia); los 31 destinos de antes siguen todos, indentados
+        // bajo su hub. Biblioteca (/knowledge) fuera por decisión de
+        // Nicolás (2026-12-12); Comunidad sin hub real todavía.
         expect(hrefs).toEqual([
-            '/inicio', '/portfolio', '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
+            '/inicio',
+            '/portfolio', '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
             '/corporate-actions', '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
-            '/plan', '/alerts',
-            '/research', '/research/news', '/track-record',
-            '/recomendaciones', '/propicks', '/screener',
-            '/discover', '/mercados', '/inversores', '/ownership', '/inversores/aprender',
-            '/propicks/estrategias', '/dca', '/temas', '/cuellos', '/macro-calendar', '/cripto',
-            '/insider', '/watchlist',
+            '/alerts',
+            '/discover', '/screener', '/propicks', '/insider', '/watchlist',
+            '/inversores', '/ownership', '/inversores/aprender', '/temas', '/cuellos',
+            '/mercados', '/macro-calendar', '/cripto',
+            '/research', '/research/news', '/recomendaciones', '/track-record',
+            '/propicks/estrategias', '/plan', '/dca',
         ]);
     });
 
@@ -54,7 +56,7 @@ describe('Sidebar (navegación de escritorio)', () => {
     it('una subruta mantiene el hub activo pero como aria-current="true", no "page"', () => {
         currentPathname = '/research/MSFT';
         render(<Sidebar collapsed={false} />);
-        expect(screen.getByRole('link', { name: 'Research' })).toHaveAttribute('aria-current', 'true');
+        expect(screen.getByRole('link', { name: 'Investigación' })).toHaveAttribute('aria-current', 'true');
         const pages = screen.getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
         expect(pages).toHaveLength(0);
     });
@@ -87,15 +89,15 @@ describe('Sidebar (navegación de escritorio)', () => {
     it('plegado: el aside lleva data-collapsed y los enlaces conservan nombre accesible vía title', () => {
         render(<Sidebar collapsed={true} />);
         expect(screen.getByRole('complementary')).toHaveAttribute('data-collapsed', 'true');
-        const research = screen.getByRole('link', { name: 'Research' });
-        expect(research).toHaveAttribute('title', 'Research');
+        const research = screen.getByRole('link', { name: 'Investigación' });
+        expect(research).toHaveAttribute('title', 'Investigación');
         expect(research.querySelector('span')).toBeNull(); // sin texto visible, solo icono
     });
 
     it('desplegado: sin data-collapsed y los enlaces llevan texto visible sin title', () => {
         render(<Sidebar collapsed={false} />);
         expect(screen.getByRole('complementary')).not.toHaveAttribute('data-collapsed');
-        const research = screen.getByRole('link', { name: 'Research' });
+        const research = screen.getByRole('link', { name: 'Investigación' });
         expect(research).not.toHaveAttribute('title');
         expect(research.querySelector('span')).not.toBeNull();
     });
