@@ -22,7 +22,7 @@ export default async function TermsPage() {
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12">
             <h1 className="text-3xl font-bold text-gray-100">{t('landing.terminos.h1')}</h1>
-            <p className="mt-2 text-sm text-gray-500">{t('landing.terminos.lastReview')}</p>
+            <p className="mt-2 text-sm text-gray-400">{t('landing.terminos.lastReview')}</p>
 
             <div className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-200" role="note">
                 <p>{t('landing.terminos.legalNote')}</p>
@@ -55,7 +55,7 @@ export default async function TermsPage() {
                     <p>
                         {t('landing.terminos.s3.pPre')}{' '}
                         <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/security">/security</Link>{' '}
-                        <span className="text-xs text-gray-500">{t('landing.securityLinkNote')}</span>
+                        <span className="text-sm text-gray-400">{t('landing.securityLinkNote')}</span>
                         {t('landing.terminos.s3.pPost')}
                     </p>
                 </section>
@@ -107,7 +107,7 @@ export default async function TermsPage() {
                     <p>
                         {t('landing.terminos.s8.pPre')}{' '}
                         <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/security">/security</Link>{' '}
-                        <span className="text-xs text-gray-500">{t('landing.securityLinkNote')}</span>
+                        <span className="text-sm text-gray-400">{t('landing.securityLinkNote')}</span>
                         {t('landing.terminos.s8.pMid')}{' '}
                         <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.s8.pLink')}</Link>
                         {t('landing.terminos.s8.pPost')}
@@ -134,7 +134,7 @@ export default async function TermsPage() {
                 </section>
             </article>
 
-            <p className="mt-10 text-sm text-gray-500">
+            <p className="mt-10 text-sm text-gray-400">
                 {t('landing.terminos.footer.pre')}{' '}
                 <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.footer.link')}</Link>{' '}
                 ·{' '}

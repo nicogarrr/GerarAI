@@ -229,7 +229,23 @@ export default async function MetodologiaPage() {
         .
       </p>
 
-      <section className="min-w-0">
+      <nav aria-label={t('landing.metodologia.tocAria')} className="flex flex-wrap gap-2">
+        {[
+          ['#fuentes', t('landing.metodologia.sourcesTitle')],
+          ['#motores', t('landing.metodologia.engines.title')],
+          ['#propicks', t('landing.metodologia.propicks.title')],
+          ['#valoracion', t('landing.metodologia.funnel.title')],
+          ['#foso', t('landing.metodologia.moat.title')],
+          ['#limites', t('landing.metodologia.limits.title')],
+          ['#costes', t('landing.metodologia.costs.title')],
+        ].map(([href, label]) => (
+          <a key={href} href={href} className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm font-medium text-gray-200 transition-colors hover:border-teal-500 hover:text-teal-300">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      <section id="fuentes" className="min-w-0 scroll-mt-24">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Database className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.sourcesTitle')}</h2>
@@ -256,7 +272,7 @@ export default async function MetodologiaPage() {
         </p>
       </section>
 
-      <section className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+      <section id="motores" className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Calculator className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.engines.title')}</h2>
@@ -280,12 +296,12 @@ export default async function MetodologiaPage() {
             </li>
           ))}
         </ol>
-        <p className="mt-4 text-xs leading-5 text-gray-500">
+        <p className="mt-4 text-sm leading-6 text-gray-400">
           {t('landing.metodologia.engines.footnote')}
         </p>
       </section>
 
-      <section className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+      <section id="propicks" className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Sparkles className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.propicks.title')}</h2>
@@ -311,7 +327,7 @@ export default async function MetodologiaPage() {
         </p>
       </section>
 
-      <section className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+      <section id="valoracion" className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Search className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">
@@ -357,7 +373,7 @@ export default async function MetodologiaPage() {
         </div>
       </section>
 
-      <section className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+      <section id="foso" className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.moat.title')}</h2>
@@ -396,7 +412,7 @@ export default async function MetodologiaPage() {
         </div>
       </section>
 
-      <section className="min-w-0">
+      <section id="limites" className="min-w-0 scroll-mt-24">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-gray-400" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.limits.title')}</h2>
@@ -404,7 +420,7 @@ export default async function MetodologiaPage() {
         <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
           {limits.map((limit) => (
             <article
-              className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5"
+              className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5"
               key={limit.title}
             >
               <div className="flex items-center gap-2">
@@ -417,7 +433,7 @@ export default async function MetodologiaPage() {
         </div>
       </section>
 
-      <section className="min-w-0">
+      <section id="costes" className="min-w-0 scroll-mt-24">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Wallet className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.costs.title')}</h2>
@@ -425,7 +441,7 @@ export default async function MetodologiaPage() {
         <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
           {costs.map((cost) => (
             <article
-              className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5"
+              className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5"
               key={cost.title}
             >
               <div className="flex items-center gap-2">
@@ -441,7 +457,7 @@ export default async function MetodologiaPage() {
       {/* Atribución de licencia de lightweight-charts (Apache 2.0): la doc pide
           el aviso de la NOTICE y el enlace en una página pública; va aquí, donde
           menos se ve, por decisión de producto (1 nov 2026). */}
-      <p className="text-xs text-gray-500">
+      <p className="text-sm text-gray-400">
         {t('landing.metodologia.chartsAttribution')}{' '}
         <a className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-teal-400" href="https://www.tradingview.com/" rel="noreferrer" target="_blank">
           TradingView
