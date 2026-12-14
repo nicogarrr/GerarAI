@@ -29,6 +29,17 @@ describe('dcaPrice: formato de importe de la app con la divisa de la respuesta',
         expect(nbsp(dcaPrice(5, { currency: null, currency_label: null }))).toBe('5,00');
         expect(dcaPrice(null, { currency: 'USD' })).toBeNull();
     });
+    it('no redondea una cotización subcéntimo a cero ni confunde importes con ausencias', () => {
+        expect(nbsp(dcaPrice(0.0011, { currency: 'USD' }))).toBe('0,0011 US$');
+        expect(nbsp(dcaPrice(0.0095, { currency: 'USD' }, 'en'))).toBe('$0.0095');
+        expect(nbsp(dcaPrice(0.0000014, { currency: 'GBp' }))).toBe('0,0000014 p');
+        expect(nbsp(dcaPrice(0.0011, { currency_label: 'unidad' }))).toBe('0,0011 unidad');
+        expect(dcaPrice(0.0011, null)).toBe('0,0011');
+        expect(nbsp(dcaPrice(0.01, { currency: 'EUR' }))).toBe('0,01 €');
+        // El efectivo restante del backtest sí puede ser cero.
+        expect(nbsp(dcaPrice(0, { currency: 'USD' }))).toBe('0,00 US$');
+        expect(dcaPrice(null, { currency: 'USD' })).toBeNull();
+    });
     it('unidad de «Precios en …»', () => {
         expect(dcaCurrencyUnit({ currency: 'USD', currency_label: 'USD' })).toBe('US$');
         expect(dcaCurrencyUnit({ currency: 'GBp', currency_label: 'GBX (peniques)' })).toBe('p');

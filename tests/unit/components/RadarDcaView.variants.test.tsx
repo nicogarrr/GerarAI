@@ -37,6 +37,33 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
         expect(screen.queryByText(/señal/)).not.toBeInTheDocument();
     });
 
+    it('un cero u otro cierre inválido no aparece como un precio verificado ni lo sustituye la fecha del barrido', async () => {
+        const bad = [0, -1, null, Number.NaN, Number.POSITIVE_INFINITY, '0', ''];
+        mockGet.mockResolvedValue(resultOf(bad.map((close, i) => ({
+            ...baseItem, ticker: 'BAD' + i, close: close as number | null, level: 4,
+            price_date: null, signal_date: '2026-10-29', clear_price_signal: true,
+        }))));
+        render(<RadarDcaView />);
+        await screen.findByText('BAD0');
+        for (const card of screen.getAllByRole('listitem')) {
+            expect(card).toHaveTextContent('Sin precio válido');
+            expect(card).toHaveTextContent('señal 29 oct 2026');
+            expect(card).not.toHaveTextContent(/4X claro|Cierre|US\$|NaN|2026-10-|30 oct/);
+        }
+    });
+
+    it('distingue el cierre y una señal de otro día sin atribuirles un 4X claro', async () => {
+        mockGet.mockResolvedValue(resultOf([{
+            ...baseItem, close: 12.5, price_date: '2026-10-29', signal_date: '2026-10-28',
+            level: 4, clear_price_signal: true,
+        }]));
+        render(<RadarDcaView />);
+        const card = await screen.findByRole('listitem');
+        expect(card).toHaveTextContent('Cierre ajustado 12,50 US$ · 29 oct 2026');
+        expect(card).toHaveTextContent('señal 28 oct 2026');
+        expect(card).not.toHaveTextContent(/4X claro|30 oct/);
+    });
+
     it('sin nivel no hay badge; nivel fuera de escala cae al estilo 1X', async () => {
         mockGet.mockResolvedValue(resultOf([
             { ...baseItem, ticker: 'NONULL', level: null, level_label: null },

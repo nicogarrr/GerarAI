@@ -47,16 +47,26 @@ describe('Pro Picks en inglés: radar DCA y track record', () => {
         en(<RadarDcaView />);
         await waitFor(() => expect(screen.getByText('T04')).toBeTruthy());
         expect(screen.getByText('Forming')).toBeTruthy();
-        expect(screen.getByText('Last confirmed: 1X · 2026-09')).toBeTruthy();
-        expect(screen.getByText('Clear 4X')).toBeTruthy();
+        expect(screen.getByText('Last confirmed: 1X · Sep 2026')).toBeTruthy();
+        expect(screen.queryByText('Clear 4X')).not.toBeInTheDocument(); // price_verified: false
         expect(screen.getByText('Price not independently verified')).toBeTruthy();
         expect(screen.getByText('Clear quality')).toBeTruthy();
-        expect(screen.getByText('Change 3X → 4X since 2026-10-15')).toBeTruthy();
+        expect(screen.getByText('Change 3X → 4X since Oct 15, 2026')).toBeTruthy();
         expect(screen.getByText(/Coverage: 25 current · 26 evaluated of 27/)).toBeTruthy();
         expect(screen.getByText(/Page 1 · 20 per page · 1 in total/)).toBeTruthy();
         expect(screen.getByRole('option', { name: 'All levels' })).toBeTruthy();
         expect(screen.getByRole('button', { name: /Next/ })).toBeTruthy();
         expect(document.body.textContent).not.toMatch(/Cobertura|Cierre|señal|Página|Siguiente|Confirmado|formación/);
+    });
+
+    it('reservamos Clear 4X para un cierre de la misma sesión verificado', async () => {
+        getRadarDcaOpportunities.mockResolvedValue({
+            ...RADAR,
+            items: [{ ...RADAR.items[0], price_verified: true, confirmed_level: 4 }],
+        });
+        en(<RadarDcaView />);
+        expect(await screen.findByText('Clear 4X')).toBeVisible();
+        expect(screen.queryByText('Price not independently verified')).not.toBeInTheDocument();
     });
 
     it('el error del radar DCA sale en inglés', async () => {
