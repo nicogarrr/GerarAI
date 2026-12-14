@@ -59,6 +59,7 @@
     "next_contribution": "Próxima aportación",
     "next_contribution_currency": "Divisa de la próxima aportación",
     "next_contribution_basis": "Base de la próxima aportación",
+    "contribution_rebalance": "Cuota hacia objetivos (solo compras, primero al déficit)",
     "underweight_gaps": "Huecos de infraponderación"
   },
   "contributionKeys": {

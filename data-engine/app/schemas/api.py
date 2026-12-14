@@ -3143,9 +3143,27 @@ class TearsheetTraceOut(BaseModel):
     n_returns: int | None = None
 
 
+class TearsheetPerformanceOut(BaseModel):
+    """TWRR frente a MWRR/XIRR del tramo continuo (hueco comparable 4)."""
+
+    status: Literal["ok", "insufficient_data"]
+    reason: str | None
+    start_date: str | None
+    end_date: str | None
+    days: int | None
+    base_currency: str | None
+    twrr_cumulative: float | None
+    twrr_annualized: float | None
+    mwrr_xirr: float | None
+    timing_effect: float | None
+    net_external_flow_base: float | None
+    method: str
+
+
 class PortfolioTearsheetOut(BaseModel):
     status: Literal["ok", "insufficient_data", "no_portfolio"]
     metrics: TearsheetMetricsOut | None
+    performance: TearsheetPerformanceOut | None = None
     qualification: TearsheetQualificationOut | None
     exposure: TearsheetExposureOut | None
     trace: TearsheetTraceOut

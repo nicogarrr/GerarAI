@@ -227,9 +227,10 @@ def _verified_total_loss(current: PortfolioDailySnapshot, previous: PortfolioDai
     )
 
 
-def latest_continuous_returns(
+def latest_continuous_segment(
     history: Sequence[PortfolioDailySnapshot],
-) -> tuple[list[float], dict[str, Any]]:
+) -> tuple[list[PortfolioDailySnapshot], list[float], dict[str, Any]]:
+    """Segmento continuo mas reciente con su foto base, retornos y calificacion."""
     """Retornos del ultimo tramo continuo de la serie (Auditoria A).
 
     Un ``daily_return=None`` despues de la base es un hueco: falta valoracion,
@@ -264,7 +265,7 @@ def latest_continuous_returns(
         segments.append((start, len(ordered) - 1))
     total_returns = sum(last - first + 1 for first, last in segments)
     if not segments:
-        return [], {
+        return [], [], {
             "continuous": True,
             "series_breaks": breaks,
             "excluded_returns": 0,
@@ -274,13 +275,20 @@ def latest_continuous_returns(
     first, last = segments[-1]
     returns = [float(row.daily_return) for row in ordered[first : last + 1]]  # type: ignore[arg-type]
     base_index = first - 1 if first > 0 else first
-    return returns, {
+    return ordered[base_index : last + 1], returns, {
         "continuous": breaks == 0,
         "series_breaks": breaks,
         "excluded_returns": total_returns - len(returns),
         "start_date": ordered[base_index].snapshot_date.isoformat(),
         "end_date": ordered[last].snapshot_date.isoformat(),
     }
+
+
+def latest_continuous_returns(
+    history: Sequence[PortfolioDailySnapshot],
+) -> tuple[list[float], dict[str, Any]]:
+    _segment, returns, qualification = latest_continuous_segment(history)
+    return returns, qualification
 
 
 class TearsheetService:
@@ -301,6 +309,7 @@ class TearsheetService:
             return {
                 "status": "no_portfolio",
                 "metrics": None,
+                "performance": None,
                 "qualification": None,
                 "exposure": None,
                 "trace": {"method": "tearsheet_numpy_pandas_v1"},
@@ -312,7 +321,7 @@ class TearsheetService:
                 .order_by(PortfolioDailySnapshot.snapshot_date)
             ).all()
         )
-        returns, qualification = latest_continuous_returns(history)
+        segment, returns, qualification = latest_continuous_segment(history)
         metrics = compute_metrics(returns, periods=periods, risk_free=risk_free)
         exposure: dict[str, Any] | None = None
         if history:
@@ -327,9 +336,12 @@ class TearsheetService:
                 ).all()
             )
             exposure = exposure_from_snapshot(latest, position_rows)
+        from app.services.portfolio_performance import performance_from_segment
+
         return {
             "status": metrics["status"],
             "metrics": metrics,
+            "performance": performance_from_segment(segment, returns),
             "qualification": qualification,
             "exposure": exposure,
             "trace": {

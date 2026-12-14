@@ -232,6 +232,42 @@ def metric_coverage(db: Session = Depends(get_db)) -> dict:
     return {"metrics_with_data": ScreenerService().metric_coverage(db)}
 
 
+class FactorObservation(BaseModel):
+    signal_date: str = Field(min_length=10, max_length=10)
+    entry_date: str = Field(min_length=10, max_length=10)
+    ticker: str = Field(min_length=1, max_length=32)
+    score: float
+    entry_price: float = Field(gt=0)
+    exit_prices: dict[str, float] = Field(min_length=1, max_length=12)
+
+
+class FactorValidationRequest(BaseModel):
+    observations: list[FactorObservation] = Field(min_length=1, max_length=20000)
+    quantiles: int = Field(default=5, ge=2, le=10)
+    min_names: int = Field(default=10, ge=3, le=500)
+
+
+@router.post("/pro-score/validation")
+def validate_pro_score(payload: FactorValidationRequest) -> dict:
+    """IC/RankIC/cuantiles/decaimiento de un panel pro_score t -> t+1.
+
+    Sin panel historico persistido todavia: el llamante aporta las
+    observaciones (senal en t, entrada en t+1 o despues, precios de salida
+    por horizonte) y el servidor calcula los retornos forward. Las filas
+    con entrada el mismo dia de la senal se descartan por fuga temporal.
+    """
+    from app.services.factor_validation import validate_factor
+
+    try:
+        return validate_factor(
+            [obs.model_dump() for obs in payload.observations],
+            quantiles=payload.quantiles,
+            min_names=payload.min_names,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.post("/run")
 def run_ad_hoc_screen(payload: AdHocScreen, db: Session = Depends(get_db)) -> dict:
     try:

@@ -170,6 +170,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
         next_contribution_currency: t('plan.driftKeys.next_contribution_currency'),
         next_contribution_basis: t('plan.driftKeys.next_contribution_basis'),
         underweight_gaps: t('plan.driftKeys.underweight_gaps'),
+        contribution_rebalance: t('plan.driftKeys.contribution_rebalance'),
     };
 
     /** Etiquetas de GET /api/plan/contributions. `external_id` no se declara en la

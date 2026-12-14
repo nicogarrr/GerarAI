@@ -239,8 +239,15 @@ def contribution_split(db: Session = Depends(get_db)) -> dict:
 
 
 @router.get("/drift")
-def drift_analysis(db: Session = Depends(get_db)) -> dict:
-    return InvestmentPlanService().drift_analysis(db)
+def drift_analysis(
+    db: Session = Depends(get_db),
+    min_trade_base: Annotated[float, Query(ge=0, le=100_000)] = 0.0,
+) -> dict:
+    """Deriva frente a objetivos; ``min_trade_base`` es el minimo del broker
+    para el asignador de la cuota hacia objetivos infraponderados."""
+    return InvestmentPlanService().drift_analysis(
+        db, min_trade_base=Decimal(str(min_trade_base))
+    )
 
 @router.get("/savings-projection", response_model=SavingsProjectionOut)
 def savings_projection(
