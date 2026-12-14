@@ -34,6 +34,10 @@ export type KnowledgeDocument = {
   publication_date: string | null;
   language: string;
   status: string;
+  /** Estado visible honesto del backend: «ready» solo si todo es buscable. */
+  display_status?: string | null;
+  /** Fragmentos aún no buscables (null = sin calcular). */
+  pending_chunks?: number | null;
   checksum: string;
   /** Empresa a la que se refiere el documento (normalizado en mayúsculas) o null. */
   ticker: string | null;
@@ -290,6 +294,15 @@ async function fetchPrinciplesPage({ principleOffset, status }: { principleOffse
   }
 }
 
+export type KnowledgeIndexTotals = {
+  documents: number;
+  chunks: number;
+  indexed_chunks: number;
+  pending_chunks: number;
+  documents_without_text: number;
+  documents_not_fully_searchable: number;
+};
+
 export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; q?: string } = {}) {
   const documentOffset = Number.isSafeInteger(options.documentOffset) && options.documentOffset! >= 0 ? options.documentOffset! : 0;
   const principleOffset = Number.isSafeInteger(options.principleOffset) && options.principleOffset! >= 0 ? options.principleOffset! : 0;
@@ -299,7 +312,7 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   const q = (options.q ?? '').trim().slice(0, 200);
   const [collections, documentPage, principlesResult, jobs, search, thesisSyncFailed] = await Promise.all([
     researchRequest<KnowledgeCollection[]>('/api/knowledge/collections'),
-    researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}`),
+    researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; index_totals?: KnowledgeIndexTotals | null; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}`),
     fetchPrinciplesPage({ principleOffset, status: options.status }),
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100'),
     q
@@ -313,7 +326,8 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   return { collections, documents: search ? search.items : documentPage.items, documentTotal: documentPage.total,
     documentSearch: search ? { query: q, total: search.total } : null,
     scope: search ? (search.scope ?? 'tenant') : (documentPage.scope ?? 'tenant'),
-    collectionCounts: documentPage.collection_counts, principles: principlePage?.items ?? [],
+    collectionCounts: documentPage.collection_counts, indexTotals: documentPage.index_totals ?? null,
+    principles: principlePage?.items ?? [],
     principleTotal: principlePage?.total ?? 0, proposedTotal: principlePage?.proposed_total ?? null,
     principlesError: principlePage === null, principlesFilterFailed: principlesResult.filterFailed, jobs,
     thesisSyncFailed: thesisSyncFailed ?? [] };
