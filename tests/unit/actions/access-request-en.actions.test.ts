@@ -11,7 +11,7 @@ const { connectToDatabase, findOne, updateOne, countDocuments, create, clientIp,
     notifyAccessRequest: vi.fn(),
     headers: vi.fn(),
 }));
-vi.mock('next/headers', () => ({ headers }));
+vi.mock('next/headers', () => ({ headers, headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/database/mongoose', () => ({ connectToDatabase }));
 vi.mock('@/database/models/access-request.model', () => ({
     AccessRequest: { findOne, updateOne, countDocuments, create },
