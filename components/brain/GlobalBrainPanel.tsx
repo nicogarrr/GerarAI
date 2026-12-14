@@ -932,7 +932,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
                 {!loading && (!availability.canStart || availability.status?.state === 'degraded') && !(chatModel && availability.status && availability.status.reason !== 'disabled') && (
                     <>
-                        <AiAvailabilityNotice availability={availability} dedupePriority={1} failFastQuota={!chatModel} />
+                        {/* Prioridad alta: el aviso de cuota se ve una vez y dentro del
+                        panel; con prioridad baja lo ganaba un aviso de la ficha
+                        tapado por el propio panel y no se veía ninguno. */}
+                    <AiAvailabilityNotice availability={availability} dedupePriority={10} failFastQuota={!chatModel} />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
                         {offerSourceSearch ? (
                             <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal text-teal-300" onClick={() => setReadingSources(true)}>
