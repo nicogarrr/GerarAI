@@ -7,7 +7,8 @@ import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 
 /**
  * Contexto de mercado del inicio, tras «Qué ha cambiado». Cabecera mínima:
- * título, fuente visible, una sola (i) con el detalle del corte y enlace al screener con área
+ * título, una sola (i) con el detalle y enlace al screener con área; la
+ * fuente y el corte van visibles en el pie de la rejilla compartida.
  * táctil de 44 px. Sin frases explicativas (ruido, Nicolás 2026-12-13):
  * cada índice lleva su fecha y hora de corte junto al nombre.
  */
@@ -26,7 +27,6 @@ export default async function HomeMarketStrip() {
                     <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
                         {t('home.market.title')}
                     </span>
-                    <span className="text-xs font-normal text-gray-500">{t('home.market.source')}</span>
                     <InfoTip label={t('home.market.title')}><p>{t('home.market.note')}</p></InfoTip>
                 </h2>
                 <Link
