@@ -303,5 +303,8 @@
   "docsIndexAria": "Índice de la documentación",
   "docsIndexFirst": "Primeros pasos",
   "docsIndexModules": "Módulos",
-  "docsIndexGlossary": "Glosario"
+  "docsIndexGlossary": "Glosario",
+  "session": {
+    "active": "Sesión activa: los enlaces a los módulos abren directamente tu espacio de trabajo."
+  }
 }
