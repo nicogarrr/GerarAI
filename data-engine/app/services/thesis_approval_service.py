@@ -349,6 +349,24 @@ def apply_approval_decision(
     if thesis is None:
         raise ValueError(f"Unknown thesis id: {thesis_id}")
     status_before = thesis.status
+    # La decision recae sobre la version exacta vista: si ya existe una
+    # version posterior, esta quedo superada y no se decide sobre ella
+    # (ni se publica la nueva en su lugar ni se audita una aprobacion que
+    # nadie dio sobre la nueva). Approve lo revalida en _assert_approvable.
+    latest = db.scalar(
+        select(ThesisVersion.version)
+        .where(
+            ThesisVersion.company_id == thesis.company_id,
+            *tenant_filters(db, ThesisVersion),
+        )
+        .order_by(ThesisVersion.version.desc())
+        .limit(1)
+    )
+    if latest is not None and thesis.version != latest:
+        raise ValueError(
+            f"thesis v{thesis.version} is stale: v{latest} exists. "
+            "Review the current version before deciding."
+        )
     if decision == DECISION_APPROVE:
         _assert_approvable(db, thesis)
         # Sello Lean + puerta de publicación (tras flag, defecto apagado):
