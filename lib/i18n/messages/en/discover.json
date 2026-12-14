@@ -3,38 +3,40 @@
   "metaTitle": "Discover",
   "market": {
     "title": "Today in the market",
-    "subtitle": "Indices and the most active stocks from the latest session.",
+    "subtitle": "Indices from the same Yahoo Finance snapshot as Home and Markets; gainers and losers from the latest comparable session.",
     "open": "Open market",
     "indicesUnavailable": "Indices could not be loaded. The rest of Discover remains available.",
-    "indicesEmpty": "No index data right now.",
     "gainers": "Top gainers",
     "losers": "Top losers",
     "moversUnavailable": "Movers could not be loaded.",
     "retry": "Retry",
-    "moversEmpty": "No comparable moves in the latest session."
+    "moversEmpty": "No comparable moves in the latest session.",
+    "moversAsOf": "Gainers and losers from the {date} session."
   },
   "ideas": {
     "title": "Ideas",
-    "subtitle": "The 5 ProPicks opportunities with the highest margin of safety.",
+    "subtitle": "Unified eligibility filter, ranked by margin of safety. A different criterion from the ProPicks Top 5 above.",
     "open": "View the 20",
-    "empty": "ProPicks has no eligible ideas right now.",
+    "empty": "As of {date}, no idea passes the unified eligibility filter. This does not contradict the ProPicks Top 5: that list ranks by funnel score, while this one also requires eligibility and margin of safety.",
     "unavailable": "ProPicks ideas could not be loaded.",
     "retry": "Retry",
     "partial": "ProPicks returned partial data; available ideas are shown.",
     "margin": "Margin {pct}",
     "quality": "Quality {score}/100",
     "missing": "Not available",
-    "asOf": "Data as of: {date}"
+    "asOf": "Data as of: {date}",
+    "criterion": "Eligible ideas from the unified contract (state: investigate, or quality waiting for price), ranked by margin of safety, with the data cut-off shown below. The ProPicks Top 5 above uses a different criterion (funnel score, minimum 70) and may have a different cut-off: one list having names while the other does not is not a contradiction."
   },
   "recommendations": {
     "open": "Open ProPicks",
     "scoreLabel": "Score",
-    "scoreExplain": "The figure on the right is the 0–100 ProPicks score (higher fits the funnel better); the letter is its grade. It is not a buy recommendation.",
+    "scoreExplain": "The figure on the right is the 0–100 ProPicks score (higher fits the funnel better; at least 70 to enter this list); the letter is its grade. It is not a buy recommendation. The Ideas below use a different criterion (unified eligibility and margin of safety) and may have a different data cut-off: the two lists can differ without contradicting each other.",
     "confidence": {
       "high": "High",
       "medium": "Medium",
       "low": "Low"
-    }
+    },
+    "empty": "ProPicks has no selection scoring at least 70 in this cut-off. The Ideas below use a different filter (eligibility and margin of safety) and may differ."
   },
   "week": {
     "title": "This week",
