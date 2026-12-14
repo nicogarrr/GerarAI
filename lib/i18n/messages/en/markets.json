@@ -23,7 +23,7 @@
         "expectedImmediate": "Yahoo publishes immediate data for this venue",
         "delayUnpublished": "Delay not published",
         "noTime": "time unknown",
-        "updatedAt": "Updated at {time} (Madrid time)",
+        "updatedAt": "Updated at {time} (Madrid time) · Yahoo Finance",
         "lastFailed": " · the last update failed; retrying every minute",
         "refresh": "Refresh now",
         "groupEmpty": "Data is not available right now. Retrying every minute.",
