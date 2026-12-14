@@ -136,10 +136,10 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 <div className="text-xs text-gray-500">{identityLine(quote, locale)}</div>
                 <div className="text-xs tabular-nums text-gray-500">
                     {day && day !== dayFormatter.format(reference) ? (
-                        <span className="block text-amber-300">{t('markets.live.earlierDate', { date: day })}</span>
+                        <span className="block text-gray-400">{t('markets.live.earlierDate', { date: day })}</span>
                     ) : null}
                     {delayState === 'older-than-published' && publishedDelay !== null ? (
-                        <span className="block text-amber-300">
+                        <span className="block text-gray-400">
                             {t('markets.live.olderThanPublished')}
                             {/* Detalle accesible de la clase esperada: la etiqueta visible
                                 solo habla de edad; la clase publicada va en texto oculto. */}
