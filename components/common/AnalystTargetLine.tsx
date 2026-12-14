@@ -137,7 +137,14 @@ function AnalystTargetReading({
     };
 
     if (!settled) {
-        return (
+        // En la watchlist (discreetEmpty) la espera se pinta como el resto de
+        // celdas en streaming: guion discreto con aria-busy, no un «…» por
+        // fila que se lee como dato a medias en movil.
+        return discreetEmpty ? (
+            <span className="text-gray-600" role="status" aria-busy="true" aria-label={t('ui.analystTargets.loading', { symbol })}>
+                <span aria-hidden="true">—</span>
+            </span>
+        ) : (
             <span className="text-gray-500" role="status" aria-label={t('ui.analystTargets.loading', { symbol })}>
                 …
             </span>
