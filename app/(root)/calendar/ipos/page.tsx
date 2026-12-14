@@ -77,7 +77,6 @@ export default async function IposPage() {
             <PageHeader
                 kicker={ti('calendar.ipos.kicker')}
                 title={ti('calendar.ipos.headerTitle')}
-                descriptionMode="inline"
                 description={ti('calendar.ipos.headerDescription', { months: ipoMonthsLabel(calendar.months, f.locale) })}
                 actions={<div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
@@ -86,7 +85,7 @@ export default async function IposPage() {
             />
 
             {calendar.status !== 'ok' ? (
-                <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
                     {calendar.status === 'unavailable'
                         ? ti('calendar.ipos.degradedUnavailable')
                         : ti('calendar.ipos.degradedPartial')}
@@ -94,7 +93,7 @@ export default async function IposPage() {
             ) : null}
 
             {calendar.stale_months?.length ? (
-                <p role="status" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
                     {ti('calendar.ipos.staleCopy', { months: ipoMonthsLabel(calendar.stale_months, f.locale) })}
                 </p>
             ) : null}
