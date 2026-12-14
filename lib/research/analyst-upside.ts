@@ -12,13 +12,30 @@
 import { sameTargetUnit, convertWithPortfolioFx } from '@/lib/analyst-target-currency';
 import { isValidCurrencyCode } from '@/lib/format';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
+import { isLatestSessionClose, sessionDateEt } from '@/lib/market/quote-freshness';
 
 export type AnalystPriceBasis = 'header' | 'reference';
 export type AnalystPrice = { price: number; basis: AnalystPriceBasis };
 
-/** Precio de la cabecera usable: finito, > 0, con divisa válida y sin estado «no disponible». */
-export function headerPriceOf(quote: ExtendedQuote | null | undefined): { price: number; currency: string } | null {
+/**
+ * Precio de la cabecera usable como precio vigente: finito, > 0, con divisa
+ * válida, sin estado «no disponible» y de la última sesión exigible. Una
+ * cotización fechada días atrás (p. ej. el 20-nov servida el 14-dic) no es
+ * el precio de hoy: no alimenta margen, rango 52s «hoy» ni potencial de
+ * analistas como si lo fuera. Sin fecha declarada se conserva el
+ * comportamiento anterior (la cabecera ya la rotula con su hora).
+ */
+export function headerPriceOf(
+    quote: ExtendedQuote | null | undefined,
+    nowMs: number = Date.now(),
+): { price: number; currency: string } | null {
     if (!quote || quote.status === 'unavailable') return null;
+    const sessionDate = typeof quote.trading_date === 'string' && quote.trading_date
+        ? quote.trading_date
+        : typeof quote.timestamp === 'number' && Number.isFinite(quote.timestamp) && quote.timestamp > 0
+            ? sessionDateEt(quote.timestamp)
+            : null;
+    if (sessionDate !== null && !isLatestSessionClose(sessionDate, nowMs)) return null;
     const price = quote.price;
     if (price === null || price === undefined || !Number.isFinite(price) || price <= 0) return null;
     const currency = quote.currency;
