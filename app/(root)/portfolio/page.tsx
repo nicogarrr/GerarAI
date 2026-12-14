@@ -7,6 +7,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { parseTransactionFilters } from '@/lib/portfolio/transaction-filters';
 import { getPortfolioSummary, getPortfolioTransactionPage, getPortfolioScores, getPortfolioForecast, getPortfolioTearsheetStrict, getPortfolioDividendProjection, getPortfolioMoves, getPortfolioWealth } from '@/lib/actions/portfolio.actions';
 import PortfolioTabs from '@/components/portfolio/PortfolioTabs';
+import { HubChildren } from '@/components/layout/HubChildren';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import BackendOffline from '@/components/system/BackendOffline';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
@@ -150,6 +151,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
       wealth={tolerant.wealth}
       userId={userId}
       partialMessage={tolerant.partialMessage}
+      hubIndex={<HubChildren hubHref="/portfolio" compact />}
     />
     <ValuationSummaryGrid quotes={summary.holdings.map(h => ({ symbol: h.symbol, price: h.currentPrice, currency: h.nativeCurrency }))} />
     </>

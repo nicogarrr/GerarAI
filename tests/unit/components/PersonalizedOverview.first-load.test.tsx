@@ -28,9 +28,6 @@ vi.mock('@/lib/actions/home-overview.actions', () => ({
     getHomeOpportunities: (...a: unknown[]) => getHomeOpportunities(...a),
 }));
 vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({ fetchHoldingSignals: (...a: unknown[]) => getHoldingSignals(...a) }));
-vi.mock('@/components/portfolio/PortfolioValueBreakdown', () => ({
-    PortfolioValueBreakdown: ({ summary }: { summary: { totalValue: number } }) => <div>desglose {summary.totalValue}</div>,
-}));
 vi.mock('@/components/research/ExternalNewsHeadline', () => ({
     ExternalNewsHeadline: ({ headline }: { headline: string }) => <span>{headline}</span>,
 }));
@@ -44,7 +41,7 @@ const holding = {
 };
 
 const summary = {
-    totalValue: 5000, totalCost: 4000, totalGain: 1000, totalGainPercent: 25, holdings: [holding], equityValue: 4000, cash: 1000,
+    totalValue: 5000, totalCost: 4000, totalGain: 1000, totalGainPercent: 25, holdings: [holding], equityValue: 4000, cash: 1000, baseCurrency: 'EUR', status: 'ok', missingFx: [], valuationHold: [],
 };
 
 type Resolver = (response: Response) => void;
@@ -99,7 +96,7 @@ describe('PersonalizedOverview primera carga', () => {
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
         respond('/api/home/thesis', { data: { tickers: [] }, error: null });
-        expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
+        expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
         // La sección de watchlist sigue cargando (skeleton presente): no
         // hubo que esperarla para pintar cartera.
         expect(screen.queryAllByText(/Cargando(?:…|\.\.\.)/u).length).toBeGreaterThan(0);
@@ -218,7 +215,7 @@ describe('PersonalizedOverview primera carga', () => {
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: 'ui.sectionError.generic' });
         respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
         respond('/api/home/thesis', { data: { tickers: [] }, error: null });
-        expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
+        expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
         // Oportunidades (rechazada) + alertas: dos secciones con aviso, la
         // cartera intacta.
         await waitFor(() => expect(screen.queryAllByText(/No se pudieron cargar los datos/).length).toBeGreaterThanOrEqual(2));
@@ -245,7 +242,7 @@ describe('PersonalizedOverview primera carga', () => {
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
         respond('/api/home/thesis', { data: { tickers: [] }, error: null });
-        expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
+        expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
 
         // Mismo componente, otra cuenta: todas las secciones se relanzan.
         // Regresión medida por el auditor: solo cartera recargaba.
@@ -269,8 +266,10 @@ describe('PersonalizedOverview primera carga', () => {
         const stored = JSON.stringify({ summary, fetchedAt: '2026-11-16T01:00:00Z' });
         localStorage.setItem('gerarai:home-portfolio:u1', stored);
         render(<PersonalizedOverview userId="u1" />);
-        expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
-        const card = screen.getByText('desglose 5000').closest('[data-slot="card"]') ?? screen.getByText('desglose 5000').parentElement!.parentElement!;
+        expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
+        // Inicio ya no pinta el desglose de Cartera: el total vive directo en
+        // la tarjeta, así que se acota por su encabezado, no por ancestros.
+        const card = screen.getByRole('heading', { name: 'Tu cartera hoy' }).closest('div[class*="rounded"]')!;
         // La marca se acota a la tarjeta: la columna de prioridad lleva la suya propia.
         expect(within(card as HTMLElement).getByText(/Guardado de/)).toBeInTheDocument();
         await act(async () => respond('/api/home/portfolio', { data: null, error: 'ui.sectionError.generic' }));
@@ -281,7 +280,7 @@ describe('PersonalizedOverview primera carga', () => {
         expect(getPortfolioSummary).not.toHaveBeenCalled();
         // Respuesta malformada: la validación la descarta y el dato cacheado se queda.
         await act(async () => respond('/api/home/portfolio', { data: { ...summary, holdings: [null] }, error: null }));
-        expect(screen.getByText('desglose 5000')).toBeInTheDocument();
+        expect(screen.getByText(/5\.000,00\s*€/)).toBeInTheDocument();
         expect(within(card as HTMLElement).getByText(/Guardado de/)).toBeInTheDocument();
         expect(localStorage.getItem('gerarai:home-portfolio:u1')).toBeNull();
     });
@@ -289,9 +288,9 @@ describe('PersonalizedOverview primera carga', () => {
     it('account change without a cache removes prior balance before the new response', async () => {
         localStorage.setItem('gerarai:home-portfolio:u1', JSON.stringify({ summary, fetchedAt: '2026-11-16T01:00:00Z' }));
         const ui = render(<PersonalizedOverview userId="u1" />);
-        expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
+        expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
         ui.rerender(<PersonalizedOverview userId="u2" />);
-        expect(screen.queryByText('desglose 5000')).not.toBeInTheDocument();
+        expect(screen.queryByText(/5\.000,00\s*€/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Guardado de/)).not.toBeInTheDocument();
         expect(screen.getAllByText(/Cargando/).length).toBeGreaterThan(0);
     });

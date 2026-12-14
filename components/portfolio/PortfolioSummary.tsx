@@ -11,10 +11,11 @@ type Props = {
   summary: PortfolioSummaryType;
   /**
    * En la pestaña Resumen el valor total y la rentabilidad ya van en el
-   * resumen fijo de encima de las pestañas (PortfolioAtAGlance): repetir
-   * las dos tarjetas era el mismo dato dos veces en la misma pantalla.
-   * Con hideTotals quedan solo coste y ganancia, que no salen arriba, y
-   * la línea de valoración/ámbito que solo vivía en la tarjeta del total.
+   * resumen fijo de encima de las pestañas (PortfolioAtAGlance), y la
+   * ganancia en euros va como sublínea de esa rentabilidad: repetir las
+   * tarjetas era el mismo dato dos veces en la misma pantalla. Con
+   * hideTotals queda solo el coste, que no sale arriba, y la línea de
+   * valoración/ámbito que solo vivía en la tarjeta del total.
    */
   hideTotals?: boolean;
 };
@@ -116,7 +117,7 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
             : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}</span>
         </p>
       ) : null}
-      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]">
+      <div className={`grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]${hideTotals ? ' sm:max-w-[24rem]' : ''}`}>
       {!hideTotals ? (
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-teal-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
@@ -160,6 +161,7 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         )}
       </div>
 
+      {!hideTotals ? (
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-purple-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.gainTitle')}</p>
         <p data-private-amount className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
@@ -176,6 +178,7 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         ) : null}
       </div>
 
+      ) : null}
       {!hideTotals ? (
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-orange-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>

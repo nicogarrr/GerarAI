@@ -18,15 +18,17 @@ export function markOnboardingComplete(storage: StorageLike, userId: string): vo
 }
 
 /**
- * Pasos verificables en el servidor (watchlist, tesis y posición/alerta).
- * El cuarto paso, el brief, solo se comprobaba con las fichas abiertas en
- * ESTE navegador: un usuario ya dado de alta que entraba desde otro
- * navegador o dispositivo veía «Primeros pasos» atascado en 3 de 4 para
- * siempre (falso onboarding), aunque su cuenta ya tuviera watchlist, tesis
- * y cartera. Una tesis guardada prueba que ya pasó por la ficha, así que
- * con los pasos de servidor completos el alta está hecha sin depender del
- * almacenamiento local. null = lectura aún no resuelta o fallida: no se
- * afirma nada.
+ * Alta ya hecha según la cuenta, sin depender de este navegador. El paso
+ * del brief solo se comprobaba con las fichas abiertas aquí: un usuario
+ * dado de alta que entraba desde otro navegador veía «Primeros pasos»
+ * atascado (falso onboarding). Tampoco hace falta completar la escalera
+ * entera: quien ya tiene posición o alerta Y otra señal de uso real
+ * (watchlist de 2 o una tesis guardada) no está en su alta, está usando
+ * la app; exigirle además el paso que le falta convertía la tarjeta en
+ * un recordatorio permanente. La evidencia positiva basta: una lectura
+ * fallida (null) en otra área no resucita la tarjeta si las demás ya
+ * prueban el uso. Sin posición/alerta no hay alta hecha, aunque haya
+ * watchlist y tesis: ese es justo el paso que la escalera propone.
  */
 export function serverOnboardingComplete(input: {
     watchlistCount: number | null;
@@ -35,10 +37,9 @@ export function serverOnboardingComplete(input: {
     thesisCount: number | null;
 }): boolean {
     const { watchlistCount, holdingCount, alertCount, thesisCount } = input;
-    if (watchlistCount === null || holdingCount === null || alertCount === null || thesisCount === null) {
-        return false;
-    }
-    return watchlistCount >= 2 && thesisCount > 0 && (holdingCount > 0 || alertCount > 0);
+    const positionOrAlert = (holdingCount ?? 0) > 0 || (alertCount ?? 0) > 0;
+    const otherSignal = (watchlistCount ?? 0) >= 2 || (thesisCount ?? 0) > 0;
+    return positionOrAlert && otherSignal;
 }
 
 /** Vuelta atrás desde Ayuda: «/inicio?primeros-pasos=1» vuelve a mostrar la

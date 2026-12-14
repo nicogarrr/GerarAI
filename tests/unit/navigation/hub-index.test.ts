@@ -5,13 +5,17 @@ import { NAV_SECTIONS, sectionForRoute } from '@/lib/constants';
 import propicksEn from '@/lib/i18n/messages/en/propicks.json';
 import propicksEs from '@/lib/i18n/messages/es/propicks.json';
 
-// Frente navegación 2 (2026-12-14): Explorar, Investigación, Comunidad y
-// Estrategia son índices reales que enlazan a todos sus hijos del lateral
-// (HubChildren lee NAV_SECTIONS, la única fuente); Biblioteca vive en el
+// Frente navegación 2 (2026-12-14): los seis hubs con hijos (Cartera,
+// Explorar, Mercados, Investigación, Estrategia y Comunidad) enlazan a
+// todos sus hijos del lateral desde su propia página (HubChildren lee
+// NAV_SECTIONS, la única fuente; Cartera y Mercados en fila compacta por
+// ser páginas de trabajo); Inicio no tiene hijos. Biblioteca vive en el
 // lateral como hija de Investigación; y el error de Estrategia no enseña
 // la nota interna de cobertura y ofrece reintento.
 const HUB_PAGES = [
+    ['/portfolio', 'app/(root)/portfolio/page.tsx'],
     ['/discover', 'app/(root)/discover/page.tsx'],
+    ['/mercados', 'app/(root)/mercados/page.tsx'],
     ['/research', 'app/(root)/research/page.tsx'],
     ['/comunidad', 'app/(root)/comunidad/page.tsx'],
     ['/propicks/estrategias', 'app/(root)/propicks/estrategias/page.tsx'],
@@ -26,6 +30,13 @@ function childrenOf(hubHref: string): string[] {
 
 describe('índice de hubs', () => {
     it('cada hub enlaza exactamente a sus hijos del lateral', () => {
+        expect(childrenOf('/inicio')).toEqual([]);
+        expect(childrenOf('/portfolio')).toEqual([
+            '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
+            '/corporate-actions', '/portfolio/stress', '/portfolio/what-if',
+            '/alerts',
+        ]);
+        expect(childrenOf('/mercados')).toEqual(['/macro-calendar', '/cripto']);
         expect(childrenOf('/discover')).toEqual([
             '/screener', '/propicks', '/insider', '/watchlist',
             '/ownership', '/temas', '/cuellos',
@@ -39,7 +50,7 @@ describe('índice de hubs', () => {
         expect(childrenOf('/propicks/estrategias')).toEqual(['/plan', '/dca']);
     });
 
-    it('las cuatro páginas de hub pintan HubChildren con su propio href', () => {
+    it('las seis páginas de hub pintan HubChildren con su propio href', () => {
         for (const [hubHref, page] of HUB_PAGES) {
             const source = readFileSync(page, 'utf8');
             expect(source, page).toContain(`<HubChildren hubHref="${hubHref}"`);
