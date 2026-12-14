@@ -27,6 +27,7 @@ import { thesisMoney } from '@/lib/research/thesis-number-format';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { readingSections } from '@/lib/research/thesis-reading-sections';
 import { thesisScenarioDisplay } from '@/lib/research/listed-share-values';
+import { displayProbabilitiesPercent } from '@/lib/research/scenario-probabilities';
 import { isValidCurrencyCode } from '@/lib/format';
 import PrintButton from '@/components/research/PrintButton';
 import ThesisShareButton from '@/components/research/ThesisShareButton';
@@ -306,6 +307,8 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   // La columna Probabilidad solo se muestra cuando el motor persistio
   // probabilidades: sin ellas seria un «N/D» triple que aparenta un dato
   // que no existe (regla de veracidad: no inventar ni insinuar datos).
+  // Enteros que suman 100 exacto (mayor resto), no 13+64+24=101.
+  const displayProbabilities = displayProbabilitiesPercent(published?.scenario_probabilities);
   const hasProbabilities = published
     ? [published.scenario_probabilities?.bear,
        published.scenario_probabilities?.base,
@@ -525,9 +528,9 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                   </thead>
                   <tbody className="text-gray-200">
                     {([
-                      [t('research.thesisDoc.bear'), scenarioDisplay?.values.bear, published.scenario_probabilities?.bear],
-                      [t('research.thesisDoc.base'), scenarioDisplay?.values.base, published.scenario_probabilities?.base],
-                      [t('research.thesisDoc.bull'), scenarioDisplay?.values.bull, published.scenario_probabilities?.bull],
+                      [t('research.thesisDoc.bear'), scenarioDisplay?.values.bear, displayProbabilities ? displayProbabilities.bear / 100 : published.scenario_probabilities?.bear],
+                      [t('research.thesisDoc.base'), scenarioDisplay?.values.base, displayProbabilities ? displayProbabilities.base / 100 : published.scenario_probabilities?.base],
+                      [t('research.thesisDoc.bull'), scenarioDisplay?.values.bull, displayProbabilities ? displayProbabilities.bull / 100 : published.scenario_probabilities?.bull],
                     ] as const).map(([label, value, probability]) => (
                       <tr key={label} className="border-b border-gray-800/70">
                         <th scope="row" className="py-2 pr-4 text-left font-normal text-gray-400">{label}</th>
