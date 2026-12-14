@@ -16,6 +16,9 @@ describe('barra inferior móvil', () => {
         assert.ok(hrefs.length >= 4 && hrefs.length <= 5, String(hrefs.length));
         assert.equal(new Set(hrefs).size, hrefs.length);
     });
+    it('orden del recorrido: inicio, explorar, analizar, seguir, cartera', () => {
+        assert.deepEqual(hrefs, ['/inicio', '/discover', '/research', '/watchlist', '/portfolio']);
+    });
     it('cada destino es una página real', () => {
         for (const href of hrefs) {
             assert.ok(existsSync(`app/(root)${href}/page.tsx`), href);
