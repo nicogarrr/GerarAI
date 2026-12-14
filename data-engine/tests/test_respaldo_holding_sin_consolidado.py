@@ -174,6 +174,47 @@ def test_sin_pantalla_en_banda_no_se_inventa_pre_revenue(monkeypatch, db, median
     assert out is insufficient
 
 
+def test_partial_sin_cifra_necesita_respaldo_inferido():
+    """NVDA (14-dic-2026): DCF ``partial`` con esperado N/D explicado y
+    sin cifra positiva = respaldo inferido; un ``partial`` CON cifra
+    orientativa no se sustituye, y un motor ajeno tampoco entra."""
+    partial_nd = {"status": "partial", "publishable": False,
+                  "expected_value": None, "base_value": None}
+    assert vs._needs_inferred_fallback(partial_nd, "standard_dcf") is True
+    assert vs._needs_inferred_fallback(partial_nd, "scenario") is True
+    con_cifra = {**partial_nd, "expected_value": 120.0}
+    assert vs._needs_inferred_fallback(con_cifra, "standard_dcf") is False
+    assert vs._needs_inferred_fallback(partial_nd, "bank") is False
+    ok = {"status": "ok", "publishable": True, "expected_value": 120.0}
+    assert vs._needs_inferred_fallback(ok, "standard_dcf") is False
+
+
+def test_partial_nvda_rescatado_inferido_con_motivo(monkeypatch, db):
+    """El respaldo del partial N/D lleva el motivo exacto (nota del
+    esperado + bloqueos) en supuestos y aviso, nunca una cifra oficial."""
+    monkeypatch.setattr(vs, "_relative_multiples_cross_check",
+                        lambda *a, **k: _cross_con_pantalla(170.0, "pe"))
+    partial = {
+        "status": "partial", "publishable": False, "missing_inputs": [],
+        "bear_value": None, "base_value": None, "bull_value": 210.0,
+        "expected_value": None,
+        "publication_blockers": ["traceable_wacc"],
+        "scenario_notes": {"expected": "Valor esperado N/D: falta un escenario con FCF terminal positivo."},
+        "trace": {"engine": "standard_dcf"},
+    }
+    out = vs._inferred_only_fallback(
+        db, _company(db, "NVDA"), _Ctx(180.0), partial, engine="standard_dcf",
+        to_listing=None, price_currency="USD", reporting_currency="USD",
+        listing_price=180.0)
+    assert out["status"] == "partial" and out["publishable"] is False
+    assert out["base_value"] == 170.0 and out["expected_value"] == 170.0
+    assert "inferred_assumptions" in out["publication_blockers"]
+    supuestos = " ".join(out["trace"]["inferred_fallback"]["assumptions"])
+    assert "FCF terminal positivo" in supuestos and "traceable_wacc" in supuestos
+    assert "INFERIDO" in out["trace"]["notice"]
+    assert any(item["metric"] == "valor_justo_inferido" for item in out["estimated_inputs"])
+
+
 def test_respaldo_usa_precio_de_listado_no_de_reporte(monkeypatch, db):
     """BABA: pantallas escaladas a la divisa de listado (USD); el precio
     del contexto va en divisa de reporte (CNY). Comparar contra el de
