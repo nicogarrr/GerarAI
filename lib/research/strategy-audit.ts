@@ -30,6 +30,12 @@ export type StrategyAudit = {
     metrics: { sharpe: number | null; annualReturn: number | null; vol: number | null; maxDrawdown: number | null; n: number | null; positiveMonths: number | null; worstMonth: number | null };
     benchmarkBeaten: boolean | null;
     sharpeDeltaBenchmark: number | null;
+    /** Rotación anual (veces el capital al año); null si no se declaró. */
+    annualTurnover: number | null;
+    /** Estabilidad por tramos contiguos de la exploración (descriptiva,
+     *  no es fuera de muestra): fracción de tramos con Sharpe positivo y
+     *  peor tramo. Null en veredictos anteriores a medirla. */
+    segmentStability: { positiveFraction: number | null; worstSharpe: number | null; segments: number } | null;
     costBp: number | null;
     breakEvenCostBp: number | null;
     pbo: number | null;
@@ -121,6 +127,7 @@ export function parseStrategyAudit(row: unknown): StrategyAudit | null {
     const rt = rec(aud?.retraso);
     const rg = rec(aud?.regimenes);
     const ck = rec(lote.comprobaciones);
+    const est = rec(lote.estabilidad_tramos);
     const counts = ck
         ? {
               total: finiteOrNull(ck.n_comprobaciones),
@@ -149,6 +156,14 @@ export function parseStrategyAudit(row: unknown): StrategyAudit | null {
         },
         benchmarkBeaten: boolOrNull(lote.bate_benchmark),
         sharpeDeltaBenchmark: finiteOrNull(lote.delta_sharpe_vs_benchmark),
+        annualTurnover: finiteOrNull(lote.rotacion_anual),
+        segmentStability: est
+            ? {
+                  positiveFraction: finiteOrNull(est.fraccion_positiva),
+                  worstSharpe: finiteOrNull(est.peor_sharpe),
+                  segments: Array.isArray(est.segmentos) ? est.segmentos.length : 0,
+              }
+            : null,
         costBp: finiteOrNull(lote.coste_lado_bp),
         breakEvenCostBp: finiteOrNull(lote.coste_equilibrio_bp_lado),
         pbo: finiteOrNull(rec(lote.pbo)?.pbo),
