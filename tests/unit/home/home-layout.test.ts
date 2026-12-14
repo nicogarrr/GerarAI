@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+    DEFAULT_HOME_LAYOUT,
+    HOME_BLOCKS,
+    homePresetLayout,
+    isDefaultHomeLayout,
+    moveHomeBlock,
+    parseHomeLayout,
+    serializeHomeLayout,
+    toggleHomeBlock,
+    visibleHomeBlocks,
+} from '@/lib/home/home-layout';
+
+describe('home-layout', () => {
+    it('sin preferencia guardada, el orden por defecto es el histórico', () => {
+        expect(DEFAULT_HOME_LAYOUT.order).toEqual([...HOME_BLOCKS]);
+        expect(DEFAULT_HOME_LAYOUT.hidden).toEqual([]);
+        expect(isDefaultHomeLayout(DEFAULT_HOME_LAYOUT)).toBe(true);
+        expect(parseHomeLayout(null)).toBeNull();
+        expect(parseHomeLayout(undefined)).toBeNull();
+    });
+
+    it('la spec persiste y se relee igual (vista, orden y ocultos)', () => {
+        for (const view of ['completa', 'cartera', 'mercado', 'minima'] as const) {
+            const layout = homePresetLayout(view);
+            const spec = serializeHomeLayout(layout);
+            expect(spec.length).toBeLessThanOrEqual(64);
+            expect(parseHomeLayout(spec)).toEqual(layout);
+        }
+        const custom = moveHomeBlock(toggleHomeBlock(DEFAULT_HOME_LAYOUT, 'news'), 'watchlist', -1);
+        expect(custom.view).toBe('personalizada');
+        expect(parseHomeLayout(serializeHomeLayout(custom))).toEqual(custom);
+    });
+
+    it('las vistas preset ocultan y reordenan de verdad', () => {
+        expect(visibleHomeBlocks(homePresetLayout('minima'))).toEqual(['today', 'portfolio', 'alerts']);
+        expect(visibleHomeBlocks(homePresetLayout('cartera'))).not.toContain('market');
+        expect(visibleHomeBlocks(homePresetLayout('mercado'))[1]).toBe('market');
+        expect(visibleHomeBlocks(homePresetLayout('completa'))).toEqual([...HOME_BLOCKS]);
+    });
+
+    it('una spec ilegible o manipulada no se acepta como vista declarada', () => {
+        expect(parseHomeLayout('v2:completa:tmp:')).toBeNull();
+        expect(parseHomeLayout('v1:inventada:tmp:')).toBeNull();
+        expect(parseHomeLayout('v1:completa:tmz:')).toBeNull();
+        expect(parseHomeLayout('basura')).toBeNull();
+        expect(parseHomeLayout(42)).toBeNull();
+        // Declara «completa» pero oculta noticias: manda el contenido.
+        const manipulated = parseHomeLayout('v1:completa:tmpsalcwon:n');
+        expect(manipulated?.view).toBe('personalizada');
+        expect(manipulated?.hidden).toEqual(['news']);
+    });
+
+    it('los bloques añadidos tras guardar la preferencia nacen visibles al final', () => {
+        // Spec antigua sin «news» (n) en el orden.
+        const layout = parseHomeLayout('v1:personalizada:pt:');
+        expect(layout?.order[0]).toBe('portfolio');
+        expect(layout?.order).toContain('news');
+        expect(visibleHomeBlocks(layout!)).toContain('news');
+        expect(layout?.order).toHaveLength(HOME_BLOCKS.length);
+    });
+
+    it('ocultar el último bloque visible no deja un Inicio vacío', () => {
+        let layout = homePresetLayout('minima');
+        layout = toggleHomeBlock(layout, 'today');
+        layout = toggleHomeBlock(layout, 'portfolio');
+        expect(visibleHomeBlocks(layout)).toEqual(['alerts']);
+        expect(toggleHomeBlock(layout, 'alerts')).toEqual(layout);
+    });
+
+    it('mover en el borde no cambia nada y volver al preset lo reconoce', () => {
+        expect(moveHomeBlock(DEFAULT_HOME_LAYOUT, 'today', -1)).toEqual(DEFAULT_HOME_LAYOUT);
+        expect(moveHomeBlock(DEFAULT_HOME_LAYOUT, 'news', 1)).toEqual(DEFAULT_HOME_LAYOUT);
+        const moved = moveHomeBlock(DEFAULT_HOME_LAYOUT, 'market', -1);
+        expect(moved.view).toBe('personalizada');
+        const back = moveHomeBlock(moved, 'market', 1);
+        expect(back.view).toBe('completa');
+        expect(isDefaultHomeLayout(back)).toBe(true);
+    });
+});
