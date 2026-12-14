@@ -1,4 +1,6 @@
+import { benchmarkComponentLabel } from '@/lib/portfolio/benchmark-component-label';
 import { describe, expect, it } from 'vitest';
+import { translateMessage } from '@/lib/i18n/translate';
 import {
     BENCHMARK_COMPONENTS,
     BENCHMARK_PRESETS,
@@ -36,6 +38,16 @@ describe('benchmark-catalog: presets', () => {
         const ibex = BENCHMARK_COMPONENTS.find((component) => component.symbol === '^IBEX');
         expect(ibex?.totalReturn).toBe(false);
         expect(ibex?.currency).toBe('EUR');
+    });
+    it('localiza etiquetas descriptivas sin cambiar el nombre ES del catálogo ni inventar símbolos', () => {
+        const es = (key: string) => translateMessage('es', key);
+        const en = (key: string) => translateMessage('en', key);
+        for (const { symbol, label } of BENCHMARK_COMPONENTS) {
+            expect(benchmarkComponentLabel(symbol, label, es)).toBe(label);
+        }
+        expect(benchmarkComponentLabel('BIL', 'BIL', en)).toBe('US Treasury bills, 1–3 months (BIL)');
+        expect(benchmarkComponentLabel('NEW', 'Provider label', en)).toBe('Provider label');
+        expect(benchmarkComponentLabel('constructor', 'Unknown', en)).toBe('Unknown');
     });
     it('parsea presets y combinaciones', () => {
         expect(parseBenchmarkSpec('msci_world')?.kind).toBe('single');

@@ -405,12 +405,12 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
             // dibujados no lo era. El nombre del fichero declara lo que lleva.
             const count = graph.nodes.length;
             if (kind === 'svg') {
-                download(`gerarai-grafo-${count}-nodos.svg`, exportFullGraph(graph, 'svg', { selectedId }), 'image/svg+xml');
+                download(`gerarai-grafo-${count}-nodos.svg`, exportFullGraph(graph, 'svg', { selectedId, title: t('knowledgeGraph.canvas.roleDescription') }), 'image/svg+xml');
                 return;
             }
             download(`gerarai-grafo-${count}-nodos.json`, exportFullGraph(graph, 'json'), 'application/json');
         },
-        [graph, selectedId],
+        [graph, selectedId, t],
     );
 
     /* -------------------------------------------------------------- *

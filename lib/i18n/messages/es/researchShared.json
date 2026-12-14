@@ -1,4 +1,5 @@
 {
+  "documentTableRegion": "Tabla del documento",
   "publicThesis": {
     "metaTitle": "Tesis compartida",
     "metaDescription": "Tesis de inversión publicada sobre {company}, compartida con un enlace de GerarAI.",

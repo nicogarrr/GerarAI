@@ -293,8 +293,6 @@
     "reasonDisabled": "La IA está desactivada para esta función.",
     "reasonFallback": "Se usará un respaldo disponible; la respuesta puede quedar incompleta.",
     "refreshFailedBlocked": "No se ha podido actualizar el estado. Se mantiene el último bloqueo confirmado.",
-    "checkFailedHint": "Pulsa «Volver a comprobar» para comprobar de nuevo la disponibilidad.",
-    "checkFailedAt": "No se pudo comprobar el estado a las {time}.",
-    "checkedAt": "Estado comprobado a las {time}."
+    "checkFailedHint": "Pulsa «Volver a comprobar» para comprobar de nuevo la disponibilidad."
   }
 }

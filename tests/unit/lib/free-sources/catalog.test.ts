@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { translateMessage } from '@/lib/i18n/translate';
 
 import { FREE_SOURCES, freeIndicatorsForHorizon, freeSourcesEnabled, freeSourcesFor, parseFiscalAvgRate, parseFiscalDebt, parseFrankfurterEurUsd } from '@/lib/free-sources/catalog';
 
@@ -13,6 +14,23 @@ describe('fuentes gratuitas por horizonte', () => {
         }
         expect(freeSourcesFor('largo').map((s) => s.id)).toContain('treasury-fiscal');
         expect(freeSourcesFor('intradia').map((s) => s.id)).toContain('kraken-coinbase');
+    });
+
+    it('localiza el catálogo sin cambiar la cobertura, las fuentes cableadas ni el texto ES por defecto', () => {
+        const all = new Set<string>();
+        for (const horizon of ['intradia', 'corto', 'medio', 'largo'] as const) {
+            const fallback = freeSourcesFor(horizon);
+            const es = freeSourcesFor(horizon, (key) => translateMessage('es', key));
+            const en = freeSourcesFor(horizon, (key) => translateMessage('en', key));
+            expect(es).toEqual(fallback);
+            expect(en.map(({ id, horizons, wired, keyless }) => ({ id, horizons, wired, keyless })))
+                .toEqual(fallback.map(({ id, horizons, wired, keyless }) => ({ id, horizons, wired, keyless })));
+            for (const source of en) {
+                all.add(source.id);
+                expect(source.cadence).not.toBe(fallback.find((item) => item.id === source.id)?.cadence);
+            }
+        }
+        expect(all.size).toBe(FREE_SOURCES.length);
     });
 
     it('filtra indicadores por plazo: intradía no recibe fuentes diarias/mensuales', () => {

@@ -14,6 +14,14 @@ export interface DailyDigestItem {
     status: string | null;
 }
 
+/** Classify the producer's persisted status without treating a session gap as zero. */
+export function isDailyDigestSessionGap(status: string | null): boolean {
+    switch (status) {
+        case 'hueco de sesión': return true;
+        default: return false;
+    }
+}
+
 export interface DailyDigestData {
     /** Fecha del cierre resumido (YYYY-MM-DD); null si el productor no la guardó. */
     asOf: string | null;

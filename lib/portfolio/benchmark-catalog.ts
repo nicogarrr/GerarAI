@@ -10,6 +10,10 @@
  * del campo guardado en el perfil).
  */
 
+import esPortfolio from '../i18n/messages/es/portfolio.json' with { type: 'json' };
+
+const esLabels = esPortfolio.benchmarkComponentLabels;
+
 export interface BenchmarkComponent {
     symbol: string;
     label: string;
@@ -32,19 +36,19 @@ export const BENCHMARK_COMPONENTS: readonly BenchmarkComponent[] = [
     { symbol: 'EFA', label: 'MSCI EAFE (EFA)', currency: 'USD', assetClass: 'equity', region: 'world', totalReturn: true },
     { symbol: '^STOXX50E', label: 'EuroStoxx 50', currency: 'EUR', assetClass: 'equity', region: 'eurozone', totalReturn: false },
     { symbol: '^IBEX', label: 'IBEX 35', currency: 'EUR', assetClass: 'equity', region: 'spain', totalReturn: false },
-    { symbol: 'IEAG.AS', label: 'Renta fija agregada euro (IEAG)', currency: 'EUR', assetClass: 'bonds', region: 'eurozone', totalReturn: true },
-    { symbol: 'AGGH.AS', label: 'Renta fija global cubierta a EUR (AGGH)', currency: 'EUR', assetClass: 'bonds', region: 'global', totalReturn: true },
-    { symbol: 'AGG', label: 'Renta fija agregada EE. UU. (AGG)', currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
-    { symbol: 'TLT', label: 'Tesoro EE. UU. 20+ años (TLT)', currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
-    { symbol: 'IEF', label: 'Tesoro EE. UU. 7-10 años (IEF)', currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
-    { symbol: 'LQD', label: 'Corporativa grado inversión EE. UU. (LQD)', currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
-    { symbol: 'HYG', label: 'Alto rendimiento EE. UU. (HYG)', currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
-    { symbol: 'TIP', label: 'Bonos ligados a inflación EE. UU. (TIP)', currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
-    { symbol: 'EMB', label: 'Deuda emergente en USD (EMB)', currency: 'USD', assetClass: 'bonds', region: 'emerging', totalReturn: true },
-    { symbol: 'BIL', label: 'Letras del Tesoro 1-3 meses (BIL)', currency: 'USD', assetClass: 'cash', region: 'us', totalReturn: true },
-    { symbol: 'GLD', label: 'Oro (GLD)', currency: 'USD', assetClass: 'gold', region: 'global', totalReturn: true },
-    { symbol: 'DBC', label: 'Materias primas (DBC)', currency: 'USD', assetClass: 'commodities', region: 'global', totalReturn: true },
-    { symbol: 'VNQ', label: 'Inmobiliario cotizado EE. UU. (VNQ)', currency: 'USD', assetClass: 'reit', region: 'us', totalReturn: true },
+    { symbol: 'IEAG.AS', label: esLabels.euroAggregate, currency: 'EUR', assetClass: 'bonds', region: 'eurozone', totalReturn: true },
+    { symbol: 'AGGH.AS', label: esLabels.globalEurHedged, currency: 'EUR', assetClass: 'bonds', region: 'global', totalReturn: true },
+    { symbol: 'AGG', label: esLabels.usAggregate, currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
+    { symbol: 'TLT', label: esLabels.treasuryLong, currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
+    { symbol: 'IEF', label: esLabels.treasuryIntermediate, currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
+    { symbol: 'LQD', label: esLabels.investmentGrade, currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
+    { symbol: 'HYG', label: esLabels.highYield, currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
+    { symbol: 'TIP', label: esLabels.inflationLinked, currency: 'USD', assetClass: 'bonds', region: 'us', totalReturn: true },
+    { symbol: 'EMB', label: esLabels.emergingDollar, currency: 'USD', assetClass: 'bonds', region: 'emerging', totalReturn: true },
+    { symbol: 'BIL', label: esLabels.treasuryBills, currency: 'USD', assetClass: 'cash', region: 'us', totalReturn: true },
+    { symbol: 'GLD', label: esLabels.gold, currency: 'USD', assetClass: 'gold', region: 'global', totalReturn: true },
+    { symbol: 'DBC', label: esLabels.commodities, currency: 'USD', assetClass: 'commodities', region: 'global', totalReturn: true },
+    { symbol: 'VNQ', label: esLabels.usRealEstate, currency: 'USD', assetClass: 'reit', region: 'us', totalReturn: true },
 ];
 
 const COMPONENT_BY_SYMBOL = new Map(BENCHMARK_COMPONENTS.map((c) => [c.symbol, c]));

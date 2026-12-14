@@ -61,7 +61,6 @@
     "failed": "No se pudo cargar la comparación ahora.",
     "retry": "Reintentar",
     "openPage": "Abrir la ficha de {symbol}",
-    "favorite": "Favorito",
     "addFavorite": "Marcar {symbol} como favorito",
     "removeFavorite": "Quitar {symbol} de favoritos",
     "asOf": "Valor justo a {date}",

@@ -1,10 +1,11 @@
 import { Database, FileSearch, GitBranch, type LucideIcon } from 'lucide-react';
+import type { TranslationKey } from '@/lib/i18n/t';
 import { resolveSignupPolicy } from '@/lib/auth/signup-policy';
 
 export type ProductModule = {
     icon: LucideIcon;
-    title: string;
-    description: string;
+    titleKey: TranslationKey;
+    descriptionKey: TranslationKey;
 };
 
 /**
@@ -16,16 +17,10 @@ export type ProductModule = {
  * los tres importan de aqui, asi que no pueden desincronizarse.
  */
 export const productModules: ProductModule[] = [
-    { icon: FileSearch, title: 'Evidencia', description: 'Cada hecho y afirmación conserva su fuente.' },
-    { icon: Database, title: 'Modelo según tu plazo', description: 'Motores y supuestos adaptados a cada empresa y a tu horizonte: intradía, corto, medio o largo.' },
-    { icon: GitBranch, title: 'Expectativa frente a realidad', description: 'Cada resultado revisa su previsión.' },
+    { icon: FileSearch, titleKey: 'auth.layout.evidenceTitle', descriptionKey: 'auth.layout.evidenceDescription' },
+    { icon: Database, titleKey: 'auth.layout.horizonTitle', descriptionKey: 'auth.layout.horizonDescription' },
+    { icon: GitBranch, titleKey: 'auth.layout.thesisTitle', descriptionKey: 'auth.layout.thesisDescription' },
 ];
-
-/**
- * El flujo que resume el producto, usado como titular de la demo publica.
- * Vive aqui para que la landing y la pantalla de acceso digan lo mismo.
- */
-export const productChain = 'Evidencia → Modelo → Tesis';
 
 /**
  * Si el alta de cuentas esta abierta A CUALQUIERA.

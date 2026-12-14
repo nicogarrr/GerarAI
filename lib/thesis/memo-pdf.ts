@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import PDFDocument from 'pdfkit';
 
+import { naFor } from '@/lib/format';
+
 /**
  * PDF de lectura de la tesis a partir del memo Markdown canonico del backend
  * (misma fuente que la descarga .md: nada se inventa en el render).
@@ -605,7 +607,7 @@ function renderChart(
           // la cifra (nunca una barra a cero que parezca un dato).
           if (chart.series.length === 1) {
             doc.font('Helvetica-Bold').fontSize(layout.chartAxisPt).fillColor(MUTED).text(
-              locale === 'en' ? 'N/A' : 'N/D', x - 8, yFor(0) - 11,
+              naFor(locale), x - 8, yFor(0) - 11,
               { width: barW + 16, align: 'center' },
             );
           }

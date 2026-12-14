@@ -326,6 +326,58 @@
         "treasuryAvgRate": "Average rate on US Treasury debt",
         "treasuryDebt": "Total US public debt",
         "ecbEurUsd": "EUR/USD ECB reference",
+        "sourceCopy": {
+            "treasuryFiscal": {
+                "name": "US Treasury Fiscal Data",
+                "cadence": "Daily or monthly",
+                "license": "Unrestricted reuse, including commercial use"
+            },
+            "frankfurterEcb": {
+                "name": "Frankfurter · ECB rates",
+                "cadence": "Business days at about 16:00 CET",
+                "license": "MIT software; ECB data reuse with source attribution"
+            },
+            "dbnomics": {
+                "name": "DBnomics",
+                "cadence": "Depends on the provider",
+                "license": "ODbL and the original provider’s terms"
+            },
+            "ecbData": {
+                "name": "ECB Data Portal",
+                "cadence": "Daily or monthly",
+                "license": "Free reuse with source attribution"
+            },
+            "eurostat": {
+                "name": "Eurostat",
+                "cadence": "Monthly or quarterly",
+                "license": "Free reuse with attribution"
+            },
+            "secEdgar": {
+                "name": "SEC EDGAR",
+                "cadence": "When a filing is submitted",
+                "license": "US federal public domain; fair access applies"
+            },
+            "cftcCot": {
+                "name": "CFTC Commitments of Traders",
+                "cadence": "Weekly",
+                "license": "US federal public domain"
+            },
+            "bis": {
+                "name": "BIS Data Portal",
+                "cadence": "Daily or monthly, depending on the series",
+                "license": "Free use with BIS attribution and no extra charge"
+            },
+            "gdelt": {
+                "name": "GDELT (news metadata)",
+                "cadence": "Discovery, no SLA",
+                "license": "Free use with citation and link; does not include publishers’ article text"
+            },
+            "krakenCoinbase": {
+                "name": "Kraken + Coinbase (crypto)",
+                "cadence": "When requested",
+                "license": "Each exchange’s terms apply; personal use"
+            }
+        },
         "modules": {
             "mercados": "Markets",
             "alerts": "Alerts",

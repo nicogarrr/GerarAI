@@ -10,7 +10,6 @@
     "subtitle": "Pesos, concentración (top 1 y top 5) y exposición por sector y posición, con las alertas y el umbral que las dispara."
   },
   "methodology": {
-    "title": "Alcance y límites",
     "noRiskMeasures": "Esta página no calcula volatilidad, drawdown ni VaR: esas medidas están en Inteligencia de cartera.",
     "detailPre": "Para el detalle por posición, ver la cartera. Para volatilidad, drawdown, VaR y rendimiento medidos, ",
     "linkIntelligence": "Inteligencia de cartera",

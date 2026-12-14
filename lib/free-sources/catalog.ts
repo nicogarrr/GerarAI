@@ -14,6 +14,10 @@
  *   verificar serie a serie.
  */
 import type { TradingHorizon } from '../profile/horizon';
+import type { TranslateFn } from '../i18n/translate';
+import esMarkets from '../i18n/messages/es/markets.json' with { type: 'json' };
+
+const esSourceCopy = esMarkets.horizon.sourceCopy;
 
 export interface FreeSource {
     id: string;
@@ -28,20 +32,38 @@ export interface FreeSource {
 }
 
 export const FREE_SOURCES: readonly FreeSource[] = [
-    { id: 'treasury-fiscal', name: 'US Treasury Fiscal Data', horizons: ['medio', 'largo'], cadence: 'diario/mensual', license: 'libre sin restricción, también comercial', keyless: true, wired: true },
-    { id: 'frankfurter-ecb', name: 'Frankfurter · tipos BCE', horizons: ['corto', 'medio', 'largo'], cadence: 'diario laborable ~16:00 CET', license: 'MIT + reuso BCE citando la fuente', keyless: true, wired: true },
-    { id: 'dbnomics', name: 'DBnomics', horizons: ['medio', 'largo'], cadence: 'según proveedor', license: 'ODbL + términos del proveedor original', keyless: true, wired: false },
-    { id: 'ecb-data', name: 'BCE Data Portal', horizons: ['medio', 'largo'], cadence: 'diario/mensual', license: 'reuso libre citando la fuente', keyless: true, wired: false },
-    { id: 'eurostat', name: 'Eurostat', horizons: ['largo'], cadence: 'mensual/trimestral', license: 'reuso libre con atribución', keyless: true, wired: false },
-    { id: 'sec-edgar', name: 'SEC EDGAR', horizons: ['corto', 'medio', 'largo'], cadence: 'al presentarse el filing', license: 'dominio público federal, acceso justo', keyless: true, wired: false },
-    { id: 'cftc-cot', name: 'CFTC Commitments of Traders', horizons: ['corto', 'medio'], cadence: 'semanal', license: 'dominio público federal', keyless: true, wired: false },
-    { id: 'bis', name: 'BIS Data Portal', horizons: ['corto', 'medio', 'largo'], cadence: 'diario/mensual según serie', license: 'uso libre citando BIS, sin cargo extra', keyless: true, wired: false },
-    { id: 'gdelt', name: 'GDELT (metadatos de noticias)', horizons: ['corto', 'medio'], cadence: 'descubrimiento, sin SLA', license: 'uso libre con cita y enlace; no el texto del medio', keyless: true, wired: false },
-    { id: 'kraken-coinbase', name: 'Kraken + Coinbase (cripto)', horizons: ['intradia', 'corto'], cadence: 'lectura al consultar', license: 'términos de cada exchange; uso personal', keyless: true, wired: false },
+    { id: 'treasury-fiscal', ...esSourceCopy.treasuryFiscal, horizons: ['medio', 'largo'], keyless: true, wired: true },
+    { id: 'frankfurter-ecb', ...esSourceCopy.frankfurterEcb, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: true },
+    { id: 'dbnomics', ...esSourceCopy.dbnomics, horizons: ['medio', 'largo'], keyless: true, wired: false },
+    { id: 'ecb-data', ...esSourceCopy.ecbData, horizons: ['medio', 'largo'], keyless: true, wired: false },
+    { id: 'eurostat', ...esSourceCopy.eurostat, horizons: ['largo'], keyless: true, wired: false },
+    { id: 'sec-edgar', ...esSourceCopy.secEdgar, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: false },
+    { id: 'cftc-cot', ...esSourceCopy.cftcCot, horizons: ['corto', 'medio'], keyless: true, wired: false },
+    { id: 'bis', ...esSourceCopy.bis, horizons: ['corto', 'medio', 'largo'], keyless: true, wired: false },
+    { id: 'gdelt', ...esSourceCopy.gdelt, horizons: ['corto', 'medio'], keyless: true, wired: false },
+    { id: 'kraken-coinbase', ...esSourceCopy.krakenCoinbase, horizons: ['intradia', 'corto'], keyless: true, wired: false },
 ];
 
-export function freeSourcesFor(horizon: TradingHorizon): FreeSource[] {
-    return FREE_SOURCES.filter((source) => source.horizons.includes(horizon));
+const SOURCE_COPY_KEYS = {
+    'treasury-fiscal': { name: 'markets.horizon.sourceCopy.treasuryFiscal.name', cadence: 'markets.horizon.sourceCopy.treasuryFiscal.cadence', license: 'markets.horizon.sourceCopy.treasuryFiscal.license' },
+    'frankfurter-ecb': { name: 'markets.horizon.sourceCopy.frankfurterEcb.name', cadence: 'markets.horizon.sourceCopy.frankfurterEcb.cadence', license: 'markets.horizon.sourceCopy.frankfurterEcb.license' },
+    'dbnomics': { name: 'markets.horizon.sourceCopy.dbnomics.name', cadence: 'markets.horizon.sourceCopy.dbnomics.cadence', license: 'markets.horizon.sourceCopy.dbnomics.license' },
+    'ecb-data': { name: 'markets.horizon.sourceCopy.ecbData.name', cadence: 'markets.horizon.sourceCopy.ecbData.cadence', license: 'markets.horizon.sourceCopy.ecbData.license' },
+    'eurostat': { name: 'markets.horizon.sourceCopy.eurostat.name', cadence: 'markets.horizon.sourceCopy.eurostat.cadence', license: 'markets.horizon.sourceCopy.eurostat.license' },
+    'sec-edgar': { name: 'markets.horizon.sourceCopy.secEdgar.name', cadence: 'markets.horizon.sourceCopy.secEdgar.cadence', license: 'markets.horizon.sourceCopy.secEdgar.license' },
+    'cftc-cot': { name: 'markets.horizon.sourceCopy.cftcCot.name', cadence: 'markets.horizon.sourceCopy.cftcCot.cadence', license: 'markets.horizon.sourceCopy.cftcCot.license' },
+    'bis': { name: 'markets.horizon.sourceCopy.bis.name', cadence: 'markets.horizon.sourceCopy.bis.cadence', license: 'markets.horizon.sourceCopy.bis.license' },
+    'gdelt': { name: 'markets.horizon.sourceCopy.gdelt.name', cadence: 'markets.horizon.sourceCopy.gdelt.cadence', license: 'markets.horizon.sourceCopy.gdelt.license' },
+    'kraken-coinbase': { name: 'markets.horizon.sourceCopy.krakenCoinbase.name', cadence: 'markets.horizon.sourceCopy.krakenCoinbase.cadence', license: 'markets.horizon.sourceCopy.krakenCoinbase.license' },
+} as const;
+
+export function freeSourcesFor(horizon: TradingHorizon, t?: TranslateFn): FreeSource[] {
+    const sources = FREE_SOURCES.filter((source) => source.horizons.includes(horizon));
+    if (!t) return sources;
+    return sources.map((source) => {
+        const keys = SOURCE_COPY_KEYS[source.id as keyof typeof SOURCE_COPY_KEYS];
+        return keys ? { ...source, name: t(keys.name), cadence: t(keys.cadence), license: t(keys.license) } : source;
+    });
 }
 
 /** Flag de encendido: apagado por defecto, sin claves que pedir. */

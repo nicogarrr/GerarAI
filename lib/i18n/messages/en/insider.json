@@ -1,10 +1,5 @@
 {
   "searchPlaceholder": "Ticker",
-  "signal": "Signal",
-  "insider": "Insider",
-  "date": "Date",
-  "value": "Value",
-  "detail": "Detail",
   "savedSignalsUnavailable": "No saved transactions are available for this issuer. A live scan was not run.",
   "savedSignalsReadFailed": "The saved signals could not be loaded. A live scan was not run.",
   "noSavedSignals": "No recent buy signals detected.",
@@ -38,9 +33,7 @@
     "title": "Signals",
     "unit": "signal",
     "unitPlural": "signals",
-    "description": "{signals} · {buys} buys · {scanned} filings · data as of {date}",
-    "tableRegion": "Insider signals for the ticker",
-    "tableCaption": "Recorded insider buys: signal type, person, date, amount and detail with a link to the SEC filing."
+    "description": "{signals} · {buys} buys · {scanned} filings · data as of {date}"
   },
   "formBadge": {
     "form": "Form {form}",

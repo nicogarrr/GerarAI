@@ -61,7 +61,6 @@
     "failed": "The comparison could not be loaded right now.",
     "retry": "Retry",
     "openPage": "Open stock page for {symbol}",
-    "favorite": "Favorite",
     "addFavorite": "Mark {symbol} as favorite",
     "removeFavorite": "Remove {symbol} from favorites",
     "asOf": "Fair value as of {date}",
