@@ -62,3 +62,28 @@ describe('TaxHarvestView (lote 43)', () => {
         expect(screen.getByRole('link', { name: 'otra_fuente' })).toHaveAttribute('href', 'https://example.com/x');
     });
 });
+
+describe('TaxHarvestView: optimizador fiscal (P9)', () => {
+    it('pinta la combinación que cubre, el exceso y lo que no hace falta vender', () => {
+        render(<TaxHarvestView harvest={baseHarvest({
+            optimizer: {
+                available: true,
+                selected: [{ ticker: 'ACS', computable_loss_eur: 8000 }, { ticker: 'IBE', computable_loss_eur: 5000 }],
+                excess_carryforward_eur: 3000,
+                uncovered_gains_eur: 0,
+                not_needed_this_year: [{ ticker: 'FER', computable_loss_eur: 1000 }],
+            },
+        })} year={2026} force={false} />);
+        expect(screen.getByTestId('harvest-optimizer')).toBeTruthy();
+        expect(screen.getByText(/ACS.*IBE/)).toBeTruthy();
+        expect(screen.getByText(/No hace falta vender este año: FER/)).toBeTruthy();
+        expect(screen.getByText(/queda como pérdida pendiente/)).toBeTruthy();
+    });
+
+    it('sin optimizador disponible no pinta la sección (el motivo ya va arriba)', () => {
+        render(<TaxHarvestView harvest={baseHarvest({
+            optimizer: { available: false, reason: 'sin ganancia compensable conocida', selected: [] },
+        })} year={2026} force={false} />);
+        expect(screen.queryByTestId('harvest-optimizer')).toBeNull();
+    });
+});
