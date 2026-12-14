@@ -542,6 +542,20 @@
       "title": "1. Qué cookies usamos",
       "p": "GerarAI usa solo cookies técnicas necesarias para prestar el servicio: mantener tu sesión iniciada, proteger la cuenta y recordar preferencias básicas como el idioma. Sin ellas no podrías iniciar sesión de forma segura."
     },
+    "table": {
+      "caption": "Cookies que usa GerarAI",
+      "name": "Nombre",
+      "purpose": "Para qué",
+      "duration": "Duración",
+      "type": "Tipo",
+      "technical": "Técnica necesaria",
+      "sessionPurpose": "Mantener tu sesión iniciada de forma segura",
+      "sessionDuration": "Hasta que caduca la sesión o cierras sesión",
+      "localePurpose": "Recordar el idioma elegido",
+      "experiencePurpose": "Recordar el modo de experiencia elegido",
+      "sidebarPurpose": "Recordar si el menú lateral está plegado",
+      "yearDuration": "1 año"
+    },
     "s2": {
       "title": "2. Qué no usamos",
       "i1": "No usamos cookies de publicidad ni de seguimiento entre sitios.",
