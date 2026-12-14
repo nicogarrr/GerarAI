@@ -4,6 +4,7 @@ import Breadcrumbs from "@/components/layout/Breadcrumbs";
 import Header from "@/components/Header";
 import BottomNav from "@/components/layout/BottomNav";
 import { GlobalBrain } from "@/components/brain/GlobalBrain";
+import CompareTray from "@/components/search/CompareTray";
 import GuidedTour from "@/components/GuidedTour";
 import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
@@ -98,6 +99,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 </div>
             </div>
             <BottomNav />
+            {/* Bandeja persistente del comparador: sobrevive a navegar y
+                recargar; solo aparece si hay empresas marcadas. */}
+            <CompareTray />
             <ScrollPreserver />
             <InAppHistoryTracker />
             {/* Cerebro global: una sola instancia para toda la app, con
