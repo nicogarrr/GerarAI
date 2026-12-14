@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import ValuationSummaryGrid, { ValuationSummaryCard } from '@/components/research/ValuationSummaryGrid';
+import ValuationSummaryGrid, { ValuationSummaryCard, openQuotes } from '@/components/research/ValuationSummaryGrid';
 import { baseRateReach, baseRateText, healthMissingLabel, safetyMargin, type ValuationSummary } from '@/lib/research/valuation-summary';
 
 // El grid pide su route handler GET con window.fetch (antes server action
@@ -40,7 +40,7 @@ describe('shared valuation', () => {
     // Auditoría 375px (30-nov-2026, prod): altura 44 pero anchura 25-37 px
     // en tickers cortos (BN 25,59 px). min-w-11 completa la caja.
     render(<ValuationSummaryCard item={item} quote={quote} />);
-    expect(screen.getByRole('link', { name: 'DEMO' })).toHaveClass('min-h-[44px]', 'min-w-11');
+    expect(screen.getByRole('link', { name: 'DEMO' })).toHaveClass('min-h-11', 'min-w-11');
   });
 
   it('shows the cash-burn base rate beside the fair value, only when present', () => {
@@ -61,7 +61,7 @@ describe('shared valuation', () => {
     // Alcance y fórmula viven tras la (i); la fórmula ya no es un
     // title hover-only dentro de la viñeta.
     expect(screen.queryByTestId('reverse-dcf-base-rate-reach')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Más información: DCF inverso/ }));
     const reach = screen.getByTestId('reverse-dcf-base-rate-reach');
     expect(reach.textContent).toMatch(/menos del 5\s?% de empresas comparables en 5 años/);
     expect(reach.getAttribute('title')).toBeNull();
@@ -79,7 +79,9 @@ describe('shared valuation', () => {
     for (const price of [null, 0, -1, NaN, Infinity]) expect(safetyMargin(price, 'USD', item.fair_value)).toBeNull();
     expect(safetyMargin(80, 'EUR', item.fair_value)).toBeNull();
     expect(safetyMargin(80, null, item.fair_value)).toBeNull();
-    expect(safetyMargin(80, 'USD', { ...item.fair_value, publishable: false })).toBeNull();
+    // Orientativo (supuestos inferidos, preingresos): hay margen, etiquetado
+    // como orientativo en la tarjeta; esconderlo era el «No evaluable».
+    expect(safetyMargin(80, 'USD', { ...item.fair_value, publishable: false })).toBeCloseTo(.2);
     expect(safetyMargin(80, 'USD', { ...item.fair_value, value: NaN })).toBeNull();
   });
   it('the card states over/under fair value in plain language, from the same margin', () => {
@@ -95,9 +97,13 @@ describe('shared valuation', () => {
     const second = render(<ValuationSummaryCard item={item} quote={{ ...quote, price: 120 }} />);
     expect(screen.getByTestId('valuation-verdict').textContent).toMatch(/Sobrevalorado según el valor justo/);
     second.unmount();
-    // Sin margen (valor no publicable) no hay veredicto: el % tampoco se pinta.
-    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, publishable: false } }} quote={quote} />);
-    expect(screen.queryByTestId('valuation-verdict')).toBeNull();
+    // Valor orientativo: veredicto y margen se pintan, con la etiqueta
+    // de orientativo donde se decide (nunca como oficial).
+    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, publishable: false, label: 'Motor de valoración (orientativo)' } }} quote={quote} />);
+    expect(screen.getByTestId('valuation-verdict')).toBeInTheDocument();
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/20,0\s?%/);
+    expect(document.body.textContent).toMatch(/orientativo/i);
+    expect(document.body.textContent).not.toContain('No evaluable');
   });
   it('compares London pence quotes in pounds, never GBp as GBP', () => {
     // Valor justo 15 £; cotización 1.200 GBp = 12 £ -> (15 - 12) / 15 = 20 %.
@@ -108,13 +114,16 @@ describe('shared valuation', () => {
     // Un valor justo rotulado en peniques no se compara a ciegas.
     expect(safetyMargin(12, 'GBP', { ...gbp, currency: 'GBp' })).toBeNull();
   });
-  it('márgenes imposibles: fuera de banda no evaluable, dentro acotado a ≤ -100 %', () => {
+  it('márgenes imposibles: fuera de banda hueco discreto con (i), dentro acotado a ≤ -100 %', () => {
     // AMD -779,5 % (valor 0,11x el precio) y PRM +96 % (27x): fuera de la
-    // banda 0,2x-5x del motor, la tarjeta dice «No evaluable».
+    // banda 0,2x-5x del motor, la tarjeta muestra «—» y el porqué tras la (i).
     expect(safetyMargin(879.5, 'USD', item.fair_value)).toBeNull();
     expect(safetyMargin(12, 'USD', { ...item.fair_value, value: 322 })).toBeNull();
     const amd = render(<ValuationSummaryCard item={item} quote={{ symbol: 'AMD', price: 879.5, currency: 'USD' }} />);
-    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/No evaluable/);
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
+    expect(document.body.textContent).not.toContain('No evaluable');
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
+    expect(screen.getByText(/fuera de la banda 0,2x–5x/)).toBeInTheDocument();
     expect(screen.queryByTestId('valuation-verdict')).toBeNull();
     amd.unmount();
     // CRM -128 % (precio 2,28x el valor, dentro de banda): se acota a
@@ -127,7 +136,7 @@ describe('shared valuation', () => {
   });
   it('renders sourced points, dated model, partial not scored as zero', () => {
     render(<ValuationSummaryCard item={item} quote={quote} />);
-    expect(screen.getByText('No evaluable (1/9 puntos con datos)')).toBeInTheDocument();
+    expect(screen.getByText('— (1/9 puntos con datos)')).toBeInTheDocument();
     expect(screen.getByText((text) => /^20[,.]0?0?\s*%$/.test(text))).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Beneficio neto: 10\s?US\$/ })).toHaveAttribute('href', 'https://www.sec.gov/test');
     expect(screen.getByText(/precio de mercado usado/)).toBeInTheDocument();
@@ -168,7 +177,7 @@ describe('shared valuation', () => {
     expect(screen.getByText('7/9')).toBeInTheDocument();
     expect(screen.getByText('Datos incompletos')).toBeInTheDocument();
   });
-  it('renders a flagged partial Piotroski and the reasons behind each No evaluable', () => {
+  it('renders a flagged partial Piotroski and the reasons behind each discreet gap', () => {
     const copy = structuredClone(item);
     copy.fair_value = { ...copy.fair_value, value: null, publishable: false, label: 'Sin valor justo', reason: 'La última valoración del motor no dio cifra: faltan net_debt.' };
     copy.reverse_dcf = { ...copy.reverse_dcf, status: 'not_evaluable', required_revenue_growth: null, as_of: null, reason: 'El precio de mercado queda fuera de todo escenario que el modelo puede valorar con el margen FCF actual; hace falta un método acorde al tipo de empresa.' };
@@ -178,8 +187,13 @@ describe('shared valuation', () => {
     copy.health.piotroski.partial = true;
     render(<ValuationSummaryCard item={copy} quote={quote} />);
     expect(screen.getByText('6 puntos de 7 criterios evaluados (9 en total)')).toBeInTheDocument();
-    expect(screen.getByText(/queda fuera de todo escenario/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('No evaluable');
+    expect(screen.queryByText(/queda fuera de todo escenario/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
     expect(screen.getByText(/no dio cifra/)).toBeInTheDocument();
+    expect(screen.getByText(/Supuestos pendientes de inferir/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información: DCF inverso/ }));
+    expect(screen.getByText(/queda fuera de todo escenario/)).toBeInTheDocument();
   });
   it('loads a batch and does not show old symbols after a change', async () => {
     fetchMock.mockResolvedValue(okBody({ DEMO: item }));
@@ -223,9 +237,9 @@ describe('shared valuation', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/valuation-summaries?symbols=DEMO%2COTRO');
     // Ruido fuera: la fórmula no se pinta sobre las tarjetas; tras la
     // (i) aparece una sola vez por sección, no por tarjeta.
-    expect(screen.queryByText(/Solo misma divisa y valor publicable/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
-    expect(screen.getAllByText(/Solo misma divisa y valor publicable/)).toHaveLength(1);
+    expect(screen.queryByText(/Solo misma divisa y valor entre 0,2x y 5x/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valoración y salud financiera/ }));
+    expect(screen.getAllByText(/Solo misma divisa y valor entre 0,2x y 5x/)).toHaveLength(1);
   });
   it('explains margin vs reverse DCF once per section, not per card', async () => {
     const other: ValuationSummary = { ...item, ticker: 'OTRO' };
@@ -236,13 +250,13 @@ describe('shared valuation', () => {
     // la reconciliación se pinta una sola vez por sección, como el margen,
     // y el precio reetiquetado va una vez por tarjeta (dato de cada empresa).
     expect(screen.queryByText(/Son preguntas distintas/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valoración y salud financiera/ }));
     expect(screen.getAllByText(/Son preguntas distintas/)).toHaveLength(1);
     expect(screen.getAllByText(/precio de mercado usado/)).toHaveLength(3);
   });
   it('the card itself no longer repeats the formula and keeps the Altman Z double-prime label', () => {
     render(<ValuationSummaryCard item={item} quote={quote} />);
-    expect(screen.queryByText(/Solo misma divisa y valor publicable/)).toBeNull();
+    expect(screen.queryByText(/Solo misma divisa y valor entre 0,2x y 5x/)).toBeNull();
     // Z'' (doble prima) es una variante real documentada en el backend
     // (data-engine/app/services/financial_health.py): la etiqueta se queda.
     expect(screen.getByText(/Altman Z''/)).toBeInTheDocument();
@@ -264,7 +278,7 @@ describe('valuation summary tap targets (mobile ≥44 px)', () => {
       screen.getByRole('link', { name: 'Método Altman' }),
       screen.getByText(/Ver puntos, fuentes/),
     ];
-    for (const el of targets) expect(el.className).toMatch(/min-h-\[44px\]/);
+    for (const el of targets) expect(el.className).toMatch(/min-h-(11|\[44px\])/);
   });
 });
 
@@ -298,5 +312,37 @@ describe('ValuationSummaryGrid: carga y error visibles con reintento', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+
+describe('valor justo por ticker de Cartera (14-dic-2026)', () => {
+  // ASTS/RKLB/ONDS/KRKNF salían «No evaluables» con valor orientativo del
+  // motor; BN/UBER publicables. Con valor (publicable u orientativo) hay
+  // margen y veredicto; sin valor, hueco discreto con (i). BABA con 0
+  // acciones no ocupa tarjeta en Cartera.
+  const cases = [
+    { ticker: 'ASTS', price: 80, fair: 100, publishable: false },
+    { ticker: 'RKLB', price: 50, fair: 40, publishable: false },
+    { ticker: 'ONDS', price: 10, fair: 12, publishable: false },
+    { ticker: 'KRKNF', price: 20, fair: 25, publishable: false },
+    { ticker: 'BN', price: 85, fair: 100, publishable: true },
+    { ticker: 'BABA', price: 150, fair: 180, publishable: true },
+  ];
+  it.each(cases)('$ticker muestra valor justo y margen, sin «No evaluable»', ({ ticker, price, fair, publishable }) => {
+    const copy = structuredClone(item);
+    copy.ticker = ticker;
+    copy.fair_value = { ...copy.fair_value, value: fair, publishable, label: publishable ? 'Motor de valoración' : 'Motor de valoración (orientativo)' };
+    render(<ValuationSummaryCard item={copy} quote={{ symbol: ticker, price, currency: 'USD' }} />);
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/%/);
+    expect(document.body.textContent).not.toContain('No evaluable');
+    expect(document.body.textContent).not.toContain('N/D');
+  });
+  it('BABA con 0 acciones queda fuera de las tarjetas de Cartera', () => {
+    expect(openQuotes([
+      { symbol: 'BABA', price: 150, currency: 'USD', quantity: 0 },
+      { symbol: 'ASTS', price: 80, currency: 'USD', quantity: 10 },
+      { symbol: 'BN', price: 85, currency: 'USD' },
+    ]).map((q) => q.symbol)).toEqual(['ASTS', 'BN']);
   });
 });

@@ -23,9 +23,8 @@
   "valuationSummary": {
     "fact": "fact {id}",
     "fairValue": "Fair value",
-    "notEvaluable": "Not assessable",
     "margin": "Margin of safety",
-    "marginHelp": "(Fair value − price) / fair value. Same currency, publishable value and fair value between 0.2x and 5x the price only; outside that band it is not evaluable. Below -100% it is shown bounded.",
+    "marginHelp": "(Fair value − price) / fair value. Same currency and fair value between 0.2x and 5x the price only; outside that band the margin does not read as a signal. If the value is indicative (inferred assumptions), so is the margin, and it is labelled. Below -100% it is shown bounded.",
     "verdictBelow": "Undervalued vs fair value: the price ({price}) is {pct} below fair value ({fair}).",
     "verdictAbove": "Overvalued vs fair value: the price ({price}) is {pct} above fair value ({fair}).",
     "verdictAboveDouble": "Overvalued vs fair value: the price ({price}) is more than twice the fair value ({fair}).",
@@ -35,7 +34,7 @@
     "modelPrice": " · market price used {price}",
     "scenarioNote": "A scenario separate from the thesis; not a forecast.",
     "piotroski": "Financial health · Piotroski",
-    "piotroskiPartial": "Not assessable ({count}/9 points with data)",
+    "piotroskiPartial": "— ({count}/9 points with data)",
     "fiscalYear": "Fiscal year ended {date}",
     "details": "See points, sources and Altman Z",
     "pending": "Missing data: {item}",
@@ -61,7 +60,9 @@
     "reachLt": "Reached by under {pct} of comparable companies over {years} years (SEC base rate, first published figures)",
     "reachGt": "Reached by over {pct} of comparable companies over {years} years (SEC base rate, first published figures)",
     "reachNone": "Base rate N/A: {reason}.",
-    "reconcileNote": "The margin compares the current price with fair value; the reverse DCF asks what growth would justify the market price used, with its date. They are different questions: a high margin does not contradict high required growth."
+    "reconcileNote": "The margin compares the current price with fair value; the reverse DCF asks what growth would justify the market price used, with its date. They are different questions: a high margin does not contradict high required growth.",
+    "inferencePending": "Assumptions pending inference: when the model has quota again they will be estimated from already-ingested sources and labelled as inferred, with their basis and date. They are never presented as official data.",
+    "marginOutOfBand": "The price is far from fair value (outside the 0.2x–5x band): the margin does not read as a signal. Fair value and its method stay visible."
   },
   "translate": {
     "reason": {

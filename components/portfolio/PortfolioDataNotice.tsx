@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import type { PortfolioDataQuality } from '@/lib/actions/portfolio.actions';
 import { useT, useFormat } from '@/lib/i18n/client';
+import { InfoTip } from '@/components/ui/info-tip';
 
 /** A partir de aquí la caja se considera desfasada respecto a las
  *  posiciones y se avisa: con menos de una semana es el desfase habitual
@@ -28,26 +30,32 @@ export function cashFreshness(quality: PortfolioDataQuality) {
         ? (Date.parse(`${positionsDate}T00:00:00Z`) - Date.parse(`${cashDate}T00:00:00Z`)) / 86_400_000 : 0;
     const stale = positionsDate && cashDate && lag >= CASH_STALE_THRESHOLD_DAYS
         ? { days: lag, positionsDate, cashDate, mixed: cash.length > 1 || unknown } : null;
-    return { stale, unknown };
+    return { stale, unknown, positionsDate, cashDate };
 }
 
 /**
- * Aviso de calidad de datos de la cartera.
+ * Frescura de los datos de la cartera en UNA línea discreta
+ * («Datos a 11 dic · caja a 27 nov») con el detalle completo tras la
+ * viñeta (i): desfase de caja, coste sin verificar, captura sin
+ * conciliar. Antes cada aviso era un párrafo amarillo grande y el mismo
+ * aviso se repetía en Resumen, Valor y Posiciones (captura 14-dic-2026:
+ * «la mayoría es texto amarillo que genera ruido, muy grande»).
  *
- * `mode` separa las dos mitades: los avisos (coste pendiente de revisión,
- * captura sin conciliar) viven en la primera pantalla (Resumen) y el
- * detalle administrativo (fechas, caja, «valoraciones guardadas») vive en
- * la pestaña Historial. Por defecto se pintan las dos, como antes.
+ * `mode='details'` (pestaña Historial) conserva el desplegable
+ * administrativo con fechas, caja por divisa e historial.
  */
 export default function PortfolioDataNotice({ quality, mode = 'full' }: { quality?: PortfolioDataQuality | null; mode?: 'full' | 'warnings' | 'details' }) {
     const ti = useT();
     const f = useFormat();
     if (!quality || quality.status === 'no_portfolio') return null;
-    const { stale, unknown } = cashFreshness(quality);
-    const hasWarnings = stale !== null || unknown || quality.missing_cost_positions > 0 || quality.position_sources.includes('screenshot_confirmed');
-    if (mode === 'warnings' && !hasWarnings) return null;
+    const { stale, unknown, positionsDate, cashDate } = cashFreshness(quality);
+    const costReview = (quality.cost_review_positions ?? 0) > 0;
+    const hasWarnings = stale !== null || unknown || quality.missing_cost_positions > 0
+        || quality.position_sources.includes('screenshot_confirmed') || costReview;
+    if (mode === 'warnings' && !hasWarnings && !positionsDate) return null;
+
     const staleWarning = stale ? (
-        <p className="mt-2 text-amber-300">
+        <p>
             {ti(stale.mixed ? 'portfolio.dataNotice.cashPartStaleWarning' : 'portfolio.dataNotice.cashStaleWarning', {
                 days: stale.days,
                 positions: f.formatDate(stale.positionsDate),
@@ -55,17 +63,21 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
             })}
         </p>
     ) : null;
-    const unknownWarning = unknown ? <p className="mt-2 text-amber-300">{ti('portfolio.dataNotice.cashFreshnessUnknown')}</p> : null;
-    const warnings = (
+    const unknownWarning = unknown ? <p>{ti('portfolio.dataNotice.cashFreshnessUnknown')}</p> : null;
+    const warningDetail = (
         <>
             {staleWarning}
             {unknownWarning}
-            {quality.missing_cost_positions > 0 && <p className="mt-2 text-amber-300">
+            {quality.missing_cost_positions > 0 && <p>
                 {ti('portfolio.dataNotice.missingCostPrefix', { count: quality.missing_cost_positions === 1 ? ti('portfolio.dataNotice.positionOne') : ti('portfolio.dataNotice.positionMany', { n: quality.missing_cost_positions }) })}
                 {quality.position_sources.includes('ibkr_flex') ? ti('portfolio.dataNotice.missingCostIbkr') : ti('portfolio.dataNotice.missingCostManual')}
                 {ti('portfolio.dataNotice.missingCostSuffix')}
             </p>}
-            {quality.position_sources.includes('screenshot_confirmed') && <p className="mt-2 text-amber-300">
+            {costReview && <p>
+                {ti('portfolio.summary.costReviewNotice')}{' '}
+                <Link href="/settings" className="font-medium whitespace-nowrap text-teal-300 underline underline-offset-2">{ti('portfolio.summary.reviewInSettings')}</Link>
+            </p>}
+            {quality.position_sources.includes('screenshot_confirmed') && <p>
                 {ti('portfolio.dataNotice.screenshotLine1')}
                 {ti('portfolio.dataNotice.screenshotLine2')}
                 {ti('portfolio.dataNotice.screenshotLine3')}
@@ -79,10 +91,7 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
                     positionDates: validDates(quality.position_dates).map((d) => f.formatDate(d)).join(', ') || ti('portfolio.dataNotice.dateUnavailable'),
                     cashDates: validDates(quality.cash_dates).map((d) => f.formatDate(d)).join(', ') || ti('portfolio.dataNotice.dateUnavailable'),
                 })}</p>
-            {/* En modo detalle las fechas ya se ven arriba: el aviso va junto
-                a ellas. En modo completo el aviso ya está en `warnings`, así
-                que aquí solo se pinta en modo detalle para no duplicarlo. */}
-            {mode === 'details' ? <>{staleWarning}{unknownWarning}</> : null}
+            {mode === 'details' ? <div className="mt-2 space-y-2">{warningDetail}</div> : null}
             <p className="mt-2">{ti('portfolio.dataNotice.cashLine', {
                     balances: Object.entries(quality.cash_native).map(([currency, balance]) => f.formatMoney(balance, currency)).join(' · ') || ti('portfolio.dataNotice.noBalances'),
                 })}</p>
@@ -96,9 +105,21 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
             </div>
         );
     }
+    const line = unknown && !positionsDate
+        ? ti('portfolio.dataNotice.freshnessUnknownShort')
+        : positionsDate && cashDate
+            ? ti('portfolio.dataNotice.freshnessLine', { positions: f.formatDate(positionsDate), cash: f.formatDate(cashDate) })
+            : positionsDate
+                ? ti('portfolio.dataNotice.freshnessPositionsOnly', { positions: f.formatDate(positionsDate) })
+                : ti('portfolio.dataNotice.freshnessUnknownShort');
     return (
-        <div className="mb-4 rounded-lg border border-gray-700 bg-gray-900/40 p-3 text-sm text-gray-400" role="note">
-            {warnings}
+        <div className="mb-4 text-sm text-gray-400" role="note">
+            <p className="flex items-center gap-1" data-testid="portfolio-freshness-line">
+                <span>{line}</span>
+                {hasWarnings ? (
+                    <InfoTip label={ti('portfolio.dataNotice.detailTitle')}>{warningDetail}</InfoTip>
+                ) : null}
+            </p>
             {mode === 'full' ? details : null}
         </div>
     );

@@ -23,9 +23,8 @@
   "valuationSummary": {
     "fact": "hecho {id}",
     "fairValue": "Valor justo",
-    "notEvaluable": "No evaluable",
     "margin": "Margen de seguridad",
-    "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa, valor publicable y valor entre 0,2x y 5x el precio; fuera de esa banda no es evaluable. Por debajo de −100 % se muestra acotado.",
+    "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa y valor entre 0,2x y 5x el precio; fuera de esa banda el margen no se lee como señal. Si el valor es orientativo (supuestos inferidos), el margen también lo es y va etiquetado. Por debajo de −100 % se muestra acotado.",
     "verdictBelow": "Infravalorado según el valor justo: el precio ({price}) está un {pct} por debajo del valor justo ({fair}).",
     "verdictAbove": "Sobrevalorado según el valor justo: el precio ({price}) está un {pct} por encima del valor justo ({fair}).",
     "verdictAboveDouble": "Sobrevalorado según el valor justo: el precio ({price}) supera el doble del valor justo ({fair}).",
@@ -35,7 +34,7 @@
     "modelPrice": " · precio de mercado usado {price}",
     "scenarioNote": "Escenario separado de la tesis; no es una previsión.",
     "piotroski": "Salud financiera · Piotroski",
-    "piotroskiPartial": "No evaluable ({count}/9 puntos con datos)",
+    "piotroskiPartial": "— ({count}/9 puntos con datos)",
     "fiscalYear": "Ejercicio cerrado {date}",
     "details": "Ver puntos, fuentes y Altman Z",
     "pending": "Dato pendiente: {item}",
@@ -61,7 +60,9 @@
     "reachLt": "Lo logró menos del {pct} de empresas comparables en {years} años (tasa base SEC, primera cifra publicada)",
     "reachGt": "Lo logró más del {pct} de empresas comparables en {years} años (tasa base SEC, primera cifra publicada)",
     "reachNone": "Tasa base N/D: {reason}.",
-    "reconcileNote": "El margen compara el precio actual con el valor justo; el DCF inverso pregunta qué crecimiento justificaría el precio de mercado usado, con su fecha. Son preguntas distintas: un margen alto no contradice un crecimiento exigido alto."
+    "reconcileNote": "El margen compara el precio actual con el valor justo; el DCF inverso pregunta qué crecimiento justificaría el precio de mercado usado, con su fecha. Son preguntas distintas: un margen alto no contradice un crecimiento exigido alto.",
+    "inferencePending": "Supuestos pendientes de inferir: cuando el modelo vuelva a tener cuota se estimarán desde las fuentes ya ingeridas y quedarán etiquetados como inferidos, con su base y fecha. Nunca se presentan como dato oficial.",
+    "marginOutOfBand": "El precio está muy lejos del valor justo (fuera de la banda 0,2x–5x): el margen no se lee como señal. El valor justo y su método quedan a la vista."
   },
   "translate": {
     "reason": {

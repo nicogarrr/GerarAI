@@ -1,5 +1,5 @@
 'use client';
-import { changeToneClass, isValidCurrencyCode, naFor } from '@/lib/format';
+import { changeToneClass, isValidCurrencyCode } from '@/lib/format';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import IntentLink from '@/components/layout/IntentLink';
@@ -930,7 +930,9 @@ export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
 function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar, initialLayout, news }: PersonalizedOverviewProps) {
     const t = useT();
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
-    const { formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
+    const { formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice } = useFormat();
+    // Primera página sin N/D: hueco discreto, detalle en Cartera.
+    const NA = '—';
     const locale = useLocale();
     // Lecturas y estado de página unificados en un solo hook
     // (lib/home/use-home-sections.ts): el componente solo pinta.
@@ -1075,12 +1077,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             <p className="text-sm text-gray-500" data-testid="portfolio-valued-at">{t('portfolio.summary.valuedAt', { time: formatUserDateTime(portfolioSummary.valuedAt) })}</p>
                         ) : null}
                         {portfolioSummary.status === 'incomplete_fx' ? (
-                            <p className="text-sm text-amber-300">{t(portfolioSummary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: portfolioSummary.missingFx.length })}</p>
+                            <p className="text-sm text-gray-400">{t(portfolioSummary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: portfolioSummary.missingFx.length })}</p>
                         ) : null}
                         <div className="flex items-center justify-between gap-3 text-base">
                             <span className="text-gray-300">{t('home.portfolio.gainLoss')}</span>
                             <span className={`text-lg font-bold tabular-nums ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
-                                {insight.kind !== 'movement' ? naFor(locale) : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                {insight.kind !== 'movement' ? '—' : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                             </span>
                         </div>
                         {insight.kind === 'empty' && (

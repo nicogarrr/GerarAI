@@ -13,7 +13,14 @@ import { intlLocale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { readableMissingReason } from '@/lib/research/missing-reason';
 
-export type SummaryQuote = { symbol: string; price: number | null; currency: string | null };
+export type SummaryQuote = { symbol: string; price: number | null; currency: string | null; quantity?: number };
+
+/** Posiciones cerradas/residuales (0 acciones, p. ej. BABA) no ocupan
+ *  tarjeta de valoración en Cartera: su valor justo vive en su ficha.
+ *  Sin cantidad declarada (watchlist/screener) la tarjeta se queda. */
+export function openQuotes(quotes: SummaryQuote[]): SummaryQuote[] {
+  return quotes.filter((q) => q.quantity === undefined || q.quantity > 0);
+}
 
 /**
  * Cifra de una evidencia en la escala que lee una persona: importes compactos
@@ -70,7 +77,8 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   const t = useT();
   const locale = useLocale();
   const { formatMarketDate, formatPercent, formatPrice } = useFormat();
-  const na = t('researchShared.valuationSummary.notEvaluable');
+  // Hueco discreto, nunca «No evaluable» en grande: el porqué va tras la (i).
+  const na = '—';
   const fair = item.fair_value;
   const margin = safetyMargin(quote.price, quote.currency, fair);
   const health = item.health;
@@ -92,8 +100,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
       <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value)}`}</span></p>
     </div>
     <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
-      <div className="col-span-2"><dt className="text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="mt-0.5"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
-        {fair.value == null && fair.reason ? <dd className="mt-1 text-xs leading-snug text-gray-300">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</dd> : null}
+      <div className="col-span-2"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}{(fair.value == null || margin === null) ? <InfoTip label={t('researchShared.valuationSummary.fairValue')}>{fair.value == null && fair.reason ? <p>{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}{fair.value == null ? <p>{t('researchShared.valuationSummary.inferencePending')}</p> : null}{fair.value != null && margin === null ? <p>{t('researchShared.valuationSummary.marginOutOfBand')}</p> : null}</InfoTip> : null}</dt><dd className="mt-0.5"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
         {baseRate ? <dd className="mt-1 text-xs leading-snug text-gray-400">{baseRate}</dd> : null}
         {/* Veredicto en llano según el VALOR INTRÍNSECO (mismo margen que la
             fila de abajo, misma divisa): la tarjeta mostraba el valor justo,
@@ -114,9 +121,8 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
                   : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
           </dd>
         ) : null}</div>
-      <div className="min-w-0"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}{(r.as_of || reach || reachMissing) ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}>{r.as_of ? <p>{t('researchShared.valuationSummary.scenarioNote')}</p> : null}{r.status === 'ok' && reach ? <><p data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</p>{r.base_rate_check?.formula ? <p>{r.base_rate_check.formula}</p> : null}</> : null}{reachMissing ? <p data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</p> : null}</InfoTip> : null}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
+      <div className="min-w-0"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}{(r.as_of || reach || reachMissing || (r.status !== 'ok' && r.reason)) ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}>{r.as_of ? <p>{t('researchShared.valuationSummary.scenarioNote')}</p> : null}{r.status === 'ok' && reach ? <><p data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</p>{r.base_rate_check?.formula ? <p>{r.base_rate_check.formula}</p> : null}</> : null}{r.status !== 'ok' && r.reason ? <p>{valuationSummaryText(r.reason, locale)}</p> : null}{reachMissing ? <p data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</p> : null}</InfoTip> : null}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
         {r.as_of ? <dd className="mt-0.5 text-xs leading-snug text-gray-400 tabular-nums">{valuationSummaryText(r.source, locale)} · {formatMarketDate(r.as_of)}{r.market_price != null && fair.currency && isValidCurrencyCode(fair.currency) ? t('researchShared.valuationSummary.modelPrice', { price: formatPrice(r.market_price, fair.currency) }) : ''}.</dd> : null}
-        {r.status !== 'ok' && r.reason ? <dd className="mt-0.5 text-xs leading-snug text-gray-300">{valuationSummaryText(r.reason, locale)}</dd> : null}
 </div>
       <div className="min-w-0"><dt className="text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.piotroski')}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{p.score == null ? t('researchShared.valuationSummary.piotroskiPartial', { count: p.evaluated }) : p.partial ? t('researchShared.valuationSummary.piotroskiPartialScore', { score: p.score, count: p.evaluated }) : `${p.score}/9`}</dd>
         <dd className="mt-0.5 text-xs leading-snug text-gray-400">{health.period_end ? t('researchShared.valuationSummary.fiscalYear', { date: formatMarketDate(health.period_end) }) : valuationSummaryText(health.reason ?? '', locale)}</dd></div>
@@ -148,8 +154,9 @@ export function orderedSummaries(items: Record<string, ValuationSummary>, quotes
 /** Sin respuesta en este tiempo la carga se da por fallida y se ofrece reintentar. */
 export const VALUATION_SUMMARY_TIMEOUT_MS = 30_000;
 
-export default function ValuationSummaryGrid({ quotes }: { quotes: SummaryQuote[] }) {
+export default function ValuationSummaryGrid({ quotes: allQuotes }: { quotes: SummaryQuote[] }) {
   const t = useT();
+  const quotes = openQuotes(allQuotes);
   const key = [...new Set(quotes.map(q => q.symbol.toUpperCase()))].sort().slice(0, 60).join(',');
   const [loaded, setLoaded] = useState<{ key: string; attempt: number; items: Record<string, ValuationSummary>; failed: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
