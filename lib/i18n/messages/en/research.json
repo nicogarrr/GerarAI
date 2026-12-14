@@ -64,7 +64,27 @@
     "hubDiscoverEmpty": "There is no discussion in the community yet. Start the first one from a company page.",
     "hubActiveSummary": "{posts} comments from {authors} members in 30 days",
     "hubRecentTitle": "Recent comments outside your followed stocks",
-    "hubIsReply": "reply"
+    "hubIsReply": "reply",
+    "helpful": "Helpful",
+    "suspended": "Your account is paused in the forum by moderation. You can read, but not post until the pause ends.",
+    "authorContext": "@{author} · {points} points · {removed} removed before",
+    "suspend": "Remove and pause 7 days",
+    "suspendConfirm": "The comment is removed and the author cannot post in the forum for 7 days.",
+    "suspendedUntil": "Paused until {date}"
+  },
+  "community": {
+    "me": "Your reputation",
+    "myPoints": "{points} points · {level}",
+    "myPosts": "{count} visible comments",
+    "levelMiembro": "Member",
+    "levelActivo": "Active",
+    "levelReferente": "Reference",
+    "leaders": "Community references",
+    "emptyLeaders": "No “helpful” votes yet. Mark a comment that helps you and its author gains reputation.",
+    "suspended": "Your account is paused in the forum until {date}. You can read, but not post.",
+    "howItWorks": "Reputation adds up the “helpful” votes your visible comments receive. Reports hide comments and the owner moderates: no links, personal data or return promises.",
+    "you": "You",
+    "postsCount": "{count} comments"
   },
   "fichaTerminalEmpty": "No financial terminal data yet: it loads with the company's financials.",
   "fichaDirectivaEmpty": "No management commitments recorded yet.",
