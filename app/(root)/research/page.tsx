@@ -18,7 +18,7 @@ import { FileSearch } from 'lucide-react';
 import { getResearchCompanySnapshots, getResearchCompanySnapshotsLean, getResearchDashboard, getResearchPortfolioPositions, type ResearchCompanySnapshotLean } from '@/lib/actions/research.actions';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { portfolioMembership } from '@/lib/research/portfolio-membership';
-import { getWatchlistState } from '@/lib/actions/watchlist.actions';
+import { getExtendedQuotes, getWatchlistState } from '@/lib/actions/watchlist.actions';
 import BackendOffline from '@/components/system/BackendOffline';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import WorkProductButton from '@/components/work-products/WorkProductButton';
@@ -44,6 +44,8 @@ import { fetchInBatches } from '@/lib/research/snapshots';
 import { readSnapshotBatches, recoverVisibleSnapshots, type SnapshotPressure, type SnapshotRead } from '@/lib/research/load-snapshots';
 import { readVisibleSnapshotFallback } from '@/lib/research/snapshot-fallback';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
+import { mergeIndexPrices } from '@/lib/research/index-price';
+import { retryOnceOnUnavailable } from '@/lib/research/dashboard-retry';
 import {
     researchIndexCoverage,
     researchIndexMargin,
@@ -338,11 +340,12 @@ function CompanyCard({
                                         })}
                                         {margin.indicative ? ` · ${t('research.marginIndicative')}` : ''}
                                     </Explained>
-                                ) : reason === null || marginWithheld === 'out_of_band' ? (
-                                    // Fuera de banda creíble no se publica la cifra
-                                    // y el motivo va visible en la tarjeta, no
-                                    // solo en la (i): un «Margen N/D» mudo se lee
-                                    // como dato ausente (AMD/CRWV -776 %).
+                                ) : (
+                                    // Sin margen publicado el motivo va visible
+                                    // siempre, no solo fuera de banda: un margen
+                                    // ausente sin explicación junto a «Tesis sin
+                                    // publicar» se lee como dato perdido
+                                    // (auditoría 14-dic), no como retención.
                                     <Explained className="text-xs text-gray-500" explanation={t('research.marginTitle')}>
                                         {marginWithheld === 'out_of_band'
                                             ? t('research.marginOutOfBand')
@@ -585,7 +588,12 @@ async function ResearchIndexSection({
     userContext.catch(() => undefined);
     let dashboard: Dashboard;
     try {
-        dashboard = await ssr.measure('dashboard', () => getResearchDashboard());
+        // Al entrar, un fallo transitorio del motor pintaba «desconectado»
+        // y el auto-retry del cliente lo recuperaba segundos después:
+        // un reintento en servidor antes de declarar el motor caído.
+        dashboard = await ssr.measure('dashboard', () =>
+            retryOnceOnUnavailable(getResearchDashboard, isBackendUnavailableError),
+        );
     } catch (error) {
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature="Research" retryHref="/research" />;
@@ -683,8 +691,22 @@ async function ResearchIndexSection({
     // bloquea la cuadrícula: el <Suspense> pinta las tarjetas con el precio en
     // esqueleto (nunca un N/D que parezca dato ausente) y las repinta al llegar.
     // fetchDatedChanges traga sus errores: la promesa no rechaza sin dueño.
+    // Frescura coherente con Explorar/Mercados: el cierre oficial del
+    // viernes no es la única cifra un lunes con sesión en curso. La
+    // cotización extendida del lote visible corre en paralelo y solo
+    // sustituye al cierre si es de una sesión posterior (index-price);
+    // con su propio tope para no comerse el presupuesto de precio (4 s)
+    // ni tumbar el cierre datado si el lote extendido va lento.
     const datedPromise: Promise<DatedMap> = sliceTickers.length && !classification.pressure
-        ? fetchDatedChanges(sliceTickers)
+        ? Promise.all([
+              fetchDatedChanges(sliceTickers),
+              Promise.race([
+                  getExtendedQuotes(sliceTickers).catch(() => ({})),
+                  new Promise<Record<string, never>>((resolve) => {
+                      setTimeout(() => resolve({}), 3_500);
+                  }),
+              ]),
+          ]).then(([dated, quotes]) => mergeIndexPrices(dated, quotes))
         : Promise.resolve({});
     const fullClassificationMisses = new Set<string>();
     const snapshotsToRead = sliceTickers.filter((ticker) => {
