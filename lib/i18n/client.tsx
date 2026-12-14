@@ -43,9 +43,9 @@ const LocaleContext = createContext<Locale>(DEFAULT_LOCALE);
 // para reintentar.
 const ready = new Map<string, Promise<void>>();
 
-function ensure(key: string, load: () => Promise<void>): Promise<void> {
+function ensure(key: string, loaded: boolean, load: () => Promise<void>): Promise<void> | undefined {
   let promise = ready.get(key);
-  if (!promise) {
+  if (!promise && !loaded) {
     promise = load();
     promise.catch(() => ready.delete(key));
     ready.set(key, promise);
@@ -53,14 +53,14 @@ function ensure(key: string, load: () => Promise<void>): Promise<void> {
   return promise;
 }
 
-function ensureSpanishAreas(areas: readonly string[]): Promise<void> {
-  return ensure(`es:${areas.join(',')}`, () => loadSpanishAreas(areas));
+function ensureSpanishAreas(areas: readonly string[]) {
+  return ensure(`es:${areas.join(',')}`, hasSpanishAreas(areas), () => loadSpanishAreas(areas));
 }
 
 /** Carga (una vez) el diccionario inglés del navegador y lo registra. */
-function ensureEnglish(): Promise<void> {
+function ensureEnglish() {
   // El inglés compacto se expande sobre la estructura del castellano entero.
-  return ensure('en', () => Promise.all([loadSpanishAreas(I18N_AREAS), loadCompactEnglish()])
+  return ensure('en', hasEnglishMessages(), () => Promise.all([loadSpanishAreas(I18N_AREAS), loadCompactEnglish()])
     .then(([, compact]) => registerCompactEnglish(compact)));
 }
 
@@ -92,14 +92,11 @@ export function LocaleProvider({ locale, children }: { locale: Locale; children:
   // al navegar, la página anterior sigue a la vista hasta tenerlas). En el
   // servidor están todas y no se espera nada.
   const areas = DEV_ALL_AREAS ? I18N_AREAS : spanishAreasForPath(pathname);
-  // El inglés depende del castellano entero: esperar una sola promesa para
-  // ambos. Dos use() condicionales hacían que, al resolverse el castellano,
-  // la promesa inglesa ocupase el slot anterior durante el reintento React.
-  if (locale === 'en') {
-    if (!hasEnglishMessages()) use(ensureEnglish());
-  } else if (!hasSpanishAreas(areas)) {
-    use(ensureSpanishAreas(areas));
-  }
+  // Si una carga suspendió, React debe leer la MISMA promesa al reintentar,
+  // aunque ya haya terminado. Si los mensajes venían precargados (SSR o
+  // descarga en segundo plano), no hay promesa que crear ni que esperar.
+  const resource = locale === 'en' ? ensureEnglish() : ensureSpanishAreas(areas);
+  if (resource) use(resource);
 
   return <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>;
 }
