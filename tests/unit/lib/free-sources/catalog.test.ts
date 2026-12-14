@@ -44,12 +44,13 @@ describe('fuentes gratuitas por horizonte', () => {
         expect(freeIndicatorsForHorizon(indicators, 'largo')).toHaveLength(2);
     });
 
-    it('P4: ESEF catalogada sin servir y BCE/Eurostat cableados tras flag propio', () => {
+    it('P4: ESEF catalogada sin servir; BCE/Eurostat/BIS/DBnomics cableados tras flag propio', () => {
         const byId = new Map(FREE_SOURCES.map((source) => [source.id, source]));
         expect(byId.get('esef')).toMatchObject({ horizons: ['medio', 'largo'], wired: false, keyless: true });
         expect(byId.get('esef')?.license).toContain('no se sirve');
-        expect(byId.get('dbnomics')?.wired).toBe(false);
-        expect(byId.get('bis')?.wired).toBe(false);
+        // BIS/DBnomics cableados solo medio/largo y tras flag de licencia.
+        expect(byId.get('dbnomics')).toMatchObject({ horizons: ['medio', 'largo'], wired: true });
+        expect(byId.get('bis')).toMatchObject({ horizons: ['medio', 'largo'], wired: true });
         expect(byId.get('ecb-data')?.wired).toBe(true);
         expect(byId.get('eurostat')?.wired).toBe(true);
         // Cableado no crea indicadores nuevos en el fan-out por plazo.
