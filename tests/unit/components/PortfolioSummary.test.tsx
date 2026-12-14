@@ -199,3 +199,15 @@ describe('PortfolioSummary: ámbito visible (discrepancia A23)', () => {
         expect(screen.getByTestId('portfolio-scope')).toHaveTextContent('3 posiciones');
     });
 });
+
+describe('PortfolioSummary hideTotals (Resumen sin duplicados)', () => {
+    it('oculta valor total y rendimiento, conserva coste, ganancia y ámbito', () => {
+        render(<PortfolioSummary summary={summary({ valuedAt: '2026-12-03T17:30:00+00:00' })} hideTotals />);
+        expect(screen.queryByText('Valor total (neto)')).not.toBeInTheDocument();
+        expect(screen.queryByText('Rendimiento')).not.toBeInTheDocument();
+        expect(cardValue('Coste de las posiciones')).toHaveTextContent(money(1000));
+        expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(money(200));
+        expect(screen.getByTestId('portfolio-valued-at')).toBeInTheDocument();
+        expect(screen.getByTestId('portfolio-scope')).toBeInTheDocument();
+    });
+});
