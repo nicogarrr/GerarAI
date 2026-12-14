@@ -4,9 +4,10 @@ La identidad procede de la sesión firmada. Solo cruzan cuentas las opiniones
 publicadas, su alias al publicar y la cola de revisión del propietario. No se
 consultan posiciones, versiones de tesis ni el directorio de cuentas.
 """
+import re
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models import Company, CompanyPost, CompanyPostReport, Tenant
@@ -235,3 +236,89 @@ def moderate(db: Session, post_id: int, action: str) -> dict:
     status = row.status
     db.commit()
     return {"id": post_id, "status": status}
+
+
+HUB_RECENT = 20
+HUB_ACTIVE = 12
+HUB_FOLLOWED_MAX = 50
+_TICKER_RE = re.compile(r"\^?[A-Z0-9]{1,6}([.-][A-Z0-9]{1,4})?(=[A-Z])?$")
+
+
+def _hub_tickers(raw: str | None) -> list[str]:
+    """Tickers seguidos que manda el cliente: forma estricta, sin duplicados.
+
+    Solo acotan el resumen de actividad; nunca autorizan nada: todo lo que
+    devuelve el hub es visible para cualquier miembro autenticado.
+    """
+    if not raw:
+        return []
+    tickers = []
+    for part in raw.split(","):
+        ticker = part.strip().upper()
+        if not ticker:
+            continue
+        if not _TICKER_RE.match(ticker):
+            raise CommentError(422, "Ticker no válido.")
+        if ticker not in tickers:
+            tickers.append(ticker)
+    if len(tickers) > HUB_FOLLOWED_MAX:
+        raise CommentError(422, "Demasiados tickers.")
+    return tickers
+
+
+def hub(db: Session, tickers_raw: str | None = None) -> dict:
+    """Agregado del hub de Comunidad: seguidas, foros activos y recientes.
+
+    Solo comentarios visibles y solo alias: ni ocultos, ni retirados, ni
+    identidad de cuenta. Una consulta por bloque, nunca una por foro.
+    """
+    actor = community._identity(db)
+    tickers = _hub_tickers(tickers_raw)
+    since = datetime.now(UTC) - timedelta(days=30)
+    visible = CompanyPost.status == "visible"
+
+    recent_rows = db.execute(
+        select(CompanyPost, Company.ticker).join(Company, Company.id == CompanyPost.company_id)
+        .where(visible).order_by(CompanyPost.id.desc()).limit(HUB_RECENT)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    recent = [{
+        "id": row.id, "ticker": ticker, "author": row.author_username, "body": row.body,
+        "created_at": community._aware(row.created_at),
+        "mine": (row.tenant_id, row.user_id) == actor, "is_reply": row.is_reply,
+    } for row, ticker in recent_rows]
+
+    active_rows = db.execute(
+        select(
+            Company.ticker,
+            func.count(CompanyPost.id),
+            func.count(func.distinct(CompanyPost.author_username)),
+            func.max(CompanyPost.created_at),
+        ).join(Company, Company.id == CompanyPost.company_id)
+        .where(visible, CompanyPost.created_at >= since)
+        .group_by(Company.ticker)
+        .order_by(func.count(CompanyPost.id).desc(), func.max(CompanyPost.created_at).desc())
+        .limit(HUB_ACTIVE).execution_options(include_all_tenants=True)
+    ).all()
+    active = [{
+        "ticker": ticker, "posts_30d": posts, "authors_30d": authors,
+        "last_at": community._aware(last_at) if last_at else None,
+    } for ticker, posts, authors, last_at in active_rows]
+
+    followed = []
+    if tickers:
+        followed_rows = db.execute(
+            select(
+                Company.ticker,
+                func.sum(case((CompanyPost.created_at >= since, 1), else_=0)),
+                func.count(CompanyPost.id),
+                func.max(CompanyPost.created_at),
+            ).join(Company, Company.id == CompanyPost.company_id)
+            .where(visible, Company.ticker.in_(tickers))
+            .group_by(Company.ticker).execution_options(include_all_tenants=True)
+        ).all()
+        followed = [{
+            "ticker": ticker, "posts_30d": int(posts_30d or 0), "posts_total": total,
+            "last_at": community._aware(last_at) if last_at else None,
+        } for ticker, posts_30d, total, last_at in followed_rows]
+    return {"recent": recent, "active": active, "followed": followed}
