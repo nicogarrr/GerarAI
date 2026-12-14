@@ -11,10 +11,12 @@ import math
 import threading
 import time
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 import httpx
 
 from app.core.config import get_settings
+from app.services.connectors.base import retry_after_seconds
 
 SOURCE_URL = "https://www.eia.gov/electricity/data/browser/"
 DATA_URL = "https://api.eia.gov/v2/electricity/retail-sales/data/"
@@ -73,6 +75,21 @@ def parse_retail_revenue(rows: list[dict]) -> tuple[str, list[dict], float]:
     raise ValueError("EIA no complete annual US revenue data")
 
 
+def _failure_cooldown(exc: Exception) -> float:
+    default_seconds = 120.0
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code not in (429, 503):
+        return default_seconds
+    seconds = retry_after_seconds(exc.response, cap=math.inf)
+    raw = exc.response.headers.get("Retry-After", "")
+    if not seconds and raw:
+        try:
+            retry_at = parsedate_to_datetime(raw)
+            seconds = (retry_at - datetime.now(UTC)).total_seconds()
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return max(default_seconds, seconds) if math.isfinite(seconds) else default_seconds
+
+
 def load_revenue(api_key: str | None = None, *, namespace: str = "platform") -> tuple[str, list[dict], float]:
     key = api_key or get_settings().eia_api_key
     if not key:
@@ -80,10 +97,10 @@ def load_revenue(api_key: str | None = None, *, namespace: str = "platform") -> 
     now = time.monotonic()
     with _lock:
         entry = _cache.get(namespace, {})
-        if entry.get("failed_until", 0) > now:
-            raise RuntimeError("EIA temporarily unavailable")
         if entry.get("until", 0) > now:
             return entry["data"]
+        if entry.get("failed_until", 0) > now:
+            raise RuntimeError("EIA temporarily unavailable")
     try:
         response = httpx.get(
             DATA_URL,
@@ -100,12 +117,15 @@ def load_revenue(api_key: str | None = None, *, namespace: str = "platform") -> 
         )
         response.raise_for_status()
         parsed = parse_retail_revenue(response.json()["response"]["data"])
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, OverflowError):
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, OverflowError) as exc:
+        until = time.monotonic() + _failure_cooldown(exc)
         with _lock:
-            _cache.setdefault(namespace, {})["failed_until"] = now + 120
+            entry = _cache.setdefault(namespace, {})
+            entry["failed_until"] = max(entry.get("failed_until", 0), until)
         raise RuntimeError("EIA temporarily unavailable") from None
     with _lock:
-        _cache[namespace] = {"data": parsed, "until": now + 3600, "failed_until": 0}
+        failed_until = _cache.get(namespace, {}).get("failed_until", 0)
+        _cache[namespace] = {"data": parsed, "until": time.monotonic() + 3600, "failed_until": failed_until}
     return parsed
 
 
