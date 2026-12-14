@@ -3278,6 +3278,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/decision-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Decision Ledger
+         * @description Decisiones congeladas con su resultado y los sesgos declarados.
+         */
+        get: operations["get_decision_ledger_api_decision_ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discussion/hub": {
         parameters: {
             query?: never;
@@ -11833,6 +11853,105 @@ export interface components {
         DecisionJournalTradeLink: {
             /** Transaction Id */
             transaction_id?: number | null;
+        };
+        /** DecisionLedgerEntryOut */
+        DecisionLedgerEntryOut: {
+            /** Benchmark Price At Decision */
+            benchmark_price_at_decision?: number | null;
+            /** Benchmark Ticker */
+            benchmark_ticker: string;
+            /** Citations */
+            citations: {
+                [key: string]: unknown;
+            }[];
+            /** Conviction */
+            conviction?: number | null;
+            /** Conviction Basis */
+            conviction_basis: string;
+            /** Decision Date */
+            decision_date: string;
+            /**
+             * Decision Type
+             * @enum {string}
+             */
+            decision_type: "thesis" | "recommendation" | "expert";
+            /** Declared Horizon Days */
+            declared_horizon_days?: number | null;
+            /** Dissent */
+            dissent: string;
+            /** Evaluations */
+            evaluations: {
+                [key: string]: unknown;
+            }[];
+            /** Id */
+            id: number;
+            /** Invalidation */
+            invalidation: string[];
+            /** Outcome */
+            outcome: string;
+            /** Price As Of */
+            price_as_of?: string | null;
+            /** Price At Decision */
+            price_at_decision?: number | null;
+            /** Price Currency */
+            price_currency?: string | null;
+            /** Source Status */
+            source_status: string;
+            /** Stance */
+            stance: string;
+            /** Thesis Summary */
+            thesis_summary: string;
+            /** Ticker */
+            ticker: string;
+        };
+        /** DecisionLedgerOut */
+        DecisionLedgerOut: {
+            /** Benchmark Ticker */
+            benchmark_ticker: string;
+            /** Biases */
+            biases: string[];
+            /** Counts By Type */
+            counts_by_type: {
+                [key: string]: number;
+            };
+            /** Entries */
+            entries: components["schemas"]["DecisionLedgerEntryOut"][];
+            /** Entries Total */
+            entries_total: number;
+            /** First Decision Date */
+            first_decision_date?: string | null;
+            /** First Maturity Date */
+            first_maturity_date?: string | null;
+            /** Horizon Days */
+            horizon_days: number[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "pending" | "no_data";
+            /** Summary */
+            summary: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["DecisionLedgerSummaryOut"];
+                };
+            };
+        };
+        /** DecisionLedgerSummaryOut */
+        DecisionLedgerSummaryOut: {
+            /** Directional Hit Rate */
+            directional_hit_rate?: number | null;
+            /** Directional Samples */
+            directional_samples: number;
+            /** Distinct Companies */
+            distinct_companies: number;
+            /** Excess Samples */
+            excess_samples: number;
+            /** Median Excess Return */
+            median_excess_return?: number | null;
+            /** Median Realized Return */
+            median_realized_return?: number | null;
+            /** Samples */
+            samples: number;
         };
         /** DecisionLessonAction */
         DecisionLessonAction: {
@@ -28369,6 +28488,51 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    get_decision_ledger_api_decision_ledger_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                decision_type?: ("thesis" | "recommendation" | "expert") | null;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionLedgerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
