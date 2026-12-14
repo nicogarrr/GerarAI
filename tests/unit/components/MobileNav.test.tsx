@@ -17,6 +17,7 @@ afterEach(() => {
 
 vi.mock('next/navigation', () => ({
     usePathname: () => '/inicio',
+    useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
