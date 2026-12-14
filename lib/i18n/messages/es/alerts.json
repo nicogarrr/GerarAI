@@ -172,6 +172,7 @@
     "groupSeverityMedium": "Media",
     "groupSeverityLow": "Baja",
     "groupGeneral": "General",
+    "actionableCount": "{count} por revisar",
     "anomalyExtreme": "Movimiento extremo: {pct} hoy, más raro que el {percentile} % de sus últimas {sessions} sesiones.",
     "anomalyNotable": "Movimiento destacado: {pct} hoy, más raro que el {percentile} % de sus últimas {sessions} sesiones.",
     "groupSeverityInfo": "Info",
