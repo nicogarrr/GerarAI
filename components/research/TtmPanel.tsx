@@ -62,7 +62,7 @@ export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | 
               </div>
               <div className="mt-2 text-xs text-gray-500">{ttmPeriodText(metric, locale)}</div>
               {quarters ? <div className="mt-1 text-xs leading-5 text-gray-500">{t('research.ttm.sumOf', { quarters })}</div> : null}
-              {metric.note ? <div className="mt-1 text-xs leading-5 text-amber-300/80">{ttmNoteText(metric.note, locale)}</div> : null}
+              {metric.note ? <div className="mt-1 text-xs leading-5 text-gray-400/80">{ttmNoteText(metric.note, locale)}</div> : null}
             </div>
           );
         })}
