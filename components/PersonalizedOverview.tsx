@@ -815,7 +815,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             .sort((a, b) => {
                 const byRank = rank(a) - rank(b);
                 if (byRank !== 0) return byRank;
-                return rank(a) === 0 ? Math.abs(b.gainPercent) - Math.abs(a.gainPercent) : b.value - a.value;
+                return rank(a) === 0
+                    ? Math.abs(b.gainPercent ?? 0) - Math.abs(a.gainPercent ?? 0)
+                    : a.value === null ? (b.value === null ? 0 : 1) : b.value === null ? -1 : b.value - a.value;
             })
             .slice(0, 4);
     }, [portfolioSummary]);
@@ -843,7 +845,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     const topMover = useMemo<PortfolioHolding | null>(() => {
         const conCoste = (portfolioSummary?.holdings ?? []).filter((h) => holdingDisplayMode(h) === 'gain');
         if (!conCoste.length) return null;
-        return conCoste.reduce((a, b) => Math.abs(b.gainPercent) > Math.abs(a.gainPercent) ? b : a);
+        return conCoste.reduce((a, b) => Math.abs(b.gainPercent ?? 0) > Math.abs(a.gainPercent ?? 0) ? b : a);
     }, [portfolioSummary]);
 
     // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,
@@ -914,12 +916,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             // Si lo que falta es la cotización (el coste sí está), decir eso:
                             // «no tenemos la base de coste» era falso para esas posiciones.
                             <p className="text-sm text-gray-400">
-                                {portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0)
+                                {portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0)
                                     ? t('home.portfolio.noQuote')
                                     : t('home.portfolio.noCostBasis')}
                             </p>
                         )}
-                        {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0) ? (
+                        {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0) ? (
                             // Qué dato falta y cómo completarlo: la base de coste se
                             // registra en Cartera; sin ella la G/P seguirá en N/D
                             // aunque las posiciones tengan valor.
