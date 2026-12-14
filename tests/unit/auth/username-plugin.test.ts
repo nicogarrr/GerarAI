@@ -41,7 +41,7 @@ describe('username en el alta (pipeline HTTP real de better-auth)', () => {
         expect(login.status).toBe(200);
     });
 
-    it('el alta con username sella usernameChangedAt (el cooldown corre desde el alta)', async () => {
+    it('el alta con username sella usernameChangedAt', async () => {
         const before = Date.now();
         await signUp({ ...input, username: 'inversor_1' });
         expect(new Date(records.user[0].usernameChangedAt as string).getTime()).toBeGreaterThanOrEqual(before);
@@ -100,18 +100,17 @@ describe('elegir username después (cuentas antiguas) vía /update-user', () => 
         expect(records.user[0].username).toBe('primer_nombre');
     });
 
-    it('cooldown duro: cambiar el nombre antes de 30 días desde el alta recibe USERNAME_CHANGE_COOLDOWN', async () => {
+    it('sin cooldown: cambiar el username recién creado vale si el nuevo está libre', async () => {
         await signUp({ ...input, username: 'inversor_1' });
         const login = await request('/sign-in/email', { email: input.email, password: input.password });
         const cookie = login.headers.get('set-cookie') ?? '';
 
         const response = await request('/update-user', { username: 'otro_nombre' }, cookie);
-        expect(response.status).toBe(429);
-        expect((await response.json()).code).toBe('USERNAME_CHANGE_COOLDOWN');
-        expect(records.user[0].username).toBe('inversor_1');
+        expect(response.status).toBe(200);
+        expect(records.user[0].username).toBe('otro_nombre');
     });
 
-    it('pasado el cooldown el cambio se permite y se resella en la misma escritura', async () => {
+    it('el cambio se resella en la misma escritura', async () => {
         await signUp({ ...input, username: 'inversor_1' });
         const login = await request('/sign-in/email', { email: input.email, password: input.password });
         const cookie = login.headers.get('set-cookie') ?? '';
@@ -124,7 +123,7 @@ describe('elegir username después (cuentas antiguas) vía /update-user', () => 
         expect(new Date(records.user[0].usernameChangedAt as string).getTime()).toBeGreaterThanOrEqual(antes);
     });
 
-    it('reenviar el mismo nombre (otras mayúsculas): 200 sin resellar ni exigir cooldown', async () => {
+    it('reenviar el mismo nombre (otras mayúsculas): 200 sin resellar', async () => {
         await signUp({ ...input, username: 'inversor_1' });
         const login = await request('/sign-in/email', { email: input.email, password: input.password });
         const cookie = login.headers.get('set-cookie') ?? '';
@@ -136,7 +135,7 @@ describe('elegir username después (cuentas antiguas) vía /update-user', () => 
         expect(records.user[0].usernameChangedAt).toEqual(sello);
     });
 
-    it('una actualización sin username no toca el sello ni exige cooldown', async () => {
+    it('una actualización sin username no toca el sello', async () => {
         await signUp({ ...input, username: 'inversor_1' });
         const login = await request('/sign-in/email', { email: input.email, password: input.password });
         const cookie = login.headers.get('set-cookie') ?? '';
@@ -151,8 +150,6 @@ describe('elegir username después (cuentas antiguas) vía /update-user', () => 
         await signUp({ ...input, username: 'ocupado' });
         const login = await request('/sign-in/email', { email: input.email, password: input.password });
         const cookie = login.headers.get('set-cookie') ?? '';
-        // Cooldown del alta ya cumplido: lo que se prueba es la unicidad.
-        records.user[0].usernameChangedAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
         await signUp({ ...input, email: 'otro@example.test', username: 'otro_nombre' });
 
         const response = await request('/update-user', { username: 'otro_nombre' }, cookie);
