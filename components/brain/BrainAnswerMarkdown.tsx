@@ -113,7 +113,14 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdownGfm>['components']
     // hay HTML en crudo (sin rehype-raw).
     a: ({ node, href, children, ...props }) =>
         href && (/^\/(?!\/)/.test(href) || href.startsWith('#')) ? (
-            <Link href={href} className="font-medium text-indigo-300 underline decoration-indigo-400/50 underline-offset-2 hover:text-indigo-200">
+            <Link href={href} onClick={(event) => {
+                // Ruta interna desde el diálogo modal: navegar sin cerrarlo
+                // dejaba el panel tapando el destino. Clic simple cierra;
+                // con modificadores (pestaña nueva) el panel se queda.
+                if (!href.startsWith('#') && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
+                    event.currentTarget.closest('dialog')?.close();
+                }
+            }} className="font-medium text-indigo-300 underline decoration-indigo-400/50 underline-offset-2 hover:text-indigo-200">
                 {children}
             </Link>
         ) : (
