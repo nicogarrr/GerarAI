@@ -3533,7 +3533,7 @@ def sync_official_closes(
     Strict distributed lock: Redis failure retries instead of local fallback.
     Success survives lock release, so queued legacy duplicates skip too.
     """
-    from app.services.market_close_sync import MIN_TARGET_COVERAGE
+    from app.services.market_close_sync import DONE_TARGET_COVERAGE
     from app.services.market_close_sync import sync_official_closes as _sync
 
     client = _redis_client()
@@ -3596,7 +3596,7 @@ def sync_official_closes(
         )
         if (
             result.get("status") == "ok"
-            and result.get("target_coverage", 0) >= MIN_TARGET_COVERAGE
+            and result.get("target_coverage", 0) >= DONE_TARGET_COVERAGE
             and result.get("target_date") == session_key
         ):
             client.set(done, "1", ex=7 * 86400)
