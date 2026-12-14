@@ -260,8 +260,8 @@
     "title": "Service status",
     "text": "Current status of each GerarAI component, checked right now.",
     "loading": "Checking…",
-    "ok": "Operational: everything is responding normally.",
-    "degraded": "Degraded: the service responds, but something is wrong inside.",
+    "ok": "Operational: every checked component is responding.",
+    "degraded": "Degraded: some component is not operational or could not be checked.",
     "down": "Down: the data engine is not responding right now.",
     "unknown": "Could not check the status right now.",
     "stateOk": "Operational",
@@ -294,7 +294,9 @@
     "transitionSince": "since {when}",
     "subscribeTitle": "Status alerts",
     "subscribeText": "There is no automatic subscription to status alerts. If an outage affects you, write to us from the help centre and we will reply there.",
-    "subscribeLink": "Go to Help and contact"
+    "subscribeLink": "Go to Help and contact",
+    "llmNote": "Artificial intelligence is not operational right now (for example, provider quota exhausted until it renews). The rest of the service remains available.",
+    "schedulerNote": "Scheduled jobs (ingestion and notifications) are not recorded as recent or could not be checked; data that depends on them may not be up to date."
   },
   "contactResponse": "You can write without signing in: leave an email and we will reply there. There is no guaranteed response time; naming the page and what you expected to see helps resolve it sooner.",
   "tourNote": "The guided journeys on this page can be read without an account. The in-app tour and “First steps” require signing in.",

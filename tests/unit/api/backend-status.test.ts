@@ -31,6 +31,7 @@ const ALL_CHECKS_OK = {
     queues: 'ok',
     embeddings: 'ok',
     llm: 'ok',
+    scheduler: 'ok',
 };
 
 const ALL_COMPONENTS_OK = {
@@ -38,7 +39,7 @@ const ALL_COMPONENTS_OK = {
     engine: 'ok',
     database: 'ok',
     schema: 'ok',
-    scheduler: 'unknown',
+    scheduler: 'ok',
     redis: 'ok',
     search: 'ok',
     storage: 'ok',
@@ -196,14 +197,42 @@ describe('/api/backend-status: estado por componente', () => {
         expect(body.components.scheduler).toBe('down');
     });
 
-    it('scheduler externo no observable: unknown en la lista, sin degradar el agregado', async () => {
+    // Antes: scheduler externo «Sin comprobar» y agregado «Operativo» a la
+    // vez, con ingestas de noticias/notificaciones de hacia dias. Sin
+    // latidos que lo prueben, el agregado degrada y nombra el componente.
+    it('scheduler sin latidos observables: unknown y agregado degradado, nunca operativo', async () => {
+        const { scheduler: _omitido, ...checksSinScheduler } = ALL_CHECKS_OK;
         mockProbe(
             healthOk({ scheduler: { enabled: false, running: null, external: true } }),
-            readinessOk(),
+            readinessOk(checksSinScheduler),
         );
         const body = await (await GET()).json();
-        expect(body.status).toBe('ok');
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('scheduler');
         expect(body.components.scheduler).toBe('unknown');
+    });
+
+    it('latidos viejos de tareas: scheduler degradado y agregado degradado', async () => {
+        mockProbe(
+            healthOk({ scheduler: { enabled: false, running: null, external: true } }),
+            readinessOk({ ...ALL_CHECKS_OK, scheduler: 'error:heartbeat_stale_news_refresh' }),
+        );
+        const body = await (await GET()).json();
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('scheduler');
+        expect(body.components.scheduler).toBe('degraded');
+    });
+
+    // Cuota de IA agotada: readiness degrada sin 503 y /estado no puede
+    // decir «Inteligencia artificial: Operativo» ni agregado ok.
+    it('IA degradada por cuota: componente y agregado degradados, sin caída', async () => {
+        mockProbe(healthOk(), readinessOk({ ...ALL_CHECKS_OK, llm: 'degraded:quota' }));
+        const res = await GET();
+        const body = await res.json();
+        expect(res.status).toBe(200);
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('llm');
+        expect(body.components.llm).toBe('degraded');
     });
 
     it('backend sin red: down, reason unreachable', async () => {

@@ -86,6 +86,33 @@ def record_job(job_id: str, *, redis_url: str | None = None) -> bool:
         return False
 
 
+def last_runs(job_ids: list[str], *, redis_url: str | None = None) -> dict[str, datetime | None]:
+    """Latidos de varios jobs en una lectura, para readiness.
+
+    Sin el latch de ``last_run``: aquel protege el catch-up semanal de
+    pagar timeouts repetidos, pero aqui un fallo transitorio de Redis al
+    arrancar dejaria el estado publico degradado hasta reiniciar el
+    proceso. Lanza si Redis no responde (el llamador degrada el check);
+    un job sin latido o con valor ilegible vale None, nunca una fecha
+    inventada.
+    """
+    url = redis_url or get_settings().redis_url
+    client = _client_for(url)
+    raw_values = client.mget([heartbeat_key(job_id) for job_id in job_ids])
+    result: dict[str, datetime | None] = {}
+    for job_id, raw in zip(job_ids, raw_values, strict=True):
+        parsed: datetime | None = None
+        if raw:
+            try:
+                text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+                candidate = datetime.fromisoformat(text.strip())
+                parsed = candidate if candidate.tzinfo else candidate.replace(tzinfo=UTC)
+            except ValueError:
+                parsed = None
+        result[job_id] = parsed
+    return result
+
+
 def last_run(job_id: str, *, redis_url: str | None = None) -> datetime | None:
     """Ultimo latido de un job, o None si no hay / no se puede leer.
 

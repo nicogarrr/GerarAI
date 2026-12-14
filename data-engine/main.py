@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import math
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
@@ -562,11 +563,11 @@ _HEALTH_REQUIRED_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix
 # Un executor dedicado evita que ``asyncio.run``/el cierre de un test espere a
 # los hilos de sondas que vencieron su timeout. Las sondas conservan su propio
 # timeout de red y los hilos remanentes terminan solos al concluir.
-# 7 hilos para 6 sondas opcionales (redis, qdrant, object_storage, pool,
-# queues, embeddings): ninguna puede quedarse en cola detras de sondas
+# 8 hilos para 7 sondas opcionales (redis, qdrant, object_storage, pool,
+# queues, embeddings, scheduler): ninguna puede quedarse en cola detras de sondas
 # colgadas y perder su deadline de 1 s sin haber corrido (la de pool es la
 # senal A11).
-_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=7, thread_name_prefix="gerarai-health-probe")
+_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="gerarai-health-probe")
 # La sonda LLM es barata (config + bridge local) pero hard-required: un pool
 # propio evita que sondas opcionales colgadas la dejen sin hilo y conviertan
 # un backend sano en 503.
@@ -787,13 +788,83 @@ def _probe_queues(settings) -> str:
     return _queues_status(client.get(QUEUE_WATCHDOG_RESULT_KEY))
 
 
+_GO_QUOTA_REFRESH_LOCK = threading.Lock()
+_GO_QUOTA_REFRESHING = False
+
+
+def _refresh_go_quota_in_background(settings) -> None:
+    """Relee /usage de Go fuera del deadline de readiness (cache 15 min).
+
+    La primera lectura puede tardar hasta 5 s y readiness corta a 1 s: si
+    la sonda esperase, el check LLM saldria ``error:TimeoutError`` y el
+    contenedor pasaria a 503 por una cuota agotada, que es degradacion del
+    producto, no caida del motor. Se refresca en un hilo daemon con
+    single-flight y la sonda declara con lo ultimo conocido.
+    """
+    global _GO_QUOTA_REFRESHING
+    with _GO_QUOTA_REFRESH_LOCK:
+        if _GO_QUOTA_REFRESHING:
+            return
+        _GO_QUOTA_REFRESHING = True
+
+    def _run() -> None:
+        global _GO_QUOTA_REFRESHING
+        try:
+            from app.llm.opencode_usage import fetch_cached_go_weekly_resets_at
+
+            fetch_cached_go_weekly_resets_at(
+                settings.chat_go_subscription_base_url,
+                (settings.opencode_go_api_key or "").strip(),
+                session=getattr(settings, "opencode_go_session", None),
+            )
+        except Exception:  # noqa: BLE001 - el refresco nunca rompe readiness
+            pass
+        finally:
+            with _GO_QUOTA_REFRESH_LOCK:
+                _GO_QUOTA_REFRESHING = False
+
+    threading.Thread(target=_run, name="gerarai-go-quota-refresh", daemon=True).start()
+
+
+def _llm_quota_degraded(settings) -> bool:
+    """Cuota de IA agotada conocida: breaker abierto o renovacion futura.
+
+    Solo lecturas locales (breakers en memoria y cache de /usage); si la
+    cache caduco se pide un refresco en segundo plano. Sin esto readiness
+    decia ``llm: ok`` con la cuota del Cerebro agotada hasta la renovacion
+    mensual y /estado pintaba «Inteligencia artificial: Operativo».
+    """
+    try:
+        from app.services.llm_availability import _global_quota_wait_seconds
+
+        if _global_quota_wait_seconds() > 0:
+            return True
+    except Exception:  # noqa: BLE001 - seguir con la cache de Go
+        pass
+    if not getattr(settings, "chat_go_subscription_enabled", False):
+        return False
+    if not (getattr(settings, "opencode_go_api_key", "") or "").strip():
+        return False
+    from app.llm.opencode_usage import (
+        go_quota_cache_fresh,
+        last_known_go_quota_resets_at,
+    )
+
+    if not go_quota_cache_fresh():
+        _refresh_go_quota_in_background(settings)
+    return last_known_go_quota_resets_at() is not None
+
+
 def _probe_llm(settings) -> str:
-    """Comprueba la configuracion LLM sin generar ni llamar a proveedores remotos.
+    """Configuracion LLM y cuota conocida, sin generar ni gastar tokens.
 
     Un proveedor deshabilitado o una config incoherente (sin clave, modelo no
-    aprobado, URL invalida) devuelve ``error:<motivo>``. Si la URL apunta al
-    bridge local, se sondea su ``/health`` con timeout corto; el endpoint Go
-    oficial nunca se contacta desde readiness.
+    aprobado, URL invalida) devuelve ``error:<motivo>`` (hard-required). Si
+    la URL apunta al bridge local, se sondea su ``/health`` con timeout
+    corto. Con la config sana pero la cuota agotada devuelve
+    ``degraded:quota``: el motor sirve el resto del producto, asi que
+    degrada el estado publico sin tirar 503 ni marcar el contenedor
+    unhealthy.
     """
     from app.llm.readiness import bridge_health_url, llm_configuration_issue
 
@@ -801,18 +872,69 @@ def _probe_llm(settings) -> str:
     if issue:
         return f"error:{issue}"
     health_url = bridge_health_url(getattr(settings, "opencode_go_base_url", ""))
-    if not health_url:
-        return "ok"
-    import urllib.error
-    import urllib.request
+    if health_url:
+        import urllib.error
+        import urllib.request
 
+        try:
+            with urllib.request.urlopen(health_url, timeout=HEALTH_READY_TIMEOUT_SECONDS) as resp:
+                if resp.status >= 500:
+                    return f"error:status_{resp.status}"
+        except urllib.error.HTTPError as exc:
+            if exc.code >= 500:
+                return f"error:status_{exc.code}"
+        except Exception as exc:  # noqa: BLE001 — readiness reports the failure class
+            return f"error:{type(exc).__name__}"
     try:
-        with urllib.request.urlopen(health_url, timeout=HEALTH_READY_TIMEOUT_SECONDS) as resp:
-            return "ok" if resp.status < 500 else f"error:status_{resp.status}"
-    except urllib.error.HTTPError as exc:
-        return "ok" if exc.code < 500 else f"error:status_{exc.code}"
-    except Exception as exc:  # noqa: BLE001 — readiness reports the failure class
-        return f"error:{type(exc).__name__}"
+        if _llm_quota_degraded(settings):
+            return "degraded:quota"
+    except Exception:  # noqa: BLE001 - no saber la cuota no es estar operativo
+        return "degraded:quota_unverified"
+    return "ok"
+
+
+# Latidos que prueban que las tareas programadas corren de verdad: el
+# watchdog de colas (5 min), la ingesta de noticias seguida (30 min) y las
+# notificaciones de noticias en la app (15 min). Umbrales con margen para
+# jitter y una corrida perdida; pasado eso el estado publico degrada en
+# vez de decir «Operativo» con tareas sin comprobar o ingestas viejas.
+_SCHEDULER_HEARTBEAT_MAX_AGE_SECONDS = {
+    "queue_watchdog": 20 * 60,
+    "news_refresh": 2 * 60 * 60,
+    "tracked_news_in_app": 60 * 60,
+}
+
+
+def _scheduler_heartbeat_status(last_runs: dict, *, now=None) -> str:
+    """Traduce latidos a check: sin latido, ilegible, futuro o viejo degrada."""
+    from datetime import UTC, datetime
+
+    current = now or datetime.now(UTC)
+    for job_id, max_age in _SCHEDULER_HEARTBEAT_MAX_AGE_SECONDS.items():
+        seen = last_runs.get(job_id)
+        if seen is None:
+            return f"error:heartbeat_missing_{job_id}"
+        age = (current - seen).total_seconds()
+        if age < -300 or age > max_age:
+            return f"error:heartbeat_stale_{job_id}"
+    return "ok"
+
+
+def _probe_scheduler(settings) -> str:
+    """Tareas programadas observables desde la API via latidos en Redis.
+
+    El scheduler corre en otro servicio y /api/health solo podia decir
+    ``running: null``; el listener de latidos ya escribia cada job que
+    termina bien, pero nadie lo cruzaba con readiness, asi que /estado
+    decia «Operativo» con «Tareas programadas: Sin comprobar».
+    """
+    from app.services.scheduler_heartbeat import last_runs
+
+    beats = last_runs(
+        list(_SCHEDULER_HEARTBEAT_MAX_AGE_SECONDS),
+        redis_url=settings.redis_url,
+    )
+    return _scheduler_heartbeat_status(beats)
 
 
 def _probe_embeddings(settings) -> str:
@@ -955,6 +1077,7 @@ async def _health_ready_once() -> tuple[int, dict]:
                 ("pool", _probe_pool),
                 ("queues", _probe_queues),
                 ("embeddings", _probe_embeddings),
+                ("scheduler", _probe_scheduler),
             )
         ),
         _run_health_probe("llm", _probe_llm, settings, _HEALTH_LLM_EXECUTOR),
@@ -964,7 +1087,13 @@ async def _health_ready_once() -> tuple[int, dict]:
     # La BD y una configuración LLM sana son hard-required: sin cerebro no hay
     # producto. Redis, Qdrant y el almacenamiento de objetos se reportan sin
     # convertir una caída opcional en un 503 ni alargar la ruta.
-    ready = checks.get("database") == "ok" and checks.get("llm") == "ok"
+    # degraded:quota no tira 503: la IA en pausa degrada el producto, pero
+    # el motor sigue sirviendo y el healthcheck de Docker no debe marcar
+    # el contenedor unhealthy por una cuota que se renueva sola.
+    llm_value = checks.get("llm") or ""
+    ready = checks.get("database") == "ok" and (
+        llm_value == "ok" or llm_value.startswith("degraded:")
+    )
     # Estado agregado honesto (A14): cualquier check que no esté ok
     # (presión de pool u opcional caída) degrada el status, sin tirar 503
     # si las hard-required responden (ver docstring).

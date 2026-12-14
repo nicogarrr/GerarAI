@@ -185,3 +185,31 @@ def test_last_run_fallo_es_failopen_con_latch(monkeypatch):
     assert hb.last_run("x", redis_url="redis://fake:6379/0") is None
     assert hb.last_run("y", redis_url="redis://fake:6379/0") is None
     assert len(calls) == 1  # el latch evita pagar el timeout por job
+
+
+class FakeRedisMget(FakeRedis):
+    def __init__(self, values):
+        super().__init__()
+        self.values = values
+
+    def mget(self, keys):
+        return [self.values.get(key) for key in keys]
+
+
+def test_last_runs_lee_varios_sin_latch(monkeypatch):
+    # Readiness cruza watchdog + noticias + notificaciones en una lectura;
+    # un latido ausente o ilegible es None (degrada), nunca una fecha falsa,
+    # y un fallo previo de last_run no deja el check ciego hasta reiniciar.
+    monkeypatch.setattr(hb, "_read_failed", True)
+    fake = FakeRedisMget({
+        "scheduler:heartbeat:queue_watchdog": b"2026-12-14T18:55:00+00:00",
+        "scheduler:heartbeat:news_refresh": "no-es-una-fecha",
+    })
+    monkeypatch.setattr(hb, "_client_for", lambda url: fake)
+    beats = hb.last_runs(
+        ["queue_watchdog", "news_refresh", "tracked_news_in_app"],
+        redis_url="redis://fake:6379/0",
+    )
+    assert beats["queue_watchdog"] == datetime(2026, 12, 14, 18, 55, tzinfo=UTC)
+    assert beats["news_refresh"] is None
+    assert beats["tracked_news_in_app"] is None
