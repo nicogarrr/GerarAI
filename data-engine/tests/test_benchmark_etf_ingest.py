@@ -327,3 +327,19 @@ def test_todo_vacio_es_failed_no_ok(db, monkeypatch):
     assert out["status"] == "failed" and out["series"] == []
     assert [e["symbol"] for e in out["errors"]] == [*svc.ETF_SYMBOLS, "DTB3"]
     assert _all(db) == {}
+
+
+def test_ingest_dtb3_sin_tenant_ni_clave(db):
+    # La corrida diaria programada: DTB3 entra sin clave BYOK ni tenant,
+    # que era lo que dejaba el panel del Strategy Lab sin la serie.
+    out = svc.ingest_dtb3(db, fred_fetcher=_fred_ok, today=TODAY)
+    assert out["status"] == "ok" and out["errors"] == []
+    assert [s["symbol"] for s in out["series"]] == ["DTB3"]
+    assert out["series"][0]["days_without_value"] == 2
+    assert _all(db)[("DTB3", D0)] == (Decimal("4.2"), None, "fred_dtb3_pct_annual")
+
+
+def test_ingest_dtb3_vacia_es_error_declarado(db):
+    with pytest.raises(svc.EmptySeriesError):
+        svc.ingest_dtb3(db, fred_fetcher=lambda start: ([], 5), today=TODAY)
+    assert _all(db) == {}
