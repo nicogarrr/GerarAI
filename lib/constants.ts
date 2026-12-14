@@ -318,8 +318,10 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/alerts' },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
-      // registrada para migas y buscador, como /portfolio/what-if.
-      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass, hub: '/propicks/estrategias' },
+      // registrada para migas y buscador, como /portfolio/what-if. Los
+      // objetivos financieros viven en esta página (antes en Comunidad):
+      // el alias hace que buscar «objetivos» llegue a Estrategia.
+      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass, hub: '/propicks/estrategias', searchAliasKey: 'research.goals.title' },
       // Oportunidades DCA (auditoría 7): la DCA no tenía entrada visible en
       // ningún sitio — /dca daba 404 y buscar «DCA» en la paleta solo
       // devolvía acciones. La vista vive dentro de /propicks (subvista
@@ -340,7 +342,9 @@ export const ROUTE_CATALOG: NavSection[] = [
     // para migas y buscador; su hub es ella misma, como /inicio.
     titleKey: 'nav.sections.principal',
     items: [
-      { href: '/comunidad', labelKey: 'nav.items.comunidad', icon: MessagesSquare, hub: '/comunidad', descriptionKey: 'nav.descriptions.comunidad' },
+      // Alias «Foro»: es como se busca el debate por cotizada que agrega
+      // este hub; la etiqueta del menú sigue siendo Comunidad.
+      { href: '/comunidad', labelKey: 'nav.items.comunidad', icon: MessagesSquare, hub: '/comunidad', descriptionKey: 'nav.descriptions.comunidad', searchAliasKey: 'nav.subroutes.foro' },
     ],
   },
   {

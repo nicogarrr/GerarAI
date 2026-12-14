@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { Bell, BellOff, Compass, MessageCircle, MessagesSquare, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
-import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
@@ -126,20 +125,25 @@ export default async function CommunityHubPage() {
             title={t('research.forum.hubWatchlistUnavailable')}
           />
         ) : followed.length === 0 ? (
-          <EmptyState
-            action={(
-              <Link
-                className="inline-flex min-h-11 items-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700"
-                href="/screener"
-                prefetch={false}
-              >
-                {t('nav.screener')}
-              </Link>
-            )}
-            className="mt-3 px-5 py-6"
-            icon={MessagesSquare}
-            title={t('research.forum.hubWatchlistEmpty')}
-          />
+          // Watchlist vacía colapsada a una fila compacta: sin empresas
+          // seguidas no hay actividad que enseñar y la tarjeta grande de
+          // estado vacío empujaba el descubrimiento (lo útil aquí) fuera
+          // de pantalla. El aviso y la acción quedan visibles en una línea.
+          <div
+            className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2"
+            data-testid="community-watchlist-empty-collapsed"
+          >
+            <p className="min-w-0 flex-1 text-sm text-gray-400">
+              {t('research.forum.hubWatchlistEmpty')}
+            </p>
+            <Link
+              className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+              href="/screener"
+              prefetch={false}
+            >
+              {t('nav.screener')}
+            </Link>
+          </div>
         ) : (
           <>
             {!hub.ok && (
@@ -450,7 +454,8 @@ export default async function CommunityHubPage() {
 
       <SharedListsPanel />
 
-      <FinancialGoalsPanel />
+      {/* Los objetivos financieros viven en Estrategia
+          (/propicks/estrategias), no en Comunidad: son tu plan, no debate. */}
 
       <section aria-labelledby="community-rules-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-rules-title">
