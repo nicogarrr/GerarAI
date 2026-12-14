@@ -302,7 +302,10 @@
     "noMatchesAction": "Clear the filter",
     "exportCsv": "Export CSV",
     "colProScore": "Score",
-    "proScoreCriteria": "{scored}/{total} criteria"
+    "proScoreCriteria": "{scored}/{total} criteria",
+    "noSavedTitle": "No saved filters yet.",
+    "noSavedBody": "Save a filter and new matches will show up here without rebuilding it.",
+    "noSavedCta": "Create my first filter"
   },
   "tabs": {
     "aria": "Screener sections",
