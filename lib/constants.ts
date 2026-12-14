@@ -110,9 +110,12 @@ export const NAV_SECTIONS: NavSection[] = [
     // primer nivel —Inicio, Cartera, Explorar, Mercados, Investigación,
     // Estrategia y Comunidad— en vez de tres secciones tituladas (Principal/Análisis/
     // Señales) con 11 destinos planos. Sin título de sección: los hubs se
-    // leen solos y el título era ruido. Los 31 destinos de antes siguen
-    // todos en el menú, ahora como hijos de su hub; ningún href se pierde
-    // ni se duplica. Comunidad es el séptimo hub desde que existe su
+    // leen solos y el título era ruido. Los destinos de antes siguen
+    // todos en el menú, ahora como hijos de su hub, y el lateral los
+    // muestra en acordeón (solo el hub abierto despliega hijos: nada de
+    // 30+ destinos planos). Única salida: la cuenta demo
+    // (/paper-trading) ya no vive en el lateral —duplicaba el menú del
+    // avatar— y sigue en el catálogo (migas/buscador) y en ProPicks. Comunidad es el séptimo hub desde que existe su
     // ruta real /comunidad (foro por cotizada agregado desde la
     // watchlist + salto por ticker); antes quedaba fuera a propósito
     // porque solo había foro por ficha y enlazarla a otra cosa sería
@@ -132,7 +135,6 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2 },
           { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: Activity },
           { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical },
-          { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet },
           // Alertas: trabajo diario sobre la cartera; la campana de la
           // cabecera se queda como acceso global.
           { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell },
@@ -432,6 +434,9 @@ const MOBILE_TAB_FOR_HUB: Record<string, string> = {
   '/mercados': '/discover',
   '/propicks/estrategias': '/portfolio',
   '/comunidad': '/discover',
+  // Alertas cuelga de Cartera en el menú pero su hub de catálogo es ella
+  // misma: sin esto /alerts dejaba la barra sin ningún activo.
+  '/alerts': '/portfolio',
 };
 
 export function isNavHubActive(pathname: string, href: string): boolean {
@@ -442,6 +447,30 @@ export function isNavHubActive(pathname: string, href: string): boolean {
   if (MOBILE_TAB_ITEMS.some((item) => item.href === pathname)) return false;
   const hub = sectionForRoute(pathname);
   return hub === href || (hub !== null && MOBILE_TAB_FOR_HUB[hub] === href);
+}
+
+/**
+ * Hub de primer nivel (uno de los siete de NAV_SECTIONS) que contiene la
+ * ruta: es el que el acordeón lateral abre por defecto. Se deriva del
+ * árbol del menú (hijo -> su hub; subárbol con URL hermana -> hub del
+ * destino que lo navega) y, para rutas fuera del menú pero catalogadas
+ * (/comparador, /paper-trading), del hub del catálogo si es un hub del
+ * menú. Ruta de apoyo (/help, /settings) -> null: acordeón cerrado,
+ * solo los siete hubs.
+ */
+export function navHubForPathname(pathname: string): string | null {
+  const hubs = NAV_SECTIONS.flatMap((section) => section.items);
+  const owner = navSubtreeOwner(pathname);
+  const anchorHref = owner?.href ?? menuItems
+    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  if (anchorHref) {
+    const hub = hubs.find((item) => item.href === anchorHref
+      || (item.children ?? []).some((child) => child.href === anchorHref));
+    if (hub) return hub.href;
+  }
+  const section = sectionForRoute(pathname);
+  return section !== null && hubs.some((item) => item.href === section) ? section : null;
 }
 
 /**
