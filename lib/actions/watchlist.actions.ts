@@ -307,22 +307,29 @@ function withBackendMetrics(base: WatchlistEntryData, read: BackendMetricsRead):
 
 export async function getWatchlistEntryData(
     symbol: string,
-    precomputedBasics?: ResearchCompanyBasics | null,
+    precomputedBasics?: ResearchCompanyBasics | null | Promise<ResearchCompanyBasics | null>,
 ): Promise<WatchlistEntryData> {
     const normalized = symbol.trim().toUpperCase();
+    // Cap y PER del backend solo dependen del símbolo, no del master: la
+    // lectura arranca YA, en paralelo con el master, en vez de encadenarse
+    // tras él (antes la fila sumaba master + max(cotización, métricas); el
+    // lote de basics de la página retenía las 12 lecturas de métricas).
+    // Sin master el resultado se descarta: una lectura de más solo para
+    // símbolos fuera de la base, nunca una cifra de otro emisor.
+    const backendMetrics = fetchBackendMetrics(normalized);
     // La página de watchlist resuelve el master en su propia oleada para
     // conservar nombre/divisa aunque la cotización agote su presupuesto;
     // el resto de consumidores (inicio) la leen aquí como siempre.
-    const basics = precomputedBasics !== undefined ? precomputedBasics : await getResearchCompanyBasics(normalized);
+    const basics = precomputedBasics !== undefined ? await precomputedBasics : await getResearchCompanyBasics(normalized);
     const quoteSymbol = quoteSymbolFor(basics, normalized);
     const base = emptyWatchlistEntry(normalized, basics, quoteSymbol);
-    // Sin master no hay empresa en la base: nada que pedir al backend.
+    // Sin master no hay empresa en la base: nada que enseñar del backend.
     if (!basics) return base;
     // Sin línea de cotización validada no hay precio (nunca el gemelo US ni
     // un sufijo adivinado), pero la capitalización y el PER del backend son
     // de esta empresa: antes se devolvía la fila vacía sin pedirlos y AIR.PA
     // salía «la fuente no facilita…» con 154.990 M € en la base.
-    if (!quoteSymbol) return withBackendMetrics(base, await fetchBackendMetrics(normalized));
+    if (!quoteSymbol) return withBackendMetrics(base, await backendMetrics);
 
 
     // Linea US derivada de bolsa/divisa, no de quoteSymbol === ticker (CGEO.L
@@ -336,20 +343,22 @@ export async function getWatchlistEntryData(
     // como ausentes (sin precio vivo; el cierre datado ocupa la celda).
     const [quoteRead, lightRead, backend] = await Promise.all([
         withinBudget(getStockQuote(quoteSymbol), WATCHLIST_QUOTE_BUDGET_MS),
-        // La línea US es el listado real: sus métricas Finnhub son de ESTE
-        // emisor. Para no-US ni se piden (ADR u homónimo): se usa el
-        // respaldo propio del backend research (cap proveedor o derivado
-        // precio x acciones; PER = cierre / EPS diluido FY).
-        // Solo metric + profile2 (getStockValuationBasics): la versión
-        // completa pedía /quote duplicada y /price-target sin uso.
-        usListing
+        // De Finnhub solo se usa el nombre del perfil, y solo como respaldo
+        // cuando el master no trae nombre: cap y PER son canónicos del
+        // backend (A17/A18) y las métricas del proveedor ya no se leen.
+        // Pedirlo siempre eran 2 llamadas por fila US (profile2 + metric)
+        // contra la cuota free compartida, compitiendo con las cotizaciones
+        // (429 -> respaldo Yahoo) y reteniendo la fila en el Promise.all
+        // aunque el dato se tirara. Para no-US ni se pide (ADR u homónimo).
+        usListing && !basics.name?.trim()
             ? withinBudget(getStockValuationBasics(normalized), WATCHLIST_QUOTE_BUDGET_MS)
             : Promise.resolve({ value: null, timedOut: false }),
         // Backend SIEMPRE en paralelo (A15-4): su PER canónico cierre/BPA
         // TTM es el de la ficha y manda sobre el peTTM de Finnhub; antes
         // solo se pedía para no-US o si Finnhub fallaba, y la watchlist
-        // enseñaba otro PER que la ficha para la misma empresa.
-        fetchBackendMetrics(normalized),
+        // enseñaba otro PER que la ficha para la misma empresa. La lectura
+        // ya va en vuelo desde antes del master (backendMetrics).
+        backendMetrics,
     ]);
     const quote = quoteRead.value;
     const light = lightRead.value;
