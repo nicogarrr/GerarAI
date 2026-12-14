@@ -132,7 +132,7 @@
     "metaTitle": "Restablecer contraseña",
     "metaDescription": "Consulta cómo recuperar el acceso a tu cuenta de GerarAI.",
     "h1": "Restablecer contraseña",
-    "bodyConfigured": "Si tu cuenta tiene un email asociado, te enviaremos un enlace de un solo uso. Por seguridad no confirmamos si un email está registrado.",
+    "bodyConfigured": "Si tu cuenta tiene un email asociado, te enviaremos un enlace de un solo uso que caduca en 1 hora. Si no llega en unos minutos, revisa la carpeta de spam o correo no deseado. Por seguridad no confirmamos si un email está registrado.",
     "bodyUnconfigured": "Este despliegue no tiene configurado el correo saliente, así que no podemos enviarte ningún enlace de restablecimiento. Si ya has iniciado sesión, cambia la contraseña desde Seguridad; si no puedes entrar, usa el canal de soporte."
   },
   "resetPassword": {
