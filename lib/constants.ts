@@ -454,7 +454,8 @@ export function navAliasHref(
 ): string | null {
   if (pathname !== '/propicks' || !search) return null;
   const params = typeof search === 'string' ? new URLSearchParams(search) : search;
-  return params.get('tab') === 'oportunidades' ? '/dca' : null;
+  const tabs = params.getAll('tab');
+  return tabs.length === 1 && tabs[0] === 'oportunidades' ? '/dca' : null;
 }
 
 export function isNavItemActive(

@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { InfoTip } from '@/components/ui/info-tip';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { dcaPrice } from '@/lib/dca/format';
 import { dcaEngineText } from '@/lib/dca/engine-text';
@@ -262,8 +261,6 @@ export default function RadarDcaView() {
 
     return (
         <section ref={region} tabIndex={-1} aria-label={t('propicks.radarDca.ariaLabel')} className="space-y-4">
-            <h3 className="flex items-center gap-1 text-lg font-bold text-gray-100">{t('propicks.radarDca.ariaLabel')}<InfoTip label={t('propicks.radarDca.ariaLabel')}><p>{t('propicks.radarDca.intro')}</p><p>{t('propicks.radarDca.levelExplained')}</p><p>{t('propicks.radarDca.orderExplained')}</p></InfoTip></h3>
-
             <div className="flex flex-wrap items-center gap-2">
                 <select
                     aria-label={t('propicks.radarDca.levelAria')}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { BarChart3, Loader2, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -45,7 +45,16 @@ const StrategySelector = dynamic(() => import('./StrategySelector'), { loading: 
 const WalkForwardResults = dynamic(() => import('./WalkForwardResults'), { loading: TabFallback });
 const DcaBacktestPanel = dynamic(() => import('./DcaBacktestPanel'), { loading: TabFallback });
 
+// replaceState no regenera los metadatos de Next. Conservar el sufijo del
+// layout y no tocar el título si ya pertenece a otro documento.
+function syncPageTitle(previous: string, next: string) {
+    if (previous !== next && document.title.startsWith(previous)) {
+        document.title = next + document.title.slice(previous.length);
+    }
+}
+
 interface ProPicksTabsProps {
+    headers?: { overview: ReactNode; dca: ReactNode };
     initialTab?: ProPicksTab;
     initialStrategy?: string;
     strategies: Array<{ id: string; name: string; description: string }>;
@@ -59,7 +68,7 @@ interface ProPicksTabsProps {
     shared?: boolean;
 }
 
-export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', initialStrategy, initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
+export default function ProPicksTabs({ headers, strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', initialStrategy, initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
@@ -156,6 +165,10 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     };
 
     const handleTabChange = (tab: ProPicksTab) => {
+        syncPageTitle(
+            t(activeTab === 'oportunidades' ? 'propicks.tabs.dca' : 'propicks.page.title'),
+            t(tab === 'oportunidades' ? 'propicks.tabs.dca' : 'propicks.page.title'),
+        );
         setActiveTab(tab);
         if (tab === 'backtest') setDcaVisited(true);
         saveView(tab, currentStrategy);
@@ -209,7 +222,8 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
         };
     }, [activeTab, currentStrategy, cachedStrategyPicks, latestRunAsOf, locale]);
 
-    return (
+    return (<>
+        {activeTab === 'oportunidades' ? headers?.dca : headers?.overview}
         <Tabs value={topTab} onValueChange={(tab) => handleTabChange(tab === 'picks' ? 'picks' : tab === 'backtest' ? 'backtest' : 'estrategia')} className="mt-6 w-full min-w-0">
             {shared ? (
                 <p role="status" className="mb-3 rounded-lg border border-gray-700/50 bg-gray-800/20 p-3 text-sm text-gray-300">
@@ -400,5 +414,5 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 {activeTab === 'paper' && <PaperTradingView locale={locale} />}
             </TabsContent>
         </Tabs>
-    );
+    </>);
 }
