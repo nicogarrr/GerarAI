@@ -46,7 +46,10 @@
     "emptyHint": "Each strategy will appear here once it completes its pre-registered audit: return per unit of risk, worst fall, consistency and the checks it passes or fails. Without a completed audit, no figure is shown.",
     "emptyNext": "Meanwhile",
     "emptyPlan": "Your investment plan",
-    "emptyBacktest": "Test a strategy (backtest)"
+    "emptyBacktest": "Test a strategy (backtest)",
+    "emptyReady": "The data is ready ({sessions} shared sessions, {from}–{to}), but the audit has not run yet. When it does, each verdict will appear here with its checks and failures.",
+    "emptyMissing": "No audit yet: the panel is missing the {series} series (8 ETFs plus the short-term rate). Without the full panel no verdict is computed.",
+    "emptyCommonDates": "No audit yet: the series do not share enough sessions to compare strategies."
   },
   "follow": "Follow",
   "followed": "Following",
@@ -507,7 +510,11 @@
     "belowSma": "Below its long average: {value}",
     "levelWithCount": "{level}X · {count}",
     "distribution": "Distribution by level: {summary}. Within each level, confirmed signals and the deepest falls come first.",
-    "orderExplained": "Ordering is by relevance: level, confirmed signal with a verified price, and depth of the fall. It is not a buy recommendation."
+    "orderExplained": "Ordering is by relevance: level, confirmed signal with a verified price, and depth of the fall. It is not a buy recommendation.",
+    "emptyFiltered": "No opportunities with these filters. The rest of the universe has been scanned: clear a filter to see it.",
+    "emptyNoSweep": "There is no current DCA scan to show yet: no company was evaluated in the latest run.",
+    "emptyUniverse": "The scan is up to date and no company is in a DCA zone right now. When one drops into its zone, it will appear here.",
+    "clearFilters": "Clear filters"
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
