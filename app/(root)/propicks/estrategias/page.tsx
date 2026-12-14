@@ -45,7 +45,11 @@ export default async function EstrategiasPage() {
             {/* Índice del hub: Plan y Oportunidades DCA, los hijos de
                 Estrategia del lateral. Sin nota interna de cobertura:
                 lo que no está verificado no se le cuenta al usuario. */}
-            <HubChildren hubHref="/propicks/estrategias" compact />
+            {/* En móvil los accesos ocupan el ancho en dos columnas: como
+                chips sueltos quedaban flotando junto al título. */}
+            <div className="[&_a]:w-full [&_a]:justify-center [&_ul]:grid [&_ul]:grid-cols-2 sm:[&_a]:w-auto sm:[&_ul]:flex">
+                <HubChildren hubHref="/propicks/estrategias" compact />
+            </div>
             {/* El error de carga va ANTES de objetivos: debajo del panel
                 quedaba bajo el pliegue y la página parecía solo vacía. */}
             {failed ? (
@@ -104,7 +108,8 @@ export default async function EstrategiasPage() {
                 // auditoría aún no ha corrido. Sin veredicto fingido y con
                 // la siguiente acción útil al lado.
                 <div className="rounded-xl border border-zinc-800 p-4" data-testid="audit-empty">
-                    <p className="text-sm font-medium text-zinc-200">
+                    <p className="flex items-center gap-1 text-sm font-medium text-zinc-200">
+                        <span className="min-w-0">
                         {panel?.ready && panel.commonSessions !== null && panel.from && panel.to
                             ? t('propicks.audit.emptyReady', {
                                 sessions: f.formatNumber(panel.commonSessions),
@@ -116,10 +121,19 @@ export default async function EstrategiasPage() {
                                 : panel
                                     ? t('propicks.audit.emptyCommonDates')
                                     : t('propicks.audit.empty')}
+                        </span>
+                        {/* Qué falta exactamente, qué desbloquea y qué
+                            aparecerá cuando exista la auditoría, en la (i):
+                            el detalle largo no ocupa la pantalla en móvil. */}
+                        <InfoTip label={t('propicks.audit.title')}>
+                            {panel && panel.missing.length > 0 && !panel.missing.includes('fechas_comunes') ? (
+                                <p>{panel.missing.length === 1 && panel.missing[0] === 'DTB3'
+                                    ? t('propicks.audit.emptyMissingInfoDtb3')
+                                    : t('propicks.audit.emptyMissingInfo')}</p>
+                            ) : null}
+                            <p>{t('propicks.audit.emptyHint')}</p>
+                        </InfoTip>
                     </p>
-                    {/* Que aparecera cuando exista la auditoria: sin esto el
-                        vacio solo decia lo que falta, no para que sirve. */}
-                    <p className="mt-1 text-sm leading-6 text-zinc-400">{t('propicks.audit.emptyHint')}</p>
                     {/* Una sola siguiente accion, en chip a todo el ancho en
                         movil: Plan y DCA ya estan en los accesos del hub,
                         arriba; repetirlos aqui dejaba tres enlaces flotantes
