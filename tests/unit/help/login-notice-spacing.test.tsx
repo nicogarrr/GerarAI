@@ -49,5 +49,7 @@ describe('HelpTabs: aviso de inicio de sesión', () => {
     );
     expect(screen.queryByText(/requieren iniciar sesión/)).toBeNull();
     expect(screen.queryByText(/Los enlaces a/)).toBeNull();
+    expect(screen.getByText(/Sesión activa/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Ir a mi panel/ })).toBeTruthy();
   });
 });
