@@ -76,7 +76,7 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
         <section data-testid="email-notifications" id="alertas-email" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.email.title')}</h2>
             {!status ? (loadError ? null : (
-                <p aria-hidden="true" className="h-5" data-testid="email-loading-space" />
+                <p role="status" className="h-5 text-sm text-gray-400" data-testid="email-loading-space">{ti('alerts.email.reading')}</p>
             )) : !status.smtp ? (
                 <p className="text-sm text-gray-400" data-testid="email-server-off">
                     {ti('alerts.email.serverOff')}
