@@ -69,7 +69,7 @@ function FilingAmounts({ form, tx }: { form: string; tx: InsiderFilingTransactio
     return (
         <>
             {withheld && (
-                <span className="text-amber-300">{ti(tx.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</span>
+                <span className="text-gray-400">{ti(tx.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</span>
             )}
             {tx.aggregate_principal ? (
                 debt ? <span className="tabular-nums text-gray-300">{debt}</span> : null
@@ -361,13 +361,13 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
             {initialTicker ? (
                 <div className="flex flex-wrap items-center gap-2">
                     {(!initialResult || !initialFilings) ? (
-                        <span className="text-xs text-amber-300">{ti('insider.partialRead')}</span>
+                        <span className="text-xs text-gray-400">{ti('insider.partialRead')}</span>
                     ) : null}
                     {durable ? (
-                        <span className="max-w-xl text-xs leading-5 text-amber-300">
+                        <span className="max-w-xl text-xs leading-5 text-gray-400">
                             {durable.header}
                             {durable.detail ? (
-                                <span className="block text-amber-300/80">
+                                <span className="block text-gray-400/80">
                                     {ti('insider.technicalDetail', { detail: durable.detail })}
                                 </span>
                             ) : null}
@@ -381,11 +381,11 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                     {ti('insider.loadError', { ticker: initialTicker })}
                 </p>
             ) : initialResult.source === 'persisted' && ['unavailable', 'degraded'].includes(initialResult.status) ? (
-                <p role="status" className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
+                <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-sm text-gray-300">
                     {initialResult.status === 'degraded' ? ti('insider.savedSignalsReadFailed') : ti('insider.savedSignalsUnavailable')}
                 </p>
             ) : initialResult.status === 'unavailable' ? (
-                <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
+                <div className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-sm text-gray-300">
                     {/* unavailable solo se devuelve cuando el ticker no resuelve CIK en EDGAR:
                         eso prueba «no es emisor SEC US», nada mas. La reason estable
                         («not a US SEC filer») ya la dice la cabecera; otra reason seria detalle. */}
@@ -393,7 +393,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                     {typeof initialResult.reason === 'string' &&
                     initialResult.reason &&
                     initialResult.reason !== 'not a US SEC filer' ? (
-                        <p className="mt-2 text-xs text-amber-300/80">
+                        <p className="mt-2 text-xs text-gray-400/80">
                             {ti('insider.technicalDetail', { detail: formatRecordValue(initialResult.reason) })}
                         </p>
                     ) : null}
@@ -403,7 +403,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                 // devuelve cuántos Form 4 se escanearon y cuántos fallaron:
                 // un estado técnico se explica con sus números, nunca con la
                 // palabra cruda. Y se deja claro que no es un «sin actividad».
-                <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
+                <div className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-sm text-gray-300">
                     <p>
                         {degradedCopy(initialTicker, initialResult, (v) => countText(f, v), f.locale).header}{' '}
                         {ti('insider.degraded.readFailureNote')}{' '}
@@ -415,7 +415,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                             : ti('insider.degraded.retryLater')}
                     </p>
                     {degradedCopy(initialTicker, initialResult, (v) => countText(f, v), f.locale).detail ? (
-                        <p className="mt-2 text-xs text-amber-300/80">
+                        <p className="mt-2 text-xs text-gray-400/80">
                             {ti('insider.technicalDetail', { detail: degradedCopy(initialTicker, initialResult, (v) => countText(f, v), f.locale).detail! })}
                         </p>
                     ) : null}
@@ -425,7 +425,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                 // muestra con su aviso de cobertura incompleta.
                 <>
                     {initialResult.status === 'partial' && initialResult.source !== 'persisted' ? (
-                        <p className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
+                        <p className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-sm text-gray-300">
                             {(initialResult.filings_failed ?? 0) > 0 ? (
                                 <>
                                     {ti('insider.partialReadIncomplete', {
@@ -442,7 +442,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                         </p>
                     ) : null}
                     {persistedSourceCopy(initialTicker, initialResult, (v) => countText(f, v), f.locale) ? (
-                        <p className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
+                        <p className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-sm text-gray-300">
                             {persistedSourceCopy(initialTicker, initialResult, (v) => countText(f, v), f.locale)}
                         </p>
                     ) : null}
