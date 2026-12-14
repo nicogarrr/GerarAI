@@ -16,13 +16,19 @@ import { getT } from '@/lib/i18n/server';
  * relleno. `extraHrefs` añade tarjetas del catálogo que no son hijos del
  * hub pero ya eran un acceso usado desde su página (Cripto y Calendario
  * macro en Explorar): se quedan para no perder el enlace.
+ *
+ * `compact` es la fila de accesos para los hubs que son página de trabajo
+ * y no índice (Cartera, Mercados): enlaza los mismos hijos sin interponer
+ * una rejilla de tarjetas sobre el contenido que se viene a usar.
  */
 export async function HubChildren({
   hubHref,
   extraHrefs = [],
+  compact = false,
 }: {
   hubHref: string;
   extraHrefs?: string[];
+  compact?: boolean;
 }) {
   const t = await getT();
   const hub = NAV_SECTIONS.flatMap((section) => section.items).find(
@@ -42,6 +48,26 @@ export async function HubChildren({
     .filter((entry) => !children.some((child) => child.href === entry.href));
   const items = [...children, ...extras];
   if (items.length === 0) return null;
+
+  if (compact) {
+    return (
+      <nav aria-label={hub ? t(hub.labelKey) : undefined}>
+        <ul className="flex flex-wrap gap-2">
+          {items.map(({ href, labelKey, icon: Icon }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-1 px-3 text-sm text-gray-200 transition-colors hover:border-teal-500/40 hover:text-teal-300"
+              >
+                <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
+                {t(labelKey)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    );
+  }
 
   return (
     <nav aria-label={hub ? t(hub.labelKey) : undefined}>
