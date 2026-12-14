@@ -31,7 +31,7 @@ export type TriggeredGroup<T extends TriggeredGroupable> = {
 };
 
 const SEVERITY_RANK: Record<string, number> = {
-  critical: 0, high: 1, medium: 2, low: 3,
+  critical: 0, high: 1, medium: 2, low: 3, info: 4,
 };
 
 export function severityRank(severity: string): number {
