@@ -107,8 +107,8 @@ export function mergeSpanishListings(
     const ranked = rankSearchResults(query, ordered);
     const deduped = ranked.filter((row, index) => ranked.findIndex((other) =>
         other.symbol.toUpperCase() === row.symbol.toUpperCase()) === index);
-    // Mismo emisor dos veces: el master devuelve el canonico (SAN) y el
-    // local BME el listado (SAN.MC); ambas abren la misma ficha y ocupan
+    // Mismo emisor dos veces: el master devuelve el canonico (SAN, MSFT) y
+    // otra fuente el listado con sufijo (SAN.MC, MSFT.MX); ambas abren la misma ficha y ocupan
     // dos filas. Se conserva la primera (el preferido local manda) solo
     // si la primera palabra del nombre coincide: ALM (Almonty) y ALM.MC
     // (Almirall) son emisores distintos y no se funden.
@@ -117,7 +117,9 @@ export function mergeSpanishListings(
     return deduped.filter((row, index) => !deduped.slice(0, index).some((other) => {
         const a = other.symbol.toUpperCase();
         const b = row.symbol.toUpperCase();
-        const sameIssuerPair = (a === `${b}.MC` || b === `${a}.MC`);
+        // Cualquier sufijo de bolsa, no solo .MC: master MSFT + proveedor
+        // MSFT.MX es el mismo emisor y ocupaba dos filas (auditoría 0d1ed8cf).
+        const sameIssuerPair = a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
         return sameIssuerPair && firstToken(other.name) !== ''
             && firstToken(other.name) === firstToken(row.name);
     })).slice(0, 15);
