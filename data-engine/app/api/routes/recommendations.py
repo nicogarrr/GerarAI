@@ -4,9 +4,14 @@ Solo lectura: el motor puntúa con los datos persistidos y no persiste la
 recomendación ni ejecuta órdenes. Cada respuesta lleva el aviso
 «Not financial advice» y, por cada dato, su fuente; lo que falta sale como
 ``SIN_DATOS``.
+
+La foto diaria permanente de la señal (validación histórica) la toma el
+actor ``refresh_recommendation_history``, nunca este GET; aquí solo se lee
+su agregado en ``/history``.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,8 +20,45 @@ from app.core.i18n import current_language
 from app.models import Company
 from app.services.company_resolver import resolve_company
 from app.services.recommendation_engine import recommend_for_companies, recommend_for_company
+from app.services.recommendation_history_service import recommendation_history
 
 router = APIRouter()
+
+
+class RecommendationHorizonSummary(BaseModel):
+    samples: int
+    few_samples: bool
+    median_realized_return: float | None
+    excess_samples: int
+    median_excess_return: float | None
+    beat_benchmark_rate: float | None
+    negative_rate: float | None
+
+
+class RecommendationHistoryResponse(BaseModel):
+    status: str  # ready | pending | no_data
+    snapshots: int
+    first_snapshot_date: str | None
+    last_snapshot_date: str | None
+    first_maturity_date: str | None
+    benchmark_ticker: str
+    engine_versions: list[str]
+    min_samples: int
+    by_verdict: dict[str, dict[str, RecommendationHorizonSummary]]
+    by_score_bucket: dict[str, dict[str, RecommendationHorizonSummary]]
+    note: str
+
+
+# Antes de /{ticker}: «history» no debe leerse como un ticker.
+@router.get("/history", response_model=RecommendationHistoryResponse)
+def recommendations_history(db: Session = Depends(get_db)) -> dict:
+    """Qué pasó después de cada veredicto/score, a 3M/6M/12M vs SPY.
+
+    Solo muestras vencidas ya puntuadas por el actor diario; sin horizontes
+    vencidos el estado es ``pending`` con la primera fecha de vencimiento,
+    nunca una cifra inventada.
+    """
+    return recommendation_history(db)
 
 
 @router.get("/{ticker}")

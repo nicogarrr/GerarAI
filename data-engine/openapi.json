@@ -22301,6 +22301,176 @@
         "title": "RatingChanges",
         "type": "object"
       },
+      "RecommendationHistoryResponse": {
+        "properties": {
+          "benchmark_ticker": {
+            "title": "Benchmark Ticker",
+            "type": "string"
+          },
+          "by_score_bucket": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/RecommendationHorizonSummary"
+              },
+              "type": "object"
+            },
+            "title": "By Score Bucket",
+            "type": "object"
+          },
+          "by_verdict": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/RecommendationHorizonSummary"
+              },
+              "type": "object"
+            },
+            "title": "By Verdict",
+            "type": "object"
+          },
+          "engine_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Engine Versions",
+            "type": "array"
+          },
+          "first_maturity_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Maturity Date"
+          },
+          "first_snapshot_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Snapshot Date"
+          },
+          "last_snapshot_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Snapshot Date"
+          },
+          "min_samples": {
+            "title": "Min Samples",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "snapshots": {
+            "title": "Snapshots",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "snapshots",
+          "first_snapshot_date",
+          "last_snapshot_date",
+          "first_maturity_date",
+          "benchmark_ticker",
+          "engine_versions",
+          "min_samples",
+          "by_verdict",
+          "by_score_bucket",
+          "note"
+        ],
+        "title": "RecommendationHistoryResponse",
+        "type": "object"
+      },
+      "RecommendationHorizonSummary": {
+        "properties": {
+          "beat_benchmark_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beat Benchmark Rate"
+          },
+          "excess_samples": {
+            "title": "Excess Samples",
+            "type": "integer"
+          },
+          "few_samples": {
+            "title": "Few Samples",
+            "type": "boolean"
+          },
+          "median_excess_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Excess Return"
+          },
+          "median_realized_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Realized Return"
+          },
+          "negative_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Rate"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "samples",
+          "few_samples",
+          "median_realized_return",
+          "excess_samples",
+          "median_excess_return",
+          "beat_benchmark_rate",
+          "negative_rate"
+        ],
+        "title": "RecommendationHorizonSummary",
+        "type": "object"
+      },
       "RefreshMarketStageOut": {
         "properties": {
           "alert_rules": {
@@ -119163,6 +119333,232 @@
           }
         },
         "summary": "Recommendations",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/recommendations/history": {
+      "get": {
+        "description": "Qu\u00e9 pas\u00f3 despu\u00e9s de cada veredicto/score, a 3M/6M/12M vs SPY.\n\nSolo muestras vencidas ya puntuadas por el actor diario; sin horizontes\nvencidos el estado es ``pending`` con la primera fecha de vencimiento,\nnunca una cifra inventada.",
+        "operationId": "recommendations_history_api_recommendations_history_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationHistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recommendations History",
         "tags": [
           "recommendations"
         ]

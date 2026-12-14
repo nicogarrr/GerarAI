@@ -6530,11 +6530,11 @@ def sync_paper_dividends(tenant_id: int | None = None, user_id: str | None = Non
         db.close()
 
 
-# RAG de conocimiento: registra el actor de ingesta (cola "knowledge").
+# Actores en módulos propios (cola «knowledge», foto diaria de la señal y
+# «Nuestro acierto»): se registran al importarlos aquí.
 import app.workers.knowledge_rag_actors  # noqa: E402,F401
+import app.workers.recommendation_history_actors  # noqa: E402,F401
 import app.workers.strategy_lab_actors  # noqa: E402,F401
-
-# «Nuestro acierto»: registra el actor diario que puntúa los valores razonables.
 import app.workers.thesis_track_record_actors  # noqa: E402,F401
 
 

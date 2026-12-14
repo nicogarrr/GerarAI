@@ -42,7 +42,6 @@ from app.workers.dramatiq_app import (
     ingest_cnmv_nod_daily,
     ingest_cnmv_oir,
     ingest_cnmv_ps_daily,
-    refresh_shorts_watchlist_daily,
     ingest_corporate_splits,
     ingest_house_ptr,
     ingest_news_strip_etfs_daily,
@@ -69,6 +68,7 @@ from app.workers.dramatiq_app import (
     refresh_propicks_prices,
     refresh_rss_feeds,
     refresh_sec_filings,
+    refresh_shorts_watchlist_daily,
     refresh_subtel_decrees,
     refresh_ticker_news,
     refresh_ticker_news_universe,
@@ -90,6 +90,7 @@ from app.workers.dramatiq_app import (
     sync_tenant_ibkr_connections_dedicated,
     tenant_contexts,
 )
+from app.workers.recommendation_history_actors import refresh_recommendation_history
 from app.workers.thesis_track_record_actors import refresh_thesis_track_record
 
 logger = logging.getLogger(__name__)
@@ -669,6 +670,17 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="thesis_track_record",
         hour=7,
         minute=40,
+    )
+    # Validación histórica de recomendaciones (P0): foto diaria de la señal
+    # compuesta + relleno de horizontes, tras «Nuestro acierto» y con los
+    # cierres de la noche ya dentro. Nunca se persiste en el GET.
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, refresh_recommendation_history),
+        "cron",
+        job_id="recommendation_history",
+        hour=7,
+        minute=50,
     )
     # Tesis de la watchlist que faltan o se quedaron sin datos (owner 3-nov):
     # despues del refresco nocturno de fundamentales, antes de abrir mercado.

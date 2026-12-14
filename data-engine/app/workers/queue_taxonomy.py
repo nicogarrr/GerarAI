@@ -52,6 +52,7 @@ ACTOR_CLASS: dict[str, str] = {
     "evaluate_manual_dca": INTERACTIVA,
     "generate_thesis_job": INTERACTIVA,
     "generate_sotp_agents_job": INTERACTIVA,  # «Generar con expertos» del desglose por partes
+    "generate_expert_team_job": INTERACTIVA,  # panel de expertos que espera el usuario
     "ingest_knowledge_source": INTERACTIVA,
     "process_document": INTERACTIVA,
     "process_document_structured": INTERACTIVA,
@@ -113,6 +114,7 @@ ACTOR_CLASS: dict[str, str] = {
     "evaluar_holdout_lab": CALCULO,  # holdout de una sola ejecucion: max_retries=0 a proposito
     "consolidate_memory": CALCULO,
     "refresh_thesis_track_record": CALCULO,  # «Nuestro acierto», diario
+    "refresh_recommendation_history": CALCULO,  # foto diaria de la señal, diario
     "evaluate_dca_signals": CALCULO,
     "evaluate_dca_signals_live": CALCULO,
     "evaluate_dca_on_add": CALCULO,  # DCA al añadir a watchlist/cartera (cola dca-manual)
