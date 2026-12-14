@@ -7,10 +7,9 @@ import { lazyToast as toast } from '@/lib/lazy-toast';
 import EmailNotifications from '@/components/alerts/EmailNotifications';
 import PushNotifications from '@/components/alerts/PushNotifications';
 import { Button } from '@/components/ui/button';
-import { getEmailAlertStatus, setEmailAlertPreference } from '@/lib/actions/email-alerts.actions';
-import { getPushStatus, setPushPreference } from '@/lib/actions/push.actions';
+import { setEmailAlertPreference } from '@/lib/actions/email-alerts.actions';
+import { setPushPreference } from '@/lib/actions/push.actions';
 import {
-    getTelegramSubscriptions,
     setTelegramSubscription,
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
@@ -21,34 +20,43 @@ import { useT } from '@/lib/i18n/client';
 
 const ESSENTIAL_TYPES: readonly PushEventType[] = ['price_alert', 'thesis_broken', 'daily_digest'];
 
+function privateChat(subs: TelegramSubscription[] | null) {
+    return subs?.find(sub => typeof sub.chat_id === 'string' && /^[1-9][0-9]{0,19}$/.test(sub.chat_id))?.chat_id ?? null;
+}
+
+function essentialsEnabled(preferences: { event_type: string; enabled: boolean }[] | null) {
+    return ESSENTIAL_TYPES.every(type => preferences?.some(item => item.event_type === type && item.enabled));
+}
+
 export default function DeliveryChannelsPanel() {
     const ti = useT();
     const [expanded, setExpanded] = useState(true);
     const [refreshSignal, setRefreshSignal] = useState(0);
     const [presetBusy, setPresetBusy] = useState(false);
-    const [telegramSubs, setTelegramSubs] = useState<TelegramSubscription[] | null>(null);
-    const [telegramLoaded, setTelegramLoaded] = useState(false);
+    // undefined: leyendo; null: sin comprobar; objeto: una única lectura de ambos datos.
+    const [telegram, setTelegram] = useState<{ configured: boolean; subs: TelegramSubscription[] } | null>();
+    const telegramLoaded = telegram !== undefined;
+    const telegramLoadError = telegram === null;
+    const telegramConfigured = telegram?.configured;
+    const telegramSubs = telegram?.subs ?? null;
     const [telegramBusy, setTelegramBusy] = useState(false);
-    const [telegramLoadError, setTelegramLoadError] = useState(false);
     const [telegramSaveError, setTelegramSaveError] = useState<PushEventType | null>(null);
     const [telegramReading, setTelegramReading] = useState(false);
 
-    const loadTelegram = useCallback(async () => {
+    const loadTelegram = useCallback(async (fresh = false) => {
         // UNA GET compartida con correo y push (las tres lecturas en
         // paralelo en el servidor) en vez de una action de cliente por
         // canal: se ejecutaban EN SERIE (medido en prod, 7-dic-2026).
         try {
-            const { telegramSubs: subs } = await fetchDeliveryChannels();
-            if (Array.isArray(subs)) {
-                setTelegramSubs(subs);
-                setTelegramLoadError(false);
-            } else {
-                setTelegramLoadError(true);
+            const data = await fetchDeliveryChannels({ fresh });
+            if (!Array.isArray(data.telegramSubs) || typeof data.telegramConfigured !== 'boolean') {
+                throw new Error('telegram status unavailable');
             }
+            setTelegram({ configured: data.telegramConfigured, subs: data.telegramSubs });
+            return data;
         } catch {
-            setTelegramLoadError(true);
-        } finally {
-            setTelegramLoaded(true);
+            setTelegram(null);
+            return null;
         }
     }, []);
 
@@ -68,19 +76,19 @@ export default function DeliveryChannelsPanel() {
         }
     }
 
-    const telegramChatId =
-        telegramSubs?.find((item) => typeof item.chat_id === 'string' && item.chat_id.length > 0)
-            ?.chat_id ?? null;
+    const telegramChatId = privateChat(telegramSubs);
+    const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy;
 
     async function toggleTelegram(eventType: PushEventType, enabled: boolean) {
-        if (!telegramChatId || typeof setTelegramSubscription !== 'function') return;
+        if (!telegramChatId || (enabled && !telegramConfigured)) return;
         setTelegramBusy(true);
         try {
             const updated = await setTelegramSubscription(eventType, enabled, telegramChatId);
             setTelegramSaveError(current => current === eventType ? null : current);
-            setTelegramSubs((prev) =>
-                prev ? prev.map((item) => (item.event_type === eventType ? updated : item)) : prev,
-            );
+            setTelegram(prev => prev && ({
+                ...prev,
+                subs: prev.subs.map(item => item.event_type === eventType ? updated : item),
+            }));
         } catch {
             setTelegramSaveError(eventType);
         } finally {
@@ -89,35 +97,33 @@ export default function DeliveryChannelsPanel() {
     }
 
     async function enableEssentials() {
-        if (presetBusy) return;
+        if (presetDisabled) return;
         setPresetBusy(true);
         try {
-            const [pushStatus, emailStatus, tgSubs] = await Promise.all([
-                typeof getPushStatus === 'function' ? getPushStatus().catch(() => null) : null,
-                typeof getEmailAlertStatus === 'function'
-                    ? getEmailAlertStatus().catch(() => null)
-                    : null,
-                typeof getTelegramSubscriptions === 'function'
-                    ? getTelegramSubscriptions().catch(() => null)
-                    : null,
-            ]);
-
-            const chatId =
-                tgSubs?.find((item) => typeof item.chat_id === 'string' && item.chat_id.length > 0)
-                    ?.chat_id ?? telegramChatId;
+            // Una sola GET nueva, sin recurrir al chat del montaje. Una
+            // lectura incompleta no autoriza altas parciales por sorpresa.
+            const current = await loadTelegram(true);
+            if (!current?.pushStatus || !current.emailStatus) {
+                toast.error(ti('alerts.deliveryChannels.presetError'));
+                return;
+            }
+            const { pushStatus, emailStatus } = current;
+            const chatId = current.telegramConfigured ? privateChat(current.telegramSubs) : null;
+            const email = emailStatus.smtp ? emailStatus.email : null;
+            const push = pushStatus.enabled && pushStatus.public_key && pushStatus.devices > 0;
 
             const tasks: Promise<unknown>[] = [];
-            if (pushStatus?.enabled && pushStatus.devices > 0 && typeof setPushPreference === 'function') {
+            if (push) {
                 for (const kind of ESSENTIAL_TYPES) {
                     tasks.push(setPushPreference(kind, true));
                 }
             }
-            if (emailStatus?.smtp && Boolean(emailStatus.email) && typeof setEmailAlertPreference === 'function') {
+            if (email) {
                 for (const kind of ESSENTIAL_TYPES) {
                     tasks.push(setEmailAlertPreference(kind, true));
                 }
             }
-            if (chatId && typeof setTelegramSubscription === 'function') {
+            if (chatId) {
                 for (const kind of ESSENTIAL_TYPES) {
                     tasks.push(setTelegramSubscription(kind, true, chatId));
                 }
@@ -131,8 +137,17 @@ export default function DeliveryChannelsPanel() {
             const settled = await Promise.allSettled(tasks);
             const anyFailed = settled.some((result) => result.status === 'rejected');
             setRefreshSignal((value) => value + 1);
-            await loadTelegram();
-            if (anyFailed) {
+            // Confirmar el opt-in guardado en cada destino que se intentó
+            // activar. Ni un 2xx ni un chat distinto acreditan ese guardado.
+            const saved = await loadTelegram(true);
+            const confirmed = saved
+                && (!chatId || (saved.telegramConfigured && privateChat(saved.telegramSubs) === chatId
+                    && essentialsEnabled(saved.telegramSubs)))
+                && (!email || (saved.emailStatus?.smtp && saved.emailStatus.email === email
+                    && essentialsEnabled(saved.emailStatus.preferences)))
+                && (!push || (saved.pushStatus?.enabled && saved.pushStatus.devices > 0
+                    && essentialsEnabled(saved.pushStatus.preferences)));
+            if (anyFailed || !confirmed) {
                 toast.error(ti('alerts.deliveryChannels.presetError'));
             } else {
                 toast.success(ti('alerts.deliveryChannels.presetDone'));
@@ -164,14 +179,17 @@ export default function DeliveryChannelsPanel() {
                             ? ti('alerts.deliveryChannels.telegramReading')
                             : telegramLoadError
                               ? ti('alerts.deliveryChannels.statusError')
-                              : telegramChatId
-                                ? ti('alerts.deliveryChannels.statusReady')
-                                : ti('alerts.deliveryChannels.statusOff')}
+                              : !telegramConfigured
+                                ? ti('alerts.deliveryLabels.status.notConfigured')
+                                : telegramChatId
+                                  ? ti('alerts.deliveryChannels.statusReady')
+                                  : ti('alerts.deliveryChannels.statusOff')}
                     </span>
                     <Button
                         type="button"
                         variant="ghost"
                         size="sm"
+                        aria-label={ti('alerts.deliveryChannels.title')}
                         aria-expanded={expanded}
                         onClick={() => setExpanded((value) => !value)}
                         className="min-h-[44px] min-w-[44px] text-gray-300"
@@ -196,7 +214,7 @@ export default function DeliveryChannelsPanel() {
                             type="button"
                             variant="outline"
                             onClick={() => void enableEssentials()}
-                            disabled={presetBusy || !telegramLoaded || telegramLoadError}
+                            disabled={presetDisabled}
                             aria-busy={presetBusy}
                             className="h-auto min-h-[44px] max-w-full gap-2 whitespace-normal border-teal-700/70 py-2 text-left text-teal-200 hover:text-teal-100"
                         >
@@ -205,7 +223,7 @@ export default function DeliveryChannelsPanel() {
                                 ? ti('alerts.deliveryChannels.presetApplying')
                                 : ti('alerts.deliveryChannels.presetButton')}
                         </Button>
-                        {(!telegramLoaded || telegramLoadError) && !presetBusy ? (
+                        {telegramLoadError && !presetBusy ? (
                             <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.presetNeedsChannels')}</p>
                         ) : null}
                     </div>
@@ -223,39 +241,38 @@ export default function DeliveryChannelsPanel() {
                             <h2 className="text-lg font-semibold text-white">
                                 {ti('alerts.deliveryChannels.telegramTitle')}
                             </h2>
+                            {telegramConfigured === false ? (
+                                <p className="text-sm text-gray-400">{ti('alerts.telegram.notConfigured')}</p>
+                            ) : null}
                             {!telegramLoaded ? (
                                 <p role="status" className="h-5 text-sm text-gray-400" data-testid="telegram-loading-space">{ti('alerts.deliveryChannels.telegramReading')}</p>
                             ) : telegramChatId && telegramSubs ? (
-                                <>
-                                    <p className="text-sm text-gray-400">
-                                        {ti('alerts.deliveryChannels.telegramLinked')}
-                                    </p>
-                                    <fieldset className="space-y-2" disabled={telegramBusy || telegramReading || presetBusy}>
-                                        <legend className="sr-only">
-                                            {ti('alerts.deliveryChannels.telegramLegend')}
-                                        </legend>
-                                        {telegramSubs.map((sub) => {
-                                            const key = sub.event_type as PushEventType;
-                                            const labelKey = PUSH_TYPE_LABEL_KEYS[key];
-                                            return (
-                                                <label
-                                                    key={sub.event_type}
-                                                    className="flex min-h-11 items-center gap-3 text-sm text-gray-200"
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        className="size-5 shrink-0"
-                                                        checked={sub.enabled}
-                                                        onChange={(event) =>
-                                                            void toggleTelegram(key, event.target.checked)
-                                                        }
-                                                    />
-                                                    {labelKey ? ti(labelKey) : sub.event_type}
-                                                </label>
-                                            );
-                                        })}
-                                    </fieldset>
-                                </>
+                                <fieldset className="space-y-2" disabled={telegramBusy || telegramReading || presetBusy}>
+                                    <legend className="text-sm text-gray-400">
+                                        {ti('alerts.deliveryChannels.telegramLegend')}
+                                    </legend>
+                                    {telegramSubs.map((sub) => {
+                                        const key = sub.event_type as PushEventType;
+                                        const labelKey = PUSH_TYPE_LABEL_KEYS[key];
+                                        return (
+                                            <label
+                                                key={sub.event_type}
+                                                className="flex min-h-11 items-center gap-3 text-sm text-gray-200"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    className="size-5 shrink-0"
+                                                    checked={sub.enabled}
+                                                    disabled={!telegramConfigured && !sub.enabled}
+                                                    onChange={(event) =>
+                                                        void toggleTelegram(key, event.target.checked)
+                                                    }
+                                                />
+                                                {labelKey ? ti(labelKey) : sub.event_type}
+                                            </label>
+                                        );
+                                    })}
+                                </fieldset>
                             ) : telegramLoadError ? null : (
                                 <div className="space-y-2">
                                     <p className="text-sm text-gray-400">
