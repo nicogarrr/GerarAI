@@ -125,6 +125,11 @@ x-app-env: &app-env
   EDGAR_YAHOO_CONTRAST_ENABLED: ${EDGAR_YAHOO_CONTRAST_ENABLED:-true}
   BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED: ${BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED:-true}
   DATA_LINEAGE_V2: ${DATA_LINEAGE_V2:-true}
+  # Motor puro curva paper / objetivos FIRE (curva_paper_fire.py): la
+  # superficie front ya nace encendida; sin estas lineas el motor backend
+  # quedaba apagado aunque la pantalla existiera.
+  CURVA_PAPER_ENABLED: ${CURVA_PAPER_ENABLED:-true}
+  OBJETIVOS_FIRE_ENABLED: ${OBJETIVOS_FIRE_ENABLED:-true}
   GERARAI_BDE_MACRO_ENABLED: ${GERARAI_BDE_MACRO_ENABLED:-1}
   GERARAI_INE_MACRO_ENABLED: ${GERARAI_INE_MACRO_ENABLED:-1}
   # Cableadas pero apagadas: exigen credencial, derechos, cuota LLM,
