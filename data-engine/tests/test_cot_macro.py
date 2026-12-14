@@ -141,6 +141,38 @@ def test_mercado_sin_filas_es_sin_datos_no_un_cero():
     assert ind["estado"] == "sin_datos" and ind["valor"] is None and "No se muestra ninguna cifra" in ind["aviso"]
 
 
+@pytest.mark.parametrize("raw", [True, 3.9, 3.0, "3.0", "-1", -1, "1_000", ""])
+def test_no_coacciona_contratos_invalidos_a_enteros(raw):
+    row = {**load()[0], "noncomm_positions_long_all": raw}
+    with pytest.raises(CotCftcError):
+        parse_records([row])
+
+
+def test_variacion_ordena_periodos_y_no_cuenta_duplicados_identicos():
+    actual, anterior, *_ = de(SP500)
+    out = svc.build_indicator(svc.SPECS[0], [anterior, actual, actual], TODAY)
+    assert (out["periodo"], out["variacion_semanal"]) == ("2026-12-01", 9874)
+
+
+def test_no_publica_neta_de_fecha_futura_ni_de_periodo_contradictorio():
+    from dataclasses import replace
+
+    actual, *_ = de(SP500)
+    for records in ([actual, replace(actual, nc_long=1)], [replace(actual, report_date=TODAY + timedelta(days=1))]):
+        out = svc.build_indicator(svc.SPECS[0], records, TODAY)
+        assert out["estado"] == "sin_datos" and out["valor"] is None and out["variacion_semanal"] is None
+
+
+def test_no_reporta_como_semanal_un_salto_de_semana_ni_un_anterior_contradictorio():
+    from dataclasses import replace
+
+    actual, anterior, *_ = de(SP500)
+    for records in ([actual, replace(anterior, report_date=anterior.report_date - timedelta(days=7))],
+                    [actual, anterior, replace(anterior, nc_long=1)]):
+        out = svc.build_indicator(svc.SPECS[0], records, TODAY)
+        assert out["estado"] == "ok" and out["valor"] == -23162 and out["variacion_semanal"] is None
+
+
 def test_umbral_de_desfase_en_el_borde_dias_literales():
     recs = [CotRecord(SP500, "S&P 500 Consolidated - CME", date(2026, 12, 1), 100, 5, 3)]
     assert svc.MAX_AGE_DAYS == 14

@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from app.core.local_date import local_today
@@ -90,7 +90,7 @@ def _neta(record: CotRecord) -> int | None:
 
 
 def build_indicator(spec: MarketSpec, records: list[CotRecord], today: date) -> dict[str, Any]:
-    """records: informes de ESTE mercado, del mas reciente al mas antiguo."""
+    """Una neta por mercado y variación solo entre semanas de informe consecutivas."""
     base: dict[str, Any] = {
         "id": spec.id,
         "nombre": spec.nombre,
@@ -113,7 +113,20 @@ def build_indicator(spec: MarketSpec, records: list[CotRecord], today: date) -> 
             "estado": "sin_datos",
             "aviso": "La CFTC no trae este mercado en su último informe. No se muestra ninguna cifra.",
         }
-    current = records[0]
+    # Filas idénticas no forman un segundo informe; dos versiones distintas
+    # de una misma fecha no son una observación fiable sin sello de revisión.
+    by_day: dict[date, set[CotRecord]] = {}
+    for record in records:
+        by_day.setdefault(record.report_date, set()).add(record)
+    days = sorted(by_day, reverse=True)
+    latest_day = days[0]
+    if latest_day > today or len(by_day[latest_day]) != 1:
+        return {
+            **base,
+            "estado": "sin_datos",
+            "aviso": "La CFTC devolvió una fecha futura o filas contradictorias para este mercado. No se muestra ninguna cifra.",
+        }
+    current = next(iter(by_day[latest_day]))
     base.update(
         territorio=_exchange(current.market_name),
         periodo=current.report_date.isoformat(),
@@ -130,10 +143,14 @@ def build_indicator(spec: MarketSpec, records: list[CotRecord], today: date) -> 
             "aviso": "La CFTC no publica largos y cortos completos para este mercado en el último informe. No se muestra la neta.",
         }
     base["valor"] = neta
-    if len(records) > 1:
-        prev = _neta(records[1])
-        if prev is not None:
-            base["variacion_semanal"] = neta - prev
+    if len(days) > 1:
+        previous_day = days[1]
+        latest_week = latest_day - timedelta(days=latest_day.weekday())
+        previous_week = previous_day - timedelta(days=previous_day.weekday())
+        if latest_week - previous_week == timedelta(days=7) and len(by_day[previous_day]) == 1:
+            prev = _neta(next(iter(by_day[previous_day])))
+            if prev is not None:
+                base["variacion_semanal"] = neta - prev
     estado = "ok"
     aviso = None
     if (today - current.report_date).days > MAX_AGE_DAYS:
