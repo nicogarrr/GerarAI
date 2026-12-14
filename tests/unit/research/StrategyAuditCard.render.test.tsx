@@ -41,7 +41,7 @@ describe('StrategyAuditCard', () => {
         expect(items[1]).toHaveAttribute('data-state', 'nd');
         expect(screen.getByText('aviso x')).toBeInTheDocument();
         expect(screen.getByText(/No es consejo de inversión/)).toBeInTheDocument();
-        expect(screen.getByText(/Tramo de exploración/)).toBeInTheDocument();
+        expect(screen.getByText(/Resultados de la prueba/)).toBeInTheDocument();
         expect(screen.queryByText(/holdout/i)).toBeNull();
     });
     it('cifras ausentes salen N/D, nunca 0', async () => {
