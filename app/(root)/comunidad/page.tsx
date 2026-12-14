@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { MessageCircle, MessagesSquare } from 'lucide-react';
+import { Bell, BellOff, Compass, MessageCircle, MessagesSquare } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { getCompanyForum, type ForumPost } from '@/lib/actions/company-forum.actions';
+import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
+import { getCommunityHub, type ForumHubFollowed } from '@/lib/actions/company-forum.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { validateUsername } from '@/lib/auth/username-policy';
@@ -15,23 +16,17 @@ import { looksLikeTicker } from '@/lib/research/ticker-shape';
 export const dynamic = 'force-dynamic';
 
 /**
- * Hub de Comunidad: el foro vive por cotizada (/research/[ticker]/foro),
- * así que aquí no se inventa un feed global que el motor no ofrece.
- * Lo que sí existe y se agrega es la actividad de los foros de tu
- * watchlist (último comentario visible de cada una) y el salto directo
- * a cualquier foro por ticker. Sin sesión no hay hub: los foros son
- * solo para miembros y sus lecturas también exigen sesión.
+ * Hub de Comunidad (P6): seguimiento, alertas y descubrimiento sobre el
+ * foro por cotizada. Una sola llamada agregada al motor trae la
+ * actividad de tus seguidas (hasta 50, no solo las 8 primeras), los
+ * foros más activos de los últimos 30 días y los comentarios recientes
+ * de la comunidad; tus alertas activas se cruzan por ticker para ver de
+ * un vistazo qué seguida debate sin que la vigiles. Nada se inventa:
+ * si el agregado no responde se declara y quedan los enlaces directos,
+ * y un foro sin comentarios se muestra como tal.
  */
 
-// Ocho foros en paralelo acotan el coste del hub; el resto de la
-// watchlist sigue a un clic en su ficha.
-const MAX_WATCHLIST_FORUMS = 8;
-
-type ForumCard = {
-  ticker: string;
-  latest: ForumPost | null;
-  unavailable: boolean;
-};
+const MAX_FOLLOWED = 50;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -40,25 +35,39 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CommunityHubPage() {
   const { username } = await requireAuthenticatedUser();
-  const [t, fmt, watchlist] = await Promise.all([getT(), getFormat(), getWatchlistState()]);
+  const [t, fmt, watchlist, alerts] = await Promise.all([
+    getT(), getFormat(), getWatchlistState(), getUserAlertsResult(),
+  ]);
   const tickers = [...new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()))]
     .filter((symbol) => looksLikeTicker(symbol))
-    .slice(0, MAX_WATCHLIST_FORUMS);
-  const cards: ForumCard[] = await Promise.all(tickers.map(async (ticker) => {
-    const feed = await getCompanyForum(ticker);
-    if (!feed.ok) return { ticker, latest: null, unavailable: true };
-    return { ticker: feed.data.ticker, latest: feed.data.posts[0] ?? null, unavailable: false };
-  }));
-  // Con actividad primero, por comentario más reciente; sin actividad
-  // conserva el orden de la watchlist. Nunca se ordena por un dato que
-  // no se muestra.
-  cards.sort((a, b) => {
-    if (a.latest && b.latest) return b.latest.id - a.latest.id;
-    if (a.latest) return -1;
-    if (b.latest) return 1;
-    return 0;
-  });
+    .slice(0, MAX_FOLLOWED);
+  const hub = await getCommunityHub(tickers);
   const alias = username && validateUsername(username).ok ? username : null;
+
+  const followedByTicker = new Map<string, ForumHubFollowed>(
+    hub.ok ? hub.data.followed.map((row) => [row.ticker, row]) : [],
+  );
+  // Con debate reciente primero; el resto conserva el orden de tu
+  // watchlist. Nunca se ordena por un dato que no se muestra.
+  const followed = tickers
+    .map((ticker, index) => ({ ticker, index, activity: followedByTicker.get(ticker) ?? null }))
+    .sort((a, b) => {
+      const aAt = a.activity?.last_at ?? '';
+      const bAt = b.activity?.last_at ?? '';
+      if (aAt && bAt) return bAt.localeCompare(aAt);
+      if (aAt) return -1;
+      if (bAt) return 1;
+      return a.index - b.index;
+    });
+  const alertedTickers = new Set(
+    alerts.ok ? alerts.alerts.filter((alert) => alert.isActive).map((alert) => alert.symbol.trim().toUpperCase()) : [],
+  );
+  const activeAlerts = alerts.ok ? alerts.alerts.filter((alert) => alert.isActive).length : null;
+  const followedWithoutAlert = followed.filter(({ ticker, activity }) =>
+    activity !== null && activity.posts_30d > 0 && !alertedTickers.has(ticker)).length;
+  const recent = hub.ok ? hub.data.recent : [];
+  const active = hub.ok ? hub.data.active : [];
+  const discoverRecent = recent.filter((post) => !tickers.includes(post.ticker)).slice(0, 6);
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -102,7 +111,7 @@ export default async function CommunityHubPage() {
             icon={MessagesSquare}
             title={t('research.forum.hubWatchlistUnavailable')}
           />
-        ) : cards.length === 0 ? (
+        ) : followed.length === 0 ? (
           <EmptyState
             action={(
               <Link
@@ -118,49 +127,184 @@ export default async function CommunityHubPage() {
             title={t('research.forum.hubWatchlistEmpty')}
           />
         ) : (
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {cards.map((card) => (
-              <li key={card.ticker}>
-                <Link
-                  className="flex h-full flex-col rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
-                  href={`/research/${encodeURIComponent(card.ticker)}/foro`}
-                  prefetch={false}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="text-base font-semibold text-gray-100">{card.ticker}</span>
-                    <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
-                  </span>
-                  {card.unavailable ? (
-                    <span className="mt-2 text-sm text-gray-400">
-                      {t('research.forum.hubForumUnavailable')}
+          <>
+            {!hub.ok && (
+              <p className="mt-3 text-sm text-gray-400" role="status">
+                {t('research.forum.hubActivityUnavailable')}
+              </p>
+            )}
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+              {followed.map(({ ticker, activity }) => {
+                const hasAlert = alertedTickers.has(ticker);
+                return (
+                  <li key={ticker} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                    <span className="flex items-center justify-between gap-2">
+                      <Link
+                        className="inline-flex min-h-11 items-center text-base font-semibold text-gray-100 hover:text-teal-200"
+                        href={`/research/${encodeURIComponent(ticker)}/foro`}
+                        prefetch={false}
+                      >
+                        {ticker}
+                      </Link>
+                      <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
                     </span>
-                  ) : card.latest ? (
-                    <>
-                      <span className="mt-2 text-sm text-gray-400">
-                        <span className="font-medium text-teal-300">@{card.latest.author}</span>
-                        {' · '}
-                        <time dateTime={card.latest.created_at}>
-                          {fmt.formatUserDateTime(card.latest.created_at)}
-                        </time>
+                    {activity === null ? (
+                      <span className="mt-1 block text-sm text-gray-400">
+                        {hub.ok ? t('research.forum.hubNoPosts') : t('research.forum.hubForumUnavailable')}
                       </span>
-                      <span className="mt-1 line-clamp-3 text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
-                        {card.latest.body}
+                    ) : (
+                      <span className="mt-1 block text-sm text-gray-400">
+                        {t('research.forum.hubPosts30d', { count: activity.posts_30d })}
+                        {activity.last_at && (
+                          <>
+                            {' · '}
+                            <time dateTime={activity.last_at}>
+                              {fmt.formatUserDateTime(activity.last_at)}
+                            </time>
+                          </>
+                        )}
                       </span>
-                      {card.latest.replies > 0 && (
-                        <span className="mt-2 text-sm text-gray-400">
-                          {t('research.forum.showReplies', { count: card.latest.replies })}
+                    )}
+                    <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                      <Link
+                        className="inline-flex min-h-11 items-center gap-1.5 text-teal-300 hover:text-teal-200"
+                        href="/alerts"
+                        prefetch={false}
+                      >
+                        {hasAlert
+                          ? <Bell aria-hidden className="size-4 shrink-0" />
+                          : <BellOff aria-hidden className="size-4 shrink-0" />}
+                        {hasAlert
+                          ? t('research.forum.hubHasAlert')
+                          : t('research.forum.hubNoAlert')}
+                      </Link>
+                      <Link
+                        className="inline-flex min-h-11 items-center text-gray-300 hover:text-teal-200"
+                        href={`/research/${encodeURIComponent(ticker)}`}
+                        prefetch={false}
+                      >
+                        {t('research.forum.hubOpenCompany')}
+                      </Link>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby="community-alerts-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+        <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
+          {t('research.forum.hubAlertsTitle')}
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-gray-300">
+          {activeAlerts === null
+            ? t('research.forum.hubAlertsUnavailable')
+            : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+          {activeAlerts !== null && followedWithoutAlert > 0 && (
+            <> {t('research.forum.hubAlertsGap', { count: followedWithoutAlert })}</>
+          )}
+        </p>
+        <Link
+          className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+          href="/alerts"
+          prefetch={false}
+        >
+          {t('research.forum.hubAlertsLink')}
+        </Link>
+      </section>
+
+      <section aria-labelledby="community-discover-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-gray-100" id="community-discover-title">
+            {t('research.forum.hubDiscoverTitle')}
+          </h2>
+          <Link
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm text-teal-300 hover:text-teal-200"
+            href="/discover"
+            prefetch={false}
+          >
+            <Compass aria-hidden className="size-4 shrink-0" />
+            {t('nav.items.discover')}
+          </Link>
+        </div>
+        {!hub.ok ? (
+          <EmptyState
+            className="mt-3 px-5 py-6"
+            icon={MessagesSquare}
+            title={t('research.forum.hubActivityUnavailable')}
+          />
+        ) : active.length === 0 && discoverRecent.length === 0 ? (
+          <EmptyState
+            className="mt-3 px-5 py-6"
+            icon={MessagesSquare}
+            title={t('research.forum.hubDiscoverEmpty')}
+          />
+        ) : (
+          <>
+            {active.length > 0 && (
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {active.map((row) => (
+                  <li key={row.ticker}>
+                    <Link
+                      className="flex h-full flex-col rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
+                      href={`/research/${encodeURIComponent(row.ticker)}/foro`}
+                      prefetch={false}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-base font-semibold text-gray-100">{row.ticker}</span>
+                        <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
+                      </span>
+                      <span className="mt-1 text-sm text-gray-400">
+                        {t('research.forum.hubActiveSummary', { posts: row.posts_30d, authors: row.authors_30d })}
+                        {row.last_at && (
+                          <>
+                            {' · '}
+                            <time dateTime={row.last_at}>
+                              {fmt.formatUserDateTime(row.last_at)}
+                            </time>
+                          </>
+                        )}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {discoverRecent.length > 0 && (
+              <>
+                <h3 className="mt-5 text-base font-semibold text-gray-100">
+                  {t('research.forum.hubRecentTitle')}
+                </h3>
+                <ul className="mt-3 flex flex-col gap-3">
+                  {discoverRecent.map((post) => (
+                    <li key={post.id}>
+                      <Link
+                        className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
+                        href={`/research/${encodeURIComponent(post.ticker)}/foro`}
+                        prefetch={false}
+                      >
+                        <span className="text-sm text-gray-400">
+                          <span className="font-semibold text-gray-100">{post.ticker}</span>
+                          {' · '}
+                          <span className="font-medium text-teal-300">@{post.author}</span>
+                          {' · '}
+                          <time dateTime={post.created_at}>
+                            {fmt.formatUserDateTime(post.created_at)}
+                          </time>
+                          {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
                         </span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="mt-2 text-sm text-gray-400">
-                      {t('research.forum.hubNoPosts')}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            ))}
-          </ul>
+                        <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
+                          {post.body}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
         )}
       </section>
 
