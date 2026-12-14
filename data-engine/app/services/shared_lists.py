@@ -1,0 +1,350 @@
+"""Listas compartibles y carteras modelo (P6), objetivos e informe mensual.
+
+Privacidad: una cartera modelo publica solo símbolos y pesos en porcentaje
+(foto congelada al crearla). Nunca importes, cantidades, costes ni la
+identidad de cuenta del autor, solo su alias. El enlace es un secreto
+portador (SHA-256 guardado, revocable) como el de tesis; con
+``visibility=community`` la lista aparece además en la biblioteca de
+Comunidad para miembros. Copiar una lista añade símbolos a la watchlist de
+quien copia: nunca crea posiciones.
+
+Objetivos: el progreso es declarado por el usuario, no deducido de la
+cartera. Informe mensual: solo cifras que existen en snapshots/alertas/
+objetivos del tenant; lo que falta se declara, no se rellena con ceros.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Company,
+    FinancialGoal,
+    PortfolioDailySnapshot,
+    Position,
+    ResearchAlert,
+    SharedList,
+    WatchItem,
+)
+from app.services import thesis_comments as community
+from app.services.thesis_comments import CommentError
+
+TOKEN_PREFIX = "gls_"
+MAX_ITEMS = 100
+MAX_LISTS_PER_USER = 50
+MAX_GOALS_PER_USER = 50
+COMMUNITY_PAGE = 30
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _actor(db: Session) -> tuple[int, str]:
+    tenant_id, user_id = community._identity(db)
+    return tenant_id, str(user_id)
+
+
+def _watchlist_items(db: Session) -> list[dict]:
+    rows = db.scalars(select(WatchItem).order_by(WatchItem.symbol)).all()
+    return [{"symbol": row.symbol, "company": row.company, "weight_pct": None}
+            for row in rows[:MAX_ITEMS]]
+
+
+def _model_items(db: Session) -> list[dict]:
+    """Pesos por posición desde el valor de mercado en divisa base.
+
+    Sin valor de mercado fiable no hay peso: la posición se excluye y, si
+    no queda ninguna, crear la cartera modelo es un 422 honesto, no una
+    lista de pesos inventados a partes iguales.
+    """
+    rows = db.execute(
+        select(Company.ticker, Company.name, Position.market_value_base,
+               Position.market_value)
+        .join(Company, Company.id == Position.company_id)
+        .where(Position.quantity != 0)
+    ).all()
+    values: dict[str, tuple[str | None, Decimal]] = {}
+    for ticker, name, value_base, value in rows:
+        amount = value_base if value_base is not None else value
+        if amount is None or amount == 0:
+            continue
+        prev_name, prev = values.get(ticker, (name, Decimal("0")))
+        values[ticker] = (prev_name or name, prev + Decimal(amount))
+    total = sum((amount for _, amount in values.values()), Decimal("0"))
+    if not values or total == 0:
+        raise CommentError(
+            422, "Tu cartera no tiene valores de mercado para calcular pesos.")
+    items = [
+        {"symbol": ticker, "company": name,
+         "weight_pct": round(float(amount / total * 100), 2)}
+        for ticker, (name, amount) in values.items()
+    ]
+    items.sort(key=lambda item: -abs(item["weight_pct"]))
+    return items[:MAX_ITEMS]
+
+
+def _public(row: SharedList, *, mine: bool = False) -> dict:
+    return {
+        "id": row.id, "kind": row.kind, "title": row.title,
+        "description": row.description, "visibility": row.visibility,
+        "author": row.author_username, "items": row.items or [],
+        "created_at": community._aware(row.created_at),
+        "revoked": row.revoked_at is not None, "mine": mine,
+    }
+
+
+def create(db: Session, kind: str, title: str, description: str,
+           visibility: str) -> dict:
+    tenant_id, user_id = _actor(db)
+    username = db.info.get("username")
+    if not username:
+        raise CommentError(403, "Elige un nombre de usuario para compartir listas.")
+    if kind not in ("watchlist", "model") or visibility not in ("link", "community"):
+        raise CommentError(422, "Tipo o visibilidad no válidos.")
+    title = (title or "").strip()
+    description = (description or "").strip()
+    if not title or len(title) > 120 or len(description) > 280:
+        raise CommentError(422, "Título o descripción no válidos.")
+    count = db.scalar(select(func.count(SharedList.id)).where(
+        SharedList.tenant_id == tenant_id, SharedList.user_id == user_id,
+        SharedList.revoked_at.is_(None))) or 0
+    if count >= MAX_LISTS_PER_USER:
+        raise CommentError(429, "Demasiadas listas activas: revoca alguna antes.")
+    items = _watchlist_items(db) if kind == "watchlist" else _model_items(db)
+    if not items:
+        raise CommentError(422, "No hay símbolos que compartir todavía.")
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    row = SharedList(user_id=user_id, author_username=username, kind=kind,
+                     title=title, description=description,
+                     visibility=visibility, items=items, token_hash=_hash(token))
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    # El token en claro solo viaja en esta respuesta, una vez.
+    return {**_public(row, mine=True), "token": token}
+
+
+def mine(db: Session) -> dict:
+    tenant_id, user_id = _actor(db)
+    rows = db.scalars(
+        select(SharedList).where(SharedList.tenant_id == tenant_id,
+                                 SharedList.user_id == user_id)
+        .order_by(SharedList.id.desc()).limit(MAX_LISTS_PER_USER)).all()
+    return {"lists": [_public(row, mine=True) for row in rows]}
+
+
+def revoke(db: Session, list_id: int) -> dict:
+    tenant_id, user_id = _actor(db)
+    row = db.scalar(select(SharedList).where(
+        SharedList.id == list_id, SharedList.tenant_id == tenant_id,
+        SharedList.user_id == user_id).with_for_update())
+    if row is None:
+        raise CommentError(404, "Lista no disponible.")
+    if row.revoked_at is None:
+        row.revoked_at = datetime.now(UTC)
+        db.commit()
+    return {"id": row.id, "revoked": True}
+
+
+def _by_token(db: Session, token: str) -> SharedList | None:
+    if not token.startswith(TOKEN_PREFIX) or not token.isascii() or len(token) > 80:
+        return None
+    digest = _hash(token)
+    row = db.scalar(select(SharedList).where(SharedList.token_hash == digest)
+                    .execution_options(include_all_tenants=True))
+    if row is None or row.revoked_at is not None or not hmac.compare_digest(row.token_hash, digest):
+        return None
+    return row
+
+
+def public_payload(db: Session, token: str) -> dict | None:
+    """Lista para quien tiene el enlace; None = 404 idéntico si no existe,
+    está revocada o el token no tiene forma válida."""
+    row = _by_token(db, token)
+    return None if row is None else _public(row)
+
+
+def community_library(db: Session) -> dict:
+    """Biblioteca comunitaria: listas/carteras modelo que su autor decidió
+    mostrar a miembros. Las de solo enlace nunca aparecen aquí."""
+    tenant_id, user_id = _actor(db)
+    rows = db.scalars(
+        select(SharedList).where(SharedList.visibility == "community",
+                                 SharedList.revoked_at.is_(None))
+        .order_by(SharedList.id.desc()).limit(COMMUNITY_PAGE)
+        .execution_options(include_all_tenants=True)).all()
+    return {"lists": [
+        {**_public(row, mine=(row.tenant_id, row.user_id) == (tenant_id, user_id)),
+         "items": (row.items or [])[:10], "items_total": len(row.items or [])}
+        for row in rows]}
+
+
+def copy_to_watchlist(db: Session, token: str) -> dict:
+    """Añade los símbolos a tu watchlist. Idempotente: los que ya sigues
+    cuentan como ya presentes, no duplican ni fallan."""
+    _actor(db)
+    row = _by_token(db, token)
+    if row is None:
+        raise CommentError(404, "Lista no disponible.")
+    symbols = []
+    for item in row.items or []:
+        symbol = str(item.get("symbol") or "").strip().upper()
+        if symbol and symbol not in symbols:
+            symbols.append(symbol)
+    existing = set(db.scalars(select(WatchItem.symbol)).all())
+    added = 0
+    companies = {item.get("symbol"): item.get("company") for item in row.items or []}
+    for symbol in symbols[:MAX_ITEMS]:
+        if symbol in existing:
+            continue
+        db.add(WatchItem(symbol=symbol, company=companies.get(symbol)))
+        added += 1
+    if added:
+        db.commit()
+    return {"added": added, "already": len(symbols[:MAX_ITEMS]) - added,
+            "title": row.title}
+
+
+# --- Objetivos financieros -------------------------------------------------
+
+def _goal(row: FinancialGoal) -> dict:
+    target = float(row.target_amount)
+    current = float(row.current_amount)
+    return {
+        "id": row.id, "title": row.title, "target_amount": target,
+        "current_amount": current, "currency": row.currency,
+        "target_date": row.target_date.isoformat() if row.target_date else None,
+        "progress_pct": round(current / target * 100, 1) if target > 0 else None,
+        "created_at": community._aware(row.created_at),
+    }
+
+
+def goals(db: Session) -> dict:
+    tenant_id, user_id = _actor(db)
+    rows = db.scalars(
+        select(FinancialGoal).where(FinancialGoal.tenant_id == tenant_id,
+                                    FinancialGoal.user_id == user_id)
+        .order_by(FinancialGoal.id.desc()).limit(MAX_GOALS_PER_USER)).all()
+    return {"goals": [_goal(row) for row in rows]}
+
+
+def create_goal(db: Session, title: str, target_amount: float,
+                current_amount: float, currency: str,
+                target_date: date | None) -> dict:
+    tenant_id, user_id = _actor(db)
+    title = (title or "").strip()
+    currency = (currency or "EUR").strip().upper()
+    if (not title or len(title) > 120 or target_amount <= 0 or current_amount < 0
+            or len(currency) != 3 or not currency.isalpha()):
+        raise CommentError(422, "Objetivo no válido.")
+    count = db.scalar(select(func.count(FinancialGoal.id)).where(
+        FinancialGoal.tenant_id == tenant_id,
+        FinancialGoal.user_id == user_id)) or 0
+    if count >= MAX_GOALS_PER_USER:
+        raise CommentError(429, "Demasiados objetivos.")
+    row = FinancialGoal(user_id=user_id, title=title,
+                        target_amount=Decimal(str(target_amount)),
+                        current_amount=Decimal(str(current_amount)),
+                        currency=currency, target_date=target_date)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _goal(row)
+
+
+def update_goal(db: Session, goal_id: int, current_amount: float) -> dict:
+    tenant_id, user_id = _actor(db)
+    if current_amount < 0:
+        raise CommentError(422, "El progreso no puede ser negativo.")
+    row = db.scalar(select(FinancialGoal).where(
+        FinancialGoal.id == goal_id, FinancialGoal.tenant_id == tenant_id,
+        FinancialGoal.user_id == user_id).with_for_update())
+    if row is None:
+        raise CommentError(404, "Objetivo no disponible.")
+    row.current_amount = Decimal(str(current_amount))
+    db.commit()
+    return _goal(row)
+
+
+def delete_goal(db: Session, goal_id: int) -> dict:
+    tenant_id, user_id = _actor(db)
+    row = db.scalar(select(FinancialGoal).where(
+        FinancialGoal.id == goal_id, FinancialGoal.tenant_id == tenant_id,
+        FinancialGoal.user_id == user_id).with_for_update())
+    if row is None:
+        raise CommentError(404, "Objetivo no disponible.")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
+
+
+# --- Informe mensual exportable --------------------------------------------
+
+def monthly_report(db: Session, month: str) -> dict:
+    """Markdown del mes desde snapshots, alertas y objetivos del tenant.
+
+    Sin snapshot del mes no se inventa rentabilidad: se declara la ausencia.
+    La variación compara el primer y último snapshot del mes y se etiqueta
+    como variación de valor (incluye aportaciones), nunca como rentabilidad.
+    """
+    tenant_id, user_id = _actor(db)
+    try:
+        year, mon = (int(part) for part in month.split("-"))
+        start = date(year, mon, 1)
+        end = date(year + (mon == 12), mon % 12 + 1, 1)
+    except (ValueError, AttributeError):
+        raise CommentError(422, "Mes no válido (AAAA-MM).") from None
+    snapshots = db.scalars(
+        select(PortfolioDailySnapshot).where(
+            PortfolioDailySnapshot.snapshot_date >= start,
+            PortfolioDailySnapshot.snapshot_date < end)
+        .order_by(PortfolioDailySnapshot.snapshot_date,
+                  PortfolioDailySnapshot.id)).all()
+    alerts = db.scalar(select(func.count(ResearchAlert.id)).where(
+        ResearchAlert.created_at >= datetime(start.year, start.month, 1, tzinfo=UTC),
+        ResearchAlert.created_at < datetime(end.year, end.month, 1, tzinfo=UTC))) or 0
+    goal_rows = db.scalars(
+        select(FinancialGoal).where(FinancialGoal.tenant_id == tenant_id,
+                                    FinancialGoal.user_id == user_id)
+        .order_by(FinancialGoal.id)).all()
+    lines = [f"# Informe mensual GerarAI — {month}", ""]
+    if snapshots:
+        first, last = snapshots[0], snapshots[-1]
+        currency = last.base_currency
+        lines += [
+            "## Cartera",
+            f"- Valor al {first.snapshot_date.isoformat()}: "
+            f"{float(first.total_value_base):,.2f} {currency}",
+            f"- Valor al {last.snapshot_date.isoformat()}: "
+            f"{float(last.total_value_base):,.2f} {currency}",
+            f"- Variación de valor en el mes (incluye aportaciones y retiradas, "
+            f"no es rentabilidad): "
+            f"{float(last.total_value_base - first.total_value_base):+,.2f} {currency}",
+            f"- Snapshots del mes: {len(snapshots)}",
+            "",
+        ]
+    else:
+        lines += ["## Cartera",
+                  "- Sin snapshots de cartera en este mes: no se calcula variación.",
+                  ""]
+    lines += ["## Alertas", f"- Alertas creadas en el mes: {alerts}", ""]
+    lines.append("## Objetivos")
+    if goal_rows:
+        for row in goal_rows:
+            goal = _goal(row)
+            lines.append(
+                f"- {goal['title']}: {goal['current_amount']:,.2f} / "
+                f"{goal['target_amount']:,.2f} {goal['currency']} "
+                f"({goal['progress_pct']} %)")
+    else:
+        lines.append("- Sin objetivos definidos.")
+    lines += ["", "_Investigación personal, no asesoramiento financiero._", ""]
+    return {"month": month, "markdown": "\n".join(lines),
+            "snapshots": len(snapshots), "alerts": int(alerts)}
