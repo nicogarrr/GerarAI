@@ -235,5 +235,6 @@
     "withinBand": "Dentro de banda",
     "buy": "Comprar",
     "sell": "Vender"
-  }
+  },
+  "emptyPortfolio": "Tu cartera hoy vale {value}. Con un plan verás si tus aportaciones y tu reparto van en línea con tu objetivo."
 }
