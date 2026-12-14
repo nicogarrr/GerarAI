@@ -213,63 +213,66 @@ export default function ServiceStatus({
             {components && components.scheduler !== 'ok' ? (
                 <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.schedulerNote')}</p>
             ) : null}
-            {components ? (
-                <>
-                    <h2 className="mt-6 text-sm font-semibold tracking-wide text-gray-300 uppercase">
-                        {t('help.status.componentsTitle')}
-                    </h2>
-                    <ul className="mt-3 divide-y divide-gray-700/50">
-                        {COMPONENT_ORDER.map((component) => {
-                            const lastRunAt =
-                                component === 'scheduler' || component === 'news' || component === 'notifications'
-                                    ? freshness[component]?.lastRunAt
-                                    : null;
-                            return (
-                            <li
-                                key={component}
-                                className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
-                            >
-                                <span className="text-gray-200">
-                                    {componentLabel(t, component)}
-                                    {lastRunAt ? (
-                                        <span className="block text-xs text-gray-500">
-                                            {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
-                                        </span>
-                                    ) : null}
+            {/* Sin componentes confirmados (refresco fallido o aún
+                comprobando) la lista NO desaparece dejando el panel oscuro
+                vacío: cada fila dice «Sin comprobar», que es lo honesto. */}
+            <h2 className="mt-6 text-sm font-semibold tracking-wide text-gray-300 uppercase">
+                {t('help.status.componentsTitle')}
+            </h2>
+            <ul className="mt-3 divide-y divide-gray-700/50">
+                {COMPONENT_ORDER.map((component) => {
+                    const lastRunAt =
+                        component === 'scheduler' || component === 'news' || component === 'notifications'
+                            ? freshness[component]?.lastRunAt
+                            : null;
+                    return (
+                    <li
+                        key={component}
+                        className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+                    >
+                        <span className="text-gray-200">
+                            {componentLabel(t, component)}
+                            {lastRunAt ? (
+                                <span className="block text-xs text-gray-500">
+                                    {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
                                 </span>
-                                <span className="flex items-center gap-2 text-gray-400">
-                                    <span
-                                        aria-hidden="true"
-                                        className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(components[component])}`}
-                                    />
-                                    {componentStateLabel(t, components[component])}
-                                </span>
-                            </li>
-                            );
-                        })}
-                    </ul>
-                </>
-            ) : null}
-            {initialHistory && initialHistory.checks > 0 ? (
+                            ) : null}
+                        </span>
+                        <span className="flex items-center gap-2 text-gray-400">
+                            <span
+                                aria-hidden="true"
+                                className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(components?.[component] ?? 'unknown')}`}
+                            />
+                            {componentStateLabel(t, components?.[component] ?? 'unknown')}
+                        </span>
+                    </li>
+                    );
+                })}
+            </ul>
+            {initialHistory ? (
                 <div className="mt-6 border-t border-gray-700/50 pt-5">
                     <h2 className="text-base font-semibold text-gray-200">{t('help.status.historyTitle')}</h2>
-                    <p className="mt-2 text-sm leading-6 text-gray-400">
-                        {t('help.status.uptime', {
-                            percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format(initialHistory.okChecks / initialHistory.checks),
-                            checks: initialHistory.checks,
-                            since: initialHistory.since ? formatWhen(initialHistory.since) : '',
-                        })}
-                    </p>
+                    {initialHistory.checks > 0 ? (
+                        <p className="mt-2 text-sm leading-6 text-gray-400">
+                            {t('help.status.uptime', {
+                                percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format(initialHistory.okChecks / initialHistory.checks),
+                                checks: initialHistory.checks,
+                                since: initialHistory.since ? formatWhen(initialHistory.since) : '',
+                            })}
+                        </p>
+                    ) : null}
                     <p className="mt-1 text-sm leading-6 text-gray-500">{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote')}</p>
-                    <ul className="mt-3 space-y-1 text-sm text-gray-400">
-                        {initialHistory.transitions.map((transition) => (
-                            <li key={`${transition.at}-${transition.status}`} className="flex min-h-11 flex-wrap items-center gap-x-3">
-                                <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(transition.status)}`} />
-                                <span className="text-gray-200">{componentStateLabel(t, transition.status)}</span>
-                                <span>{t('help.status.transitionSince', { when: formatWhen(transition.at) })}</span>
-                            </li>
-                        ))}
-                    </ul>
+                    {initialHistory.transitions.length > 0 ? (
+                        <ul className="mt-3 space-y-1 text-sm text-gray-400">
+                            {initialHistory.transitions.map((transition) => (
+                                <li key={`${transition.at}-${transition.status}`} className="flex min-h-11 flex-wrap items-center gap-x-3">
+                                    <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(transition.status)}`} />
+                                    <span className="text-gray-200">{componentStateLabel(t, transition.status)}</span>
+                                    <span>{t('help.status.transitionSince', { when: formatWhen(transition.at) })}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
                 </div>
             ) : null}
             <div className="mt-6 border-t border-gray-700/50 pt-5">

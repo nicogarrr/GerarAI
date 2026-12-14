@@ -117,4 +117,44 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         expect(container.innerHTML).not.toContain('amber');
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
+
+    // Cajas negras/vacías (auditoría 2026-12-14): si el refresco falla, la
+    // lista por componente desaparecía y el panel oscuro quedaba vacío; y
+    // con checks=0 el historial ni se pintaba. Ahora cada fila dice
+    // «Sin comprobar» y el historial se explica en texto.
+    it('refresco fallido: la lista sigue, cada componente «Sin comprobar»', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+        render(<ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />);
+        await waitFor(() =>
+            expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument(),
+        );
+        expect(screen.getByText('Estado por componente')).toBeInTheDocument();
+        expect(screen.getByText('Motor de datos')).toBeInTheDocument();
+        expect(screen.getAllByText('Sin comprobar').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Operativo')).not.toBeInTheDocument();
+    });
+
+    it('historial sin comprobaciones ni transiciones: título y explicación, sin lista vacía', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'ok', components: ALL_OK }),
+        ));
+        const { container } = render(
+            <ServiceStatus
+                initialStatus="ok"
+                initialComponents={ALL_OK}
+                initialHistory={{
+                    since: null,
+                    checkedAt: null,
+                    checks: 0,
+                    okChecks: 0,
+                    persistent: false,
+                    transitions: [],
+                }}
+            />,
+        );
+        expect(screen.getByText('Historial reciente')).toBeInTheDocument();
+        expect(screen.getByText(/Registro en memoria del proceso/)).toBeInTheDocument();
+        expect(container.querySelectorAll('ul')).toHaveLength(1);
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
 });
