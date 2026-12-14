@@ -1028,7 +1028,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 ) : null}
                                 <details className="mt-1">
                                     <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 [&::-webkit-details-marker]:hidden">
-                                        <p className={`inline-flex items-center gap-1 text-sm ${alert.lastTriggered ? 'text-amber-300' : 'text-gray-400'}`}>
+                                        <p className="inline-flex items-center gap-1 text-sm text-gray-400">
                                         <History aria-hidden="true" className="h-3.5 w-3.5" />
                                         {alert.lastTriggered
                                             ? ti('alerts.list.lastTriggered', { date: f.formatUserDateTime(alert.lastTriggered) })
@@ -1338,7 +1338,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                                 {ti('alerts.triggered.statusResolved')}
                                             </span>
                                         ) : item.status === 'snoozed' ? (
-                                            <span className="inline-flex items-center rounded-full border border-amber-800 px-2.5 py-0.5 text-sm text-amber-200">
+                                            <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-sm text-gray-300">
                                                 {ti('alerts.triggered.statusSnoozed')}
                                             </span>
                                         ) : null}
