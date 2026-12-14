@@ -35,7 +35,7 @@ describe('DecisionLessonsSection: estados', () => {
         expect(html).toMatch(/Approve/);
         expect(html).toMatch(/Reject/);
         expect(html).not.toMatch(/Approved lesson<\/div>/);
-        expect(html).toContain('border-amber-900');
+        expect(html).toContain('border-gray-700');
     });
 
     it('aprobada: muestra lección y aplicación futura, sin formulario ni botones de decisión', () => {
