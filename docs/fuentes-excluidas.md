@@ -82,3 +82,10 @@ Estas dos fuentes ya están integradas y sus términos actuales limitan el uso a
 - **Cita** [leído 2026-12-08, https://site.financialmodelingprep.com/terms-of-service (Effective Date: November 17, 2026), §2.2 y §2.3.1]:
   > §2.2: "FMP grants you a limited, revocable, non-exclusive, non-transferable and non-sublicensable right to access and use the Services and FMP Data during the Subscription Term solely for your own personal, non-business and non-commercial purposes. [...] If you wish to use the Services or FMP Data for any business, commercial, professional, institutional or organizational purpose [...] you must enter into a separate commercial or enterprise agreement with FMP."
   > §2.3.1: prohibido "sell, resell, license, sublicense, rent, lease, distribute, transfer, publish, display or otherwise make available the Services, FMP Data or access to the Services or FMP Data to any other person or entity".
+
+### Holdings de emisores ETF (iShares, Vanguard, SPDR, Amundi, Xtrackers) — P11, 2026-12-14
+
+- **Motivo:** los ficheros de holdings son públicos para el inversor, pero los términos del emisor limitan el uso a personal/interno y no conceden redistribución en una app (iShares UK: uso personal e interno, no comercial; Vanguard: licencia personal, informativa y no comercial; SSGA: sin uso público/comercial sin permiso escrito). Amundi/Xtrackers: términos de reuso **[sin verificar]** en fuente primaria. Fichas no mostrables en el catálogo keyless (`etf_*`, `visible_en_app=False`) y sin ingesta nueva.
+- **Vía oficial redistribuible:** SEC N-PORT vía EDGAR para fondos US (ya cableada); CNMV para fondos españoles.
+- **A revisar:** los holdings temáticos ya ingeridos (Procure/Tema/VanEck, tira de noticias y look-through) tienen los derechos sin acreditar: revisar antes de cobrar o ampliar superficie.
+- **ESEF:** sin términos de reuso publicados en filings.xbrl.org; ficha no mostrable y catalogado sin servir hasta cerrar derechos.

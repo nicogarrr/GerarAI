@@ -452,6 +452,9 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
         ),
         terms_url="https://filings.xbrl.org/docs/about",
         atribucion_obligatoria="desconocido",
+        # P11: sin terminos de reuso publicados, la ficha no es mostrable;
+        # ESEF sigue catalogado sin servir hasta cerrar derechos (P4).
+        visible_en_app=False,
     ),
     KeylessSourceSpec(
         id="amf_vad",
@@ -618,6 +621,116 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
         ),
         terms_url="https://data.bis.org/help/legal",
         atribucion_obligatoria="si",
+    ),
+
+    KeylessSourceSpec(
+        id="gleif",
+        nombre="GLEIF (registro LEI)",
+        base_url="https://api.gleif.org/api/v1",
+        auth_mode="none",
+        license_note=(
+            "API sin clave (60 req/min por usuario); LEI y datos de "
+            "referencia bajo CC0 1.0: reuso y redistribucion libres, "
+            "tambien comercial. Sin reclamar derechos sobre los datos ni "
+            "sugerir respaldo de GLEIF; su marca/logo exige contacto."
+        ),
+        terms_url="https://www.gleif.org/en/meta/lei-data-terms-of-use",
+        atribucion_obligatoria="no",
+    ),
+    KeylessSourceSpec(
+        id="esma_firds",
+        nombre="ESMA FIRDS (referencia de instrumentos)",
+        base_url="https://registers.esma.europa.eu",
+        auth_mode="none",
+        license_note=(
+            "Registro publico sin clave; el aviso legal de ESMA autoriza "
+            "reproducir la informacion citando la fuente, y el material "
+            "transformado debe declarar que se redacto con material de "
+            "ESMA sin su respaldo. El testigo ISIN/MIC va tras flag."
+        ),
+        terms_url="https://www.esma.europa.eu/about-esma/legal-notice-and-data-protection",
+        atribucion_obligatoria="si",
+    ),
+    # P11 emisores ETF: los ficheros de holdings son publicos para el
+    # inversor, pero los terminos del emisor limitan el uso a personal/
+    # interno y no conceden redistribucion en una app: fichas NO
+    # mostrables y sin ingesta nueva. La via oficial redistribuible para
+    # fondos US es SEC N-PORT (EDGAR), ya cableada.
+    KeylessSourceSpec(
+        id="etf_ishares",
+        nombre="iShares / BlackRock (holdings de emisor)",
+        base_url="https://www.ishares.com",
+        auth_mode="none",
+        license_note=(
+            "Terminos web iShares UK: uso personal e interno, no "
+            "comercial salvo asesoramiento a clientes; los holdings de "
+            "fondos con indice MSCI exigen permiso escrito para "
+            "reproducirlos o distribuirlos. Condiciones: sin permiso "
+            "escrito no se ingiere ni se muestra."
+        ),
+        terms_url="https://www.ishares.com/uk/individual/en/insights",
+        atribucion_obligatoria="condicional",
+        visible_en_app=False,
+    ),
+    KeylessSourceSpec(
+        id="etf_vanguard",
+        nombre="Vanguard (holdings de emisor)",
+        base_url="https://www.vanguard.com",
+        auth_mode="none",
+        license_note=(
+            "Terminos Vanguard: licencia limitada a uso personal, "
+            "informativo y no comercial; prohibido copiar, distribuir o "
+            "explotar datos del sitio sin autorizacion escrita. "
+            "Condiciones: sin autorizacion escrita no se ingiere ni se "
+            "muestra."
+        ),
+        terms_url="https://investmentonly.vanguard.com/iio/html/TermsAndConditions.html",
+        atribucion_obligatoria="condicional",
+        visible_en_app=False,
+    ),
+    KeylessSourceSpec(
+        id="etf_spdr",
+        nombre="SPDR / State Street (holdings de emisor)",
+        base_url="https://www.ssga.com",
+        auth_mode="none",
+        license_note=(
+            "Copyright SSGA: prohibido reproducir, transmitir o usar el "
+            "contenido con fines publicos o comerciales sin permiso "
+            "previo escrito. Condiciones: sin permiso escrito no se "
+            "ingiere ni se muestra."
+        ),
+        terms_url="https://www.ssga.com/ch/en_gb/footer/copyright",
+        atribucion_obligatoria="condicional",
+        visible_en_app=False,
+    ),
+    KeylessSourceSpec(
+        id="etf_amundi_xtrackers",
+        nombre="Amundi / Xtrackers-DWS (holdings de emisor)",
+        base_url=None,
+        auth_mode="none",
+        license_note=(
+            "Holdings publicos de emisor UCITS; terminos de reuso no "
+            "verificados en fuente primaria unica: sin fuente primaria "
+            "que citar, no se ingiere ni se muestra hasta leerlos."
+        ),
+        terms_url=None,
+        atribucion_obligatoria="desconocido",
+        visible_en_app=False,
+    ),
+    KeylessSourceSpec(
+        id="etf_tematicos_emisor",
+        nombre="Emisores ETF tematicos ya ingeridos (Procure/Tema/VanEck)",
+        base_url=None,
+        auth_mode="none",
+        license_note=(
+            "Holdings ya ingeridos para tira de noticias y look-through "
+            "de cartera; terminos de reuso de cada emisor sin acreditar "
+            "y sin fuente primaria unica que citar: revisar derechos "
+            "antes de cobrar o de ampliar su superficie."
+        ),
+        terms_url=None,
+        atribucion_obligatoria="desconocido",
+        visible_en_app=False,
     ),
     KeylessSourceSpec(
         id="boe",

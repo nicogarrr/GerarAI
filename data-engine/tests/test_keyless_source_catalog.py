@@ -31,6 +31,13 @@ EXPECTED_IDS = {
     "bis",
     "boe",
     "bundesbank",
+    "gleif",
+    "esma_firds",
+    "etf_ishares",
+    "etf_vanguard",
+    "etf_spdr",
+    "etf_amundi_xtrackers",
+    "etf_tematicos_emisor",
     "dbnomics",
 }
 
@@ -111,11 +118,23 @@ def test_cada_ficha_lleva_terminos_y_atribucion() -> None:
 
 def test_fichas_no_mostrablas_por_licencia() -> None:
     """Stooq (sec. 5.3: sin redistribucion) y Yahoo (sin recogida automatizada
-    ni reuso comercial sin permiso expreso) no se pueden mostrar a usuarios."""
+    ni reuso comercial sin permiso expreso) no se pueden mostrar a usuarios.
+    P11: ESEF sin terminos de reuso y holdings de emisores ETF (uso
+    personal/interno, sin redistribucion) tampoco."""
     por_id = {f.id: f for f in KEYLESS_DATA_SOURCES}
     assert por_id["stooq"].visible_en_app is False
     assert por_id["yahoo"].visible_en_app is False
     assert por_id["stooq"].terms_url == "https://stooq.com/terms.html"
+    assert por_id["esef"].visible_en_app is False
+    for etf in ("etf_ishares", "etf_vanguard", "etf_spdr", "etf_amundi_xtrackers", "etf_tematicos_emisor"):
+        assert por_id[etf].visible_en_app is False, etf
+    # Y las oficiales con reuso acreditado si son mostrables, con atribucion.
+    assert por_id["gleif"].visible_en_app is True
+    assert "CC0" in por_id["gleif"].license_note
+    assert por_id["esma_firds"].visible_en_app is True
+    assert por_id["esma_firds"].atribucion_obligatoria == "si"
+    assert por_id["boe"].atribucion_obligatoria == "si"
+    assert por_id["bundesbank"].atribucion_obligatoria == "si"
 
 
 def test_el_catalogo_visible_excluye_lo_no_licito() -> None:
@@ -125,6 +144,8 @@ def test_el_catalogo_visible_excluye_lo_no_licito() -> None:
     visibles = {f.id for f in visible_keyless_sources()}
     assert "stooq" not in visibles
     assert "yahoo" not in visibles
+    assert "esef" not in visibles
+    assert not any(v.startswith("etf_") for v in visibles)
     assert visibles == {f.id for f in KEYLESS_DATA_SOURCES if f.visible_en_app}
     for ficha in visible_keyless_sources():
         assert ficha.visible_en_app is True
@@ -139,7 +160,7 @@ def test_atribuciones_condicionadas_pineadas() -> None:
     assert "copyright" in por_id["amf_vad"].license_note
 
 
-def test_default_visible_en_app_es_true_y_solo_stooq_yahoo_lo_apagan() -> None:
+def test_default_visible_en_app_es_true_y_solo_las_declaradas_lo_apagan() -> None:
     """Fija el default del campo y el conjunto exacto de fichas ocultas.
 
     Si alguien cambia el default a False, o apaga otra ficha sin declararlo,
@@ -152,4 +173,13 @@ def test_default_visible_en_app_es_true_y_solo_stooq_yahoo_lo_apagan() -> None:
     campo = next(f for f in dataclasses.fields(KeylessSourceSpec) if f.name == "visible_en_app")
     assert campo.default is True
     ocultas = {f.id for f in KEYLESS_DATA_SOURCES if not f.visible_en_app}
-    assert ocultas == {"stooq", "yahoo"}
+    assert ocultas == {
+        "stooq",
+        "yahoo",
+        "esef",
+        "etf_ishares",
+        "etf_vanguard",
+        "etf_spdr",
+        "etf_amundi_xtrackers",
+        "etf_tematicos_emisor",
+    }
