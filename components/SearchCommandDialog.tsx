@@ -4,7 +4,7 @@ import { formatCompanyName } from '@/lib/format';
 import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { BookOpen, CornerDownLeft, Loader2, Terminal, TrendingUp } from "lucide-react";
+import { BookOpen, CornerDownLeft, Loader2, Scale, Star, Terminal, TrendingUp } from "lucide-react";
 import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
@@ -17,7 +17,8 @@ import { parseTickerCommand } from "@/lib/research/ticker-commands";
 import { hashFromHref, scrollToHashAnchor } from "@/lib/search/scroll-to-hash";
 import { etiquetaTipoInstrumento } from "@/lib/labels";
 import { paletteListMaxHeight } from "@/lib/search/palette-fit";
-import { boostPriorityStocks, loadRecentStocks, saveRecentStock, type RecentStock } from "@/lib/search/recent-stocks";
+import { boostPriorityStocks, clearRecentStocks, loadRecentStocks, saveRecentStock, type RecentStock } from "@/lib/search/recent-stocks";
+import { loadCompareStocks, loadFavoriteStocks, toggleCompareStock, toggleFavoriteStock, type SavedStock } from "@/lib/search/saved-stocks";
 import { fetchPrioritySymbols } from "@/lib/search/priority-symbols-fetch";
 
 /**
@@ -53,6 +54,12 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     // verdad desde aqui) y simbolos de cartera/seguimiento (una llamada
     // al abrir, no por tecla). Sin ellos el buscador funciona igual.
     const [recents, setRecents] = useState<RecentStock[]>([]);
+    // Favoritos (estrella) y bandeja del comparador (balanza): marcas a
+    // mano persistentes en este navegador (lib/search/saved-stocks). Se
+    // leen al abrir y se actualizan en el acto al tocarlas, sin cerrar
+    // la paleta: marcar varias empresas seguidas es el gesto normal.
+    const [favorites, setFavorites] = useState<SavedStock[]>([]);
+    const [compare, setCompare] = useState<SavedStock[]>([]);
     const [priority, setPriority] = useState<{ portfolio: Set<string>; watchlist: Set<string> }>(
         { portfolio: new Set(), watchlist: new Set() },
     );
@@ -86,23 +93,34 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
 
     const isSearchMode = !!searchTerm.trim();
 
-    const recentStocks: StockWithWatchlistStatus[] = recents.map((row) => ({
+    const favoriteStocks: StockWithWatchlistStatus[] = favorites.map((row) => ({
         ...row, isInWatchlist: priority.watchlist.has(row.symbol),
     }));
+    // Un favorito no se repite en Recientes ni en Populares: cada empresa
+    // sale una sola vez en la paleta vacía (duplicados = ruido, A6).
+    const recentStocks: StockWithWatchlistStatus[] = recents
+        .filter((row) => !favoriteStocks.some((fav) => fav.symbol === row.symbol))
+        .map((row) => ({
+            ...row, isInWatchlist: priority.watchlist.has(row.symbol),
+        }));
     const popularStocks = popular
-        .filter((stock) => !recentStocks.some((recent) => recent.symbol === stock.symbol.toUpperCase()))
+        .filter((stock) => !recentStocks.some((recent) => recent.symbol === stock.symbol.toUpperCase())
+            && !favoriteStocks.some((fav) => fav.symbol === stock.symbol.toUpperCase()))
         .slice(0, 10);
     const displayStocks = isSearchMode
         ? boostPriorityStocks(stocks, searchTerm, {
             portfolio: priority.portfolio,
             watchlist: priority.watchlist,
             recents: recents.map((row) => row.symbol),
+            favorites: favorites.map((row) => row.symbol),
         })
         : popularStocks;
     const priorityLabel = (symbol: string): string | null => {
         const sym = symbol.toUpperCase();
         if (priority.portfolio.has(sym)) return t('ui.command.inPortfolio');
         if (priority.watchlist.has(sym)) return t('ui.command.inWatchlist');
+        if (favorites.some((row) => row.symbol === sym)) return t('ui.command.favoriteBadge');
+        if (compare.some((row) => row.symbol === sym)) return t('ui.command.inCompare');
         if (isSearchMode && recents.some((row) => row.symbol === sym)) return t('ui.command.recentBadge');
         return null;
     };
@@ -302,6 +320,8 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         // la apertura en curso.
         navigatedRef.current = null;
         setRecents(loadRecentStocks());
+        setFavorites(loadFavoriteStocks());
+        setCompare(loadCompareStocks());
         // GET propio (patron populares): si falla, degrada a sin impulso.
         let priorityActive = true;
         fetchPrioritySymbols()
@@ -394,10 +414,19 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const companyCount = displayStocks.length + partialCommands.length + (directSymbol ? 1 : 0);
     // La identidad (ticker y mercado) precede al nombre: dos cotizaciones de
     // la misma empresa no se distinguen solo por su posición en la lista.
+    const toggleFavorite = (stock: StockWithWatchlistStatus) => {
+        setFavorites(toggleFavoriteStock(stock));
+    };
+    const toggleCompare = (stock: StockWithWatchlistStatus) => {
+        setCompare(toggleCompareStock(stock));
+    };
     const stockSummary = (stock: StockWithWatchlistStatus) => {
+        const isFavorite = favorites.some((row) => row.symbol === stock.symbol.toUpperCase());
+        const inCompare = compare.some((row) => row.symbol === stock.symbol.toUpperCase());
         const name = formatCompanyName(stock.name, locale);
         const priority = priorityLabel(stock.symbol);
         return (
+            <>
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className="font-mono text-base font-semibold leading-5 text-gray-100 tabular-nums">{stock.symbol}</span>{' '}
@@ -412,6 +441,32 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     <div className="mt-0.5 text-xs text-warn">{t('ui.command.unverifiedCoverage')}</div>
                 ) : null}
             </div>
+            {/* Marcas sin salir de la paleta: mousedown detenido para que
+                el gesto no navegue a la ficha (la fila navega en
+                mousedown, ver goOnce); el clic solo marca/desmarca. */}
+            <span className="flex shrink-0 items-center gap-0.5">
+                <button
+                    type="button"
+                    aria-pressed={isFavorite}
+                    aria-label={t(isFavorite ? 'ui.command.removeFavorite' : 'ui.command.addFavorite', { symbol: stock.symbol })}
+                    onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+                    onClick={(event) => { event.stopPropagation(); toggleFavorite(stock); }}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-amber-300"
+                >
+                    <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? 'fill-amber-300 text-amber-300' : ''}`} />
+                </button>
+                <button
+                    type="button"
+                    aria-pressed={inCompare}
+                    aria-label={t(inCompare ? 'ui.command.removeCompare' : 'ui.command.addCompare', { symbol: stock.symbol })}
+                    onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+                    onClick={(event) => { event.stopPropagation(); toggleCompare(stock); }}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-teal-300"
+                >
+                    <Scale aria-hidden="true" className={`h-4 w-4 ${inCompare ? 'text-teal-300' : ''}`} />
+                </button>
+            </span>
+        </>
         );
     };
 
@@ -436,7 +491,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     return (
             <CommandDialog
                 open={open}
-                commandProps={{shouldFilter:false, label:t('ui.command.inputAria'), value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
+                commandProps={{shouldFilter:false, label:t('ui.command.inputAria'), value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && favoriteStocks[0] ? `stock:${favoriteStocks[0].symbol}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
                 onOpenChange={(nextOpen) => { if (!nextOpen) closeSearchCommand(); }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
@@ -521,11 +576,45 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     {providerError ? (
                         <div role="alert" className="search-list-indicator">{t('ui.command.error')}</div>
                     ) : null}
-                    {!providerLoading && !providerError && companyCount === 0 && recentStocks.length === 0 && !exactCommand && !libraryHref
+                    {!providerLoading && !providerError && companyCount === 0 && recentStocks.length === 0 && favoriteStocks.length === 0 && compare.length === 0 && !exactCommand && !libraryHref
                         && (!isSearchMode || visibleRoutes.length === 0) ? (
                         <div role="status" className="search-list-indicator">
                             {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
                         </div>
+                    ) : null}
+                    {!isSearchMode && favoriteStocks.length > 0 ? (
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.favoriteGroup')}>
+                            {favoriteStocks.map(stock => (
+                                <CommandItem
+                                    key={`favorite:${stock.symbol}`}
+                                    value={`stock:${stock.symbol}`}
+                                    onSelect={() => handleSelectStock(stock.symbol, stock)}
+                                    onMouseDown={(event) => handleMouseDownStock(event, stock.symbol, stock)}
+                                    onMouseEnter={() => handlePrefetchStock(stock.symbol)}
+                                    className="search-item-link min-h-11 w-full text-left"
+                                >
+                                    {stockSummary(stock)}
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
+                    ) : null}
+                    {!isSearchMode && compare.length > 0 ? (
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.compareGroup', { n: compare.length })}>
+                            <CommandItem
+                                value="compare:open"
+                                onSelect={() => goOnce(`/comparador?symbols=${encodeURIComponent(compare.map((row) => row.symbol).join(','))}`)}
+                                onMouseDown={(event) => handleMouseDownNavigate(event, `/comparador?symbols=${encodeURIComponent(compare.map((row) => row.symbol).join(','))}`)}
+                                onMouseEnter={() => router.prefetch('/comparador')}
+                                className="search-item-link min-h-11 w-full text-left"
+                            >
+                                <Scale aria-hidden="true" className="h-4 w-4 text-teal-400" />
+                                <div className="min-w-0 flex-1">
+                                    <div className="search-item-name truncate">{t('ui.command.openCompare')}: {compare.map((row) => row.symbol).join(' · ')}</div>
+                                    <div className="text-sm text-gray-500">{t('ui.command.compareHint')}</div>
+                                </div>
+                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
+                            </CommandItem>
+                        </CommandGroup>
                     ) : null}
                     {!isSearchMode && recentStocks.length > 0 ? (
                         <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.recentGroup')}>
@@ -541,6 +630,13 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     {stockSummary(stock)}
                                 </CommandItem>
                             ))}
+                            <CommandItem
+                                value="recents:clear"
+                                onSelect={() => setRecents(clearRecentStocks())}
+                                className="search-item-link min-h-11 w-full text-left text-gray-400"
+                            >
+                                <span className="min-w-0 flex-1 truncate text-sm">{t('ui.command.clearRecents')}</span>
+                            </CommandItem>
                         </CommandGroup>
                     ) : null}
                     {companyCount > 0 ? (
