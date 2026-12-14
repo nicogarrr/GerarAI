@@ -146,6 +146,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alerts/open-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Alerts Count
+         * @description Conteo ligero para la campana: abiertas por severidad, sin cargar filas.
+         *
+         *     Mismo universo visible que el listado (sin tipos operativos ni
+         *     audiencia internal_ops) y misma semántica de snooze: caducado cuenta
+         *     como abierta; activo o indefinido no. Severidades desconocidas cuentan
+         *     en el total y en «info», nunca como críticas.
+         */
+        get: operations["open_alerts_count_api_alerts_open_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts/push/config": {
         parameters: {
             query?: never;
@@ -15476,6 +15501,43 @@ export interface components {
             /** Year */
             year?: number | null;
         };
+        /**
+         * OpenAlertsCountOut
+         * @description Conteo de alertas abiertas por severidad para la campana.
+         *
+         *     Solo filas accionables del usuario (status=open o snooze caducado),
+         *     sin tipos operativos internos. La severidad se discrimina: el total
+         *     nunca se etiqueta como «crítico» si solo una parte lo es.
+         */
+        OpenAlertsCountOut: {
+            /**
+             * Critical
+             * @default 0
+             */
+            critical: number;
+            /**
+             * High
+             * @default 0
+             */
+            high: number;
+            /**
+             * Info
+             * @default 0
+             */
+            info: number;
+            /**
+             * Low
+             * @default 0
+             */
+            low: number;
+            /**
+             * Medium
+             * @default 0
+             */
+            medium: number;
+            /** Open */
+            open: number;
+        };
         /** OrderIn */
         OrderIn: {
             /** Limit */
@@ -21326,6 +21388,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailPreferenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_alerts_count_api_alerts_open_count_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenAlertsCountOut"];
                 };
             };
             /** @description Validation Error */
