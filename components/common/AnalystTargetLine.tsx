@@ -47,6 +47,9 @@ type AnalystTargetLineProps = {
     /** Tipos de la cartera (divisa base por unidad de divisa) para convertir el objetivo. */
     fxRates?: readonly TargetFxRate[] | null;
     baseCurrency?: string | null;
+    /** Watchlist: celda vacía discreta (guion + motivo en title/sr-only)
+        en vez de «N/D» en serie; cartera conserva el N/D explícito. */
+    discreetEmpty?: boolean;
 };
 
 export default function AnalystTargetLine(props: AnalystTargetLineProps) {
@@ -56,7 +59,7 @@ export default function AnalystTargetLine(props: AnalystTargetLineProps) {
 }
 
 function AnalystTargetReading({
-    symbol, currency, referencePrice, fxRates, baseCurrency, listingKey,
+    symbol, currency, referencePrice, fxRates, baseCurrency, discreetEmpty, listingKey,
 }: AnalystTargetLineProps & { listingKey: string }) {
     const t = useT();
     const locale = useLocale();
@@ -140,10 +143,17 @@ function AnalystTargetReading({
         );
     }
     if (timedOut || failed) {
+        const reason = t(failed ? 'ui.analystTargets.loadError' : 'ui.analystTargets.timeout');
         return (
-            <span role="status" className="block min-w-0 text-gray-400">
-                <span className="whitespace-nowrap">{NA}</span>
-                <span className="block wrap-anywhere text-sm leading-relaxed">{t(failed ? 'ui.analystTargets.loadError' : 'ui.analystTargets.timeout')}</span>
+            <span role="status" className="block min-w-0 text-gray-400" title={discreetEmpty ? reason : undefined}>
+                {discreetEmpty ? (
+                    <span className="text-gray-600"><span aria-hidden="true">—</span><span className="sr-only">{NA}: {reason}</span></span>
+                ) : (
+                    <>
+                        <span className="whitespace-nowrap">{NA}</span>
+                        <span className="block wrap-anywhere text-sm leading-relaxed">{reason}</span>
+                    </>
+                )}
                 <button
                     type="button"
                     onClick={retry}
@@ -155,8 +165,14 @@ function AnalystTargetReading({
         );
     }
     if (!data || data.status !== 'available' || data.mean === null) {
-        return (
-            <span className="text-gray-500" title={(data ? analystTargetsNote({ symbol, note: data.note, note_code: data.noteCode, instrument_type: data.instrumentType }, t) : null) ?? t('ui.analystTargets.noData')}>
+        const reason = (data ? analystTargetsNote({ symbol, note: data.note, note_code: data.noteCode, instrument_type: data.instrumentType }, t) : null) ?? t('ui.analystTargets.noData');
+        return discreetEmpty ? (
+            <span className="text-gray-600" title={reason}>
+                <span aria-hidden="true">—</span>
+                <span className="sr-only">{NA}: {reason}</span>
+            </span>
+        ) : (
+            <span className="text-gray-500" title={reason}>
                 {NA}
             </span>
         );
