@@ -14,7 +14,7 @@ import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
 import { useT, useLocale } from '@/lib/i18n/client';
 import { chatWithPortfolio } from '@/lib/actions/brain.actions';
-import { aiAvailabilityReasonKey, knownQuotaResetAt } from '@/lib/ai/availability-reason';
+import { aiAvailabilityReasonKey, knownQuotaBlock } from '@/lib/ai/availability-reason';
 import { askResearchAssistantAction } from '@/lib/research/assistant-actions';
 import type { AssistantResponse } from '@/lib/research/assistant-contract';
 import { brainHandoffContext, type OpenBrainDetail, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
@@ -91,6 +91,9 @@ export interface BrainMessage {
     confidence?: number | null;
     /** Riesgos tipados derivados en servidor de la evidencia (A19). */
     risks?: Array<{ kind: string; detail: string }>;
+    /** Burbuja de error/espera interrumpida, no una respuesta: no lleva
+        aviso de «sin fuentes» ni se confunde con contenido del Cerebro. */
+    failed?: boolean;
 }
 
 export interface GlobalBrainPanelProps {
@@ -181,6 +184,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // pregunta enviada, para reenviarla tal cual con el botón de reintento.
     const [timedOut, setTimedOut] = useState(false);
     const [lastQuestion, setLastQuestion] = useState<string | null>(null);
+    // Última pregunta que terminó en error del proveedor/red: un solo botón
+    // de reintento junto al error, sin obligar a reescribirla ni a buscarla
+    // en el cuadro de texto. Se limpia al reenviar o al responder bien.
+    const [retryQuestion, setRetryQuestion] = useState<string | null>(null);
     const [copied, setCopied] = useState<number | null>(null);
     const [copyFailed, setCopyFailed] = useState<number | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -405,18 +412,23 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // permitía enviar (degradado), revalidar no lo bloquea — el preflight de
     // handleSend vuelve a leer antes de gastar cuota. «Comprobando» solo
     // bloquea cuando aún no se conoce ningún estado.
-    // Fail-fast de cuota conocida (móvil 2026-12-14): degradado con fecha
-    // de renovación = cuota del proveedor agotada; enviar tardaba >20 s
-    // en la cadena de respaldos y devolvía un error genérico (y avisos
-    // RAG parciales sin fuentes). Se bloquea como una pausa, con la fecha
-    // en el aviso del pie; la Biblioteca (fragmentos con citas) no se
-    // bloquea. El modelo gratuito de Ajustes no depende de esa cuota.
-    const quotaResetAt = chatModel ? null : knownQuotaResetAt(availability.status);
-    const availabilityBlocksSend = !isKnowledgeMode && (quotaResetAt !== null || (availability.status
-        ? !availability.status.can_start
-        : availability.checking || (!availability.canStart && !availability.failed)));
+    // Fail-fast de cuota conocida (móvil 2026-12-14): cuota del proveedor
+    // agotada —con o sin fecha de renovación en la respuesta de la API—;
+    // enviar tardaba >20 s en la cadena de respaldos y devolvía un error
+    // genérico (y avisos RAG parciales sin fuentes). Se bloquea como una
+    // pausa, con la espera o la fecha en el aviso del pie si la API las
+    // da; la Biblioteca (fragmentos con citas) no se bloquea. El modelo
+    // gratuito de Ajustes no depende de esa cuota: solo le bloquea una IA
+    // desactivada. Si ni siquiera se pudo comprobar la disponibilidad, no
+    // se envía a ciegas contra esa misma cadena: el aviso del pie ofrece
+    // «Volver a comprobar» y el envío espera a un estado conocido.
+    const quotaBlocked = !chatModel && knownQuotaBlock(availability.status);
+    const availabilityUnknown = !availability.status && availability.failed;
+    const availabilityBlocksSend = !isKnowledgeMode && (quotaBlocked || (availability.status
+        ? !availability.status.can_start && !(chatModel && availability.status.reason !== 'disabled')
+        : availability.checking || availabilityUnknown || (!availability.canStart && !availability.failed)));
     const blockedCopy = (status: NonNullable<typeof availability.status>) => {
-        if (quotaResetAt) return `${t('brain.aiAvailability.paused')} ${t('brain.aiAvailability.reasonQuota')}`;
+        if (quotaBlocked) return `${t('brain.aiAvailability.paused')} ${t('brain.aiAvailability.reasonQuota')}`;
         const reasonKey = aiAvailabilityReasonKey(status);
         return reasonKey ? t(reasonKey) : status.state === 'off'
             ? t('brain.aiAvailability.off') : t('brain.aiAvailability.paused');
@@ -456,7 +468,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 ...(knowledge?.thesisVersionId ? [knowledge.thesisVersionId] as const : []));
             if (stale()) return;
             if (!outcome.ok) {
-                setMessages(prev => [...prev, { role: 'assistant', content: outcome.message }]);
+                setRetryQuestion(userMsg);
+                setMessages(prev => [...prev, { role: 'assistant', content: outcome.message, failed: true }]);
                 return;
             }
             const result = outcome.answer;
@@ -466,7 +479,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (stale()) return;
             const expired = typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 401;
             const message = expired ? t('brain.panel.sessionExpired') : error instanceof Error && /sesión|sesi[oó]n|401/i.test(error.message) ? error.message : t('brain.panel.libraryError');
-            setMessages(prev => [...prev, { role: 'assistant', content: message }]);
+            setRetryQuestion(userMsg);
+            setMessages(prev => [...prev, { role: 'assistant', content: message, failed: true }]);
         } finally { if (!stale()) setLoading(false); }
     }
 
@@ -487,17 +501,17 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             }
             preflightPending.current = true;
             try {
-                if (typeof availability.refreshStatus === 'function') {
+                if (!chatModel && typeof availability.refreshStatus === 'function') {
                     const check = await availability.refreshStatus();
                     if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
-                    const block = check.kind === 'known' ? (!check.status.can_start || (!chatModel && knownQuotaResetAt(check.status)) ? check.status : null) : check.lastBlock;
-                    if (block) {
-                        // El aviso del pie ya dice el motivo; no se añade burbuja.
+                    const block = check.kind === 'known' ? (!check.status.can_start || knownQuotaBlock(check.status) ? check.status : null) : check.lastBlock;
+                    if (block || check.kind === 'unreachable') {
+                        // El aviso del pie ya dice el motivo (pausa o estado
+                        // sin comprobar, con su reintento); no se añade
+                        // burbuja ni se envía a ciegas contra el proveedor.
                         return;
                     }
-                    // Si no se pudo leer el estado, el endpoint normal decide si
-                    // puede responder. No se reintenta la comprobación ni el envío.
-                } else if (!availability.canStart) {
+                } else if (!chatModel && !availability.canStart) {
                     const canStart = await availability.refresh();
                     if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
                     if (!canStart) {
@@ -514,6 +528,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
         const userMsg = text;
         setLastQuestion(userMsg);
+        setRetryQuestion(null);
         const previousFailure = failedAttempt.current;
         failedAttempt.current = [];
         const keep = (message: BrainMessage) => !previousFailure.includes(message);
@@ -537,7 +552,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (latestOpenSeq.current === openDetail?.seq) {
                 setInput(current => current || rawAtSend);
             }
-            const error: BrainMessage | null = message ? { role: 'assistant', content: message } : null;
+            if (message) setRetryQuestion(userMsg);
+            const error: BrainMessage | null = message ? { role: 'assistant', content: message, failed: true } : null;
             failedAttempt.current = error ? [turn, error] : [turn];
             if (error) setMessages(prev => [...prev, error]);
         };
@@ -602,7 +618,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             } else if (result.transportFailed) {
                 recover(result.message);
             } else {
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError') }]);
+                setRetryQuestion(userMsg);
+                setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError'), failed: true }]);
             }
         } catch {
             recover(t('brain.panel.responseError'));
@@ -620,7 +637,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         sendGenerationRef.current += 1;
         setLoading(false);
         setTimedOut(false);
-        setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.stoppedWaiting') }]);
+        setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.stoppedWaiting'), failed: true }]);
         setInput(current => current.trim() ? current : (lastQuestion ?? current));
         inputRef.current?.focus();
     };
@@ -667,7 +684,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 // dentro (incluidos popovers portados al diálogo) no.
                 if (event.target === event.currentTarget) closePanel();
             }}
-            className={`[&_[data-slot=popover-content]]:min-w-56 fixed z-50 m-0 h-auto w-auto max-h-none max-w-none open:flex flex-col rounded-lg border border-indigo-500/30 p-0 text-card-foreground shadow-2xl transition-all duration-300 motion-reduce:transition-none [&:modal]:overscroll-contain backdrop:bg-transparent backdrop:overflow-hidden backdrop:overscroll-contain ${isMaximized
+            className={`[&_[data-slot=popover-content]]:min-w-56 fixed z-50 m-0 h-auto w-auto max-h-none max-w-none open:flex flex-col rounded-lg border border-indigo-500/30 p-0 text-card-foreground shadow-2xl transition-all duration-300 motion-reduce:transition-none [&:modal]:overscroll-contain bg-surface-1 backdrop:bg-black/60 backdrop:overflow-hidden backdrop:overscroll-contain ${isMaximized
             ? // Maximizado el panel cubre casi toda la pantalla: fondo sólido,
               // sin transparencia; con /95 la barra inferior se veía detrás
               // del campo de texto (informe UX 29-oct, punto 9).
@@ -817,7 +834,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         del historial y deduplicada (antes salía una por
                         respuesta). Sin citas no se pinta nada. */}
                     <BrainSources citations={sourceIndex.entries} entryIds={sourceIndex.ids} ariaLabel={t('brain.sources.conversationAria')} />
-                    {(messages.length === 1 || (messages.length > 1 && messages[messages.length - 1]?.role === 'assistant')) && !loading && (
+                    {retryQuestion && !loading && !timedOut && !availabilityBlocksSend && (
+                        <div className="flex justify-start">
+                            <Button type="button" onClick={handleRetry} className="min-h-11 bg-indigo-600 hover:bg-indigo-500">
+                                {t('brain.panel.retry')}
+                            </Button>
+                        </div>
+                    )}
+                    {(messages.length === 1 || (messages.length > 1 && messages[messages.length - 1]?.role === 'assistant')) && !loading && !retryQuestion && (
                         <>
                         <div className="flex flex-wrap gap-2" aria-label={t('brain.panel.suggestedAria')}>
                             {/*
@@ -898,7 +922,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     el fallback_notice de la respuesta. Los errores de
                     una respuesta ya enviada siguen saliendo como mensaje del
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
-                {!loading && (!availability.canStart || availability.status?.state === 'degraded') && (
+                {!loading && (!availability.canStart || availability.status?.state === 'degraded') && !(chatModel && availability.status && availability.status.reason !== 'disabled') && (
                     <>
                         <AiAvailabilityNotice availability={availability} dedupePriority={1} failFastQuota={!chatModel} />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
@@ -1122,6 +1146,9 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                                 ))}
                             </ul>
                         </nav>
+                    ) : null}
+                    {m.role === 'assistant' && !m.guide && !m.library && !m.failed && i > 0 && !sourceRefs ? (
+                        <p className="mt-2 text-sm text-slate-400">{t('brain.guide.noSources')}</p>
                     ) : null}
                     {m.role === 'assistant' && (
                         <BrainAnswerMeta message={m} onPanelAction={onPanelAction} onNavigate={onNavigate} />
