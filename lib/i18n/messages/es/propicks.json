@@ -46,7 +46,10 @@
     "emptyHint": "Aquí aparecerá cada estrategia cuando complete su auditoría con pre-registro: rentabilidad por riesgo, peor caída, consistencia y las comprobaciones que pasa o falla. Sin una auditoría completada no se muestra ninguna cifra.",
     "emptyNext": "Mientras tanto",
     "emptyPlan": "Tu plan de inversión",
-    "emptyBacktest": "Probar una estrategia (backtest)"
+    "emptyBacktest": "Probar una estrategia (backtest)",
+    "emptyReady": "Los datos están listos ({sessions} sesiones comunes, {from}–{to}), pero la auditoría todavía no se ha ejecutado. Cuando corra, aquí verás cada veredicto con sus comprobaciones y sus fallos.",
+    "emptyMissing": "Todavía no hay auditoría: faltan las series {series} del panel (8 ETF y tipo a corto plazo). Sin el panel completo no se calcula ningún veredicto.",
+    "emptyCommonDates": "Todavía no hay auditoría: las series no comparten sesiones suficientes para comparar estrategias."
   },
   "follow": "Seguir",
   "followed": "Siguiendo",
@@ -507,7 +510,11 @@
     "belowSma": "Bajo su media larga: {value}",
     "levelWithCount": "{level}X · {count}",
     "distribution": "Distribución por nivel: {summary}. Dentro de cada nivel, primero las señales confirmadas y las caídas más profundas.",
-    "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída. No es una recomendación de compra."
+    "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída. No es una recomendación de compra.",
+    "emptyFiltered": "Sin oportunidades con estos filtros. El resto del universo sí se ha barrido: quita algún filtro para verlo.",
+    "emptyNoSweep": "Todavía no hay barrido DCA vigente que mostrar: ninguna empresa evaluada en la última corrida.",
+    "emptyUniverse": "Barrido al día y ninguna empresa en zona DCA ahora mismo. Cuando una caiga a su zona, aparecerá aquí.",
+    "clearFilters": "Quitar filtros"
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",
