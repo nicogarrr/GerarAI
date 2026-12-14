@@ -7,6 +7,7 @@ import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
 import DiscoverRecommendations from '@/components/discover/DiscoverRecommendations';
 import { HubChildren } from '@/components/layout/HubChildren';
+import { DiscoverBlockBoundary } from '@/components/discover/DiscoverBlockBoundary';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -28,15 +29,21 @@ export default async function Discover() {
       </header>
 
       <div className="mb-5 flex flex-col gap-3">
-        <Suspense fallback={<DiscoverPending t={t} title={t('propicks.page.title')} />}>
-          <DiscoverRecommendations />
-        </Suspense>
-        <Suspense fallback={<DiscoverPending t={t} title={t('discover.market.title')} />}>
-          <DiscoverMarketBlock />
-        </Suspense>
-        <Suspense fallback={<DiscoverPending t={t} title={t('discover.ideas.title')} />}>
-          <DiscoverIdeasBlock />
-        </Suspense>
+        <DiscoverBlockBoundary title={t('propicks.page.title')}>
+          <Suspense fallback={<DiscoverPending t={t} title={t('propicks.page.title')} />}>
+            <DiscoverRecommendations />
+          </Suspense>
+        </DiscoverBlockBoundary>
+        <DiscoverBlockBoundary title={t('discover.market.title')}>
+          <Suspense fallback={<DiscoverPending t={t} title={t('discover.market.title')} />}>
+            <DiscoverMarketBlock />
+          </Suspense>
+        </DiscoverBlockBoundary>
+        <DiscoverBlockBoundary title={t('discover.ideas.title')}>
+          <Suspense fallback={<DiscoverPending t={t} title={t('discover.ideas.title')} />}>
+            <DiscoverIdeasBlock />
+          </Suspense>
+        </DiscoverBlockBoundary>
       </div>
 
       <section aria-labelledby="discover-tools-title">

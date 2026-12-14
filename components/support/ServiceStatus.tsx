@@ -206,7 +206,7 @@ export default function ServiceStatus({
                             since: initialHistory.since ? formatWhen(initialHistory.since) : '',
                         })}
                     </p>
-                    <p className="mt-1 text-sm leading-6 text-gray-500">{t('help.status.uptimeNote')}</p>
+                    <p className="mt-1 text-sm leading-6 text-gray-500">{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote')}</p>
                     <ul className="mt-3 space-y-1 text-sm text-gray-400">
                         {initialHistory.transitions.map((transition) => (
                             <li key={`${transition.at}-${transition.status}`} className="flex min-h-11 flex-wrap items-center gap-x-3">

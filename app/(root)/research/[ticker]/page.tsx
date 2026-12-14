@@ -2545,7 +2545,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               del primer viewport; tras el gráfico quedaba a ~1.900 px. La
               ranura de CompanyHeaderQuote la deja entre precio y detalle.
               La tarjeta completa sigue en su panel de Resumen (xl). */}
-          <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} withDecision={activeView === 'overview' && Boolean(snapshot.latest_thesis)} /></div>}>
+          <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} label={t('common.states.loading')} withDecision={activeView === 'overview' && Boolean(snapshot.latest_thesis)} /></div>}>
             <HeaderQuoteBlock
               compact={activeView !== 'overview'}
               market={marketPromise}

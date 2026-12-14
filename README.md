@@ -1,6 +1,6 @@
 # GerarAI
 
-**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, con la hora de cada precio visible: no finge tiempo real.
+**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. El estado del servicio se puede consultar en [/estado](https://gerarai.duckdns.org/estado).
 
 [Qué incluye hoy](#qué-incluye-hoy) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
 
