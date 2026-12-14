@@ -77,3 +77,63 @@ def test_transport_failure_is_unavailable():
 def test_malformed_payload_is_unavailable():
     response = SimpleNamespace(status_code=200, json=lambda: {})
     assert _fetch_index(SimpleNamespace(get=lambda *args, **kwargs: response), "^GSPC") is None
+
+
+def test_live_price_matches_mercados_photo_not_yesterdays_candle_change():
+    """Inicio/Explorar = misma foto que /mercados (parseYahooQuote).
+
+    En sesión la vela de hoy aún no tiene cierre (null): restar las dos
+    últimas velas daba la variación de ayer (−1,2 %) mientras Mercados,
+    con regularMarketPrice contra el cierre anterior, daba la de hoy
+    (−0,30 %) para el mismo S&P 500 (auditoría móvil 2026-12-14).
+    """
+    from datetime import UTC, datetime
+
+    def epoch(day: int, hour: int = 14) -> int:
+        return int(datetime(2026, 12, day, hour, tzinfo=UTC).timestamp())
+
+    quote = fetch(
+        [100.0, 98.8, None],
+        timestamps=[epoch(11), epoch(14), epoch(15)],
+        meta={
+            "regularMarketPrice": 98.5036,
+            "regularMarketTime": epoch(15, 18),
+            "exchangeTimezoneName": "UTC",
+        },
+    )
+    assert quote is not None
+    assert quote["price"] == 98.5
+    assert quote["changePercent"] == -0.3
+    assert quote["priceAsOf"] == epoch(15, 18)
+    assert quote["sessionDate"] == "2026-12-15"
+
+
+def test_live_price_on_day_without_candle_uses_last_close_as_reference():
+    from datetime import UTC, datetime
+
+    def epoch(day: int, hour: int = 14) -> int:
+        return int(datetime(2026, 12, day, hour, tzinfo=UTC).timestamp())
+
+    quote = fetch(
+        [100.0, 101.0],
+        timestamps=[epoch(11), epoch(14)],
+        meta={
+            "regularMarketPrice": 102.01,
+            "regularMarketTime": epoch(15, 12),
+            "exchangeTimezoneName": "UTC",
+        },
+    )
+    assert quote is not None
+    assert quote["changePercent"] == 1.0
+    assert quote["sessionDate"] == "2026-12-15"
+
+
+def test_live_price_without_provable_reference_is_not_published():
+    # Sin zona del mercado no se puede probar qué cierre es el anterior:
+    # no se cae a la variación de las velas, que contradiría a Mercados.
+    quote = fetch(
+        [100.0, 98.8],
+        timestamps=[1_700_000_000, 1_700_086_400],
+        meta={"regularMarketPrice": 98.5, "regularMarketTime": 1_700_172_800},
+    )
+    assert quote is None
