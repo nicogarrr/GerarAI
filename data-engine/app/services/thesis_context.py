@@ -17,11 +17,16 @@ def retrieve_thesis_context(db: Session, company: Company, diagnostics: dict | N
     tenant_id = db.info.get("tenant_id")
     if type(tenant_id) is not int or tenant_id <= 0:
         return []
-    company_search_failed = False
+    ticker = (company.ticker or "").strip()
+    if not ticker:
+        return []
+    if diagnostics is None:
+        diagnostics = {}
+    start = len(diagnostics.get("degraded", []))
     try:
         hits = RAGIndex().search(
-            f"{company.ticker} business risks financial results regulatory filings",
-            ticker=company.ticker, limit=5, tenant_id=tenant_id,
+            f"{ticker} business risks financial results regulatory filings",
+            ticker=ticker, limit=5, tenant_id=tenant_id,
             raise_on_error=True,  # que la caida se distinga de "sin evidencia"
         )
     except Exception as exc:
@@ -34,9 +39,7 @@ def retrieve_thesis_context(db: Session, company: Company, diagnostics: dict | N
         )
         # No se descarta la biblioteca por un fallo al buscar documentos de empresa.
         hits = []
-        company_search_failed = True
-        if diagnostics is not None:
-            diagnostics.setdefault("degraded", []).append("company_documents")
+        diagnostics.setdefault("degraded", []).append("company_documents")
     # Hidratacion en lote: una consulta para todos los chunks citados, no
     # una por hit. Los filtros de tenant/empresa son los mismos.
     chunk_ids = []
@@ -82,8 +85,11 @@ def retrieve_thesis_context(db: Session, company: Company, diagnostics: dict | N
             "document_id": document.id, "chunk_id": chunk.id,
             "chunk_index": chunk.chunk_index,
         })
-    return contexts + retrieve_library_context(
-        db, f"{company.ticker} investment principles capital allocation business risks",
-        # Con el índice caído todavía puede haber doctrina de este tenant en SQL.
-        lexical_fallback=company_search_failed, diagnostics=diagnostics,
-    )
+    query = f"{ticker} investment principles capital allocation business risks"
+    library = retrieve_library_context(db, query, diagnostics=diagnostics)
+    # La búsqueda de biblioteca puede fallar aunque la de empresa haya respondido.
+    # Solo una caída de esta consulta activa SQL, no cero hits ni una abstención v2.
+    failures = diagnostics.get("degraded", [])[start:]
+    if not library and {"company_documents", "legacy_vector", "unified_retrieval"}.intersection(failures):
+        library = retrieve_library_context(db, query, vector=False)
+    return contexts + library
