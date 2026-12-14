@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { useT } from '@/lib/i18n/client';
+import { VIEW_PREFS_EVENT } from '@/lib/ui/view-prefs-spec';
 
 type SectorOption = { value: string; label: string };
 
@@ -29,6 +30,17 @@ export default function SectorSelect({ options, value, extraQuery }: { options: 
                 aria-busy={isPending}
                 onChange={(event) => {
                     const next = event.target.value;
+                    // El filtro (con el orden) sigue a la cuenta (P2.6):
+                    // view-prefs-sync sube `view:screener` al oír el evento.
+                    try {
+                        window.localStorage.setItem(
+                            'view:screener',
+                            `sector=${encodeURIComponent(next)}${extraQuery ? `&${extraQuery}` : ''}`,
+                        );
+                    } catch {
+                        // Sin storage el filtro vive solo en la URL.
+                    }
+                    window.dispatchEvent(new Event(VIEW_PREFS_EVENT));
                     startTransition(() => {
                         // extraQuery conserva el orden por columna al cambiar
                         // de sector (antes se perdía sin decir nada).

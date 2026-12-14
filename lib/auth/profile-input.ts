@@ -18,6 +18,9 @@ export const PROFILE_FIELDS = ['country', 'investmentGoals', 'riskTolerance', 'p
 // Favoritos/recientes/comparador sincronizados: spec de símbolos
 // (lib/search/saved-stocks-spec), más larga que un campo de perfil.
 export const SAVED_STOCKS_FIELD_MAX = 384;
+// Columnas/filtros sincronizados: spec de preferencias de vista
+// (lib/ui/view-prefs-spec), más larga que un campo de perfil.
+export const VIEW_PREFS_FIELD_MAX = 1024;
 
 // Caracteres de control (incluye \n, \r, \t, NUL) y separadores de línea Unicode.
 const LINE_BREAKING = /[\p{Cc}\u2028\u2029]/u;
@@ -59,6 +62,10 @@ export function profileInputProblem(body: unknown): string | null {
     const savedStocks = record.savedStocks;
     if (savedStocks !== undefined && savedStocks !== null && badText(savedStocks, SAVED_STOCKS_FIELD_MAX)) {
         return 'savedStocks';
+    }
+    const viewPrefs = record.viewPrefs;
+    if (viewPrefs !== undefined && viewPrefs !== null && badText(viewPrefs, VIEW_PREFS_FIELD_MAX)) {
+        return 'viewPrefs';
     }
     return null;
 }

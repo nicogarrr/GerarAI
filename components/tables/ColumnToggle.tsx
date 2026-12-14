@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { VIEW_PREFS_EVENT } from '@/lib/ui/view-prefs-spec';
+
 export type ColumnToggleColumn = {
     key: string;
     label: string;
@@ -68,6 +70,12 @@ export default function ColumnToggle({ tableId, columns, labels, children }: Pro
         queueMicrotask(() => {
             setHidden(readStored(tableId, columns) ?? defaultHidden(columns));
         });
+        // La cuenta puede aplicar otra elección tras montar (P2.6): releer.
+        const onViewPrefs = () => {
+            setHidden(readStored(tableId, columns) ?? defaultHidden(columns));
+        };
+        window.addEventListener(VIEW_PREFS_EVENT, onViewPrefs);
+        return () => window.removeEventListener(VIEW_PREFS_EVENT, onViewPrefs);
     }, [tableId, columns]);
 
     const persist = useCallback(
@@ -78,6 +86,8 @@ export default function ColumnToggle({ tableId, columns, labels, children }: Pro
             } catch {
                 // Sin storage (modo privado estricto): la eleccion vive solo en memoria.
             }
+            // La elección sigue a la cuenta (P2.6, view-prefs-sync escucha).
+            window.dispatchEvent(new Event(VIEW_PREFS_EVENT));
         },
         [tableId],
     );
@@ -97,6 +107,7 @@ export default function ColumnToggle({ tableId, columns, labels, children }: Pro
             // Igual que arriba: sin storage solo se resetea el estado en memoria.
         }
         setHidden(defaultHidden(columns));
+        window.dispatchEvent(new Event(VIEW_PREFS_EVENT));
     }, [tableId, columns]);
 
     return (
