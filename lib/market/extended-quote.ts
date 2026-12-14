@@ -104,11 +104,23 @@ export function headerQuoteOrNull(q: ExtendedQuote | null): ExtendedQuote | null
     return { ...q, previous_close: null, previous_close_date: null, previous_close_timestamp: null };
 }
 
+/** The print must agree with the reported session in the listing's time zone.
+ * Two matching date fields alone can both refer to a stale session. */
+function printSession(q: ExtendedQuote) {
+    const { timestamp, trading_date: tradingDay } = q;
+    if (!validEpoch(timestamp) || !isQuoteDay(tradingDay)) return null;
+    const market = listingSession(q.listing_symbol ?? q.ticker, q.currency);
+    const calendar = market && new Intl.DateTimeFormat('sv-SE', { timeZone: market.tz });
+    if (calendar && calendar.format(timestamp * 1000) !== tradingDay) return null;
+    return { market, calendar, timestamp, tradingDay };
+}
+
 /** Daily changes come from a different source (official closes in the DB). */
 export function matchesDailyClose(q: ExtendedQuote, symbol: string | null, currency: string | null | undefined): boolean {
     return !!symbol && q.listing_symbol === symbol && q.currency === currency
         && isQuoteDay(q.close_change_date) && isQuoteDay(q.close_change_previous_date)
         && q.close_change_previous_date < q.close_change_date && q.close_change_date === q.trading_date
+        && printSession(q) !== null
         && Number.isFinite(q.close_change_percent)
         && (q.close_change == null || (Number.isFinite(q.close_change) && Math.sign(q.close_change) === Math.sign(q.close_change_percent!)));
 }
@@ -122,20 +134,19 @@ export function quoteChangeBasis(q: ExtendedQuote) {
     const price = regular ? q.previous_close : q.regular_close;
     const epoch = regular ? q.previous_close_timestamp : q.regular_close_timestamp;
     const date = regular ? q.previous_close_date : q.regular_close_date;
-    if (!positive(price) || !positive(q.price) || !validEpoch(q.timestamp) || !isQuoteDay(q.trading_date)) return null;
-    if (epoch != null && (!validEpoch(epoch) || epoch > q.timestamp)) return null;
+    if (!positive(price) || !positive(q.price)) return null;
+    const session = printSession(q);
+    if (!session) return null;
+    const { market, calendar, timestamp, tradingDay } = session;
+    if (epoch != null && (!validEpoch(epoch) || epoch > timestamp)) return null;
 
-    // Sessions are dated in the listing's time zone, not the viewer's. The
-    // overnight tail until 04:00 ET belongs to the preceding evening.
-    const market = listingSession(q.listing_symbol ?? q.ticker, q.currency);
-    const calendar = market && new Intl.DateTimeFormat('sv-SE', { timeZone: market.tz });
-    if (calendar && calendar.format(q.timestamp * 1000) !== q.trading_date) return null;
     const epochDay = epoch && calendar ? calendar.format(epoch * 1000) : null;
     const day = date ?? epochDay;
     if (!isQuoteDay(day) || (epochDay && day !== epochDay)) return null;
+    // The overnight tail until 04:00 ET belongs to the preceding evening.
     if (q.price_session === 'overnight') {
-        if (market?.tz !== 'America/New_York' || calendar?.format((q.timestamp - 4 * 3600) * 1000) !== day) return null;
-    } else if (q.price_session === 'post' ? day !== q.trading_date : day >= q.trading_date) return null;
+        if (market?.tz !== 'America/New_York' || calendar?.format((timestamp - 4 * 3600) * 1000) !== day) return null;
+    } else if (q.price_session === 'post' ? day !== tradingDay : day >= tradingDay) return null;
 
     // The provider may round to cents or hundredths of a percentage point.
     // Validate the supplied values; never replace a missing one with ours.

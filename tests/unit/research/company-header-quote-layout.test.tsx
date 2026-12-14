@@ -48,12 +48,40 @@ it('reserves price and variation rows while loading and when a quote arrives', a
 it.each([
     ['negative', { price: 331.88, change: -2.34, change_percent: -0.7 }, '-0,70'],
     ['flat', { previous_close: 336.56, change: 0, change_percent: 0 }, '336,56'],
-    ['closed', { session: 'cerrado', trading_date: '2026-09-08', close_change_percent: -0.7, close_change: -2.34, close_change_date: '2026-09-08', close_change_previous_date: '2026-09-07' }, '-0,70'],
+    ['closed', { session: 'cerrado', price: 331.88, change: -2.34, change_percent: -0.7,
+        close_change_percent: -0.7, close_change: -2.34, close_change_date: '2026-09-09', close_change_previous_date: '2026-09-08' }, '-0,70'],
 ])('keeps the same reserved status slot for %s quotes', async (_name, overrides, text) => {
     render(<CompanyHeaderQuote snapshot={snapshot} compact />);
     await respond({ ...live, ...overrides });
     expect(screen.getByTestId('company-header-quote-status')).toHaveClass('flow-root', 'min-h-9');
     expect(screen.getByTestId('company-header-price-block')).toHaveTextContent(text);
+});
+
+it('keeps the MSFT print and its clock, not a daily change dated a session earlier', async () => {
+    render(<CompanyHeaderQuote snapshot={snapshot} compact />);
+    await respond({ ...live, session: 'cerrado', trading_date: '2026-09-08',
+        close_change: -2.34, close_change_percent: -0.7, close_change_date: '2026-09-08', close_change_previous_date: '2026-09-07' });
+    const block = screen.getByTestId('company-header-price-block');
+    expect(block).toHaveTextContent('336,56');
+    expect(block).toHaveTextContent('17:00');
+    expect(screen.queryByTestId('close-change')).not.toBeInTheDocument();
+    expect(screen.getByTestId('company-header-quote-status')).toBeEmptyDOMElement();
+});
+
+it.each([
+    ['MSFT', 'NASDAQ', 'USD', 'MSFT', '2026-09-08', true],
+    ['MSFT', 'NASDAQ', 'USD', 'MSFT', '2026-09-09', false],
+    ['SAN', 'BME', 'EUR', 'SAN.MC', '2026-09-09', true],
+    ['SAN', 'BME', 'EUR', 'SAN.MC', '2026-09-08', false],
+] as const)('checks the %s listing day across midnight (%#)', async (ticker, exchange, currency, listing_symbol, day, matches) => {
+    // Synthetic date boundary, not exchange hours: 18:30 in New York, 00:30 the next day in Madrid.
+    const timestamp = Date.parse('2026-09-08T22:30:00Z') / 1000;
+    render(<CompanyHeaderQuote snapshot={{ ...snapshot, ticker, exchange, currency }} />);
+    await respond({ ...live, ticker, listing_symbol, currency, timestamp, fetched_at: timestamp, session: 'cerrado',
+        trading_date: day, previous_close_date: '2026-09-04', close_change: 2.34, close_change_percent: 0.7, close_change_date: day, close_change_previous_date: '2026-09-04' });
+    expect(screen.getByTestId('company-header-price-block')).toHaveTextContent('336,56');
+    if (matches) expect(screen.getByTestId('close-change')).toHaveTextContent('+0,70');
+    else expect(screen.getByTestId('company-header-quote-status')).toBeEmptyDOMElement();
 });
 
 it('full view keeps real metrics and the chart outside the reserved price block', async () => {
