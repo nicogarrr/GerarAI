@@ -32,6 +32,7 @@ import {
   Newspaper,
   PiggyBank,
   Receipt,
+  Scale,
   Settings,
   Shield,
   Sparkles,
@@ -267,6 +268,10 @@ export const ROUTE_CATALOG: NavSection[] = [
       // hueco principal por ticker. En el catálogo (migas y buscador)
       // y en el menú lateral, con hub /research.
       { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles, hub: '/research', descriptionKey: 'nav.descriptions.recomendaciones' },
+      // Comparador persistente: se alimenta desde el buscador global
+      // (balanza por fila, favoritos con estrella, recientes) y la bandeja
+      // del shell; en el catálogo para migas y buscador, sin menú nuevo.
+      { href: '/comparador', labelKey: 'nav.items.comparador', icon: Scale, hub: '/research', descriptionKey: 'nav.descriptions.comparador' },
     ],
   },
   {
