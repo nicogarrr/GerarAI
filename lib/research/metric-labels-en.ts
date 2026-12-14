@@ -5,6 +5,7 @@
 export const METRIC_LABELS_EN: Record<string, string> = {
     market_cap: 'Market capitalization',
     margen_seguridad: 'Margin of safety (valuation engine)',
+    valor_justo_inferido: 'fair value inferred from peer multiples (low confidence, assumptions shown)',
     tiene_tesis: 'Has thesis (1 = yes, 0 = no)',
     tesis_publicada: 'Thesis published (1 = yes, 0 = no)',
     nivel_dca: 'DCA level (4 = 4X … 1 = 1X; −1/−2 = trim)',
