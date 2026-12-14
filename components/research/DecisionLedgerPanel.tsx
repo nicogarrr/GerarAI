@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { factSourceUrl } from '@/components/research/FactSource';
 import { InfoTip } from '@/components/ui/info-tip';
 import type { DecisionLedger, DecisionLedgerEntry } from '@/lib/actions/decision-ledger.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -90,7 +91,7 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
   return (
     <section
       aria-labelledby="decision-ledger-title"
-      className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5"
+      className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-5 [overflow-wrap:anywhere]"
       data-testid="decision-ledger"
     >
       <div className="flex items-center gap-1">
@@ -112,31 +113,29 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
       </p>
 
       {!data ? (
-        <p role="status" className="mt-3 text-sm text-amber-200">
+        <p role="status" className="mt-3 text-sm text-gray-300">
           {t('research.decisionLedger.unavailable')}
         </p>
       ) : data.entries_total === 0 ? (
         <p className="mt-3 text-sm text-gray-400">{t('research.decisionLedger.empty')}</p>
       ) : (
         <>
-          <ul className="mt-3 flex flex-wrap gap-2 text-xs text-gray-300">
-            {TYPES.map((kind) => (
-              <li key={kind} className="rounded-md border border-gray-700/50 bg-surface-2/50 px-2 py-1 tabular-nums">
-                {typeLabel(kind)}: {data.counts_by_type[kind] ?? 0}
-              </li>
-            ))}
-            {HORIZONS.map((days) => {
-              const samples = TYPES.reduce(
-                (sum, kind) => sum + (data.summary[kind]?.[String(days)]?.samples ?? 0),
-                0,
-              );
-              return (
-                <li key={days} className="rounded-md border border-gray-700/50 bg-surface-2/50 px-2 py-1 tabular-nums">
-                  {t('research.decisionLedger.matured', { days, samples })}
-                </li>
-              );
-            })}
-          </ul>
+          <div className="mt-3 space-y-1 border-y border-gray-800 py-2 text-xs tabular-nums text-gray-300">
+            <ul className="flex flex-wrap gap-x-3 gap-y-1">
+              {TYPES.map((kind) => (
+                <li key={kind}>{typeLabel(kind)}: {data.counts_by_type[kind] ?? 0}</li>
+              ))}
+            </ul>
+            <ul className="flex flex-wrap gap-x-3 gap-y-1 text-gray-400">
+              {HORIZONS.map((days) => {
+                const samples = TYPES.reduce(
+                  (sum, kind) => sum + (data.summary[kind]?.[String(days)]?.samples ?? 0),
+                  0,
+                );
+                return <li key={days}>{t('research.decisionLedger.matured', { days, samples })}</li>;
+              })}
+            </ul>
+          </div>
           {data.status === 'pending' && data.first_maturity_date ? (
             <p className="mt-3 text-sm text-gray-300">
               {t('research.decisionLedger.pending', {
@@ -148,21 +147,28 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
             {data.entries.map((entry) => (
               <li key={entry.id} className="py-2.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <Link
-                    className="inline-flex min-h-11 items-center font-mono font-semibold text-teal-300 transition-colors hover:text-teal-200"
-                    href={`/research/${encodeURIComponent(entry.ticker)}`}
-                  >
-                    {entry.ticker}
-                  </Link>
-                  <span className="text-xs text-gray-400">
-                    {fmt.formatDate(entry.decision_date)} · {typeLabel(entry.decision_type)}
-                    {entry.source_status === 'draft' ? ` · ${t('research.decisionLedger.draft')}` : ''}
+                  <span className="flex w-full items-center gap-x-3 sm:w-auto">
+                    <Link
+                      className="inline-flex min-h-11 min-w-11 items-center font-mono font-semibold text-teal-300 transition-colors hover:text-teal-200"
+                      href={`/research/${encodeURIComponent(entry.ticker)}`}
+                    >
+                      {entry.ticker}
+                    </Link>
+                    <span className="text-xs text-gray-400">
+                      {fmt.formatDate(entry.decision_date)} · {typeLabel(entry.decision_type)}
+                      {entry.source_status === 'draft' ? ` · ${t('research.decisionLedger.draft')}` : ''}
+                    </span>
                   </span>
                   <span className="font-medium text-gray-100">{stanceLabel(entry.stance)}</span>
-                  <span className="text-xs tabular-nums text-gray-400">
-                    {t('research.decisionLedger.conviction', { value: pct(entry.conviction) })}
-                  </span>
-                  <span className="ml-auto flex flex-wrap gap-1.5 text-xs tabular-nums">
+                  {entry.conviction != null ? (
+                    <span className="text-xs tabular-nums text-gray-400">
+                      {t('research.decisionLedger.conviction', { value: pct(entry.conviction) })}
+                    </span>
+                  ) : null}
+                  <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums md:ml-auto">
+                    <span className="basis-full text-gray-400 md:basis-auto">
+                      {t('research.decisionLedger.excessHint', { benchmark: entry.benchmark_ticker })}
+                    </span>
                     {HORIZONS.map((days) => {
                       const ev = evaluationOf(entry, days);
                       const matured = ev?.status === 'matured';
@@ -170,11 +176,7 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                         ? `${days}d: ${pct(ev?.excess_return, true)}`
                         : `${days}d: ${fmt.na}`;
                       return (
-                        <span
-                          key={days}
-                          className="rounded-md border border-gray-700/50 bg-surface-2/50 px-2 py-1 text-gray-300"
-                          title={matured ? t('research.decisionLedger.excessHint', { benchmark: entry.benchmark_ticker }) : undefined}
-                        >
+                        <span key={days} className="text-gray-200">
                           {value}
                         </span>
                       );
@@ -182,18 +184,19 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                   </span>
                 </div>
                 <details>
-                  <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-teal-300">
+                  <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-300">
                     {t('research.decisionLedger.detail')}
+                    <span className="sr-only">: {entry.ticker}, {fmt.formatDate(entry.decision_date)}, {typeLabel(entry.decision_type)}</span>
                   </summary>
                   <div className="space-y-2 pb-2 text-sm leading-6 text-gray-300">
-                    {entry.price_at_decision !== null ? (
+                    {entry.price_at_decision != null ? (
                       <p className="tabular-nums">
                         {t('research.decisionLedger.price', {
                           price: fmt.formatNumber(entry.price_at_decision, { maximumFractionDigits: 2 }),
                           currency: entry.price_currency ?? '',
                           benchmark: entry.benchmark_ticker,
                           benchmarkPrice:
-                            entry.benchmark_price_at_decision !== null
+                            entry.benchmark_price_at_decision != null
                               ? fmt.formatNumber(entry.benchmark_price_at_decision, { maximumFractionDigits: 2 })
                               : fmt.na,
                         })}
@@ -221,16 +224,28 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                         <p className="font-medium text-gray-100">{t('research.decisionLedger.citations')}</p>
                         <ul className="list-disc pl-5">
                           {entry.citations.map((cite, index) => {
-                            const title = String(cite.title || cite.url || cite.source || '');
-                            const url = typeof cite.url === 'string' && cite.url.startsWith('http') ? cite.url : null;
+                            const rawUrl = typeof cite.url === 'string' ? cite.url.trim() : '';
+                            const url = factSourceUrl(rawUrl);
+                            const title = typeof cite.title === 'string' ? cite.title.trim() : '';
+                            const source = typeof cite.source === 'string' ? cite.source.trim() : '';
+                            // Las citas sin título pueden traer una URL de cientos de caracteres.
+                            // Conservar el destino completo, no usarlo como etiqueta de la ficha.
+                            const label = (title && title !== rawUrl ? title : source) || (url && new URL(url).hostname);
+                            if (!label) return null;
                             return (
-                              <li key={`${title}-${index}`}>
+                              <li key={`${label}-${index}`}>
                                 {url ? (
-                                  <a className="text-teal-300 underline-offset-2 hover:underline" href={url} rel="noreferrer" target="_blank">
-                                    {title}
+                                  <a
+                                    className="inline-flex min-h-11 min-w-11 max-w-full items-center text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                                    href={url}
+                                    aria-label={`${label}, ${entry.ticker}, ${fmt.formatDate(entry.decision_date)}, ${t('research.decisionLedger.citations')} ${index + 1}`}
+                                    rel="noopener noreferrer"
+                                    target="_blank"
+                                  >
+                                    {label}
                                   </a>
                                 ) : (
-                                  title
+                                  label
                                 )}
                               </li>
                             );
