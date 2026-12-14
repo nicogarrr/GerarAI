@@ -27,7 +27,13 @@ type AvailabilitySnapshot = {
 };
 
 export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabilityBlocks) {
-    const [snapshot, setSnapshot] = useState<AvailabilitySnapshot | null>(null);
+    // Reapertura inmediata: un bloqueo ya confirmado en esta sesión (p. ej.
+    // la pausa por cuota) se pinta en el primer render, sin pasar por
+    // «comprobando» mientras se relee el estado en segundo plano.
+    const [snapshot, setSnapshot] = useState<AvailabilitySnapshot | null>(() => {
+        const retained = sharedBlocks?.get(feature);
+        return retained ? { feature, status: retained, failed: false, checking: true, completedCheck: null } : null;
+    });
     const localBlocks = useRef<AiAvailabilityBlocks>(new Map());
     const request = useRef(0);
     const refreshStatus = useCallback(async (): Promise<AvailabilityCheck> => {

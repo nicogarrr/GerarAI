@@ -323,4 +323,13 @@ describe('cuota larga y avisos no idénticos (14-dic-2026)', () => {
         expect(screen.getByText(/Vuelve en 1 hora/)).toBeInTheDocument();
         expect(screen.getByText(/Vuelve en 2 horas/)).toBeInTheDocument();
     });
+    it('reapertura con pausa ya conocida: se pinta al instante, sin «comprobando»', () => {
+        m.get.mockReturnValue(new Promise(() => undefined));
+        const blocks: AiAvailabilityBlocks = new Map([['chat', { ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 86400, resets_at: '2999-12-25T00:00:00Z' } as never]]);
+        render(<Demo blocks={blocks} failFastQuota />);
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/IA en pausa/);
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/25 dic/);
+        expect(screen.queryByText(/Comprobando/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
+    });
 });

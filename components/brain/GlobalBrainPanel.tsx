@@ -926,6 +926,11 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     <>
                         <AiAvailabilityNotice availability={availability} dedupePriority={1} failFastQuota={!chatModel} />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
+                        {!knowledge && (quotaBlocked || availability.status?.state === 'paused') ? (
+                            <Link href="/knowledge" onClick={closePanel} className="inline-flex min-h-11 w-full items-center text-sm text-indigo-200 underline underline-offset-2 hover:text-indigo-100">
+                                {t('brain.panel.libraryAlternative')}
+                            </Link>
+                        ) : null}
                     </>
                 )}
                 <form

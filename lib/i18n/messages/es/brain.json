@@ -194,6 +194,7 @@
     "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)",
     "sendDisabledEmpty": "Escribe una pregunta para enviarla.",
     "knowledgePausedNote": "Síntesis no disponible (cuota en pausa): recibirás los fragmentos literales de la biblioteca con sus citas.",
+    "libraryAlternative": "Mientras tanto, la Biblioteca responde con fragmentos y citas sin gastar cuota.",
     "tableAria": "Tabla"
   },
   "suggested": {

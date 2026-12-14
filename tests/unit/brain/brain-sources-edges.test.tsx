@@ -25,6 +25,13 @@ describe('BrainSources: la fuente lleva a su origen y declara su página', () =>
         expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     });
 
+    it('fuente interna de la Biblioteca: misma pestaña, sin _blank', () => {
+        view([{ ...base, url: '/knowledge?document=1' }]);
+        const link = screen.getByRole('link', { name: /Carta 2021/ });
+        expect(link.getAttribute('href')).toBe('/knowledge?document=1');
+        expect(link.getAttribute('target')).toBeNull();
+    });
+
     it('fuente sin URL: texto, nunca un enlace roto', () => {
         view([base]);
         expect(screen.queryByRole('link', { name: 'Carta 2021' })).toBeNull();
