@@ -113,7 +113,12 @@
        ilegible sobre el rojo. */
     --destructive-foreground: oklch(1 0 0);
     --border: oklch(1 0 0 / 8%);
-    --input: oklch(1 0 0 / 8%);
+    /* Borde de control (input/select/textarea de shadcn): blanco al 8 %
+       daba ~1,2:1 sobre el fondo y el campo no se identificaba sin su
+       etiqueta (WCAG 2.2 SC 1.4.11 pide 3:1). #71717a da 4,09:1 sobre
+       surface-0 y 3,67:1 sobre surface-2. --border sigue tenue: es
+       separador decorativo, no identifica controles. */
+    --input: #71717a;
     --ring: #14b8a6;
     --chart-1: oklch(0.488 0.243 264.376);
     --chart-2: oklch(0.696 0.17 162.48);
@@ -156,6 +161,11 @@
     --color-surface-1: #101010;
     --color-surface-2: #18181b;
     --color-surface-overlay: rgb(24 24 27 / 0.5);
+    /* Borde que identifica un control (campo, boton outline): 3:1+
+       sobre cualquier superficie (WCAG 2.2 SC 1.4.11). gray-600
+       (#3f3f46) da 1,89:1 y gray-700 1,33:1: sirven de separador,
+       no de borde de campo. */
+    --color-border-strong: #71717a;
 
     /* Estados semanticos. El acento teal se reserva a acciones y datos
      * positivos; el rojo nunca es decoracion. El amarillo salio de la app
@@ -172,12 +182,17 @@
     --color-amber-200: #e4e4e7;
     --color-amber-300: #d4d4d8;
     --color-amber-400: #a1a1aa;
-    --color-amber-500: #71717a;
-    --color-amber-600: #52525b;
-    --color-amber-700: #3f3f46;
-    --color-amber-800: #27272a;
-    --color-amber-900: #18181b;
-    --color-amber-950: #101010;
+    /* La neutralizacion anterior dejaba amber-500 en #71717a (4,09:1
+       sobre surface-0, 3,67:1 sobre surface-2: texto normal por debajo
+       de AA) y amber-600 en 2,56:1. La rampa sube un paso: 500 es tinta
+       AA (5,9:1 / 5,3:1), 600 sirve de tinta grande y de fondo con
+       blanco encima (4,8:1), y 700+ quedan como superficies. */
+    --color-amber-500: #8b8b93;
+    --color-amber-600: #71717a;
+    --color-amber-700: #52525b;
+    --color-amber-800: #3f3f46;
+    --color-amber-900: #27272a;
+    --color-amber-950: #18181b;
     --color-bad: #fca5a5; /* red-300 */
     --color-info: #93c5fd; /* blue-300 */
 
@@ -185,7 +200,7 @@
     --color-blue-600: #6366f1;
     --color-yellow-300: #d4d4d8; /* neutralizado: amarillo fuera */
     --color-yellow-400: #a1a1aa;
-    --color-yellow-500: #71717a;
+    --color-yellow-500: #8b8b93; /* misma rampa que amber: tinta AA */
     --color-yellow-950: #101010;
     --color-teal-400: #14b8a6;
     --color-teal-500: #0d9488;
@@ -291,6 +306,12 @@
     /* Las anclas no deben quedar debajo del header sticky al navegar. */
     html {
         scroll-padding-top: calc(var(--shell-top) + 1rem);
+        /* Reserva el hueco de la barra de scroll siempre: sin esto, abrir
+           un dialogo (que bloquea el scroll del body) o pasar de una
+           pagina corta a una larga desplaza todo el contenido ~15 px en
+           escritorio (CLS en cada apertura de paleta/menu). En movil la
+           barra es overlay y no reserva nada. */
+        scrollbar-gutter: stable;
     }
 
     /* Cuando el aviso de "sin conexion" esta visible, la zona pegajosa crece y
@@ -402,7 +423,11 @@
      * variable, asi que el desfase de 4-5px que antes escondia el borde
      * superior del sidebar bajo el header no puede volver a aparecer. */
     .header {
-        @apply z-50 flex h-[var(--header-h)] w-full items-center border-b border-gray-700/60 bg-gray-900/85 backdrop-blur-xl;
+        /* blur-sm y fondo casi opaco: backdrop-blur-xl sobre una cabecera
+         pegajosa repinta el desenfoque de todo el ancho en cada frame
+         de scroll, en todas las paginas (coste en movil). Con bg al
+         92 % el aspecto es el mismo y el radio cae de 24 a 4 px. */
+        @apply z-50 flex h-[var(--header-h)] w-full items-center border-b border-gray-700/60 bg-gray-900/92 backdrop-blur-sm;
     }
     /* La zona pegajosa empieza DEBAJO del notch/isla (viewport-fit=cover).
      * Sin este padding el header de 56 px quedaba entero bajo la barra de
@@ -481,16 +506,16 @@
         @apply text-sm font-medium text-gray-400;
     }
     .form-input {
-        @apply h-12 px-4 py-3 text-white text-base placeholder:text-gray-500 border border-gray-600 bg-gray-800/50 rounded-lg focus:!border-teal-400 focus:!bg-gray-800 focus:ring-0 transition-colors duration-200;
+        @apply h-12 px-4 py-3 text-white text-base placeholder:text-gray-500 border border-border-strong bg-gray-800/50 rounded-lg focus:!border-teal-400 focus:!bg-gray-800 focus:ring-0 transition-colors duration-200;
     }
     .select-trigger {
-        @apply w-full !h-12 px-4 py-3 text-base border border-gray-600 bg-gray-800/50 text-white rounded-lg focus:!border-teal-400 focus:!bg-gray-800 focus:ring-0 transition-colors duration-200;
+        @apply w-full !h-12 px-4 py-3 text-base border border-border-strong bg-gray-800/50 text-white rounded-lg focus:!border-teal-400 focus:!bg-gray-800 focus:ring-0 transition-colors duration-200;
     }
     .country-select-trigger {
-        @apply h-12 px-4 py-3 text-base w-full justify-between font-normal border border-gray-600 bg-gray-800/50 text-gray-400 rounded-lg focus:!border-teal-400 focus:!bg-gray-800 focus:ring-0 transition-colors duration-200;
+        @apply h-12 px-4 py-3 text-base w-full justify-between font-normal border border-border-strong bg-gray-800/50 text-gray-400 rounded-lg focus:!border-teal-400 focus:!bg-gray-800 focus:ring-0 transition-colors duration-200;
     }
     .country-select-input {
-        @apply !bg-gray-800 text-gray-400 border-0 border-b border-gray-600 rounded-none focus:ring-0 placeholder:text-gray-500;
+        @apply !bg-gray-800 text-gray-400 border-0 border-b border-border-strong rounded-none focus:ring-0 placeholder:text-gray-500;
     }
     .country-select-empty {
         @apply text-gray-500 py-6 text-center !bg-gray-800;
@@ -511,7 +536,7 @@
      * dvh para que el conjunto nunca supere el viewport.
      */
     .search-dialog {
-        @apply !bg-surface-1/95 backdrop-blur-xl sm:min-w-[560px] lg:min-w-[720px] border-gray-700/70 fixed top-[calc(8dvh+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 translate-y-0;
+        @apply !bg-surface-1/95 backdrop-blur-sm sm:min-w-[560px] lg:min-w-[720px] border-gray-700/70 fixed top-[calc(8dvh+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 translate-y-0;
     }
     /* Solo la paleta global. Campo y cierre tienen zonas independientes:
        el botón ya no flota sobre el texto o su anillo de foco. */
@@ -675,6 +700,7 @@
        WCAG 2.5.8 los exceptua y forzarles 44 px romperia el texto. */
     a[class*="inline-flex"] {
         min-height: 44px;
+        min-width: 44px;
     }
 
     /* El label que envuelve checkbox/radio ES el objetivo tactil; si el
@@ -882,5 +908,62 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+}
+
+/*
+ * Contraste forzado (Windows High Contrast / forced-colors): el sistema
+ * sustituye la paleta y elimina sombras, asi que el anillo de foco por
+ * box-shadow de Button/Input desaparece y el indicador de pagina actual
+ * (barra teal con ::before, fondo de superficie) deja de verse. Se
+ * repone con colores del sistema, que es lo que el modo espera.
+ */
+@media (forced-colors: active) {
+    :focus-visible {
+        outline: 2px solid Highlight !important;
+        outline-offset: 2px;
+    }
+    /* Controles identificables sin depender del fondo de superficie. */
+    button,
+    input,
+    select,
+    textarea,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"] {
+        border: 1px solid ButtonText;
+    }
+    /* Pagina actual y seleccion: el color de marca ya no distingue. */
+    [aria-current="page"],
+    [aria-current="true"],
+    [aria-selected="true"] {
+        outline: 1px solid Highlight;
+        outline-offset: -1px;
+    }
+    .skip-link:focus {
+        background: Canvas;
+        color: LinkText;
+        border: 1px solid LinkText;
+    }
+}
+
+/*
+ * Mas contraste cuando el sistema lo pide (prefers-contrast: more): la
+ * tinta secundaria sube a principal, los separadores se hacen visibles
+ * y el foco engorda. Las utilidades leen las variables de @theme, asi
+ * que redefinirlas aqui recolorea toda la app sin tocar componentes.
+ */
+@media (prefers-contrast: more) {
+    :root {
+        --color-gray-500: #d4d4d8;
+        --color-warn: #d4d4d8;
+        --muted-foreground: #d4d4d8;
+        --border: rgb(255 255 255 / 0.35);
+        --input: #a1a1aa;
+        --color-border-strong: #a1a1aa;
+    }
+    :focus-visible {
+        outline-width: 3px;
     }
 }
