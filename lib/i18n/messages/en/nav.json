@@ -47,7 +47,8 @@
     "trackRecord": "How we did",
     "cripto": "Crypto",
     "whatIf": "What-If simulator",
-    "recomendaciones": "Recommendations"
+    "recomendaciones": "Recommendations",
+    "comparador": "Comparator"
   },
   "descriptions": {
     "screener": "Explore companies by sector and manage your saved filters, with coverage and ranking.",
@@ -60,7 +61,8 @@
     "cuellos": "Data in short supply, and companies that could provide it.",
     "calendarioMacro": "FOMC, CPI and jobs, plus summaries of your 8‑Ks.",
     "cripto": "Crypto sentiment and market data with source and reading time.",
-    "recomendaciones": "What to study today: verdict, score and confidence for your portfolio and watchlist."
+    "recomendaciones": "What to study today: verdict, score and confidence for your portfolio and watchlist.",
+    "comparador": "Up to four companies side by side, with search favorites and recent stocks."
   },
   "subroutes": {
     "foro": "Forum",
