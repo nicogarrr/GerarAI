@@ -32,8 +32,8 @@ function FilaExtremo({ quote, nombre, pct }: { quote: LiveQuote; nombre: string;
 /**
  * Pantalla «Hoy»: pulso agregado de los índices que /mercados ya
  * cotiza (misma acción y misma caché; ninguna petición extra al
- * proveedor). Tras `PULSO_HOY_ENABLED=1`, apagada por defecto: sin el
- * flag la ruta no existe para el usuario.
+ * proveedor). Encendida por defecto y enlazada en el hub Mercados;
+ * apagado de emergencia con `PULSO_HOY_ENABLED=0`.
  */
 export default async function HoyPage() {
     if (!isHoyPulsoEnabled()) notFound();
