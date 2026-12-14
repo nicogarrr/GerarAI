@@ -23,7 +23,7 @@ export default function PortfolioScores({ scores }: PortfolioScoresProps) {
         { label: ti('portfolio.scores.quality'), value: scores.quality, icon: Shield, color: 'text-purple-400' },
         { label: ti('portfolio.scores.growth'), value: scores.growth, icon: TrendingUp, color: 'text-blue-400' },
         { label: ti('portfolio.scores.value'), value: scores.value, icon: CircleDollarSign, color: 'text-green-400' },
-        { label: ti('portfolio.scores.dividend'), value: scores.dividend, icon: Coins, color: 'text-yellow-400' },
+        { label: ti('portfolio.scores.dividend'), value: scores.dividend, icon: Coins, color: 'text-gray-500' },
         { label: ti('portfolio.scoresExtra.cumulativeReturn'), value: scores.cagr3y, icon: Percent, color: 'text-teal-400', isPercent: true },
     ];
     const missing = scoreItems.filter((item) => item.value == null).map((item) => item.label);
