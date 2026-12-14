@@ -7,7 +7,7 @@ import type { ProviderQuotePayload } from '@/lib/market/quote-freshness';
 import { researchRequest } from '@/lib/research/client';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import { getFairValueReading, getScreenerStocksReal, type FairValueSource } from '@/lib/actions/screener.actions';
-import { DCF_MIN_UPSIDE_PCT } from '@/lib/overview/dcf-candidates';
+import { DCF_MIN_UPSIDE_PCT, selectDcfCandidates } from '@/lib/overview/dcf-candidates';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import type { ServerTimer } from '@/lib/home/server-timing';
 import { WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
@@ -225,10 +225,8 @@ export async function getHomeOpportunities(params: {
         limit: params.limit,
     });
     // Se prueban primero las candidatas con fundamentales persistidos (sin ellos
-    // el DCF no es calculable); orden estable dentro de cada grupo.
-    const withFundamentals = screener.filter((row) => row.has_fundamentals).map((row) => row.symbol);
-    const withoutFundamentals = screener.filter((row) => !row.has_fundamentals).map((row) => row.symbol);
-    const candidates = [...withFundamentals, ...withoutFundamentals].slice(0, params.candidateLimit);
+    // el DCF no es calculable); orden estable y sin símbolos duplicados.
+    const candidates = selectDcfCandidates(screener, params.candidateLimit);
     const probeQuotes = await fetchProbeQuotes(candidates);
     return mapPool(candidates, SERVER_CONCURRENCY, async (sym): Promise<HomeOpportunityProbe> => {
         try {
