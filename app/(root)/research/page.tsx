@@ -353,7 +353,7 @@ function CompanyCard({
                                               ? t('research.marginUnknownConvention')
                                               : t('research.marginMissing')}
                                     </Explained>
-                                ) : null}
+                                )}
                                 {thesis ? (
                                     <span className="text-xs text-gray-500">
                                         v{formatNumber(thesis.version, undefined, undefined, locale)} · {formatDate(thesis.created_at, undefined, undefined, locale)}
