@@ -106,6 +106,16 @@ describe('PortfolioTabs pestana desde la URL', () => {
         expect(screen.getByText('transactions-tab')).toBeInTheDocument();
     });
 
+    it('la pestaña Factores escribe ?tab=factores (etiqueta y URL coinciden)', async () => {
+        const spy = vi.spyOn(window.history, 'replaceState');
+        await renderTabs();
+        await act(async () => {
+            fireEvent.mouseDown(screen.getByRole('tab', { name: 'Factores' }));
+        });
+        expect(spy).toHaveBeenCalledWith(null, '', '/portfolio?tab=factores');
+        expect(selected()).toBe('Factores');
+    });
+
     it('el resumen de mercado tardío no se intercala antes del historial de movimientos', async () => {
         nav.params = new URLSearchParams({ tab: 'movimientos' });
         let finish!: (result: Awaited<TabsProps['moves']>) => void;
