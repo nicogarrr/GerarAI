@@ -26,8 +26,8 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
         news = await getNews(symbols);
     } catch {
         return (
-            <section aria-label={t('home.news.title')} className="w-full min-w-0 rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-center">
-                <p className="text-sm leading-6 text-amber-200">
+            <section aria-label={t('home.news.title')} className="w-full min-w-0 rounded-lg border border-gray-700/60 bg-gray-800/20 p-6 text-center">
+                <p className="text-sm leading-6 text-gray-300">
                     {t('home.news.error')}
                 </p>
                 {/* «Reintentar» recarga Inicio (vuelve a pedir las noticias). Antes
@@ -35,7 +35,7 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                     cambiaba de página. Enlace normal, no <Link>: la navegación
                     cliente a la misma URL puede servirse de la caché del router. */}
                 <a
-                    className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-amber-400/30 px-4 text-sm text-amber-200 transition-colors hover:text-amber-100"
+                    className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-gray-600/30 px-4 text-sm text-gray-300 transition-colors hover:text-gray-200"
                     href="/inicio"
                 >
                     <RefreshCcw aria-hidden="true" className="h-4 w-4" />
