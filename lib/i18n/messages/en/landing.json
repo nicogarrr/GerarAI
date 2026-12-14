@@ -94,7 +94,7 @@
     "access": {
       "kicker": "Access",
       "title": "Whatever your horizon, this is for you",
-      "body": "Intraday, short, medium or long term: GerarAI adapts to your profile with candles and alerts for the day to day, theses and valuation for the long run, and the same sourced evidence for everyone. Market data may be delayed depending on the source; the app shows the timestamp of every price and never sells it as real time when it is not.",
+      "body": "Intraday, short, medium or long term: GerarAI adapts to your profile with candles and alerts for the day to day, theses and valuation for the long run, and the same sourced evidence for everyone. Market data may be delayed depending on the source; the app shows the timestamp and delay of every price.",
       "methodology": "See what is inside",
       "note": "The access page shows whether sign-up is open or requires a request."
     }
@@ -346,7 +346,7 @@
       "title": "Limits you should know",
       "delay": {
         "title": "Delayed data",
-        "text": "Market data arrives with whatever delay each source declares; the app shows the timestamp of every price. It serves intraday, short, medium and long term, without faking real time when the source does not provide it."
+        "text": "Market data arrives with whatever delay each source declares; the app shows the timestamp of every price. It serves intraday, short, medium and long term, with the timestamp and delay of every price in view."
       },
       "coverage": {
         "title": "Partial coverage",
