@@ -409,6 +409,8 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
         "EDGAR_YAHOO_CONTRAST_ENABLED",
         "BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED",
         "DATA_LINEAGE_V2",
+        "CURVA_PAPER_ENABLED",
+        "OBJETIVOS_FIRE_ENABLED",
     )
     apagadas = (
         "VALUATION_ALERTS_ENABLED",
