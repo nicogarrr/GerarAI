@@ -66,6 +66,14 @@ export default function ServiceStatus({ initialStatus, initialComponents }: { in
     const dotFor = (state: Status | ComponentState) => state === 'ok' ? 'bg-teal-400'
         : state === 'degraded' ? 'bg-amber-400'
         : state === 'down' ? 'bg-red-400' : 'bg-gray-500';
+    // Claves explícitas (no dinámicas) para que check-i18n vea el uso.
+    const componentLabel = (key: (typeof COMPONENT_KEYS)[number]) => ({
+        web: t('help.status.components.web'),
+        engine: t('help.status.components.engine'),
+        database: t('help.status.components.database'),
+        schema: t('help.status.components.schema'),
+        scheduler: t('help.status.components.scheduler'),
+    })[key];
     const stateLabel = (state: ComponentState) => ({
         ok: t('help.status.stateOk'),
         degraded: t('help.status.stateDegraded'),
@@ -84,7 +92,7 @@ export default function ServiceStatus({ initialStatus, initialComponents }: { in
                     {COMPONENT_KEYS.map((key) => (
                         <li key={key} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                             <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotFor(components[key])}`} />
-                            <span className="font-medium text-gray-200">{t(`help.status.components.${key}`)}</span>
+                            <span className="font-medium text-gray-200">{componentLabel(key)}</span>
                             <span className="ml-auto text-gray-400">{stateLabel(components[key])}</span>
                         </li>
                     ))}
