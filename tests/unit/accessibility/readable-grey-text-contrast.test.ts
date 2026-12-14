@@ -124,7 +124,9 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
         fireEvent.click(info);
 
         fireEvent.mouseDown(screen.getByRole('tab', { name: ti('markets.live.tabs.accion') }));
-        readable(screen.getByText(ti('markets.live.groupEmpty')), 'el estado vacío de grupo');
+        // La pestaña se pide bajo demanda: el vacío aparece tras el intento
+        // fallido de carga, no en el primer render.
+        readable(await screen.findByText(ti('markets.live.groupEmpty')), 'el estado vacío de grupo');
     });
 
     it('SignInForm: el subtítulo 2FA y el botón de volver son legibles', () => {
