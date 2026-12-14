@@ -476,6 +476,27 @@ def test_backup_minio_copia_por_clave_no_el_volumen():
     assert "docker run" not in source
 
 
+def test_credenciales_objetos_por_entorno_no_por_argv():
+    # Precedencia del compose de produccion: OBJECT_STORAGE_* manda sobre
+    # Garage y sobre el MinIO legacy; sin entorno, defaults de desarrollo.
+    env = {
+        "MINIO_ROOT_USER": "legacy", "MINIO_ROOT_PASSWORD": "legacy-secret",
+        "GARAGE_ACCESS_KEY": "GKgarage", "GARAGE_SECRET_KEY": "garage-secret",
+        "OBJECT_STORAGE_ACCESS_KEY": "obj", "OBJECT_STORAGE_SECRET_KEY": "obj-secret",
+    }
+    assert _kit.object_storage_env_credentials(env) == ("obj", "obj-secret")
+    del env["OBJECT_STORAGE_ACCESS_KEY"], env["OBJECT_STORAGE_SECRET_KEY"]
+    assert _kit.object_storage_env_credentials(env) == ("GKgarage", "garage-secret")
+    assert _kit.object_storage_env_credentials({}) == ("portfolio", "portfoliosecret")
+    # Los parsers de backup/restore toman el secreto del entorno por defecto:
+    # pasarlo por argv lo expone en ps a cualquier usuario local.
+    for rel in ("scripts/backup/backup_minio.py", "scripts/backup/backup_all.py",
+                "scripts/restore/restore_minio.py", "scripts/restore/verify_restore.py"):
+        source = (DATA_ENGINE_ROOT / rel).read_text(encoding="utf-8")
+        assert "object_storage_env_credentials()" in source, rel
+        assert 'default="portfoliosecret"' not in source, rel
+
+
 def test_endpoint_minio_se_parsea_como_en_document_store():
     assert _kit.minio_endpoint_config("127.0.0.1:9002") == ("127.0.0.1:9002", False)
     assert _kit.minio_endpoint_config("https://minio:9000") == ("minio:9000", True)

@@ -7,6 +7,7 @@ todas las tablas de tenant con independencia de esta clasificacion.
 """
 
 import json
+from datetime import date
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from app.models import (
     DcaAlertSettings,
     EmailPreference,
     IBKRConnection,
+    RecommendationSnapshot,
     TelegramPreference,
     Tenant,
     ThesisInvestorFollow,
@@ -71,6 +73,11 @@ def test_settings_and_consents_travel_without_secrets_or_other_users(monkeypatch
         db.info["tenant_id"] = other.id
         db.add_all(
             [
+                RecommendationSnapshot(
+                    tenant_id=other.id, company_id=1, ticker="OTRA",
+                    snapshot_date=date(2026, 12, 13),
+                    verdict="evitar",
+                ),
                 DcaAlertSettings(tenant_id=other.id, up_min_level=4, down_max_level=4),
                 TelegramPreference(
                     tenant_id=other.id, user_id="other-user",
@@ -99,6 +106,13 @@ def test_settings_and_consents_travel_without_secrets_or_other_users(monkeypatch
         )
         db.add(watch_item)
         db.flush()
+        db.add(
+            RecommendationSnapshot(
+                tenant_id=tenant.id, company_id=company.id, ticker="ACME",
+                snapshot_date=date(2026, 12, 14),
+                verdict="estudiar", score=80,
+            )
+        )
         db.add(
             ThesisWatchEvent(
                 tenant_id=tenant.id, company_id=company.id,
@@ -154,6 +168,10 @@ def test_settings_and_consents_travel_without_secrets_or_other_users(monkeypatch
     assert data["thesis_watch_items"][0]["watch_key"] == "hito-1"
     assert data["thesis_watch_items"][0]["state"] == "en_curso"
     assert data["thesis_watch_events"][0]["decision"] == "mantener"
+    # Foto congelada de la recomendacion (0182): historico no recalculable
+    # del titular; la del otro tenant (OTRA) nunca viaja.
+    assert [row["ticker"] for row in data["recommendation_snapshots"]] == ["ACME"]
+    assert data["recommendation_snapshots"][0]["verdict"] == "estudiar"
     dumped = json.dumps(data)
     for forbidden in ("cipher-do-not-export", "h" * 64, "other-user", "token_hash",
                       "followed_user_id", "followed_tenant_id", "03:00"):

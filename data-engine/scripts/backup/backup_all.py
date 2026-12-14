@@ -29,6 +29,7 @@ from scripts.backup._kit import (  # noqa: E402
     FailClosedError,
     ManifestBuilder,
     new_backup_id,
+    object_storage_env_credentials,
     require,
 )
 
@@ -133,8 +134,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     group = parser.add_argument_group("minio")
     group.add_argument("--minio-endpoint", default="127.0.0.1:9002")
-    group.add_argument("--minio-access-key", default="portfolio")
-    group.add_argument("--minio-secret-key", default="portfoliosecret")
+    env_access, env_secret = object_storage_env_credentials()
+    group.add_argument("--minio-access-key", default=env_access)
+    group.add_argument(
+        "--minio-secret-key",
+        default=env_secret,
+        help="Por defecto, OBJECT_STORAGE_SECRET_KEY/GARAGE_SECRET_KEY del "
+        "entorno. No pasarlo por argv en produccion: es visible en ps.",
+    )
     group.add_argument("--minio-bucket", default="research")
     group.add_argument("--minio-transport", choices=("sdk", "mc"), default="sdk")
     group.add_argument("--minio-no-versioning", action="store_true")

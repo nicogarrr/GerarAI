@@ -42,6 +42,7 @@ from scripts.backup._kit import (  # noqa: E402
     ManifestBuilder,
     exit_with,
     minio_endpoint_config,
+    object_storage_env_credentials,
     redact,
     require,
     require_tool,
@@ -282,8 +283,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Backup verificado de MinIO (por objeto).")
     parser.add_argument("--out", required=True, help="Directorio de backup.")
     parser.add_argument("--endpoint", default="127.0.0.1:9002", help="host:port de MinIO.")
-    parser.add_argument("--access-key", default="portfolio")
-    parser.add_argument("--secret-key", default="portfoliosecret")
+    env_access, env_secret = object_storage_env_credentials()
+    parser.add_argument("--access-key", default=env_access)
+    parser.add_argument(
+        "--secret-key",
+        default=env_secret,
+        help="Por defecto, OBJECT_STORAGE_SECRET_KEY/GARAGE_SECRET_KEY del "
+        "entorno. No pasarlo por argv en produccion: es visible en ps.",
+    )
     parser.add_argument("--bucket", default="research")
     parser.add_argument("--kind", choices=("full", "incremental"), default="full")
     parser.add_argument("--transport", choices=("sdk", "mc"), default="sdk")

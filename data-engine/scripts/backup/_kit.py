@@ -602,6 +602,43 @@ def minio_endpoint_config(endpoint: str) -> tuple[str, bool]:
     return host, secure
 
 
+#: Variables de credencial del almacen de objetos, en orden de precedencia.
+#: Mismo mapeo que docker-compose.prod.yml (OBJECT_STORAGE_* manda, Garage y
+#: MinIO legacy despues). El secreto viaja por entorno, nunca por argv: los
+#: argumentos de un proceso son visibles para cualquier usuario local (ps).
+OBJECT_STORAGE_ACCESS_ENV = (
+    "OBJECT_STORAGE_ACCESS_KEY",
+    "GARAGE_ACCESS_KEY",
+    "MINIO_ACCESS_KEY",
+    "MINIO_ROOT_USER",
+)
+OBJECT_STORAGE_SECRET_ENV = (
+    "OBJECT_STORAGE_SECRET_KEY",
+    "GARAGE_SECRET_KEY",
+    "MINIO_SECRET_KEY",
+    "MINIO_ROOT_PASSWORD",
+)
+
+
+def object_storage_env_credentials(
+    environ: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
+    """`(access_key, secret_key)` del entorno; defaults solo de desarrollo.
+
+    Sin ninguna variable definida devuelve las credenciales del compose de
+    desarrollo (``portfolio``/``portfoliosecret``), que produccion rechaza en
+    el arranque de la app: un backup programado en la VM debe exportar las
+    variables reales y nunca pasar el secreto como argumento CLI.
+    """
+    env = os.environ if environ is None else environ
+    access = next((env[name] for name in OBJECT_STORAGE_ACCESS_ENV if env.get(name)), "portfolio")
+    secret = next(
+        (env[name] for name in OBJECT_STORAGE_SECRET_ENV if env.get(name)),
+        "portfoliosecret",
+    )
+    return access, secret
+
+
 def qdrant_base_url(url: str) -> str:
     return url.rstrip("/")
 
