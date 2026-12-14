@@ -474,6 +474,8 @@ interface TodayRow {
     href: string;
     external: boolean;
     extra?: string;
+    /** Severidad y fuente de la alerta, solo con titular/fuente que las respalde. */
+    meta?: string;
     /** Fecha, alcance y advertencias que dan contexto al dato. */
     note?: string;
 }
@@ -553,6 +555,12 @@ function TodayPriority({
         if (item) {
             const destination = alertCardDestination(item);
             const copy = alertCardCopy(item, t, locale);
+            const sourceLabel = alertSourceLabel(item);
+            // Misma regla que la tarjeta de Alertas: sin titular ni fuente
+            // no se llama «crítica» tampoco en la fila de decisión.
+            const severityLabel = (item.severity === 'critical' || item.severity === 'high') && (copy.sourceHeadline || sourceLabel)
+                ? t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')
+                : null;
             const noticeAt = [item.triggeredAt, item.createdAt].find(value => value && Date.parse(value) <= mountedAt);
             const dateNote = copy.dateSuffix ? null : noticeAt
                 ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
@@ -569,6 +577,8 @@ function TodayPriority({
                 headline: copy.sourceHeadline ?? (item.alert_type === 'daily_digest' && item.digest ? copy.summary : null),
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
+                meta: [severityLabel, sourceLabel ? t('home.opportunities.source', { label: sourceLabel }) : null]
+                    .filter(Boolean).join(' · ') || undefined,
                 extra: inDay > 0
                     ? t(inDay >= 3 ? 'home.changes.alerts24hAtLeast' : 'home.changes.alerts24h', { n: inDay })
                     : undefined,
@@ -731,6 +741,7 @@ function TodayPriority({
                                     <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
                                     <span className="shrink-0 whitespace-nowrap">{row.label}</span>
                                     {isDecision ? <span className="shrink-0 rounded-full border border-teal-500/40 px-2 text-sm font-semibold text-teal-200">{t('home.changes.decision')}</span> : null}
+                                    {row.meta ? <span className="shrink-0 rounded-full border border-gray-600/60 px-2 text-sm text-gray-300">{row.meta}</span> : null}
                                     {row.extra ? <span className="shrink-0 rounded-full bg-teal-950 px-2 text-sm tabular-nums text-teal-200">{row.extra}</span> : null}
                                 </span>
                                 <span className={`min-w-0 font-semibold wrap-anywhere tabular-nums group-hover:underline ${isDecision ? 'text-lg' : 'text-base'} ${row.tone ?? 'text-gray-100'}`}>{row.text}</span>
@@ -1172,6 +1183,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         {holdingSignals.signals !== null && holdingSignals.dcaFailed && holdingSignals.fairValuesFailed ? (
                             <p className="text-sm text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</p>
                         ) : null}
+                        {sortedHoldings.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {sortedHoldings
                                 .map((h) => (
@@ -1238,6 +1250,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                     </IntentLink>
                                 ))}
                         </div>
+                        ) : null}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0) ? (
                             // Qué dato falta y cómo completarlo, en la fila de
@@ -1261,7 +1274,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         </div>
                     </div>
                 ) : (
-                    <div className="text-center py-4">
+                    <div className="py-1 text-center">
                         <p className="text-sm text-gray-400">{t('home.portfolio.empty')}</p>
                         {/* Misma salida que la tarjeta gemela de watchlist y que /risk:
                             el alta vive en /portfolio (?anadir=1 la abre al llegar), así
