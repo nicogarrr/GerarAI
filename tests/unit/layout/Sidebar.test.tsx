@@ -110,4 +110,33 @@ describe('Sidebar (navegación de escritorio)', () => {
         expect(research).not.toHaveAttribute('title');
         expect(research.querySelector('span')).not.toBeNull();
     });
+
+    it('Ctrl+B y Cmd+B pliegan y despliegan el lateral y persisten la cookie', () => {
+        render(<Sidebar collapsed={false} />);
+        fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+        expect(screen.getByRole('complementary')).toHaveAttribute('data-collapsed', 'true');
+        expect(document.cookie).toContain('cavaai-sidebar-collapsed=1');
+        fireEvent.keyDown(window, { key: 'b', metaKey: true });
+        expect(screen.getByRole('complementary')).not.toHaveAttribute('data-collapsed');
+        expect(document.cookie).toContain('cavaai-sidebar-collapsed=0');
+    });
+
+    it('la tecla b sin modificador (o con Shift/Alt) no pliega el lateral', () => {
+        render(<Sidebar collapsed={false} />);
+        fireEvent.keyDown(window, { key: 'b' });
+        fireEvent.keyDown(window, { key: 'B', ctrlKey: true, shiftKey: true });
+        fireEvent.keyDown(window, { key: 'b', ctrlKey: true, altKey: true });
+        expect(screen.getByRole('complementary')).not.toHaveAttribute('data-collapsed');
+    });
+
+    it('Ctrl+B escribiendo en un campo no pliega el lateral', () => {
+        render(
+            <>
+                <Sidebar collapsed={false} />
+                <input aria-label="Buscar" />
+            </>,
+        );
+        fireEvent.keyDown(screen.getByRole('textbox', { name: 'Buscar' }), { key: 'b', ctrlKey: true });
+        expect(screen.getByRole('complementary')).not.toHaveAttribute('data-collapsed');
+    });
 });
