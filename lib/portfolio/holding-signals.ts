@@ -143,7 +143,7 @@ export function fairValueGapPercent(
     priceCurrency: string | null | undefined,
     fair: HoldingFairValue | null | undefined,
 ): number | null {
-    if (!fair || price == null || !(price > 0) || !Number.isFinite(price)) return null;
+    if (!fair || !(fair.value > 0) || !Number.isFinite(fair.value) || price == null || !(price > 0) || !Number.isFinite(price)) return null;
     // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Pasar a mayúsculas
     // igualaba 1.200 p con un valor justo de 15 £. El precio va a la unidad
     // mayor; un valor justo rotulado en una subunidad no se compara.
@@ -151,5 +151,10 @@ export function fairValueGapPercent(
     const fairUnit = chartPriceUnit(fair.currency);
     if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
     const major = price / quoteUnit.divisor;
+    // Banda de plausibilidad 0,2x-5x (la misma del motor y las tarjetas):
+    // fuera, el potencial no es señal (PRM +2.606 % a 27x encabezaba
+    // Inicio/cartera; AMD -89 % a 0,11x). No se recorta: no se publica.
+    const ratio = fair.value / major;
+    if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
     return ((fair.value - major) / major) * 100;
 }

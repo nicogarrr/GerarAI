@@ -129,3 +129,63 @@ def test_empresa_operativa_mantiene_ev_ventas(monkeypatch, db):
     out = vs._sector_fallback(db, _company(db, "XYZ"), object(), _insufficient("reit"), to_listing=None,
                               price_currency="USD", reporting_currency="USD")
     assert out["status"] == "partial"
+
+
+def _cross_con_pantalla(median, price_screen="ev_to_sales"):
+    cross = _cross(price_screen)
+    cross["screens"] = {price_screen: {"p25": median * 0.8, "median": median, "p75": median * 1.2,
+                                       "label": "EV/Ventas", "peer_median_multiple": 4.2,
+                                       "peer_set_size": 8}}
+    cross["provenance"] = {"fact_ids": [3], "periods": ["2026-09-30"]}
+    return cross
+
+
+@pytest.mark.parametrize("engine", ["pre_revenue", "standard_dcf"])
+def test_sin_cifra_respaldo_inferido_etiquetado(monkeypatch, db, engine):
+    """ASTS/RKLB/ONDS/KRKNF (quema/pre-ingresos) y CHTR/HIMS (DCF sin
+    inputs): pantalla saneada en banda = valor INFERIDO orientativo con
+    supuestos a la vista, nunca «No evaluable» mudo ni cifra oficial."""
+    monkeypatch.setattr(vs, "_relative_multiples_cross_check",
+                        lambda *a, **k: _cross_con_pantalla(55.0))
+    insufficient = _insufficient(engine)
+    insufficient["status"] = "quema_de_caja" if engine == "pre_revenue" else "insufficient_data"
+    out = vs._inferred_only_fallback(
+        db, _company(db, "ASTS"), _Ctx(50.0), insufficient, engine=engine,
+        to_listing=None, price_currency="USD", reporting_currency="USD",
+        listing_price=50.0)
+    assert out["status"] == "partial" and out["publishable"] is False
+    assert out["base_value"] == 55.0
+    assert "inferred_assumptions" in out["publication_blockers"]
+    assert out["trace"]["inferred_fallback"]["confidence"] == "baja"
+    assert any(item["metric"] == "valor_justo_inferido" for item in out["estimated_inputs"])
+
+
+@pytest.mark.parametrize("median", [3.05, 400.0])
+def test_sin_pantalla_en_banda_no_se_inventa_pre_revenue(monkeypatch, db, median):
+    """ASTS a 3,05 frente a 40,97 (0,07x) o una pantalla a 8x: fuera de
+    banda no hay cifra inventada; se sirve el N/D original con su motivo."""
+    monkeypatch.setattr(vs, "_relative_multiples_cross_check",
+                        lambda *a, **k: _cross_con_pantalla(median))
+    insufficient = _insufficient("pre_revenue")
+    out = vs._inferred_only_fallback(
+        db, _company(db, "RKLB"), _Ctx(40.97), insufficient, engine="pre_revenue",
+        to_listing=None, price_currency="USD", reporting_currency="USD",
+        listing_price=40.97)
+    assert out is insufficient
+
+
+def test_respaldo_usa_precio_de_listado_no_de_reporte(monkeypatch, db):
+    """BABA: pantallas escaladas a la divisa de listado (USD); el precio
+    del contexto va en divisa de reporte (CNY). Comparar contra el de
+    reporte rechazaba/aceptaba pantallas con error ~7x."""
+    cross = _cross("pe")
+    cross.update({"bear_value": 400.0, "base_value": 600.0, "bull_value": 800.0,
+                  "expected_value": 600.0, "margin_of_safety": 0.75, "peer_median": 369.0})
+    cross["screens"] = {"pb": {"p25": 120.0, "median": 150.0, "p75": 180.0, "label": "P/VC",
+                               "peer_median_multiple": 2.1, "peer_set_size": 7}}
+    monkeypatch.setattr(vs, "_relative_multiples_cross_check", lambda *a, **k: cross)
+    out = vs._sector_fallback(db, _company(db, "BABA"), _Ctx(1050.0), _insufficient("reit"),
+                              to_listing=0.14, price_currency="USD", reporting_currency="CNY",
+                              listing_price=150.0)
+    assert out["status"] == "partial" and out["base_value"] == 150.0
+    assert out["margin_of_safety"] == 0.0

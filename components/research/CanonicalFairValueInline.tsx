@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { fairValueLabelText, type FairValueSource } from '@/lib/portfolio/holding-signals';
 import { fairValueWarnings } from '@/lib/research/fair-value-warnings';
-import { valuationSummaryText } from '@/lib/research/valuation-summary';
+import { plausibleUpsidePct, valuationSummaryText } from '@/lib/research/valuation-summary';
 import { cn } from '@/lib/utils';
 
 export type CanonicalProvenance = 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
@@ -106,7 +106,9 @@ export function CanonicalFairValueInline({
       : unknownCurrencyText ?? formatNumber(value, { maximumFractionDigits: 2 })
     : emptyLabel ?? t('researchShared.canonicalFairValue.statusNoData');
 
-  const hasUpside = typeof upsidePct === 'number' && Number.isFinite(upsidePct);
+  // Defensa en la superficie: un potencial fuera de la banda 0,2x-5x
+  // ([-80 %, +400 %]) no se pinta aunque un llamador lo calcule sin guarda.
+  const hasUpside = plausibleUpsidePct(upsidePct) !== null;
   const formattedLabel = label ? valuationSummaryText(fairValueLabelText(label, locale), locale) : null;
   const dateText = asOf ? formatMarketDate(asOf) : t('researchShared.canonicalFairValue.noDate');
 
@@ -140,10 +142,10 @@ export function CanonicalFairValueInline({
           <span
             className={cn(
               'tabular-nums font-medium',
-              upsidePct >= 0 ? 'text-good' : 'text-bad',
+              (upsidePct ?? 0) >= 0 ? 'text-good' : 'text-bad',
             )}
           >
-            ({formatPercent(upsidePct, { fromRatio: false, digits: 1, signDisplay: 'always' })}
+            ({formatPercent(upsidePct ?? 0, { fromRatio: false, digits: 1, signDisplay: 'always' })}
             {upsideContextLabel ? (
               <span className="text-gray-500"> {upsideContextLabel}</span>
             ) : null}

@@ -100,6 +100,13 @@ describe('fairValueGapPercent', () => {
     ])('devuelve null con %s', (_e, price, currency) => {
         expect(fairValueGapPercent(price, currency, fair)).toBeNull();
     });
+    it('fuera de la banda 0,2x-5x no publica potencial (PRM +2.606 %, AMD a 0,11x)', () => {
+        expect(fairValueGapPercent(10, 'EUR', { ...fair, value: 270.6 })).toBeNull();
+        expect(fairValueGapPercent(100, 'EUR', { ...fair, value: 11 })).toBeNull();
+        // Bordes incluidos: 5x = +400 %, 0,2x = -80 %.
+        expect(fairValueGapPercent(10, 'EUR', { ...fair, value: 50 })).toBeCloseTo(400);
+        expect(fairValueGapPercent(50, 'EUR', { ...fair, value: 10 })).toBeCloseTo(-80);
+    });
     it('sin valor justo o sin divisa del valor justo: null', () => {
         expect(fairValueGapPercent(5, 'EUR', null)).toBeNull();
         expect(fairValueGapPercent(5, 'EUR', { ...fair, currency: null })).toBeNull();

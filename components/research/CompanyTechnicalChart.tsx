@@ -137,7 +137,11 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     // es la del tramo visible; sin tipo de cambio inventado no se pinta.
     const fairValue = eventData?.fairValue && eventData.fairValue.currency === visibleCurrency
         ? eventData.fairValue : null;
-    const fairDistance = fairValue ? targetDistancePercent(fairValue.value, lastClose) : null;
+    const fairDistanceRaw = fairValue ? targetDistancePercent(fairValue.value, lastClose) : null;
+    // Fuera de la banda 0,2x-5x la línea se dibuja sin %: un +2.606 % o un
+    // -89 % junto a la etiqueta no es una señal legible (PRM/AMD).
+    const fairDistance = fairDistanceRaw !== null && fairDistanceRaw >= -80 && fairDistanceRaw <= 400
+        ? fairDistanceRaw : null;
     const priceLines = useMemo(() => [
         ...(fairValue ? [fairValuePriceLine(fairValue.value, fairValue.label, fairDistance, t, fmt)] : []),
         ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),

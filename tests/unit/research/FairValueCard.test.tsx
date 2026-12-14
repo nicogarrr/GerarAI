@@ -235,6 +235,18 @@ describe('FairValueCard', () => {
             .toHaveTextContent('26,84 veces el precio');
     });
 
+    it('fuera de banda no pinta margen imposible y lo explica (AMD -779,5 %)', () => {
+        render(<FairValueCard reading={{ ...base, value: 11 }} ticker="AMD" livePrice={100} liveCurrency="USD" />);
+        expect(screen.queryByTestId('fair-value-margin')).toBeNull();
+        expect(screen.getByTestId('fair-value-margin-out-of-band')).toHaveTextContent('0,2x–5x');
+        expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent('-780');
+    });
+
+    it('dentro de banda acota el margen a ≤ -100 % (CRM -128 %)', () => {
+        render(<FairValueCard reading={{ ...base, value: 44 }} ticker="CRM" livePrice={100} liveCurrency="USD" />);
+        expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('≤ -100 %');
+    });
+
     it('sin aviso de banda no pinta la línea de plausibilidad', () => {
         render(<FairValueCard reading={base} ticker="TEST" />);
         expect(screen.queryByTestId('fair-value-plausibility-warning')).toBeNull();

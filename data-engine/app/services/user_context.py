@@ -136,9 +136,10 @@ MAX_FISCAL_ROWS = 5
 NEWS_WINDOW_DAYS = 14
 INSIDER_WINDOW_DAYS = 90
 DEFAULT_MAX_CHARS = 9000
-# Un V/P fuera de [0,1; 10] es casi siempre un desajuste de unidades (GBX vs
-# GBP, ADR vs acción ordinaria): el margen no se calcula y se dice por qué.
-_MOS_SANE_RATIO = 10.0
+# Un V/P fuera de la banda de plausibilidad del motor [0,2; 5] no es una
+# señal legible (AMD -779,5 % a 0,11x pasaba con la antigua [0,1; 10]):
+# el margen no se calcula y se dice por qué.
+_MOS_SANE_RATIO = 5.0
 _NO_DCA = "nivel DCA no disponible (el motor DCA aún no ha evaluado)"
 _DCA_LABELS = {
     4: "4X DCA",
@@ -193,6 +194,11 @@ def pct_es(fraction: float, digits: int = 1, *, signed: bool = False) -> str:
     if signed and fraction > 0:
         text = "+" + text
     return f"{text} %"
+
+
+def mos_pct_es(mos: float) -> str:
+    """Margen para mostrar: por debajo de -100 % se acota («≤ -100,0 %»)."""
+    return "≤ -100,0 %" if mos < -1 else pct_es(mos, signed=True)
 
 
 def money_es(value: float, currency: str | None, *, signed: bool = False) -> str:
@@ -438,7 +444,7 @@ def _priced_mos(
     cotización (Londres: GBp) y se pasa a la unidad mayor antes de compararlo
     con el valor justo; sin unidad verificable no hay precio; si la divisa
     del precio no casa con la del valor justo no hay margen; un V/P fuera de
-    [1/10; 10] es casi siempre un desajuste de unidades y tampoco hay margen.
+    [0,2; 5] (banda del motor) no se lee como señal y tampoco hay margen.
     ``price_state`` distingue «sin precio guardado» de «precio guardado sin
     unidad verificable», para que cada bloque diga lo que falta sin inventar.
     """
@@ -668,8 +674,8 @@ def _watchlist_block(
             parts.append("sin valor justo (ni tesis publicada ni motor)")
             parts_en.append("no fair value (neither a published thesis nor the engine)")
         if priced["mos"] is not None:
-            parts.append(f"margen de seguridad {pct_es(priced['mos'], signed=True)}")
-            parts_en.append(f"margin of safety {_pct_en(priced['mos'], signed=True)}")
+            parts.append(f"margen de seguridad {mos_pct_es(priced['mos'])}")
+            parts_en.append(f"margin of safety {chr(8804) + ' -100.0 %' if priced['mos'] < -1 else _pct_en(priced['mos'], signed=True)}")
             row["mos"] = priced["mos"]
         elif priced["mos_blocked"]:
             parts.append("margen no calculado: posible desajuste de unidades o divisa entre precio y valor")
@@ -913,7 +919,7 @@ def _candidate_line(
     else:
         parts.append("sin valor justo (ni tesis publicada ni motor)")
     if priced["mos"] is not None:
-        parts.append(f"margen de seguridad {pct_es(priced['mos'], signed=True)}")
+        parts.append(f"margen de seguridad {mos_pct_es(priced['mos'])}")
     elif priced["mos_blocked"]:
         parts.append("margen no calculado: posible desajuste de unidades o divisa entre precio y valor")
     parts.append(dca)

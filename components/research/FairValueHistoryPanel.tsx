@@ -1,6 +1,7 @@
 import { createFormatters, isValidCurrencyCode } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
+import { boundedSafetyMargin, plausibleSafetyMargin } from '@/lib/research/valuation-summary';
 import {
   buildFairValueHistory,
   type FairValueHistoryVersion,
@@ -34,6 +35,14 @@ export function FairValueHistoryPanel({
   const pct = (value: number | null) => value === null
     ? fmt.na
     : fmt.formatPercent(value, { digits: 1, signDisplay: 'always' });
+  // Margen de entonces: fuera de la banda 0,2x-5x no se lee como señal
+  // (N/D); dentro, ≤ -100 % acotado. El cambio entre versiones no se toca.
+  const marginPct = (value: number | null) => {
+    const plausible = plausibleSafetyMargin(value);
+    if (plausible === null) return fmt.na;
+    const bounded = boundedSafetyMargin(plausible);
+    return `${bounded.capped ? '≤ ' : ''}${pct(bounded.value)}`;
+  };
   const valid = points.filter((point) => point.value !== null);
   // Serie cronológica para la línea; con menos de dos cifras no hay línea
   // que dibujar y la tabla ya cuenta lo que hay.
@@ -113,7 +122,7 @@ export function FairValueHistoryPanel({
                       ) : null}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{money(point.price)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{pct(point.margin)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{marginPct(point.margin)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{pct(point.change)}</td>
                   </tr>
                 ))}

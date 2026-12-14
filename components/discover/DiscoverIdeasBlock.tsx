@@ -4,12 +4,13 @@ import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { getUnifiedProPicks } from '@/lib/actions/propicks-unified.actions';
 import { deriveUnifiedViewState, toOpportunityRow, type OpportunityRow } from '@/lib/propicks/unified';
 import { getFormat, getT } from '@/lib/i18n/server';
+import { boundedSafetyMargin, plausibleSafetyMargin } from '@/lib/research/valuation-summary';
 
 const MAIN_ELIGIBILITY = new Set<OpportunityRow['eligibility']>(['investigate', 'quality_waiting_price']);
 
 function compareIdeas(left: OpportunityRow, right: OpportunityRow): number {
-    const leftMargin = left.marginOfSafety ?? Number.NEGATIVE_INFINITY;
-    const rightMargin = right.marginOfSafety ?? Number.NEGATIVE_INFINITY;
+    const leftMargin = plausibleSafetyMargin(left.marginOfSafety) ?? Number.NEGATIVE_INFINITY;
+    const rightMargin = plausibleSafetyMargin(right.marginOfSafety) ?? Number.NEGATIVE_INFINITY;
     if (leftMargin !== rightMargin) return rightMargin - leftMargin;
     const leftQuality = left.qualityScore ?? Number.NEGATIVE_INFINITY;
     const rightQuality = right.qualityScore ?? Number.NEGATIVE_INFINITY;
@@ -92,9 +93,9 @@ export default async function DiscoverIdeasBlock() {
                             </div>
                             <div className="shrink-0 text-right text-sm">
                                 <p className="text-xl font-bold tabular-nums text-gray-100">
-                                    {row.marginOfSafety === null
+                                    {plausibleSafetyMargin(row.marginOfSafety) === null
                                         ? t('discover.ideas.missing')
-                                        : t('discover.ideas.margin', { pct: fmt.formatPercent(row.marginOfSafety, { digits: 1, signDisplay: 'always' }) })}
+                                        : t('discover.ideas.margin', { pct: `${boundedSafetyMargin(row.marginOfSafety as number).capped ? '≤ ' : ''}${fmt.formatPercent(boundedSafetyMargin(row.marginOfSafety as number).value, { digits: 1, signDisplay: 'always' })}` })}
                                 </p>
                                 <p className="mt-0.5 tabular-nums text-gray-400">
                                     {row.qualityScore === null

@@ -580,6 +580,7 @@ def _sector_fallback(
     to_listing: float | None,
     price_currency: str | None,
     reporting_currency: str | None,
+    listing_price: float | None = None,
 ) -> dict:
     """Respaldo ORIENTATIVO por multiplos de comparables cuando el motor
     sectorial (aseguradora, REIT, holding, banco...) no tiene sus datos.
@@ -636,7 +637,7 @@ def _sector_fallback(
         rescued = _inferred_screen_fallback(
             cross, insufficient, sector_engine=str(sector_engine),
             allowed=_EQUITY_LEVEL_MULTIPLES,
-            price=getattr(context, "current_price", None),
+            price=listing_price if listing_price is not None else getattr(context, "current_price", None),
             withheld_reason=withheld_trace["sector_engine_fallback_withheld"]["reason"],
         )
         if rescued is not None:
@@ -663,10 +664,13 @@ def _sector_fallback(
         # otra pantalla del mismo contraste puede dar un valor saneado.
         # Se sirve INFERIDO (confianza baja, supuestos y rango a la vista);
         # sin pantalla en banda se retiene como antes, con su motivo.
+        # En un motor consolidado (holding/banco/aseguradora/SOTP) solo
+        # pantallas sobre lo atribuible (PER/P-VC): rescatar con EV/EBITDA
+        # consolidado reintroduce el error de BN por la puerta de atrás.
         rescued = _inferred_screen_fallback(
             cross, insufficient, sector_engine=str(sector_engine),
-            allowed=None,
-            price=getattr(context, "current_price", None),
+            allowed=_EQUITY_LEVEL_MULTIPLES if sector_engine in _CONSOLIDATED_FLOW_ENGINES else None,
+            price=listing_price if listing_price is not None else getattr(context, "current_price", None),
             withheld_reason=withheld_trace["sector_engine_fallback_withheld"]["reason"],
         )
         if rescued is not None:
@@ -715,6 +719,66 @@ def _sector_fallback(
         },
     ]
     return result
+
+
+#: Motores sin respaldo sectorial que sí admiten el respaldo INFERIDO por
+#: pantalla saneada cuando no dan cifra: un DCF estándar sin inputs
+#: (CHTR/HIMS) o una quema de caja pre-ingresos sin margen objetivo con
+#: fuente (ASTS/RKLB/ONDS/KRKNF) no tienen por qué salir «No evaluable»
+#: si una pantalla de comparables con datos reales cae en banda. Solo la
+#: pantalla inferida etiquetada (confianza baja, supuestos a la vista),
+#: nunca el titular del contraste ni una cifra pre-revenue inventada:
+#: sin pantalla en 0,2x-3x el precio se sirve el N/D original con su motivo.
+_INFERRED_ONLY_ENGINES = frozenset({"standard_dcf", "pre_revenue"})
+
+
+def _inferred_only_fallback(
+    db: Session,
+    company: Company,
+    context: ValuationContext,
+    insufficient: dict,
+    *,
+    engine: str,
+    to_listing: float | None,
+    price_currency: str | None,
+    reporting_currency: str | None,
+    listing_price: float | None,
+) -> dict:
+    """Pantalla de múltiplos saneada como valor INFERIDO orientativo.
+
+    Reusa el contraste de comparables (hechos reales de pares) y solo
+    sirve la pantalla cuya mediana cae en 0,2x-3x el precio de listado;
+    el resultado sale ``publishable=False`` con bloqueos
+    ``sector_engine_fallback`` + ``inferred_assumptions`` y la traza de
+    supuestos de ``_inferred_screen_fallback``. Sin pantalla saneada,
+    el insuficiente original intacto.
+    """
+    if listing_price is None or listing_price <= 0:
+        return insufficient
+    cross = _relative_multiples_cross_check(
+        db,
+        company,
+        context,
+        resolved_engine="standard_dcf",
+        to_listing=to_listing,
+        price_currency=price_currency,
+        reporting_currency=reporting_currency,
+    )
+    if not isinstance(cross, dict) or cross.get("status") == "insufficient_data":
+        return insufficient
+    missing = list(insufficient.get("missing_inputs") or [])
+    rescued = _inferred_screen_fallback(
+        cross,
+        insufficient,
+        sector_engine=engine,
+        allowed=None,
+        price=listing_price,
+        withheld_reason=(
+            f"el motor {engine} no dio cifra"
+            + (f" (faltan: {', '.join(missing)})" if missing else "")
+        ),
+    )
+    return rescued if rescued is not None else insufficient
 
 
 def _relative_multiples_cross_check(
@@ -1188,6 +1252,27 @@ class ValuationService:
                 to_listing=currency_gate.get("reporting_to_listing"),
                 price_currency=value_currency,
                 reporting_currency=currency_gate.get("reporting_currency"),
+                listing_price=current_price if price_comparable else None,
+            )
+        elif (
+            currency_gate["status"] != "blocked"
+            and result.get("status") in ("insufficient_data", "quema_de_caja")
+            and _engine_that_ran(result, company) in _INFERRED_ONLY_ENGINES
+            and price_comparable
+        ):
+            # Sin cifra del DCF/pre-ingresos: pantalla saneada INFERIDA
+            # etiquetada antes que un «No evaluable» mudo; sin pantalla en
+            # banda, el N/D original con su motivo (nada inventado).
+            result = _inferred_only_fallback(
+                db,
+                company,
+                context,
+                result,
+                engine=_engine_that_ran(result, company),
+                to_listing=currency_gate.get("reporting_to_listing"),
+                price_currency=value_currency,
+                reporting_currency=currency_gate.get("reporting_currency"),
+                listing_price=current_price,
             )
         if not price_comparable:
             result["current_price"] = None
