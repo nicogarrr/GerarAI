@@ -42,14 +42,17 @@ test('métricas Finnhub solo para líneas US (nunca del ADR ni de un homónimo)'
     // duplicada ni /price-target); la condición que fija el guard se mantiene:
     // métricas Finnhub SOLO para líneas US, nunca del ADR ni de un homónimo.
     // r5-valor3: con su propio tope de lectura (lib/watchlist/read-budget); fuera de US, nada.
-    assert.match(action, /usListing\s*\?\s*withinBudget\(getStockValuationBasics\(normalized\), WATCHLIST_QUOTE_BUDGET_MS\)\s*:\s*Promise\.resolve\(\{ value: null, timedOut: false \}\)/);
+    // El perfil se pide únicamente en la línea US y cuando falta el nombre del master.
+    assert.match(action, /usListing && !basics\.name\?\.trim\(\)\s*\?\s*withinBudget\(getStockValuationBasics\(normalized\), WATCHLIST_QUOTE_BUDGET_MS\)\s*:\s*Promise\.resolve\(\{ value: null, timedOut: false \}\)/);
 });
 
 test('sin correspondencia validada: «sin datos», nunca el ticker desnudo', () => {
     // Sin línea validada no se cotiza nada (ni el gemelo US ni un sufijo
     // adivinado); solo se añaden las cifras propias del backend (cap/PER de su
     // base, que no dependen de la cotización: r5-valor2, AIR.PA 11-nov-2026).
-    assert.match(action, /if \(!quoteSymbol\) return withBackendMetrics\(base, await fetchBackendMetrics\(normalized\)\);/);
+    assert.match(action, /const backendMetrics = fetchBackendMetrics\(normalized\);/);
+    const guard = 'if (!quoteSymbol) return withBackendMetrics(base, await backendMetrics);';
+    assert.ok(action.includes(guard) && action.indexOf(guard) < action.indexOf('getStockQuote(quoteSymbol)'));
     const helper = action.slice(action.indexOf('function withBackendMetrics'), action.indexOf('export async function getWatchlistEntryData'));
     assert.ok(helper.length > 0 && !/getStockQuote|getStockValuationBasics/.test(helper), 'sin línea validada no se pide cotización ni métricas Finnhub');
     assert.match(helper, /price: null|\.\.\.base/);
@@ -63,7 +66,7 @@ test('la divisa visible la pone solo el master: nunca un USD inventado', () => {
 test('el market cap declara su divisa (formato multi-divisa con la divisa real)', () => {
     assert.equal(
         // A19 (#8164): divisa propia del cap con fallback a la de la linea.
-        page.match(/stock\.marketCap !== null \? formatMarketCap\(stock\.marketCap, stock\.marketCapCurrency \?\? stock\.currency\) : NA/g)?.length ?? 0,
+        page.match(/stock\.marketCap !== null \? formatMarketCap\(stock\.marketCap, stock\.marketCapCurrency \?\? stock\.currency\) : emptyCell\(\(\(\) => \{ const r = marketCapGapReason\(stock\);/g)?.length ?? 0,
         1,
         'fila única (tabla responsiva, 2026-11-14): valor con divisa real solo con dato; null es NA pelado',
     );

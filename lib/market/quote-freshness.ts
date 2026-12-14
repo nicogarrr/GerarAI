@@ -24,6 +24,10 @@
  * Modulo PURO: sin imports de servidor, para poder probarlo con node --test.
  */
 
+// @ts-expect-error TS5097: los guards de Node importan este módulo con strip-types.
+import { chartPriceUnit } from './chart-price-units.ts';
+import type { DatedChange } from './dated-change';
+
 export type QuoteKind = 'live' | 'close' | 'stale';
 
 const ET_ZONE = 'America/New_York';
@@ -229,6 +233,30 @@ function validCalendarDate(value: unknown): string | null {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
     const parsed = new Date(`${value}T00:00:00Z`);
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
+}
+
+/**
+ * Dos cierres del mismo ticker: la sesión del mercado manda, no la hora
+ * de ingesta. A igualdad gana el oficial con TODO su payload (también los
+ * null por split o falta de cierre previo). Nunca comparar unidades distintas.
+ * La cotización en vivo se conserva antes de entrar aquí.
+ */
+export function selectDatedClose(
+    close: DatedChange | undefined,
+    quote: { price: number | null; priceAsOf: string | null; currency: string | null } | null,
+): DatedChange | undefined {
+    if (!close || !Number.isFinite(close.price) || close.price <= 0) return undefined;
+    const day = validCalendarDate(close.date);
+    if (!day && close.date != null) return undefined;
+    if (quote?.price == null) return close;
+    const session = validCalendarDate(quote.priceAsOf);
+    if (!day || (session && day < session)) return undefined;
+    if (quote.currency) {
+        const current = chartPriceUnit(quote.currency);
+        const replacement = typeof close.currency === 'string' ? chartPriceUnit(close.currency) : null;
+        if (!current || !replacement || current.currency !== replacement.currency || current.divisor !== replacement.divisor) return undefined;
+    }
+    return close;
 }
 
 /** Yahoo daily close: use only the exact candle's date cd, never retrieval time. */

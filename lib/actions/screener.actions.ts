@@ -7,6 +7,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { formatNumber } from '@/lib/format';
 import { toCsvTable } from '@/lib/export/download-csv';
+import { classifyQuoteKind, selectDatedClose, sessionDateEt } from '@/lib/market/quote-freshness';
 import { fetchDatedChanges } from '@/lib/market/dated-change';
 import type { components } from '@/lib/research/openapi.generated';
 import type { EngineScreenResult, ScreenCriterion } from '@/lib/screener-types';
@@ -125,7 +126,14 @@ export const getScreenerStocksRealWithStatus = cache(
     // Precio, variación y fecha salen de los mismos cierres datados que Movers.
     const dated = await fetchDatedChanges(rows.map((row) => row.symbol));
     const mapped = rows.map((row) => {
-      const d = dated[row.symbol.toUpperCase()];
+      // Yahoo declara la fecha de mercado de la vela. Solo la cotización
+      // puntual de Finnhub (universo US) se fecha por su instante en Nueva York.
+      const stamp = row.priceTimestampKind === 'quote' && row.priceAsOf != null
+        && row.priceAsOf > 0 && row.priceAsOf <= Date.now() / 1000 ? row.priceAsOf : null;
+      if (stamp && classifyQuoteKind(stamp) === 'live') return row;
+      const d = selectDatedClose(dated[row.symbol.trim().toUpperCase()], {
+        price: row.price, currency: row.currency, priceAsOf: row.priceDate ?? (stamp ? sessionDateEt(stamp) : null),
+      });
       if (!d) return row;
       return {
         ...row,
@@ -135,6 +143,7 @@ export const getScreenerStocksRealWithStatus = cache(
         changePercent: d.changePercent,
         prevClose: d.previousClose,
         priceDate: d.date,
+        priceAsOf: null,
         priceSource: d.source,
         priceRegisteredAt: d.registeredAt,
       };

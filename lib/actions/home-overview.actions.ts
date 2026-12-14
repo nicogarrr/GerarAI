@@ -3,7 +3,7 @@
 import { getWatchlistEntryData, getWatchlistState } from '@/lib/actions/watchlist.actions';
 import { getResearchCompaniesBasics, getResearchCompanyBasics } from '@/lib/actions/market-workspace.actions';
 import { probeQuoteFromBackend, type ProbeQuote } from '@/lib/market/probe-quote';
-import type { ProviderQuotePayload } from '@/lib/market/quote-freshness';
+import { selectDatedClose, type ProviderQuotePayload } from '@/lib/market/quote-freshness';
 import { researchRequest } from '@/lib/research/client';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import { getFairValueReading, getScreenerStocksReal, type FairValueSource } from '@/lib/actions/screener.actions';
@@ -127,13 +127,10 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
         const basics = basicsList[index] ?? null;
         const result = entries[index];
         const entry = result.kind === 'read' ? result.entry : null;
-        // Misma regla que la página de watchlist: la cotización viva manda
-        // solo cuando es realmente 'live'; en cualquier otro caso manda el
-        // cierre datado etiquetado (CGEO.L: «Cierre 19 oct 0,00%» en inicio
-        // frente a «Cierre 16 oct -0,82%» en watchlist, 19 oct 2026).
-        const dated = entry && entry.priceKind === 'live'
-            ? undefined
-            : datedChanges[entry?.symbol ?? symbol] ?? datedChanges[item.symbol] ?? datedChanges[symbol];
+        // Mismo criterio que Seguimiento: nunca retroceder de sesión al
+        // recibir el lote de cierres, aunque se haya registrado más tarde.
+        const candidate = entry && entry.priceKind === 'live' ? undefined : datedChanges[symbol];
+        const dated = selectDatedClose(candidate, entry);
         if (dated) {
             const rawName = entry?.name ?? basics?.name ?? symbol;
             return {

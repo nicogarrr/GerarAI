@@ -104,6 +104,25 @@ describe('/watchlist con datos de entrada diferidos', () => {
     expect(text(resolved)).toContain('$100');
   });
 
+  it.each(['2026-11-20', null, '2026-13-40'])('un cierre %s no cambia el signo ni la referencia de la fila al llegar o al ordenar', async (date) => {
+    m.state.mockResolvedValue({ items: [{ symbol: 'MSFT', addedAt: new Date(0), analysis: null }], unavailable: false });
+    m.dated.mockResolvedValue({ MSFT: { price: 480, change: 5, changePercent: 1.05, previousClose: 475, currency: 'USD', date } });
+    m.entry.mockResolvedValue({ symbol: 'MSFT', name: 'Microsoft', exchange: 'NASDAQ', currency: 'USD',
+      price: 428.19, change: -11.72, changePercent: -2.66, previousClose: 439.91, marketCap: null, peRatio: null,
+      priceKind: 'close', priceAsOf: '2026-12-14', priceSource: 'Yahoo Finance', quoteSymbol: 'MSFT' });
+    const resolveStream = (el: El) => (el.type as (p: Record<string, unknown>) => Promise<unknown>)(el.props ?? {});
+    const row = await resolveStream(find(await renderPage(), 'EntryRowStream')[0]);
+    const streamed = await resolveStream(find(row, 'DatedRow')[0]);
+    const sorted = await WatchlistPage({ searchParams: Promise.resolve({ sort: 'change' }) });
+    for (const rendered of [text(streamed), text(sorted)]) {
+      expect(rendered).toContain('$428.19');
+      expect(rendered).toContain('watchlist.page.closeOn:2026-12-14');
+      expect(rendered).toContain('research.headerQuote.previousClose: $439.91');
+      expect(rendered).toContain('-2.66');
+      expect(rendered).not.toContain('$480');
+    }
+  });
+
   // Contrato de orden declarado (decisión de diseño, 2026-11-14): sin orden
   // por métrica las filas mantienen el orden de la watchlist (recientes primero)
   // y se repintan en el sitio; una fila sin precio YA NO se hunde al final.
