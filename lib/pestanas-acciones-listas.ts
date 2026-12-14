@@ -117,3 +117,13 @@ export function deserializarPestanas(texto: string | null): Pestana[] {
     }
     return resultado;
 }
+
+/** Quita un símbolo de una lista; la lista vacía se conserva para rellenarla. */
+export function quitarTicker(pestanas: Pestana[], id: string, ticker: string): Pestana[] {
+    const normalizado = normalizarTicker(ticker);
+    if (!normalizado) return pestanas;
+    return pestanas.map((p) => {
+        if (p.id !== id || p.tipo !== "lista") return p;
+        return { ...p, tickers: p.tickers.filter((t) => t !== normalizado) };
+    });
+}
