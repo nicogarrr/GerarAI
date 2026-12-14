@@ -9,14 +9,17 @@ describe('PortfolioScores', () => {
         render(<PortfolioScores scores={{ quality: null, growth: 55.5, value: null, dividend: null, cagr3y: null }} />);
         expect(screen.queryByText('sin datos')).not.toBeInTheDocument();
         expect(screen.queryByText('—')).not.toBeInTheDocument();
-        expect(screen.getByText('55,50')).toBeInTheDocument();
+        // La escala se lee en la propia cifra: entero sobre 100, sin
+        // decimales de falsa precisión ni «(banda)» sin explicar.
+        expect(screen.getByText(/56/)).toBeInTheDocument();
+        expect(screen.getByText('/100')).toBeInTheDocument();
+        expect(screen.queryByText(/banda/)).not.toBeInTheDocument();
         expect(screen.getByText(/Sin datos para: .*Retorno acumulado/)).toBeInTheDocument();
-        expect(screen.getByText(/Una puntuación sin datos no es un 0/)).toBeInTheDocument();
     });
 
     it('todos sin dato: un solo estado compacto honesto, no cinco N/D en serie', () => {
         render(<PortfolioScores scores={{ quality: null, growth: null, value: null, dividend: null, cagr3y: null }} />);
-        expect(screen.getByTestId('portfolio-scores-empty')).toHaveTextContent(/valoraciones diarias verificadas/);
+        expect(screen.getByTestId('portfolio-scores-empty')).toHaveTextContent(/sesiones verificadas/);
         expect(screen.queryByText('sin datos')).not.toBeInTheDocument();
         expect(screen.queryByText('—')).not.toBeInTheDocument();
     });
@@ -24,14 +27,24 @@ describe('PortfolioScores', () => {
     it('error de carga: se dice como error, no como historial sin verificar', () => {
         render(<PortfolioScores scores={{ quality: null, growth: null, value: null, dividend: null, cagr3y: null }} loadError="No se pudieron cargar los indicadores. Reintenta en unos segundos." />);
         expect(screen.getByTestId('portfolio-scores-empty')).toHaveTextContent(/No se pudieron cargar/);
-        expect(screen.queryByText(/valoraciones diarias verificadas/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/sesiones verificadas de la cartera/)).not.toBeInTheDocument();
     });
 
-    it('todos con dato: sin aviso de faltantes; 0 real se muestra como 0,00', () => {
+    it('todos con dato: sin aviso de faltantes; 0 real se muestra como 0/100', () => {
         render(<PortfolioScores scores={{ quality: 0, growth: 10, value: 20, dividend: 30, cagr3y: 12.345 }} />);
         expect(screen.queryByText(/Sin datos para/)).not.toBeInTheDocument();
-        expect(screen.getByText('0,00')).toBeInTheDocument();
+        expect(screen.getByText('0')).toBeInTheDocument();
+        expect(screen.getAllByText('/100')).toHaveLength(4);
         expect(document.body.textContent).toMatch(/12,35\s?%|12,34\s?%/);
+    });
+
+    it('historial corto: las tres bandas históricas faltan por una sola causa, con el avance real', () => {
+        render(<PortfolioScores scores={{ quality: null, growth: null, value: null, dividend: 40, cagr3y: 2.01, historyObservations: 2, historySnapshots: 3 }} />);
+        const note = screen.getByTestId('portfolio-scores-history-progress');
+        expect(note).toHaveTextContent(/Consistencia, Retorno, Resiliencia/);
+        expect(note).toHaveTextContent(/30 sesiones verificadas; hay 3 valoraciones y 2 observaciones/);
+        // Sin nombrarlas otra vez como ausencias sueltas.
+        expect(screen.queryByText(/Sin datos para/)).not.toBeInTheDocument();
     });
 });
 
