@@ -13,6 +13,7 @@ import {
     type SavedStock,
 } from "@/lib/search/saved-stocks";
 import { startSavedStocksSync } from "@/lib/search/saved-stocks-sync";
+import { startViewPrefsSync } from "@/lib/ui/view-prefs-sync";
 
 /**
  * Bandeja persistente del comparador: vive en el shell autenticado, así
@@ -32,9 +33,12 @@ export default function CompareTray() {
         const unsubscribe = subscribeSavedStocks(sync);
         // Favoritos/recientes/comparador siguen a la cuenta (P2.5).
         const stopSync = startSavedStocksSync();
+        // Columnas/filtros por vista también (P2.6).
+        const stopViewPrefsSync = startViewPrefsSync();
         return () => {
             unsubscribe();
             stopSync();
+            stopViewPrefsSync();
         };
     }, []);
 
