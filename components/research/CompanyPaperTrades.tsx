@@ -49,7 +49,7 @@ export function CompanyPaperTrades({ ticker, state, locale = DEFAULT_LOCALE }: {
     const panel = { description, title, id: 'paper-trading', tabIndex: -1, className: 'scroll-mt-24' };
     if (state === null || state.error) {
         return <Panel {...panel}>
-            <p className="text-sm text-amber-200" role="status">
+            <p className="text-sm text-gray-300" role="status">
                 {t('research.companyPaper.loadError')} {t('research.companyPaper.notMeaningNone')}
             </p>
         </Panel>;
