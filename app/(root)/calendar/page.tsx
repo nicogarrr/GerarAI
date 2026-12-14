@@ -95,13 +95,11 @@ export default async function CalendarPage({
             <PageHeader
                 kicker={ti('calendar.catalysts.kicker')}
                 title={ti('calendar.catalysts.headerTitle')}
-                descriptionMode="inline"
                 description={(
-                    // La descripción va dentro del <p> de PageHeader: su skeleton
-                    // tiene que ser un <span> (contenido de frase). Un <div> ahí
-                    // hace que el navegador cierre el <p> al parsear el HTML, el
-                    // DOM ya no casa con el de React y la hidratación fallaba
-                    // (React #418 en cada carga de /calendar).
+                    // La descripción larga va tras la viñeta (i) del título
+                    // (descriptionMode por defecto): bajo el título era un
+                    // bloque enorme en cada visita. El skeleton sigue siendo
+                    // un <span> de frase por si vuelve a modo inline.
                     <Suspense fallback={<span className="block h-4 w-72 max-w-full animate-pulse rounded-md bg-muted" />}>
                         <CalendarDescription calendarPromise={calendarPromise} />
                     </Suspense>
