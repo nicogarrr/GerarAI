@@ -17,8 +17,26 @@ from app.services.connectors.oecd_sdmx import OecdClient, OecdError
 from app.services.data_source_health import get_data_source_registry
 
 FX = Path(__file__).parent / "fixtures" / "oecd_2026_12_08"
+FX2 = Path(__file__).parent / "fixtures" / "oecd_2026_12_14"
 TODAY = date(2026, 12, 8)
 UNE = (FX / "une_m.json").read_text(encoding="utf-8")
+# Captura REAL del 2026-12-14: IPC interanual nacional, todos los articulos,
+# peticion exacta del servicio (lastNObservations=4, 6 paises).
+CPI = (FX2 / "cpi_yoy.json").read_text(encoding="utf-8")
+
+
+def _client_all():
+    """Cliente que sirve cada dataset por su dataflow."""
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "DF_IALFS_UNE_M" in url:
+            return httpx.Response(200, text=UNE)
+        if "DF_PRICES_ALL" in url:
+            return httpx.Response(200, text=CPI)
+        raise AssertionError(f"URL inesperada: {url}")
+
+    return _client(handler)
 
 
 @pytest.fixture(autouse=True)
@@ -41,6 +59,27 @@ def test_fixture_real_ultimos_meses():
     assert svc._ultimo_no_nulo(rows, "USA").value == 4.0
     assert svc._ultimo_no_nulo(rows, "MEX").value == 2.894772  # decimales publicados, sin redondear
     assert set(ultimos) == {"ESP", "USA", "DEU", "FRA", "GBR", "MEX"}
+
+
+def test_fixture_real_ipc_ultimos_meses():
+    rows = conn.parse_observations(json.loads(CPI))
+    esp = svc._ultimo_no_nulo(rows, "ESP")
+    assert esp is not None and esp.period == "2025-12" and esp.value == 2.924468
+    gbr = svc._ultimo_no_nulo(rows, "GBR")
+    assert gbr is not None and gbr.period == "2026-10" and gbr.value == 3.7
+    # [medido] MEX llega con mucho mas retraso que el resto: 2024-07.
+    mex = svc._ultimo_no_nulo(rows, "MEX")
+    assert mex is not None and mex.period == "2024-07" and mex.value == 5.566164
+
+
+def test_fixture_real_ipc_usa_hueco_de_un_mes():
+    # [medido 2026-12-14] a USA le falta 2026-10 entre 2026-09 y 2026-11: el
+    # ultimo dato es el periodo maximo, no el mes contiguo anterior a hoy.
+    rows = conn.parse_observations(json.loads(CPI))
+    periodos = sorted(r.period for r in rows if r.iso3 == "USA")
+    assert "2026-10" not in periodos
+    usa = svc._ultimo_no_nulo(rows, "USA")
+    assert usa is not None and usa.period == "2026-11" and usa.value == 3.677011
 
 
 def test_conector_pide_clave_y_params_exactos():
@@ -115,21 +154,32 @@ def test_parse_estructura_rota_es_error():
 
 
 def test_servicio_ok_con_fuente_periodo_y_cita():
-    out = asyncio.run(
-        svc.get_oecd_indicators(client=_client(lambda r: httpx.Response(200, text=UNE)), today=TODAY)
-    )
-    assert out["status"] == "ok"
-    # Cita exigida: OECD (año), dataset, fuente, fecha de consulta.
+    out = asyncio.run(svc.get_oecd_indicators(client=_client_all(), today=TODAY))
+    # Todo publicado pero con paises desfasados (MEX 2024-07 en el IPC): el
+    # estado global del servicio es "desfasado", no "ok" ni "partial".
+    assert out["status"] == "desfasado"
+    # Cita exigida por dataset: OECD (año), dataset, fuente, fecha de consulta.
     assert out["atribucion"] == (
         "OECD (2026), Monthly unemployment rates (OECD.SDD.TPS, DSD_LFS@DF_IALFS_UNE_M), "
         "https://sdmx.oecd.org/public/rest/v1/data/OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M "
+        "(consultado el 2026-12-08). "
+        "OECD (2026), Consumer price indices (CPIs, HICPs), COICOP 1999 "
+        "(OECD.SDD.TPS, DSD_PRICES@DF_PRICES_ALL), "
+        "https://sdmx.oecd.org/public/rest/v1/data/OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL "
         "(consultado el 2026-12-08)."
     )
+    assert len(out["indicators"]) == 12  # 2 datasets x 6 paises
     por_id = {i["id"]: i for i in out["indicators"]}
     assert por_id["oecd_paro_esp"]["valor"] == 10.3
     assert por_id["oecd_paro_esp"]["periodo"] == "2026-10"
     assert por_id["oecd_paro_esp"]["territorio"] == "España"
     assert por_id["oecd_paro_gbr"]["periodo"] == "2026-08"  # cada pais publica a su ritmo
+    assert por_id["oecd_ipc_esp"]["valor"] == 2.924468
+    assert por_id["oecd_ipc_esp"]["periodo"] == "2025-12"
+    assert por_id["oecd_ipc_esp"]["estado"] == "desfasado"  # 12 meses: umbral 6
+    assert por_id["oecd_ipc_usa"]["valor"] == 3.677011
+    assert por_id["oecd_ipc_usa"]["periodo"] == "2026-11"
+    assert por_id["oecd_ipc_usa"]["unidad"] == "% interanual"
 
 
 def test_pais_sin_datos_es_sin_datos_no_cero():
@@ -141,9 +191,15 @@ def test_pais_sin_datos_es_sin_datos_no_cero():
         idx = [int(x) for x in key.split(":")]
         if dict(zip(names, [vals[i][j] for i, j in enumerate(idx)]))["REF_AREA"] == "ESP":
             obs[0] = None
-    out = asyncio.run(
-        svc.get_oecd_indicators(client=_client(lambda r: httpx.Response(200, json=payload)), today=TODAY)
-    )
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if "DF_IALFS_UNE_M" in str(request.url):
+            return httpx.Response(200, json=payload)
+        if "DF_PRICES_ALL" in str(request.url):
+            return httpx.Response(200, text=CPI)
+        raise AssertionError(str(request.url))
+
+    out = asyncio.run(svc.get_oecd_indicators(client=_client(handler), today=TODAY))
     por_id = {i["id"]: i for i in out["indicators"]}
     assert por_id["oecd_paro_esp"]["estado"] == "sin_datos"
     assert por_id["oecd_paro_esp"]["valor"] is None
@@ -153,8 +209,8 @@ def test_pais_sin_datos_es_sin_datos_no_cero():
 def test_umbral_de_desfase_en_el_borde_meses_literales():
     row_ok = conn.OecdRow(iso3="ESP", period="2026-06", value=1.0)  # 6 meses: aun ok
     row_viejo = conn.OecdRow(iso3="ESP", period="2026-05", value=1.0)  # 7 meses: viejo
-    assert svc.build_indicator("ESP", "España", row_ok, TODAY)["estado"] == "ok"
-    viejo = svc.build_indicator("ESP", "España", row_viejo, TODAY)
+    assert svc.build_indicator(svc.PARO, "ESP", "España", row_ok, TODAY)["estado"] == "ok"
+    viejo = svc.build_indicator(svc.PARO, "ESP", "España", row_viejo, TODAY)
     assert viejo["estado"] == "desfasado"
     assert "2026-05" in viejo["aviso"]
 
@@ -188,13 +244,13 @@ def test_cache_segundos_literales():
     reloj = [1000.0]
     client = _client(handler)
     asyncio.run(svc.get_oecd_indicators(client=client, today=TODAY, monotonic=lambda: reloj[0]))
-    assert len(calls) == 1
+    assert len(calls) == 2  # una llamada por dataset (paro + IPC)
     reloj[0] += 86399
     asyncio.run(svc.get_oecd_indicators(client=client, today=TODAY, monotonic=lambda: reloj[0]))
-    assert len(calls) == 1
+    assert len(calls) == 2
     reloj[0] += 2
     asyncio.run(svc.get_oecd_indicators(client=client, today=TODAY, monotonic=lambda: reloj[0]))
-    assert len(calls) == 2
+    assert len(calls) == 4
 
 
 def test_ruta_oecd_devuelve_el_resultado_del_servicio(monkeypatch):
@@ -212,14 +268,12 @@ def test_ruta_oecd_devuelve_el_resultado_del_servicio(monkeypatch):
 
 
 def test_source_row_lista_para_el_registro_unico():
-    out = asyncio.run(
-        svc.get_oecd_indicators(client=_client(lambda r: httpx.Response(200, text=UNE)), today=TODAY)
-    )
+    out = asyncio.run(svc.get_oecd_indicators(client=_client_all(), today=TODAY))
     fila = svc.source_row(out)
     assert fila["id"] == "oecd"
     assert fila["periodo"] == "2026-11"
     assert fila["actualizado"] == "2026-11"
-    assert fila["estado"] == "ok"
+    assert fila["estado"] == "desfasado"  # hay paises desfasados en el IPC
     assert "OCDE" in fila["licencia"]
 
 
@@ -275,7 +329,7 @@ def test_observacion_sin_valor_es_none_nunca_cero():
     nulas = [r for r in rows if r.value is None]
     assert len(nulas) == 1
     assert all(r.value != 0 for r in rows)
-    ind = svc.build_indicator(nulas[0].iso3, "X", svc._ultimo_no_nulo(rows, nulas[0].iso3), TODAY)
+    ind = svc.build_indicator(svc.PARO, nulas[0].iso3, "X", svc._ultimo_no_nulo(rows, nulas[0].iso3), TODAY)
     assert ind["valor"] is None or ind["valor"] != 0
 
 
