@@ -203,9 +203,14 @@ def test_postgres_accepts_the_pool_budget_and_redis_has_headroom():
     assert "idle_in_transaction_session_timeout=5min" in postgres_cmd
     assert compose["services"]["postgres"]["shm_size"] == "512m"
     postgres_mem = compose["services"]["postgres"]["deploy"]["resources"]["limits"]["memory"]
-    assert postgres_mem == "2G"
+    assert postgres_mem == "4G"
     redis_cmd = " ".join(compose["services"]["redis"]["command"])
     assert "768mb" in redis_cmd
+    # El contenedor tiene que caber maxmemory (768) + overhead/fragmentacion
+    # y el fork de reescritura AOF; con 384M el OOM del kernel llegaba antes
+    # que el noeviction y se llevaba la cola Dramatiq entera.
+    redis_mem = compose["services"]["redis"]["deploy"]["resources"]["limits"]["memory"]
+    assert _memory_mib(redis_mem) >= 768 + 256, redis_mem
     backend_env = _service_env(compose, "backend")
     assert backend_env.get("DB_POOL_SIZE") == "${DB_POOL_SIZE:-20}"
     assert backend_env.get("DB_MAX_OVERFLOW") == "${DB_MAX_OVERFLOW:-10}"
@@ -373,7 +378,7 @@ def test_universe_sweep_env_reaches_the_worker_that_runs_the_actor():
 def test_thesis_worker_threads_memory_and_autopublish_switch():
     compose = _load_compose()
     thesis = compose["services"]["worker-thesis"]
-    assert thesis["deploy"]["resources"]["limits"]["memory"] == "1536M"
+    assert thesis["deploy"]["resources"]["limits"]["memory"] == "768M"
     env = _service_env(compose, "worker-thesis")
     assert env["THESIS_SWEEP_AUTOPUBLISH"] == "${THESIS_SWEEP_AUTOPUBLISH:-1}"
     # worker-sec sigue en 768M: solo esta parado en la VM; deploy.sh y backup.sh lo arrancan.
