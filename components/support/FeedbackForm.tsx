@@ -75,7 +75,7 @@ export default function FeedbackForm() {
                 onChange={(e) => setEmail(e.target.value)}
                 maxLength={254}
                 placeholder={t('help.feedback.emailPlaceholder')}
-                className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus:outline-none"
+                className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring"
             />
             {/* Campo trampa: fuera de pantalla y fuera del orden de tabulación. */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -95,7 +95,7 @@ export default function FeedbackForm() {
                 maxLength={FEEDBACK_MESSAGE_MAX}
                 rows={5}
                 placeholder={t('help.feedback.placeholder')}
-                className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring"
             />
             <button
                 type="submit"
