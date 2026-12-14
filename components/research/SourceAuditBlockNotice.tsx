@@ -13,7 +13,7 @@ export function SourceAuditBlockNotice({ audits, locale }: {
     const fmt = createFormatters(locale);
     const list = new Intl.ListFormat(intlLocale(locale), { style: 'long', type: 'conjunction' });
     return (
-        <div role="status" className="rounded-lg border border-amber-700/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
+        <div role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm leading-6 text-gray-300">
             <p>{t('research.fichaAuditStatusBlocked', {
                 blocked: fmt.formatNumber(summary.blocked, { maximumFractionDigits: 0 }),
                 total: fmt.formatNumber(summary.total, { maximumFractionDigits: 0 }),
