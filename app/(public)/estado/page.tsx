@@ -35,7 +35,7 @@ export default async function EstadoPage() {
             <h1 className="text-3xl font-bold text-gray-100">{t('help.status.title')}</h1>
             <p className="mt-2 text-gray-400">{t('help.status.text')}</p>
             <div className="mt-8 rounded-lg border border-gray-700/50 bg-gray-800/60 p-6">
-                <ServiceStatus initialStatus={initial.status} initialComponents={initial.components} initialHistory={initial.history} />
+                <ServiceStatus initialStatus={initial.status} initialComponents={initial.components} initialFreshness={initial.freshness} initialHistory={initial.history} />
             </div>
             <p className="mt-6 text-sm text-gray-400">
                 {t('help.status.problem')}{' '}
