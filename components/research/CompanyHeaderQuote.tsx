@@ -8,6 +8,7 @@ import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { chartFallbackCurrency } from '@/lib/market/chart-fallback-currency';
 import { isClosedCandle } from '@/lib/market/candle-close';
 import { CompanyTechnicalWorkspace } from './CompanyTechnicalWorkspace';
+import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 
 /**
@@ -169,6 +170,7 @@ export function CompanyHeaderQuote({
         <div className="flex w-full flex-col gap-4" data-testid="company-header-quote">
             <div data-testid="company-header-price-block">
                 <p className="text-sm font-medium text-gray-400">{showPrice ? label : useFallback ? `${lastIsClose ? t('research.headerQuote.chartClose') : t('research.headerQuote.chartLastCandle')} · ${formatMarketDate(last!.date)}` : loading ? '\u00a0' : NA}</p>
+                {showPrice && quote ? <div><PriceProvenanceLine provenance={{ source: quote.source, timestamp: quote.timestamp }} /></div> : useFallback && last ? <div><PriceProvenanceLine provenance={{ date: last.date }} /></div> : null}
                 <div className={compact ? 'min-h-10 text-3xl font-semibold tracking-tight text-gray-100 sm:min-h-12' : 'min-h-10 text-4xl font-semibold tracking-tight text-gray-100 sm:min-h-12 sm:text-5xl'} aria-busy={loading || undefined}>
                     {showPrice ? headerMoney(fmt, quote!.price, currency) : useFallback ? headerMoney(fmt, fallbackPrice, fallbackCurrency!) : loading ? (
                         <>
