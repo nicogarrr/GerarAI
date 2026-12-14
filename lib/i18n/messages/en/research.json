@@ -2038,7 +2038,24 @@
     "publishAnyway": "Publish anyway",
     "rejectEffect": "Rejecting v{version} changes its status to rejected and removes it from the Library.",
     "rejectAnyway": "Reject anyway",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "staleVersion": "A new version arrived while you were reviewing this one: nothing was published. Review the current version before deciding."
+  },
+  "thesisChangePreview": {
+    "title": "What changed since published v{version}",
+    "notRecorded": "No official-data snapshot was recorded for this version: it cannot be compared without rebuilding it, so we do not claim there are no changes.",
+    "noChanges": "No changes in reported official data since the published version was generated.",
+    "material": "There are material changes in official data: regenerating may change the thesis.",
+    "kind": {
+      "value": "{metric} ({period}, {source}): {before} → {after}",
+      "period": "{metric}: new period {after} (published used {before}, {source})",
+      "source": "{metric} ({period}): same figure, different official source ({before} → {after})"
+    },
+    "affectedClaims": "{count} affected claims",
+    "staleClaims": "{count} stale"
+  },
+  "thesisHistory": {
+    "review": "Review v{version}: {result} · {date}"
   },
   "thesisHumanInput": {
     "ambiguous": "Ambiguous number format: use a dot for decimals and a comma for thousands (e.g. 1,234.56).",
@@ -2307,7 +2324,8 @@
     "markdown": "Download Markdown",
     "pdfDraftLabel": "Download PDF (draft v{version})",
     "pdfDraftTitle": "PDF of draft v{version}, with no verdict or figures.",
-    "print": "Print"
+    "print": "Print",
+    "package": "Verifiable package v{version} (ZIP)"
   },
   "thesisAudio": {
     "group": "Listen to the thesis",
