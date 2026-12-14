@@ -47,8 +47,9 @@ import {
     type EntradaExpectativas,
     type TesisParaCritica,
 } from '@/lib/diferenciadores/tesis';
-import { formatMoney, formatPercent } from '@/lib/format';
-import { useT } from '@/lib/i18n/client';
+import { formatDate, formatMoney, formatPercent } from '@/lib/format';
+import { useLocale, useT } from '@/lib/i18n/client';
+import { intlLocale } from '@/lib/i18n/locale';
 
 export interface LaboratorioP13Props {
     baseCurrency: string;
@@ -96,6 +97,9 @@ function SinDatos({ texto }: { texto: string }) {
 
 export default function LaboratorioP13(props: LaboratorioP13Props) {
     const t = useT();
+    const locale = useLocale();
+    // Fecha ISO almacenada -> dd/mm/aaaa en es (nunca mm/dd/yyyy ni ISO crudo).
+    const fechaVisible = (iso: string) => formatDate(iso, undefined, iso, locale);
     const [estado, setEstado] = useState<EstadoDiferenciadores>(props.estadoInicial);
     const [guardado, setGuardado] = useState<string | null>(null);
     const [aportacion, setAportacion] = useState(300);
@@ -460,8 +464,8 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                     <ul className="mt-3 space-y-1 text-sm text-gray-300">
                         {diarioCompleto.slice(-8).map((e) => (
                             <li key={e.id} className="flex flex-wrap items-center gap-2">
-                                <span>{e.fecha} · {e.ticker} · {t(`portfolio.laboratorio.${e.accion}` as Parameters<typeof t>[0])}
-                                    {e.revisarEl ? <>{' · '}{t('portfolio.laboratorio.revisarEl', { fecha: e.revisarEl })}</> : ''}
+                                <span>{fechaVisible(e.fecha)} · {e.ticker} · {t(`portfolio.laboratorio.${e.accion}` as Parameters<typeof t>[0])}
+                                    {e.revisarEl ? <>{' · '}{t('portfolio.laboratorio.revisarEl', { fecha: fechaVisible(e.revisarEl) })}</> : ''}
                                     {e.acierto !== undefined ? <>{' · '}{t(e.acierto ? 'portfolio.laboratorio.acerto' : 'portfolio.laboratorio.noAcerto')}</> : ''}</span>
                                 {e.id.startsWith('manual-') && e.acierto === undefined ? (
                                     <>
@@ -537,7 +541,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                     <label className="flex flex-col gap-1 text-gray-400">
                         {t('portfolio.laboratorio.revisarElLabel')}
                         <input
-                            type="date" value={nuevaRevision}
+                            type="date" lang={intlLocale(locale)} value={nuevaRevision}
                             onChange={(e) => setNuevaRevision(e.target.value)}
                             className="rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
                         />
