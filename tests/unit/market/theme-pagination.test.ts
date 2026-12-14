@@ -14,10 +14,12 @@ describe('parseThemePage', () => {
 
 describe('paginateThemes', () => {
   it('corta por tamaño de página y cuenta páginas', () => {
+    // 18 temas caben en una página: paginar el catálogo actual sobra.
+    expect(THEMES_PAGE_SIZE).toBe(18);
     const p = paginateThemes(items, 1);
-    expect(p).toMatchObject({ page: 1, pages: Math.ceil(14 / THEMES_PAGE_SIZE), total: 14 });
-    expect(p.items).toEqual(items.slice(0, THEMES_PAGE_SIZE));
-    expect(paginateThemes(items, 3).items).toEqual(items.slice(12));
+    expect(p).toMatchObject({ page: 1, pages: 1, total: 14 });
+    expect(p.items).toEqual(items);
+    expect(paginateThemes(items, 3, 6).items).toEqual(items.slice(12));
   });
   it('una página fuera de rango va a la última, nunca vacía', () => {
     const p = paginateThemes(items, 99);
