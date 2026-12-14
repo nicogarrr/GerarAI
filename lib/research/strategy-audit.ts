@@ -16,7 +16,7 @@ export type AuditCheck = {
     reason: string;
 };
 
-export type RegimeStat = { n: number; sharpe: number | null; annualReturn: number | null; enough: boolean };
+export type RegimeStat = { n: number | null; sharpe: number | null; annualReturn: number | null; enough: boolean };
 
 export type StrategyAudit = {
     key: string;
@@ -39,7 +39,7 @@ export type StrategyAudit = {
     delay: { state: string; baseSharpe: number | null; delaySharpe: number | null; note: string | null } | null;
     regimes: { trend: Record<string, RegimeStat>; volatility: Record<string, RegimeStat>; unlabeled: number | null; minSessions: number | null; definition: string | null } | null;
     checks: AuditCheck[];
-    counts: { total: number; pass: number; fail: number; nd: number } | null;
+    counts: { total: number | null; pass: number | null; fail: number | null; nd: number | null } | null;
     warnings: string[];
 };
 
@@ -70,7 +70,7 @@ function regimeGroup(group: unknown): Record<string, RegimeStat> {
         if (!r) continue;
         const enough = r.estado === 'ok';
         out[name] = {
-            n: finiteOrNull(r.n) ?? 0,
+            n: finiteOrNull(r.n),
             // Sin muestra suficiente no hay cifra, aunque el campo venga: N/D, nunca 0.
             sharpe: enough ? finiteOrNull(r.sharpe) : null,
             annualReturn: enough ? finiteOrNull(r.retorno_anual_aritmetico) : null,
@@ -123,10 +123,10 @@ export function parseStrategyAudit(row: unknown): StrategyAudit | null {
     const ck = rec(lote.comprobaciones);
     const counts = ck
         ? {
-              total: finiteOrNull(ck.n_comprobaciones) ?? 0,
-              pass: finiteOrNull(ck.n_pasa) ?? 0,
-              fail: finiteOrNull(ck.n_falla) ?? 0,
-              nd: finiteOrNull(ck.n_nd) ?? 0,
+              total: finiteOrNull(ck.n_comprobaciones),
+              pass: finiteOrNull(ck.n_pasa),
+              fail: finiteOrNull(ck.n_falla),
+              nd: finiteOrNull(ck.n_nd),
           }
         : null;
     return {
