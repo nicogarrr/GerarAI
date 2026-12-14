@@ -71,17 +71,17 @@ export default function HomeAttention() {
             </CardHeader>
             <CardContent className="space-y-3 pt-4">
                 {!data ? <p role="status" className="text-sm text-gray-400">{t('home.attention.loading')}</p> : null}
-                {failed ? <div role="status" className="rounded-lg border border-amber-800 p-3 text-sm text-amber-200">
+                {failed ? <div role="status" className="rounded-lg border border-gray-700 p-3 text-sm text-gray-300">
                     {data.thesis.unavailable && data.dca.unavailable ? t('home.attention.unavailableBoth') : data.thesis.unavailable ? t('home.attention.unavailableThesis') : t('home.attention.unavailableDca')}
-                    <p className="mt-1 text-xs text-amber-200/80">{t('home.attention.retryNote')}</p>
+                    <p className="mt-1 text-xs text-gray-300/80">{t('home.attention.retryNote')}</p>
                     <button className="ml-2 inline-flex min-h-11 items-center underline" type="button" onClick={() => { setData(null); setRetry(value => value + 1); }}>{t('common.actions.retry')}</button>
                 </div> : null}
                 {data && items.length === 0 ? <p className="py-3 text-sm text-gray-400">{failed ? t('home.attention.emptyFiltered') : t('home.attention.empty')}</p> : null}
                 <ul className="space-y-3">
                     {items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(item => <li key={item.key} className="rounded-lg border border-gray-700 bg-gray-900/40 p-3">
-                        <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-white">{item.symbol}</span><span className="rounded border border-teal-800 px-2 py-0.5 text-xs text-teal-200">{item.title}</span>{typeof item.count === 'number' && item.count > 1 ? <span className="rounded border border-amber-800 px-2 py-0.5 text-xs text-amber-200">{t('home.attention.pendingCount', { n: item.count })}</span> : null}</div>
+                        <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-white">{item.symbol}</span><span className="rounded border border-teal-800 px-2 py-0.5 text-xs text-teal-200">{item.title}</span>{typeof item.count === 'number' && item.count > 1 ? <span className="rounded border border-gray-700 px-2 py-0.5 text-xs text-gray-300">{t('home.attention.pendingCount', { n: item.count })}</span> : null}</div>
                         <p className="mt-2 break-words text-sm leading-relaxed text-gray-300">{item.detail}</p>
-                        {item.detailNote ? <p className="mt-1 text-xs text-amber-300">{item.detailNote}</p> : null}
+                        {item.detailNote ? <p className="mt-1 text-xs text-gray-400">{item.detailNote}</p> : null}
                         <p className="mt-2 text-xs text-gray-400">{item.note}</p>
                         {/* El símbolo va VISIBLE en el enlace («Revisar cambio de NVDA»):
                             antes solo vivía en un span sr-only y en el aria-label, y en
@@ -93,7 +93,7 @@ export default function HomeAttention() {
                 {/* La lista mezcla tesis y niveles DCA: el recuento del aviso
                     nombra solo los cambios de tesis para no contradecir el
                     total del paginador (tesis + DCA). */}
-                {data?.thesis.truncated ? <p className="text-xs text-amber-200">{t('home.attention.truncated', { n: data.thesis.items.length })}</p> : null}
+                {data?.thesis.truncated ? <p className="text-xs text-gray-300">{t('home.attention.truncated', { n: data.thesis.items.length })}</p> : null}
                 {pages > 1 ? <nav aria-label={t('home.attention.paginationAria')} className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-300">
                     <button type="button" className="min-h-11 px-2 disabled:opacity-40" disabled={current === 0} onClick={() => setPage(current - 1)}>{t('ui.pagination.prev')}</button>
                     <span role="status">{t('home.attention.pageStatus', { current: current + 1, pages, n: items.length })}</span>
