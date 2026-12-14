@@ -1340,6 +1340,77 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               retira del overview; motor, datos y vista Modelo intactos. */}
           <CompanyPositionPanel context={holdingContext} locale={locale} />
         </div>
+        {/* Ficha integral: cobertura, trazabilidad y saltos en un solo panel
+            justo tras la decisión. Antes las capas faltantes iban a mitad
+            del Resumen, «Por dónde seguir» tras el foso (grid de 5 columnas
+            para 4 saltos, sin fuentes ni cambios) y el motivo de
+            valorabilidad al final, tras insiders: tres avisos repartidos
+            que había que cazar. Ahora: estado primero, huecos con su acción
+            y los seis destinos (modelo, oportunidad, comparables,
+            documentos, fuentes, cambios) sin duplicar ninguno. */}
+        <Panel collapsible="mobile"
+          density="compact"
+          description={t('research.fichaCoverageDesc')}
+          title={t('research.fichaCoverageTitle')}
+        >
+          {(() => {
+            const reason = researchValuabilityReason(snapshot);
+            const thesisReason = reason === 'no_thesis' || reason === 'thesis_not_published';
+            const missing = snapshot.research_health.missing ?? [];
+            return (
+              <>
+                <p role="status" className="text-sm leading-6 text-gray-200">
+                  {reason === 'valuable' ? t('research.valuability.review') : researchValuabilityReasonLabel(reason, t)}
+                  {thesisReason && overviewThesis.state !== 'ok' ? (
+                    <>
+                      {' · '}
+                      <Link className="inline-flex min-h-11 items-center underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href="#tesis-actual">{t('research.fichaReadFullThesis')}</Link>
+                    </>
+                  ) : null}
+                </p>
+                {missing.length ? (
+                  <div className="mt-2 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200">
+                    <p>{t('research.fichaMissingLayersHeading')}</p>
+                    <ul className="mt-2 space-y-1">
+                      {missing.map((layer) => {
+                        const action = missingLayerAction(ticker, layer, t);
+                        return (
+                          <li key={layer}>
+                            {missingLayerLabel(layer, t)}
+                            {action ? (
+                              <>
+                                {' — '}
+                                <Link className="inline-flex min-h-11 items-center underline hover:text-amber-100" href={action.href}>
+                                  {action.label}
+                                </Link>
+                              </>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-sm text-gray-400">{t('research.fichaCoverageNoMissing')}</p>
+                )}
+              </>
+            );
+          })()}
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            {[
+              [t('research.fichaNextModel'), '?view=valoracion#modelo'],
+              [t('research.fichaNextOpportunity'), '#oportunidad'],
+              [t('research.fichaNextPeers'), '#comparables'],
+              [t('research.fichaNextDocs'), '?view=fuentes#documentos'],
+              [t('research.fichaNextSources'), '?view=fuentes#fuentes'],
+              [t('research.fichaNextChanges'), '?view=fuentes#cambios'],
+            ].map(([nextLabel, nextSuffix]) => (
+              <NextStepLink href={`/research/${encodeURIComponent(ticker)}${nextSuffix}`} key={nextSuffix}>
+                {nextLabel}
+              </NextStepLink>
+            ))}
+          </div>
+        </Panel>
         <Suspense fallback={<div className={`${DIVIDEND_SKELETON_CLASS} animate-pulse rounded-xl border border-gray-800 bg-surface-1`} style={{ '--dividend-skeleton-h': `${dividendSkeletonHeightPx(glanceDividends)}px` } as CSSProperties} />}>
           <DividendSnapshotWithKeyStats
             currency={company.currency}
@@ -1384,31 +1455,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             <p className="text-sm text-gray-500">{t('research.fichaNoChangesSinceReview')}</p>
           )}
         </Panel>
-        {snapshot.research_health.missing?.length ? (
-          <MobileCollapse title={t('research.fichaMissingLayersTitle', { count: snapshot.research_health.missing.length })}>
-          <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
-            <p>{t('research.fichaMissingLayersHeading')}</p>
-            <ul className="mt-2 space-y-1">
-              {snapshot.research_health.missing.map((layer) => {
-                const action = missingLayerAction(ticker, layer, t);
-                return (
-                  <li key={layer}>
-                    {missingLayerLabel(layer, t)}
-                    {action ? (
-                      <>
-                        {' — '}
-                        <Link className="underline hover:text-amber-100" href={action.href}>
-                          {action.label}
-                        </Link>
-                      </>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          </MobileCollapse>
-        ) : null}
         <Panel collapsible="mobile"
           actions={moatScore ? (
             <Link
@@ -1429,50 +1475,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             />
           )}
         </Panel>
-        {/*
-            Los cuatro saltos que se piden antes que nada al abrir una ficha.
-            Están aquí, en el resumen, y no repartidos por las 16 píldoras
-            planas que había antes.
-        */}
-        <Panel collapsible="mobile"
-          description={t('research.fichaWhereNextDesc')}
-          density="compact"
-          title={t('research.fichaWhereNext')}
-        >
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-            {[
-              [t('research.fichaNextModel'), '?view=valoracion#modelo'],
-              [t('research.fichaNextOpportunity'), '#oportunidad'],
-              [t('research.fichaNextPeers'), '#comparables'],
-              [t('research.fichaNextDocs'), '?view=fuentes#documentos'],
-            ].map(([nextLabel, nextSuffix]) => (
-              <NextStepLink href={`/research/${encodeURIComponent(ticker)}${nextSuffix}`} key={nextSuffix}>
-                {nextLabel}
-              </NextStepLink>
-            ))}
-          </div>
-        </Panel>
         <OwnershipSignalsPanel locale={locale} signals={ownershipSignals} ticker={ticker} />
-        {(() => {
-          // El veredicto genérico («No valorable / falta evidencia») confundía:
-          // NVDA muestra valor justo publicable y a la vez ese aviso, porque su
-          // tesis v36 es borrador. El motivo exacto ya existía
-          // (researchValuabilityReason) y solo se usaba en el índice; aquí se
-          // dice cuál es el bloqueo y, si es la tesis, dónde resolverlo (A12).
-          const reason = researchValuabilityReason(snapshot);
-          const thesisReason = reason === 'no_thesis' || reason === 'thesis_not_published';
-          return (
-            <p role="status" className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
-              {reason === 'valuable' ? t('research.valuability.review') : researchValuabilityReasonLabel(reason, t)}
-              {thesisReason && overviewThesis.state !== 'ok' ? (
-                <>
-                  {' · '}
-                  <Link className="inline-flex min-h-11 items-center underline hover:text-amber-100" href="#tesis-actual">{t('research.fichaReadFullThesis')}</Link>
-                </>
-              ) : null}
-            </p>
-          );
-        })()}
         {/* Price chart lives once in the company header, across all views. */}
         </div>
       </div>
@@ -2001,6 +2004,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     if (!peerComparison || (peerComparison.peer_count ?? 0) === 0) {
       return (
         <EmptyState
+          action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=fuentes#documentos`}>{t('research.fichaNextDocs')}</EmptyLink>}
           description={t('research.fichaNoPeerAnalysis')}
           title={t('research.fichaNoPeerSet')}
         />
@@ -2008,7 +2012,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     }
     return (
       <div className="space-y-6">
-        <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? peerLabel(t, PEERS_BASIS_KEYS, peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Badge variant={peer.is_target ? 'default' : 'outline'} key={peer.ticker}>{peer.ticker}</Badge>)}</div></Panel>
+        <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? peerLabel(t, PEERS_BASIS_KEYS, peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Link aria-current={peer.is_target ? 'page' : undefined} className="inline-flex min-h-11 items-center" href={`/research/${encodeURIComponent(peer.ticker)}`} key={peer.ticker}><Badge variant={peer.is_target ? 'default' : 'outline'}>{peer.ticker}</Badge></Link>)}</div></Panel>
         {peerComparison && peerComparison.metrics.length > 0 && peerComparison.companies.length > 1 ? (
           <Panel collapsible="mobile" title={t('research.fichaPeerTableTitle')} description={t('research.fichaPeerTableDescription')}>
             <div className="overflow-x-auto" role="region" aria-label={t('research.fichaPeerTableTitle')} tabIndex={0}>
@@ -2040,8 +2044,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             </div>
           </Panel>
         ) : null}
-        <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3" key={metric}><div className="text-sm text-gray-200">{metricLabel(metric, locale)}</div><div className="mt-2 text-xs tabular-nums text-gray-500">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-xs tabular-nums text-amber-300/80">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
-        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? peerLabel(t, PEERS_METHODOLOGY_KEYS, peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p>{(peers.analysis?.insufficient_data ?? []).length > 0 ? <p className="mt-3 text-xs text-amber-300">{(peers.analysis?.insufficient_data ?? []).map((item) => termLabel(item, locale)).join(', ')}</p> : null}</Panel>
+        {Object.keys(peers.comparison?.benchmarks ?? {}).length > 0 ? (
+        <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3" key={metric}><div className="text-sm text-gray-200">{metricLabel(metric, locale)}</div><div className="mt-2 text-sm tabular-nums text-gray-300">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-sm tabular-nums text-amber-300/90">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
+        ) : null}
+        {peers.analysis?.methodology || (peers.analysis?.insufficient_data ?? []).length > 0 ? (
+        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? peerLabel(t, PEERS_METHODOLOGY_KEYS, peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p>{(peers.analysis?.insufficient_data ?? []).length > 0 ? <p className="mt-3 text-sm text-amber-300">{(peers.analysis?.insufficient_data ?? []).map((item) => termLabel(item, locale)).join(', ')}</p> : null}</Panel>
+        ) : null}
       </div>
     );
   };
@@ -2102,39 +2110,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     ]);
     return (
       <div className="space-y-6">
-        <details className="rounded-lg border border-gray-800 bg-surface-1 p-4" data-testid="add-source" id="anadir-fuente">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{t('research.fichaAddSource')}</summary>
-          <div className="mt-4">
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <Panel title={t('research.fichaUploadPrimarySource')}><MutationForm aria-label={t('research.fichaUploadFormAria')} action={importResearchDocumentFile} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocUploaded')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><FileUploadInput name="file" required /><Button type="submit">{t('research.fichaUpload')}</Button></MutationForm></Panel>
-          <Panel title={t('research.fichaImportFromUrl')}><MutationForm aria-label={t('research.fichaImportUrlFormAria')} action={importResearchDocumentUrl} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocImported')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocUrlLabel')}<Input className="min-h-11" name="url" type="url" placeholder="https://..." required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocSourceTypeLabel')}<Input className="min-h-11" name="source_type" placeholder="sec_filing / investor_relations" defaultValue="url" /></label><Button type="submit">{t('research.fichaImport')}</Button></MutationForm></Panel>
-        </div>
-        <div className="mt-6"><Panel title={t('research.sourcesPage.pasteText')}><MutationForm aria-label={t('research.sourcesPage.pasteFormAria')} action={importResearchSource} className="grid grid-cols-1 gap-3" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedSource')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.colTitle')}<Input className="min-h-11" name="title" placeholder={t('research.sourcesPage.titleExample')} required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.sourceType')}<select id="manual-source-type" name="source_type" defaultValue="manual_upload" className="h-11 min-w-0 max-w-full rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 sm:text-sm"><option value="manual_upload">{t('research.sourcesPage.optUserText')}</option><option value="manual_transcript">{t('research.sourcesPage.typeTranscript')}</option><option value="company_ir">{t('research.sourcesPage.typeCompanyIr')}</option></select></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fPeriod')}<Input className="min-h-11" name="period" placeholder={t('research.sourcesPage.periodExample')} /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fUrl')}<Input className="min-h-11" name="source_url" placeholder="https://..." /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fText')}<Textarea className="min-h-[180px] border-gray-800 bg-black/30 text-gray-200 focus-visible:ring-teal-500" name="text" placeholder={t('research.sourcesPage.textPlaceholder')} required /></label><Button className="w-full sm:w-fit" type="submit">{t('research.sourcesPage.importSource')}</Button></MutationForm></Panel></div>
-          </div>
-        </details>
         {/* F249: las fichas enlazan a la fuente primaria cuando el
             documento tiene source_url (filings SEC la traen); sin URL la
             ficha queda como texto, nunca un enlace roto. */}
-        <Panel title={t('research.dataDepth.title')}>
-          <DeferredResearchSection
-            build={async () => {
-              const [result] = await (dataDepthRead ?? []);
-              if (result && !result.ok) throw result.error ?? new Error(result.reason);
-              return <DataDepthPanel data={result?.value ?? null} locale={locale} />;
-            }}
-            onError={() => <SectionLoadError locale={locale} title={t('research.dataDepth.title')} />}
-          />
-        </Panel>
-        <Panel title={t('research.claimFreshness.title')}>
-          <DeferredResearchSection
-            build={async () => {
-              const [result] = await (claimFreshnessRead ?? []);
-              if (result && !result.ok) throw result.error ?? new Error(result.reason);
-              return <ClaimFreshnessPanel data={result?.value ?? null} locale={locale} />;
-            }}
-            onError={() => <SectionLoadError locale={locale} title={t('research.claimFreshness.title')} />}
-          />
-        </Panel>
         <Panel title={t('research.fichaDocuments')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
           {documents.length ? (
             <DocumentsList
@@ -2155,6 +2133,26 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               title={t('research.fichaNoDocsIngested')}
             />
           )}
+        </Panel>
+        <Panel title={t('research.dataDepth.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (dataDepthRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <DataDepthPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.dataDepth.title')} />}
+          />
+        </Panel>
+        <Panel title={t('research.claimFreshness.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (claimFreshnessRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ClaimFreshnessPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.claimFreshness.title')} />}
+          />
         </Panel>
         <Panel title={t('research.fichaLibraryReadings')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href="/knowledge?tab=subir">{t('research.fichaAddToLibrary')}</Link>}>
           {libraryReadings === null ? (
@@ -2205,6 +2203,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             <EmptyState title={t('research.fichaDoctrineEmpty', { ticker })} />
           )}
         </Panel>
+        <details className="rounded-lg border border-gray-800 bg-surface-1 p-4" data-testid="add-source" id="anadir-fuente">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{t('research.fichaAddSource')}</summary>
+          <div className="mt-4">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <Panel title={t('research.fichaUploadPrimarySource')}><MutationForm aria-label={t('research.fichaUploadFormAria')} action={importResearchDocumentFile} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocUploaded')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><FileUploadInput name="file" required /><Button type="submit">{t('research.fichaUpload')}</Button></MutationForm></Panel>
+          <Panel title={t('research.fichaImportFromUrl')}><MutationForm aria-label={t('research.fichaImportUrlFormAria')} action={importResearchDocumentUrl} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocImported')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocUrlLabel')}<Input className="min-h-11" name="url" type="url" placeholder="https://..." required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocSourceTypeLabel')}<Input className="min-h-11" name="source_type" placeholder="sec_filing / investor_relations" defaultValue="url" /></label><Button type="submit">{t('research.fichaImport')}</Button></MutationForm></Panel>
+        </div>
+        <div className="mt-6"><Panel title={t('research.sourcesPage.pasteText')}><MutationForm aria-label={t('research.sourcesPage.pasteFormAria')} action={importResearchSource} className="grid grid-cols-1 gap-3" showSuccessInline resetOnSuccess successMessage={t('research.sourcesPage.importedSource')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.colTitle')}<Input className="min-h-11" name="title" placeholder={t('research.sourcesPage.titleExample')} required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.sourceType')}<select id="manual-source-type" name="source_type" defaultValue="manual_upload" className="h-11 min-w-0 max-w-full rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 sm:text-sm"><option value="manual_upload">{t('research.sourcesPage.optUserText')}</option><option value="manual_transcript">{t('research.sourcesPage.typeTranscript')}</option><option value="company_ir">{t('research.sourcesPage.typeCompanyIr')}</option></select></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fPeriod')}<Input className="min-h-11" name="period" placeholder={t('research.sourcesPage.periodExample')} /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fUrl')}<Input className="min-h-11" name="source_url" placeholder="https://..." /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.sourcesPage.fText')}<Textarea className="min-h-[180px] border-gray-800 bg-black/30 text-gray-200 focus-visible:ring-teal-500" name="text" placeholder={t('research.sourcesPage.textPlaceholder')} required /></label><Button className="w-full sm:w-fit" type="submit">{t('research.sourcesPage.importSource')}</Button></MutationForm></Panel></div>
+          </div>
+        </details>
       </div>
     );
   };
