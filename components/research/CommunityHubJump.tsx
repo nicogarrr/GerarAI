@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 
@@ -19,6 +19,7 @@ import { looksLikeTicker } from '@/lib/research/ticker-shape';
 export function CommunityHubJump() {
   const t = useT();
   const router = useRouter();
+  const submitTicker = useRef<() => void>(null);
   const [ticker, setTicker] = useState('');
   const [invalid, setInvalid] = useState(false);
 
@@ -33,7 +34,9 @@ export function CommunityHubJump() {
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    openForum(ticker);
+    // Un nombre corto («NVIDIA») también tiene forma de ticker. El botón
+    // debe confirmar la misma sugerencia que Intro, no el texto en bruto.
+    submitTicker.current?.();
   }
 
   return (
@@ -52,6 +55,7 @@ export function CommunityHubJump() {
             className="min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base uppercase text-gray-100 placeholder:normal-case placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400"
             describedBy={invalid ? 'community-ticker-error' : undefined}
             dropdownSide="bottom"
+            submitRef={submitTicker}
             invalid={invalid}
             onEnterWithoutResults={openForum}
             onSelect={(stock) => openForum(stock.symbol)}

@@ -39,6 +39,18 @@ function renderForum(data: ForumFeed | null = feed, username: string | null = 's
 beforeEach(() => vi.resetAllMocks());
 
 describe('Foro por empresa', () => {
+  it.each([
+    ['es', 'Tesis v3', 'Evidencia'],
+    ['en', 'Thesis v3', 'Evidence'],
+  ] as const)('conserva la edición citada sin enlazarla a la última tesis (%s)', (locale, version, evidence) => {
+    const url = 'https://example.org/informe';
+    renderForum({ ...feed, posts: [{ ...post, thesis_version: 3, evidence_url: url }] }, 'sur', locale);
+    const article = within(screen.getByRole('article'));
+    expect(article.getByText(version).closest('a')).toBeNull();
+    expect(article.queryByRole('link', { name: version })).toBeNull();
+    expect(article.getByRole('link', { name: evidence })).toHaveAttribute('href', url);
+  });
+
   it('sin username deja leer, manda a Ajustes a elegirlo y no publica (sin alias de foro)', async () => {
     renderForum(feed, null);
     expect(screen.getByRole('article').textContent).toContain('@norte');
