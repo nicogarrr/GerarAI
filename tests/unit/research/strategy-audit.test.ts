@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finiteOrNull, parseStrategyAudit, parseStrategyAudits } from '@/lib/research/strategy-audit';
+import { finiteOrNull, parseStrategyAudit, parseStrategyAudits, parseStrategyPanel } from '@/lib/research/strategy-audit';
 
 const check = (id: string, estado: string, extra: Record<string, unknown> = {}) => ({
     id,
@@ -163,4 +163,18 @@ describe('parseStrategyAudits', () => {
         expect(out.map((x) => x.key)).toEqual(['a', 'b']);
     });
     it.each([[null], [{}], [{ verdicts: 'no' }], [[]], ['x']])('payload %j -> []', (p) => expect(parseStrategyAudits(p)).toEqual([]));
+});
+
+describe('parseStrategyPanel', () => {
+    it('datos listos con sesiones comunes y rango', () => {
+        expect(parseStrategyPanel({ count: 0, verdicts: [], panel: {
+            estado: 'listo', faltan: [], sesiones_comunes: 300, desde: '2020-01-02', hasta: '2021-03-05',
+        } })).toEqual({ ready: true, missing: [], commonSessions: 300, from: '2020-01-02', to: '2021-03-05' });
+    });
+    it('faltan series concretas', () => {
+        const out = parseStrategyPanel({ panel: { estado: 'datos_pendientes', faltan: ['GLD', 7, ''], sesiones_comunes: 0 } });
+        expect(out).toEqual({ ready: false, missing: ['GLD'], commonSessions: 0, from: null, to: null });
+    });
+    it.each([[null], [{}], [{ panel: null }], [{ panel: { estado: 'otro' } }]])(
+        'payload %j -> null', (p) => expect(parseStrategyPanel(p)).toBeNull());
 });
