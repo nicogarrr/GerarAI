@@ -260,6 +260,17 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // proveedor: la cabecera contradecia a la propia fila.
   const rowSources = new Set(rows.map((row) => priceSourceLabel(row.priceSource)).filter(Boolean));
   const tablePriceSource = rowSources.size === 1 ? [...rowSources][0] : null;
+  // Procedencia una vez, no por fila (auditoría: ~4 empresas/pantalla porque
+  // cada fila repetía fecha+fuente+capitalización). La cabecera declara
+  // sesión/fuente comunes y la fila solo declara lo que DIFIERE de eso:
+  // otra sesión, otra fuente, capitalización de otra fuente/fecha o divisa
+  // ausente cuando las demás la traen. Si todo es uniforme, nada se repite.
+  const priceDates = [...new Set(rows.map((row) => row.priceDate).filter(Boolean) as string[])].sort();
+  const oldestPriceDate = priceDates[0] ?? null;
+  const capNotes = new Set(rows.filter((row) => row.marketCap != null && row.marketCap > 0 && row.marketCapSource)
+    .map((row) => `${row.marketCapSource}|${row.marketCapAsOf ?? ''}`));
+  const uniformCapNote = capNotes.size === 1 ? [...capNotes][0].split('|') : null;
+  const allCurrencyMissing = rows.length > 0 && rows.every((row) => !isValidCurrencyCode(row.currency));
   // Solo se trasladan el sector y el orden validados. Un reintento no
   // debe devolver la lista en otro orden sin que el usuario lo pida.
   const sectorHref = `/screener?sector=${encodeURIComponent(sector)}`;
@@ -430,6 +441,24 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                 className="mb-2"
                 explain
               />
+              {priceDates.length > 1 && oldestPriceDate && latestPriceDate ? (
+                <p className="mb-2 text-sm font-medium text-amber-300" role="status">
+                  {t('screener.mixedSessions', {
+                    from: formatMarketDate(oldestPriceDate, undefined, undefined, locale),
+                    to: formatMarketDate(latestPriceDate, undefined, undefined, locale),
+                  })}
+                </p>
+              ) : null}
+              {uniformCapNote ? (
+                <p className="mb-2 text-sm text-gray-400">
+                  {uniformCapNote[1]
+                    ? t('screener.capProvenance', { source: uniformCapNote[0], date: formatMarketDate(uniformCapNote[1], undefined, undefined, locale) })
+                    : uniformCapNote[0]}
+                </p>
+              ) : null}
+              {allCurrencyMissing ? (
+                <p className="mb-2 text-sm text-gray-400">{t('screener.currencyMissing')}</p>
+              ) : null}
               <ColumnToggle
                 tableId="screener"
                 columns={[
@@ -480,9 +509,15 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colPrice')}</span>
                           <div className="text-right">
                             <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
-                            {!isValidCurrencyCode(r.currency) ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
-                            <div className="text-sm text-gray-400">{r.priceDate ? t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) }) : quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
-                            <div><PriceProvenanceLine align="end" provenance={{ source: r.priceSource, date: r.priceDate, timestamp: r.priceDate ? null : r.priceAsOf, registeredAt: r.priceRegisteredAt }} /></div>
+                            {!isValidCurrencyCode(r.currency) && !allCurrencyMissing ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
+                            {r.priceDate && r.priceDate !== latestPriceDate ? (
+                              <div className="text-sm font-medium text-amber-300">{t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) })}</div>
+                            ) : !r.priceDate ? (
+                              <div className="text-sm text-gray-400">{quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
+                            ) : null}
+                            {priceSourceLabel(r.priceSource) !== tablePriceSource ? (
+                              <div><PriceProvenanceLine align="end" provenance={{ source: r.priceSource, date: r.priceDate, timestamp: r.priceDate ? null : r.priceAsOf, registeredAt: r.priceRegisteredAt }} /></div>
+                            ) : null}
                           </div>
                         </td>
                         <td data-col="change" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
@@ -495,7 +530,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colMarketCap')}</span>
                           <span className="text-base tabular-nums text-gray-200">
                             {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, r.marketCapCurrency, locale) : naFor(locale)}
-                            {r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-sm text-gray-400">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
+                            {!uniformCapNote && r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-sm text-gray-400">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
                           </span>
                         </td>
                         <td data-col="follow" className="mt-2 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-3 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
