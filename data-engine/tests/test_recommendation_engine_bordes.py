@@ -25,6 +25,7 @@ def _score(**kw):
     """Puntuación con fair_value=100 y precio=100 (upside 0 -> 8 puntos de valoración)."""
     kw.setdefault("fair_value", _fv(100.0))
     kw.setdefault("price", 100.0)
+    kw.setdefault("price_currency", "EUR")
     return build_recommendation(RecommendationInputs(ticker="ACME", **kw))
 
 
@@ -317,7 +318,7 @@ def test_the_cap_notice_is_in_english_and_never_added_when_already_below_study(m
 def test_a_real_full_case_with_stale_fair_value_is_watch_not_study():
     full = {
         "fair_value": _fv(130.0, stale=True, thesis_version=3),
-        "price": 100.0,
+        "price": 100.0, "price_currency": "EUR",
         "thesis_version": 3, "thesis_status": "published",
         "analyst_target_mean": 125.0, "analyst_recommendation": "comprar",
         "screener_matches": ["a", "b"], "catalysts": [{"title": "r"}, {"title": "s"}],
@@ -397,13 +398,13 @@ def test_a_fair_value_without_the_publishable_key_is_publishable():
 def test_source_labels_name_what_is_missing_instead_of_inventing_it():
     rec = _score(fair_value={"value": 100.0}, price_source=None)
     assert "Valor justo 100.0  (fuente: SIN_DATOS, regla: SIN_DATOS)" in rec.why
-    assert "Precio 100.0 (fuente: SIN_DATOS)" in rec.why
+    assert "Precio 100.0 EUR (fuente: SIN_DATOS)" in rec.why
     en = _score(fair_value={"value": 100.0}, price_source=None, language="en")
     assert "Fair value 100.0  (source: NO_DATA, rule: NO_DATA)" in en.why
-    assert "Price 100.0 (source: NO_DATA)" in en.why
+    assert "Price 100.0 EUR (source: NO_DATA)" in en.why
     full = _score(price_source="cache", price_as_of="2026-12-01")
     assert "Valor justo 100.0 EUR (fuente: tesis, regla: tesis_vigente)" in full.why
-    assert "Precio 100.0 (fuente: cache, a 2026-12-01)" in full.why
+    assert "Precio 100.0 EUR (fuente: cache, a 2026-12-01)" in full.why
 
 
 def test_the_price_above_fair_value_risk_needs_a_strictly_negative_upside():
@@ -601,7 +602,8 @@ def test_out_of_band_fair_value_scores_no_valuation_points():
     assert rec.score_components["valoracion"] == 0
     assert rec.fair_value["plausible"] is False
     assert any("banda de plausibilidad" in r for r in rec.risks)
-    assert any("no se puntúa" in w for w in rec.why)
+    assert rec.upside_pct is None
+    assert not any("Potencial" in w for w in rec.why)
 
 
 def test_out_of_band_fair_value_never_reaches_estudiar():
