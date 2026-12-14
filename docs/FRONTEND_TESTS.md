@@ -152,3 +152,33 @@ Ya migrados: `OnlineBanner`, `PortfolioSummary` (N/D sin base de coste),
 `AddTransactionButton` (validación sin submits silenciosos, divisa por sufijo, envío),
 `ErrorBoundary` y `middleware.ts` (redirección sin cookie, bypass E2E, matcher). El guard
 `scripts/middleware-guard.test.ts` se mantiene de momento como red adicional.
+
+### Auditoría 2026-12-14: censo y primer lote
+
+Censo de `scripts/*.test.{ts,mjs}` en main: **732 ficheros**, de los que
+**638 leen el código con `readFileSync`** y lo comprueban como texto. De esos
+638, 426 no importan nada de la app (solo texto) y 216 mezclan lectura de
+fuente con algún import; 82 ficheros son de comportamiento puro y 8 son de
+otra cosa (configuración de checks). 187 guards leen solo ficheros que algún
+test de Vitest ya importa, así que ahí está el filón de redundancia: el guard
+re-fija en el fuente lo que el test renderizado ya comprueba en el DOM, y se
+rompe con cualquier refactor de diseño aunque el comportamiento no cambie.
+Dos de los guards de este lote ya estaban en rojo en main por eso
+(`inicio-hero-money`, `portfolio-unknown-return`).
+
+Criterio del lote: solo se convierte/borra un guard si la misma intención
+queda comprobada ejecutando el código (render o función pura) en Vitest, o si
+es geometría pura y la cubre el e2e de móvil. No se tocan los guards de
+política real: avisos en ámbar/amarillo, navegación, seguridad, accesibilidad
+ni los que fijan ausencia de copy/ruido. Tampoco los cuyo test de
+comportamiento está en rojo por otra causa (p. ej. `news-section-clean` y los
+de `MoversTable`: su Vitest falla hoy por un mock de `next/headers`
+incompleto; convertirlos antes de arreglar eso sería perder la red).
+
+Convertidos en este lote (8 guards, 119 líneas de regex fuera; el bundle pasa
+de 732 a 724 ficheros y de 638 a 630 con `readFileSync`):
+`mobile-emptystate-breakwords`, `toaster-position`, `inicio-hero-money`,
+`company-metric-grid`, `portfolio-unknown-return`,
+`insider-tranche-note-wrap`, `guard-gems-nombres-legibles` y
+`propicks-tarjetas-formato`. Cada test nuevo lleva un comentario «Antes:
+scripts/…» apuntando al guard que sustituye.
