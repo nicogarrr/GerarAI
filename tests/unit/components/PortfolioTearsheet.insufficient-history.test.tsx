@@ -56,8 +56,9 @@ describe('PortfolioTearsheet con historial insuficiente (#6870)', () => {
         expect(screen.queryByText('N(1.23)')).not.toBeInTheDocument();
         expect(screen.queryByText('P(-0.1346)')).not.toBeInTheDocument();
         expect(screen.queryByText('P(0.5647)')).not.toBeInTheDocument();
-        // Los tres valores muestran el marcador de insuficiente.
-        expect(screen.getAllByText('common.na')).toHaveLength(3);
+        // Sin cajas «N/D» ocupando la pantalla: ni etiquetas ni marcador.
+        expect(screen.queryAllByText('common.na')).toHaveLength(0);
+        expect(screen.queryByText('Sharpe')).not.toBeInTheDocument();
         // La nota explica cuantas sesiones hay y el minimo exigido.
         const note = screen.getByTestId('tearsheet-insufficient-history');
         expect(note).toHaveTextContent('portfolio.tearsheetExtra.insufficientNote');

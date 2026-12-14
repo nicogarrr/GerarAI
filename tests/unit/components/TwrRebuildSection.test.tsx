@@ -79,6 +79,8 @@ describe('TwrRebuildSection', () => {
         await waitFor(() =>
             expect(screen.getByText(/portfolio.tearsheetExtra.rebuildNotVerified/)).toBeInTheDocument(),
         );
+        // El motivo crudo del backend trae códigos internos: no se pinta.
+        expect(screen.queryByText(/reconstruction_not_verified/)).not.toBeInTheDocument();
         expect(screen.queryByText('portfolio.tearsheetExtra.rebuildApplyButton')).not.toBeInTheDocument();
         expect(applyTwrRebuild).not.toHaveBeenCalled();
     });
