@@ -84,14 +84,19 @@ def _points(db: Session, authors: set[tuple[int | None, str]]) -> dict[tuple[int
     return {(tenant_id, user_id): count for tenant_id, user_id, count in rows}
 
 
-def _active_sanction(db: Session, tenant_id: int, user_id: str) -> CompanyForumSanction | None:
-    return db.scalar(
-        select(CompanyForumSanction).where(
-            CompanyForumSanction.tenant_id == tenant_id,
-            CompanyForumSanction.user_id == user_id,
-            CompanyForumSanction.until > datetime.now(UTC),
-        ).order_by(CompanyForumSanction.until.desc()).limit(1)
-    )
+def _active_sanction(db: Session, tenant_id: int, user_id: str,
+                     *, cross_tenant: bool = False) -> CompanyForumSanction | None:
+    # La moderación actúa sobre cuentas ajenas: misma lectura cross-tenant
+    # que el resto de la cola, para ver/extender la pausa vigente en vez de
+    # crear otra. Publicar solo consulta la sanción propia.
+    query = select(CompanyForumSanction).where(
+        CompanyForumSanction.tenant_id == tenant_id,
+        CompanyForumSanction.user_id == user_id,
+        CompanyForumSanction.until > datetime.now(UTC),
+    ).order_by(CompanyForumSanction.until.desc()).limit(1)
+    if cross_tenant:
+        query = query.execution_options(include_all_tenants=True)
+    return db.scalar(query)
 
 
 def _item(row: CompanyPost, actor: tuple[int, str], parent: CompanyPost | None,
@@ -308,18 +313,28 @@ def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
         authors = {(tenant_id, user_id) for tenant_id, user_id, _ in leader_rows}
         # Alias y publicaciones visibles del referente, en bloque: el alias es
         # el de su publicación visible más reciente (puede haberlo cambiado).
-        alias: dict[tuple[int | None, str], str] = {}
-        posts_by_author: dict[tuple[int | None, str], int] = {}
-        for tenant_id, user_id, username in db.execute(
-            select(CompanyPost.tenant_id, CompanyPost.user_id, CompanyPost.author_username)
-            .where(CompanyPost.status == "visible",
-                   tuple_(CompanyPost.tenant_id, CompanyPost.user_id).in_(authors))
-            .order_by(CompanyPost.id.desc())
-            .execution_options(include_all_tenants=True)
-        ).all():
-            key = (tenant_id, user_id)
-            alias.setdefault(key, username)
-            posts_by_author[key] = posts_by_author.get(key, 0) + 1
+        posts_by_author = {
+            (tenant_id, user_id): count
+            for tenant_id, user_id, count in db.execute(
+                select(CompanyPost.tenant_id, CompanyPost.user_id, func.count(CompanyPost.id))
+                .where(CompanyPost.status == "visible",
+                       tuple_(CompanyPost.tenant_id, CompanyPost.user_id).in_(authors))
+                .group_by(CompanyPost.tenant_id, CompanyPost.user_id)
+                .execution_options(include_all_tenants=True)
+            ).all()
+        }
+        latest = select(func.max(CompanyPost.id)).where(
+            CompanyPost.status == "visible",
+            tuple_(CompanyPost.tenant_id, CompanyPost.user_id).in_(authors),
+        ).group_by(CompanyPost.tenant_id, CompanyPost.user_id)
+        alias = {
+            (tenant_id, user_id): username
+            for tenant_id, user_id, username in db.execute(
+                select(CompanyPost.tenant_id, CompanyPost.user_id, CompanyPost.author_username)
+                .where(CompanyPost.id.in_(latest))
+                .execution_options(include_all_tenants=True)
+            ).all()
+        }
         leaders = [
             {"author": alias.get((tenant_id, user_id), ""), "points": points_count,
              "level": _level(points_count),
@@ -347,13 +362,27 @@ def review(db: Session) -> dict:
     community._require_owner(db)
     # Una cuenta puede eliminar sus reportes al darse de baja. Un comentario
     # ya oculto no debe quedarse sin revisión aunque se borren los tres avisos.
-    active = select(CompanyPostReport.post_id).where(CompanyPostReport.resolved.is_(False))
+    unresolved = (
+        select(CompanyPostReport.post_id.label("post_id"),
+               func.count(CompanyPostReport.id).label("total"))
+        .where(CompanyPostReport.resolved.is_(False))
+        .group_by(CompanyPostReport.post_id)
+        .execution_options(include_all_tenants=True)
+        .subquery()
+    )
+    reports_total = func.coalesce(unresolved.c.total, 0)
     rows = db.execute(select(
         CompanyPost.id, CompanyPost.body, CompanyPost.company_id, Company.ticker, CompanyPost.status,
         CompanyPost.author_username, CompanyPost.tenant_id, CompanyPost.user_id,
-    ).join(Company).where(
-        or_(CompanyPost.status == "hidden", and_(CompanyPost.status == "visible", CompanyPost.id.in_(active))),
-    ).order_by(CompanyPost.id).limit(QUEUE_SIZE + 1).execution_options(include_all_tenants=True)).all()
+        CompanyPost.created_at, reports_total,
+    ).join(Company).outerjoin(unresolved, unresolved.c.post_id == CompanyPost.id).where(
+        or_(CompanyPost.status == "hidden",
+            and_(CompanyPost.status == "visible", unresolved.c.post_id.is_not(None))),
+    ).order_by(
+        case((CompanyPost.status == "hidden", 0), else_=1),
+        reports_total.desc(),
+        CompanyPost.id,
+    ).limit(QUEUE_SIZE + 1).execution_options(include_all_tenants=True)).all()
     page = rows[:QUEUE_SIZE]
     authors = {(row[6], row[7]) for row in page}
     points = _points(db, authors)
@@ -374,6 +403,7 @@ def review(db: Session) -> dict:
                 tuple_(CompanyForumSanction.tenant_id, CompanyForumSanction.user_id).in_(authors),
                 CompanyForumSanction.until > datetime.now(UTC),
             ).order_by(CompanyForumSanction.until)
+            .execution_options(include_all_tenants=True)
         ):
             sanctions[(sanction.tenant_id, sanction.user_id)] = community._aware(sanction.until).isoformat()
     items: dict[int, dict] = {
@@ -382,8 +412,11 @@ def review(db: Session) -> dict:
                   "author": author,
                   "author_points": points.get((tenant_id, user_id), 0),
                   "author_removed": removed_by_author.get((tenant_id, user_id), 0),
-                  "suspended_until": sanctions.get((tenant_id, user_id))}
-        for post_id, body, company_id, ticker, status, author, tenant_id, user_id in page
+                  "suspended_until": sanctions.get((tenant_id, user_id)),
+                  "created_at": community._aware(created_at),
+                  "reports_total": int(total or 0)}
+        for (post_id, body, company_id, ticker, status, author, tenant_id, user_id,
+             created_at, total) in page
     }
     if items:
         counts = db.execute(select(
@@ -419,7 +452,7 @@ def moderate(db: Session, post_id: int, action: str) -> dict:
             # Retirar no basta si el autor reincide: pausa de publicación de
             # SANCTION_DAYS, extendiendo la vigente si ya la hubiera.
             until = datetime.now(UTC) + timedelta(days=SANCTION_DAYS)
-            current = _active_sanction(db, row.tenant_id, row.user_id)
+            current = _active_sanction(db, row.tenant_id, row.user_id, cross_tenant=True)
             if current is not None:
                 current.until = max(current.until, until)
                 current.post_id = post_id
@@ -436,6 +469,7 @@ def moderate(db: Session, post_id: int, action: str) -> dict:
 
 
 HUB_RECENT = 20
+HUB_FOLLOWED_RECENT = 10
 HUB_ACTIVE = 12
 HUB_FOLLOWED_MAX = 50
 _TICKER_RE = re.compile(r"\^?[A-Z0-9]{1,6}([.-][A-Z0-9]{1,4})?(=[A-Z])?$")
@@ -479,16 +513,30 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
         .where(visible).order_by(CompanyPost.id.desc()).limit(HUB_RECENT)
         .execution_options(include_all_tenants=True)
     ).all()
-    helpful, _voted, points = _vote_context(
-        db, actor, [row for row, _ticker in recent_rows])
-    recent = [{
-        "id": row.id, "ticker": ticker, "author": row.author_username, "body": row.body,
-        "created_at": community._aware(row.created_at),
-        "mine": (row.tenant_id, row.user_id) == actor, "is_reply": row.is_reply,
-        "helpful": helpful.get(row.id, 0),
-        "author_points": points.get((row.tenant_id, row.user_id), 0),
-        "author_level": _level(points.get((row.tenant_id, row.user_id), 0)),
-    } for row, ticker in recent_rows]
+    # Seguimiento: los últimos comentarios visibles en tus seguidas, aunque
+    # el debate global los empuje fuera de los recientes generales.
+    followed_recent_rows = db.execute(
+        select(CompanyPost, Company.ticker).join(Company, Company.id == CompanyPost.company_id)
+        .where(visible, Company.ticker.in_(tickers))
+        .order_by(CompanyPost.id.desc()).limit(HUB_FOLLOWED_RECENT)
+        .execution_options(include_all_tenants=True)
+    ).all() if tickers else []
+    context_rows = {row.id: row for row, _ticker in recent_rows + followed_recent_rows}
+    helpful, _voted, points = _vote_context(db, actor, list(context_rows.values()))
+
+    def hub_post(row: CompanyPost, ticker: str) -> dict:
+        author_points = points.get((row.tenant_id, row.user_id), 0)
+        return {
+            "id": row.id, "ticker": ticker, "author": row.author_username, "body": row.body,
+            "created_at": community._aware(row.created_at),
+            "mine": (row.tenant_id, row.user_id) == actor, "is_reply": row.is_reply,
+            "helpful": helpful.get(row.id, 0),
+            "author_points": author_points,
+            "author_level": _level(author_points),
+        }
+
+    recent = [hub_post(row, ticker) for row, ticker in recent_rows]
+    followed_recent = [hub_post(row, ticker) for row, ticker in followed_recent_rows]
 
     active_rows = db.execute(
         select(
@@ -524,4 +572,5 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
             "last_at": community._aware(last_at) if last_at else None,
         } for ticker, posts_30d, total, last_at in followed_rows]
     return {"recent": recent, "active": active, "followed": followed,
+            "followed_recent": followed_recent,
             **_reputation_hub(db, actor)}
