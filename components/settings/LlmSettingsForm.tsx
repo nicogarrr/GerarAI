@@ -220,7 +220,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
                     </p>
                 ) : null}
                 {!status.encryption_available ? (
-                    <p className="mt-2 text-amber-300">
+                    <p className="mt-2 text-gray-400">
                         {t('settings.llm.noEncryptionBody')}
                     </p>
                 ) : null}
@@ -376,7 +376,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
                 <p
                     // Un fallo se anuncia como alerta; el éxito, como estado cortés.
                     {...(testResult.ok ? { role: 'status', 'aria-live': 'polite' as const } : { role: 'alert' })}
-                    className={testResult.ok ? 'text-sm text-teal-300' : 'text-sm text-amber-300'}
+                    className={testResult.ok ? 'text-sm text-teal-300' : 'text-sm text-gray-400'}
                 >
                     {testResult.message}
                     {testResult.status_code ? ` (HTTP ${testResult.status_code})` : ''}
