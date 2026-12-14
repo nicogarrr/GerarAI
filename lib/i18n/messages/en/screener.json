@@ -300,7 +300,9 @@
     "noMatchesTitle": "No company matches this filter",
     "noMatchesBody": "Try relaxing the criterion or changing the value: there are no matches with this filter.",
     "noMatchesAction": "Clear the filter",
-    "exportCsv": "Export CSV"
+    "exportCsv": "Export CSV",
+    "colProScore": "Score",
+    "proScoreCriteria": "{scored}/{total} criteria"
   },
   "tabs": {
     "aria": "Screener sections",

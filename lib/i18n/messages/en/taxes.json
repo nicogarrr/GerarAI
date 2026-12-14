@@ -317,7 +317,11 @@
     "glossaryBlockedTerm": "Blocked (2 months)",
     "glossaryBlockedDef": "the part you could not offset this year if you repurchase substantially identical securities within 2 months before or after the sale.",
     "glossaryComputableTerm": "Computable",
-    "glossaryComputableDef": "the part of the loss that would offset this year’s gains if you sold and did not repurchase until the date shown."
+    "glossaryComputableDef": "the part of the loss that would offset this year’s gains if you sold and did not repurchase until the date shown.",
+    "optimizerTitle": "Combination that covers without overshooting",
+    "optimizerExcess": "The excess ({amount}) does not offset this year: it carries forward as a pending loss for the next 4 tax years.",
+    "optimizerUncovered": "Even selling everything computable does not cover it: {amount} of gains remain unoffset.",
+    "optimizerNotNeeded": "No need to sell this year: {tickers}."
   },
   "notice": {
     "title": "Indicative only, not tax advice",

@@ -123,6 +123,19 @@ export default function TaxHarvestView({
     const candidates = asCandidates(harvest.candidates);
     const sinDatos = asSinDatos(harvest.sin_datos);
     const sinPerdidaTickers = asTickers(harvest.sin_perdida_latente);
+    // Optimizador (P9): subconjunto que cubre la ganancia compensable sin
+    // sobre-cosechar. Si no está disponible, el motivo ya se explica arriba
+    // (escenario fiscal no disponible): no se duplica el aviso.
+    const optimizer = asRecord(harvest.optimizer);
+    const optimizerSelected = optimizer?.available === true && Array.isArray(optimizer.selected)
+        ? optimizer.selected.flatMap((item) => {
+            const row = asRecord(item);
+            const ticker = asString(row?.ticker);
+            const loss = asNumber(row?.computable_loss_eur);
+            return ticker && loss !== null ? [{ ticker, loss }] : [];
+        })
+        : [];
+    const optimizerNotNeeded = optimizer?.available === true ? asTickers(optimizer.not_needed_this_year) : [];
 
     return (
         <div className="flex flex-col gap-6">
@@ -215,6 +228,24 @@ export default function TaxHarvestView({
                         <div><dt className="inline font-medium text-gray-100">{t('taxes.harvest.glossaryComputableTerm')}: </dt><dd className="inline">{t('taxes.harvest.glossaryComputableDef')}</dd></div>
                     </dl>
                 </div>
+
+                {optimizer?.available === true && optimizerSelected.length > 0 ? (
+                    <div className="mt-4 rounded-lg border border-teal-900/60 bg-teal-950/10 p-3" data-testid="harvest-optimizer">
+                        <h3 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.optimizerTitle')}</h3>
+                        <p className="mt-1 text-sm text-gray-300">
+                            {optimizerSelected.map((item) => `${item.ticker} (${eur(item.loss)})`).join(' + ')}
+                        </p>
+                        {asNumber(optimizer.excess_carryforward_eur) !== null && (optimizer.excess_carryforward_eur as number) > 0 ? (
+                            <p className="mt-1 text-sm text-gray-300">{t('taxes.harvest.optimizerExcess', { amount: eur(asNumber(optimizer.excess_carryforward_eur)) })}</p>
+                        ) : null}
+                        {asNumber(optimizer.uncovered_gains_eur) !== null && (optimizer.uncovered_gains_eur as number) > 0 ? (
+                            <p className="mt-1 text-sm text-amber-200">{t('taxes.harvest.optimizerUncovered', { amount: eur(asNumber(optimizer.uncovered_gains_eur)) })}</p>
+                        ) : null}
+                        {optimizerNotNeeded.length > 0 ? (
+                            <p className="mt-1 text-sm text-gray-400">{t('taxes.harvest.optimizerNotNeeded', { tickers: optimizerNotNeeded.join(', ') })}</p>
+                        ) : null}
+                    </div>
+                ) : null}
 
                 {candidates.length === 0 ? (
                     <p role="status" className="mt-4 text-sm text-gray-400">{t('taxes.harvest.noCandidates')}</p>

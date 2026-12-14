@@ -162,7 +162,9 @@
     "groupSeverityHigh": "Alta",
     "groupSeverityMedium": "Media",
     "groupSeverityLow": "Baja",
-    "groupGeneral": "General"
+    "groupGeneral": "General",
+    "anomalyExtreme": "Movimiento extremo: {pct} hoy, más raro que el {percentile} % de sus últimas {sessions} sesiones.",
+    "anomalyNotable": "Movimiento destacado: {pct} hoy, más raro que el {percentile} % de sus últimas {sessions} sesiones."
   },
   "confirm": {
     "title": "Eliminar alerta",

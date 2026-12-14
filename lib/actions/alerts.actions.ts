@@ -331,6 +331,9 @@ export interface TriggeredAlertDelivery {
     publicSourceHeadline?: string | null;
     /** Resumen diario con datos reales (solo alert_type=daily_digest); null en filas antiguas sin digest_items. */
     digest?: DailyDigestData | null;
+    /** Rareza del movimiento del día frente a su histórico (P9); null si no
+     *  se puntuó o fue normal: lo normal no se pinta, sería ruido. */
+    anomaly?: { severity: 'destacado' | 'extremo'; todayPct: number; percentileAbs: number; sessions: number } | null;
     createdAt: string;
 }
 
@@ -345,6 +348,7 @@ type ResearchAlertRow = {
     metadata: {
         deliveries?: TriggeredAlertDelivery['deliveries'];
         digest_items?: unknown;
+        anomaly?: unknown;
         as_of?: unknown;
         digest_date?: unknown;
         coverage?: unknown;
@@ -360,6 +364,18 @@ type ResearchAlertRow = {
     public_source_headline?: string | null;
     created_at: string;
 };
+
+function parseAnomaly(value: unknown): TriggeredAlertDelivery['anomaly'] {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const a = value as Record<string, unknown>;
+    if (a.available !== true || (a.severity !== 'destacado' && a.severity !== 'extremo')) return null;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const todayPct = num(a.today_pct);
+    const percentileAbs = num(a.percentile_abs);
+    const sessions = num(a.sessions);
+    if (todayPct === null || percentileAbs === null || sessions === null) return null;
+    return { severity: a.severity, todayPct, percentileAbs, sessions };
+}
 
 function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
     return {
@@ -383,6 +399,7 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
         eventHeadline: row.event_headline ?? null,
         publicSourceHeadline: row.public_source_headline ?? null,
         digest: row.alert_type === 'daily_digest' ? parseDailyDigest(row.metadata) : null,
+        anomaly: parseAnomaly(row.metadata?.anomaly),
         createdAt: row.created_at,
     };
 }

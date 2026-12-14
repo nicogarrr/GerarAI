@@ -62,7 +62,9 @@ def test_comparison_ranks_and_keeps_missing_last():
          "lote": {"metricas": {"sharpe": 0.5, "vol_anual": 0.2, "dd_max": -0.3,
                                "meses_positivos_pct": 0.6, "n": 500}}},
         {"estrategia": "a", "veredicto": "ok", "as_of": "2026-01-01",
-         "lote": {"metricas": {"sharpe": 1.0, "vol_anual": 0.1, "dd_max": -0.1, "n": 500}}},
+         "lote": {"metricas": {"sharpe": 1.0, "vol_anual": 0.1, "dd_max": -0.1, "n": 500},
+                  "estabilidad_tramos": {"segmentos": [0.5, -0.2, 0.8, 0.1],
+                                         "peor_sharpe": -0.2, "fraccion_positiva": 0.75}}},
         {"estrategia": "a", "veredicto": "viejo", "as_of": "2025-01-01", "lote": {"metricas": {"sharpe": 9}}},
         {"estrategia": "c", "veredicto": "sin_datos", "as_of": None, "lote": None},
     ]
@@ -70,6 +72,9 @@ def test_comparison_ranks_and_keeps_missing_last():
     assert [f["estrategia"] for f in out["estrategias"]] == ["a", "b", "c"]
     assert out["estrategias"][0]["meses_positivos_pct"] is None  # N/D, nunca 0
     assert out["estrategias"][2]["sin_metricas"] is True
+    assert out["estrategias"][0]["estabilidad_tramos"] == {
+        "fraccion_positiva": 0.75, "peor_sharpe": -0.2, "segmentos": 4}
+    assert out["estrategias"][1]["estabilidad_tramos"] is None  # veredicto viejo: N/D
 
 
 def test_metricas_consistency_months():
