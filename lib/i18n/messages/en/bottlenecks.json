@@ -26,7 +26,7 @@
     "searchCandidates": "Search inferred candidates",
     "candidatesHint": "Saved evidence and free models only. Hypotheses are not facts or recommendations.",
     "noCandidates": "No candidates yet",
-    "noCandidatesHint": "There are no saved candidates. You can request a sweep; if there is not enough evidence or the free model is unavailable, no results are made up.",
+    "noCandidatesHint": "There are no saved candidates. You can request a sweep; if there is not enough evidence or the free model is unavailable, no results are generated.",
     "outOfRange": "Page out of range",
     "outOfRangeHint": "There are {total} candidates on {pages} {pagesWord}; this page does not exist.",
     "pageOne": "page",
