@@ -1,0 +1,85 @@
+"use client"
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Scale, X } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
+import {
+    clearCompareStocks,
+    loadCompareStocks,
+    removeCompareStock,
+    subscribeSavedStocks,
+    type SavedStock,
+} from "@/lib/search/saved-stocks";
+
+/**
+ * Bandeja persistente del comparador: vive en el shell autenticado, así
+ * que las empresas añadidas desde el buscador (Ctrl+K) siguen ahí al
+ * navegar, recargar o volver otro día (localStorage, ver saved-stocks).
+ * Solo aparece si hay algo en la bandeja y nunca sobre el propio
+ * comparador, donde la selección ya se edita en la tabla.
+ */
+export default function CompareTray() {
+    const t = useT();
+    const pathname = usePathname();
+    const [stocks, setStocks] = useState<SavedStock[]>([]);
+
+    useEffect(() => {
+        const sync = () => setStocks(loadCompareStocks());
+        sync();
+        return subscribeSavedStocks(sync);
+    }, []);
+
+    if (stocks.length === 0 || pathname === "/comparador") return null;
+
+    const symbols = stocks.map((stock) => stock.symbol).join(", ");
+    return (
+        <div
+            role="region"
+            aria-label={t("ui.compare.trayLabel", { symbols })}
+            className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-2xl border border-teal-800 bg-surface-1/95 px-3 py-2 shadow-lg backdrop-blur md:bottom-6"
+        >
+            <Scale aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
+            <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                {stocks.map((stock) => (
+                    <li
+                        key={stock.symbol}
+                        className="inline-flex items-center gap-1 rounded-full border border-gray-700 bg-surface-2 py-0.5 pl-2.5 pr-1 text-sm text-gray-100"
+                    >
+                        <span className="font-mono font-semibold">{stock.symbol}</span>
+                        <button
+                            type="button"
+                            aria-label={t("ui.compare.remove", { symbol: stock.symbol })}
+                            onClick={() => setStocks(removeCompareStock(stock.symbol))}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-0 hover:text-gray-100"
+                        >
+                            <X aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            {stocks.length < 2 ? (
+                <span className="text-xs text-gray-400">{t("ui.compare.trayHint")}</span>
+            ) : null}
+            <button
+                type="button"
+                onClick={() => setStocks(clearCompareStocks())}
+                className="inline-flex min-h-9 items-center rounded-lg px-2 text-sm text-gray-400 transition-colors hover:text-gray-100"
+            >
+                {t("ui.compare.clear")}
+            </button>
+            <Link
+                href={`/comparador?symbols=${encodeURIComponent(stocks.map((s) => s.symbol).join(","))}`}
+                aria-disabled={stocks.length < 2}
+                className={`inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-semibold transition-colors ${
+                    stocks.length < 2
+                        ? "pointer-events-none bg-surface-2 text-gray-500"
+                        : "bg-teal-500 text-gray-950 hover:bg-teal-400"
+                }`}
+            >
+                {t("ui.compare.trayOpen", { n: stocks.length })}
+            </Link>
+        </div>
+    );
+}

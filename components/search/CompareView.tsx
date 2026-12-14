@@ -1,0 +1,319 @@
+"use client"
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Scale, Search, Star, X } from "lucide-react";
+import { useFormat, useT } from "@/lib/i18n/client";
+import { changeToneClass } from "@/lib/format";
+import { fetchExtendedQuotes } from "@/lib/market/extended-quotes-fetch";
+import type { ExtendedQuote } from "@/lib/market/extended-quote";
+import { safetyMargin, type ValuationSummary } from "@/lib/research/valuation-summary";
+import { loadRecentStocks } from "@/lib/search/recent-stocks";
+import { requestOpenSearchCommand } from "@/lib/search/search-command-store";
+import {
+    clearCompareStocks,
+    loadCompareStocks,
+    loadFavoriteStocks,
+    removeCompareStock,
+    saveCompareStocks,
+    subscribeSavedStocks,
+    toggleFavoriteStock,
+    COMPARE_STOCKS_MAX,
+    type SavedStock,
+} from "@/lib/search/saved-stocks";
+
+type Loaded = {
+    key: string;
+    quotes: Record<string, ExtendedQuote | null>;
+    summaries: Record<string, ValuationSummary>;
+    failed: boolean;
+};
+
+/**
+ * Comparador persistente: la selección vive en la bandeja
+ * (localStorage, saved-stocks) y el deep-link ?symbols= la siembra, así
+ * que compartir/recargar conserva la comparación y la bandeja del shell
+ * y esta tabla nunca cuentan historias distintas. Las cifras salen de
+ * las mismas lecturas en lote que cartera/watchlist (extended-quotes +
+ * valuation-summaries): ninguna métrica nueva ni inventada; lo que no
+ * hay se dice «Sin dato».
+ */
+export default function CompareView({ initialSymbols }: { initialSymbols: string[] }) {
+    const t = useT();
+    const { formatPercent, formatPrice, formatMarketDate } = useFormat();
+    const [stocks, setStocks] = useState<SavedStock[]>([]);
+    const [favorites, setFavorites] = useState<SavedStock[]>([]);
+    const [loaded, setLoaded] = useState<Loaded | null>(null);
+    const [attempt, setAttempt] = useState(0);
+
+    // Siembra inicial: ?symbols= manda (deep-link) y se guarda en la
+    // bandeja; sin parámetro, manda la bandeja guardada. Los nombres se
+    // rescatan de favoritos/recientes/bandeja si ya se conocían.
+    useEffect(() => {
+        const known = new Map<string, SavedStock>();
+        for (const row of [...loadCompareStocks(), ...loadFavoriteStocks(), ...loadRecentStocks()]) {
+            if (!known.has(row.symbol)) known.set(row.symbol, row);
+        }
+        if (initialSymbols.length > 0) {
+            const seeded = initialSymbols.slice(0, COMPARE_STOCKS_MAX).map((symbol) =>
+                known.get(symbol) ?? { symbol, name: symbol, exchange: "", type: "Common Stock" });
+            setStocks(saveCompareStocks(seeded));
+        } else {
+            setStocks(loadCompareStocks());
+        }
+        setFavorites(loadFavoriteStocks());
+        return subscribeSavedStocks(() => {
+            setStocks(loadCompareStocks());
+            setFavorites(loadFavoriteStocks());
+        });
+        // initialSymbols llega del servidor y no cambia en esta vista.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const symbolsKey = stocks.map((stock) => stock.symbol).join(",");
+
+    useEffect(() => {
+        if (!symbolsKey) return;
+        let active = true;
+        const symbols = symbolsKey.split(",");
+        Promise.all([
+            fetchExtendedQuotes(symbols).catch(() => null),
+            fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(symbolsKey)}`, {
+                cache: "no-store",
+                signal: AbortSignal.timeout(30_000),
+            })
+                .then((res) => (res.ok ? res.json() as Promise<{ data?: Record<string, ValuationSummary> | null; error?: string | null }> : Promise.reject(new Error("valuation"))))
+                .then((body) => (body.error || !body.data ? Promise.reject(new Error("valuation")) : body.data))
+                .catch(() => null),
+        ]).then(([quotes, summaries]) => {
+            if (!active) return;
+            setLoaded({
+                key: symbolsKey,
+                quotes: quotes ?? {},
+                summaries: summaries ?? {},
+                failed: quotes === null && summaries === null,
+            });
+        });
+        return () => { active = false; };
+    }, [symbolsKey, attempt]);
+
+    const favoriteSymbols = useMemo(
+        () => new Set(favorites.map((row) => row.symbol)),
+        [favorites],
+    );
+    const current = loaded?.key === symbolsKey ? loaded : null;
+    const noData = t("ui.compare.noData");
+
+    const cell = (stock: SavedStock, row: string): React.ReactNode => {
+        const quote = current?.quotes[stock.symbol] ?? null;
+        const summary = current?.summaries[stock.symbol] ?? null;
+        const fair = summary?.fair_value ?? null;
+        switch (row) {
+            case "price":
+                return quote?.price != null
+                    ? formatPrice(quote.price, quote.currency ?? undefined)
+                    : noData;
+            case "change": {
+                const pct = quote?.change_percent ?? quote?.close_change_percent ?? null;
+                return pct == null ? noData : (
+                    <span className={changeToneClass(pct)}>
+                        {formatPercent(pct / 100, { digits: 2, signDisplay: "always" })}
+                    </span>
+                );
+            }
+            case "previousClose":
+                return quote?.previous_close != null
+                    ? formatPrice(quote.previous_close, quote.currency ?? undefined)
+                    : noData;
+            case "fairValue":
+                if (!fair || fair.value == null) return noData;
+                return (
+                    <>
+                        {formatPrice(fair.value, fair.currency ?? undefined)}
+                        {!fair.publishable ? (
+                            <span className="block text-xs text-warn">{t("ui.compare.notPublishable")}</span>
+                        ) : fair.stale ? (
+                            <span className="block text-xs text-warn">{t("ui.compare.stale")}</span>
+                        ) : fair.as_of ? (
+                            <span className="block text-xs text-gray-500">
+                                {t("ui.compare.asOf", { date: formatMarketDate(fair.as_of) })}
+                            </span>
+                        ) : null}
+                    </>
+                );
+            case "margin": {
+                const margin = fair ? safetyMargin(quote?.price ?? null, quote?.currency ?? null, fair) : null;
+                return margin == null ? noData : (
+                    <span className={margin > 0 ? "text-good" : margin < 0 ? "text-bad" : "text-gray-100"}>
+                        {formatPercent(margin, { signDisplay: "always" })}
+                    </span>
+                );
+            }
+            case "health": {
+                const p = summary?.health.piotroski;
+                if (!p) return noData;
+                return p.score == null ? `${p.evaluated}/9` : `${p.score}/9`;
+            }
+            case "reverseDcf": {
+                const r = summary?.reverse_dcf;
+                return r?.status === "ok" && r.required_revenue_growth != null
+                    ? formatPercent(r.required_revenue_growth)
+                    : noData;
+            }
+            default:
+                return noData;
+        }
+    };
+
+    const rows = [
+        ["price", "ui.compare.price"],
+        ["change", "ui.compare.change"],
+        ["previousClose", "ui.compare.previousClose"],
+        ["fairValue", "ui.compare.fairValue"],
+        ["margin", "ui.compare.margin"],
+        ["health", "ui.compare.health"],
+        ["reverseDcf", "ui.compare.reverseDcf"],
+    ] as const;
+
+    return (
+        <main className="mx-auto w-full max-w-6xl">
+            <header className="flex flex-wrap items-start gap-3">
+                <div className="min-w-0 flex-1">
+                    <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-100">
+                        <Scale aria-hidden="true" className="h-6 w-6 text-teal-300" />
+                        {t("ui.compare.title")}
+                    </h1>
+                    <p className="mt-1 max-w-3xl text-sm leading-relaxed text-gray-400">
+                        {t("ui.compare.subtitle")}
+                    </p>
+                </div>
+                {stocks.length > 0 ? (
+                    <button
+                        type="button"
+                        onClick={() => setStocks(clearCompareStocks())}
+                        className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm text-gray-300 transition-colors hover:border-gray-500 hover:text-gray-100"
+                    >
+                        {t("ui.compare.clear")}
+                    </button>
+                ) : null}
+            </header>
+
+            {stocks.length === 0 ? (
+                <section className="mt-6 rounded-2xl border border-gray-800 bg-surface-1 p-5">
+                    <p className="text-sm leading-relaxed text-gray-300">{t("ui.compare.empty")}</p>
+                    <button
+                        type="button"
+                        onClick={() => requestOpenSearchCommand()}
+                        className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-teal-500 px-4 text-sm font-semibold text-gray-950 transition-colors hover:bg-teal-400"
+                    >
+                        <Search aria-hidden="true" className="h-4 w-4" />
+                        {t("ui.compare.openSearch")}
+                    </button>
+                    {favorites.length > 0 ? (
+                        <p className="mt-4 flex flex-wrap items-center gap-1.5 text-sm text-gray-400">
+                            <Star aria-hidden="true" className="h-4 w-4 text-amber-300" />
+                            {favorites.map((fav) => (
+                                <Link
+                                    key={fav.symbol}
+                                    href={`/research/${encodeURIComponent(fav.symbol)}`}
+                                    className="inline-flex min-h-9 items-center rounded-full border border-gray-700 px-2.5 font-mono text-gray-100 hover:border-teal-500"
+                                >
+                                    {fav.symbol}
+                                </Link>
+                            ))}
+                        </p>
+                    ) : null}
+                </section>
+            ) : (
+                <>
+                    {stocks.length < 2 ? (
+                        <p role="status" className="mt-4 text-sm text-gray-400">{t("ui.compare.needTwo")}</p>
+                    ) : null}
+                    {!current ? (
+                        <p role="status" aria-busy="true" className="mt-6 flex items-center gap-2 text-sm text-gray-400">
+                            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />
+                            {t("ui.compare.loading")}
+                        </p>
+                    ) : current.failed ? (
+                        <div className="mt-6 flex flex-wrap items-center gap-3">
+                            <p role="alert" className="text-sm text-gray-300">{t("ui.compare.failed")}</p>
+                            <button
+                                type="button"
+                                onClick={() => setAttempt((n) => n + 1)}
+                                className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700"
+                            >
+                                {t("ui.compare.retry")}
+                            </button>
+                        </div>
+                    ) : null}
+                    <div className="mt-4 overflow-x-auto rounded-2xl border border-gray-800 bg-surface-1">
+                        <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+                            <thead>
+                                <tr className="border-b border-gray-800">
+                                    <th scope="col" className="px-4 py-3 font-medium text-gray-500">
+                                        <span className="sr-only">{t("ui.compare.title")}</span>
+                                    </th>
+                                    {stocks.map((stock) => {
+                                        const isFavorite = favoriteSymbols.has(stock.symbol);
+                                        return (
+                                            <th key={stock.symbol} scope="col" className="min-w-36 px-4 py-3 align-top">
+                                                <div className="flex items-start gap-1">
+                                                    <div className="min-w-0 flex-1">
+                                                        <Link
+                                                            href={`/research/${encodeURIComponent(stock.symbol)}`}
+                                                            aria-label={t("ui.compare.openPage", { symbol: stock.symbol })}
+                                                            className="font-mono text-base font-bold text-gray-100 underline decoration-gray-700 underline-offset-4 hover:decoration-teal-400"
+                                                        >
+                                                            {stock.symbol}
+                                                        </Link>
+                                                        {stock.name !== stock.symbol ? (
+                                                            <div className="mt-0.5 line-clamp-2 text-xs font-normal text-gray-400">{stock.name}</div>
+                                                        ) : null}
+                                                        {stock.exchange ? (
+                                                            <div className="text-xs font-normal text-gray-500">{stock.exchange}</div>
+                                                        ) : null}
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={isFavorite}
+                                                        aria-label={t(isFavorite ? "ui.compare.removeFavorite" : "ui.compare.addFavorite", { symbol: stock.symbol })}
+                                                        onClick={() => setFavorites(toggleFavoriteStock(stock))}
+                                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-amber-300"
+                                                    >
+                                                        <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? "fill-amber-300 text-amber-300" : ""}`} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        aria-label={t("ui.compare.remove", { symbol: stock.symbol })}
+                                                        onClick={() => setStocks(removeCompareStock(stock.symbol))}
+                                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-100"
+                                                    >
+                                                        <X aria-hidden="true" className="h-4 w-4" />
+                                                    </button>
+                                                </div>
+                                            </th>
+                                        );
+                                    })}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.map(([row, labelKey]) => (
+                                    <tr key={row} className="border-b border-gray-800/60 last:border-0">
+                                        <th scope="row" className="px-4 py-3 font-medium text-gray-400">
+                                            {t(labelKey)}
+                                        </th>
+                                        {stocks.map((stock) => (
+                                            <td key={stock.symbol} className="px-4 py-3 tabular-nums text-gray-100">
+                                                {current ? cell(stock, row) : "…"}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </>
+            )}
+        </main>
+    );
+}

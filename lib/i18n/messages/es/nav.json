@@ -47,7 +47,8 @@
     "trackRecord": "Cómo acertamos",
     "cripto": "Cripto",
     "whatIf": "Simulador What-If",
-    "recomendaciones": "Recomendaciones"
+    "recomendaciones": "Recomendaciones",
+    "comparador": "Comparador"
   },
   "descriptions": {
     "screener": "Explora empresas por sector y gestiona tus filtros guardados, con cobertura y ranking.",
@@ -60,7 +61,8 @@
     "cuellos": "Datos que escasean y empresas que podrían aportarlos.",
     "calendarioMacro": "FOMC, IPC y empleo, y resúmenes de tus 8‑K.",
     "cripto": "Sentimiento y mercado cripto con fuente y hora de lectura.",
-    "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist."
+    "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist.",
+    "comparador": "Hasta cuatro empresas lado a lado, con favoritos y recientes del buscador."
   },
   "subroutes": {
     "foro": "Foro",
