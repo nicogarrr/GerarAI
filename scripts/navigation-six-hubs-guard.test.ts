@@ -17,10 +17,10 @@ test('siete hubs de primer nivel en acordeón, sin destinos planos ni duplicados
   '/propicks/estrategias', '/comunidad',
  ]);
  // Hijos por hub: el acordeón despliega solo el hub abierto, así que a la
- // vista hay 7 hubs (+ hijos del abierto), nunca los 33 destinos planos.
- assert.deepEqual(hubs.map((item) => (item.children ?? []).length), [0, 8, 7, 2, 4, 2, 3]);
+ // vista hay 7 hubs (+ hijos del abierto), nunca los 36 destinos planos.
+ assert.deepEqual(hubs.map((item) => (item.children ?? []).length), [0, 9, 7, 4, 4, 2, 3]);
  const menu = flattenNavItems(NAV_SECTIONS).map((item) => item.href);
- assert.equal(menu.length, 33);
+ assert.equal(menu.length, 36);
  assert.equal(new Set(menu).size, menu.length);
  assert.ok(hubs.find((item) => item.href === '/research')?.children?.some((item) => item.href === '/knowledge'), 'Biblioteca cuelga de Investigación');
  // Cuenta demo fuera del lateral (duplicaba el menú del avatar); sigue en
@@ -41,7 +41,7 @@ test('siete hubs de primer nivel en acordeón, sin destinos planos ni duplicados
 
 test('acordeón lateral y cajón: un hub abierto, chevron accesible, colapsado sin hijos',()=>{
  for (const src of [source('components/layout/Sidebar.tsx'), source('components/NavItems.tsx')]) {
-  assert.match(src, /navHubForPathname\(pathname\)/, 'el hub abierto se deriva de la ruta');
+  assert.match(src, /navHubForPathname\(pathname, search\)/, 'el hub abierto se deriva de la ruta');
   assert.match(src, /aria-expanded=\{open\}/);
   assert.match(src, /aria-controls=\{childrenId\}/);
   assert.match(src, /\{open && item\.children && \(/, 'los hijos solo se pintan con el hub abierto');
@@ -62,10 +62,13 @@ test('navHubForPathname abre el hub que contiene la ruta',()=>{
   '/inicio': '/inicio',
   '/portfolio': '/portfolio',
   '/alerts': '/portfolio',
+  '/portfolio/laboratorio': '/portfolio',
   '/paper-trading': '/portfolio',
   '/watchlist': '/discover',
   '/screeners/abc': '/discover',
   '/mercados': '/mercados',
+  '/hoy': '/mercados',
+  '/resumenes': '/mercados',
   '/macro-calendar': '/mercados',
   '/research/MSFT': '/research',
   '/comparador': '/research',
@@ -80,6 +83,9 @@ test('navHubForPathname abre el hub que contiene la ruta',()=>{
  for (const [path, hub] of Object.entries(cases)) {
   assert.equal(navHubForPathname(path), hub, path);
  }
+ // El enlace de DCA redirige a la misma ruta que ProPicks, con otra pestaña.
+ assert.equal(navHubForPathname('/propicks'), '/discover');
+ assert.equal(navHubForPathname('/propicks', new URLSearchParams('tab=oportunidades')), '/propicks/estrategias');
 });
 
 test('barra inferior: su pestaña o ninguna, nunca una falsa (hubs sin pestaña)',()=>{
@@ -90,6 +96,8 @@ test('barra inferior: su pestaña o ninguna, nunca una falsa (hubs sin pestaña)
   '/discover': ['/discover'],
   '/screener': ['/discover'],
   '/mercados': [],
+  '/hoy': [],
+  '/resumenes': [],
   '/macro-calendar': [],
   '/cripto': [],
   '/comunidad': [],
@@ -101,8 +109,10 @@ test('barra inferior: su pestaña o ninguna, nunca una falsa (hubs sin pestaña)
   '/watchlist': ['/watchlist'],
   '/portfolio': ['/portfolio'],
   '/portfolio/intelligence': ['/portfolio'],
+  '/portfolio/laboratorio': ['/portfolio'],
   // Alertas: campana propia en cabecera; ninguna pestaña (no Cartera).
   '/alerts': [],
+  '/alerts/': [],
   '/paper-trading': ['/portfolio'],
   '/propicks/estrategias': [],
   '/plan': [],

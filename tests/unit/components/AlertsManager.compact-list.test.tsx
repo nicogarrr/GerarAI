@@ -23,13 +23,7 @@ vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
 }));
 // La creación y la edición esperan a resolver los canales. No usar red ni
 // saltar el bloqueo: simular un canal habilitado y esperar a que el botón se active.
-vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
-    fetchDeliveryChannels: vi.fn(async () => ({
-        telegramSubs: [{ chat_id: 'test', enabled: true, event_type: 'price_alert' }],
-        emailStatus: { email: 'test@example.invalid', smtp: false, preferences: [] },
-        pushStatus: { enabled: true, public_key: 'test', devices: 0, preferences: [] },
-    })),
-}));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
 vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/search/TickerSearchInput', () => ({
@@ -141,7 +135,22 @@ describe('lista compacta de alertas', () => {
         api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
         expect(screen.getAllByTestId('alerts-channels-once')).toHaveLength(1);
-        expect(screen.getAllByRole('link', { name: /Telegram sin configurar/ })).toHaveLength(1);
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).toHaveAttribute('role', 'alert');
+        expect(notice).toHaveTextContent('Sin canal activo');
+        expect(within(notice).getByRole('link', { name: 'Ir a Canales de entrega' }))
+            .toHaveAttribute('href', '#canales-entrega');
+        expect(notice).not.toHaveTextContent('En la app · Telegram');
+    });
+
+    it('solo muestra Telegram como canal de precio si está activo y suscrito', async () => {
+        api.getTelegramStatus.mockResolvedValueOnce({ configured: true });
+        await load();
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).toHaveTextContent('Canales: En la app · Telegram');
+        expect(notice).not.toHaveTextContent('Sin canal activo');
+        expect(within(notice).getByRole('link', { name: 'Ir a Canales de entrega' }))
+            .toHaveAttribute('href', '#canales-entrega');
     });
 
     it('acciones por fila en el menú ⋯: Editar, Silenciar y Eliminar; sin «Ejecutar revisión»', async () => {

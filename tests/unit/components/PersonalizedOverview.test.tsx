@@ -762,7 +762,9 @@ describe('PersonalizedOverview', () => {
         expect(screen.queryByText(/Noticia sobre VOYAGER/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Noticia sobre Zzz/)).not.toBeInTheDocument();
         // Sin disparadas publicables, la tarjeta cae al listado de reglas.
-        expect(screen.getByText('1 regla activa · sin avisos visibles en la muestra.')).toBeInTheDocument();
+        expect(within(cardWithHeading('Alertas')).getByText(
+            '1 regla activa · sin avisos visibles en la muestra reciente; el total de eventos abiertos está en la bandeja de Alertas.',
+        )).toBeVisible();
     });
 
     it('la cabecera omite la fecha del hecho si es la misma que la de entrega', async () => {
@@ -860,7 +862,9 @@ describe('PersonalizedOverview', () => {
     it('una sola regla usa singular', async () => {
         setup({ alerts: [rule('1')] });
         await renderHome();
-        expect(screen.getByText('1 regla activa · sin avisos visibles en la muestra.')).toBeInTheDocument();
+        expect(within(cardWithHeading('Alertas')).getByText(
+            '1 regla activa · sin avisos visibles en la muestra reciente; el total de eventos abiertos está en la bandeja de Alertas.',
+        )).toBeVisible();
     });
 
     it('sin reglas invita a crear la primera alerta', async () => {
