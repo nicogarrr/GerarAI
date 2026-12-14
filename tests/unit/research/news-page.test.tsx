@@ -71,6 +71,6 @@ describe('/research/news: parsing de searchParams', () => {
         await show({ ticker: 'brk.b' });
         expect(screen.getByRole('link', { name: 'Volver a BRK.B' })).toHaveAttribute('href', '/research/BRK.B');
         await show({});
-        expect(screen.getByRole('link', { name: 'Research' })).toHaveAttribute('href', '/research');
+        expect(screen.getByRole('link', { name: 'Investigación' })).toHaveAttribute('href', '/research');
     });
 });

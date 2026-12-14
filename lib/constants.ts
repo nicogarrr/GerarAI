@@ -102,21 +102,23 @@ export type NavSection = {
 
 export const NAV_SECTIONS: NavSection[] = [
   {
-    // A17 (reestructuración UX): el menú diario deja de ser una lista plana
-    // de 10 sin títulos. Tres grupos con las mismas claves de sección que ya
-    // usa ROUTE_CATALOG (Principal/Análisis/Señales): Sidebar y el cajón
-    // móvil ya pintaban títulos y separadores en modo colapsado, solo
-    // faltaba agrupar. El orden relativo de los destinos no cambia.
-    titleKey: 'nav.sections.principal',
+    // Navegación principal por hubs (2026-12-14): seis destinos de primer
+    // nivel —Inicio, Cartera, Explorar, Mercados, Investigación y
+    // Estrategia— en vez de tres secciones tituladas (Principal/Análisis/
+    // Señales) con 11 destinos planos. Sin título de sección: los hubs se
+    // leen solos y el título era ruido. Los 31 destinos de antes siguen
+    // todos en el menú, ahora como hijos de su hub; ningún href se pierde
+    // ni se duplica. Comunidad queda fuera a propósito hasta que exista
+    // una ruta hub real: hoy solo hay foro por ficha
+    // (/research/[ticker]/foro) y enlazar «Comunidad» a otra cosa sería
+    // prometer una sección que no existe (ver
+    // docs/UX_NAVEGACION_PRINCIPAL_CHECKLIST.md).
     items: [
       { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
       {
         href: '/portfolio',
         labelKey: 'nav.portfolio',
         icon: Briefcase,
-        // Hijos: las vistas de Cartera que antes solo vivian en el subnav
-        // superior (SectionNav, eliminado 2026-12-13 por duplicar este
-        // menu). Indentadas bajo su hub, sin perder ningun enlace.
         children: [
           { href: '/portfolio/intelligence', labelKey: 'nav.items.inteligencia', icon: Brain },
           { href: '/risk', labelKey: 'nav.items.exposiciones', icon: Gauge },
@@ -126,89 +128,63 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: Activity },
           { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical },
           { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet },
+          // Alertas: trabajo diario sobre la cartera; la campana de la
+          // cabecera se queda como acceso global.
+          { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell },
         ],
       },
-      // Plan de inversión: vivía solo en el catálogo (migas/buscador) y no se
-      // llegaba desde el menú (A12-vivo, rutas huérfanas: /plan, /screener e
-      // /insider no tenían entrada en el menú principal). Sin entrada aquí un
-      // usuario real no lo encuentra salvo por URL directa.
-      { href: '/plan', labelKey: 'nav.items.plan', icon: Target },
-      // Alertas entra en el menú (A16 H1 / A17): con gestión en lote es una
-      // página de trabajo diario y solo vivía en la campana de la cabecera.
-      // Ocupa el hueco que dejó Biblioteca al salir; la campana se queda
-      // como acceso global.
-      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell },
-    ],
-  },
-  {
-    titleKey: 'nav.sections.analisis',
-    items: [
       {
-        href: '/research',
-        labelKey: 'nav.research',
-        icon: FileSearch,
-        // Hijos del antiguo subnav de Research (ver nota en Cartera).
-        children: [
-          { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper },
-          { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: History },
-        ],
-      },
-      // Recomendaciones del cerebro: la vista
-      // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
-      // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
-      { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
-      // Iconos distintos también entre destinos vecinos (A15): en Descubrir
-      // LineChart se repetía en Screener/Mercados/Temas y CalendarDays en
-      // DCA/Calendario macro; Mercados=Globe, Temas=Layers, DCA=PiggyBank.
-      // Iconos distintos (A14): Recomendaciones y ProPicks compartían
-      // Lightbulb uno junto al otro en el menú; dos rankings que compiten
-      // no deben parecer el mismo destino. ProPicks conserva Lightbulb.
-      // ProPicks (A13, hallazgo grave nº 1): la selección IA del embudo no
-      // tenía entrada visible en ningún menú ni en Descubrir; solo se llegaba
-      // por URL directa, buscador o Ayuda. Entra en el menú junto a
-      // Recomendaciones (el otro ranking de picks) y sigue en el catálogo
-      // para migas y buscador.
-      { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
-      // Screener e Insider: igual que /plan, solo en el catálogo (A12-vivo).
-      // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
-      // de Señales (hub Descubrir); en el menú lateral entran como destinos
-      // propios, como /recomendaciones.
-      { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
-    ],
-  },
-  {
-    titleKey: 'nav.sections.senales',
-    items: [
-      {
+        // Explorar (antes «Descubrir»): encontrar empresas e ideas.
+        // Biblioteca (/knowledge) NO vuelve: salió del menú por decisión
+        // de Nico (2026-12-12) y se llega desde Cerebro, buscador y grafo.
         href: '/discover',
         labelKey: 'nav.items.discover',
         icon: Filter,
-        // Hijos: los destinos del antiguo menu superior de Descubrir
-        // (Panorama, 13F, Estrategias, DCA, Temas, Cuellos, Calendario
-        // macro, Cripto...) que no tenian entrada en este menu. Explorar
-        // acciones, ProPicks e Insider ya son destinos propios arriba.
-        // Biblioteca (/knowledge) NO vuelve: salio del menu por decision
-        // de Nico (2026-12-12) y se llega desde Cerebro, buscador y grafo.
         children: [
-          { href: '/mercados', labelKey: 'nav.items.panoramaMercado', icon: Globe },
+          { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
+          { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
+          { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
+          { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
           { href: '/inversores', labelKey: 'nav.items.inversores', icon: UsersRound },
           { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark },
           { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap, subtree: '/inversores/conceptos' },
-          { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass },
-          { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank },
           { href: '/temas', labelKey: 'nav.items.temas', icon: Layers },
           { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass },
+        ],
+      },
+      {
+        // Mercados (antes «Panorama de mercado», hijo de Descubrir):
+        // destino propio, como pide su uso diario.
+        href: '/mercados',
+        labelKey: 'nav.items.panoramaMercado',
+        icon: Globe,
+        children: [
           { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock },
           { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin },
         ],
       },
-      { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
-      { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
-      // Biblioteca (/knowledge) fuera del menú principal (decisión delegada
-      // de Nicolás, 2026-12-12): es un hub de moderación/conocimiento, no un
-      // destino diario. La ruta y la página no cambian: sigue en
-      // ROUTE_CATALOG (migas y buscador) y se llega desde el Cerebro, la
-      // búsqueda y el grafo. Deep-links intactos.
+      {
+        // Investigación (antes «Research» en la interfaz en español).
+        href: '/research',
+        labelKey: 'nav.research',
+        icon: FileSearch,
+        children: [
+          { href: '/research/news', labelKey: 'nav.items.noticias', icon: Newspaper },
+          { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
+          { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: History },
+        ],
+      },
+      {
+        // Estrategia: el laboratorio de estrategias como hub, con el plan
+        // de inversión y las oportunidades DCA debajo.
+        href: '/propicks/estrategias',
+        labelKey: 'nav.items.estrategias',
+        icon: Compass,
+        children: [
+          { href: '/plan', labelKey: 'nav.items.plan', icon: Target },
+          { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank },
+        ],
+      },
     ],
   },
 ];
@@ -414,14 +390,15 @@ export function isNavItemActive(pathname: string, href: string): boolean {
 /**
  * Activo para la barra inferior movil (5 hubs): ademas del destino exacto,
  * el hub se enciende en las paginas hijas del menu (/mercados enciende
- * «Descubrir», /portfolio/intelligence enciende «Cartera»), porque ahi no
- * se ven los hijos. Un destino principal exacto de otro hub no enciende
- * este: en /propicks la barra inferior no marca «Descubrir», como antes.
+ * «Explorar», /portfolio/intelligence enciende «Cartera»), porque ahi no
+ * se ven los hijos. Otra pestaña inferior exacta no enciende este hub.
  */
 export function isNavHubActive(pathname: string, href: string): boolean {
   if (isNavItemActive(pathname, href)) return true;
-  const topLevel = NAV_SECTIONS.flatMap((section) => section.items);
-  if (topLevel.some((item) => item.href === pathname)) return false;
+  // Solo suprime el hub si la ruta es otra pestaña inferior exacta: un hub
+  // sin pestaña propia (Mercados, Estrategia) enciende la pestaña de su
+  // sección del catálogo en vez de dejar la barra sin ningún activo.
+  if (MOBILE_TAB_ITEMS.some((item) => item.href === pathname)) return false;
   return sectionForRoute(pathname) === href;
 }
 

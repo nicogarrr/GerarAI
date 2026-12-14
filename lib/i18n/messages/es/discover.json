@@ -1,11 +1,11 @@
 {
-  "title": "Descubrir",
-  "metaTitle": "Descubrir",
+  "title": "Explorar",
+  "metaTitle": "Explorar",
   "market": {
     "title": "Hoy en el mercado",
     "subtitle": "Índices y valores con más movimiento de la última sesión.",
     "open": "Abrir mercado",
-    "indicesUnavailable": "No se pudieron cargar los índices. El resto de Descubrir sigue disponible.",
+    "indicesUnavailable": "No se pudieron cargar los índices. El resto de Explorar sigue disponible.",
     "indicesEmpty": "Sin datos de índices en este momento.",
     "gainers": "Mayores subidas",
     "losers": "Mayores bajadas",
