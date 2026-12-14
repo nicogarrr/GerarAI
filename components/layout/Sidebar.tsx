@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import IntentLink from '@/components/layout/IntentLink';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp } from 'lucide-react';
@@ -20,11 +20,27 @@ import { useT } from '@/lib/i18n/client';
  * con `pt`: asi el borde superior nunca queda escondido bajo el header, y lo
  * mismo vale cuando el aviso de "sin conexion" aniade su propia altura.
  */
+const NARROW_QUERY = '(max-width: 900px)';
+function subscribeNarrow(onChange: () => void) {
+    if (typeof window.matchMedia !== 'function') return () => {};
+    const query = window.matchMedia(NARROW_QUERY);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+}
+const isNarrow = () =>
+    typeof window.matchMedia === 'function' && window.matchMedia(NARROW_QUERY).matches;
+const isNarrowServer = () => false;
+
 export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: boolean }) {
     const pathname = usePathname();
     const search = useSearchParams();
     const t = useT();
-    const [collapsed, setCollapsed] = useState(initiallyCollapsed);
+    const [preferredCollapsed, setPreferredCollapsed] = useState(initiallyCollapsed);
+    // A ≤900px el lateral expandido (240px) dejaba ~560px de contenido y
+    // cortaba las barras de pestañas: se pliega a iconos sí o sí, sin
+    // pisar la preferencia guardada para pantallas anchas.
+    const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, isNarrowServer);
+    const collapsed = preferredCollapsed || narrow;
     // Acordeón por hubs: solo un hub despliega sus hijos (el de la ruta
     // actual al navegar); el resto se lee como siete destinos, no como
     // 30+ filas planas. El chevron abre/cierra sin navegar; el enlace
@@ -37,10 +53,13 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
         setHubOverride({ path: pathname + '?' + search.toString(), hub: openHub === href ? null : href });
 
     const toggle = useCallback(() => {
-        const next = !collapsed;
-        setCollapsed(next);
+        // A ≤900px está plegado sí o sí: el atajo/botón no debe cambiar la
+        // preferencia guardada para pantallas anchas.
+        if (narrow) return;
+        const next = !preferredCollapsed;
+        setPreferredCollapsed(next);
         document.cookie = `${SIDEBAR_COLLAPSED_COOKIE}=${next ? '1' : '0'};path=/;max-age=31536000;samesite=lax`;
-    }, [collapsed]);
+    }, [narrow, preferredCollapsed]);
 
     // Ctrl+B / Cmd+B pliega y despliega el lateral (patrón de
     // satnaing/shadcn-admin). Escribiendo en un campo no dispara: ahí
@@ -70,7 +89,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
             data-collapsed={collapsed || undefined}
             className="sticky top-[var(--shell-top)] z-10 hidden h-[calc(100dvh-var(--shell-top))] shrink-0 flex-col border-r border-gray-700/50 bg-surface-0/95 pl-[env(safe-area-inset-left)] transition-[width] duration-200 md:flex data-[collapsed]:w-[var(--sidebar-w-collapsed)] w-[var(--sidebar-w)]"
         >
-            <div className="flex items-center px-2 pt-2 pb-1">
+            <div className={narrow ? 'hidden' : 'flex items-center px-2 pt-2 pb-1'}>
                 <button
                     onClick={toggle}
                     title={`${collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')} (Ctrl+B)`}
@@ -118,24 +137,25 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                             </li>
                         );
                     })}
+                        {/* Ayuda al final del menú (A14), dentro de la zona
+                            desplazable: como pie fijo tapaba los últimos
+                            destinos del menú al desplazarlo. Fuera de
+                            NAV_SECTIONS a propósito: es apoyo, no un
+                            destino principal. */}
+                        <li className="mt-2 border-t border-gray-700/50 pt-2">
+                            <IntentLink
+                                href="/help"
+                                aria-label={t('nav.items.ayuda')}
+                                title={collapsed ? t('nav.items.ayuda') : undefined}
+                                aria-current={pathname === '/help' ? 'page' : undefined}
+                                className={linkClasses(pathname === '/help', collapsed, 'text-sm')}
+                            >
+                                <CircleHelp aria-hidden="true" className={`h-4 w-4 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
+                                {!collapsed && <span className="truncate">{t('nav.items.ayuda')}</span>}
+                            </IntentLink>
+                        </li>
                 </ul>
             </nav>
-
-            {/* Ayuda al pie (A14): solo vivía en el menú del avatar; quien
-                busca «Ayuda» en el menú lateral no la encontraba. Fuera de
-                NAV_SECTIONS a propósito: es apoyo, no un destino principal. */}
-            <div className="border-t border-gray-700/50 px-2 py-2">
-                <IntentLink
-                    href="/help"
-                    aria-label={t('nav.items.ayuda')}
-                    title={collapsed ? t('nav.items.ayuda') : undefined}
-                    aria-current={pathname === '/help' ? 'page' : undefined}
-                    className={linkClasses(pathname === '/help', collapsed, 'text-sm')}
-                >
-                    <CircleHelp aria-hidden="true" className={`h-4 w-4 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
-                    {!collapsed && <span className="truncate">{t('nav.items.ayuda')}</span>}
-                </IntentLink>
-            </div>
         </aside>
     );
 }
