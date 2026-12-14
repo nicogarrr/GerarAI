@@ -64,6 +64,7 @@ from app.schemas.api import (
     PortfolioTransactionPageOut,
     PortfolioWhatIfOut,
     PortfolioWhatIfScenarioOut,
+    PortfolioXrayOut,
     not_blank,
 )
 from app.schemas.pagination import PageInfo, PaginatedResponse
@@ -101,6 +102,7 @@ from app.services.portfolio_snapshot_service import (
     ranked_daily_snapshots,
 )
 from app.services.portfolio_wealth_service import PortfolioWealthService, RebalanceParams
+from app.services.portfolio_xray_service import build_portfolio_xray
 from app.services.portfolio_whatif_service import (
     PortfolioWhatIfService,
     WhatIfError,
@@ -765,6 +767,14 @@ def portfolio_summary(db: Session = Depends(get_db)) -> dict:
         # indexada y debe reflejar la foto de hoy en cuanto se captura.
         "daily_change": _daily_change_payload(db),
     }
+
+
+@router.get("/xray", response_model=PortfolioXrayOut)
+def portfolio_xray_route(db: Session = Depends(get_db)) -> dict:
+    """X-ray declarativo de solo lectura: la misma evaluación alimenta la
+    tarjeta de Cartera y la sección de Alertas. No persiste ni emite
+    alertas; ``PORTFOLIO_XRAY=0`` lo apaga."""
+    return build_portfolio_xray(db)
 
 
 @router.get("/intelligence", response_model=PortfolioIntelligenceOut, response_model_exclude_unset=True)
