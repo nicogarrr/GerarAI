@@ -19,6 +19,8 @@ export interface EmptyStateProps {
    */
   titleAs?: 'h1' | 'h2' | 'h3' | 'p'
   className?: string
+  /** Gancho estable para tests/e2e que ya identificaban el bloque vacío. */
+  testId?: string
 }
 
 /**
@@ -33,9 +35,11 @@ function EmptyState({
   action,
   titleAs = 'p',
   className,
+  testId,
 }: EmptyStateProps) {
   return (
     <div
+      data-testid={testId}
       className={cn(
         'rounded-xl border border-dashed border-gray-700/60 bg-surface-1/60 px-6 py-10 text-center',
         className

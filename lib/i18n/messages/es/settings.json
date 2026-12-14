@@ -354,5 +354,20 @@
     "note": "Los datos de mercado pueden llegar con retraso según la fuente; cada precio muestra su hora.",
     "saved": "Horizonte guardado.",
     "invalid": "Horizonte no válido."
+  },
+  "experience": {
+    "title": "Modo de experiencia",
+    "description": "Principiante explica cada dato en lenguaje llano y pliega el detalle técnico. Avanzado lo muestra todo de entrada.",
+    "options": {
+      "principiante": "Principiante",
+      "avanzado": "Avanzado"
+    },
+    "hints": {
+      "principiante": "Verás explicaciones sencillas junto a cada dato, con su fuente y su fecha, y el detalle técnico quedará a un toque.",
+      "avanzado": "Verás el detalle técnico de entrada, sin explicaciones básicas repetidas."
+    },
+    "note": "Ningún modo oculta módulos, datos ni cifras: solo cambia cuánto contexto acompaña a cada dato. Se guarda en este navegador.",
+    "applying": "Aplicando…",
+    "saved": "Modo guardado."
   }
 }

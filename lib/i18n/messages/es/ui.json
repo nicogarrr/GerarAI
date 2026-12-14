@@ -214,5 +214,45 @@
   "colToggle": {
     "button": "Columnas",
     "reset": "Restablecer"
+  },
+  "dataState": {
+    "loading": "Cargando datos…",
+    "loadingHint": "Estamos trayendo los datos. Si tarda demasiado, te lo diremos aquí mismo con opción de reintentar: no te quedes mirando una pantalla vacía.",
+    "errorTitle": "No se pudieron cargar los datos",
+    "errorHint": "La lectura ha fallado. Esto no significa que no haya datos: reintenta en unos segundos.",
+    "errorBeginnerHint": "Un error de carga no es lo mismo que «no hay nada»: tus datos siguen ahí, solo no hemos podido traerlos ahora.",
+    "emptyTitle": "Todavía no hay nada aquí",
+    "emptyHint": "Cuando haya datos aparecerán en esta sección.",
+    "emptyBeginnerHint": "Esto está vacío de verdad, no es un fallo: sigue el primer paso y esta sección empezará a llenarse.",
+    "staleTitle": "Estás viendo datos guardados",
+    "staleHint": "No hemos podido actualizarlos ahora, así que ves la última copia que teníamos, con su fecha.",
+    "staleBeginnerHint": "El dato es real, pero es de la fecha que se indica: tenlo en cuenta antes de decidir con él.",
+    "staleBadge": "Dato antiguo",
+    "source": "Fuente: {source}",
+    "sourceUnknown": "Fuente no declarada",
+    "sourceLink": "Ver fuente",
+    "asOf": "Datos del {date}",
+    "ageNow": "ahora mismo",
+    "ageUnknown": "fecha no consta",
+    "ageFuture": "fecha futura: revisa la fuente",
+    "provenanceHint": "La etiqueta dice de dónde sale el dato: oficial si viene de la fuente original, inferido si lo hemos calculado o estimado. La fecha dice de cuándo es.",
+    "provenance": {
+      "official": "OFICIAL",
+      "inferred": "INFERIDO",
+      "noData": "SIN DATOS",
+      "unknown": "PROCEDENCIA NO DECLARADA"
+    },
+    "age": {
+      "minuteOne": "hace {n} minuto",
+      "minuteOther": "hace {n} minutos",
+      "hourOne": "hace {n} hora",
+      "hourOther": "hace {n} horas",
+      "dayOne": "hace {n} día",
+      "dayOther": "hace {n} días",
+      "monthOne": "hace {n} mes",
+      "monthOther": "hace {n} meses",
+      "yearOne": "hace {n} año",
+      "yearOther": "hace {n} años"
+    }
   }
 }

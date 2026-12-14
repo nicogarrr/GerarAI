@@ -378,6 +378,13 @@ def enqueue_for_all_tenants(actor, **kwargs) -> dict:
     return {"actor": actor.actor_name, "queued": queued}
 
 
+def enqueue_research_precompute() -> dict:
+    """Check the release flag before enumerating tenants or touching the queue."""
+    if not get_settings().research_precompute_enabled:
+        return {"actor": precompute_research.actor_name, "queued": [], "reason": "flag_apagado"}
+    return enqueue_for_all_tenants(precompute_research)
+
+
 def enqueue_official_closes_once() -> dict:
     """Prices are global, unlike tenant portfolios: enqueue only one context."""
     return enqueue_once(sync_official_closes)
@@ -687,7 +694,7 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # encola solo los tickers de cartera/watchlist sin caché vigente.
     _register(
         scheduler,
-        partial(enqueue_for_all_tenants, precompute_research),
+        enqueue_research_precompute,
         "cron",
         job_id="research_precompute",
         hour=6,

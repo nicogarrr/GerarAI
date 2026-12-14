@@ -9,6 +9,7 @@ import {
 } from '@/lib/actions/company-forum.actions';
 import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-community.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { EmptyState } from '@/components/ui/empty-state';
 import { loadSpanishAreas } from '@/lib/i18n/messages';
 
 // Las cuentas con alias no necesitan el paquete de Ajustes para leer o publicar.
@@ -209,9 +210,11 @@ export function CompanyForum({ ticker, initial, username }: Props) {
         </button>
       </div>
       {feed && feed.posts.length === 0 && (
-        <p className="rounded-xl border border-dashed border-gray-700 p-5 text-sm text-gray-300">
-          {t(parent ? 'research.forum.noReplies' : 'research.forum.empty', { ticker })}
-        </p>
+        <EmptyState
+          className="px-5 py-6"
+          icon={MessageCircle}
+          title={t(parent ? 'research.forum.noReplies' : 'research.forum.empty', { ticker })}
+        />
       )}
       {feed && feed.posts.length > 0 && (
         <PostList posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}

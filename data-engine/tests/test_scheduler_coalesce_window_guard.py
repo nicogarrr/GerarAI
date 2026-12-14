@@ -22,7 +22,10 @@ from app.workers.dramatiq_app import _COALESCE_POLICIES
 
 # Helpers de fan-out que NO reciben el actor como argumento del partial:
 # mapeo explicito al unico actor coalescido que encolan.
-_HELPER_ACTORS = {"enqueue_insider_scan": "scan_insider_watchlist"}
+_HELPER_ACTORS = {
+    "enqueue_insider_scan": "scan_insider_watchlist",
+    "enqueue_research_precompute": "precompute_research",
+}
 
 
 def _registered_jobs() -> list[tuple[str, str, dict, object]]:

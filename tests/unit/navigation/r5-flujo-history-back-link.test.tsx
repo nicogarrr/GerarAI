@@ -67,7 +67,7 @@ describe('HistoryBackLink en el flujo real', () => {
         const link = screen.getByRole('link', { name: '← NVDA' });
         expect(link.getAttribute('href')).toBe('/research/NVDA');
         expect(link.getAttribute('data-back-mode')).toBe('link');
-        expect(screen.getByRole('link', { name: 'Research' })).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Investigación' })).toBeTruthy();
         fireEvent.click(link);
         expect(back).not.toHaveBeenCalled();
     });

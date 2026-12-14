@@ -28,7 +28,7 @@ const NAV_ROUTES: { path: string; heading?: string }[] = [
   // `/` es la landing pública; el dashboard autenticado vive en `/inicio`.
   { path: "/" },
   { path: "/inicio" },
-  { path: "/discover", heading: "Descubrir" },
+  { path: "/discover", heading: "Explorar" },
   { path: "/portfolio" },
   { path: "/research" },
   { path: "/knowledge" },
@@ -74,7 +74,7 @@ test.describe("navegación sin huecos de breakpoint", () => {
     await trigger.click();
     await expect(page.getByRole("dialog", { name: "Menú de navegación" })).toBeVisible();
     // El drawer lleva el árbol completo, incluidas las secciones con hijos.
-    await expect(page.getByRole("dialog", { name: "Menú de navegación" }).getByRole("link", { name: "Descubrir", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Menú de navegación" }).getByRole("link", { name: "Explorar", exact: true })).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Menú de navegación" }).getByRole("link", { name: "Biblioteca", exact: true })).toBeVisible();
   });
 });

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 
 export type KnowledgeDocumentFilterItem = {
   id: number;
@@ -121,21 +122,23 @@ export function KnowledgeDocumentsFilter({
       ) : null}
 
       {hasFilters && filtered.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-gray-700/70 bg-surface-2/40 p-4 text-sm text-gray-400">
-          <p>{labels.emptyFiltered}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-3 min-h-[44px]"
-            onClick={() => {
-              setTypeFilter('all');
-              setLangFilter('all');
-            }}
-          >
-            {labels.clearFilters}
-          </Button>
-        </div>
+        <EmptyState
+          action={(
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-[44px]"
+              onClick={() => {
+                setTypeFilter('all');
+                setLangFilter('all');
+              }}
+            >
+              {labels.clearFilters}
+            </Button>
+          )}
+          title={labels.emptyFiltered}
+        />
       ) : (
         <>
           <div aria-label={documentsAria} className="hidden overflow-x-auto md:block" role="region" tabIndex={0}>

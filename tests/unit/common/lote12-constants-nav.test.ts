@@ -23,7 +23,7 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         // La barra inferior movil si enciende el hub en paginas hijas.
         expect(isNavHubActive('/portfolio/intelligence', '/portfolio')).toBe(true);
         expect(isNavHubActive('/mercados', '/discover')).toBe(true);
-        expect(isNavHubActive('/propicks', '/discover')).toBe(false); // destino principal exacto
+        expect(isNavHubActive('/propicks', '/discover')).toBe(true); // hijo de Explorar: enciende su pestaña
         expect(isNavItemActive('/research/MSFT', '/research')).toBe(true);
         expect(isNavItemActive('/research/MSFT', '/discover')).toBe(false);
     });
@@ -40,27 +40,32 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavItemActive('/calendars', '/calendar')).toBe(false); // sin barra: no prefija
     });
 
-    it('A17: menu en tres secciones con titulo y Alertas dentro, Biblioteca fuera', () => {
-        expect(NAV_SECTIONS.map((section) => section.titleKey)).toEqual([
-            'nav.sections.principal', 'nav.sections.analisis', 'nav.sections.senales',
-        ]);
+    it('hubs principales sin titulo de seccion, Biblioteca y Comunidad fuera', () => {
+        expect(NAV_SECTIONS.map((section) => section.titleKey)).toEqual([undefined]);
         const menu = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
-        expect(menu).toContain('/alerts');
+        // Inicio, Cartera, Explorar, Mercados, Investigación, Estrategia.
+        // Comunidad no entra hasta que exista una ruta hub real.
+        expect(menu).toEqual([
+            '/inicio', '/portfolio', '/discover', '/mercados', '/research', '/propicks/estrategias',
+        ]);
         expect(menu).not.toContain('/knowledge');
-        expect(menu.length).toBe(11);
         // Hijos (2026-12-13): los destinos del antiguo menu superior, sin
         // perder enlaces al quitarlo. Biblioteca sigue fuera tambien aqui.
         const hijos = NAV_SECTIONS.flatMap((section) => section.items.flatMap((item) => (item.children ?? []).map((child) => child.href)));
         expect(hijos).toEqual(expect.arrayContaining([
             '/portfolio/intelligence', '/risk', '/taxes', '/calendar', '/corporate-actions',
-            '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
-            '/research/news', '/track-record',
-            '/mercados', '/inversores', '/ownership', '/inversores/aprender',
-            '/propicks/estrategias', '/dca', '/temas', '/cuellos', '/macro-calendar', '/cripto',
+            '/portfolio/stress', '/portfolio/what-if', '/paper-trading', '/alerts',
+            '/screener', '/propicks', '/insider', '/watchlist',
+            '/inversores', '/ownership', '/inversores/aprender', '/temas', '/cuellos',
+            '/macro-calendar', '/cripto',
+            '/research/news', '/recomendaciones', '/track-record',
+            '/plan', '/dca',
         ]));
+        // Ningún destino se pierde al reagrupar: 6 hubs + 25 hijos.
+        expect(menu.length + hijos.length).toBe(31);
         expect(hijos).not.toContain('/knowledge');
         expect(hijos).not.toContain('/research/sources');
-        // Destino exacto de Analisis/Senales: solo el se enciende, no su hub.
+        // Hijo exacto: solo el se enciende en el menu, no su hub.
         expect(isNavItemActive('/propicks', '/propicks')).toBe(true);
         expect(isNavItemActive('/propicks', '/discover')).toBe(false);
         expect(isNavItemActive('/alerts', '/alerts')).toBe(true);
