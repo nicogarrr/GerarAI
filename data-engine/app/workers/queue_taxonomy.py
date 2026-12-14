@@ -115,6 +115,7 @@ ACTOR_CLASS: dict[str, str] = {
     "consolidate_memory": CALCULO,
     "refresh_thesis_track_record": CALCULO,  # «Nuestro acierto», diario
     "refresh_recommendation_history": CALCULO,  # foto diaria de la señal, diario
+    "refresh_decision_ledger": CALCULO,  # libro de decisiones 30/90/365 d, diario
     "evaluate_dca_signals": CALCULO,
     "evaluate_dca_signals_live": CALCULO,
     "evaluate_dca_on_add": CALCULO,  # DCA al añadir a watchlist/cartera (cola dca-manual)
