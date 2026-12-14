@@ -23,7 +23,7 @@
         "expectedImmediate": "Yahoo publica dato inmediato para esta plaza",
         "delayUnpublished": "Retraso no publicado",
         "noTime": "sin hora",
-        "updatedAt": "Actualizado a las {time} (hora de Madrid)",
+        "updatedAt": "Actualizado a las {time} (hora de Madrid) · Yahoo Finance",
         "lastFailed": " · la última actualización falló; se reintenta cada minuto",
         "refresh": "Actualizar ahora",
         "groupEmpty": "No hay datos disponibles ahora. Se reintenta cada minuto.",
