@@ -92,7 +92,9 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     // /export, /settings y /security ya están en el catálogo (auditoría de
     // flujo): sin hub, para migas y buscador, sin entrada en el menú lateral.
     // '/research/data-health' se eliminó entera por decisión de Nico (2026-10-20).
-    '/search': 'página-herramienta del buscador global, se abre desde el header',
+    // /search entró en el catálogo (2026-12-14): enlazada desde Biblioteca,
+    // ficha y watchlist, fuera del catálogo dejaba la barra inferior sin
+    // activo y las migas en solo «Inicio». Cuelga de Investigación.
     // /inversores/mas-compradas y /inversores/solape ya no existen: son
     // vistas de /ownership (decision de Nico, WhatsApp 2026-10-20 00:59).
     '/inversores/conceptos': 'se accede desde Aprender; las migas y el menú conservan ese contexto',

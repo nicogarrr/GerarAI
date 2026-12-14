@@ -48,8 +48,11 @@ describe('lote 16: sectionForRoute elige el hub del prefijo MAS largo', () => {
         expect(isNavItemActive('/plan', '/plan')).toBe(true);
     });
 
-    it('/alerts tiene hub propio: en /alerts se marca Alertas, no Watchlist (auditoría 6, hallazgo 12)', () => {
-        expect(sectionForRoute('/alerts')).toBe('/alerts');
+    it('/alerts cuelga del hub Cartera: en /alerts se marca Alertas, no Watchlist (auditoría 6, hallazgo 12)', () => {
+        // Antes Alertas era su propio hub en el catálogo; desde que es hija
+        // de Cartera en el menú, su hub es Cartera como el de sus hermanas
+        // (coherencia acordeón/barra inferior/migas, 2026-12-14).
+        expect(sectionForRoute('/alerts')).toBe('/portfolio');
         expect(isNavItemActive('/alerts', '/alerts')).toBe(true);
         expect(isNavItemActive('/alerts', '/watchlist')).toBe(false);
         expect(isNavItemActive('/watchlist', '/alerts')).toBe(false);
