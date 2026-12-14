@@ -544,7 +544,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByTitle('No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo.')).toHaveLength(2);
     });
 
-    it('sin base de coste: valor y peso sin rentabilidad inventada, N/D en la fila sin valor', async () => {
+    it('sin base de coste: valor y peso sin rentabilidad inventada, hueco discreto en la fila sin valor', async () => {
         setup({
             portfolio: summary([
                 holding('AAA', { cost: 0, gain: 0, gainPercent: 0, value: 1000 }),
@@ -553,7 +553,7 @@ describe('PersonalizedOverview', () => {
             ]),
         });
         await renderHome();
-        expect(screen.getAllByText('N/D', { selector: 'span.font-mono' })).toHaveLength(2);
+        expect(screen.getAllByText('—', { selector: 'span.font-mono' })).toHaveLength(2);
         expect(screen.getByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
         const aaa = screen.getByRole('link', { name: /^AAA/ });
         // Peso con el denominador canónico de Cartera (#8189): valores
@@ -561,7 +561,7 @@ describe('PersonalizedOverview', () => {
         expect(aaa.textContent).toMatch(/1\.?000,00\s*€\s·\s66,7\s?%/);
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByRole('link', { name: 'Revisar tu cartera' })).toHaveAttribute('href', '/portfolio');
-        expect(screen.getAllByText('N/D').length).toBeGreaterThanOrEqual(3);
+        expect(screen.queryByText('N/D')).not.toBeInTheDocument();
     });
 
     it('sin base de coste: la nota dice qué falta y cómo completarlo (enlace a Cartera)', async () => {
@@ -870,7 +870,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText('0,00 %')).toHaveLength(2);
     });
 
-    it('G/P total: sin insight de movimiento va N/D neutro aunque el resumen traiga cifra', async () => {
+    it('G/P total: sin insight de movimiento va hueco neutro aunque el resumen traiga cifra', async () => {
         // kind 'no-cost-basis' (coste 0): la fila G/P no puede teñirse con el
         // totalGainPercent del resumen: es N/D y gris, nunca verde.
         setup({
@@ -881,7 +881,7 @@ describe('PersonalizedOverview', () => {
         });
         await renderHome();
         const fila = screen.getByText('Ganancia/Pérdida desde la compra').parentElement as HTMLElement;
-        const valor = within(fila).getByText('N/D');
+        const valor = within(fila).getByText('—');
         expect(valor).toHaveClass('text-gray-500');
         expect(valor).not.toHaveClass('text-good');
     });
