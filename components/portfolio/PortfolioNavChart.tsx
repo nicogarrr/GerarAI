@@ -124,8 +124,8 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
                     </tr>
                 </thead>
                 <tbody>
-                    {data.map((point) => (
-                        <tr key={point.date}>
+                    {data.map((point, index) => (
+                        <tr key={`${point.date}-${index}`}>
                             <th className="py-1 font-normal" scope="row">{point.date}</th>
                             <td className="py-1 text-right">{money(point.value)}</td>
                         </tr>
