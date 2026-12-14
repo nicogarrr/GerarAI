@@ -9,7 +9,7 @@
   "learnTitle": "Learn",
   "learnText": "The Documentation tab explains what each module does today and how to use it, with links to the methodology and sources.",
   "supportTitle": "Support",
-  "supportText": "The published contact is in Privacy and Terms: write to us there, saying which page you were on and what you expected to see. Response times are not guaranteed.",
+  "supportText": "Write to us from the Contact tab on this page, saying which page you were on and what you expected to see. Response times are not guaranteed.",
   "sourcedTitle": "Sourced data",
   "sourcedText": "Research figures show their source and date. When verifiable data is missing, the app marks it as not available.",
   "faqTitle": "Frequently asked questions",
@@ -21,7 +21,7 @@
   "contactTitle": "Contact",
   "emailTo": "Send an email to",
   "contactWithEmail": "Questions or suggestions? Email us.",
-  "contactNoEmail": "Questions or suggestions? The published contact is the one in Privacy and Terms: write to us there, saying which page you were on and what you expected to see.",
+  "contactNoEmail": "Questions or suggestions? Write to us with the form below, saying which page you were on and what you expected to see.",
   "modules": {
     "item0": {
       "title": "Research",
@@ -229,8 +229,8 @@
       "cta": "Open the Brain"
     }
   },
-  "supportLink": "See the contact in Privacy",
-  "contactPrivacyLink": "Go to Privacy to see the contact",
+  "supportLink": "Write to support",
+  "contactPrivacyLink": "Legal email in Privacy",
   "feedback": {
     "title": "Tell us what is happening",
     "text": "No need to sign in: leave an email and we will reply there. If you are signed in, we use your account email.",
@@ -300,7 +300,10 @@
     "subscribeText": "There is no automatic subscription to status alerts. If an outage affects you, write to us from the help centre and we will reply there.",
     "subscribeLink": "Go to Help and contact",
     "llmNote": "Artificial intelligence is not operational right now (for example, provider quota exhausted until it renews). The rest of the service remains available.",
-    "schedulerNote": "Scheduled jobs (ingestion and notifications) are not recorded as recent or could not be checked; data that depends on them may not be up to date."
+    "schedulerNote": "Scheduled jobs (ingestion and notifications) are not recorded as recent or could not be checked; data that depends on them may not be up to date.",
+    "noDowntime": "No downtime in {percent} of {checks} checks since {since}.",
+    "degradedShare": "Known degradation (for example, AI quota) in {percent}: the service stayed up.",
+    "historyNoSplit": "{checks} checks since {since}; earlier history did not separate degradation from downtime, so no percentage is shown."
   },
   "contactResponse": "You can write without signing in: leave an email and we will reply there. There is no guaranteed response time; naming the page and what you expected to see helps resolve it sooner.",
   "tourNote": "The guided journeys on this page can be read without an account. The in-app tour and “First steps” require signing in.",
@@ -312,5 +315,6 @@
   "docsIndexGlossary": "Glossary",
   "session": {
     "active": "You are signed in: module links open your workspace directly."
-  }
+  },
+  "appNavAria": "Back to the app"
 }
