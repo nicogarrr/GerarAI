@@ -261,7 +261,14 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0, failFas
             : null;
     // La identidad incluye la espera visible: dos pausas con el mismo motivo
     // pero distinta renovación/espera no son el mismo aviso y no se tapan.
-    const noticeVisible = useNoticeSlot(`${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${renewalCopy ?? ''}|${failed ? 'failed' : ''}`, dedupePriority);
+    // Un bloqueo de cuota conocido es el mismo aviso aunque una superficie
+    // lo diga en pausa (fail-fast: tesis/Cerebro) y otra en degradado con
+    // respaldo (debate): misma renovación/espera = un solo aviso, y gana
+    // la de mayor prioridad, que es la que dice la pausa con fecha.
+    const noticeIdentity = knownQuotaBlock(status)
+        ? `quota|${status?.resets_at ?? ''}|${renewalCopy ?? ''}|${failed ? 'failed' : ''}`
+        : `${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${renewalCopy ?? ''}|${failed ? 'failed' : ''}`;
+    const noticeVisible = useNoticeSlot(noticeIdentity, dedupePriority);
     if (!noticeVisible) return null;
     return <div className="w-full rounded-md border border-gray-700 bg-surface-2 px-3 py-2.5 text-sm leading-6 text-gray-200">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
