@@ -83,7 +83,7 @@ type DatedMap = Record<string, DatedChange>;
 function applyDated<T extends WatchlistEntryData>(entry: T, dated: DatedMap): T {
     if (entry.priceKind === 'live') return entry;
     const d = dated[entry.symbol.trim().toUpperCase()];
-    return d ? { ...entry, price: d.price, change: d.change, changePercent: d.changePercent, previousClose: d.previousClose, priceKind: 'close' as const, priceAsOf: d.date, priceSource: d.source, priceTimestamp: null } : entry;
+    return d ? { ...entry, price: d.price, currency: d.currency || entry.currency, change: d.change, changePercent: d.changePercent, previousClose: d.previousClose, priceKind: 'close' as const, priceAsOf: d.date, priceSource: d.source, priceTimestamp: null } : entry;
 }
 
 /** Repinta la fila entera con el cierre datado cuando llega la promesa compartida. */
@@ -976,7 +976,9 @@ export default async function WatchlistPage({
                                         </TableCell>
                                         <TableCell className="block font-mono text-xl font-semibold text-gray-100 xl:table-cell xl:text-right xl:text-lg">
                                             <span className="block font-sans text-sm font-normal text-gray-400 xl:hidden">{t('watchlist.page.sort.price')}</span>
-                                            {stock.price === null ? emptyCell(noQuoteReason(stock)) : formatPriceCell(stock.price, stock.currency)}
+                                            {stock.price === null ? emptyCell(noQuoteReason(stock)) : (
+                                                <span title={[stock.priceSource, stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
+                                            )}
                                             {(() => {
                                                 // Hora y fuente junto al precio: en vivo, instante
                                                 // (Madrid) y proveedor; en cierre, su fecha ya va
