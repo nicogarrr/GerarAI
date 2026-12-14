@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { HELP_JOURNEYS, helpMatches, journeyKeys } from '@/lib/help/journeys';
@@ -19,6 +19,24 @@ import { EmptyState } from '@/components/ui/empty-state';
 export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = {}) {
   const t = useT();
   const [query, setQuery] = useState('');
+  const [tab, setTab] = useState('faq');
+  // Deep-links de ayuda: #docs-* vive en Documentación y #contacto en
+  // Contacto; sin abrir su pestaña, el ancla no existe en el DOM y el
+  // enlace no llevaba a ningún sitio. #recorrido-* está sobre las pestañas.
+  useEffect(() => {
+    const openFromHash = () => {
+      const hash = window.location.hash.replace('#', '');
+      if (!hash) return;
+      const target = hash.startsWith('docs-') ? 'api' : hash === 'contacto' ? 'community' : null;
+      if (target) setTab(target);
+      requestAnimationFrame(() => {
+        document.getElementById(hash)?.scrollIntoView({ block: 'start' });
+      });
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, []);
   const modules = [
     { href: '/research', title: t('help.modules.item0.title'), text: t('help.modules.item0.text') },
     { href: '/research', title: t('help.modules.item1.title'), text: t('help.modules.item1.text') },
@@ -90,9 +108,17 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
             literal JSX es frágil ante un reformateo y ya pegó «watchlisty»
             (auditoría 7, hallazgo 17) y «aresearch,cartera,riesgo» (vivo
             A11). Ningún hueco de este párrafo depende del formato. */}
-        {/* Con sesión iniciada el aviso contradice la visita: se omite y
-            los enlaces llevan directos a cada módulo (móvil 2026-12-14). */}
-        {signedIn ? null : (
+        {/* Con sesión iniciada el aviso de login contradice la visita: en su
+            lugar se confirma la sesión activa y se enlaza al panel, para que
+            Ayuda no trate como anónima a quien ya entró (móvil 2026-12-14). */}
+        {signedIn ? (
+          <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-teal-800/60 bg-teal-950/40 p-5 text-left text-base leading-7 text-gray-200">
+            {t('help.session.active')}{' '}
+            <Link href="/inicio" className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200">
+              {t('landing.header.dashboard')}
+            </Link>
+          </p>
+        ) : (
         <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-gray-700/50 bg-gray-800/60 p-5 text-left text-base leading-7 text-gray-200">
           {t('help.login.prefix')}{' '}<span className="text-gray-100">research</span>,{' '}
           <span className="text-gray-100">{t('help.login.portfolio')}</span>,{' '}<span className="text-gray-100">{t('help.login.risk')}</span>,{' '}
@@ -172,7 +198,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
       </section>
 
       {/* Tabs */}
-      <Tabs defaultValue="faq" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full min-w-0">
         <TabsList
           tabIndex={0}
           aria-label={t('help.tabsAria')}
