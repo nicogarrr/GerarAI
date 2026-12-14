@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import IntentLink from '@/components/layout/IntentLink';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp } from 'lucide-react';
 import { isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem } from '@/lib/constants';
 
@@ -22,6 +22,7 @@ import { useT } from '@/lib/i18n/client';
  */
 export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: boolean }) {
     const pathname = usePathname();
+    const search = useSearchParams();
     const t = useT();
     const [collapsed, setCollapsed] = useState(initiallyCollapsed);
     // Acordeón por hubs: solo un hub despliega sus hijos (el de la ruta
@@ -31,9 +32,9 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
     // La elección manual vale para la ruta actual; al navegar manda de
     // nuevo el hub de la ruta (sin efecto: se deriva en el render).
     const [hubOverride, setHubOverride] = useState<{ path: string; hub: string | null } | null>(null);
-    const openHub = hubOverride?.path === pathname ? hubOverride.hub : navHubForPathname(pathname);
+    const openHub = hubOverride?.path === pathname + '?' + search.toString() ? hubOverride.hub : navHubForPathname(pathname, search);
     const toggleHub = (href: string) =>
-        setHubOverride({ path: pathname, hub: openHub === href ? null : href });
+        setHubOverride({ path: pathname + '?' + search.toString(), hub: openHub === href ? null : href });
 
     const toggle = useCallback(() => {
         const next = !collapsed;
@@ -106,6 +107,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                                             <NavLink
                                                 item={item}
                                                 pathname={pathname}
+                                                search={search}
                                                 collapsed={collapsed}
                                                 open={!collapsed && openHub === item.href}
                                                 onToggle={() => toggleHub(item.href)}
@@ -143,18 +145,19 @@ function ariaCurrent(active: boolean, exact: boolean): 'page' | 'true' | undefin
     return exact ? 'page' : 'true';
 }
 
-function NavLink({ item, pathname, collapsed, open, onToggle }: {
+function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
     item: NavItem;
     pathname: string;
+    search: URLSearchParams;
     collapsed: boolean;
     open: boolean;
     onToggle: () => void;
 }) {
     const t = useT();
-    const active = isNavItemActive(pathname, item.href);
+    const active = isNavItemActive(pathname, item.href, search);
     // Un padre se ilumina cuando la ruta cae en un hijo suyo, para que la
     // rama "Research" siga visible dentro de /research/news.
-    const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href));
+    const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href, search));
     const childrenId = `sidebar-hub-${item.href.replace(/[^a-z0-9]+/gi, '-')}`;
 
     return (
@@ -164,7 +167,7 @@ function NavLink({ item, pathname, collapsed, open, onToggle }: {
                     href={item.href}
                     aria-label={t(item.labelKey)}
                     title={collapsed ? t(item.labelKey) : undefined}
-                    aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href))}
+                    aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href, search))}
                     className={`${linkClasses(active, collapsed, 'text-sm', branchActive)} min-w-0 flex-1`}
                 >
                     {item.icon && <item.icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
@@ -186,13 +189,13 @@ function NavLink({ item, pathname, collapsed, open, onToggle }: {
             {open && item.children && (
                 <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3">
                     {item.children.map((child) => {
-                        const childActive = isNavItemActive(pathname, child.href);
+                        const childActive = isNavItemActive(pathname, child.href, search);
                         return (
                             <li key={child.href}>
                                 <IntentLink
                                     href={child.href}
                                     aria-label={t(child.labelKey)}
-                                    aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href))}
+                                    aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href, search))}
                                     className={linkClasses(childActive, collapsed, 'text-sm')}
                                 >
                                     <span className="truncate">{t(child.labelKey)}</span>
