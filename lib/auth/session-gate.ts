@@ -8,40 +8,64 @@
  * El `matcher` del middleware es deliberadamente más ancho que esta lista:
  * también cubre las páginas públicas y `/api/*` para que TODAS las
  * respuestas HTML lleven la CSP con nonce. La decisión de sesión es esta.
+ *
+ * La lista es de rutas AUTENTICADAS conocidas (primer segmento de cada
+ * carpeta de `app/(root)/`), no de públicas: una ruta que no existe no
+ * exige sesión, así Next responde su 404 real en vez de redirigir a
+ * /sign-in (antes cualquier URL inventada expulsaba al visitante al login
+ * y el 404 solo se veía con sesión). Añadir una página a `app/(root)/`
+ * exige añadir su primer segmento aquí; el layout de `(root)` sigue
+ * exigiendo sesión válida en servidor, así que olvidar el segmento no
+ * abre la página, solo pierde el corte temprano del middleware.
  */
-
-/**
- * Páginas que no exigen sesión. Son las mismas que el antiguo `matcher`
- * excluía del gating.
- */
-const PUBLIC_PATHS = new Set([
-    '/',
-    '/precios',
-    '/metodologia',
-    '/help',
-    '/estado',
-    '/privacidad',
-    '/terminos',
-    // Enlazada desde privacidad y términos: sin esto el enlace legal
-    // expulsaba al visitante sin cuenta a /sign-in (auditoría r34).
-    '/cookies',
-    '/sign-in',
-    '/sign-up',
-    // Pantalla de estado tras el alta (autoSignIn=false) o el acceso
-    // rechazado: la cuenta pendiente/rechazada NUNCA tiene sesión, así que
-    // exigir cookie aquí la redirigía a /sign-in en bucle.
-    '/cuenta-pendiente',
-    '/forgot-password',
-    '/reset-password',
-    // RFC 9116: el canal de reporte responsable se lee sin sesion.
-    '/.well-known/security.txt',
+const AUTHENTICATED_SEGMENTS = new Set([
+    'alerts',
+    'calendar',
+    'comparador',
+    'comunidad',
+    'corporate-actions',
+    'cripto',
+    'cuellos',
+    'dca',
+    'deals',
+    'discover',
+    'export',
+    'inicio',
+    'insider',
+    'inversores',
+    'knowledge',
+    'knowledge-graph',
+    'macro-calendar',
+    'mercados',
+    'moderacion',
+    'ownership',
+    'paper-trading',
+    'plan',
+    'politicos',
+    'portfolio',
+    'propicks',
+    'recomendaciones',
+    'research',
+    'risk',
+    'screener',
+    'screeners',
+    'search',
+    'security',
+    'settings',
+    'stocks',
+    'taxes',
+    'temas',
+    'track-record',
+    'watchlist',
 ]);
 
 export function requiresSession(pathname: string): boolean {
     // Cada handler de API se autentica solo; una redirección del middleware
     // rompería los clientes de API.
     if (pathname.startsWith('/api/')) return false;
-    // Enlace público de tesis: el token de la URL es la única credencial.
-    if (pathname.startsWith('/t/')) return false;
-    return !PUBLIC_PATHS.has(pathname);
+    // Enlaces públicos con token (tesis /t/, lista compartida /l/): el
+    // token de la URL es la única credencial.
+    if (pathname.startsWith('/t/') || pathname.startsWith('/l/')) return false;
+    const segment = pathname.split('/')[1] ?? '';
+    return AUTHENTICATED_SEGMENTS.has(segment);
 }
