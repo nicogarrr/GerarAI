@@ -89,4 +89,41 @@ describe("pestañas de acciones y listas", () => {
         expect(quitarTicker(base, "1", "ITX.MC")).toEqual(base);
         expect(quitarTicker(base, "2", "no válido!")).toEqual(base);
     });
+
+    it("conserva una lista que se vació, permite rellenarla y respeta su eliminación explícita", () => {
+        const sinSimbolos = quitarTicker(quitarTicker(base, "2", "IBE.MC"), "2", "REP.MC");
+        expect(sinSimbolos[1]).toEqual({ ...base[1], tickers: [] });
+        const recargadas = deserializarPestanas(serializarPestanas(sinSimbolos));
+        expect(recargadas).toEqual(sinSimbolos);
+        const conOtraAccion = anadirTicker(recargadas, "2", " san.mc ");
+        expect(conOtraAccion[1]).toEqual({ ...base[1], tickers: ["SAN.MC"] });
+        expect(deserializarPestanas(serializarPestanas(eliminarPestana(recargadas, "2")))).toEqual([base[0]]);
+    });
+
+    it("solo recupera listas explícitamente vacías: una acción sin símbolo o datos inválidos no valen", () => {
+        const vacia = { ...base[1], tickers: [] };
+        expect(crearPestana([], vacia)).toEqual([]);
+        const datos = [
+            { ...base[0], tickers: [] },
+            { ...vacia, tickers: ["", "no válido"] },
+            { ...vacia, tickers: null },
+            { ...vacia, tickers: [null] },
+            { ...vacia, titulo: "  " },
+            { ...vacia, id: "" },
+        ];
+        expect(deserializarPestanas(JSON.stringify(datos))).toEqual([]);
+    });
+
+    it("respeta ids, nombres, orden y límite también al restaurar listas vacías", () => {
+        const listas = Array.from({ length: MAX_PESTANAS + 1 }, (_, i) => ({
+            ...base[1], id: String(i), titulo: "Lista " + i, tickers: [],
+        }));
+        const entradas = [
+            listas[0],
+            { ...listas[0], titulo: "Otro título" },
+            { ...listas[0], id: "duplicado", titulo: " lista 0 " },
+            ...listas.slice(1),
+        ];
+        expect(deserializarPestanas(serializarPestanas(entradas))).toEqual(listas.slice(0, MAX_PESTANAS));
+    });
 });
