@@ -35,3 +35,24 @@ def test_poll_skips_known_non_en_es_languages():
     result = asyncio.run(connector.poll("gold OR oro"))
     urls = [item.url for item in result.items]
     assert urls == ["https://x.test/en", "https://x.test/es", "https://x.test/unknown"]
+
+
+def test_poll_only_ingests_headline_link_and_discovery_metadata():
+    valid = _article("https://x.test/metadata", "Spanish")
+    valid.update(snippet="Text owned by publisher", socialimage="https://x.test/photo", seendate=1)
+    invalid = [
+        {**valid, "url": None},
+        {**valid, "url": {"not": "a link"}},
+        {**valid, "url": "file:///not-a-news-link"},
+        {**valid, "url": "https://user:secret@example.test/news"},
+        {**valid, "url": "https://x.test/empty-title", "title": " "},
+    ]
+    result = asyncio.run(GDELTConnector(client=_FakeClient([valid, *invalid])).poll("gold OR oro"))
+    assert result.status == "ok"
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert item.url == valid["url"]
+    assert item.title == valid["title"]
+    assert not item.summary
+    assert "social_image" not in item.metadata
+    assert item.published_at is None

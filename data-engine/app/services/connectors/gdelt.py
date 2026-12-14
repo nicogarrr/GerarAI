@@ -7,6 +7,7 @@ import threading
 import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -24,6 +25,8 @@ logger = logging.getLogger(__name__)
 # rachas de 3-16 429 abrian el breaker con la fuente sana). Un 400 es una
 # query invalida (nivel de consulta, no de fuente) y tampoco degrada.
 REGISTRY_KEY = "gdelt"
+# DOC 2.0 ArticleList admite hasta 250 resultados por consulta.
+GDELT_MAX_ARTICLES = 250
 
 
 class GdeltRateLimited(Exception):
@@ -226,7 +229,7 @@ class GDELTClient:
             "query": query,
             "mode": "artlist",
             "format": "json",
-            "maxrecords": max_records,
+            "maxrecords": max(1, min(max_records, GDELT_MAX_ARTICLES)),
             "sort": "hybridrel",
         }
         registry = get_data_source_registry()
@@ -297,8 +300,8 @@ class GDELTClient:
             return payload
 
 
-def _gdelt_datetime(value: str | None) -> datetime | None:
-    if not value:
+def _gdelt_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
         return None
     for date_format in ("%Y%m%dT%H%M%SZ", "%Y-%m-%dT%H:%M:%SZ"):
         try:
@@ -343,18 +346,25 @@ class GDELTConnector:
                 language = str(article.get("language") or "").strip().lower()
                 if language and language not in GDELT_ALLOWED_LANGUAGES:
                     continue
-                url = article.get("url")
-                title = " ".join(str(article.get("title") or "").split())
-                key = url or title
-                if not key or key in seen:
+                raw_url, raw_title = article.get("url"), article.get("title")
+                if not isinstance(raw_url, str) or not isinstance(raw_title, str):
                     continue
-                seen.add(key)
+                url, title = raw_url.strip(), " ".join(raw_title.split())
+                if not url or not title or url in seen:
+                    continue
+                try:
+                    link = urlsplit(url)
+                    if link.scheme not in {"https", "http"} or not link.hostname or link.username is not None:
+                        continue
+                except ValueError:
+                    continue
+                seen.add(url)
                 items.append(
                     ConnectorItem(
                         source=str(article.get("domain") or "GDELT"),
-                        title=title or "Untitled GDELT article",
+                        title=title,
                         url=url,
-                        summary=" ".join(str(article.get("snippet") or "").split()),
+                        # Solo metadatos y enlace, sin extractos ni imágenes del medio.
                         published_at=_gdelt_datetime(article.get("seendate")),
                         ticker=ticker.upper() if ticker else None,
                         item_type="news",
@@ -362,7 +372,6 @@ class GDELTConnector:
                         metadata={
                             "language": article.get("language"),
                             "source_country": article.get("sourcecountry"),
-                            "social_image": article.get("socialimage"),
                         },
                     )
                 )
