@@ -62,7 +62,8 @@
     "reachNone": "Tasa base N/D: {reason}.",
     "reconcileNote": "El margen compara el precio actual con el valor justo; el DCF inverso pregunta qué crecimiento justificaría el precio de mercado usado, con su fecha. Son preguntas distintas: un margen alto no contradice un crecimiento exigido alto.",
     "inferencePending": "Supuestos pendientes de inferir: cuando el modelo vuelva a tener cuota se estimarán desde las fuentes ya ingeridas y quedarán etiquetados como inferidos, con su base y fecha. Nunca se presentan como dato oficial.",
-    "marginOutOfBand": "El precio está muy lejos del valor justo (fuera de la banda 0,2x–5x): el margen no se lee como señal. El valor justo y su método quedan a la vista."
+    "marginOutOfBand": "El precio está muy lejos del valor justo (fuera de la banda 0,2x–5x): el margen no se lee como señal. El valor justo y su método quedan a la vista.",
+    "marginNotPublishable": "El valor justo es orientativo (no publicable): se enseña la cifra etiquetada, sin margen ni potencial derivados."
   },
   "translate": {
     "reason": {
@@ -185,8 +186,8 @@
     "ovVix": "VIX (régimen)"
   },
   "canonicalFairValue": {
-    "statusPublishable": "Publicable",
-    "statusIndicative": "Orientativo",
+    "statusPublishable": "Valor justo publicable",
+    "statusIndicative": "Valor justo orientativo",
     "statusStale": "Desactualizado",
     "statusNoData": "Sin datos",
     "provOfficial": "fuente oficial",
