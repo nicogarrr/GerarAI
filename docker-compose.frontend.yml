@@ -25,6 +25,14 @@ services:
       HOSTNAME: 0.0.0.0
       PORT: 3000
       FMP_BACKEND_URL: http://backend:8000
+      # Historial de /estado entre despliegues: sin volumen+variable el
+      # registro vive en memoria y cada despliegue lo reinicia a «1
+      # comprobacion» (la pagina lo declara). El volumen sobrevive a la
+      # recreacion del contenedor; la imagen crea /data/status con el
+      # dueno nextjs para que el primer arranque pueda escribir.
+      GERARAI_STATUS_HISTORY_FILE: /data/status/history.json
+    volumes:
+      - status_history:/data/status
     ports:
       - "127.0.0.1:3300:3000"
     networks:
@@ -42,6 +50,9 @@ services:
       timeout: 10s
       start_period: 30s
       retries: 3
+volumes:
+  status_history:
+    name: gerarai-status-history
 networks:
   backend:
     external: true
