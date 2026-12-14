@@ -36,7 +36,7 @@ function Shell() {
         <>
             <InAppHistoryTracker />
             <HistoryBackLink href="/research/NVDA">← NVDA</HistoryBackLink>
-            <HistoryBackLink href="/research" sameDestinationOnly={false} historyChildren="Volver">Research</HistoryBackLink>
+            <HistoryBackLink href="/research" sameDestinationOnly={false} historyChildren="Volver">Investigación</HistoryBackLink>
         </>
     );
 }
