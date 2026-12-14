@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
+  headers: async () => new Headers(),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: mocks.requireAuthenticatedUser }));
 vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: mocks.redirectToSignIn }));
