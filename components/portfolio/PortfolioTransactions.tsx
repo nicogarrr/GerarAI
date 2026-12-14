@@ -120,7 +120,7 @@ const TransactionRow = memo(function TransactionRow({ tx, userId, deleting, setC
             </div>
             {isZeroCostBuy(tx) ? (
               <p
-                className="mt-1 inline-flex rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-300"
+                className="mt-1 inline-flex rounded bg-gray-500/10 px-1.5 py-0.5 text-xs text-gray-400"
                 title={ti('portfolio.transactions.zeroCostTitle')}
               >
                 {ti('portfolio.transactions.zeroCostLabel')}
@@ -251,7 +251,7 @@ export default function PortfolioTransactions({ transactions, userId, page, erro
       <CardContent className="p-0 flex-1 overflow-hidden">
         {error ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center" role="alert">
-            <p className="text-sm text-amber-200">{ti('portfolio.transactions.loadError')}</p>
+            <p className="text-sm text-gray-300">{ti('portfolio.transactions.loadError')}</p>
             {/* Reintento = refetch de la URL actual (pestaña, filtros y página
                 intactos): un enlace a /portfolio devuelve a Resumen y otro a la
                 misma URL no refetchea desde caché. */}
