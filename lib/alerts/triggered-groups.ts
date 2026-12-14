@@ -23,6 +23,8 @@ export type TriggeredGroupable = {
   /** Una URL permite contrastar la noticia, pero no sustituye al titular. */
   title?: string;
   sourceUrl?: string | null;
+  /** Nombre de fuente declarado (sin URL): basta para alta, no para crítica. */
+  sourceName?: string | null;
   eventForm?: string | null;
   eventHeadline?: string | null;
   publicSourceHeadline?: string | null;
@@ -30,7 +32,11 @@ export type TriggeredGroupable = {
 
 /** Para destacar un aviso exigimos el hecho que la tarjeta puede enseñar:
  * el titular de origen o el tipo de documento reconocido. Publicar una
- * noticia solo con enlace sigue siendo útil para que se pueda contrastar. */
+ * noticia solo con enlace sigue siendo útil para que se pueda contrastar.
+ * La fuente sigue la misma regla que el triaje del servidor
+ * (alert_triage.effective_severity): crítica solo con URL verificable;
+ * alta con fuente declarada. Sin esto, una copia antigua sin fuente se
+ * pintaba crítica en Inicio/bandeja mientras la campana no la contaba. */
 export function hasVerifiableHeadline(item: TriggeredGroupable): boolean {
   return Boolean(alertSourceForm(item) || alertSourceHeadline(item));
 }
@@ -48,9 +54,14 @@ export function needsHeadlineReview(item: TriggeredGroupable): boolean {
  * su severidad: su evidencia es la propia condición disparada.
  */
 export function displaySeverity(item: TriggeredGroupable): string {
-  if ((item.severity === 'critical' || item.severity === 'high') && needsHeadlineReview(item)) {
-    return 'medium';
+  if (!item.alert_type.includes('news')) return item.severity;
+  const headline = hasVerifiableHeadline(item);
+  const declared = Boolean(item.sourceUrl?.trim() || item.sourceName?.trim());
+  if (item.severity === 'critical') {
+    if (headline && item.sourceUrl?.trim()) return 'critical';
+    return headline && declared ? 'high' : 'medium';
   }
+  if (item.severity === 'high' && !(headline && declared)) return 'medium';
   return item.severity;
 }
 
