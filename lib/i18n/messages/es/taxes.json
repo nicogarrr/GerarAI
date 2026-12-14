@@ -317,7 +317,11 @@
     "glossaryBlockedTerm": "Bloqueada (2 meses)",
     "glossaryBlockedDef": "la parte que no podrías compensar este año si recompras valores homogéneos dentro de los 2 meses anteriores o posteriores a la venta.",
     "glossaryComputableTerm": "Computable",
-    "glossaryComputableDef": "la parte de la minusvalía que sí compensaría ganancias de este año si vendieras y no recompraras hasta la fecha indicada."
+    "glossaryComputableDef": "la parte de la minusvalía que sí compensaría ganancias de este año si vendieras y no recompraras hasta la fecha indicada.",
+    "optimizerTitle": "Combinación que cubre sin pasarse",
+    "optimizerExcess": "El exceso ({amount}) no compensa este año: queda como pérdida pendiente para los 4 ejercicios siguientes.",
+    "optimizerUncovered": "Ni vendiendo todo lo computable se cubre: quedan {amount} de ganancia sin compensar.",
+    "optimizerNotNeeded": "No hace falta vender este año: {tickers}."
   },
   "notice": {
     "title": "Orientativo, no es asesoramiento fiscal",
