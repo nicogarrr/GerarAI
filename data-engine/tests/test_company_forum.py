@@ -239,7 +239,7 @@ def test_hub_aggregates_followed_active_and_recent_without_hidden(api, sessions)
     empty = api(HUB, alias=None)
     assert empty.headers["cache-control"] == "private, no-store"
     assert empty.json() == {
-        "recent": [], "active": [], "followed": [], "leaders": [],
+        "recent": [], "active": [], "followed": [], "followed_recent": [], "leaders": [],
         "me": {"points": 0, "level": "miembro", "posts": 0, "suspended_until": None},
     }
     root = api(data={"body": TEXT}).json()
@@ -253,12 +253,16 @@ def test_hub_aggregates_followed_active_and_recent_without_hidden(api, sessions)
         "last_at": hub["active"][0]["last_at"],
     }
     assert [(f["ticker"], f["posts_30d"], f["posts_total"]) for f in hub["followed"]] == [("NVDA", 2, 2)]
+    # Seguimiento: solo comentarios de tus seguidas, del más reciente al más antiguo.
+    assert [p["ticker"] for p in hub["followed_recent"]] == ["NVDA", "NVDA"]
+    assert hub["followed_recent"][0]["is_reply"]
     assert not any(key in str(hub) for key in ("account-", "tenant", "user_id", "email"))
     # Oculto por reportes: fuera del hub aunque siga visible para su autor.
     for actor in ("account-c", "account-d", "account-e"):
         api(f"{NVDA}/{root['id']}/report", {"reason": "spam"}, actor=actor, alias=actor[-1] * 3)
     hub = api(HUB, params={"tickers": "NVDA"}).json()
     assert [p["id"] for p in hub["recent"]] == [root["id"] + 2, root["id"] + 1]
+    assert [p["id"] for p in hub["followed_recent"]] == [root["id"] + 1]
     assert hub["followed"][0]["posts_total"] == 1
     assert api(HUB, params={"tickers": "no es ticker"}).status_code == 422
     assert api(HUB, params={"tickers": ",".join(f"T{i}" for i in range(51))}).status_code == 422
@@ -372,3 +376,38 @@ def test_migration_0183_additive_and_non_destructive(sessions):
         db.flush()
         with pytest.raises(RuntimeError, match="votos o sanciones"):
             migration.downgrade()
+
+
+def test_review_priority_reports_total_and_sanction_extension(api, sessions):
+    # Tres comentarios reportados: oculto (3 reportes), visible con 2 y
+    # visible con 1. La cola los ordena por esa prioridad, no por antigüedad.
+    hidden_id = api(data={"body": TEXT}).json()["id"]
+    two_id = api(data={"body": REPLY}, actor="account-b", alias="norte").json()["id"]
+    one_id = api(MSFT, {"body": "¿Qué dato cambiaría tu opinión sobre MSFT?"},
+                 actor="account-b", alias="norte").json()["id"]
+    for actor in ("account-c", "account-d", "account-e"):
+        api(f"{NVDA}/{hidden_id}/report", {"reason": "spam"}, actor=actor, alias=actor[-1] * 3)
+    for actor in ("account-c", "account-d"):
+        api(f"{NVDA}/{two_id}/report", {"reason": "abuso"}, actor=actor, alias=actor[-1] * 3)
+    api(f"{MSFT}/{one_id}/report", {"reason": "otro"}, actor="account-c", alias="ccc")
+    items = api(REVIEW, actor="owner").json()["items"]
+    assert [item["id"] for item in items] == [hidden_id, two_id, one_id]
+    assert [item["reports_total"] for item in items] == [3, 2, 1]
+    assert all(item["created_at"] for item in items)
+    # Suspender dos veces al mismo autor extiende una sola pausa vigente y
+    # la cola la muestra en su otro comentario reportado.
+    second_id = api(MSFT, {"body": TEXT}).json()["id"]
+    api(f"{MSFT}/{second_id}/report", {"reason": "spam"}, actor="account-c", alias="ccc")
+    first = api(f"/api/discussion/posts/{hidden_id}/moderate",
+                {"action": "suspend"}, "owner").json()
+    assert first["suspended_until"]
+    assert api(data={"body": REPLY}).status_code == 423
+    items = api(REVIEW, actor="owner").json()["items"]
+    luz = [item for item in items if item["id"] == second_id]
+    assert luz and luz[0]["suspended_until"] == first["suspended_until"]
+    second = api(f"/api/discussion/posts/{second_id}/moderate",
+                 {"action": "suspend"}, "owner").json()
+    assert second["suspended_until"] >= first["suspended_until"]
+    with sessions() as db:
+        sanctions = db.scalars(sa.select(CompanyForumSanction)).all()
+        assert len(sanctions) == 1

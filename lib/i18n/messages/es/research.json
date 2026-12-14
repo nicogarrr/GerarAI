@@ -70,7 +70,11 @@
     "authorContext": "@{author} · {points} puntos · {removed} retirados antes",
     "suspend": "Retirar y pausar 7 días",
     "suspendConfirm": "Se retira el comentario y el autor no podrá publicar en el foro durante 7 días.",
-    "suspendedUntil": "En pausa hasta el {date}"
+    "suspendedUntil": "En pausa hasta el {date}",
+    "hubFollowedRecentTitle": "Últimos comentarios en tus seguidas",
+    "hubFollowedRecentEmpty": "Todavía no hay comentarios en los foros de tus seguidas.",
+    "reviewPriority": "Ordenada por prioridad: primero los ocultos y los más reportados.",
+    "reviewReportsTotal": "{count} reportes en total"
   },
   "community": {
     "me": "Tu reputación",

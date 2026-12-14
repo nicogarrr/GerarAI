@@ -99,6 +99,8 @@ class ForumReviewItem(BaseModel):
     author_points: int
     author_removed: int
     suspended_until: str | None
+    created_at: datetime
+    reports_total: int
 
 
 class ForumReview(BaseModel):
@@ -137,6 +139,7 @@ class ForumHub(BaseModel):
     recent: list[ForumHubPost]
     active: list[ForumHubActive]
     followed: list[ForumHubFollowed]
+    followed_recent: list[ForumHubPost]
     leaders: list[ForumLeader]
     me: ForumMe
 

@@ -11,7 +11,12 @@ import { looksLikeTicker } from '@/lib/research/ticker-shape';
 import { AppError } from '@/lib/types/errors';
 
 export type ForumFeed = components['schemas']['ForumFeed'];
-export type ForumHub = components['schemas']['ForumHub'];
+export type ForumHubPost = components['schemas']['ForumHubPost'];
+// followed_recent llega con este PR; un motor anterior no lo trae y el hub
+// lo muestra vacío en vez de declarar todo el agregado no disponible.
+export type ForumHub = components['schemas']['ForumHub'] & {
+  followed_recent?: ForumHubPost[];
+};
 export type ForumPost = components['schemas']['ForumPost'];
 export type ForumPreview = components['schemas']['ForumPreview'];
 type Review = components['schemas']['ForumReview'];
@@ -119,7 +124,6 @@ export async function moderateCompanyPost(id: number, action: 'restore' | 'remov
 }
 
 
-export type ForumHubPost = components['schemas']['ForumHubPost'];
 export type ForumHubActive = components['schemas']['ForumHubActive'];
 export type ForumHubFollowed = components['schemas']['ForumHubFollowed'];
 
@@ -140,9 +144,10 @@ export async function getCommunityHub(tickers: string[]) {
     // Un motor antiguo o una respuesta sin contrato no son un hub vacío.
     if (!Array.isArray(data?.recent) || !Array.isArray(data?.active) || !Array.isArray(data?.followed) ||
         !Array.isArray(data?.leaders) || !data.me ||
+        (data.followed_recent !== undefined && !Array.isArray(data.followed_recent)) ||
         data.recent.some((post) => !post.ticker || typeof post.body !== 'string')) {
       throw new Error('forum hub');
     }
-    return data;
+    return { ...data, followed_recent: data.followed_recent ?? [] };
   });
 }
