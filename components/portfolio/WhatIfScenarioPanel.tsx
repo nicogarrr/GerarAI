@@ -159,7 +159,7 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
             {result && (
                 <div className="mt-6 space-y-4">
                     {resultStale && (
-                        <p role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
+                        <p role="status" className="rounded-lg border border-gray-700/70 bg-gray-800/30 p-3 text-sm text-gray-300">
                             {ti('portfolio.whatIf.staleResult')}
                         </p>
                     )}
@@ -217,12 +217,12 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
                         </table>
                     </div>
                     {result.coverage.sin_datos.length > 0 && (
-                        <p className="text-sm text-amber-300">
+                        <p className="text-sm text-gray-400">
                             {ti('portfolio.whatIf.scenario.sinDatos')} ({result.coverage.sin_datos.join(', ')})
                         </p>
                     )}
                     {!complete && result.reconciliation.sum_contributions_base != null && (
-                        <p className="text-sm text-amber-300">
+                        <p className="text-sm text-gray-400">
                             {ti('portfolio.whatIf.scenario.partialImpact', { sum: money(result.reconciliation.sum_contributions_base) })}
                         </p>
                     )}
