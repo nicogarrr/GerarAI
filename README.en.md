@@ -6,7 +6,7 @@
 
 The full documentation is in Spanish: [README.md](README.md). The app interface is Spanish (es-ES) with English (en) at translation-key parity; code and APIs are in English.
 
-> **Status:** v0.7.0 in production at [gerarai.duckdns.org](https://gerarai.duckdns.org) (access by request). Last updated: 12 December 2026.
+> **Status:** v0.7.0 in production at [gerarai.duckdns.org](https://gerarai.duckdns.org) (access by request). Last updated: 14 December 2026.
 > **Not financial advice.**
 
 ## What it is
@@ -22,6 +22,11 @@ Principles: every figure carries provenance (official, inferred or unavailable),
 - **Cerebro copilot**: cited answers grounded in your portfolio, theses and knowledge library, deterministic tools, an expert panel whose verdict persists, and honest degradation when the LLM provider quota runs out. Bring your own key.
 - **Valuation**: deterministic engines per company type with calculation traces and publishable-fair-value gates; plain-language company pages with a glossary.
 - **Watchlist, screener, alerts, DCA signals**, options education and Public Deals (merger-arbitrage cash deals from EDGAR) behind flags that ship off by default.
+- **Validated recommendations**: tracking versus SPY with 95% confidence intervals and a historical accuracy panel (sample size, distinct companies, calibration); screener prices are dated, sourced and shown on compact valuation cards. Insider Form 4 rows are deduplicated before totals and signals.
+- **Quant tools and Lab**: factor analysis, scenarios, VaR, Monte Carlo, backtesting, professional score, tax optimiser and alert anomaly detection, plus a visible Lab surface for the differentiating engines with their limits stated on screen.
+- **Sources with clear rights**: SEC/EDGAR, ECB, Eurostat, Treasury, Frankfurter, Bank of England and Bundesbank, with a sources panel, provider health and a rights catalogue. Sources without a verified display licence are not served to third parties.
+- **Community**: per-ticker forums with ticker autocomplete, a username chosen at sign-up and changeable in Settings when free, investor following, shareable lists, reputation and moderation.
+- **Experience**: accordion hub navigation, Ctrl+K global search, Ctrl+B/Cmd+B sidebar toggle, explanations behind an (i) marker next to each title, Spanish UI with English at translation-key parity, and shadcn/ui + Radix + Tailwind v4 under the rules in [docs/FRONTEND_DESIGN_RULES.md](docs/FRONTEND_DESIGN_RULES.md).
 - **Spanish tax engine**: fail-closed FIFO across brokers, dividends, double-taxation treaties, Modelo 720 draft and a PDF report for your accountant. Drafts, not filings.
 
 ## Stack and quick start
