@@ -1,4 +1,13 @@
-"""Laboratorio de estrategias: calidad de datos (solo lectura)."""
+"""Laboratorio de estrategias: lecturas siempre; escritura tras flag.
+
+Las lecturas (veredictos, comparación, calidad de datos, prerregistros)
+se montan sin flag: /propicks/estrategias las necesita y sin ellas la
+página solo enseñaba un error de carga. Ejecutar el lote y crear
+prerregistros es trabajo pesado con escritura y sigue exigiendo
+``CAVAAI_ENABLE_STRATEGY_LAB=1`` (404 sin flag, como cuando la ruta
+entera no se montaba).
+"""
+import os
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -19,6 +28,11 @@ from app.services.strategy_lab_runner import VERSION, cargar_panel, ejecutar_lot
 from app.services.strategy_lab_universe import point_in_time_universe
 
 router = APIRouter()
+
+
+def _require_lab_enabled() -> None:
+    if os.getenv("CAVAAI_ENABLE_STRATEGY_LAB") != "1":
+        raise HTTPException(status_code=404, detail="Not Found")
 
 
 @router.get("/data-quality")
@@ -71,6 +85,7 @@ async def run_lote_endpoint(seed: int = Query(0, ge=0, le=1_000_000), db: Sessio
 
     Sin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.
     """
+    _require_lab_enabled()
     return await run_in_threadpool(ejecutar_lote, db, db.info.get("tenant_id"), seed=seed)
 
 
@@ -90,6 +105,7 @@ def _prereg_json(r: StrategyLabPreregistration) -> dict:
 @router.post("/preregistrations")
 async def crear_prereg(body: PreregIn, db: Session = Depends(get_db)) -> dict:
     """Congela hipotesis, reglas, rejilla y huella de datos antes del backtest. Idempotente; inmutable."""
+    _require_lab_enabled()
 
     def _crear() -> dict:
         panel = cargar_panel(db)
