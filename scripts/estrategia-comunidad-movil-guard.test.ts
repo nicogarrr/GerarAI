@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { createTranslator } from '../lib/i18n/translate.ts';
 
 const source = (p: string) => readFileSync(p, 'utf8');
 
@@ -12,7 +14,13 @@ const source = (p: string) => readFileSync(p, 'utf8');
 test('Estrategia no se titula auditadas sin auditoria y el vacio es util', () => {
   const es = JSON.parse(source('lib/i18n/messages/es/propicks.json')).audit;
   assert.doesNotMatch(es.title, /auditad/i);
-  assert.match(es.emptyMissing, /DTB3/);
+  // El símbolo llega del panel, no es un literal fijo del diccionario.
+  const t = createTranslator('es');
+  for (const series of ['DTB3', 'GLD, DTB3', 'GLD']) {
+    const message = t('propicks.audit.emptyMissing', { series });
+    assert.ok(message.includes(series));
+    assert.equal(message.includes('DTB3'), series.includes('DTB3'));
+  }
   const page = source('app/(root)/propicks/estrategias/page.tsx');
   assert.match(page, /<HubChildren hubHref="\/propicks\/estrategias" compact \/>/);
   assert.match(page, /data-testid="audit-empty"/);
