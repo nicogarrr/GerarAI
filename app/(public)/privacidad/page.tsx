@@ -30,8 +30,29 @@ export default async function PrivacyPage() {
                 </p>
             </div>
 
+            <section className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4" aria-label={t('landing.privacidad.summaryTitle')}>
+                <h2 className="text-base font-semibold text-gray-100">{t('landing.privacidad.summaryTitle')}</h2>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-200">
+                    <li>{t('landing.privacidad.summary1')}</li>
+                    <li>{t('landing.privacidad.summary2')}</li>
+                    <li>{t('landing.privacidad.summary3')}</li>
+                </ul>
+                <nav aria-label={t('landing.privacidad.tocAria')} className="mt-3">
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s1">{t('landing.privacidad.s1.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s2">{t('landing.privacidad.s2.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s3">{t('landing.privacidad.s3.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s4">{t('landing.privacidad.s4.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s5">{t('landing.privacidad.s5.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s6">{t('landing.privacidad.s6.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s7">{t('landing.privacidad.s7.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#privacidad-s8">{t('landing.privacidad.s8.title')}</a></li>
+                    </ul>
+                </nav>
+            </section>
+
             <article className="prose prose-invert mt-8 max-w-none space-y-6 text-sm leading-7 text-gray-300">
-                <section>
+                <section id="privacidad-s1" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s1.title')}</h2>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>{t('landing.privacidad.s1.identity')}</li>
@@ -44,7 +65,7 @@ export default async function PrivacyPage() {
                     </ul>
                 </section>
 
-                <section>
+                <section id="privacidad-s2" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s2.title')}</h2>
                     <p>
                         {t('landing.privacidad.s2.p1')}
@@ -54,7 +75,7 @@ export default async function PrivacyPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="privacidad-s3" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s3.title')}</h2>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>
@@ -67,7 +88,7 @@ export default async function PrivacyPage() {
                     </ul>
                 </section>
 
-                <section>
+                <section id="privacidad-s4" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s4.title')}</h2>
                     <p>{t('landing.privacidad.s4.intro')}</p>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
@@ -105,7 +126,7 @@ export default async function PrivacyPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="privacidad-s5" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s5.title')}</h2>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>
@@ -124,7 +145,7 @@ export default async function PrivacyPage() {
                     </ul>
                 </section>
 
-                <section>
+                <section id="privacidad-s6" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s6.title')}</h2>
                     <p>
                         {t('landing.privacidad.s6.p1Pre')}{' '}
@@ -146,7 +167,7 @@ export default async function PrivacyPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="privacidad-s7" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s7.title')}</h2>
                     <p>
                         {t('landing.privacidad.s7.p1')}
@@ -165,7 +186,7 @@ export default async function PrivacyPage() {
                     </p>
                 </section>
 
-                <section>
+                <section id="privacidad-s8" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.privacidad.s8.title')}</h2>
                     <p>
                         {t('landing.privacidad.s8.p')}
