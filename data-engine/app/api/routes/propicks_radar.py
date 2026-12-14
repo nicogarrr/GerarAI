@@ -26,7 +26,12 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.tenancy import tenant_filters
 from app.models import Company, Position, WatchItem
-from app.services.propicks_dca_radar import PAGE_SIZE, page_candidates, radar_day
+from app.services.propicks_dca_radar import (
+    PAGE_SIZE,
+    implausible_adjusted_price,
+    page_candidates,
+    radar_day,
+)
 from app.services.propicks_radar_job import universe_company_ids
 from app.services.propicks_radar_quality import quality_for_companies
 from app.services.propicks_radar_store import latest_public_signals
@@ -194,6 +199,7 @@ def list_radar_opportunities(
     rows: list[dict] = []
     invalid = 0
     stale = 0
+    implausible = 0
     for signal in signals:
         company = companies.get(signal["company_id"])
         if company is None:
@@ -236,6 +242,14 @@ def list_radar_opportunities(
             "quality": None,
         })
 
+    # Puerta de precio ajustado plausible, siempre activa: una caída
+    # >=95% desde el máximo (99-100% en producción) encabezaba el ranking
+    # por profundidad con ajustes dudosos. No es una oportunidad: se
+    # excluye y se cuenta, también cuando el usuario desmarca calidad.
+    plausible_rows = [r for r in rows if not implausible_adjusted_price(r)]
+    implausible = len(rows) - len(plausible_rows)
+    rows = plausible_rows
+
     # Cobertura GLOBAL del universo: se calcula antes de los filtros y no
     # cambia con ellos (el tamaño filtrado está en ``total``).
     coverage = {
@@ -244,6 +258,7 @@ def list_radar_opportunities(
         "ok": len(rows),
         "invalid": invalid,
         "stale": stale,
+        "implausible": implausible,
     }
 
     sectors = sorted({r["sector"] for r in rows if r["sector"]})
@@ -256,11 +271,14 @@ def list_radar_opportunities(
     # del cliente. Sin filtro de calidad solo se calcula para la página
     # visible (20 filas); con ``quality=clear`` hace falta para decidir el
     # filtro, y se acota a las filas ya filtradas por sector.
+    quality_excluded: int | None = None
     if quality == "clear":
         verdicts = quality_for_companies(db, [r["_company_id"] for r in rows], as_of=as_of)
         for row in rows:
             row["quality"] = verdicts.get(row["_company_id"])
+        before_quality = len(rows)
         rows = [r for r in rows if (r["quality"] or {}).get("passed")]
+        quality_excluded = before_quality - len(rows)
     tracked = _tracked_symbols(db) if outside_tracked else None
     counts_by_level: dict[str, int] = {}
     eligible_rows = [r for r in rows if tracked is None or r["ticker"].upper() not in tracked]
@@ -290,4 +308,8 @@ def list_radar_opportunities(
         "counts_by_level": counts_by_level,
         "sectors": sectors,
         "coverage": coverage,
+        # Excluidas por los filtros por defecto, contadas para explicarlo
+        # en la vista: calidad/liquidez (solo si se pidió el filtro, que la
+        # vista activa por defecto) y precio ajustado no plausible.
+        "excluded": {"quality": quality_excluded, "implausible": implausible},
     }
