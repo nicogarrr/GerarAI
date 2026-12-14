@@ -62,11 +62,17 @@ describe('middleware de sesión', () => {
     });
 
     it('la decisión de sesión respeta lo público y protege lo autenticado (requiresSession real)', () => {
-        for (const pub of ['/', '/precios', '/sign-in', '/sign-up', '/cuenta-pendiente', '/forgot-password', '/reset-password', '/metodologia', '/help', '/privacidad', '/terminos', '/cookies', '/estado', '/api/auth/session', '/api/health', '/t/gts_token']) {
+        for (const pub of ['/', '/precios', '/sign-in', '/sign-up', '/cuenta-pendiente', '/forgot-password', '/reset-password', '/metodologia', '/help', '/privacidad', '/terminos', '/cookies', '/estado', '/api/auth/session', '/api/health', '/t/gts_token', '/l/lista_token', '/ruta-que-no-existe', '/tesis']) {
             assert.equal(requiresSession(pub), false, `${pub} debe quedar pública`);
         }
-        for (const priv of ['/inicio', '/taxes', '/insider', '/movers', '/research/AAPL', '/propicks', '/portfolio']) {
+        for (const priv of ['/inicio', '/taxes', '/insider', '/research/AAPL', '/propicks', '/portfolio', '/watchlist', '/settings/perfil']) {
             assert.equal(requiresSession(priv), true, `${priv} debe quedar protegida`);
+        }
+    });
+
+    it('una ruta desconocida no exige sesión: Next responde su 404, no el login', () => {
+        for (const pub of ['/ruta-que-no-existe', '/tesis', '/t', '/l']) {
+            assert.equal(requiresSession(pub), false, `${pub} debe llegar al 404`);
         }
     });
 
@@ -77,7 +83,7 @@ describe('middleware de sesión', () => {
         for (const pub of ['/t/gts_abc', '/t/gts_' + 'a'.repeat(24)]) {
             assert.equal(requiresSession(pub), false, `${pub} debe quedar pública`);
         }
-        for (const priv of ['/t', '/track-record', '/taxes', '/tesis', '/research/AAPL/tesis']) {
+        for (const priv of ['/track-record', '/taxes', '/research/AAPL/tesis']) {
             assert.equal(requiresSession(priv), true, `${priv} no es un enlace /t/ y debe exigir sesión`);
         }
     });
