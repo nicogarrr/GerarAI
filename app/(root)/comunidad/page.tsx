@@ -82,6 +82,70 @@ export default async function CommunityHubPage() {
   const discoverRecent = recent.filter((post) => !tickers.includes(post.ticker)).slice(0, 6);
   const followedRecent = hub.ok ? (hub.data.followed_recent ?? []) : [];
 
+  // Con 50 seguidas, 50 tarjetas casi idénticas («Sin comentarios
+  // todavía») enterraban el resto del hub: a la vista van las que tienen
+  // debate (y las primeras sin él hasta 8) y el resto se pliega.
+  const withDebate = followed.filter(({ activity }) => activity !== null && activity.posts_30d > 0);
+  const withoutDebate = followed.filter(({ activity }) => !(activity !== null && activity.posts_30d > 0));
+  const followedVisible = [...withDebate, ...withoutDebate.slice(0, Math.max(0, 8 - withDebate.length))];
+  const followedRest = withoutDebate.slice(Math.max(0, 8 - withDebate.length));
+  const followedCard = ({ ticker, activity }: (typeof followed)[number]) => {
+    const hasAlert = alertedTickers.has(ticker);
+    return (
+      <li key={ticker} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+        <Link
+          className="block rounded-lg hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          data-testid="community-watchlist-forum-link"
+          href={`/research/${encodeURIComponent(ticker)}/foro`}
+          prefetch={false}
+        >
+          <span className="flex min-h-11 items-center justify-between gap-2">
+            <span className="text-base font-semibold text-gray-100">{ticker}</span>
+            <MessageCircle aria-hidden className="size-5 shrink-0 text-teal-300" />
+          </span>
+          {activity === null ? (
+            <span className="mt-1 block text-sm text-gray-400">
+              {hub.ok ? t('research.forum.hubNoPosts') : t('research.forum.hubForumUnavailable')}
+            </span>
+          ) : (
+            <span className="mt-1 block text-sm text-gray-400">
+              {t('research.forum.hubPosts30d', { count: activity.posts_30d })}
+              {activity.last_at && (
+                <>
+                  {' · '}
+                  <time dateTime={activity.last_at}>
+                    {fmt.formatUserDateTime(activity.last_at)}
+                  </time>
+                </>
+              )}
+            </span>
+          )}
+        </Link>
+        <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <Link
+            className="inline-flex min-h-11 items-center gap-1.5 text-teal-300 hover:text-teal-200"
+            href="/alerts"
+            prefetch={false}
+          >
+            {hasAlert
+              ? <Bell aria-hidden className="size-4 shrink-0" />
+              : <BellOff aria-hidden className="size-4 shrink-0" />}
+            {hasAlert
+              ? t('research.forum.hubHasAlert')
+              : t('research.forum.hubNoAlert')}
+          </Link>
+          <Link
+            className="inline-flex min-h-11 items-center text-gray-300 hover:text-teal-200"
+            href={`/research/${encodeURIComponent(ticker)}`}
+            prefetch={false}
+          >
+            {t('research.forum.hubOpenCompany')}
+          </Link>
+        </span>
+      </li>
+    );
+  };
+
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <PageHeader
@@ -164,66 +228,18 @@ export default async function CommunityHubPage() {
               </p>
             )}
             <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-              {followed.map(({ ticker, activity }) => {
-                const hasAlert = alertedTickers.has(ticker);
-                return (
-                  <li key={ticker} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                    {/* Toda la cabecera de la tarjeta abre el foro: ticker,
-                        viñeta de mensaje y estado. Antes solo el texto del
-                        ticker era enlace y tocar la viñeta no hacía nada. */}
-                    <Link
-                      className="block rounded-lg hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-                      data-testid="community-watchlist-forum-link"
-                      href={`/research/${encodeURIComponent(ticker)}/foro`}
-                      prefetch={false}
-                    >
-                      <span className="flex min-h-11 items-center justify-between gap-2">
-                        <span className="text-base font-semibold text-gray-100">{ticker}</span>
-                        <MessageCircle aria-hidden className="size-5 shrink-0 text-teal-300" />
-                      </span>
-                      {activity === null ? (
-                        <span className="mt-1 block text-sm text-gray-400">
-                          {hub.ok ? t('research.forum.hubNoPosts') : t('research.forum.hubForumUnavailable')}
-                        </span>
-                      ) : (
-                        <span className="mt-1 block text-sm text-gray-400">
-                          {t('research.forum.hubPosts30d', { count: activity.posts_30d })}
-                          {activity.last_at && (
-                            <>
-                              {' · '}
-                              <time dateTime={activity.last_at}>
-                                {fmt.formatUserDateTime(activity.last_at)}
-                              </time>
-                            </>
-                          )}
-                        </span>
-                      )}
-                    </Link>
-                    <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                      <Link
-                        className="inline-flex min-h-11 items-center gap-1.5 text-teal-300 hover:text-teal-200"
-                        href="/alerts"
-                        prefetch={false}
-                      >
-                        {hasAlert
-                          ? <Bell aria-hidden className="size-4 shrink-0" />
-                          : <BellOff aria-hidden className="size-4 shrink-0" />}
-                        {hasAlert
-                          ? t('research.forum.hubHasAlert')
-                          : t('research.forum.hubNoAlert')}
-                      </Link>
-                      <Link
-                        className="inline-flex min-h-11 items-center text-gray-300 hover:text-teal-200"
-                        href={`/research/${encodeURIComponent(ticker)}`}
-                        prefetch={false}
-                      >
-                        {t('research.forum.hubOpenCompany')}
-                      </Link>
-                    </span>
-                  </li>
-                );
-              })}
+              {followedVisible.map(followedCard)}
             </ul>
+            {followedRest.length > 0 && (
+              <details className="mt-3">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                  {t('research.forum.hubShowRest', { count: followedRest.length })}
+                </summary>
+                <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {followedRest.map(followedCard)}
+                </ul>
+              </details>
+            )}
           </>
         )}
       </section>
@@ -292,7 +308,7 @@ export default async function CommunityHubPage() {
             {t('research.forum.hubAlertsTitle')}
           </h2>
           <p className="min-w-0 flex-1 text-sm text-gray-400">
-            {t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+            {activeAlerts === 1 ? t('research.forum.hubAlertsSummaryOne') : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
           </p>
           <Link
             className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
@@ -310,7 +326,9 @@ export default async function CommunityHubPage() {
           <p className="mt-2 text-sm leading-6 text-gray-300">
             {activeAlerts === null
               ? t('research.forum.hubAlertsUnavailable')
-              : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+              : activeAlerts === 1
+                ? t('research.forum.hubAlertsSummaryOne')
+                : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
             {activeAlerts !== null && followedWithoutAlert > 0 && (
               <> {t('research.forum.hubAlertsGap', { count: followedWithoutAlert })}</>
             )}
@@ -442,7 +460,7 @@ export default async function CommunityHubPage() {
                 points: hub.data.me.points, level: t(levelKey(hub.data.me.level)),
               })}
               {' · '}
-              {t('research.community.myPosts', { count: hub.data.me.posts })}
+              {hub.data.me.posts === 1 ? t('research.community.myPostsOne') : t('research.community.myPosts', { count: hub.data.me.posts })}
             </p>
             {hub.data.me.suspended_until && (
               <p role="alert" className="mt-2 text-sm text-amber-300">
@@ -476,7 +494,7 @@ export default async function CommunityHubPage() {
                         points: leader.points, level: t(levelKey(leader.level)),
                       })}
                       {' · '}
-                      {t('research.community.postsCount', { count: leader.posts })}
+                      {leader.posts === 1 ? t('research.community.postsCountOne') : t('research.community.postsCount', { count: leader.posts })}
                     </span>
                   </li>
                 ))}

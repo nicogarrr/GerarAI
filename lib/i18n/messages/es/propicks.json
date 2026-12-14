@@ -447,7 +447,8 @@
     "reviewNonRecurring": "La fuente clasifica al menos una distribución como especial, liquidativa o devolución de capital; no es un dividendo recurrente.",
     "title": "Valor profundo",
     "causeRateLimit": "Causa probable: límite de peticiones (429). Espera unos 60 segundos y pulsa «Actualizar».",
-    "causeServer": "Causa probable: el servidor no respondió o devolvió un error. Reintenta en unos segundos; si persiste, el cribado no está disponible ahora mismo."
+    "causeServer": "Causa probable: el servidor no respondió o devolvió un error. Reintenta en unos segundos; si persiste, el cribado no está disponible ahora mismo.",
+    "loading": "Cribando el universo por P/B y dividendo… puede tardar hasta 30 segundos."
   },
   "radar": {
     "regionGlobal": "Global",
@@ -466,7 +467,8 @@
     "dividend": "Dividendo",
     "yieldExtreme": "Yield muy alto: revisar si es un dividendo especial",
     "checkHkex": "Cotejar en HKEXnews (fuente oficial)",
-    "emptyHint": "No hay otro filtro que cambiar: solo la región. Si esperabas candidatos, prueba otra región."
+    "emptyHint": "No hay otro filtro que cambiar: solo la región. Si esperabas candidatos, prueba otra región.",
+    "idleHint": "Pulsa «Buscar candidatos» para consultar el radar en vivo; la región se elige arriba."
   },
   "radarDca": {
     "forming": "En formación",

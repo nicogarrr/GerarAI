@@ -302,7 +302,10 @@
     "noMatchesAction": "Limpiar el filtro",
     "exportCsv": "Exportar CSV",
     "colProScore": "Puntuación",
-    "proScoreCriteria": "{scored}/{total} criterios"
+    "proScoreCriteria": "{scored}/{total} criterios",
+    "noSavedTitle": "Aún no hay filtros guardados.",
+    "noSavedBody": "Guarda un filtro y aquí verás sus coincidencias nuevas sin volver a construirlo.",
+    "noSavedCta": "Crear mi primer filtro"
   },
   "tabs": {
     "aria": "Secciones del screener",

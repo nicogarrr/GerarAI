@@ -30,7 +30,8 @@
     "title": "Learn",
     "description": "Investing concepts.",
     "concepts": "Concepts",
-    "conceptsText": "The key ideas of value investing, explained."
+    "conceptsText": "The key ideas of value investing, explained.",
+    "seeAllConcepts": "See all concepts"
   },
   "letters": {
     "metaTitle": "Investor letters",

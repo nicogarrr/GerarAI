@@ -204,5 +204,7 @@
     "aria": "Eliminar aportación: {label}",
     "confirmTitle": "¿Eliminar la aportación {label}?",
     "confirmDescription": "Se borra solo este registro del plan. No toca tu cartera ni tus movimientos."
-  }
+  },
+  "emptyNext": "Mientras tanto",
+  "emptyForecast": "Previsión"
 }

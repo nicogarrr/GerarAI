@@ -80,7 +80,9 @@
     "evidenceLabel": "Evidencia (enlace https, opcional)",
     "evidencePlaceholder": "https://…",
     "linkedThesis": "Tesis v{version}",
-    "evidence": "Evidencia"
+    "evidence": "Evidencia",
+    "hubAlertsSummaryOne": "Tienes 1 alerta activa.",
+    "hubShowRest": "Ver el resto de tus seguidas ({count})"
   },
   "community": {
     "me": "Tu reputación",
@@ -94,7 +96,9 @@
     "suspended": "Tu cuenta está en pausa en el foro hasta el {date}. Puedes leer, pero no publicar.",
     "howItWorks": "La reputación suma los votos «útil» que reciben tus comentarios visibles. Los reportes ocultan y el propietario modera: sin enlaces, datos personales ni promesas de rentabilidad.",
     "you": "Tú",
-    "postsCount": "{count} comentarios"
+    "postsCount": "{count} comentarios",
+    "postsCountOne": "1 comentario",
+    "myPostsOne": "1 comentario visible"
   },
   "labels": {
     "final": "generada · pendiente de aprobación",

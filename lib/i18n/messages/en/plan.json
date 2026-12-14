@@ -204,5 +204,7 @@
     "aria": "Delete contribution: {label}",
     "confirmTitle": "Delete the contribution {label}?",
     "confirmDescription": "Only this plan record is deleted. Your portfolio and transactions are untouched."
-  }
+  },
+  "emptyNext": "In the meantime",
+  "emptyForecast": "Forecast"
 }

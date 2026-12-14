@@ -83,10 +83,14 @@ export default async function RecomendacionesPage() {
         <p role="alert" className="mt-4 text-sm text-red-300" data-testid="recommendations-unavailable">
           {t('recommendations.page.unavailable')}
         </p>
-      ) : tickers.length === 0 ? (
+      ) : tickers.length === 0 || items.length === 0 ? (
         <div className="mt-4 rounded-lg border border-gray-800 bg-gray-900/60 p-4">
           <p className="text-sm font-medium text-gray-50">{t('recommendations.page.empty')}</p>
-          <p className="mt-1 text-sm text-gray-400">{t('recommendations.page.emptyHint')}</p>
+          <p className="mt-1 text-sm text-gray-400">
+            {tickers.length === 0
+              ? t('recommendations.page.emptyHint')
+              : t('recommendations.page.missingTickers', { tickers: (batch.missing.length > 0 ? batch.missing : tickers).join(', ') })}
+          </p>
           <p className="mt-2 text-sm">
             <Link href="/portfolio" className="inline-flex min-h-11 items-center font-medium text-sky-300 hover:underline">
               {t('nav.portfolio')}

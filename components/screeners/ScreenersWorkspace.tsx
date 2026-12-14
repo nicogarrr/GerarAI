@@ -233,7 +233,13 @@ async function SavedScreensSection({ savedPromise, retryHref }: {
             <label className="flex min-h-11 items-center gap-2 text-sm text-gray-400"><input className="size-5" type="checkbox" name="confirm" required /> {t('screener.screens.deleteConfirm')}</label>
             <Button type="submit" variant="outline">{t('screener.screens.deleteFilter')}</Button>
           </MutationForm>
-        </details></article>)}{!screens.length ? <p className="text-sm text-gray-500">{t('screener.screens.noSaved')}</p> : null}</div>
+        </details></article>)}{!screens.length ? (
+          <EmptyState
+            action={<EmptyLink href="#crear-filtro">{t('screener.screens.noSavedCta')}</EmptyLink>}
+            description={t('screener.screens.noSavedBody')}
+            title={t('screener.screens.noSavedTitle')}
+          />
+        ) : null}</div>
   );
 }
 
@@ -305,7 +311,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
 
       {/* Los dos formularios de creación son configuración, no consulta: van
           plegados para que no compitan con los resultados ni con la lista. */}
-      <details className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+      <details className="scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-5" id="crear-filtro">
         <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-semibold text-gray-100"><Save aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('screener.screens.builder')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 text-gray-500" /></summary>
         <div className="mt-4">
           <MutationForm aria-label={t('screener.screens.createFormAria')} action={createSavedScreenResult} resetOnSuccess successMessage={t('screener.screens.savedOk')}>

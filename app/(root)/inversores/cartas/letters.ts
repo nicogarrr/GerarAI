@@ -38,10 +38,31 @@ export const NO_AUTHOR = 'Sin autor';
 /** Solo cartas de fondo listas para leer, agrupadas por autor; sin autor van a "Sin autor". Más recientes primero. */
 export function groupLetters(docs: LetterDoc[]): AuthorGroup[] {
     const groups = new Map<string, AuthorGroup>();
+    // La misma carta ingerida dos veces (mismo título normalizado y misma
+    // fecha o año del título, dentro del mismo autor) salía duplicada en
+    // la lista. Se conserva la copia más completa: con PDF y con fecha.
+    const seen = new Map<string, LetterDoc>();
+    const completeness = (doc: LetterDoc) =>
+        (doc.source_url ? 2 : 0) + (doc.publication_date ? 1 : 0);
     for (const doc of docs) {
         if (doc.document_type !== 'fund_letter' || doc.status !== 'ready') continue;
         const name = doc.author?.trim() || NO_AUTHOR;
         const key = authorKey(name) || 'sin-autor';
+        const titleKey = authorKey(doc.title);
+        const when = doc.publication_date ?? String(titleYear(doc.title) ?? '');
+        const dedupeKey = `${key}|${titleKey}|${when}`;
+        const previous = seen.get(dedupeKey);
+        if (previous) {
+            if (completeness(doc) <= completeness(previous)) continue;
+            const group = groups.get(key);
+            if (group) {
+                const index = group.letters.indexOf(previous);
+                if (index !== -1) group.letters[index] = doc;
+            }
+            seen.set(dedupeKey, doc);
+            continue;
+        }
+        seen.set(dedupeKey, doc);
         const group = groups.get(key) ?? { key, name, letters: [] };
         group.letters.push(doc);
         groups.set(key, group);
