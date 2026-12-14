@@ -4,8 +4,6 @@ import dynamic from 'next/dynamic';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import { usePathname } from 'next/navigation';
-import { Button } from '@/components/ui/button';
-import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { brainStorageKey, restoreConversation, serializeConversation, type StoredBrainMessage } from '@/lib/brain/conversation';
 import { BRAIN_LIBRARY_CONTEXT_ID, markBrainReady, normalizeBrainOpen, takeBrainOpen, clearBrainOpen, type OpenBrainDetail, knowledgeHandoff, readLibraryContext, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
 import type { BrainMessage } from './GlobalBrainPanel';
@@ -55,8 +53,8 @@ interface GlobalBrainProps {
 
 /**
  * Shell del cerebro global de GerarAI, montado UNA vez en el layout
- * autenticado: mantiene el gatillo (botón fijo que nunca tapa la BottomNav),
- * los oyentes de apertura (evento gerarai:open-brain, handoff pendiente en
+ * autenticado: mantiene los oyentes de apertura (evento gerarai:open-brain,
+ * handoff pendiente en
  * sessionStorage, marcador de contexto de la biblioteca) y el estado de la
  * conversación, para que cerrar y reabrir no la pierda aunque el panel se
  * desmonte. El panel pesado vive en GlobalBrainPanel (chunk diferido).
@@ -72,24 +70,15 @@ function UserBrain({ userId }: GlobalBrainProps) {
     const pathname = usePathname();
     const [isOpen, setIsOpen] = useState(false);
     const [availabilityBlocks] = useState<AiAvailabilityBlocks>(() => new Map());
-    // Pista de apertura: la etiqueta "Pregunta al Cerebro" se ve unos
-    // segundos al cargar y se pliega sola (vuelve con hover/foco). Sin ella
-    // el botón flotante era un cerebro suelto que nadie tocaba (Tester Nico).
-    const [showHint, setShowHint] = useState(true);
+    // Sin botón flotante: el cerebro rosa fijo abajo a la derecha tapaba
+    // controles en casi todas las páginas (auditoría 2026-12-14). El acceso
+    // vive en la cabecera en todos los anchos (HeaderBrainButton) y el
+    // panel se abre por evento/handoff como hasta ahora.
+    // Tour guiado en marcha: su tarjeta vive en la esquina inferior y el
+    // panel debe dejarle sitio; GuidedTour marca
+    // <body data-guided-tour="active">.
     const [knowledge, setKnowledge] = useState<KnowledgeBrainContext | null>(null);
-    // A11 (vivo): el flotante es fijo abajo a la derecha y tapa lo que se
-    // desplaza bajo él («Niveles de retroceso (1M)» en /research/NVDA, el
-    // botón «Extraer» en /knowledge). Al bajar se pliega solo y vuelve al
-    // subir o al llegar arriba: el contenido deja de quedar detrás del
-    // botón sin renunciar al acceso rápido al Cerebro.
-    const [fabHidden, setFabHidden] = useState(false);
-    // Tour guiado en marcha: su tarjeta vive en esta misma esquina y el
-    // flotante la tapaba (captura de Nicolás 2026-12-13). GuidedTour marca
-    // <body data-guided-tour="active"> y aquí el botón se aparta hasta que
-    // el tour termina; el paso Cerebro abre el panel por evento, así que
-    // no necesita el flotante visible.
     const [tourActive, setTourActive] = useState(false);
-    const fabButtonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         const sync = () => setTourActive(document.body.dataset.guidedTour === 'active');
@@ -99,32 +88,6 @@ function UserBrain({ userId }: GlobalBrainProps) {
         return () => observer.disconnect();
     }, []);
 
-    useEffect(() => {
-        const topThreshold = 120;
-        const directionThreshold = 8;
-        let lastY = window.scrollY;
-        let travel = 0;
-        const onScroll = () => {
-            const y = Math.max(0, window.scrollY);
-            const delta = y - lastY;
-            lastY = y;
-            if (y <= topThreshold || document.activeElement === fabButtonRef.current) {
-                travel = 0;
-                setFabHidden(false);
-                return;
-            }
-            if (delta === 0) return;
-            const step = delta > 0 ? Math.min(delta, y - topThreshold) : delta;
-            // Track consecutive movement, including small wheel/touchpad steps.
-            travel = Math.sign(travel) === Math.sign(step) ? travel + step : step;
-            if (Math.abs(travel) >= directionThreshold) {
-                setFabHidden(travel > 0);
-                travel = 0;
-            }
-        };
-        window.addEventListener('scroll', onScroll, { passive: true });
-        return () => window.removeEventListener('scroll', onScroll);
-    }, []);
     // La conversación se conserva al navegar y al cerrar el panel: se restaura
     // al montar (solo cliente, así el SSR siempre pinta el saludo y no hay
     // desajuste de hidratación) y se guarda recortada tras cada cambio.
@@ -135,16 +98,11 @@ function UserBrain({ userId }: GlobalBrainProps) {
     const openSeqRef = useRef(0);
     const [openDetail, setOpenDetail] = useState<{ detail: OpenBrainDetail | null; seq: number } | null>(null);
 
-    useEffect(() => {
-        const t = setTimeout(() => setShowHint(false), 4000);
-        return () => clearTimeout(t);
-    }, []);
-
     // Las páginas de doctrina (Biblioteca, cartas, lector de una carta) ya no
     // incrustan el Cerebro en mitad del contenido: dejan un marcador oculto
     // con su contexto (ámbito, autores, carta) y el Cerebro sigue siendo el
-    // mismo botón pequeño abajo a la derecha que en el resto de la app, plegado
-    // hasta que el usuario lo abre. Al abrirlo pregunta a esa biblioteca.
+    // mismo acceso de cabecera que en el resto de la app. Al abrirlo
+    // pregunta a esa biblioteca.
     useEffect(() => {
         let current: HTMLElement | null = null;
         const sync = () => {
@@ -256,47 +214,6 @@ function UserBrain({ userId }: GlobalBrainProps) {
         );
     }
 
-    const hint = knowledge ? t('brain.hintLibrary') : t('brain.hintBrain');
-    const fabAway = fabHidden || tourActive;
-
-    // Burbuja fija: solo escritorio (hidden + md:flex); en móvil el Cerebro
-    // vive en la cabecera (HeaderBrainButton) y la BottomNav no lo incrusta.
-    // `viewportFit: "cover"` + barra de inicio de iOS: sin el inset la
-    // burbuja queda bajo la barra en modo standalone.
-    // La pista es decorativa (aria-hidden): el contenedor deja pasar el ratón
-    // y solo el botón del Cerebro captura clics. Sin esto, la etiqueta y el
-    // propio contenedor tapaban el CTA «Nueva alerta» de /alerts (y cualquier
-    // botón que cayera bajo la pastilla en otras páginas).
-    // z-40, no z-50: la cabecera pegajosa y los diálogos (Radix) viven en
-    // z-50 y el flotante, montado al final del layout, quedaba POR ENCIMA de
-    // cualquier diálogo abierto, tapando su esquina y capturando el clic.
-    return (
-        <div
-            data-testid="brain-fab"
-            aria-hidden={fabAway || undefined}
-            className={`group pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-40 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabAway ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
-        >
-            <span
-                aria-hidden="true"
-                className={`max-w-[calc(100vw-6rem)] truncate rounded-full border border-indigo-500/30 bg-slate-950/90 px-3 py-1.5 text-sm text-indigo-100 shadow-lg motion-safe:transition-all motion-safe:duration-500 ${showHint
-                    ? 'translate-x-0 opacity-100'
-                    : 'translate-x-2 opacity-0'
-                    } group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100`}
-            >
-                {hint}
-            </span>
-            <Button
-                onClick={() => { clearBrainOpen(); openWithDetail(); }}
-                onPointerDown={() => void loadBrainPanel()}
-                ref={fabButtonRef}
-                onFocus={() => void loadBrainPanel()}
-                aria-label={t('brain.openAria')}
-                title={hint}
-                tabIndex={fabAway ? -1 : undefined}
-                className={`h-12 w-12 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabAway ? 'pointer-events-none' : 'pointer-events-auto'}`}
-            >
-                <BrainGlassesIcon className={`h-12 w-12 shrink-0 object-contain ${showHint ? 'brain-breathe' : ''}`} />
-            </Button>
-        </div>
-    );
+    // Cerrado no pinta nada: ningún elemento fijo sobre el contenido.
+    return null;
 }
