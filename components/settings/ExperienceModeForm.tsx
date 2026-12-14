@@ -11,6 +11,16 @@ import {
   type ExperienceMode,
 } from '@/lib/ui/experience-mode';
 
+function persistExperience(mode: ExperienceMode) {
+  const pair = `${EXPERIENCE_MODE_COOKIE}=${mode}`;
+  try {
+    document.cookie = `${pair}; path=/; max-age=31536000; samesite=lax`;
+    return document.cookie.split(';').some(value => value.trim() === pair);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Selector principiante/avanzado (Ajustes > Perfil). Escribe la cookie
  * `gerarai_experience_mode` y pide re-render al servidor, como el
@@ -23,11 +33,11 @@ export default function ExperienceModeForm({ initial }: { initial: string | null
   const router = useRouter();
   const [current, setCurrent] = useState<ExperienceMode>(() => parseExperienceMode(initial));
   const [pending, startTransition] = useTransition();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<boolean | null>(null);
 
   const choose = (next: ExperienceMode) => {
     if (pending || next === current) return;
-    document.cookie = `${EXPERIENCE_MODE_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+    if (!persistExperience(next)) { setSaved(false); return; }
     setCurrent(next);
     setSaved(true);
     startTransition(() => router.refresh());
@@ -55,6 +65,7 @@ export default function ExperienceModeForm({ initial }: { initial: string | null
         {t(`settings.experience.hints.${current}`)}
       </p>
       <p className="mt-2 text-sm leading-6 text-gray-500">{t('settings.experience.note')}</p>
+      {saved === false ? <p role="alert" className="mt-2 text-sm text-amber-300">{t('settings.experience.failed')}</p> : null}
       {saved ? (
         <p className="mt-2 text-sm text-teal-300" role="status">
           {pending ? t('settings.experience.applying') : t('settings.experience.saved')}

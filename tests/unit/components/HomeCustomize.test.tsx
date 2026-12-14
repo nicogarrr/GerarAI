@@ -132,4 +132,21 @@ describe('Inicio configurable', () => {
         expect(await screen.findByText('Guardado en tu cuenta.')).toBeInTheDocument();
         expect(updateHomeLayout).toHaveBeenCalledTimes(2);
     });
+
+    it('serializa las escrituras y conserva la última vista elegida', async () => {
+        let finish!: () => void;
+        updateHomeLayout.mockImplementationOnce(() => new Promise(resolve => {
+            finish = () => resolve({ ok: true });
+        }));
+        await renderHome();
+        fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar Noticias' }));
+        await waitFor(() => expect(updateHomeLayout).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar Mercado' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Decisiones' }));
+        expect(updateHomeLayout).toHaveBeenCalledTimes(1);
+        finish();
+        await waitFor(() => expect(updateHomeLayout).toHaveBeenCalledTimes(2));
+        expect(parseHomeLayout(updateHomeLayout.mock.calls[1][0])?.view).toBe('decisiones');
+    });
 });

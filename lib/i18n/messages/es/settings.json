@@ -356,6 +356,7 @@
     "invalid": "Horizonte no válido."
   },
   "experience": {
+    "failed": "No se pudo guardar el modo. Comprueba los permisos de cookies e inténtalo de nuevo.",
     "title": "Modo de experiencia",
     "description": "Principiante explica cada dato en lenguaje llano y pliega el detalle técnico. Avanzado lo muestra todo de entrada.",
     "options": {

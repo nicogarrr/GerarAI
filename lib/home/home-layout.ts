@@ -44,7 +44,7 @@ const CODE_TO_BLOCK = new Map<string, HomeBlock>(
     HOME_BLOCKS.map((block) => [BLOCK_CODES[block], block]),
 );
 
-export const HOME_VIEWS = ['completa', 'cartera', 'mercado', 'minima', 'personalizada'] as const;
+export const HOME_VIEWS = ['completa', 'cartera', 'mercado', 'decisiones', 'minima', 'personalizada'] as const;
 export type HomeView = (typeof HOME_VIEWS)[number];
 /** Vistas con preset propio; «personalizada» es lo que el usuario tocó. */
 export type HomePresetView = Exclude<HomeView, 'personalizada'>;
@@ -72,6 +72,10 @@ const PRESETS: Record<HomePresetView, { order: HomeBlock[]; hidden: HomeBlock[] 
     mercado: {
         order: ['today', 'market', 'watchlist', 'opportunities', 'calendar', 'news', 'alerts', 'portfolio', 'attention', 'onboarding'],
         hidden: ['onboarding'],
+    },
+    decisiones: {
+        order: ['today', 'attention', 'alerts', 'calendar', 'opportunities', 'portfolio', 'watchlist', 'market', 'news', 'onboarding'],
+        hidden: ['market', 'news', 'onboarding'],
     },
     minima: {
         order: ['today', 'portfolio', 'alerts', 'watchlist', 'market', 'calendar', 'opportunities', 'news', 'attention', 'onboarding'],
