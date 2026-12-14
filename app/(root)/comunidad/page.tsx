@@ -160,33 +160,37 @@ export default async function CommunityHubPage() {
                 const hasAlert = alertedTickers.has(ticker);
                 return (
                   <li key={ticker} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                    <span className="flex items-center justify-between gap-2">
-                      <Link
-                        className="inline-flex min-h-11 items-center text-base font-semibold text-gray-100 hover:text-teal-200"
-                        href={`/research/${encodeURIComponent(ticker)}/foro`}
-                        prefetch={false}
-                      >
-                        {ticker}
-                      </Link>
-                      <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
-                    </span>
-                    {activity === null ? (
-                      <span className="mt-1 block text-sm text-gray-400">
-                        {hub.ok ? t('research.forum.hubNoPosts') : t('research.forum.hubForumUnavailable')}
+                    {/* Toda la cabecera de la tarjeta abre el foro: ticker,
+                        viñeta de mensaje y estado. Antes solo el texto del
+                        ticker era enlace y tocar la viñeta no hacía nada. */}
+                    <Link
+                      className="block rounded-lg hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                      data-testid="community-watchlist-forum-link"
+                      href={`/research/${encodeURIComponent(ticker)}/foro`}
+                      prefetch={false}
+                    >
+                      <span className="flex min-h-11 items-center justify-between gap-2">
+                        <span className="text-base font-semibold text-gray-100">{ticker}</span>
+                        <MessageCircle aria-hidden className="size-5 shrink-0 text-teal-300" />
                       </span>
-                    ) : (
-                      <span className="mt-1 block text-sm text-gray-400">
-                        {t('research.forum.hubPosts30d', { count: activity.posts_30d })}
-                        {activity.last_at && (
-                          <>
-                            {' · '}
-                            <time dateTime={activity.last_at}>
-                              {fmt.formatUserDateTime(activity.last_at)}
-                            </time>
-                          </>
-                        )}
-                      </span>
-                    )}
+                      {activity === null ? (
+                        <span className="mt-1 block text-sm text-gray-400">
+                          {hub.ok ? t('research.forum.hubNoPosts') : t('research.forum.hubForumUnavailable')}
+                        </span>
+                      ) : (
+                        <span className="mt-1 block text-sm text-gray-400">
+                          {t('research.forum.hubPosts30d', { count: activity.posts_30d })}
+                          {activity.last_at && (
+                            <>
+                              {' · '}
+                              <time dateTime={activity.last_at}>
+                                {fmt.formatUserDateTime(activity.last_at)}
+                              </time>
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </Link>
                     <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                       <Link
                         className="inline-flex min-h-11 items-center gap-1.5 text-teal-300 hover:text-teal-200"

@@ -350,10 +350,12 @@
     }
     /* La zona pegajosa empieza DEBAJO del notch/isla (viewport-fit=cover).
      * Sin este padding el header de 56 px quedaba entero bajo la barra de
-     * estado del iPhone y desaparecian logo, buscador y avisos. */
+     * estado del iPhone y desaparecian logo, buscador y avisos. El fondo
+     * de la banda del notch es OPACO: con 0.85 el contenido desplazado se
+     * veia fantasma detras de la barra de estado/isla dinamica. */
     .shell-sticky {
         padding-top: env(safe-area-inset-top, 0px);
-        background-color: rgb(10 10 11 / 0.85);
+        background-color: #0a0a0b;
     }
     /* El padding horizontal vive solo en `.container`: antes se sumaba tres
      * veces (.container px-4/6/8 + .header-wrapper px-6 + px-4 sm:px-6 inline)
