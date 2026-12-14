@@ -21,7 +21,7 @@ describe('brainPageContext', () => {
   });
 
   it('el índice /research y /settings tienen contexto de sección', () => {
-    expect(brainPageContext('/research')).toEqual({ path: '/research', label: 'Research', ticker: null });
+    expect(brainPageContext('/research')).toEqual({ path: '/research', label: 'Investigación', ticker: null });
     expect(brainPageContext('/settings')).toEqual({ path: '/settings', label: 'Ajustes', ticker: null });
   });
 
