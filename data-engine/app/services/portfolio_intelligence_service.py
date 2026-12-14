@@ -41,6 +41,7 @@ from app.services.portfolio_reconstruction_service import (
     is_external_transfer,
 )
 from app.services.portfolio_xray import portfolio_xray
+from app.services.position_value import position_base_value
 from app.services.tax_report_service import (
     cash_amount,
     cash_quantity_is_canonical,
@@ -409,24 +410,12 @@ class PortfolioIntelligenceService:
         base_values: dict[int, float] = {}
         missing_fx: list[dict[str, Any]] = []
         for position, company in rows:
-            value_base = position.market_value_base
-            # Cero nativo es un valor real, no un hueco: con `or` resucitaba
-            # market_value de otra fecha e inventaba peso (misma regla que
-            # Inicio/Cartera, r17). Sin valor positivo queda declarado en
-            # missing_fx, nunca sumado con la cifra vieja.
-            native_value = (
-                position.market_value_native
-                if position.market_value_native is not None
-                else position.market_value
-            )
-            if value_base is None and native_value is not None and native_value > 0:
-                # Misma divisa principal pero quiza subunidad (GBp vs GBP):
-                # la igualdad estricta excluia la posicion de pesos/TWR
-                # mientras _xirr si la incluia (/100). Misma regla que _xirr.
-                pos_major, pos_divisor = normalize_currency(position.currency)
-                base_major, _base_divisor = normalize_currency(base_currency)
-                if pos_major == base_major:
-                    value_base = native_value / pos_divisor
+            # Fuente unica P0: la regla canonica de Inicio/Cartera, no una
+            # lectura manual casi-canonica. Suspendida = desconocida, el
+            # ledger en otra divisa no se suma como base, la subunidad de
+            # la base se respeta y cero/corto derivables entran con su
+            # valor (antes el fallback exigia > 0 y salian de los pesos).
+            value_base = position_base_value(position, base_currency)
             if value_base is None:
                 missing_fx.append(
                     {
@@ -1124,14 +1113,10 @@ class PortfolioIntelligenceService:
             }
         ending_value = 0.0
         for position, company in positions:
-            value = position.market_value_base
-            if value is None and position.market_value > 0:
-                # Misma divisa principal pero quizá subunidad: con una posición
-                # en GBp market_value está en peniques, y upper() lo daba por
-                # libras (x100 en el valor final del XIRR con base GBP).
-                pos_major, pos_divisor = normalize_currency(position.currency)
-                if pos_major == base:
-                    value = position.market_value / pos_divisor
+            # Canonico (position_base_value): suspendida desconocida,
+            # ledger en otra divisa no vale como base, GBp/100 exacto y
+            # cero/corto derivables cuentan en el valor final del XIRR.
+            value = position_base_value(position, base)
             if value is None:
                 missing_fx.append(
                     {
@@ -1459,8 +1444,9 @@ class PortfolioIntelligenceService:
                         "ticker": company.ticker,
                         "contribution_pnl": None,
                         "end_value": (
-                            float(position.market_value_base)
-                            if position.market_value_base is not None
+                            float(canonical_end)
+                            if (canonical_end := position_base_value(position, base))
+                            is not None
                             else None
                         ),
                         "start_value": None,
@@ -1527,7 +1513,8 @@ class PortfolioIntelligenceService:
                 if start_price_row is not None
                 else None
             )
-            end_value = float(position.market_value_base) if position.market_value_base is not None else None
+            canonical_end = position_base_value(position, base)
+            end_value = float(canonical_end) if canonical_end is not None else None
             reason = None
             contribution = None
             if end_value is None:
@@ -1866,17 +1853,12 @@ class PortfolioIntelligenceService:
                     else None
                 )
             )
-            end_base = (
-                float(position.market_value_base)
-                if position is not None and position.market_value_base is not None
+            canonical_end = (
+                position_base_value(position, base_currency)
+                if position is not None
                 else None
             )
-            if (
-                end_base is None
-                and end_native is not None
-                and normalize_currency(currency)[0] == normalize_currency(base_currency)[0]
-            ):
-                end_base = end_native / normalize_currency(currency)[1]
+            end_base = float(canonical_end) if canonical_end is not None else None
             fx_end = rate(currency, today)
             if fx_end is None and position is not None and position.fx_rate is not None:
                 fx_end = float(position.fx_rate)
@@ -1921,8 +1903,10 @@ class PortfolioIntelligenceService:
         }
         for position, company in rows:
             if base_values is None:
-                # nosemgrep: gerarai-money-none-to-zero -- rama muerta: la unica llamada (linea 321) pasa siempre base_values
-                value = float(position.market_value_base or 0)
+                canonical = position_base_value(position)
+                if canonical is None:
+                    continue
+                value = float(canonical)
             else:
                 value = base_values.get(position.id)
                 if value is None:
