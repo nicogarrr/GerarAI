@@ -2,8 +2,8 @@
   "title": "Discover",
   "metaTitle": "Discover",
   "market": {
-    "title": "Today in the market",
-    "subtitle": "Indices from the same Yahoo Finance snapshot as Home and Markets; gainers and losers from the latest comparable session.",
+    "title": "Market",
+    "subtitle": "Indices and movers each declare their own session: sharing a card does not mean sharing a date.",
     "open": "Open market",
     "indicesUnavailable": "Indices could not be loaded. The rest of Discover remains available.",
     "gainers": "Top gainers",
@@ -11,7 +11,8 @@
     "moversUnavailable": "Movers could not be loaded.",
     "retry": "Retry",
     "moversEmpty": "No comparable moves in the latest session.",
-    "moversAsOf": "Gainers and losers from the {date} session."
+    "moversAsOf": "Gainers and losers from the {date} session.",
+    "moversStale": "Session before today: this is not today’s move."
   },
   "ideas": {
     "title": "Ideas",
