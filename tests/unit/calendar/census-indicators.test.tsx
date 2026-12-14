@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -57,6 +58,7 @@ describe('CensusSection', () => {
     });
     it('desfasado: muestra la cifra con aviso ambar', () => {
         view(data(poblacion({ estado: 'desfasado', aviso: 'x' })));
+        openInfoTips();
         expect(screen.getByText('341.784.859')).toBeInTheDocument();
         expect(screen.getByRole('status').textContent).toContain('desfasado');
     });
