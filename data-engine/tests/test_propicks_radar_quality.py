@@ -200,13 +200,15 @@ def test_liquidity_dedupes_same_session_rows(monkeypatch):
     # 10 fechas x 2 proveedores = 20 filas -> 10 sesiones.
     rows = [(1, day - timedelta(days=i), 100, 200_000, "USD")
             for i in range(10) for _ in range(2)]
-    median_dollars, sessions = _liquidity(_Db(rows), [1])[1]
+    # Las filas ya declaran USD. No simular una consulta de empresas con
+    # tuplas de precios: la verificación de unidades legacy se prueba aparte.
+    median_dollars, sessions = _liquidity(_Db(rows), [1], companies={})[1]
     assert sessions == 10
     assert median_dollars == 100 * 200_000
     # 20 fechas distintas x 2 proveedores -> 20 sesiones (suficiente).
     rows20 = [(1, day - timedelta(days=i), 100, 200_000, "USD")
               for i in range(20) for _ in range(2)]
-    _, sessions20 = _liquidity(_Db(rows20), [1])[1]
+    _, sessions20 = _liquidity(_Db(rows20), [1], companies={})[1]
     assert sessions20 == 20
 
 
