@@ -47,6 +47,12 @@ describe('PagedInsiderCompanies', () => {
         render(<PagedInsiderCompanies companies={[repx('watchlist', 2), repx('cartera', 3)]} />);
         expect(screen.getAllByText('REPX')).toHaveLength(1);
     });
+    it('REPX duplicado exacto no se suma dos veces', () => {
+        const repx = (origin: 'cartera' | 'watchlist') => ({ ...company('REPX'), origin, filings: 2 });
+        const merged = dedupeInsiderCompanies([repx('watchlist'), repx('cartera')]);
+        expect(merged).toHaveLength(1);
+        expect(merged[0]).toMatchObject({ origin: 'cartera', filings: 2 });
+    });
     it('sin más de una página no pinta paginador', () => {
         render(<PagedInsiderCompanies companies={companies(3)} />);
         expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
