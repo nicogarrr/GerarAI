@@ -173,6 +173,8 @@
     "groupSeverityLow": "Low",
     "groupGeneral": "General",
     "actionableCount": "{count} to review",
+    "showRest": "Show the rest of this list ({count} more)",
+    "showActionableOnly": "Show only what needs review",
     "anomalyExtreme": "Extreme move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",
