@@ -187,6 +187,10 @@ def build_summaries(db: Session, companies: list[Company], *, today: date | None
                                                                        db=db, today=today)
         out[company.ticker.upper()] = {
             "ticker": company.ticker.upper(), "fair_value": reading,
+            # Sin valor justo: los supuestos que falten se inferiran con el
+            # LLM (etiquetados INFERIDO, persistidos) en la siguiente
+            # valoracion con cuota; la UI lo dice tras la (i), sin N/D.
+            "inference_pending": reading.get("value") is None,
             "margin_convention": "discount_to_value_v1",
             "reverse_dcf": reverse_summary,
             "health": calculate_health(company_facts, sector=company.sector,
