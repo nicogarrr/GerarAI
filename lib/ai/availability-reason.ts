@@ -28,3 +28,17 @@ export function knownQuotaResetAt(status: AiAvailability | null, now = Date.now(
     const moment = new Date(status.resets_at).getTime();
     return Number.isFinite(moment) && moment > now ? status.resets_at : null;
 }
+
+/**
+ * Cuota agotada conocida aunque el backend no adjunte fecha de renovación
+ * (o la adjunta ya pasada): motivo quota/payment en pausa o degradado, o
+ * fecha futura. Sin esto, el Cerebro enviaba igual, la cadena de respaldos
+ * tardaba >20 s en móvil y devolvía un error genérico del proveedor
+ * (auditoría 2026-12-14 19:48). Con bloqueo conocido se dice la pausa y,
+ * si la API la da, la espera o la fecha; nunca se inventa una fecha.
+ */
+export function knownQuotaBlock(status: AiAvailability | null, now = Date.now()): boolean {
+    if (!status || (status.state !== 'paused' && status.state !== 'degraded')) return false;
+    return status.reason === 'quota' || status.reason === 'payment'
+        || knownQuotaResetAt(status, now) !== null;
+}

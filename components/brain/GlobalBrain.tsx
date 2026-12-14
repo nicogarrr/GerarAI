@@ -26,10 +26,10 @@ function BrainPanelLoading({ tourActive = false, onClose }: { tourActive?: boole
     return (
         <div
             data-testid="brain-panel-loading"
-            className={`fixed z-40 left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] top-[calc(var(--shell-top)+0.5rem)] rounded-lg border border-indigo-500/30 bg-slate-950/95 p-4 md:left-auto md:top-0 md:bottom-0 md:right-0 md:h-dvh md:rounded-none md:pr-[env(safe-area-inset-right)] ${tourActive ? 'bottom-[calc(17.5rem+env(safe-area-inset-bottom))] md:w-[min(380px,calc(100vw-2rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:w-[min(480px,calc(100vw-2rem))] lg:w-[min(560px,calc(100vw-2rem))]'}`}
+            className={`fixed z-40 left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] top-[calc(var(--shell-top)+0.5rem)] rounded-lg border border-indigo-500/30 bg-surface-1 p-4 md:left-auto md:top-0 md:bottom-0 md:right-0 md:h-dvh md:rounded-none md:pr-[env(safe-area-inset-right)] ${tourActive ? 'bottom-[calc(17.5rem+env(safe-area-inset-bottom))] md:w-[min(380px,calc(100vw-2rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:w-[min(480px,calc(100vw-2rem))] lg:w-[min(560px,calc(100vw-2rem))]'}`}
         >
             <div className="flex items-start justify-between gap-2">
-                <span role="status" aria-label={t('brain.loading')} className="mt-2 block h-4 w-1/2 animate-pulse rounded bg-slate-700/60" />
+                <span role="status" aria-label={t('brain.loading')} className="mt-2 block h-4 w-1/2 animate-pulse rounded bg-slate-700" />
                 <button
                     type="button"
                     onClick={close}

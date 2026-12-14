@@ -44,7 +44,7 @@ function GuideCitation({ citation, index, id, jump, onReturn }: {
     const t = useT();
     const url = safeAssistantSourceUrl(citation.url);
     return (
-        <li id={id} tabIndex={-1} className="min-w-0 scroll-mt-3 focus-visible:outline focus-visible:outline-indigo-300 rounded-lg border border-slate-700/60 bg-slate-900/60 p-2 text-xs text-slate-400">
+        <li id={id} tabIndex={-1} className="min-w-0 scroll-mt-3 focus-visible:outline focus-visible:outline-indigo-300 rounded-lg border border-slate-700 bg-surface-2 p-2 text-xs text-slate-400">
             <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-slate-200">{t('brain.guide.sourceN', { n: index + 1 })}</span>
                 <Badge variant="outline">{t(CITATION_KEYS[citation.kind] ?? 'brain.guide.citations.unclassified')}</Badge>
@@ -88,7 +88,7 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
         <div className="space-y-3">
             <p className="text-xs text-slate-400">{t('brain.guide.header', { kind: result.mode === 'guide' ? t('brain.guide.kindCompany') : t('brain.guide.kindExploration') })}</p>
             {result.status === 'insufficient_data' ? (
-                <div role="status" className="rounded-lg border border-gray-700 bg-gray-800/20 p-3 text-sm text-gray-300">
+                <div role="status" className="rounded-lg border border-gray-700 bg-surface-2 p-3 text-sm text-gray-300">
                     <strong>{t('brain.guide.insufficientTitle')}</strong>
                     <p className="mt-1">{t('brain.guide.insufficientBody')}</p>
                 </div>
@@ -97,7 +97,7 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
             {result.sections.length ? (
                 <div className="space-y-2">
                     {result.sections.map((section, index) => (
-                        <details key={`${section.key}-${index}`} className="rounded-lg border border-slate-700/60 bg-slate-900/60" open={section.key === 'conclusion' && result.status === 'answered'}>
+                        <details key={`${section.key}-${index}`} className="rounded-lg border border-slate-700 bg-surface-2" open={section.key === 'conclusion' && result.status === 'answered'}>
                             <summary className="min-h-11 cursor-pointer px-3 py-2 text-sm font-semibold text-slate-200 sm:min-h-10">{t(SECTION_KEYS[section.key] ?? 'brain.guide.sections.unclassified')}</summary>
                             <div className="border-t border-slate-800 px-3 py-2">
                                 {section.body?.trim() ? <div className="break-words text-sm leading-6 text-slate-300"><BrainAnswerMarkdown content={section.body} /></div> : <p className="break-words text-sm leading-6 text-slate-300">{emptySectionCopy(t, result.status)}</p>}
@@ -127,7 +127,7 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
                                             );
                                         })}
                                     </ul>
-                                ) : <p className="mt-1 text-xs text-slate-400">{t('brain.guide.noCitations')}</p>}
+                                ) : null /* Sin citas en esta sección no se repite el aviso por sección: el bloque de fuentes del final lo dice una vez. */}
                             </div>
                         </details>
                     ))}
