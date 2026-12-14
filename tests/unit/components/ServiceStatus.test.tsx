@@ -9,7 +9,7 @@ const ALL_OK: ServiceComponents = {
     engine: 'ok',
     database: 'ok',
     schema: 'ok',
-    scheduler: 'unknown',
+    scheduler: 'ok',
     redis: 'ok',
     search: 'ok',
     storage: 'ok',
@@ -85,6 +85,25 @@ describe('ServiceStatus: estado por componente en /estado', () => {
             />,
         );
         expect(screen.getByText(/Última comprobación:.*17:31 CET/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
+    it('IA y tareas degradadas: lo explica en texto, no solo con el punto', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({
+                status: 'degraded',
+                components: { ...ALL_OK, llm: 'degraded', scheduler: 'unknown' },
+            }),
+        ));
+        const { container } = render(
+            <ServiceStatus
+                initialStatus="degraded"
+                initialComponents={{ ...ALL_OK, llm: 'degraded', scheduler: 'unknown' }}
+            />,
+        );
+        expect(screen.getByText(/inteligencia artificial no está operativa/i)).toBeInTheDocument();
+        expect(screen.getByText(/tareas programadas.*no constan recientes/i)).toBeInTheDocument();
+        expect(container.innerHTML).not.toContain('amber');
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 });
