@@ -30,6 +30,15 @@ describe('TaxAssistant', () => {
     expect(within(items[2]).getByText('solo Renta 2025')).toBeTruthy();
   });
 
+  it('paso bloqueado compacto: una fila con detalle y estado, sin caja grande', () => {
+    render(<TaxAssistant assistant={DATA} t={t} />);
+    const blocked = screen.getAllByRole('listitem')[2];
+    expect(blocked.className).toContain('py-1.5');
+    expect(blocked.className).not.toContain('flex-col');
+    expect(within(blocked).getByText(/solo Renta 2025/)).toBeTruthy();
+    expect(within(blocked).getByText('taxes.assistant.status.bloqueado')).toBeTruthy();
+  });
+
   it('count 0 se muestra (no se oculta como falsy)', () => {
     render(<TaxAssistant assistant={{ ...DATA, steps: [{ id: 'revision_manual', status: 'ok', detail: 'd', count: 0 }] }} t={t} />);
     expect(screen.getByText('taxes.assistant.steps.revision_manual (0)')).toBeTruthy();
