@@ -240,13 +240,32 @@ describe('getPortfolioSummary: dinero y suspensión de valoración', () => {
         expect(summary.totalsExcluded).toBe(1);
     });
 
-    it('bases nulas -> fxMissing/valueMissing; coste 0 -> gainPercent 0 (no NaN)', async () => {
-        seedSummary([position({ market_value_base: null, cost_basis_base: null, unrealized_pnl_base: null })]);
-        const [h] = (await getPortfolioSummary('tenant-one')).holdings;
+    it('bases nulas -> null propagado (nunca 0): coste/valor/G/P/% y totales null', async () => {
+        seedSummary([position({
+            average_cost: null, market_value_base: null, cost_basis_base: null, unrealized_pnl_base: null,
+        })]);
+        const summary = await getPortfolioSummary('tenant-one');
+        const [h] = summary.holdings;
         expect(h.fxMissing).toBe(true);
         expect(h.valueMissing).toBe(true);
-        expect(h.cost).toBe(0);
-        expect(h.gainPercent).toBe(0);
+        expect(h.avgPrice).toBeNull();
+        expect(h.value).toBeNull();
+        expect(h.cost).toBeNull();
+        expect(h.gain).toBeNull();
+        expect(h.gainPercent).toBeNull();
+        // Sin ninguna posición valorada no hay totales que pintar: null, no 0.
+        expect(summary.totalCost).toBeNull();
+        expect(summary.totalGain).toBeNull();
+        expect(summary.totalGainPercent).toBeNull();
+    });
+
+    it('una posición sin valor ordena al final, no como si valiera 0', async () => {
+        seedSummary([
+            position({ ticker: 'SINVALOR', market_value_base: null, cost_basis_base: null, unrealized_pnl_base: null }),
+            position({ ticker: 'CONVALOR', market_value_base: 10 }),
+        ]);
+        const summary = await getPortfolioSummary('tenant-one');
+        expect(summary.holdings.map((h) => h.symbol)).toEqual(['CONVALOR', 'SINVALOR']);
     });
 });
 
