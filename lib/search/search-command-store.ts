@@ -71,6 +71,17 @@ export function openSearchCommand(ownerId: string): void {
     emit();
 }
 
+/**
+ * Apertura desde cualquier superficie sin gatillo propio (p. ej. el
+ * estado vacío del comparador): elige la misma instancia dueña que
+ * elegiría Ctrl+K, sin montar otro SearchCommand ni otro diálogo.
+ */
+export function requestOpenSearchCommand(): void {
+    if (state.open) return;
+    const owner = pickKeyboardOwner();
+    if (owner) openSearchCommand(owner);
+}
+
 export function closeSearchCommand(): void {
     if (!state.open) return;
     state = { ...state, open: false };
