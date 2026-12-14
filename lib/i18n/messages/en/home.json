@@ -193,6 +193,7 @@
     "partial": "Among the positions with a cost basis: the gain/loss does not include the others.",
     "reviewMover": "Review {symbol} (largest move since purchase)",
     "reviewAll": "Review your portfolio",
+    "showingOfTotal": "Showing {shown} of {total} positions",
     "cachedAt": "Saved at {time}",
     "shownScope": "Showing {n} of {total} positions; full detail is in Portfolio."
   },
