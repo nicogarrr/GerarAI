@@ -46,6 +46,7 @@ from app.models import (
     DcaEvaluationRun,
     DcaSignalState,
     DecisionJournalEntry,
+    DecisionLedgerEntry,
     DecisionLesson,
     DeclaredInputValue,
     Document,
@@ -266,6 +267,9 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # reconstruyen desde el estado actual), asi que viaja como el resto del
     # historico del titular. Sin secretos en la tabla.
     ("recommendation_snapshots", RecommendationSnapshot),
+    # Libro de decisiones (0185): lo que se dijo congelado y su resultado;
+    # no recalculable desde el estado actual. Sin secretos en la tabla.
+    ("decision_ledger_entries", DecisionLedgerEntry),
     # P6: listas compartibles/carteras modelo (sin token_hash: sensible) y
     # objetivos financieros declarados por el titular.
     ("shared_lists", SharedList),

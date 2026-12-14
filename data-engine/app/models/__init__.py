@@ -321,6 +321,10 @@ from app.models.recommendation_snapshot import (  # noqa: E402
 
 __all__.append("RecommendationSnapshot")
 
+from app.models.decision_ledger import DecisionLedgerEntry as DecisionLedgerEntry  # noqa: E402
+
+__all__.append("DecisionLedgerEntry")
+
 from app.models.declared_input_value import DeclaredInputValue as DeclaredInputValue  # noqa: E402
 
 __all__.append("DeclaredInputValue")

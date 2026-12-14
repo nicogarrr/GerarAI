@@ -16,6 +16,7 @@ from app.services.fund_holders import refresh_fund_holders
 from app.services.institutional_holders import refresh_institutional_holders
 from app.services.retention_service import run_retention
 from app.services.thesis_job_service import reconcile_thesis_dispatches
+from app.workers.decision_ledger_actors import refresh_decision_ledger
 from app.workers.dramatiq_app import (
     backfill_document_kpis,
     backfill_finnhub_profiles,
@@ -689,6 +690,16 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="recommendation_history",
         hour=7,
         minute=50,
+    )
+    # Libro de decisiones (30/90/365 d): tras la foto de recomendaciones,
+    # para que el cambio de veredicto de hoy entre el mismo día.
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, refresh_decision_ledger),
+        "cron",
+        job_id="decision_ledger",
+        hour=8,
+        minute=0,
     )
     # Tesis de la watchlist que faltan o se quedaron sin datos (owner 3-nov):
     # despues del refresco nocturno de fundamentales, antes de abrir mercado.

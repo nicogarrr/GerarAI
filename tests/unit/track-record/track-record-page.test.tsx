@@ -5,14 +5,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Prerender de app/(root)/track-record/page.tsx (#6234, entró sin tests).
 // La tarjeta se mockea a nivel de componente: sus ramas viven en
 // tests/unit/research/ThesisTrackRecordCard*.test.tsx.
-const mocks = vi.hoisted(() => ({ getTenantTrackRecord: vi.fn() }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+const mocks = vi.hoisted(() => ({ getTenantTrackRecord: vi.fn(), getDecisionLedger: vi.fn() }));
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => undefined }),
+    headers: async () => ({ get: () => null }),
+}));
 vi.mock('@/lib/actions/thesis-track-record.actions', () => ({
     getTenantTrackRecord: mocks.getTenantTrackRecord,
     getThesisTrackRecord: vi.fn(),
 }));
 vi.mock('@/components/research/ThesisTrackRecordCard', () => ({
     ThesisTrackRecordCard: () => <div data-testid="track-record-card-stub" />,
+}));
+vi.mock('@/lib/actions/decision-ledger.actions', () => ({
+    getDecisionLedger: mocks.getDecisionLedger,
+}));
+vi.mock('@/components/research/DecisionLedgerPanel', () => ({
+    DecisionLedgerPanel: () => <div data-testid="decision-ledger-stub" />,
 }));
 
 import TrackRecordPage from '@/app/(root)/track-record/page';
@@ -52,12 +61,14 @@ const classTokens = (markup: string, href: string): string[] => {
 
 beforeEach(() => {
     mocks.getTenantTrackRecord.mockReset().mockResolvedValue(tenant);
+    mocks.getDecisionLedger.mockReset().mockResolvedValue(null);
 });
 
 describe('/track-record', () => {
     it('con datos: tarjeta y filas por empresa; sin muestras va N/D, nunca un 0 % inventado', async () => {
         const markup = await html();
         expect(markup).toContain('track-record-card-stub');
+        expect(markup).toContain('decision-ledger-stub');
         expect(markup).toContain('Por empresa');
         expect(markup).toContain('href="/research/ASTS"');
         // El espacio antes de % es NBSP en es-ES: \s* lo cubre.
