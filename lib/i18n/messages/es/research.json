@@ -12,6 +12,7 @@
     "latest": "Más recientes",
     "replies": "Respuestas",
     "empty": "Todavía no hay comentarios sobre {ticker}. Abre el debate con una pregunta o un dato.",
+    "firstPostAction": "Escribir el primer comentario",
     "noReplies": "Todavía no hay respuestas.",
     "posted": "Comentario publicado.",
     "deleted": "Comentario borrado.",
@@ -43,6 +44,7 @@
     "hubJumpPlaceholder": "Ej.: SAN.MC, MSFT, BRK.B",
     "hubJumpAction": "Abrir foro",
     "hubJumpInvalid": "Escribe un ticker válido, como SAN.MC o MSFT.",
+    "hubJumpHint": "Escribe el ticker o el nombre de la empresa y elige una sugerencia: su foro se abre al momento.",
     "hubWatchlistTitle": "Debates en tu watchlist",
     "hubWatchlistLink": "Ver mi watchlist",
     "hubWatchlistEmpty": "Aún no sigues ninguna empresa. Añade valores a tu watchlist y aquí verás la actividad de sus foros.",
@@ -84,7 +86,8 @@
     "hubAlertsSummaryOne": "Tienes 1 alerta activa.",
     "hubShowRest": "Ver tus foros sin debate todavía ({count})",
     "hubQuietTitle": "Todavía no hay debate en la comunidad",
-    "hubQuietHint": "Los foros viven en la ficha de cada empresa. Busca una empresa arriba o abre una de tus seguidas y escribe el primer comentario: tu tesis, una fuente o una pregunta. Cuando haya debate, aquí verás primero los foros con actividad."
+    "hubQuietHint": "Los foros viven en la ficha de cada empresa. Busca una empresa arriba o abre una de tus seguidas y escribe el primer comentario: tu tesis, una fuente o una pregunta. Cuando haya debate, aquí verás primero los foros con actividad.",
+    "hubQuietFollowedTitle": "Foros de tus seguidas"
   },
   "community": {
     "me": "Tu reputación",
