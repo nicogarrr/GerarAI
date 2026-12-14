@@ -17,16 +17,32 @@ import { getLocale, getT } from '@/lib/i18n/server';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export async function generateMetadata(): Promise<Metadata> {
-    const t = await getT();
+type Query = Record<string, string | string[] | undefined>;
+type PageProps = { searchParams: Promise<Query> };
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+    const [{ tab }, t] = await Promise.all([searchParams, getT()]);
+    const dca = tab === 'oportunidades';
     return {
-        title: t('propicks.page.title'),
-        description: t('propicks.page.metaDescription'),
+        title: t(dca ? 'propicks.tabs.dca' : 'propicks.page.title'),
+        description: t(dca ? 'propicks.radarDca.intro' : 'propicks.page.metaDescription'),
     };
 }
 
-export default async function ProPicksPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; strategy?: string | string[] }> }) {
-    const { tab, strategy } = await searchParams;
+// Un reintento abre un documento nuevo; reconstruir solo la consulta del radar.
+function dcaRetryQuery(params: Query) {
+    if (params.tab !== 'oportunidades') return undefined;
+    const query = new URLSearchParams({ tab: params.tab });
+    for (const key of ['dcaPage', 'dcaLevel', 'dcaSector', 'dcaOutside', 'dcaQuality']) {
+        const value = params[key];
+        if (typeof value === 'string') query.set(key, value);
+    }
+    return query.toString();
+}
+
+export default async function ProPicksPage({ searchParams }: PageProps) {
+    const params = await searchParams;
+    const { tab, strategy } = params;
     const [locale, t] = await Promise.all([getLocale(), getT()]);
     // El render inicial usa el run persistido: no consulta fuentes externas opcionales.
     let initialResult: Awaited<ReturnType<typeof generateEnhancedProPicksWithRun>>;
@@ -52,7 +68,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
         // Un fallo de esta lectura no prueba que el motor entero esté caído.
         // La autenticación/navegación mantiene su ruta normal de error.
         if (error instanceof AppError && ['EXTERNAL_API_ERROR', 'RESEARCH_API_ERROR'].includes(error.code)) {
-            return <ProPicksLoadError locale={locale} statusCode={error.code === 'RESEARCH_API_ERROR' ? error.statusCode : undefined} />;
+            return <ProPicksLoadError locale={locale} dcaQuery={dcaRetryQuery(params)} statusCode={error.code === 'RESEARCH_API_ERROR' ? error.statusCode : undefined} />;
         }
         throw error;
     }
@@ -75,30 +91,46 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
     const initialStrategy = initialTab === 'estrategia' ? selected : undefined;
     const initialFollowedSymbols = watchlistItems.map((item) => item.symbol);
 
-    return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col overflow-x-clip">
-            {/* Header */}
+    // Las pestañas cambian sin solicitar la página de nuevo. El cliente elige
+    // la cabecera que corresponde al panel; los textos siguen en el servidor.
+    const header = (dca: boolean) => {
+        const title = t(dca ? 'propicks.tabs.dca' : 'propicks.page.title');
+        return (
             <div className="mb-6 border-b border-gray-700/50 pb-5">
                 <div className="mb-2 flex items-center gap-1">
-                    <h1 className="text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl">{t('propicks.page.title')}</h1>
-                    {/* Explicación y metodología tras la (i) (orden 2026-12-13):
-                        en la vista principal solo quedan título, enlaces y picks. */}
-                    <InfoTip label={t('propicks.page.title')}>
-                        <p>{t('propicks.page.subtitle')}</p>
-                        <p>{t('propicks.page.methodFunnel')}</p>
-                        <p>{t('propicks.page.methodBacktest')}</p>
-                        <p>
-                            {t('propicks.page.recommendationsNote')}{' '}
-                            <Link className="text-blue-400 underline" href="/recomendaciones">{t('recommendations.page.title')}</Link>
-                        </p>
-                    </InfoTip>
+                    <h1 className="text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl">{title}</h1>
+                    {dca ? (
+                        <InfoTip key="dca" label={title}>
+                            <p>{t('propicks.radarDca.intro')}</p>
+                            <p>{t('propicks.radarDca.levelExplained')}</p>
+                            <p>{t('propicks.radarDca.orderExplained')}</p>
+                        </InfoTip>
+                    ) : (
+                        <InfoTip label={t('propicks.page.title')}>
+                            <p>{t('propicks.page.subtitle')}</p>
+                            <p>{t('propicks.page.methodFunnel')}</p>
+                            <p>{t('propicks.page.methodBacktest')}</p>
+                            <p>
+                                {t('propicks.page.recommendationsNote')}{' '}
+                                <Link className="text-blue-400 underline" href="/recomendaciones">{t('recommendations.page.title')}</Link>
+                            </p>
+                        </InfoTip>
+                    )}
                 </div>
                 <Link className="mt-1 inline-flex min-h-11 items-center text-sm text-blue-400 underline" href="/propicks/estrategias">{t('propicks.audit.title')}</Link>
                 <span className="ml-4"><JourneyHelpLink journey="propicks" label={t('propicks.helpJourney')} /></span>
             </div>
+        );
+    };
 
-            {/* Picks IA + Backtesting por estrategia */}
-            <ProPicksTabs initialTab={initialTab} initialStrategy={initialStrategy} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} universeSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
+    return (
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col overflow-x-clip">
+            <ProPicksTabs
+                headers={{ overview: header(false), dca: header(true) }}
+                initialTab={initialTab} initialStrategy={initialStrategy} strategies={strategies} initialPicks={initialResult.picks}
+                generatedAt={generatedAt} passedCount={initialResult.passedCount} universeSize={universeSize}
+                initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared}
+            />
         </main>
     );
 }

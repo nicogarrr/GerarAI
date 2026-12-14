@@ -25,7 +25,7 @@ describe('dca nav entry guard', () => {
   });
 
   it('el catálogo registra la DCA para migas, buscador y subnav', () => {
-    assert.match(constants, /\{ href: '\/dca', labelKey: 'nav\.items\.oportunidadesDca', icon: PiggyBank, hub: '\/discover' \}/);
+    assert.match(constants, /\{ href: '\/dca', labelKey: 'nav\.items\.oportunidadesDca', icon: PiggyBank, hub: '\/propicks\/estrategias' \}/);
   });
 
   it('el nombre de la entrada coincide con la subvista en ambos idiomas', () => {

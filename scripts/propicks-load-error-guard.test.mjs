@@ -17,5 +17,5 @@ test('ProPicks no declara desconectado el motor por un fallo local', () => {
     assert.match(state, /statusCode === 401 \|\| statusCode === 403/);
     assert.match(state, /statusCode >= 400 && statusCode < 500/);
     assert.match(state, /fallo temporal de esta lectura/);
-    assert.match(state, /href="\/propicks"/);
+    assert.ok(state.includes("<a href={dcaQuery ? `/propicks?${dcaQuery}` : '/propicks'}"));
 });
