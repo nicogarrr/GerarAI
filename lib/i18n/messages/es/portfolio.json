@@ -673,6 +673,7 @@
     "dividendHypothesis": "Hipótesis de dividendo final: {yield} %. Neto N/D: faltan fiscalidad y costes. No es una promesa de pagos.",
     "compareLegend": "Compara rentabilidad total supuesta",
     "scenarioLabel": "{rate} % total anual",
+    "montecarloLine": "Monte Carlo (dinero de hoy, volatilidad supuesta {sigma} %): pesimista p10 {p10} · mediano p50 {p50} · optimista p90 {p90}. Hipótesis, no promesa.",
     "disclaimer": "Son hipótesis, no probabilidades. Puedes perder capital. Los niveles DCA no mejoran automáticamente la rentabilidad supuesta.",
     "planPanelTitle": "El mismo plan para Cartera, Cerebro y DCA",
     "editPlan": "Editar mi plan",
