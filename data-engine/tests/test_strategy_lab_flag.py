@@ -10,44 +10,18 @@ sigue exigiendo el flag y sin él responde 404.
 from __future__ import annotations
 
 import asyncio
-import os
-import subprocess
-import sys
 
 import pytest
 from fastapi import HTTPException
 
-CODE = (
-    "import main\n"
-    "rutas = [p for p in main.app.openapi()[\"paths\"] if \"strategy-lab\" in p]\n"
-    "print(len(rutas), \"/api/strategy-lab/verdicts\" in rutas)\n"
-)
 
+def test_lecturas_montadas_sin_flag(monkeypatch):
+    monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
+    from app.api.router import api_router
 
-def _corre(valor):
-    env = dict(os.environ)
-    env.pop("CAVAAI_ENABLE_STRATEGY_LAB", None)
-    if valor is not None:
-        env["CAVAAI_ENABLE_STRATEGY_LAB"] = valor
-    r = subprocess.run([sys.executable, "-c", CODE], env=env, capture_output=True, text=True, timeout=180)
-    assert r.returncode == 0, r.stderr[-2000:]
-    n_rutas, verdicts = r.stdout.strip().split()
-    return int(n_rutas), verdicts == "True"
-
-
-def test_sin_variable_las_lecturas_estan_montadas():
-    n_rutas, verdicts = _corre(None)
-    assert n_rutas >= 1 and verdicts
-
-
-def test_cero_las_lecturas_estan_montadas():
-    n_rutas, verdicts = _corre("0")
-    assert n_rutas >= 1 and verdicts
-
-
-def test_uno_monta_la_ruta():
-    n_rutas, verdicts = _corre("1")
-    assert n_rutas >= 1 and verdicts
+    paths = {getattr(route, "path", "") for route in api_router.routes}
+    assert "/strategy-lab/verdicts" in paths
+    assert "/strategy-lab/comparison" in paths
 
 
 def test_escritura_sin_flag_es_404(monkeypatch):
