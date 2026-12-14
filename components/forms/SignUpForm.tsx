@@ -121,9 +121,10 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
     return (
         <>
             <h1 className="form-title !mb-3">{signUpOpen ? t('auth.signUp.titleOpen') : t('auth.signUp.titleClosed')}</h1>
-            <p className="mb-7 text-sm leading-6 text-gray-400">
+            <p className="mb-3 text-sm leading-6 text-gray-400">
                 {signUpOpen ? t('auth.signUp.subtitleOpen') : t('auth.signUp.subtitleClosed')}
             </p>
+            <p className="mb-7 text-sm leading-6 text-gray-500">{t('auth.signUp.approvalNote')}</p>
 
             {/* En producción el alta está cerrada por defecto (`disableSignUp`
                 en `lib/better-auth/auth.ts`, que se abre con
