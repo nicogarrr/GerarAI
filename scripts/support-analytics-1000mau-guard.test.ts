@@ -58,7 +58,7 @@ test('feedback: validación, anti-inyección de cabeceras y flag', () => {
     assert.equal(feedback.feedbackEnabled({}), false);
     assert.equal(feedback.feedbackEnabled({ SUPPORT_FEEDBACK_ENABLED: 'true' }), true);
     const ok = feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', page: '/portfolio?x=1' });
-    assert.deepEqual(ok, { category: 'bug', message: 'La cartera no cuadra hoy', page: '/portfolio' });
+    assert.deepEqual(ok, { category: 'bug', message: 'La cartera no cuadra hoy', page: '/portfolio', email: null, spam: false });
     assert.equal(feedback.parseFeedback({ category: 'spam', message: 'La cartera no cuadra hoy' }), null);
     assert.equal(feedback.parseFeedback({ category: 'bug', message: 'corto' }), null);
     assert.equal(feedback.parseFeedback({ category: 'bug', message: 'x'.repeat(2001) }), null);
@@ -68,9 +68,22 @@ test('feedback: validación, anti-inyección de cabeceras y flag', () => {
     });
     assert.doesNotMatch(mail.subject, /[\r\n]/);
     assert.match(mail.subject, /\[GerarAI support\] bug/);
-    // La página de estado es pública; el feedback exige sesión en servidor.
+    // Contacto público sin sesión: correo de respuesta validado y honeypot.
+    const pub = feedback.parseFeedback({ category: 'account', message: 'No puedo entrar en mi cuenta', page: '/help', email: ' Persona@Example.com ' });
+    assert.equal(pub.email, 'persona@example.com');
+    assert.equal(feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', email: 'no-es-correo' }).email, null);
+    assert.equal(feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', website: 'http://spam' }).spam, true);
+    const anon = feedback.buildFeedbackEmail({ input: pub, userEmail: pub.email, authenticated: false });
+    assert.match(anon.text, /no session/);
+    // La página de estado y el contacto son públicos; la sesión, si la hay,
+    // manda sobre el correo declarado y el límite sin sesión va por IP hasheada.
     assert.equal(requiresSession('/estado'), false);
+    assert.equal(requiresSession('/help'), false);
     const route = readFileSync(new URL('../app/api/support/feedback/route.ts', import.meta.url), 'utf8');
-    assert.match(route, /requireAuthenticatedUser/);
+    assert.match(route, /requireAuthenticatedUser\(\)\.catch\(\(\) => null\)/);
+    assert.match(route, /email_required/);
+    assert.match(route, /input\.spam/);
+    assert.match(route, /hashIp\(clientIp/);
+    assert.doesNotMatch(route, /auth_required/);
     assert.match(route, /support_unavailable/);
 });
