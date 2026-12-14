@@ -112,7 +112,7 @@ function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: Trans
           <span className="text-base font-semibold text-gray-300">{t('bottlenecks.page.unidentified')}</span>
         )}
         <span className="text-xs text-gray-500">{bottleneckThemeName(item.theme, t)}</span>
-        <Badge className="border-amber-500/50 text-amber-300" variant="outline">
+        <Badge className="border-gray-600/50 text-gray-400" variant="outline">
           {bottleneckText(item.label, locale)}
         </Badge>
         {!item.theme_detected ? (
