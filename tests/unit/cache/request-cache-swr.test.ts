@@ -174,3 +174,45 @@ describe('RequestCache stale-while-revalidate', () => {
         await expect(cache.get('k', load, 60, opts)).resolves.toBe('tras-invalidate');
     });
 });
+
+describe('RequestCache acotada (P5: memoria del proceso)', () => {
+    it('al superar el tope expulsa la entrada menos reciente y el tamaño no crece', async () => {
+        const cache = new RequestCache(3);
+        const load = vi.fn(async () => 'v');
+        for (const key of ['k1', 'k2', 'k3', 'k4']) {
+            await cache.get(key, load, 60);
+        }
+        expect(cache.size).toBe(3);
+        expect(load).toHaveBeenCalledTimes(4);
+        // k2..k4 siguen en caché (hit, sin recarga); k1 fue expulsada.
+        await cache.get('k4', load, 60);
+        await cache.get('k2', load, 60);
+        expect(load).toHaveBeenCalledTimes(4);
+        await cache.get('k1', load, 60);
+        expect(load).toHaveBeenCalledTimes(5);
+        expect(cache.size).toBe(3);
+    });
+
+    it('un hit refresca la recencia: lo usado no se expulsa antes que lo frío', async () => {
+        const cache = new RequestCache(3);
+        const load = vi.fn(async () => 'v');
+        for (const key of ['k1', 'k2', 'k3']) {
+            await cache.get(key, load, 60);
+        }
+        await cache.get('k1', load, 60); // hit: k1 pasa a ser la más reciente
+        await cache.get('k4', load, 60); // expulsa k2, no k1
+        const internal = (cache as unknown as { cache: Map<string, unknown> }).cache;
+        expect(internal.has('k1')).toBe(true);
+        expect(internal.has('k2')).toBe(false);
+        expect(internal.has('k4')).toBe(true);
+    });
+
+    it('un tope inválido cae al defecto acotado y la caché sigue funcionando', async () => {
+        const cache = new RequestCache(0);
+        const load = vi.fn(async () => 'v');
+        await cache.get('k', load, 60);
+        await cache.get('k', load, 60);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(cache.size).toBe(1);
+    });
+});
