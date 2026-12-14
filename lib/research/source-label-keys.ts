@@ -30,6 +30,13 @@ export const SOURCE_KEY_LABELS: Record<string, TranslationKey> = {
   fmp_profile: 'researchShared.sourceLabels.source.fmpProfile',
   gdelt: 'researchShared.sourceLabels.source.gdelt',
   calculated_metric: 'researchShared.sourceLabels.source.calculatedMetric',
+  ibkr_flex: 'researchShared.sourceLabels.source.ibkrFlex',
+  market_refresh: 'researchShared.sourceLabels.source.marketRefresh',
+  sec_filing: 'researchShared.sourceLabels.source.secFiling',
+  investor_relations: 'researchShared.sourceLabels.source.investorRelations',
+  earnings_call: 'researchShared.sourceLabels.source.earningsCall',
+  sec_edgar: 'researchShared.sourceLabels.source.sec',
+  yahoo: 'researchShared.sourceLabels.source.yahooFinance',
 };
 
 export const SOURCE_TIER_KEY_LABELS: Record<string, TranslationKey> = {
