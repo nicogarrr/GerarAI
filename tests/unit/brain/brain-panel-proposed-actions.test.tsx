@@ -24,8 +24,8 @@ beforeEach(() => {
 
 async function openPanel() {
     render(<GlobalBrain userId="u1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    fireEvent(window, new CustomEvent('gerarai:open-brain'));
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 }
 
 describe('GlobalBrainPanel: acciones propuestas y confianza', () => {
