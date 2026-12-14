@@ -55,10 +55,10 @@ export function DegradedState({
   const router = useRouter();
   return (
     <div
-      className="flex flex-col items-start gap-3 rounded-xl border border-amber-900/60 bg-amber-950/20 p-4 text-sm sm:p-5"
+      className="flex flex-col items-start gap-3 rounded-xl border border-gray-700/60 bg-gray-800/20 p-4 text-sm sm:p-5"
       role="alert"
     >
-      <p className="flex items-center gap-2 font-semibold text-amber-200">
+      <p className="flex items-center gap-2 font-semibold text-gray-300">
         <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
         {title}
       </p>
@@ -67,7 +67,7 @@ export function DegradedState({
       <div className="flex flex-wrap items-center gap-3">
         {retryHref ? (
           <Link
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-amber-900/40 px-4 py-2 font-medium text-amber-100 hover:bg-amber-900/60"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-gray-700/40 px-4 py-2 font-medium text-gray-200 hover:bg-gray-700/60"
             href={retryHref}
           >
             <RefreshCcw aria-hidden="true" className="h-4 w-4" />
