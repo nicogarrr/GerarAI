@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { InfoTip } from '@/components/ui/info-tip';
+import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { Suspense } from 'react';
 import BackendOffline from '@/components/system/BackendOffline';
 import ResearchRateLimited from '@/components/research/ResearchRateLimited';
@@ -80,7 +80,22 @@ export default async function FollowedEarningsPage() {
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-2xl flex-col gap-6">
             <header>
-                <h1 className="flex items-center gap-1 text-2xl font-bold text-gray-100">{ti('calendar.earnings.pageTitle')}<InfoTip label={ti('calendar.earnings.pageTitle')}><p>{ti('calendar.earnings.pageSubtitle')}</p></InfoTip></h1>
+                <h1 className="flex items-center gap-1 text-2xl font-bold text-gray-100">
+                    {ti('calendar.earnings.pageTitle')}
+                    <CalendarInfoTip
+                        label={ti('calendar.earnings.pageTitle')}
+                        alert={calendar.without_date_in_range.length > 0 && calendar.days.length > 0}
+                        alertLabel={ti('calendar.notices.alertLabel')}
+                    >
+                        <p>{ti('calendar.earnings.pageSubtitle')}</p>
+                        {calendar.without_date_in_range.length > 0 && calendar.days.length > 0 ? (
+                            <>
+                                {withoutDate.length > 0 ? <p>{ti('calendar.earnings.withoutDate', { tickers: withoutDate.join(', ') })}</p> : null}
+                                {staleDates.length > 0 ? <p>{ti('calendar.earnings.staleDates', { tickers: staleDates.join(', ') })}</p> : null}
+                            </>
+                        ) : null}
+                    </CalendarInfoTip>
+                </h1>
             </header>
 
             {calendar.followed_count === 0 ? (
@@ -105,14 +120,6 @@ export default async function FollowedEarningsPage() {
                 </div>
             )}
 
-            {calendar.without_date_in_range.length > 0 && calendar.days.length > 0 ? (
-                <div className="flex flex-col gap-1 text-sm text-gray-400">
-                    {withoutDate.length > 0 ? <p>{ti('calendar.earnings.withoutDate', { tickers: withoutDate.join(', ') })}</p> : null}
-                    {staleDates.length > 0 ? (
-                        <p>{ti('calendar.earnings.staleDates', { tickers: staleDates.join(', ') })}</p>
-                    ) : null}
-                </div>
-            ) : null}
         </main>
     );
 }
