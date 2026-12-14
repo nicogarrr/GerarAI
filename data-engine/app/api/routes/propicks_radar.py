@@ -102,6 +102,7 @@ def list_radar_opportunities(
         current = payload.get("current") or {}
         confirmed = payload.get("confirmed") or {}
         zone = current.get("zone") or {}
+        metrics = current.get("metrics") or {}
         rows.append({
             "_company_id": signal["company_id"],
             "ticker": company.ticker,
@@ -119,6 +120,10 @@ def list_radar_opportunities(
             "confirmed_level": confirmed.get("level"),
             "confirmed_period": confirmed.get("period"),
             "clear_price_signal": payload.get("clear_price_signal"),
+            # Profundidad de la caída (las dos familias de la fórmula): es lo
+            # que discrimina dentro de un nivel saturado y ordena la lista.
+            "drawdown": metrics.get("drawdown"),
+            "sma_gap": metrics.get("sma_gap"),
             "change": signal["change"],
             "formula_version": payload.get("formula_version"),
             "scan_date": signal["scan_date"],
