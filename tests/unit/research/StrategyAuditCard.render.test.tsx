@@ -17,7 +17,7 @@ import type { StrategyAudit } from '@/lib/research/strategy-audit';
 const base: StrategyAudit = {
     key: 'rot', runKey: 'r1', verdict: 'no_concluyente', state: 'ok', asOf: '2026-12-01', dsr: 0.4, variants: 12, obs: 200,
     metrics: { sharpe: 0.8, annualReturn: 0.07, vol: 0.1, maxDrawdown: -0.2, n: 200, positiveMonths: null, worstMonth: null },
-    benchmarkBeaten: null, sharpeDeltaBenchmark: null, costBp: null, breakEvenCostBp: null, pbo: null,
+    benchmarkBeaten: null, sharpeDeltaBenchmark: null, annualTurnover: null, segmentStability: null, costBp: null, breakEvenCostBp: null, pbo: null,
     prereg: null, drawdown: null, market: null, delay: null, regimes: null,
     checks: [
         { id: 'a', name: 'Pasa uno', state: 'pasa', value: 1, threshold: 1, reason: 'ok' },
