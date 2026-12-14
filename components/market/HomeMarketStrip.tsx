@@ -2,13 +2,14 @@ import Link from 'next/link';
 
 import { getMarketIndicesResult } from '@/lib/actions/market.actions';
 import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
+import { InfoTip } from '@/components/ui/info-tip';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 
 /**
  * Contexto de mercado del inicio, tras «Qué ha cambiado». Cabecera mínima:
- * título y enlace al screener con área táctil de 44 px. Sin frases
- * explicativas (ruido, Nicolás 2026-12-13): cada índice lleva su fecha
- * discreta junto al nombre y eso basta.
+ * título, una sola (i) con fuente/corte y enlace al screener con área
+ * táctil de 44 px. Sin frases explicativas (ruido, Nicolás 2026-12-13):
+ * cada índice lleva su fecha y hora de corte junto al nombre.
  */
 export default async function HomeMarketStrip() {
     const [t, fmt, locale, result] = await Promise.all([
@@ -25,6 +26,7 @@ export default async function HomeMarketStrip() {
                     <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
                         {t('home.market.title')}
                     </span>
+                    <InfoTip label={t('home.market.title')}><p>{t('home.market.note')}</p></InfoTip>
                 </h2>
                 <Link
                     href="/screener"

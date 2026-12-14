@@ -13,10 +13,11 @@ import { marketIndexCurrency } from '@/lib/marketIndexUnit';
  *
  * Frescura sin ruido (Nicolás 2026-12-13): nada de frases explicativas
  * («última vela diaria», «sesión de referencia… actualizado…»). Cada
- * índice lleva su fecha de sesión discreta junto al nombre; la de otra
- * sesión (BTC en sábado frente a índices del viernes) va en ámbar para
- * que se note sin explicarlo. Sin fecha conocida no se pinta nada: ni
- * «Fecha N/D» ni fecha heredada de otra serie.
+ * índice lleva su fecha de sesión y la hora del corte (Madrid, como en
+ * /mercados) junto al nombre: misma métrica y misma foto que Mercados,
+ * y si las cachés difieren en minutos la hora lo declara en vez de
+ * parecer una contradicción. Sin fecha/hora conocida no se pinta nada:
+ * ni «Fecha N/D» ni fecha heredada de otra serie.
  */
 export function MarketIndicesGrid({
     indices,
@@ -89,6 +90,11 @@ export function MarketIndicesGrid({
                 const value = rawValue.replace(/[\u00a0\u202f]/g, ' ');
                 const ownKey = sessionKeyOf(index);
                 const ownSession = ownKey !== null ? displayDay(ownKey) : null;
+                const cutTime = typeof index.priceAsOf === 'number' && Number.isFinite(index.priceAsOf) && index.priceAsOf > 0
+                    ? new Intl.DateTimeFormat('en-GB', {
+                        timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+                    }).format(index.priceAsOf * 1000)
+                    : null;
                 const otherSession = ownKey !== null && referenceKey !== null && ownKey !== referenceKey;
                 return (
                     <li
@@ -100,8 +106,8 @@ export function MarketIndicesGrid({
                                 {marketIndexName(index, locale)}
                             </span>
                             {ownSession ? (
-                                <span className={`shrink-0 ${otherSession ? 'text-gray-300' : 'text-gray-500'}`} data-testid="market-row-freshness">
-                                    {ownSession}
+                                <span className={`shrink-0 tabular-nums ${otherSession ? 'text-gray-300' : 'text-gray-500'}`} data-testid="market-row-freshness">
+                                    {ownSession}{cutTime ? ` · ${cutTime}` : ''}
                                 </span>
                             ) : null}
                         </p>

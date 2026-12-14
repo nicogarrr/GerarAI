@@ -64,6 +64,69 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
         payload = resp.json()
         result = payload["chart"]["result"][0]
         raw_closes = result["indicators"]["quote"][0]["close"]
+        timestamps = result.get("timestamp") or []
+        meta = result.get("meta") or {}
+        tz_name = meta.get("exchangeTimezoneName")
+
+        def _positive_number(value: object) -> float | None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            number = float(value)
+            return number if math.isfinite(number) and number > 0 else None
+
+        def _market_day(epoch: object) -> str | None:
+            number = _positive_number(epoch)
+            if number is None or not isinstance(tz_name, str) or not tz_name:
+                return None
+            try:
+                from zoneinfo import ZoneInfo
+
+                return datetime.fromtimestamp(number, ZoneInfo(tz_name)).date().isoformat()
+            except (KeyError, ValueError, OverflowError, OSError):
+                return None
+
+        # MISMA foto que /mercados (lib/market/live-quotes.ts
+        # parseYahooQuote + referenceCloseFromBars): precio en vivo
+        # regularMarketPrice contra el cierre de referencia de las velas
+        # diarias. Antes Inicio/Explorar restaban las dos últimas velas:
+        # en sesión, con la vela de hoy aún sin cierre (null), eso era la
+        # variación de AYER (−1,2 %) mientras Mercados daba la de hoy
+        # (−0,30 %) para el mismo S&P 500.
+        live_price = _positive_number(meta.get("regularMarketPrice"))
+        live_time = _positive_number(meta.get("regularMarketTime"))
+        if live_price is not None and live_time is not None:
+            bars = [
+                (timestamps[i], _positive_number(value))
+                for i, value in enumerate(raw_closes)
+                if i < len(timestamps) and _positive_number(timestamps[i]) is not None
+                and _positive_number(value) is not None
+            ]
+            quote_day = _market_day(live_time)
+            last_bar_day = _market_day(bars[-1][0]) if bars else None
+            if quote_day is None or last_bar_day is None:
+                return None
+            if quote_day == last_bar_day:
+                # Sesión en curso o cerrada hoy: referencia = cierre anterior.
+                if len(bars) < 2:
+                    return None
+                previous = bars[-2][1]
+            else:
+                # Cotización de un día sin vela (premercado/finde): la última.
+                previous = bars[-1][1]
+            if previous is None:
+                return None
+            change = live_price - previous
+            change_percent = (change / previous) * 100
+            if not math.isfinite(change) or not math.isfinite(change_percent):
+                return None
+            return {
+                "symbol": symbol,
+                "priceAsOf": int(live_time),
+                "sessionDate": quote_day,
+                "price": round(live_price, 2),
+                "change": round(float(change), 2),
+                "changePercent": round(change_percent, 2),
+            }
         valid = [(i, value) for i, value in enumerate(raw_closes) if value is not None]
         closes = [value for _, value in valid]
         if len(closes) < 2:
@@ -84,10 +147,8 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
         change_percent = (change / previous) * 100
         if not math.isfinite(change) or not math.isfinite(change_percent):
             return None
-        timestamps = result.get("timestamp") or []
         last_idx = valid[-1][0]
         candle_at = timestamps[last_idx] if last_idx < len(timestamps) else None
-        meta = result.get("meta") or {}
         # El timestamp de la vela diaria es el INICIO de la sesión (09:30 NY
         # en índices, 00:00 en futuros, 19:00 NY = 00:00 UTC en BTC), no la
         # hora de actualización: pintarlo como «Actualizado 09:30» era falso
@@ -103,16 +164,7 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
             and market_time > 0
             else candle_at
         )
-        session_date = None
-        tz_name = meta.get("exchangeTimezoneName")
-        if isinstance(candle_at, (int, float)) and not isinstance(candle_at, bool) \
-                and isinstance(tz_name, str) and tz_name:
-            try:
-                from zoneinfo import ZoneInfo
-
-                session_date = datetime.fromtimestamp(candle_at, ZoneInfo(tz_name)).date().isoformat()
-            except (KeyError, ValueError, OverflowError, OSError):
-                session_date = None
+        session_date = _market_day(candle_at)
         return {
             "symbol": symbol,
             "priceAsOf": observed_at,

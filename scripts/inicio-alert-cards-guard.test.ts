@@ -15,6 +15,10 @@ test('el badge de severidad solo sale en alta o crítica', () => {
     assert.ok(SRC.includes("item.severity === 'critical' || item.severity === 'high'"));
 });
 
+test('sin titular ni fuente no se llama crítica en Inicio', () => {
+    assert.ok(SRC.includes('(copy.sourceHeadline || sourceLabel)'));
+});
+
 test('las noticias no llevan el desplegable de aviso original', () => {
     assert.ok(SRC.includes("!item.alert_type.includes('news') && <details"));
 });
