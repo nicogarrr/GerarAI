@@ -14,9 +14,11 @@ interface PortfolioScoresProps {
         dividend: number | null;
         cagr3y: number | null;
     };
+    /** Error de carga ya traducido: distinto de «sin historial verificado». */
+    loadError?: string | null;
 }
 
-export default function PortfolioScores({ scores }: PortfolioScoresProps) {
+export default function PortfolioScores({ scores, loadError }: PortfolioScoresProps) {
     const ti = useT();
     const f = useFormat();
     const scoreItems = [
@@ -26,6 +28,11 @@ export default function PortfolioScores({ scores }: PortfolioScoresProps) {
         { label: ti('portfolio.scores.dividend'), value: scores.dividend, icon: Coins, color: 'text-gray-500' },
         { label: ti('portfolio.scoresExtra.cumulativeReturn'), value: scores.cagr3y, icon: Percent, color: 'text-teal-400', isPercent: true },
     ];
+    // Solo se pintan los indicadores con dato: cinco cajas «— sin datos» en
+    // serie no informan de nada que una línea no diga. Los que faltan se
+    // nombran una vez debajo; sin ninguno, un solo estado compacto que
+    // distingue error de carga de historial aún sin verificar.
+    const present = scoreItems.filter((item) => item.value != null);
     const missing = scoreItems.filter((item) => item.value == null).map((item) => item.label);
 
     return (
@@ -37,48 +44,38 @@ export default function PortfolioScores({ scores }: PortfolioScoresProps) {
                 </Link>
             </CardHeader>
             <CardContent>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-                    {scoreItems.map((item) => {
-                        const display = portfolioScoreDisplay(item.value, item.isPercent);
-                        return (
-                            <div key={item.label} className="text-center p-3 bg-gray-900/50 rounded-lg">
-                                <item.icon className={`h-6 w-6 mx-auto mb-2 ${item.color}`} />
-                                {display.kind === 'no-data' ? (
-                                    // F255: la columna sin datos también nombra su factor;
-                                    // si no, cinco iconos iguales no dicen qué falta.
-                                    <>
-                                        <div
-                                            className="text-2xl font-bold text-gray-500"
-                                            title={ti('portfolio.scoresExtra.noDataTitle')}
-                                        >
-                                            &mdash;
-                                        </div>
-                                        <div className="text-xs text-gray-400">{item.label}</div>
-                                        <div className="text-xs uppercase tracking-wide text-gray-500">
-                                            {ti('portfolio.scoresExtra.noData')}
-                                        </div>
-                                    </>
-                                ) : (
-                                    <>
+                {present.length === 0 ? (
+                    <p className="text-sm text-gray-400" role="status" data-testid="portfolio-scores-empty">
+                        {loadError ?? ti('portfolio.scoresExtra.allMissing')}
+                    </p>
+                ) : (
+                    <>
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+                            {present.map((item) => {
+                                const display = portfolioScoreDisplay(item.value, item.isPercent);
+                                if (display.kind === 'no-data') return null;
+                                return (
+                                    <div key={item.label} className="text-center p-3 bg-gray-900/50 rounded-lg">
+                                        <item.icon className={`h-6 w-6 mx-auto mb-2 ${item.color}`} />
                                         <div className="text-2xl font-bold text-gray-100">
                                             {display.isPercent
                                                 ? f.formatPercent(display.value, { fromRatio: false, digits: 2 })
                                                 : f.formatNumber(display.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </div>
                                         <div className="text-xs text-gray-400">{item.label}</div>
-                                    </>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-                <p className="mt-3 text-xs text-gray-400">
-                    {ti('portfolio.scoresExtra.explanation')}
-                </p>
-                {missing.length > 0 && (
-                    <p className="mt-3 text-xs text-gray-500">
-                        {ti('portfolio.scoresExtra.missingFor', { labels: missing.join(', ') })}
-                    </p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <p className="mt-3 text-xs text-gray-400">
+                            {ti('portfolio.scoresExtra.explanation')}
+                        </p>
+                        {missing.length > 0 && (
+                            <p className="mt-3 text-xs text-gray-500">
+                                {ti('portfolio.scoresExtra.missingFor', { labels: missing.join(', ') })}
+                            </p>
+                        )}
+                    </>
                 )}
             </CardContent>
         </Card>
