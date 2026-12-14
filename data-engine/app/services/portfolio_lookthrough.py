@@ -55,13 +55,18 @@ def portfolio_lookthrough(
     ``weights``: ticker -> fracción de la cartera. ``holdings``: filas
     (fondo, ticker, peso_pct_dentro_del_fondo, fecha_de_corte).
     """
-    clean_weights = {
-        ticker: float(weight)
-        for raw, weight in (weights or {}).items()
-        if (ticker := _clean_ticker(raw)) and math.isfinite(float(weight)) and float(weight) > 0
-    }
+    # Variantes de caja del mismo símbolo suman; un peso negativo (corto)
+    # no aporta exposición larga, pero el fondo se declara: antes
+    # desaparecía del look-through como si no se tuviera.
+    raw_weights: dict[str, float] = {}
+    for raw, weight in (weights or {}).items():
+        ticker = _clean_ticker(raw)
+        value = float(weight)
+        if ticker and math.isfinite(value) and value != 0:
+            raw_weights[ticker] = raw_weights.get(ticker, 0.0) + value
+    clean_weights = {t: w for t, w in raw_weights.items() if w > 0}
     known = {_clean_ticker(fund) for fund in known_funds}
-    held_funds = sorted(ticker for ticker in clean_weights if ticker in known)
+    held_funds = sorted(ticker for ticker in raw_weights if ticker in known)
     if not held_funds:
         return {"status": "sin_datos", "funds": [], "overlaps": []}
 
@@ -86,6 +91,14 @@ def portfolio_lookthrough(
     sources: dict[str, list[dict[str, Any]]] = {}
     fresh_funds = 0
     for fund in held_funds:
+        if fund not in clean_weights:
+            # Posición corta en el fondo: su exposición indirecta resta,
+            # no suma; sin modelarla se declara sin datos, no se ignora.
+            funds.append({
+                "ticker": fund, "weight": raw_weights[fund], "status": "sin_datos",
+                "holdings_as_of": None, "covered_pct": None,
+            })
+            continue
         snapshots = by_fund.get(fund) or {}
         latest = max(snapshots) if snapshots else None
         if latest is None:
@@ -103,9 +116,11 @@ def portfolio_lookthrough(
         constituents = snapshots[latest]
         coverage = math.fsum(constituents.values())
         if coverage > 100 and not math.isclose(coverage, 100):
+            # Composición inconsistente (>100 %): no se usa, pero la
+            # cobertura real se declara para poder auditar el descarte.
             funds.append({
                 "ticker": fund, "weight": clean_weights[fund], "status": "sin_datos",
-                "holdings_as_of": latest.isoformat(), "covered_pct": None,
+                "holdings_as_of": latest.isoformat(), "covered_pct": coverage,
             })
             continue
         fresh_funds += 1

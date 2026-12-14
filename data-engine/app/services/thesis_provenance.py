@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import re
 from typing import Any
+from urllib.parse import urlparse
 
 LABEL_DATO = "dato"
 LABEL_DERIVADO = "derivado"
@@ -163,14 +164,24 @@ def inputs_provenance_from_snapshot(snapshot: dict[str, Any] | None) -> list[dic
 
 def _is_official_source(src: dict[str, Any] | None) -> bool:
     """Fuente verificable: documento primary_official, host oficial, con URL
-    http(s) y fecha. Sin cualquiera de ellos no se presenta como oficial."""
+    https y fecha. Sin cualquiera de ellos no se presenta como oficial.
+
+    El host se lee con urlparse: un puerto explícito no invalida la
+    fuente, pero userinfo («sec.gov@evil.example») sí, porque el host
+    real es otro.
+    """
     if not src or src.get("source_type") not in OFFICIAL_DOC_SOURCE_TYPES:
         return False
     url = src.get("url") or ""
-    if not url.startswith("https://") or not src.get("date"):
+    if not src.get("date") or not isinstance(url, str):
         return False
-    host = url.split("/", 3)[2].lower() if url.count("/") >= 2 else ""
-    return host in OFFICIAL_HOSTS
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    if parsed.scheme.lower() != "https" or parsed.username or parsed.password:
+        return False
+    return (parsed.hostname or "").lower() in OFFICIAL_HOSTS
 
 
 def _metric_key(metric: str) -> str:
@@ -208,7 +219,9 @@ def classify_origin(
     """
     out: list[dict[str, Any]] = []
     for item in items:
-        fact_ids = list(item.get("source_fact_ids") or [])
+        # El mismo fact citado dos veces sigue siendo una sola cita: sin
+        # deduplicar, una lectura directa oficial caía a INFERIDO.
+        fact_ids = list(dict.fromkeys(item.get("source_fact_ids") or []))
         resolved = [sources.get(fid) for fid in fact_ids]
         cited = [
             {
@@ -234,6 +247,9 @@ def classify_origin(
             enriched["fuentes"] = cited
             enriched["base_inferencia"] = None
             enriched["urls_inferencia"] = []
+            # Mismo esquema que INFERIDO: la base está documentada en la
+            # propia fuente oficial citada.
+            enriched["base_documentada"] = True
         else:
             base = (item.get("method") or "").strip() or None
             enriched["origen"] = ORIGEN_INFERIDO
