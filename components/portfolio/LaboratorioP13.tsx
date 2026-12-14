@@ -49,7 +49,6 @@ import {
 } from '@/lib/diferenciadores/tesis';
 import { formatDate, formatMoney, formatPercent } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { intlLocale } from '@/lib/i18n/locale';
 
 export interface LaboratorioP13Props {
     baseCurrency: string;
@@ -89,6 +88,19 @@ function Seccion({ titulo, children, nota }: { titulo: string; children: React.R
             <div className="mt-4">{children}</div>
         </section>
     );
+}
+
+/** dd/mm/aaaa tecleado -> ISO yyyy-mm-dd, o null si no es fecha real. El
+ * input nativo type=date se pinta mm/dd/aaaa según el locale del navegador
+ * (el atributo lang no lo manda en Chrome), así que el formato visible se
+ * fija aquí y solo se persiste ISO. */
+function revisionIso(texto: string): string | null {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto.trim());
+    if (!m) return null;
+    const [, dd, mm, yyyy] = m;
+    const fecha = new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd)));
+    return fecha.getUTCFullYear() === Number(yyyy) && fecha.getUTCMonth() === Number(mm) - 1 && fecha.getUTCDate() === Number(dd)
+        ? `${yyyy}-${mm}-${dd}` : null;
 }
 
 function SinDatos({ texto }: { texto: string }) {
@@ -503,10 +515,11 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                             fecha: props.hoy,
                             accion: nuevaAccion,
                             confianza: Math.min(100, Math.max(0, nuevaConfianza)) / 100,
-                            ...(nuevaRevision ? { revisarEl: nuevaRevision } : {}),
+                            ...(revisionIso(nuevaRevision) ? { revisarEl: revisionIso(nuevaRevision)! } : {}),
                         };
                         void guardar({ ...estado, diario: [...estado.diario, entrada].slice(-60) });
                         setNuevoTicker('');
+                        setNuevaRevision('');
                     }}
                 >
                     <label className="flex flex-col gap-1 text-gray-400">
@@ -541,9 +554,11 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                     <label className="flex flex-col gap-1 text-gray-400">
                         {t('portfolio.laboratorio.revisarElLabel')}
                         <input
-                            type="date" lang={intlLocale(locale)} value={nuevaRevision}
+                            type="text" inputMode="numeric" placeholder="dd/mm/aaaa"
+                            pattern="\d{2}/\d{2}/\d{4}" value={nuevaRevision}
+                            aria-invalid={nuevaRevision !== '' && revisionIso(nuevaRevision) === null}
                             onChange={(e) => setNuevaRevision(e.target.value)}
-                            className="rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                            className="w-32 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
                         />
                     </label>
                     <button type="submit" className="rounded bg-gray-100 px-3 py-1.5 font-medium text-gray-900">
