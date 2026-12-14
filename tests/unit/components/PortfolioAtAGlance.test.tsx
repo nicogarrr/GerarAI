@@ -106,6 +106,23 @@ describe('PortfolioAtAGlance', () => {
         expect(screen.queryByText('diagnóstico interno')).not.toBeInTheDocument();
     });
 
+    it('declara la caja desactualizada junto al total y el motivo del N/D', async () => {
+        const stale = summary({
+            cashAsOf: '2026-11-30', positionsAsOf: '2026-12-14',
+            holdings: [
+                { symbol: 'A', quantity: 10, avgPrice: 0, cost: null, value: 10000, gain: null, gainPercent: null, nativeCurrency: 'EUR', baseCurrency: 'EUR', fxMissing: false, valueMissing: false, firstBuyDate: null, holdingDays: null, fiscalBucket: null },
+            ],
+            totalCost: null, totalGain: null, totalGainPercent: null,
+        });
+        await act(async () => {
+            render(<PortfolioAtAGlance summary={stale} tearsheet={stream(tearsheet(100))} />);
+        });
+        await act(async () => {});
+        expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-11-30)');
+        expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-12-14)');
+        expect(screen.getByText('portfolio.summary.noDataMissingCost')).toBeInTheDocument();
+    });
+
     it('sin posiciones el valor es hueco discreto y no hay mayor peso', async () => {
         const empty = summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 });
         await act(async () => {
