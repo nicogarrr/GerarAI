@@ -91,7 +91,7 @@ export function DebtLeasesPanel({ data, locale = DEFAULT_LOCALE }: { data: DebtL
         </ul>
       ) : null}
       {data.operating_leases_may_be_partial ? (
-        <p className="mt-3 text-xs leading-5 text-amber-300/80">{t('research.debtLeases.leasesPartialNote')}</p>
+        <p className="mt-3 text-xs leading-5 text-gray-400/80">{t('research.debtLeases.leasesPartialNote')}</p>
       ) : null}
       {data.short_term_investments_included === false ? (
         <p className="mt-3 text-xs leading-5 text-gray-400">{t('research.debtLeases.noShortTermInvestments')}</p>
