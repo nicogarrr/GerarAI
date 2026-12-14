@@ -322,7 +322,7 @@
     "horizon": {
         "title": "Accesos según tu plazo",
         "freeTitle": "Fuentes oficiales gratuitas",
-    "freeNone": "Sin fuentes gratuitas cableadas para tu plazo ahora mismo; no se rellena con datos de otro plazo.",
+        "freeNone": "Sin fuentes gratuitas cableadas para tu plazo ahora mismo; no se rellena con datos de otro plazo.",
         "officialMacroTitle": "Indicadores macro oficiales",
         "policyRateMro": "Tipo principal de financiación del BCE",
         "unemploymentEuroArea": "Paro, zona euro (EA21)",
@@ -376,6 +376,11 @@
                 "name": "BIS Data Portal",
                 "cadence": "diario/mensual según serie",
                 "license": "uso libre citando BIS, sin cargo extra"
+            },
+            "esef": {
+                "name": "ESEF (ESMA/OAM)",
+                "cadence": "al presentarse el informe anual",
+                "license": "filings ESEF; reuso por canal/dataset sin validar, no se sirve"
             },
             "gdelt": {
                 "name": "GDELT (metadatos de noticias)",
