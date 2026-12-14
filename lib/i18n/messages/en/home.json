@@ -9,6 +9,7 @@
     "unavailable": "Indices could not be loaded right now. The rest of the home page is still available.",
     "empty": "No index data at the moment.",
     "changeMissing": "Change N/A",
+    "source": "Source: Yahoo Finance",
     "note": "Yahoo Finance, the same snapshot as Markets and Explore: live price against the previous session close. Each index shows its session date and cut-off time (Madrid); a difference of a few minutes versus another screen is cache timing, not a different metric."
   },
   "news": {
