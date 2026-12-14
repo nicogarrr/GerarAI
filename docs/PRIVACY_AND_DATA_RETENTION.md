@@ -32,6 +32,18 @@ The scheduler registers `privacy_retention` only when `RETENTION_JOB_ENABLED=tru
 
 Tenant deletion is irreversible and immediate (there is no recovery window in the application). Backups are outside the application runtime and must expire under an operator-defined schedule that is encrypted and access-controlled.
 
+## Community forum
+
+The per-stock forum (`/research/[ticker]/foro`) and the Community hub
+(`/comunidad`) are members-only. A post shows the author's chosen username
+frozen at publish time; tenant and user ids never leave the backend.
+"Helpful" votes derive the author's reputation (visible posts only) and
+reports feed the owner's moderation queue, which can remove a post and pause
+its author from posting for 7 days. Posts, reports, votes and sanctions are
+included in the account export (`company_posts`, `company_post_reports`,
+`company_post_votes`, `company_forum_sanctions`) and purged on account
+deletion without deleting other members' replies.
+
 ## Public deployment requirements
 
 Before onboarding external users, the operator must publish the controller identity and contact channel, lawful basis, subprocessors and regions, user rights process, breach-response channel, deletion recovery window and the exact LLM-provider data controls for the deployed configuration. This operational policy is not a substitute for jurisdiction-specific legal review. `/privacidad` and `/terminos` contain explicit `[PENDIENTE]` fields for those decisions.
