@@ -67,4 +67,18 @@ describe('coherencia hub del menú ↔ hub del catálogo', () => {
         expect(isNavHubActive('/search', '/research')).toBe(true);
         expect(buildCrumbs('/search').at(-1)).toEqual({ href: '/search', labelKey: 'search.title' });
     });
+
+    it('/knowledge-graph cuelga de Biblioteca sin entrar en catálogo ni menú', () => {
+        // Enlazado solo desde KnowledgeHubTabs (A22): fuera del catálogo
+        // no salía en el buscador, pero también dejaba acordeón cerrado,
+        // barra inferior sin activo y migas en solo «Inicio». El subtree
+        // de Biblioteca lo sitúa sin duplicarlo en ninguna superficie.
+        expect(catalogByHref.has('/knowledge-graph')).toBe(false);
+        expect(sectionForRoute('/knowledge-graph')).toBe('/research');
+        expect(navHubForPathname('/knowledge-graph')).toBe('/research');
+        expect(isNavHubActive('/knowledge-graph', '/research')).toBe(true);
+        expect(buildCrumbs('/knowledge-graph').map((crumb) => crumb.href)).toEqual([
+            '/inicio', '/research', '/knowledge',
+        ]);
+    });
 });
