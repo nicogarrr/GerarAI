@@ -1,6 +1,9 @@
 {
   "create": "Crear alerta",
   "new": "Nueva alerta",
+  "newDisabledLoading": "Espera a que carguen tus alertas para crear una nueva.",
+  "newDisabledCached": "Estás viendo una copia guardada: no se pueden crear alertas hasta reconectar.",
+  "disabledBusy": "Espera a que termine la acción en curso.",
   "types": {
     "priceAbove": "Precio por encima de",
     "priceBelow": "Precio por debajo de",
@@ -172,9 +175,12 @@
     "groupSeverityMedium": "Media",
     "groupSeverityLow": "Baja",
     "groupGeneral": "General",
-    "actionableCount": "{count} por revisar",
-    "globalSummary": "Abiertas: {count} · {summary}",
-    "allCount": "Todas ({count})",
+    "actionableCount": "{count} eventos por revisar",
+    "busyReason": "Espera a que termine la actualización de la bandeja.",
+    "firstPage": "Ya estás en la primera página de la bandeja.",
+    "lastPage": "Ya estás en la última página de la bandeja.",
+    "globalSummary": "Eventos abiertos en la bandeja: {count} · {summary}. Son avisos acumulados sin cerrar, también de días anteriores: no son reglas activas ni solo disparos de hoy.",
+    "allCount": "Historial completo ({count})",
     "pageRange": "{start}–{end} de {total}",
     "previousPage": "Página anterior de alertas",
     "nextPage": "Página siguiente de alertas",
@@ -187,7 +193,7 @@
     "anomalyNotable": "Movimiento destacado: {pct} hoy, más raro que el {percentile} % de sus últimas {sessions} sesiones.",
     "groupSeverityInfo": "Info",
     "openSummary": "En esta lista, {count} sin cerrar: {summary}",
-    "severityInfo": "La campana y «Por revisar» cuentan las abiertas de prioridad crítica o alta. Se agrupan los avisos del mismo hecho y se destacan hasta tres por empresa, como máximo una crítica. «Todas» incluye también el historial."
+    "severityInfo": "Las reglas activas son tu configuración; esta bandeja guarda eventos que ya ocurrieron y siguen sin cerrar, también de días anteriores. La campana y «Por revisar» cuentan solo los eventos abiertos de prioridad crítica o alta, no las reglas. Inicio enseña una muestra de avisos recientes y el número de reglas, no este total acumulado. Se agrupan los avisos del mismo hecho y se destacan hasta tres por empresa, como máximo una crítica. El historial completo incluye también los eventos ya cerrados."
   },
   "confirm": {
     "title": "Eliminar alerta",
@@ -339,8 +345,8 @@
     "presetNeedsChannels": "Primero tienen que cargar los canales: Telegram no se pudo leer."
   },
   "view": {
-    "total": "{total} alertas",
-    "totalOne": "1 alerta",
+    "total": "{total} reglas",
+    "totalOne": "1 regla",
     "totalGroups": "en {groups} valores",
     "totalGroupsOne": "en 1 valor",
     "fired": "{fired} disparadas",
@@ -408,6 +414,8 @@
     "create": "Crear alerta",
     "creating": "Creando…",
     "created": "Alerta creada. Aparece en Mis alertas.",
-    "invalid": "Revisa el símbolo y los valores: la media larga debe tener más sesiones que la corta."
+    "invalid": "Revisa los valores: la media larga debe tener más sesiones que la corta.",
+    "symbolRequired": "Escribe el símbolo de la empresa antes de crear la alerta.",
+    "symbolInvalid": "Ese símbolo no es válido: usa el ticker de la empresa, por ejemplo AAPL."
   }
 }

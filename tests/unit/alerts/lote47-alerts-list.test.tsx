@@ -39,7 +39,7 @@ afterEach(cleanup);
 describe('AlertsList (lote 47)', () => {
     it('resumen con totales y disparadas, y disparadas ordenadas primero', () => {
         setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' })]);
-        expect(screen.getByTestId('alerts-summary').textContent).toBe('2 alertas · 1 disparada');
+        expect(screen.getByTestId('alerts-summary').textContent).toBe('2 reglas · 1 disparada');
         const rows = screen.getAllByTestId('alert-row');
         expect(within(rows[0]).getByText('ASTS')).toBeTruthy();
         expect(within(rows[0]).getByText('Disparada')).toBeTruthy();

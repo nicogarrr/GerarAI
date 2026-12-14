@@ -1,6 +1,9 @@
 {
   "create": "Create alert",
   "new": "New alert",
+  "newDisabledLoading": "Wait for your alerts to load before creating a new one.",
+  "newDisabledCached": "You are viewing a saved copy: alerts cannot be created until you reconnect.",
+  "disabledBusy": "Wait for the current action to finish.",
   "types": {
     "priceAbove": "Price above",
     "priceBelow": "Price below",
@@ -172,9 +175,12 @@
     "groupSeverityMedium": "Medium",
     "groupSeverityLow": "Low",
     "groupGeneral": "General",
-    "actionableCount": "{count} to review",
-    "globalSummary": "Open: {count} · {summary}",
-    "allCount": "All ({count})",
+    "actionableCount": "{count} events to review",
+    "busyReason": "Wait for the inbox update to finish.",
+    "firstPage": "You are already on the first inbox page.",
+    "lastPage": "You are already on the last inbox page.",
+    "globalSummary": "Open inbox events: {count} · {summary}. These are accumulated alerts that are still not closed, including from previous days: they are not active rules, nor only today's triggers.",
+    "allCount": "Full history ({count})",
     "pageRange": "{start}–{end} of {total}",
     "previousPage": "Previous alerts page",
     "nextPage": "Next alerts page",
@@ -187,7 +193,7 @@
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",
     "openSummary": "In this list, {count} not closed: {summary}",
-    "severityInfo": "The bell and “To review” count open critical and high-priority alerts. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. “All” also includes alert history."
+    "severityInfo": "Active rules are your configuration; this inbox holds events that already happened and are still not closed, including from previous days. The bell and “To review” count only open critical or high-priority events, not rules. Home shows a sample of recent alerts and the number of rules, not this accumulated total. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. The full history also includes events that are already closed."
   },
   "confirm": {
     "title": "Delete alert",
@@ -339,8 +345,8 @@
     "presetNeedsChannels": "The channels have to load first: Telegram couldn’t be read."
   },
   "view": {
-    "total": "{total} alerts",
-    "totalOne": "1 alert",
+    "total": "{total} rules",
+    "totalOne": "1 rule",
     "totalGroups": "in {groups} tickers",
     "totalGroupsOne": "in 1 ticker",
     "fired": "{fired} triggered",
@@ -408,6 +414,8 @@
     "create": "Create alert",
     "creating": "Creating…",
     "created": "Alert created. It appears under My alerts.",
-    "invalid": "Check the symbol and values: the long average must have more sessions than the short one."
+    "invalid": "Check the values: the long average must have more sessions than the short one.",
+    "symbolRequired": "Enter the company symbol before creating the alert.",
+    "symbolInvalid": "That symbol is not valid: use the company ticker, for example AAPL."
   }
 }

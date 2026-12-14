@@ -32,10 +32,12 @@ export default function AlertInboxPager({ page, busy, onChange }: {
             {pending > 0 && pending < total ? (
                 <div className="flex flex-wrap gap-1">
                     <button className={button} type="button" disabled={busy}
+                        title={busy ? t('alerts.triggered.busyReason') : undefined}
                         aria-pressed={priorityOnly} onClick={() => !priorityOnly && onChange(0, true)}>
                         {review}
                     </button>
                     <button className={button} type="button" disabled={busy}
+                        title={busy ? t('alerts.triggered.busyReason') : undefined}
                         aria-pressed={!priorityOnly} onClick={() => priorityOnly && onChange(0, false)}>
                         {all}
                     </button>
@@ -54,11 +56,13 @@ export default function AlertInboxPager({ page, busy, onChange }: {
                         })}
                     </span>
                     <button className={button} type="button" disabled={busy || offset === 0}
+                        title={busy ? t('alerts.triggered.busyReason') : offset === 0 ? t('alerts.triggered.firstPage') : undefined}
                         aria-label={t('alerts.triggered.previousPage')}
                         onClick={() => onChange(Math.max(offset - limit, 0), priorityOnly)}>
                         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
                     <button className={button} type="button" disabled={busy || end >= size}
+                        title={busy ? t('alerts.triggered.busyReason') : end >= size ? t('alerts.triggered.lastPage') : undefined}
                         aria-label={t('alerts.triggered.nextPage')} onClick={() => onChange(end, priorityOnly)}>
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>

@@ -210,8 +210,8 @@
     "openDocument": "Open document",
     "rulesActiveOne": "1 active rule",
     "rulesActiveOther": "{n} active rules",
-    "evaluated": "sample of recent alerts.",
-    "noneTriggered": "no visible alerts in this sample.",
+    "evaluated": "sample of recent alerts; the total number of open events is in the alert inbox.",
+    "noneTriggered": "no visible alerts in this recent sample; the total number of open events is in the alert inbox.",
     "createFirst": "Create your first alert",
     "cachedAt": "Saved at {time}",
     "noHeadline": "No verified headline or source: not shown as an actionable critical alert"

@@ -494,6 +494,11 @@ export function isNavItemActive(
  * destinos de apoyo (/help, /settings).
  */
 export function isNavHubActive(pathname: string, href: string): boolean {
+  // Alertas tiene acceso propio en la cabecera (la campana, que sí se marca
+  // activa) y destino propio en el menú: en la barra inferior no debe
+  // encender «Cartera» solo por colgar de su hub en el lateral. Sin pestaña
+  // activa es honesto, como en Comunidad o Estrategia.
+  if (pathname === '/alerts' || pathname.startsWith('/alerts/')) return false;
   if (isNavItemActive(pathname, href)) return true;
   // Solo suprime el hub si la ruta es otra pestaña inferior exacta
   // (/watchlist no enciende «Explorar», su hub de catalogo).

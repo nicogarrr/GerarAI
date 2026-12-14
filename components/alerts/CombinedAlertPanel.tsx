@@ -205,16 +205,28 @@ export default function CombinedAlertPanel() {
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    /** Error del símbolo, pegado a su campo (aria-invalid/describedby). */
+    const [symbolError, setSymbolError] = useState<string | null>(null);
 
     async function submit() {
         setMessage(null);
         setError(null);
+        // Símbolo vacío o inválido: error junto al campo y foco en él, no un
+        // «revisa los valores» genérico al final del panel.
+        const cleanSymbol = symbol.trim().toUpperCase();
+        if (!cleanSymbol || !/^[A-Z0-9.\-]{1,20}$/.test(cleanSymbol)) {
+            setSymbolError(ti(cleanSymbol
+                ? 'alerts.compound.symbolInvalid'
+                : 'alerts.compound.symbolRequired'));
+            document.getElementById('compound-symbol')?.focus();
+            return;
+        }
+        setSymbolError(null);
         const firstCondition = leafToCondition(
             mode === 'cross' ? { ...first, kind: 'ma_cross' } : first,
         );
         const secondCondition = mode === 'combined' ? leafToCondition(second) : null;
-        if (!/^[A-Z0-9.\-]{1,20}$/.test(symbol.trim().toUpperCase())
-            || !firstCondition
+        if (!firstCondition
             || (mode === 'combined' && !secondCondition)) {
             setError(ti('alerts.compound.invalid'));
             return;
@@ -260,12 +272,19 @@ export default function CombinedAlertPanel() {
                     <TickerSearchInput
                         id="compound-symbol"
                         value={symbol}
-                        onValueChange={(next) => setSymbol(next.toUpperCase())}
-                        onSelect={(stock) => setSymbol(stock.symbol.toUpperCase())}
+                        onValueChange={(next) => { setSymbol(next.toUpperCase()); setSymbolError(null); }}
+                        onSelect={(stock) => { setSymbol(stock.symbol.toUpperCase()); setSymbolError(null); }}
                         placeholder="AAPL"
                         ariaLabel={ti('alerts.compound.symbol')}
                         className={fieldClass}
+                        invalid={symbolError !== null}
+                        describedBy="compound-symbol-error"
                     />
+                    {symbolError ? (
+                        <p id="compound-symbol-error" role="alert" className="mt-1 text-sm text-red-300">
+                            {symbolError}
+                        </p>
+                    ) : null}
                 </div>
                 <div>
                     <Label htmlFor="compound-mode" className="text-gray-300">

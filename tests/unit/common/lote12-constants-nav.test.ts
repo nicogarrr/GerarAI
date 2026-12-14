@@ -25,7 +25,9 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         // Hubs sin pestaña propia (Mercados, Comunidad, Estrategia): ninguna
         // pestaña activa, nunca una falsa (Comunidad no es Explorar ni
         // Estrategia es Cartera).
-        for (const path of ['/mercados', '/macro-calendar', '/comunidad', '/inversores/cartas', '/propicks/estrategias', '/plan', '/dca']) {
+        // Alertas tampoco: tiene campana propia en la cabecera y no debe
+        // encender «Cartera» en el móvil por colgar de su hub en el lateral.
+        for (const path of ['/mercados', '/macro-calendar', '/comunidad', '/inversores/cartas', '/propicks/estrategias', '/plan', '/dca', '/alerts']) {
             expect(MOBILE_TAB_ITEMS.filter((tab) => isNavHubActive(path, tab.href)), path).toEqual([]);
         }
         expect(isNavHubActive('/propicks', '/discover')).toBe(true); // hijo de Explorar: enciende su pestaña
