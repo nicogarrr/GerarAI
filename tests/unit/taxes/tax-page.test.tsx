@@ -1,6 +1,6 @@
 /** Renderiza la página /taxes de verdad (mocks solo en los bordes de datos). */
 import { AuthenticationError } from '@/lib/types/errors';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', assistant: null as unknown }));
@@ -49,13 +49,18 @@ describe('pagina /taxes', () => {
     expect(assistant.textContent).toContain('Hay operaciones, dividendos o intereses del ejercicio.');
     expect(assistant.textContent).not.toContain('DETALLE_BACKEND');
     expect(assistant.querySelector('[data-source="ventas"]')?.textContent).toContain('AAA');
-    expect(notice.textContent).toContain('no es asesoramiento fiscal');
+    // El aviso legal ya no es bloque amarillo: vive tras la (i) del titulo.
+    expect(notice.textContent).not.toContain('asesoramiento fiscal');
+    fireEvent.click(screen.getByRole('button', { name: /Orientativo, no es asesoramiento fiscal/ }));
+    expect(document.body.textContent).toContain('no es asesoramiento fiscal');
   });
 
   it('en ingles el aviso dice "not tax advice" y el asistente esta traducido', async () => {
     h.locale = 'en';
     await renderPage();
-    expect(screen.getByTestId('fiscal-notice').textContent).toMatch(/not tax advice/);
+    expect(screen.getByTestId('fiscal-notice').textContent).not.toMatch(/not tax advice/);
+    fireEvent.click(screen.getByRole('button', { name: /not tax advice/ }));
+    expect(document.body.textContent).toMatch(/not tax advice/);
     const text = screen.getByTestId('tax-assistant').textContent ?? '';
     expect(text).toContain('Tax return assistant');
     expect(text).toContain('The year has trades, dividends or interest.');
