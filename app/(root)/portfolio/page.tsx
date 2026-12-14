@@ -5,7 +5,7 @@ import { createSsrTimer, MW_START_HEADER, type SsrTimer } from '@/lib/home/ssr-t
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { parseTransactionFilters } from '@/lib/portfolio/transaction-filters';
-import { getPortfolioSummary, getPortfolioTransactionPage, getPortfolioScores, getPortfolioForecast, getPortfolioTearsheetStrict, getPortfolioDividendProjection, getPortfolioMoves, getPortfolioWealth } from '@/lib/actions/portfolio.actions';
+import { getPortfolioSummary, getPortfolioTransactionPage, getPortfolioScores, getPortfolioForecast, getPortfolioTearsheetStrict, getPortfolioDividendProjection, getPortfolioMoves, getPortfolioWealth, getPortfolioXray } from '@/lib/actions/portfolio.actions';
 import PortfolioTabs from '@/components/portfolio/PortfolioTabs';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -71,6 +71,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     dividends: Promise<{ value: Awaited<ReturnType<typeof getPortfolioDividendProjection>> | null; error: string | null }>;
     moves: Promise<{ value: Awaited<ReturnType<typeof getPortfolioMoves>> | null; error: string | null }>;
     wealth: Promise<{ value: Awaited<ReturnType<typeof getPortfolioWealth>> | null; error: string | null }>;
+    xray: Promise<{ value: Awaited<ReturnType<typeof getPortfolioXray>> | null; error: string | null }>;
     partialMessage: Promise<string | null>;
   } | null = null;
   try {
@@ -98,6 +99,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     // El digest de movimientos es lectura tolerante: un fallo deja su bloque
     // con aviso, nunca rompe la página ni la lista de transacciones.
     const movesPromise = getPortfolioMoves().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: ti('portfolio.page.loadMovesFailed') }));
+    const xrayPromise = getPortfolioXray().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: null as string | null }));
     const wealthPromise = getPortfolioWealth().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.wealth.loadError') }));
     // El aviso de lectura parcial también se calcula sin bloquear: aparece
     // solo cuando alguna lectura tolerante ha fallado.
@@ -125,6 +127,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
         dividends: dividendsPromise,
         moves: movesPromise,
         wealth: wealthPromise,
+        xray: xrayPromise,
         partialMessage: partialMessagePromise,
       };
     }
@@ -149,6 +152,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
       dividends={tolerant.dividends}
       moves={tolerant.moves}
       wealth={tolerant.wealth}
+      xray={tolerant.xray}
       userId={userId}
       partialMessage={tolerant.partialMessage}
       hubIndex={<HubChildren hubHref="/portfolio" compact />}
