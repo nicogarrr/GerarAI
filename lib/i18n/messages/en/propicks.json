@@ -51,7 +51,14 @@
     "emptyMissing": "Audit pending. Missing data: {series}.",
     "emptyMissingInfo": "Comparing strategies requires data for 8 ETFs and DTB3, the 3-month US Treasury bill rate.",
     "emptyMissingInfoDtb3": "All 8 ETFs are available. Only DTB3, the 3-month US Treasury bill rate, is missing.",
-    "emptyCommonDates": "No audit yet: the series do not share enough sessions to compare strategies."
+    "emptyCommonDates": "No audit yet: the series do not share enough sessions to compare strategies.",
+    "emptyReadyNext": "What is missing is running the pre-registered audit on these series: without that run there is no verdict and no ranking. No scheduled run launches it on its own, so there is no date to promise; once it runs, the result will appear here. Latest shared session: {date} ({age}).",
+    "emptyAgeToday": "today",
+    "emptyAgeDays": "{days} days ago",
+    "emptyAgeUnknown": "freshness not confirmed",
+    "emptyMissingNext": "Next step: complete the missing series and then run the pre-registered audit. Until then there is no verdict and no date to promise.",
+    "emptyCommonDatesNext": "Next step: the series need enough shared sessions, then the pre-registered audit can run. Until then there is no verdict and no date to promise.",
+    "emptyUnknownNext": "The state of the data could not be confirmed in this read. Without a completed audit there is no verdict; try again later."
   },
   "follow": "Follow",
   "followed": "Following",
@@ -521,7 +528,10 @@
     "emptyFiltered": "No opportunities with these filters. The rest of the universe has been scanned: clear a filter to see it.",
     "emptyNoSweep": "There is no current DCA scan to show yet: no company was evaluated in the latest run.",
     "emptyUniverse": "The scan is up to date and no company is in a DCA zone right now. When one drops into its zone, it will appear here.",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "excluded": "Excluded by default: {quality} for quality/liquidity and {implausible} for a fall of 95% or more from the high.",
+    "excludedLabel": "Why they are excluded",
+    "excludedHelp": "By default only companies that pass quality and liquidity (enough market cap and daily volume, recent fundamentals and positive growing FCF) with a plausible adjusted price are listed: a fall of 95% or more is usually a doubtful split or dividend adjustment, not an opportunity. Uncheck \u201cClear quality only\u201d to also see those excluded for quality; implausible adjusted prices are never listed as opportunities."
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",

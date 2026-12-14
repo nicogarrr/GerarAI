@@ -14,6 +14,27 @@ from app.services.dca_signal_engine import ZONES, DailyBar, evaluate_series
 UNIVERSE_TARGET = 1000
 PAGE_SIZE = 20
 MAX_PRICE_AGE_DAYS = 3
+# Una caída >=95% desde el máximo (o bajo la media larga) en cierres
+# ajustados es, en la práctica, un ajuste de split/dividendo dudoso o un
+# valor destruido: encabezaba el ranking por profundidad (99-100%) sin ser
+# una oportunidad DCA defendible. No se publica como oportunidad; se cuenta
+# como excluida por precio ajustado no plausible.
+MAX_PLAUSIBLE_DRAWDOWN = 0.95
+
+
+def implausible_adjusted_price(row: dict) -> bool:
+    """Caída extrema o métrica imposible: el precio ajustado no es plausible.
+
+    Solo juzga lo declarado: sin métricas no se inventa una exclusión (de eso
+    se encarga el filtro de calidad/liquidez por defecto en la lectura).
+    """
+    for key in ('drawdown', 'sma_gap'):
+        value = row.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if not math.isfinite(value) or value >= MAX_PLAUSIBLE_DRAWDOWN:
+            return True
+    return False
 
 
 @dataclass(frozen=True)

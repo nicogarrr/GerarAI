@@ -66,6 +66,28 @@ export default async function EstrategiasPage() {
             to: f.formatMarketDate(panel.to),
         })
         : null;
+    // Qué falta y cuándo: sin veredictos no basta «datos listos». Se dice
+    // el paso que falta (ejecutar la auditoría con pre-registro; no hay
+    // corrida programada, así que no se promete fecha), la última sesión
+    // común y su frescura. Nunca se inventa un veredicto ni una fecha.
+    const lastSessionAge = (() => {
+        if (!panel?.to || !/^\d{4}-\d{2}-\d{2}$/.test(panel.to)) return null;
+        const days = Math.floor((Date.now() - Date.parse(`${panel.to}T00:00:00Z`)) / 86_400_000);
+        if (!Number.isFinite(days) || days < 0) return null;
+        return days === 0
+            ? t('propicks.audit.emptyAgeToday')
+            : t('propicks.audit.emptyAgeDays', { days: f.formatNumber(days) });
+    })();
+    const emptyNext = coverage && panel?.to
+        ? t('propicks.audit.emptyReadyNext', {
+            date: f.formatMarketDate(panel.to),
+            age: lastSessionAge ?? t('propicks.audit.emptyAgeUnknown'),
+        })
+        : noCommonDates
+            ? t('propicks.audit.emptyCommonDatesNext')
+            : missing.length
+                ? t('propicks.audit.emptyMissingNext')
+                : t('propicks.audit.emptyUnknownNext');
     const auditEmpty = !failed && audits.length === 0 ? (
         <div className="rounded-xl border border-zinc-800 p-4" data-testid="audit-empty">
             <div className="flex items-center gap-1">
@@ -85,6 +107,7 @@ export default async function EstrategiasPage() {
                 </InfoTip>
             </div>
             {coverage ? <p className="mt-1 text-balance text-sm tabular-nums text-zinc-400">{coverage}</p> : null}
+            <p className="mt-1 text-balance text-sm text-zinc-400">{emptyNext}</p>
             {/* Una sola siguiente accion, en chip a todo el ancho en
                 movil: Plan y DCA ya estan en los accesos del hub,
                 arriba; repetirlos aqui dejaba tres enlaces flotantes

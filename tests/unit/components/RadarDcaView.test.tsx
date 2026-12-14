@@ -141,7 +141,7 @@ describe('RadarDcaView', () => {
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
         fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }));
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 2, level: null, sector: null, outsideTracked: false, qualityClear: false },
+            { page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true },
         ));
     });
 
@@ -150,17 +150,32 @@ describe('RadarDcaView', () => {
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
         fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: 4, sector: null, outsideTracked: false, qualityClear: false },
+            { page: 1, level: 4, sector: null, outsideTracked: false, qualityClear: true },
         ));
     });
 
-    it('activa el filtro de calidad clara y vuelve a la página 1', async () => {
+    it('calidad clara por defecto; desmarcarla la apaga y vuelve a la página 1', async () => {
         render(<RadarDcaView />);
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
+        // Por defecto se pide solo calidad/liquidez clara: sin filtro
+        // encabezaban valores caídos 99-100% con ajuste dudoso.
+        expect(mockGet).toHaveBeenCalledWith(
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true },
+        );
+        expect(screen.getByRole('checkbox', { name: 'Solo calidad clara' })).toBeChecked();
         fireEvent.click(screen.getByRole('checkbox', { name: 'Solo calidad clara' }));
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true },
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: false },
         ));
+        expect(window.location.search).toContain('dcaQuality=0');
+    });
+
+    it('cuenta las excluidas por defecto por calidad y precio ajustado', async () => {
+        mockGet.mockResolvedValue({ ...RESULT, excluded: { quality: 812, implausible: 37 } });
+        render(<RadarDcaView />);
+        const line = await screen.findByTestId('radar-dca-excluded');
+        expect(line).toHaveTextContent(/812 por calidad\/liquidez/);
+        expect(line).toHaveTextContent(/37 por caída del 95 % o más/);
     });
 
     it('error honesto sin oportunidades inventadas cuando la acción falla', async () => {
@@ -183,12 +198,13 @@ describe('RadarDcaView', () => {
         expect(screen.queryByText(/25 vigentes · 26 evaluadas de 27/)).not.toBeInTheDocument();
     });
 
-    it('vacío sin filtros: barrido al día y nadie en zona, no un genérico', async () => {
-        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [] });
+    it('vacío con el filtro de calidad por defecto: lo explica y ofrece quitarlo', async () => {
+        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } });
         render(<RadarDcaView />);
         await waitFor(() => expect(screen.getByTestId('radar-dca-empty')).toBeInTheDocument());
-        expect(screen.getByText(/ninguna empresa en zona DCA/)).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Quitar filtros' })).not.toBeInTheDocument();
+        expect(screen.getByText(/Sin oportunidades con estos filtros/)).toBeInTheDocument();
+        expect(screen.getByTestId('radar-dca-excluded')).toHaveTextContent(/25 por calidad\/liquidez/);
+        expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
     });
 
     it('vacío sin barrido: lo dice y no culpa a los filtros', async () => {

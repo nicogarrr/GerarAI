@@ -59,6 +59,14 @@ export interface RadarDcaCoverage {
     ok: number;
     invalid: number;
     stale: number;
+    /** Caída >=95%: precio ajustado no plausible, nunca oportunidad. */
+    implausible?: number;
+}
+
+export interface RadarDcaExcluded {
+    /** Excluidas por calidad/liquidez; null si ese filtro no se aplicó. */
+    quality: number | null;
+    implausible: number;
 }
 
 export interface RadarDcaResult {
@@ -71,6 +79,7 @@ export interface RadarDcaResult {
     counts_by_level: Record<string, number>;
     sectors: string[];
     coverage: RadarDcaCoverage;
+    excluded?: RadarDcaExcluded;
 }
 
 export interface RadarDcaQuery {
