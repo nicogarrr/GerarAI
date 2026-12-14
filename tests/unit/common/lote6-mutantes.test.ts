@@ -29,6 +29,9 @@ describe('mutantes holding-money', () => {
         expect(formatHoldingMoney(100, ' eur ')).toBe(formatMoney(100, 'EUR', undefined, undefined, 'es'));
         // No son 3 letras: cae a EUR.
         expect(formatHoldingMoney(100, 'US D')).toBe(formatMoney(100, 'EUR', undefined, undefined, 'es'));
+        // Fuente unica P0: GBp son peniques, no libras (upper() = x100).
+        expect(formatHoldingMoney(4255, 'GBp')).toBe(formatMoney(4255, 'GBp', undefined, undefined, 'es'));
+        expect(formatHoldingMoney(4255, 'GBp')).not.toBe(formatMoney(4255, 'GBP', undefined, undefined, 'es'));
     });
 });
 
