@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TableHeader } from '@/components/ui/table';
 
 // Columnas nuevas de /watchlist: 1M, 1A, distancia 52s y alerta por fila.
 // Los porcentajes los calcula el backend (monitor); aquí se comprueba que la
@@ -45,7 +46,7 @@ vi.mock('@/lib/actions/dca-signals.actions', () => ({ getDcaSignals: m.dca }));
 
 type El = { type?: unknown; props?: Record<string, unknown> };
 
-function find(node: unknown, name: string, out: El[] = []): El[] {
+function find(node: unknown, name: string | typeof TableHeader, out: El[] = []): El[] {
   if (Array.isArray(node)) node.forEach((n) => find(n, name, out));
   else if (node && typeof node === 'object') {
     const el = node as El;
@@ -154,6 +155,30 @@ const PERF_ITEM = {
 };
 
 describe('/watchlist columnas de seguimiento', () => {
+
+  it.each(['added', 'symbol'])('con tres filas por %s, los placeholders no ocultan capitalización ni PER', async (sort) => {
+    m.state.mockResolvedValue({ items: ['AAA', 'BBB', 'CCC'].map(item), unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const page = await Page({ searchParams: Promise.resolve({ sort }) });
+    const header = rawText(find(page, TableHeader));
+    const cards = rawText(await paintDefault(page));
+    expect.soft(header).toContain('watchlist.page.sort.marketCap');
+    expect.soft(header).toContain('watchlist.page.sort.pe');
+    expect.soft(cards.match(/watchlist\.page\.sort\.marketCap75000/g) ?? []).toHaveLength(3);
+    expect.soft(cards.match(/watchlist\.page\.peFy15x/g) ?? []).toHaveLength(3);
+  });
+
+  it.each(['price', 'pe', 'marketCap'])('con datos ya resueltos, conserva solo el criterio %s entre columnas vacías', async (sort) => {
+    m.state.mockResolvedValue({ items: ['AAA', 'BBB', 'CCC'].map(item), unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 75, { marketCap: null, peRatio: null }));
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const page = await Page({ searchParams: Promise.resolve({ sort }) });
+    const header = rawText(find(page, TableHeader));
+    expect(header.includes('watchlist.page.sort.marketCap')).toBe(sort === 'marketCap');
+    expect(header.includes('watchlist.page.sort.pe')).toBe(sort === 'pe');
+  });
+
   it('la cabecera de escritorio y las etiquetas de tarjeta incluyen 1M, 1A y 52 semanas', async () => {
     m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
     m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
@@ -194,7 +219,11 @@ describe('/watchlist columnas de seguimiento', () => {
     expect(order(page)).toEqual(symbols.slice(12, 24));
     expect(m.basics).toHaveBeenCalledWith(symbols.slice(12, 24));
     expect(m.entry).toHaveBeenCalledTimes(12);
-    expect(m.monitor.mock.calls.map(([values]) => values.length)).toEqual([12, 60]);
+    // Se necesitan la lista completa y exactamente la página visible;
+    // el resumen puede adelantarse para agrupar por valoración.
+    expect(m.monitor).toHaveBeenCalledTimes(2);
+    expect(m.monitor).toHaveBeenCalledWith(symbols);
+    expect(m.monitor).toHaveBeenCalledWith(symbols.slice(12, 24));
     expect(m.fx).toHaveBeenCalledTimes(1);
     expect(m.coverage).toHaveBeenCalledTimes(1);
     const fxRates = [{ currency: 'USD', rate: 0.9 }];
@@ -269,7 +298,9 @@ describe('/watchlist columnas de seguimiento', () => {
     const tree = await Page({ searchParams: Promise.resolve({}) });
     const painted = await paintDefault(tree);
     const ret1m = byTestId(painted, 'watchlist-ret-1m');
-    expect(rawText(ret1m[0])).toContain('N/D');
+    const spans = find(ret1m[0], 'span');
+    expect(rawText(spans.filter((s) => s.props?.['aria-hidden'] === 'true'))).toBe('—');
+    expect(rawText(spans.filter((s) => s.props?.className === 'sr-only'))).toBe('N/D: watchlist.page.retNoData');
     expect(rawText(ret1m[0])).not.toContain('watchlist.page.ret1mTitle');
     expect(ret1m[0].props?.title).toBe('watchlist.page.retNoData');
   });

@@ -212,7 +212,7 @@ export default async function WatchlistPage({
     const new13fPromise = getWatchlistNew13f();
     // Idioma elegido en Ajustes: textos y formatos (fechas, números) por locale.
     const [t, locale] = await ssr.measure('i18n', () => Promise.all([getT(), getLocale()]));
-    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice } = await ssr.measure('format', () => getFormat());
+    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, na: spokenNA } = await ssr.measure('format', () => getFormat());
     const NA = ABSENCE_TOKEN;
     // La lista y la URL bastan para pedir el master, las cotizaciones y el
     // monitor. No encadenarlos a las dos lecturas auxiliares de la página.
@@ -448,11 +448,13 @@ export default async function WatchlistPage({
     // cambio: se espera todo, se ordena y los N/D quedan al final.
     const sortedStocks = sortWatchlistRows(watchlistStocks, sort, dir, metricValue);
     const displayStocks = metricSort ? sortedStocks.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : sortedStocks;
-    // Columnas mayoritariamente vacías en ESTA página: se ocultan enteras
-    // (cabecera y celdas) en vez de una columna de guiones. Si el usuario
-    // ordena por esa columna, se respeta y se muestra.
-    const hideMarketCap = sort !== 'marketCap' && majorityMissing(displayStocks.map((st) => st.marketCap));
-    const hidePe = sort !== 'pe' && majorityMissing(displayStocks.map((st) => st.peRatio));
+    // Solo el orden por métrica tiene datos resueltos al componer la tabla.
+    // Por alta o símbolo, los null iniciales son provisionales: ocultar la
+    // columna aquí la eliminaría también de las filas que llegan después.
+    // Con datos resueltos sí omitimos las columnas mayoritariamente vacías,
+    // salvo la que el usuario haya elegido para ordenar.
+    const hideMarketCap = metricSort && sort !== 'marketCap' && majorityMissing(displayStocks.map((st) => st.marketCap));
+    const hidePe = metricSort && sort !== 'pe' && majorityMissing(displayStocks.map((st) => st.peRatio));
 
     // Capitalización sin dato: el motivo viaja en el title de su celda
     // discreta, sin leyenda al pie ni asteriscos en serie.
@@ -659,8 +661,8 @@ export default async function WatchlistPage({
     // una cifra inferida sin etiquetar (la cap derivada sí se etiqueta).
     const emptyCell = (reason?: string | null): ReactNode => (
         <span className="text-gray-500" title={reason ?? undefined}>
-            <span aria-hidden="true">—</span>
-            <span className="sr-only">{reason ? `${NA}: ${reason}` : NA}</span>
+            <span aria-hidden="true">{NA}</span>
+            <span className="sr-only">{reason ? `${spokenNA}: ${reason}` : spokenNA}</span>
         </span>
     );
     const noQuoteReason = (stock: WatchlistStock): string =>
