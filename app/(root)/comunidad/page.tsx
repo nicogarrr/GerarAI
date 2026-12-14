@@ -74,6 +74,7 @@ export default async function CommunityHubPage() {
   const recent = hub.ok ? hub.data.recent : [];
   const active = hub.ok ? hub.data.active : [];
   const discoverRecent = recent.filter((post) => !tickers.includes(post.ticker)).slice(0, 6);
+  const followedRecent = hub.ok ? (hub.data.followed_recent ?? []) : [];
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -199,6 +200,56 @@ export default async function CommunityHubPage() {
           </>
         )}
       </section>
+
+      {tickers.length > 0 && hub.ok && (
+        <section aria-labelledby="community-followed-recent-title">
+          <h2 className="text-base font-semibold text-gray-100" id="community-followed-recent-title">
+            {t('research.forum.hubFollowedRecentTitle')}
+          </h2>
+          {followedRecent.length === 0 ? (
+            <EmptyState
+              className="mt-3 px-5 py-6"
+              icon={MessageCircle}
+              title={t('research.forum.hubFollowedRecentEmpty')}
+            />
+          ) : (
+            <ul className="mt-3 flex flex-col gap-3">
+              {followedRecent.map((post) => (
+                <li key={post.id}>
+                  <Link
+                    className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
+                    href={`/research/${encodeURIComponent(post.ticker)}/foro`}
+                    prefetch={false}
+                  >
+                    <span className="text-sm text-gray-400">
+                      <span className="font-semibold text-gray-100">{post.ticker}</span>
+                      {' · '}
+                      <span className="font-medium text-teal-300">@{post.author}</span>
+                      {' · '}
+                      <time dateTime={post.created_at}>
+                        {fmt.formatUserDateTime(post.created_at)}
+                      </time>
+                      {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
+                      {post.author_points > 0 && (
+                        <> · {t('research.community.myPoints', {
+                          points: post.author_points,
+                          level: t(levelKey(post.author_level)),
+                        })}</>
+                      )}
+                      {post.helpful > 0 && (
+                        <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
+                      )}
+                    </span>
+                    <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
+                      {post.body}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="community-alerts-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
