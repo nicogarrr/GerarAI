@@ -194,8 +194,23 @@
     "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
     "sendDisabledEmpty": "Type a question to send it.",
     "knowledgePausedNote": "Synthesis unavailable (quota paused): you will receive the literal library passages with their citations.",
-    "libraryAlternative": "Meanwhile, the Library answers with passages and citations without using quota.",
+    "libraryAlternative": "Search Library without AI",
     "tableAria": "Table"
+  },
+  "sourceSearch": {
+    "back": "Back to chat",
+    "keywords": "Keywords",
+    "hint": "Text search in your documents only, without AI. Editing this search won’t change your question.",
+    "length": "Use a word of at least 2 characters and no more than {max} characters in total.",
+    "pending": "Searching…",
+    "retry": "Retry search",
+    "error": "Could not search the Library. Please try again.",
+    "empty": "No matches. Try fewer words or use the language of the document.",
+    "matches": "Documents shown: {count}",
+    "more": "More passages ({count})",
+    "document": "Open document",
+    "newTab": "New tab",
+    "openLibrary": "Library (new tab)"
   },
   "suggested": {
     "general": {

@@ -194,8 +194,23 @@
     "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)",
     "sendDisabledEmpty": "Escribe una pregunta para enviarla.",
     "knowledgePausedNote": "Síntesis no disponible (cuota en pausa): recibirás los fragmentos literales de la biblioteca con sus citas.",
-    "libraryAlternative": "Mientras tanto, la Biblioteca responde con fragmentos y citas sin gastar cuota.",
+    "libraryAlternative": "Buscar en Biblioteca sin IA",
     "tableAria": "Tabla"
+  },
+  "sourceSearch": {
+    "back": "Volver al chat",
+    "keywords": "Palabras clave",
+    "hint": "Solo texto de tus documentos, sin IA. Puedes cambiar la búsqueda sin modificar tu pregunta.",
+    "length": "Usa una palabra de al menos 2 caracteres y un máximo de {max} caracteres en total.",
+    "pending": "Buscando…",
+    "retry": "Reintentar búsqueda",
+    "error": "No se pudo buscar en la Biblioteca. Inténtalo de nuevo.",
+    "empty": "Sin coincidencias. Prueba con menos palabras o en el idioma del documento.",
+    "matches": "Documentos en esta vista: {count}",
+    "more": "Más fragmentos ({count})",
+    "document": "Abrir documento",
+    "newTab": "Nueva pestaña",
+    "openLibrary": "Biblioteca (nueva pestaña)"
   },
   "suggested": {
     "general": {

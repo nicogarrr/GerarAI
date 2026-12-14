@@ -94,7 +94,9 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
     it('sends only the latest explicit ticker handoff after an older preflight settles', async () => {
         let release!: (value: { kind: 'unreachable'; lastBlock: null }) => void;
         const started = new Promise<{ kind: 'unreachable'; lastBlock: null }>((resolve) => { release = resolve; });
-        const refresh = vi.fn().mockImplementationOnce(() => started).mockResolvedValue({ kind: 'unreachable', lastBlock: null });
+        const refresh = vi.fn().mockImplementationOnce(() => started).mockResolvedValue({
+            kind: 'known', status: { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed' },
+        });
         avail.current.refreshStatus = refresh;
         vi.mocked(askResearchAssistantAction).mockResolvedValue({ answer: 'fixture' } as Awaited<ReturnType<typeof askResearchAssistantAction>>);
         render(<GlobalBrain userId="u1" />);
@@ -128,21 +130,37 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         expect(chatWithPortfolio).not.toHaveBeenCalled();
     });
 
-    it('trata el fallo de consulta como tal y el fallo de envío como respuesta, con un intento de cada', async () => {
-        const fresh = vi.fn().mockResolvedValue({ kind: 'unreachable', lastBlock: null });
+    it('si falla la comprobación al enviar, sin bloqueo previo, no gasta cuota ni borra la pregunta', async () => {
+        const refresh = vi.fn().mockResolvedValue({ kind: 'unreachable', lastBlock: null });
+        avail.current.refreshStatus = refresh;
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        const draft = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.change(draft, { target: { value: 'Riesgos de cartera' } });
+        await act(async () => { fireEvent.keyDown(draft, { key: 'Enter' }); });
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        expect(draft).toHaveValue('Riesgos de cartera');
+    });
+
+    it('si falla el envío tras una comprobación válida mantiene el borrador y no duplica el intento', async () => {
+        const fresh = vi.fn().mockResolvedValue({
+            kind: 'known', status: { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed' },
+        });
         const legacy = vi.fn();
-        avail.current = { ...avail.current, canStart: false, failed: true, refreshStatus: fresh, refresh: legacy };
+        avail.current = { ...avail.current, refreshStatus: fresh, refresh: legacy };
         chatWithPortfolio.mockRejectedValue(new Error('offline after send'));
         render(<GlobalBrain userId="u1" />);
         await openPanel();
         const box = screen.getByLabelText('Pregunta al cerebro');
         fireEvent.change(box, { target: { value: '¿Qué riesgos tiene mi cartera?' } });
         expect(screen.getByRole('button', { name: 'Enviar pregunta' })).not.toBeDisabled();
-        expect(screen.getByTestId('ai-notice')).toHaveTextContent('unknown');
+        expect(screen.queryByTestId('ai-notice')).toBeNull();
         fireEvent.keyDown(box, { key: 'Enter' });
         fireEvent.keyDown(box, { key: 'Enter' });
         expect(await screen.findByText(/No se pudo completar la respuesta/)).toBeInTheDocument();
         expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
+        expect(box).toHaveValue('¿Qué riesgos tiene mi cartera?');
         expect(fresh).toHaveBeenCalledTimes(1);
         expect(legacy).not.toHaveBeenCalled();
     });
@@ -169,17 +187,14 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         avail.current = { canStart: false, refresh: async () => false, refreshStatus: undefined, status: null, failed: true, checking: false };
         render(<GlobalBrain userId="u1" />);
         await openPanel();
-        await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: '¿Cómo va mi cartera?' }));
-        });
+        const input = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.change(input, { target: { value: 'Pregunta pendiente' } });
+        const suggestion = screen.getByRole('button', { name: '¿Cómo va mi cartera?' });
+        expect(suggestion).toBeDisabled();
+        fireEvent.click(suggestion);
         expect(chatWithPortfolio).not.toHaveBeenCalled();
-        // En pausa no se añade ninguna burbuja con el motivo: el aviso
-        // del pie es la única fuente (antes aquí salía la burbuja «No se
-        // ha podido comprobar la IA. No se ha enviado ninguna consulta.»).
-        // El borrador (la sugerencia pulsada) se conserva.
-        expect(screen.queryByText('No se ha podido comprobar la IA. No se ha enviado ninguna consulta.')).toBeNull();
-        expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
-        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('¿Cómo va mi cartera?');
+        expect(screen.getByTestId('ai-notice')).toHaveTextContent('unknown');
+        expect(input).toHaveValue('Pregunta pendiente');
     });
 });
 
