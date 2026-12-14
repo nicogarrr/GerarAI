@@ -136,3 +136,14 @@ describe('PortfolioAtAGlance', () => {
         expect(screen.getByText('portfolio.glance.empty')).toBeInTheDocument();
     });
 });
+
+describe('PortfolioAtAGlance: rendimiento sin porcentaje', () => {
+    it('con ganancia pero sin % enseña la ganancia, no el motivo de coste ausente', async () => {
+        await act(async () => {
+            render(<PortfolioAtAGlance summary={summary({ totalGainPercent: null })} tearsheet={stream(tearsheet(30, 30))} />);
+        });
+        await act(async () => {});
+        expect(screen.getByText('M(2000,EUR)')).toBeInTheDocument();
+        expect(screen.queryByText(/noDataMissingCost/)).not.toBeInTheDocument();
+    });
+});
