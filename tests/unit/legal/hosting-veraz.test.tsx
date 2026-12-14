@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({ locale: 'es' }));
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
+  headers: async () => new Headers(),
 }));
 
 import MetodologiaPage from '@/app/(public)/metodologia/page';
