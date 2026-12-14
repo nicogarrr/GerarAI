@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
@@ -61,19 +61,24 @@ function cardValue(label: string): HTMLElement {
 describe('PortfolioSummary', () => {
     it('coste IBKR en revisión oculta los totales de coste y ganancia, no el valor', () => {
         render(<PortfolioSummary summary={summary({ holdings: [holding({ costReviewMessage: 'Revisión IBKR', fxMissing: true })] })} />);
-        expect(screen.getByRole('status')).toHaveTextContent('diferencias entre el extracto');
-        expect(cardValue('Coste de las posiciones')).toHaveTextContent('N/D');
-        expect(cardValue('Ganancia/Pérdida')).toHaveTextContent('N/D');
+        // Sin muro amarillo ni N/D en primer plano: hueco discreto y el
+        // detalle tras la (i) del coste.
+        expect(screen.queryByText(/diferencias entre el extracto/)).not.toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('N/D');
+        expect(cardValue('Coste de las posiciones')).toHaveTextContent(/^—$/);
+        expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(/^—$/);
         expect(cardValue('Valor total (neto)')).toHaveTextContent(money(1700));
+        fireEvent.click(screen.getByRole('button', { name: /Más información: Coste de las posiciones/ }));
+        expect(screen.getByText(/diferencias entre el extracto/)).toBeInTheDocument();
     });
-    it('N/D con motivo: coste, G/P y rendimiento muestran el mensaje real de revisión y enlazan a Ajustes', () => {
+    it('hueco con motivo: el mensaje real de revisión vive una vez tras la (i) y enlaza a Ajustes', () => {
         render(<PortfolioSummary summary={summary({ holdings: [holding({ costReviewMessage: 'Revisión IBKR', fxMissing: true })] })} />);
-        // El motivo es el mensaje del backend, una vez por tarjeta N/D (el
-        // aviso global de arriba dice lo mismo en genérico).
-        expect(screen.getAllByText(/Revisión IBKR/)).toHaveLength(3);
+        expect(screen.queryByText(/Revisión IBKR/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información: Coste de las posiciones/ }));
+        expect(screen.getAllByText(/Revisión IBKR/)).toHaveLength(1);
         const links = screen.getAllByRole('link', { name: 'Revisar en Ajustes →' });
-        expect(links).toHaveLength(4); // aviso global + 3 tarjetas
-        links.forEach((link) => expect(link).toHaveAttribute('href', '/settings'));
+        expect(links).toHaveLength(1);
+        expect(links[0]).toHaveAttribute('href', '/settings');
     });
     it('mixta (A21): una posición en revisión no convierte en N/D la G/P de las valoradas, igual que Inicio', () => {
         render(<PortfolioSummary summary={summary({
@@ -94,8 +99,9 @@ describe('PortfolioSummary', () => {
                 summary={summary({ totalCost: 0, totalGain: 0, totalGainPercent: 0, holdings: [holding({ cost: 0, gain: 0, gainPercent: 0 })] })}
             />,
         );
-        expect(screen.getAllByText(/Sin base de coste válida/)).toHaveLength(3);
-        expect(screen.getAllByRole('link', { name: 'Revisar en Ajustes →' })).toHaveLength(3);
+        expect(screen.queryByText(/Sin base de coste válida/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información: Coste de las posiciones/ }));
+        expect(screen.getAllByText(/Sin base de coste válida/)).toHaveLength(1);
     });
     it('con datos no hay motivo ni enlace a Ajustes', () => {
         render(<PortfolioSummary summary={summary()} />);
@@ -122,27 +128,27 @@ describe('PortfolioSummary', () => {
         expect(cardValue('Ganancia/Pérdida').textContent).toMatch(/^-/);
     });
 
-    it('sin base de coste (F2): coste, G/P y rendimiento son N/D, nunca 0,00', () => {
+    it('sin base de coste (F2): coste, G/P y rendimiento son hueco discreto, nunca 0,00 ni N/D', () => {
         render(
             <PortfolioSummary
                 summary={summary({ totalCost: 0, totalGain: 0, totalGainPercent: 0, holdings: [holding({ cost: 0, gain: 0, gainPercent: 0 })] })}
             />,
         );
-        expect(cardValue('Coste de las posiciones')).toHaveTextContent(/^N\/D$/);
-        expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(/^N\/D$/);
-        expect(screen.getByText('Rendimiento').nextElementSibling).toHaveTextContent(/^N\/D$/);
+        expect(cardValue('Coste de las posiciones')).toHaveTextContent(/^—$/);
+        expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(/^—$/);
+        expect(screen.getByText('Rendimiento').nextElementSibling).toHaveTextContent(/^—$/);
         expect(screen.queryByText(/0,00\s?%/)).not.toBeInTheDocument();
     });
 
     it('cartera vacía (F31): sin "+0,00 %" en verde', () => {
         render(<PortfolioSummary summary={summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 })} />);
-        expect(screen.getByText('Rendimiento').nextElementSibling).toHaveTextContent(/^N\/D$/);
+        expect(screen.getByText('Rendimiento').nextElementSibling).toHaveTextContent(/^—$/);
         expect(screen.getByText('Rendimiento').nextElementSibling).not.toHaveClass('text-good');
     });
 
-    it('cartera vacía sin caja: Valor total es N/D, no 0,00 EUR, y sin línea de patrimonio', () => {
+    it('cartera vacía sin caja: Valor total es hueco discreto, no 0,00 EUR ni N/D, y sin línea de patrimonio', () => {
         render(<PortfolioSummary summary={summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 })} />);
-        expect(cardValue('Valor total (neto)')).toHaveTextContent(/^N\/D$/);
+        expect(cardValue('Valor total (neto)')).toHaveTextContent(/^—$/);
         expect(screen.queryByText(/Patrimonio neto: RV/)).not.toBeInTheDocument();
     });
 
@@ -162,6 +168,8 @@ describe('PortfolioSummary', () => {
                 })}
             />,
         );
+        expect(screen.queryByText(/excluyen 1 saldo/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información: Coste de las posiciones/ }));
         expect(screen.getByText(/excluyen 1 saldo o posición sin tipo de cambio válido/)).toBeInTheDocument();
         expect(screen.getByText(/valoración pendiente tras un split.*\(KRKNF\)/)).toBeInTheDocument();
     });
@@ -195,6 +203,8 @@ describe('PortfolioSummary: ámbito visible (discrepancia A23)', () => {
                 })}
             />,
         );
+        expect(screen.queryByTestId('portfolio-duplicate-positions')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Más información: Coste de las posiciones/ }));
         expect(screen.getByTestId('portfolio-duplicate-positions')).toHaveTextContent(/más de una fila para ASTS/);
         expect(screen.getByTestId('portfolio-scope')).toHaveTextContent('3 posiciones');
     });
