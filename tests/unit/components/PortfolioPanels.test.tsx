@@ -5,12 +5,26 @@ import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
 import { PortfolioValueBreakdown, fxBasisText } from '@/components/portfolio/PortfolioValueBreakdown';
 
 describe('PortfolioScores', () => {
-    it('sin datos no es un cero: guion, etiqueta y lista de faltantes', () => {
+    it('parcial: solo el indicador con dato y los faltantes nombrados una vez, sin cajas «sin datos»', () => {
         render(<PortfolioScores scores={{ quality: null, growth: 55.5, value: null, dividend: null, cagr3y: null }} />);
-        expect(screen.getAllByText('sin datos')).toHaveLength(4);
+        expect(screen.queryByText('sin datos')).not.toBeInTheDocument();
+        expect(screen.queryByText('—')).not.toBeInTheDocument();
         expect(screen.getByText('55,50')).toBeInTheDocument();
         expect(screen.getByText(/Sin datos para: .*Retorno acumulado/)).toBeInTheDocument();
         expect(screen.getByText(/Una puntuación sin datos no es un 0/)).toBeInTheDocument();
+    });
+
+    it('todos sin dato: un solo estado compacto honesto, no cinco N/D en serie', () => {
+        render(<PortfolioScores scores={{ quality: null, growth: null, value: null, dividend: null, cagr3y: null }} />);
+        expect(screen.getByTestId('portfolio-scores-empty')).toHaveTextContent(/valoraciones diarias verificadas/);
+        expect(screen.queryByText('sin datos')).not.toBeInTheDocument();
+        expect(screen.queryByText('—')).not.toBeInTheDocument();
+    });
+
+    it('error de carga: se dice como error, no como historial sin verificar', () => {
+        render(<PortfolioScores scores={{ quality: null, growth: null, value: null, dividend: null, cagr3y: null }} loadError="No se pudieron cargar los indicadores. Reintenta en unos segundos." />);
+        expect(screen.getByTestId('portfolio-scores-empty')).toHaveTextContent(/No se pudieron cargar/);
+        expect(screen.queryByText(/valoraciones diarias verificadas/)).not.toBeInTheDocument();
     });
 
     it('todos con dato: sin aviso de faltantes; 0 real se muestra como 0,00', () => {

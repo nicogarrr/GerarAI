@@ -109,9 +109,17 @@ def build_summaries(db: Session, companies: list[Company], *, today: date | None
         return {}
     ids = [c.id for c in companies]
     readings = resolve_fair_values(db, companies, today=today)
+    # Filtros en SQL, no en Python: sin ellos el lote del screener (25-60
+    # empresas) arrastraba trimestres, ajustados, no reportados y fuentes no
+    # admitidas de 5 años para descartarlos fila a fila tras hidratarlos con
+    # su documento (selectinload); la petición pasaba el presupuesto del
+    # cliente y la sección se quedaba en «Cargando valoraciones…».
     rows = db.scalars(select(FinancialFact).options(selectinload(FinancialFact.source)).where(
         FinancialFact.company_id.in_(ids), FinancialFact.metric.in_(HEALTH_METRICS),
         FinancialFact.fiscal_year >= today.year - 5,
+        FinancialFact.fiscal_quarter == "FY",
+        FinancialFact.is_reported.is_(True), FinancialFact.is_adjusted.is_(False),
+        FinancialFact.source_type.in_(SOURCE_ORDER), FinancialFact.source_id.is_not(None),
         *tenant_filters(db, FinancialFact),
     )).all()
     # Source priority, then most recently published restatement (not ingestion order).

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import ValuationSummaryGrid, { ValuationSummaryCard, openQuotes } from '@/components/research/ValuationSummaryGrid';
+import ValuationSummaryGrid, { ValuationSummaryCard, clearValuationSummaryCache, openQuotes } from '@/components/research/ValuationSummaryGrid';
 import { baseRateReach, baseRateText, healthMissingLabel, safetyMargin, type ValuationSummary } from '@/lib/research/valuation-summary';
 
 // El grid pide su route handler GET con window.fetch (antes server action
@@ -9,6 +9,7 @@ import { baseRateReach, baseRateText, healthMissingLabel, safetyMargin, type Val
 const fetchMock = vi.fn();
 const okBody = (data: unknown) => ({ ok: true, json: async () => ({ data, error: null }) });
 beforeEach(() => {
+  clearValuationSummaryCache();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(okBody({}));
   vi.stubGlobal('fetch', fetchMock);
@@ -315,6 +316,48 @@ describe('ValuationSummaryGrid: carga y error visibles con reintento', () => {
   });
 });
 
+
+describe('ValuationSummaryGrid: lotes progresivos y caché (screener)', () => {
+  const many = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF', 'GGG'].map(symbol => ({ symbol, price: 80, currency: 'USD' }));
+  it('pinta las tarjetas del primer lote sin esperar al resto', async () => {
+    let releaseSecond!: (v: unknown) => void;
+    fetchMock.mockImplementation((url: string) => url.includes('GGG')
+      ? new Promise(resolve => { releaseSecond = resolve; })
+      : Promise.resolve(okBody({ AAA: { ...item, ticker: 'AAA' } })));
+    render(<ValuationSummaryGrid quotes={many} />);
+    // Primer lote (6 símbolos) ya visible mientras el segundo sigue en vuelo:
+    // antes un solo lote de 25 dejaba la sección en «Cargando…» hasta el final.
+    await waitFor(() => expect(screen.getByRole('link', { name: 'AAA' })).toBeInTheDocument());
+    expect(screen.getByRole('status')).toBeVisible();
+    expect(fetchMock.mock.calls.map(c => c[0])).toContain('/api/valuation-summaries?symbols=AAA%2CBBB%2CCCC%2CDDD%2CEEE%2CFFF');
+    releaseSecond(okBody({ GGG: { ...item, ticker: 'GGG' } }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'GGG' })).toBeInTheDocument());
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+  it('reutiliza la caché por símbolo al volver a montar (sin nueva petición)', async () => {
+    fetchMock.mockResolvedValue(okBody({ DEMO: item }));
+    const first = render(<ValuationSummaryGrid quotes={[quote]} />);
+    await waitFor(() => expect(screen.getByRole('link', { name: 'DEMO' })).toBeInTheDocument());
+    first.unmount();
+    render(<ValuationSummaryGrid quotes={[quote]} />);
+    expect(screen.getByRole('link', { name: 'DEMO' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('un lote fallido no tira los demás y Reintentar solo repite ese lote', async () => {
+    fetchMock.mockImplementation((url: string) => url.includes('GGG')
+      ? Promise.reject(new Error('down'))
+      : Promise.resolve(okBody({ AAA: { ...item, ticker: 'AAA' } })));
+    render(<ValuationSummaryGrid quotes={many} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'AAA' })).toBeInTheDocument();
+    fetchMock.mockResolvedValue(okBody({ GGG: { ...item, ticker: 'GGG' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'GGG' })).toBeInTheDocument());
+    // 2 lotes iniciales + 1 reintento solo del fallido (GGG), no del lote bueno.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/valuation-summaries?symbols=GGG');
+  });
+});
 
 describe('valor justo por ticker de Cartera (14-dic-2026)', () => {
   // ASTS/RKLB/ONDS/KRKNF salían «No evaluables» con valor orientativo del

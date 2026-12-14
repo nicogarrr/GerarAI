@@ -699,10 +699,10 @@
     "cumulativeReturn": "Retorno acumulado",
     "title": "Indicadores históricos",
     "methodologyLink": "Metodología",
-    "noDataTitle": "No hay datos suficientes para calcular esta puntuación",
-    "noData": "sin datos",
     "explanation": "Bandas de 0 a 100, no factores fundamentales: consistencia combina Sharpe y días positivos; retorno usa la rentabilidad acumulada; resiliencia usa la caída máxima. Dividendos usa la rentabilidad declarada de los últimos 12 meses (6% equivale a 100). El retorno acumulado es del historial disponible, no un CAGR ni una previsión a tres años.",
-    "missingFor": "Sin datos para: {labels}. Una puntuación sin datos no es un 0."
+    "missingFor": "Sin datos para: {labels}. Una puntuación sin datos no es un 0.",
+    "allMissing": "Todavía no hay indicadores que mostrar: hacen falta valoraciones diarias verificadas de la cartera (consistencia, retorno y resiliencia) o dividendos declarados con cobertura en tus posiciones. En cuanto el historial se complete aparecerán aquí; un indicador sin datos no es un 0.",
+    "loadError": "No se pudieron cargar los indicadores. Reintenta en unos segundos."
   },
   "tearsheetExtra": {
     "title": "Estadísticas de rentabilidad",
