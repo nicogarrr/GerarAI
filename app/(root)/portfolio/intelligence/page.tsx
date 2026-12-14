@@ -1,3 +1,4 @@
+import { benchmarkComponentLabel } from '@/lib/portfolio/benchmark-component-label';
 import { contributionShareToShow, isPartialContribution, missingReasonCounts } from '@/lib/portfolio/contribution-display';
 import { benchmarkContext } from '@/lib/portfolio/benchmark-context';
 import {
@@ -372,7 +373,7 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
                   <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" defaultValue={current?.[0] ?? ''} id={`benchmark-component-${n}`} name={`bc${n}`}>
                     <option value="">{ti('portfolio.intelligence.benchmarkCustomNone')}</option>
                     {BENCHMARK_COMPONENTS.map((component) => (
-                      <option key={component.symbol} value={component.symbol}>{component.label} · {component.currency}</option>
+                      <option key={component.symbol} value={component.symbol}>{benchmarkComponentLabel(component.symbol, component.label, ti)} · {component.currency}</option>
                     ))}
                   </select>
                 </div>
@@ -389,7 +390,7 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
       {benchmarkInvalid ? <p className="mt-3 flex items-start gap-2 text-sm text-amber-300"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><span>{ti('portfolio.intelligence.benchmarkInvalid')}</span></p> : null}
       <div className="mt-3 space-y-1 text-sm leading-6">
         {benchmarkComponents.length > 0 ? (
-          <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkComponents', { list: benchmarkComponents.map((component) => `${component.label} ${pct(component.weight)} · ${component.currency}`).join(', ') })}</p>
+          <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkComponents', { list: benchmarkComponents.map((component) => `${benchmarkComponentLabel(component.symbol, component.label, ti)} ${pct(component.weight)} · ${component.currency}`).join(', ') })}</p>
         ) : null}
         {benchmarkComponents.length > 1 ? <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkBlendMethod')}</p> : null}
         {hasPriceIndexComponent ? <p className="text-amber-300">{ti('portfolio.intelligence.benchmarkPriceIndexNote')}</p> : null}
