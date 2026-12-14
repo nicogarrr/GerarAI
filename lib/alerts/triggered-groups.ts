@@ -14,7 +14,61 @@ export type TriggeredGroupable = {
   ticker: string | null;
   triggeredAt: string | null;
   createdAt: string;
+  /** Estado de triaje cuando consta (open/acknowledged/resolved/snoozed). */
+  status?: string;
+  /** Evidencia verificable cuando consta: titular o documento fuente. */
+  title?: string;
+  sourceUrl?: string | null;
+  eventForm?: string | null;
+  eventHeadline?: string | null;
+  publicSourceHeadline?: string | null;
 };
+
+/**
+ * Titular o documento comprobable: URL fuente, titular de la noticia o
+ * formulario SEC. Mismo criterio que alertCardIsPublishable en card-copy
+ * (Inicio ya suprime de su tarjeta la noticia sin ninguno de los tres).
+ */
+export function hasVerifiableHeadline(item: TriggeredGroupable): boolean {
+  if (item.sourceUrl?.trim()) return true;
+  if (/^(?:10-K|10-Q|8-K|20-F|6-K)$/.test(item.eventForm ?? '')) return true;
+  if (item.eventHeadline?.trim() || item.publicSourceHeadline?.trim()) return true;
+  return item.alert_type === 'tracked_news'
+    && /^(?:Noticia sobre|News about) [^:]+:\s*.+$/i.test((item.title ?? '').trim());
+}
+
+/**
+ * Severidad que se pinta y ordena. Una noticia «crítica» o «alta» sin
+ * titular ni fuente verificable no puede encabezar la lista como crítica:
+ * se degrada a media en la vista (la fila y la regla del usuario no se
+ * tocan; auditoría 2026-12-14: cientos de «críticas» sin titular/fuente).
+ * Las alertas que no son de noticia (precio, cartera, resumen) conservan
+ * su severidad: su evidencia es la propia condición disparada.
+ */
+export function displaySeverity(item: TriggeredGroupable): string {
+  if ((item.severity === 'critical' || item.severity === 'high')
+    && item.alert_type.includes('news')
+    && !hasVerifiableHeadline(item)) {
+    return 'medium';
+  }
+  return item.severity;
+}
+
+/**
+ * Cuántas disparadas piden revisión de verdad: crítica/alta ya degradada
+ * por evidencia y aún sin reconocer, descartar ni silenciar. Es el número
+ * del badge de «Últimos disparos»: contar todas las filas (o todas las
+ * reglas) es el ruido que la auditoría señaló.
+ */
+export function countActionableTriggered(alerts: TriggeredGroupable[]): number {
+  return alerts.filter((item) => {
+    const severity = displaySeverity(item);
+    return (severity === 'critical' || severity === 'high')
+      && item.status !== 'acknowledged'
+      && item.status !== 'resolved'
+      && item.status !== 'snoozed';
+  }).length;
+}
 
 export type TriggeredGroup<T extends TriggeredGroupable> = {
   key: string;
@@ -110,14 +164,15 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
     if (!group) {
       group = {
         key, ticker, alertType: item.alert_type,
-        severity: item.severity, severityCounts: {}, items: [],
+        severity: displaySeverity(item), severityCounts: {}, items: [],
       };
       groups.set(key, group);
     }
-    if (severityRank(item.severity) < severityRank(group.severity)) {
-      group.severity = item.severity;
+    const shown = displaySeverity(item);
+    if (severityRank(shown) < severityRank(group.severity)) {
+      group.severity = shown;
     }
-    group.severityCounts[item.severity] = (group.severityCounts[item.severity] ?? 0) + 1;
+    group.severityCounts[shown] = (group.severityCounts[shown] ?? 0) + 1;
     group.items.push(item);
   }
   const latest = (group: TriggeredGroup<T>) => Math.max(
