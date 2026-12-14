@@ -31,7 +31,7 @@ const ACCENT_DARK = '#115e59';
 const RULE = '#d1d5db';
 const ZEBRA = '#f3f4f6';
 const WARN_BG = '#fffbeb';
-const WARN_INK = '#92400e';
+const WARN_INK = '#52525b';
 const BEAR = '#b91c1c';
 const BULL = '#15803d';
 
@@ -541,7 +541,7 @@ export function parseMemoChart(raw: string): MemoChart | null {
   };
 }
 
-const CHART_COLORS = [ACCENT, '#2563eb', BEAR, BULL, '#9333ea', '#d97706'];
+const CHART_COLORS = [ACCENT, '#2563eb', BEAR, BULL, '#9333ea', '#0891b2'];
 
 /** Número de eje/etiqueta en es-ES (o en-US), sin decimales de relleno. */
 function fmtChartValue(value: number, unit: string, locale: 'es' | 'en'): string {
