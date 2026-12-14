@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { applyTwrRebuild, getTwrRebuildPlan, type TwrRebuildPlan } from '@/lib/actions/portfolio.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { InfoTip } from '@/components/ui/info-tip';
 
 type Phase =
     | { kind: 'idle' }
@@ -60,9 +61,13 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
 
     return (
         <div className="mt-4 rounded-lg border border-gray-800 bg-gray-900/30 p-3" data-testid="twr-rebuild-section">
-            <p className="text-sm font-medium text-gray-200">{ti('portfolio.tearsheetExtra.rebuildTitle')}</p>
-            <p className="mt-1 text-xs leading-5 text-gray-400">{ti('portfolio.tearsheetExtra.rebuildIntro')}</p>
-            <p className="mt-1 text-xs leading-5 text-gray-500">{ti('portfolio.tearsheetExtra.rebuildScope')}</p>
+            <p className="flex items-center gap-1 text-sm font-medium text-gray-200">
+                {ti('portfolio.tearsheetExtra.rebuildTitle')}
+                <InfoTip label={ti('portfolio.tearsheetExtra.rebuildTitle')}>
+                    <span className="block max-w-xs text-sm">{ti('portfolio.tearsheetExtra.rebuildScope')}</span>
+                </InfoTip>
+            </p>
+            <p className="mt-1 text-sm text-gray-400">{ti('portfolio.tearsheetExtra.rebuildIntro')}</p>
 
             {phase.kind === 'idle' && (
                 <button className={buttonClass} disabled={busy} onClick={loadPlan} type="button">
@@ -70,13 +75,13 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
                 </button>
             )}
             {phase.kind === 'loading-plan' && (
-                <p className="mt-2 text-xs text-gray-400">{ti('portfolio.tearsheetExtra.rebuildChecking')}</p>
+                <p className="mt-2 text-sm text-gray-400">{ti('portfolio.tearsheetExtra.rebuildChecking')}</p>
             )}
             {phase.kind === 'plan' &&
                 (phase.plan.status !== 'ok' ? (
                     <div className="mt-2 space-y-2">
-                        <p className="text-xs text-gray-400">
-                            {ti('portfolio.tearsheetExtra.rebuildNotVerified', { reason: phase.plan.reason ?? phase.plan.status })}
+                        <p className="text-sm text-gray-400">
+                            {ti('portfolio.tearsheetExtra.rebuildNotVerified')}
                         </p>
                         <button className={buttonClass} onClick={loadPlan} type="button">
                             {ti('portfolio.tearsheetExtra.rebuildRetry')}
@@ -84,7 +89,7 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
                     </div>
                 ) : (
                     <div className="mt-2 space-y-2">
-                        <p className="text-xs text-gray-300">
+                        <p className="text-sm text-gray-300">
                             {ti('portfolio.tearsheetExtra.rebuildRange', {
                                 first: phase.plan.range ? f.formatDate(phase.plan.range.first) : '—',
                                 last: phase.plan.range ? f.formatDate(phase.plan.range.last) : '—',
@@ -92,7 +97,7 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
                                 returns: phase.plan.returns_linked ?? 0,
                             })}
                         </p>
-                        <p className="text-xs text-gray-500">
+                        <p className="text-sm text-gray-500">
                             {ti('portfolio.tearsheetExtra.rebuildReplace', { n: phase.plan.existing_snapshots_in_range ?? 0 })}
                         </p>
                         <button className={buttonClass} disabled={busy} onClick={() => apply(phase.plan)} type="button">
@@ -101,23 +106,23 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
                     </div>
                 ))}
             {phase.kind === 'applying' && (
-                <p className="mt-2 text-xs text-gray-400">{ti('portfolio.tearsheetExtra.rebuildApplying')}</p>
+                <p className="mt-2 text-sm text-gray-400">{ti('portfolio.tearsheetExtra.rebuildApplying')}</p>
             )}
             {phase.kind === 'done' &&
                 (phase.applied ? (
                     <div className="mt-2 space-y-1">
-                        <p className="text-xs text-teal-300">
+                        <p className="text-sm text-teal-300">
                             {ti('portfolio.tearsheetExtra.rebuildApplied', {
                                 inserted: phase.inserted ?? 0,
                                 deleted: phase.deleted ?? 0,
                             })}
                         </p>
-                        <p className="text-xs text-gray-500">{ti('portfolio.tearsheetExtra.rebuildReload')}</p>
+                        <p className="text-sm text-gray-500">{ti('portfolio.tearsheetExtra.rebuildReload')}</p>
                     </div>
                 ) : (
                     <div className="mt-2 space-y-2">
-                        <p className="text-xs text-gray-400">
-                            {ti('portfolio.tearsheetExtra.rebuildNotVerified', { reason: phase.reason ?? '' })}
+                        <p className="text-sm text-gray-400">
+                            {ti('portfolio.tearsheetExtra.rebuildNotVerified')}
                         </p>
                         <button className={buttonClass} onClick={loadPlan} type="button">
                             {ti('portfolio.tearsheetExtra.rebuildRetry')}
@@ -126,7 +131,7 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
                 ))}
             {phase.kind === 'error' && (
                 <div className="mt-2 space-y-2">
-                    <p className="text-xs text-gray-400" role="status">
+                    <p className="text-sm text-gray-400" role="status">
                         {ti('portfolio.tearsheetExtra.rebuildError')}
                     </p>
                     <button className={buttonClass} onClick={loadPlan} type="button">
