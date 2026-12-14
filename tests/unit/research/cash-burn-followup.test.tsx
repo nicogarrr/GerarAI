@@ -1,9 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ResearchHashScroll } from '@/components/research/ResearchHashScroll';
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
 import { blockedValuationView } from '@/components/research/blockedValuationView';
 import type { ResearchValuation } from '@/lib/actions/research.actions';
+import { cashBurnEvidenceFromValuation } from '@/lib/research/cash-burn';
+import { legacyResearchRedirect } from '@/lib/research/research-views';
+
+vi.mock('next/navigation', async (importOriginal) => ({
+    ...await importOriginal<typeof import('next/navigation')>(),
+    usePathname: () => window.location.pathname,
+    useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
 const REASON = 'Quema de caja: en el último ejercicio la empresa consumió caja (margen FCF -15,46 % reportado).';
 const row = (over: Record<string, unknown> = {}) => ({
@@ -40,11 +49,53 @@ describe('ThesisDecisionCard con quema_de_caja', () => {
 
 describe('ValuationView: vista de valoración bloqueada', () => {
     it('quema_de_caja pinta el veredicto, no «Valoración bloqueada» ni datos que faltan', () => {
-        const { container } = render(blockedValuationView({ valuation: valuation('quema_de_caja'), ticker: 'ASTS', locale: 'es' })!);
-        expect(screen.getByRole('heading', { name: 'Sin valoración: quema de caja' })).toBeInTheDocument();
-        expect(screen.getByText(/2025-FY/)).toHaveTextContent('#9');
+        const input = valuation('quema_de_caja');
+        const { container } = render(blockedValuationView({ valuation: input, ticker: 'ASTS', locale: 'es' })!);
+        const verdict = within(screen.getByRole('region', { name: 'Veredicto: sin valoración por quema de caja' }));
+        expect(verdict.getByRole('heading', { name: 'Sin valoración: quema de caja' })).toBeVisible();
+        expect(verdict.getByText(REASON)).toBeVisible();
+        // El identificador se conserva en la traza, no sustituye al motor,
+        // la métrica ni el ejercicio que necesita consultar el lector.
+        expect(cashBurnEvidenceFromValuation(input).factIds).toEqual([['fcf_margin', 9]]);
+        expect(verdict.getByText('Fuente')).toBeVisible();
+        expect(verdict.getByText(/Motor: DCF de flujo de caja libre.*Margen FCF: 2025-FY/)).toBeVisible();
+        expect(container.textContent).not.toContain('#9');
         expect(screen.queryByLabelText('Valoración bloqueada')).not.toBeInTheDocument();
         expect(container.textContent).not.toMatch(/faltan|insuficientes|bloqueada/i);
+    });
+    it.each([
+        ['Revisar datos y fuentes', 'financieros'],
+        ['Ver modelo a largo plazo', 'modelo'],
+    ])('«%s» llega a la sección %s de la misma empresa y traslada el foco', async (name, section) => {
+        const { href } = window.location;
+        const state = window.history.state;
+        try {
+            render(blockedValuationView({ valuation: valuation('quema_de_caja'), ticker: 'ASTS', locale: 'es' })!);
+            const nav = screen.getByRole('navigation', { name: 'Revisar la quema de caja' });
+            const link = within(nav).getByRole<HTMLAnchorElement>('link', { name });
+            expect(link).toBeVisible();
+            expect(link.origin).toBe(window.location.origin);
+            link.focus();
+            expect(link).toHaveFocus();
+            // jsdom no navega. Entregamos el destino del clic al resolutor
+            // real del middleware y al mismo componente de foco de la ficha.
+            link.addEventListener('click', (event) => {
+                event.preventDefault();
+                const url = new URL(link.href);
+                window.history.replaceState(null, '', legacyResearchRedirect(url.pathname, url.search) ?? url.href);
+            }, { once: true });
+            fireEvent.click(link);
+            expect(window.location.pathname).toBe('/research/ASTS');
+            expect(new URLSearchParams(window.location.search).get('view')).toBe('valoracion');
+            render(<>
+                <section id="financieros" tabIndex={-1} aria-label="Finanzas" />
+                <section id="modelo" tabIndex={-1} aria-label="Modelo" />
+                <ResearchHashScroll />
+            </>);
+            await waitFor(() => expect(document.getElementById(section)).toHaveFocus());
+        } finally {
+            window.history.replaceState(state, '', href);
+        }
     });
     it('insufficient_data conserva el bloque de hueco; ok devuelve null', () => {
         render(blockedValuationView({ valuation: valuation('insufficient_data'), ticker: 'ASTS', locale: 'es' })!);
