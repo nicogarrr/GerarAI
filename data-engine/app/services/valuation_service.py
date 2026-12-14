@@ -441,6 +441,136 @@ def _indicative_value_to_price_ratio(margin: object) -> float | None:
     return 1.0 / (1.0 - float(margin))
 
 
+def _inferred_screen_fallback(
+    cross: dict,
+    insufficient: dict,
+    *,
+    sector_engine: str,
+    allowed: frozenset[str] | None,
+    price: float | None,
+    withheld_reason: str,
+) -> dict | None:
+    """Valor INFERIDO orientativo desde una pantalla de múltiplos saneada.
+
+    Orden del dueño (14-dic-2026): antes que un «Sin valor justo» mudo,
+    inferir con el modelo y supuestos etiquetados a la vista, nunca como
+    oficial. Cuando el múltiplo titular no sirve (consolidado en un
+    holding, o mediana de pares absurda tipo BABA 369x), se busca otra
+    pantalla del MISMO contraste (PER/P-VC primero: son sobre lo
+    atribuible) cuyo valor implícito caiga en la banda de plausibilidad
+    0,2x-3x el precio. Sin pantalla saneada no se inventa nada: None y el
+    N/D original se sirve con su motivo.
+
+    La cifra sale siempre ``publishable=False`` con bloqueos
+    ``sector_engine_fallback`` + ``inferred_assumptions``, rango p25-p75 de
+    los pares, confianza baja declarada y la procedencia del contraste
+    (hechos, periodos, grupo de pares) en la traza.
+    """
+    screens = cross.get("screens")
+    if not isinstance(screens, dict):
+        return None
+    preference = ("pe", "pb", "ev_to_ebitda", "p_to_fcf", "ev_to_sales")
+    chosen: tuple[str, dict] | None = None
+    for kind in preference:
+        if allowed is not None and kind not in allowed:
+            continue
+        screen = screens.get(kind)
+        if not isinstance(screen, dict):
+            continue
+        median = screen.get("median")
+        if not isinstance(median, (int, float)) or isinstance(median, bool) or median <= 0:
+            continue
+        if price is not None and price > 0 and not (0.2 <= median / price <= INDICATIVE_MAX_PRICE_RATIO):
+            continue
+        chosen = (kind, screen)
+        break
+    if chosen is None:
+        return None
+    kind, screen = chosen
+    median = float(screen["median"])
+    bear = float(screen["p25"]) if isinstance(screen.get("p25"), (int, float)) and screen["p25"] > 0 else median
+    bull = float(screen["p75"]) if isinstance(screen.get("p75"), (int, float)) and screen["p75"] > 0 else median
+    bear, bull = min(bear, median), max(bull, median)
+    # ADR: las pantallas van por acción ordinaria; el factor a la unidad
+    # cotizada se deduce del propio contraste (listed/base), nunca se asume.
+    listed = None
+    if cross.get("adr_ratio"):
+        listed_cross = cross.get("listed_share_values")
+        base_cross = cross.get("base_value")
+        if not (isinstance(listed_cross, dict) and isinstance(listed_cross.get("base"), (int, float))
+                and isinstance(base_cross, (int, float)) and base_cross > 0):
+            return None
+        factor = float(listed_cross["base"]) / float(base_cross)
+        listed = {"bear": bear * factor, "base": median * factor, "bull": bull * factor,
+                  "expected": median * factor}
+    label = RANGE_MULTIPLE_LABELS.get(kind, kind)
+    peer_median = screen.get("peer_median_multiple")
+    peer_count = screen.get("peer_set_size")
+    assumptions = [
+        f"múltiplo {label} de comparables aplicado a la cifra propia reportada",
+        "rango = percentiles 25-75 de los pares; cifra central = mediana",
+        f"el motor sectorial ({sector_engine}) no pudo calcular: {withheld_reason}",
+    ]
+    if isinstance(peer_median, (int, float)):
+        assumptions.append(f"mediana de pares {label} = {float(peer_median):.1f}x".replace(".", ","))
+    if isinstance(peer_count, int) and peer_count > 0:
+        assumptions.append(f"{peer_count} comparables")
+    missing = list(insufficient.get("missing_inputs") or [])
+    result = dict(insufficient)
+    result.update({
+        "status": "partial",
+        "publishable": False,
+        "publication_blockers": ["sector_engine_fallback", "inferred_assumptions"],
+        "missing_inputs": [],
+        "bear_value": bear,
+        "base_value": median,
+        "bull_value": bull,
+        "expected_value": median,
+        "margin_of_safety": (median - price) / median if price is not None and price > 0 else None,
+        "listed_share_values": listed,
+        "adr_ratio": cross.get("adr_ratio"),
+    })
+    trace = dict(insufficient.get("trace") or {})
+    trace.update({
+        "engine": "relative_multiples",
+        "status": "partial",
+        "publishable": False,
+        "publication_blockers": ["sector_engine_fallback", "inferred_assumptions"],
+        "inferred_fallback": {
+            "kind": kind,
+            "label": label,
+            "confidence": "baja",
+            "assumptions": assumptions,
+            "range": {"low": bear, "high": bull},
+            "peer_median_multiple": peer_median,
+            "peer_set_size": peer_count,
+            "sector_engine": sector_engine,
+            "sector_missing_inputs": missing,
+            "withheld_headline": cross.get("headline_multiple"),
+            "withheld_reason": withheld_reason,
+            "sources": cross.get("provenance"),
+        },
+        "notice": (
+            f"Valor INFERIDO orientativo por {label} de comparables (confianza baja, "
+            f"supuestos a la vista): el motor sectorial ({sector_engine}) no tiene "
+            f"sus datos ({', '.join(missing) or 'N/D'}). No es un dato oficial."
+        ),
+    })
+    result["trace"] = trace
+    result.setdefault("cross_checks", {})["relative_multiples"] = cross
+    result["estimated_inputs"] = [
+        *(insufficient.get("estimated_inputs") or []),
+        {
+            "metric": "valor_justo_inferido",
+            "status": "inferred_assumptions",
+            "method": f"{label} de comparables (inferido, confianza baja)",
+            "note": "; ".join(assumptions),
+            "estimated": True,
+        },
+    ]
+    return result
+
+
 def _sector_fallback(
     db: Session,
     company: Company,
@@ -500,6 +630,17 @@ def _sector_fallback(
                 "sirven de respaldo."
             ),
         }
+        # Antes de retener: una pantalla PER/P-VC del mismo contraste sí es
+        # sobre lo atribuible; si da un valor saneado se sirve INFERIDO con
+        # supuestos a la vista en vez del «Sin valor justo» (BN, 14-dic-2026).
+        rescued = _inferred_screen_fallback(
+            cross, insufficient, sector_engine=str(sector_engine),
+            allowed=_EQUITY_LEVEL_MULTIPLES,
+            price=getattr(context, "current_price", None),
+            withheld_reason=withheld_trace["sector_engine_fallback_withheld"]["reason"],
+        )
+        if rescued is not None:
+            return rescued
         withheld["trace"] = withheld_trace
         return withheld
     ratio = _indicative_value_to_price_ratio(cross.get("margin_of_safety"))
@@ -518,6 +659,18 @@ def _sector_fallback(
                 "tan lejos del precio es un fallo de los pares, no una valoración."
             ),
         }
+        # BABA: la mediana de pares del titular era absurda (369x), pero
+        # otra pantalla del mismo contraste puede dar un valor saneado.
+        # Se sirve INFERIDO (confianza baja, supuestos y rango a la vista);
+        # sin pantalla en banda se retiene como antes, con su motivo.
+        rescued = _inferred_screen_fallback(
+            cross, insufficient, sector_engine=str(sector_engine),
+            allowed=None,
+            price=getattr(context, "current_price", None),
+            withheld_reason=withheld_trace["sector_engine_fallback_withheld"]["reason"],
+        )
+        if rescued is not None:
+            return rescued
         withheld["trace"] = withheld_trace
         return withheld
     missing = list(insufficient.get("missing_inputs") or [])
@@ -665,12 +818,16 @@ def _relative_multiples_cross_check(
 
 
 #: Múltiplos que entran en el rango de contraste, en orden de lectura.
-RANGE_MULTIPLES = ("ev_to_ebitda", "p_to_fcf", "ev_to_sales", "pe")
+#: ``pb`` entra porque es, junto al PER, el único múltiplo sobre lo
+#: atribuible que puede rescatar a un holding/banco/aseguradora cuando el
+#: titular del contraste es un múltiplo consolidado (ver _sector_fallback).
+RANGE_MULTIPLES = ("ev_to_ebitda", "p_to_fcf", "ev_to_sales", "pe", "pb")
 RANGE_MULTIPLE_LABELS = {
     "ev_to_ebitda": "EV/EBITDA",
     "p_to_fcf": "P/FCF",
     "ev_to_sales": "EV/Ventas",
     "pe": "PER",
+    "pb": "P/VC",
 }
 
 
@@ -1075,7 +1232,13 @@ class ValuationService:
         # tesis, la API y la UI las muestran etiquetadas, nunca como oficiales.
         provenance = getattr(getattr(context, "snapshot", None), "bridge_provenance", None) or {}
         if provenance:
-            result["estimated_inputs"] = [dict(item) for item in provenance.values()]
+            # Fusionar, no sustituir: la etiqueta de un valor inferido
+            # (valor_justo_inferido) no puede desaparecer por el puente.
+            existing = [dict(item) for item in result.get("estimated_inputs") or [] if isinstance(item, dict)]
+            seen = {str(item.get("metric")) for item in existing}
+            result["estimated_inputs"] = existing + [
+                dict(item) for item in provenance.values() if str(item.get("metric")) not in seen
+            ]
         result.setdefault("reverse_dcf", {})
         result.setdefault("sensitivity", {"rows": []})
         result.setdefault("moat", {})

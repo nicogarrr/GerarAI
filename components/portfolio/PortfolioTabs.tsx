@@ -351,11 +351,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     </Suspense>
                 ) : null}
 
-                {/* Resumen fijo encima de las pestañas:
-                    valor, rentabilidad, mayor peso y riesgo, visible en
-                    todas las pestañas. El detalle sigue en Resumen. */}
-                <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} />
-                {dailyDecision}
+                {/* La cabecera de cifras vive SOLO en Resumen: repetirla encima de las 8 pestañas (con sus N/D cuando falta historial/coste) era ruido en Posiciones, Movimientos… */}
 
                 {/* Tabs Navigation */}
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
@@ -424,6 +420,8 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                 {/* Tab: Resumen */}
                 <TabsContent value="resumen" className="mt-0">
+                    <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} />
+                    {dailyDecision}
                     {/* Métricas en fila */}
                     {summaryMetrics}
 

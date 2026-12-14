@@ -12,6 +12,7 @@ import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { intlLocale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { readableMissingReason } from '@/lib/research/missing-reason';
+import { ABSENCE_TOKEN } from '@/lib/absence';
 
 export type SummaryQuote = { symbol: string; price: number | null; currency: string | null; quantity?: number };
 
@@ -89,6 +90,22 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   const reach = baseRateReach(r.base_rate_check);
   // #5381: el backend explica el N/D de la tasa base (plazo no medido, divisa sin tipo oficial…); sin esta línea la tarjeta callaba.
   const reachMissing = r.status === 'ok' ? reverseBaseRateMissing(r.base_rate_check, locale === 'en' ? 'en' : 'es') : null;
+  // Sin valor justo, sin DCF inverso y sin Piotroski (ASTS/BN/RKLB/ONDS/
+  // KRKNF en la auditoría): la tarjeta entera era un «No evaluable» enorme
+  // con tres huecos y un desplegable. Una fila discreta con el guion de
+  // ausencia y el motivo plegado dice lo mismo sin ocupar media pantalla.
+  if (fair.value == null && margin === null && r.status !== 'ok' && p.score == null) {
+    return <article className="surface-card min-w-0 rounded-lg border border-gray-800 bg-surface-1 px-3 py-1.5" data-testid="valuation-card-empty">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <h3 className="min-w-0 text-base font-bold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
+        <p className="shrink-0 text-right" title={fair.reason ? readableMissingReason(valuationSummaryText(fair.reason, locale), locale) : undefined}>
+          <span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}</span>
+          <span className="text-base font-bold tabular-nums text-gray-500">{ABSENCE_TOKEN}</span>
+        </p>
+      </div>
+      {fair.reason ? <details className="text-sm text-gray-400"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{t('researchShared.valuationSummary.details')}</summary><p className="pb-2 leading-snug">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p></details> : null}
+    </article>;
+  }
   // Tarjeta compacta (screener, cartera, watchlist): cabecera con ticker y
   // margen en una fila y métricas en dos columnas. Antes cada métrica iba
   // apilada a text-xl/2xl con p-5 y space-y-4: una tarjeta ocupaba media

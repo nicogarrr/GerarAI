@@ -16,6 +16,7 @@ export const METRIC_LABELS: Record<string, string> = {
     market_cap: 'Capitalización bursátil',
     // Screener conectado (screener_context_metrics.py).
     margen_seguridad: 'Margen de seguridad (motor de valoración)',
+    valor_justo_inferido: 'valor justo inferido por múltiplos de comparables (confianza baja, supuestos a la vista)',
     tiene_tesis: 'Tiene tesis (1 = sí, 0 = no)',
     tesis_publicada: 'Tesis publicada (1 = sí, 0 = no)',
     nivel_dca: 'Nivel DCA (4 = 4X … 1 = 1X; −1/−2 = recorte)',
