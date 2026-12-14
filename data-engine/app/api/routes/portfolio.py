@@ -103,6 +103,7 @@ from app.services.portfolio_whatif_service import (
     WhatIfError,
     WhatIfModification,
 )
+from app.services.position_value import position_base_value
 from app.services.tax_report_service import (
     CASH_UNIT_QUANTITIES,
     ZERO_COST_REVIEW_LABEL,
@@ -118,7 +119,7 @@ from app.services.transaction_import_service import (
     TransactionImportService,
 )
 from app.services.twr_rebuild_service import TwrRebuildService
-from app.valuation.currency import canonical_currency_code, is_currency_code
+from app.valuation.currency import canonical_currency_code, is_currency_code, normalize_currency
 
 logger = logging.getLogger(__name__)
 
@@ -1361,6 +1362,12 @@ def positions(
         # nosemgrep: gerarai-money-none-to-zero -- comparacion booleana: None no es coste conocido, igual que 0
         has_cost = position.average_cost > 0 and (position.cost_basis_base or 0) > 0
         held = bool(position.valuation_hold_reason)
+        # Fuente unica P0: el valor en base de la fila es el canonico
+        # (position_base_value, el mismo del resumen Inicio/Cartera):
+        # derivable GBp/GBP o eur/EUR sin ledger entra con su valor, y una
+        # valoracion suspendida sale None como el resto de campos, no con
+        # su ultimo market_value_base crudo.
+        canonical_base = position_base_value(position)
         payloads.append(
             {
                 "ticker": company.ticker,
@@ -1404,9 +1411,7 @@ def positions(
                 else float(position.market_value)
             ),
             "market_value_base": (
-                float(position.market_value_base)
-                if position.market_value_base is not None
-                else None
+                float(canonical_base) if canonical_base is not None else None
             ),
             "cost_basis_native": (
                 float(position.cost_basis_native)
@@ -2801,8 +2806,9 @@ def portfolio_forecast(db: Session = Depends(get_db)) -> dict:
 
     Determinista (ningun numero lo escribe un LLM). Reglas de veracidad:
     - Solo tesis PUBLICADAS y modelos publicables (un draft no es vigente).
-    - Solo se suman valores en moneda base (market_value_base): sin
-      conversion la posicion es N/D y queda excluida, nunca suma silenciosa.
+    - Solo se suman valores en moneda base canonicos (position_base_value,
+      la misma regla que Inicio/Cartera): sin conversion la posicion es N/D
+      y queda excluida, nunca suma silenciosa.
     - Probabilidades validadas en [0, 1] y SIN renormalizar huecos: el
       esperado usa masa explicita y etiquetada.
     - Cada escenario agregado lleva su cobertura; covered_only divide por la
@@ -2846,7 +2852,12 @@ def portfolio_forecast(db: Session = Depends(get_db)) -> dict:
                 }
             )
             continue
-        if position.market_value_base is None:
+        # Canonico en la divisa principal de su base: GBp/GBP y eur/EUR sin
+        # ledger valen (conversion exacta), y eur+EUR ya no son «monedas
+        # mezcladas» por comparar el texto tal cual.
+        base_major = normalize_currency(position.base_currency)[0]
+        canonical = position_base_value(position, base_major) if base_major else None
+        if canonical is None:
             fx_excluded.append(
                 {
                     "ticker": company.ticker,
@@ -2858,8 +2869,12 @@ def portfolio_forecast(db: Session = Depends(get_db)) -> dict:
                 }
             )
             continue
-        valued.append((position, company, float(position.market_value_base)))
-    base_currencies = {position.base_currency for position, _, _ in valued if position.base_currency}
+        valued.append((position, company, float(canonical)))
+    base_currencies = {
+        normalize_currency(position.base_currency)[0]
+        for position, _, _ in valued
+        if position.base_currency
+    }
     if len(base_currencies) > 1:
         out = dict(empty)
         out["excluded"] = fx_excluded
