@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/lib/research/what-to-believe', () => ({ getWhatToBelieve: async () => null }));
 vi.mock('@/lib/research/fair-value', () => ({
     getCanonicalFairValue: async () => ({
