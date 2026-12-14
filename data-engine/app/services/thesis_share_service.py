@@ -156,7 +156,21 @@ def public_payload(db: Session, token: str) -> dict | None:
     if company_ccy is not None and normalize_currency(company_ccy)[1] != 1:
         company_ccy = listing_currency(company.ticker, company_ccy)
 
+    # Revision de la version enlazada: resultado y fecha. El actor queda en
+    # el registro interno; un enlace publico nunca lo expone.
+    from app.services.thesis_version_pin import review_by_version
+
+    review = review_by_version(db, [thesis.id], tenant_id=link.tenant_id).get(thesis.id)
     return {
+        "review": (
+            {
+                "version": thesis.version,
+                "result": review["result"],
+                "decided_at": review["decided_at"],
+            }
+            if review
+            else None
+        ),
         "company": {
             "name": company.name,
             "ticker": company.ticker,

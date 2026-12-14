@@ -92,7 +92,7 @@ def test_blocked_approve_leaves_no_event(start):
 
 def test_route_records_the_authenticated_user_not_the_body_actor():
     db, thesis = _thesis("final", user_id="user-autenticado")
-    result = approve_thesis("POOL", ThesisApproveRequest(decision="approved", actor="mallory"), db)
+    result = approve_thesis("POOL", ThesisApproveRequest(decision="approved", actor="mallory", thesis_version_id=thesis.id), db)
     assert result["status"] == "published"
     (event,) = _events(db)
     assert event.action == "thesis.approve"

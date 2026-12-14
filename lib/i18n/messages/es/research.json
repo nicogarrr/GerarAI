@@ -2038,7 +2038,24 @@
     "publishAnyway": "Publicar igualmente",
     "rejectEffect": "Rechazar la v{version} cambia su estado a rechazada y la retira de la Biblioteca.",
     "rejectAnyway": "Rechazar igualmente",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "staleVersion": "Entró una versión nueva mientras revisabas esta: no se publicó nada. Revisa la versión actual antes de decidir."
+  },
+  "thesisChangePreview": {
+    "title": "Qué cambió desde la v{version} publicada",
+    "notRecorded": "Sin foto de datos oficiales registrada para esta versión: no se puede comparar sin reconstruirla, así que no se afirma que no haya cambios.",
+    "noChanges": "Sin cambios en los datos oficiales reportados desde que se generó la versión publicada.",
+    "material": "Hay cambios materiales en datos oficiales: regenerar puede cambiar la tesis.",
+    "kind": {
+      "value": "{metric} ({period}, {source}): {before} → {after}",
+      "period": "{metric}: periodo nuevo {after} (la publicada usaba {before}, {source})",
+      "source": "{metric} ({period}): misma cifra, fuente oficial distinta ({before} → {after})"
+    },
+    "affectedClaims": "{count} afirmaciones afectadas",
+    "staleClaims": "{count} obsoletas"
+  },
+  "thesisHistory": {
+    "review": "Revisión v{version}: {result} · {date}"
   },
   "thesisHumanInput": {
     "ambiguous": "Formato de número ambiguo: usa la coma para los decimales y el punto para los miles (ej. 1.234,56).",
@@ -2307,7 +2324,8 @@
     "markdown": "Descargar Markdown",
     "pdfDraftLabel": "Descargar PDF (borrador v{version})",
     "pdfDraftTitle": "PDF de la v{version} en borrador, sin veredicto ni cifras.",
-    "print": "Imprimir"
+    "print": "Imprimir",
+    "package": "Paquete verificable v{version} (ZIP)"
   },
   "thesisAudio": {
     "group": "Escuchar la tesis",

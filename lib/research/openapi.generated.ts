@@ -8418,14 +8418,14 @@ export interface paths {
         put?: never;
         /**
          * Approve Thesis
-         * @description Aprueba o rechaza la ultima tesis persistida del ticker.
+         * @description Aprueba o rechaza la version exacta que la UI estaba viendo.
          *
-         *     Transicion de estado honesta sobre lo persistido (status + updated_at);
-         *     el actor se registra en el log y se devuelve en la respuesta, pero hoy
-         *     no existe columna de actor en thesis_versions: la auditoria por actor
-         *     queda documentada como trabajo futuro. La aprobacion automatica por
-         *     Telegram (TELEGRAM_APPROVAL_ENABLED) tampoco esta cableada a este
-         *     endpoint: solo la pulsacion manual en la UI cambia el estado.
+         *     El cuerpo trae el id de esa version y la transicion lo comprueba: si
+         *     entre abrirla y confirmar entro una version nueva, la vista quedo
+         *     superada y se devuelve 409 sin publicar otra version ni registrar
+         *     auditoria de aprobacion. Hay que revisar la nueva y confirmar sobre
+         *     ella. El actor de la auditoria es el principal autenticado, nunca el
+         *     cuerpo.
          */
         post: operations["approve_thesis_api_thesis__ticker__approve_post"];
         delete?: never;
@@ -8481,6 +8481,31 @@ export interface paths {
          *     error. ``?version=N`` consulta una version concreta (404 si no existe).
          */
         get: operations["thesis_audio_status_api_thesis__ticker__audio_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/thesis/{ticker}/change-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thesis Change Preview
+         * @description «Que cambio y por que» frente a la publicada, antes de regenerar.
+         *
+         *     Compara la foto de hechos oficiales de la version publicada con los
+         *     hechos oficiales vivos (valor/periodo/fuente) y lista las afirmaciones
+         *     afectadas u obsoletas. Determinista, sin LLM. Sin foto registrada lo
+         *     declara; no reconstruye la base con datos actuales.
+         */
+        get: operations["thesis_change_preview_api_thesis__ticker__change_preview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8682,9 +8707,9 @@ export interface paths {
          * Thesis History
          * @description Historial de versiones/aprobaciones: que cambio, cuando y con que resultado.
          *
-         *     Solo lectura de lo persistido (versions + diffs). El "quien" no se
-         *     registra hoy: el historial muestra estado, fecha y resumen del cambio,
-         *     sin inventar actores.
+         *     Solo lectura de lo persistido (versions + diffs + auditoria de la
+         *     decision). La revision muestra version, resultado y fecha; el actor
+         *     queda en el registro interno y no sale ni aqui ni en enlaces publicos.
          */
         get: operations["thesis_history_api_thesis__ticker__history_get"];
         put?: never;
@@ -8916,6 +8941,30 @@ export interface paths {
         };
         /** Thesis Versions */
         get: operations["thesis_versions_api_thesis__ticker__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/thesis/{ticker}/versions/{thesis_version_id}/package.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thesis Version Package
+         * @description Paquete privado verificable fijado a una version publicada.
+         *
+         *     Solo la version pedida y solo del tenant de la sesion: otro usuario
+         *     recibe 404, igual que si no existiera. ZIP determinista con manifiesto
+         *     SHA-256 (ver obsidian_export.build_version_package_zip).
+         */
+        get: operations["thesis_version_package_api_thesis__ticker__versions__thesis_version_id__package_zip_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19090,6 +19139,8 @@ export interface components {
              * @enum {string}
              */
             decision: "approved" | "rejected";
+            /** Thesis Version Id */
+            thesis_version_id: number;
         };
         /** ThesisAudioStatusOut */
         ThesisAudioStatusOut: {
@@ -19200,6 +19251,63 @@ export interface components {
              */
             updated_at: string;
         };
+        /** ThesisChangePreviewChangeOut */
+        ThesisChangePreviewChangeOut: {
+            /** Affected Claim Ids */
+            affected_claim_ids: number[];
+            /** After */
+            after: number | string | null;
+            /** Before */
+            before: number | string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "value" | "period" | "source";
+            /** Material */
+            material: boolean;
+            /** Metric */
+            metric: string;
+            /** Period */
+            period: string;
+            /** Source Type */
+            source_type: string;
+            /** Stale Claim Ids */
+            stale_claim_ids: number[];
+            /** Unit */
+            unit: string;
+        };
+        /** ThesisChangePreviewClaimOut */
+        ThesisChangePreviewClaimOut: {
+            /** Id */
+            id: number;
+            /** Stale */
+            stale: boolean;
+            /** Statement */
+            statement: string;
+        };
+        /**
+         * ThesisChangePreviewOut
+         * @description «Que cambio y por que» frente a la publicada, antes de regenerar.
+         */
+        ThesisChangePreviewOut: {
+            /** Affected Claims */
+            affected_claims: components["schemas"]["ThesisChangePreviewClaimOut"][];
+            /** Baseline */
+            baseline: string;
+            /** Changes */
+            changes: components["schemas"]["ThesisChangePreviewChangeOut"][];
+            /** Data Type */
+            data_type: string;
+            /** Material Change */
+            material_change: boolean;
+            /** Published Version */
+            published_version: number | null;
+            /** Published Version Id */
+            published_version_id: number | null;
+            /** Ticker */
+            ticker: string;
+        };
         /**
          * ThesisCoverageOut
          * @description Cobertura agregada de tesis de los valores seguidos (visible al entrar).
@@ -19286,6 +19394,7 @@ export interface components {
             rating: string;
             /** Red Team Score */
             red_team_score: number;
+            review?: components["schemas"]["ThesisReviewOut"] | null;
             /** Status */
             status: string;
             /** Updated At */
@@ -19531,6 +19640,18 @@ export interface components {
             valuation_withheld_reason?: string | null;
             /** Version */
             version: number;
+        };
+        /**
+         * ThesisReviewOut
+         * @description Decision registrada sobre una version: resultado y fecha, sin actor.
+         */
+        ThesisReviewOut: {
+            /** Decided At */
+            decided_at: string;
+            /** Result */
+            result: string;
+            /** Via */
+            via: string;
         };
         /** ThesisSectionCreate */
         ThesisSectionCreate: {
@@ -42365,6 +42486,50 @@ export interface operations {
             };
         };
     };
+    thesis_change_preview_api_thesis__ticker__change_preview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThesisChangePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     thesis_comment_create_api_thesis__ticker__comment_post: {
         parameters: {
             query?: never;
@@ -43459,6 +43624,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThesisOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thesis_version_package_api_thesis__ticker__versions__thesis_version_id__package_zip_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+                thesis_version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

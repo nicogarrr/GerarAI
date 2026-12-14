@@ -725,6 +725,7 @@ const EMPTY_VIEW_DATA: { [K in keyof ViewWorkspaces]: ViewWorkspaces[K] } = {
     claims: [],
     sections: [],
     historyDetail: { count: 0, history: [] },
+    changePreview: null,
     partial: true,
     errors: [],
     scenarios: null,
@@ -1541,6 +1542,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {data.thesis?.shared ? null : (
           <ThesisApproveButton
             ticker={ticker}
+            thesisVersionId={data.thesis?.id ?? null}
             disabled={data.history.length === 0}
             latestStatus={data.thesis?.status ?? null}
             latestVersion={data.thesis?.version ?? null}
@@ -1560,6 +1562,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           )}
           <ThesisExportMenu
             hasPublished={data.historyDetail.history.some((entry) => entry.status === 'published')}
+            publishedVersionId={data.historyDetail.history.filter((entry) => entry.status === 'published').reduce<{ id: number; version: number } | null>((a, entry) => (a === null || entry.version > a.version ? entry : a), null)?.id ?? null}
+            publishedVersion={data.historyDetail.history.filter((entry) => entry.status === 'published').reduce<number | null>((a, entry) => (a === null ? entry.version : Math.max(a, entry.version)), null)}
             latestDraftVersion={data.historyDetail.history.filter((entry) => entry.status !== 'published').map((entry) => entry.version).reduce((a, b) => Math.max(a, b), 0) || null}
             sharedPublishedVersion={data.thesis?.shared && data.thesis.status === 'published' ? data.thesis.version : null}
             ticker={ticker}
@@ -1579,6 +1583,47 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.history.length })}</Badge>
           <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>
         </div>
+        {data.changePreview && data.changePreview.baseline !== 'no_published' ? (
+          <section aria-label={t('research.thesisChangePreview.title')} className="rounded-lg border border-gray-800 bg-surface-2/40 p-4">
+            <h3 className="text-sm font-semibold text-gray-100">
+              {t('research.thesisChangePreview.title', { version: data.changePreview.published_version ?? '?' })}
+            </h3>
+            {data.changePreview.baseline === 'not_recorded' ? (
+              <p className="mt-1 text-sm text-gray-400">{t('research.thesisChangePreview.notRecorded')}</p>
+            ) : data.changePreview.changes.length === 0 ? (
+              <p className="mt-1 text-sm text-gray-400">{t('research.thesisChangePreview.noChanges')}</p>
+            ) : (
+              <>
+                {data.changePreview.material_change ? (
+                  <p className="mt-1 text-sm font-medium text-gray-100" role="alert">{t('research.thesisChangePreview.material')}</p>
+                ) : null}
+                <ul className="mt-2 space-y-1 text-sm text-gray-300">
+                  {data.changePreview.changes.map((change) => (
+                    <li key={`${change.kind}-${change.metric}-${change.period}-${change.unit}`}>
+                      {t(change.kind === 'value'
+                        ? 'research.thesisChangePreview.kind.value'
+                        : change.kind === 'period'
+                          ? 'research.thesisChangePreview.kind.period'
+                          : 'research.thesisChangePreview.kind.source', {
+                        metric: metricLabel(change.metric, locale),
+                        period: change.period,
+                        before: typeof change.before === 'number' ? fmt.formatNumber(change.before) : String(change.before ?? ''),
+                        after: typeof change.after === 'number' ? fmt.formatNumber(change.after) : String(change.after ?? ''),
+                        source: change.source_type,
+                      })}
+                      {change.affected_claim_ids.length > 0
+                        ? ` · ${t('research.thesisChangePreview.affectedClaims', { count: change.affected_claim_ids.length })}`
+                        : ''}
+                      {change.stale_claim_ids.length > 0
+                        ? ` · ${t('research.thesisChangePreview.staleClaims', { count: change.stale_claim_ids.length })}`
+                        : ''}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        ) : null}
         <ThesisAudioPlayer
           sharedPublishedVersion={data.thesis?.shared && data.thesis.status === 'published' ? data.thesis.version : null}
           ticker={ticker}
@@ -1698,6 +1743,15 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                                   price: fmt.formatPrice(entry.valuation.current_price, entry.valuation.currency ?? undefined),
                                 })}`
                               : ''}
+                          </p>
+                        ) : null}
+                        {entry.review ? (
+                          <p className="mt-2 text-xs tabular-nums text-gray-500">
+                            {t('research.thesisHistory.review', {
+                              version: entry.version,
+                              result: label(entry.review.result, t, locale),
+                              date: fmt.formatUserDateTime(entry.review.decided_at),
+                            })}
                           </p>
                         ) : null}
                         {entry.diff ? (

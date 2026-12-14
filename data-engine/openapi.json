@@ -28909,10 +28909,16 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "thesis_version_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Thesis Version Id",
+            "type": "integer"
           }
         },
         "required": [
-          "decision"
+          "decision",
+          "thesis_version_id"
         ],
         "title": "ThesisApproveRequest",
         "type": "object"
@@ -29222,6 +29228,193 @@
         "title": "ThesisChangeOut",
         "type": "object"
       },
+      "ThesisChangePreviewChangeOut": {
+        "properties": {
+          "affected_claim_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Affected Claim Ids",
+            "type": "array"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "kind": {
+            "enum": [
+              "value",
+              "period",
+              "source"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "material": {
+            "title": "Material",
+            "type": "boolean"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "stale_claim_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Stale Claim Ids",
+            "type": "array"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "metric",
+          "period",
+          "unit",
+          "source_type",
+          "before",
+          "after",
+          "material",
+          "affected_claim_ids",
+          "stale_claim_ids"
+        ],
+        "title": "ThesisChangePreviewChangeOut",
+        "type": "object"
+      },
+      "ThesisChangePreviewClaimOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "statement",
+          "stale"
+        ],
+        "title": "ThesisChangePreviewClaimOut",
+        "type": "object"
+      },
+      "ThesisChangePreviewOut": {
+        "description": "\u00abQue cambio y por que\u00bb frente a la publicada, antes de regenerar.",
+        "properties": {
+          "affected_claims": {
+            "items": {
+              "$ref": "#/components/schemas/ThesisChangePreviewClaimOut"
+            },
+            "title": "Affected Claims",
+            "type": "array"
+          },
+          "baseline": {
+            "title": "Baseline",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ThesisChangePreviewChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "data_type": {
+            "title": "Data Type",
+            "type": "string"
+          },
+          "material_change": {
+            "title": "Material Change",
+            "type": "boolean"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version"
+          },
+          "published_version_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Id"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "data_type",
+          "published_version_id",
+          "published_version",
+          "baseline",
+          "material_change",
+          "changes",
+          "affected_claims"
+        ],
+        "title": "ThesisChangePreviewOut",
+        "type": "object"
+      },
       "ThesisCoverageOut": {
         "description": "Cobertura agregada de tesis de los valores seguidos (visible al entrar).",
         "properties": {
@@ -29455,6 +29648,16 @@
           "red_team_score": {
             "title": "Red Team Score",
             "type": "integer"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThesisReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "title": "Status",
@@ -30347,6 +30550,30 @@
           "created_at"
         ],
         "title": "ThesisOut",
+        "type": "object"
+      },
+      "ThesisReviewOut": {
+        "description": "Decision registrada sobre una version: resultado y fecha, sin actor.",
+        "properties": {
+          "decided_at": {
+            "title": "Decided At",
+            "type": "string"
+          },
+          "result": {
+            "title": "Result",
+            "type": "string"
+          },
+          "via": {
+            "title": "Via",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "decided_at",
+          "via"
+        ],
+        "title": "ThesisReviewOut",
         "type": "object"
       },
       "ThesisSectionCreate": {
@@ -145244,7 +145471,7 @@
     },
     "/api/thesis/{ticker}/approve": {
       "post": {
-        "description": "Aprueba o rechaza la ultima tesis persistida del ticker.\n\nTransicion de estado honesta sobre lo persistido (status + updated_at);\nel actor se registra en el log y se devuelve en la respuesta, pero hoy\nno existe columna de actor en thesis_versions: la auditoria por actor\nqueda documentada como trabajo futuro. La aprobacion automatica por\nTelegram (TELEGRAM_APPROVAL_ENABLED) tampoco esta cableada a este\nendpoint: solo la pulsacion manual en la UI cambia el estado.",
+        "description": "Aprueba o rechaza la version exacta que la UI estaba viendo.\n\nEl cuerpo trae el id de esa version y la transicion lo comprueba: si\nentre abrirla y confirmar entro una version nueva, la vista quedo\nsuperada y se devuelve 409 sin publicar otra version ni registrar\nauditoria de aprobacion. Hay que revisar la nueva y confirmar sobre\nella. El actor de la auditoria es el principal autenticado, nunca el\ncuerpo.",
         "operationId": "approve_thesis_api_thesis__ticker__approve_post",
         "parameters": [
           {
@@ -146238,6 +146465,241 @@
           }
         },
         "summary": "Thesis Audio Status",
+        "tags": [
+          "thesis"
+        ]
+      }
+    },
+    "/api/thesis/{ticker}/change-preview": {
+      "get": {
+        "description": "\u00abQue cambio y por que\u00bb frente a la publicada, antes de regenerar.\n\nCompara la foto de hechos oficiales de la version publicada con los\nhechos oficiales vivos (valor/periodo/fuente) y lista las afirmaciones\nafectadas u obsoletas. Determinista, sin LLM. Sin foto registrada lo\ndeclara; no reconstruye la base con datos actuales.",
+        "operationId": "thesis_change_preview_api_thesis__ticker__change_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThesisChangePreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Thesis Change Preview",
         "tags": [
           "thesis"
         ]
@@ -148878,7 +149340,7 @@
     },
     "/api/thesis/{ticker}/history": {
       "get": {
-        "description": "Historial de versiones/aprobaciones: que cambio, cuando y con que resultado.\n\nSolo lectura de lo persistido (versions + diffs). El \"quien\" no se\nregistra hoy: el historial muestra estado, fecha y resumen del cambio,\nsin inventar actores.",
+        "description": "Historial de versiones/aprobaciones: que cambio, cuando y con que resultado.\n\nSolo lectura de lo persistido (versions + diffs + auditoria de la\ndecision). La revision muestra version, resultado y fecha; el actor\nqueda en el registro interno y no sale ni aqui ni en enlaces publicos.",
         "operationId": "thesis_history_api_thesis__ticker__history_get",
         "parameters": [
           {
@@ -152001,6 +152463,248 @@
           }
         },
         "summary": "Thesis Versions",
+        "tags": [
+          "thesis"
+        ]
+      }
+    },
+    "/api/thesis/{ticker}/versions/{thesis_version_id}/package.zip": {
+      "get": {
+        "description": "Paquete privado verificable fijado a una version publicada.\n\nSolo la version pedida y solo del tenant de la sesion: otro usuario\nrecibe 404, igual que si no existiera. ZIP determinista con manifiesto\nSHA-256 (ver obsidian_export.build_version_package_zip).",
+        "operationId": "thesis_version_package_api_thesis__ticker__versions__thesis_version_id__package_zip_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "thesis_version_id",
+            "required": true,
+            "schema": {
+              "title": "Thesis Version Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Thesis Version Package",
         "tags": [
           "thesis"
         ]

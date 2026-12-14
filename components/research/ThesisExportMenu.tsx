@@ -1,7 +1,7 @@
 "use client";
 
 import { useT } from "@/lib/i18n/client";
-import { BookOpen, FileDown, FileText } from "lucide-react";
+import { BookOpen, FileDown, FileText, PackageCheck } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -19,12 +19,17 @@ import {
 export default function ThesisExportMenu({
   ticker,
   hasPublished,
+  publishedVersionId = null,
+  publishedVersion = null,
   latestDraftVersion = null,
   sharedPublishedVersion = null,
 }: {
   ticker: string;
   /** Sin versión publicada solo se ofrece el PDF del borrador. */
   hasPublished: boolean;
+  /** Id exacto de la versión publicada: el paquete verificable va fijado a ella. */
+  publishedVersionId?: number | null;
+  publishedVersion?: number | null;
   /** Versión más reciente en borrador, para nombrarla en la explicación. */
   latestDraftVersion?: number | null;
   /** Versión publicada que se ve pero es de OTRO workspace (solo lectura). */
@@ -85,6 +90,14 @@ export default function ThesisExportMenu({
             {t('research.thesisExport.markdown')}
           </a>
         </DropdownMenuItem>
+        {publishedVersionId !== null && !sharedNote ? (
+          <DropdownMenuItem asChild className="min-h-[44px] sm:min-h-0">
+            <a href={`/api/thesis/${encoded}/versions/${publishedVersionId}/package.zip`} download>
+              <PackageCheck className="mr-2 h-4 w-4" />
+              {t('research.thesisExport.package', { version: publishedVersion ?? '?' })}
+            </a>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
     </>

@@ -114,7 +114,7 @@ def test_cross_tenant_approve_and_reject_404_owner_row_untouched(monkeypatch):
             "uB",
             "POST",
             f"/api/thesis/{ticker}/approve",
-            json_body={"decision": decision, "actor": "mallory"},
+            json_body={"decision": decision, "actor": "mallory", "thesis_version_id": thesis_id},
         )
         assert res.status_code == 404, res.text
         assert res.json()["detail"] == "No thesis for ticker"
@@ -145,7 +145,7 @@ def test_owner_approves_own_thesis_control(monkeypatch):
         "uA",
         "POST",
         f"/api/thesis/{ticker}/approve",
-        json_body={"decision": "approved"},
+        json_body={"decision": "approved", "thesis_version_id": thesis_id},
     )
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "published"

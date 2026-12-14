@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import re
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 def _yaml(value: str) -> str:
@@ -316,3 +318,131 @@ def build_obsidian_vault(
             for name, note in zip(filenames, notes, strict=True):
                 archive.writestr(f"{folder}/{name}.md", _render_thesis_note(ticker, note))
     return output.getvalue()
+
+
+# --- Paquete privado fijado a una version publicada -------------------------
+# Reutiliza la nota Obsidian de UNA version y anade el conjunto estructurado
+# (afirmaciones, fuentes, comprobaciones, revision) con manifiesto SHA-256.
+# Zip determinista (fecha fija, orden fijo, JSON canonico): anadir una fuente
+# en v13 no altera ni un byte del paquete de v12. El manifiesto confirma
+# integridad de bytes, no veracidad de las afirmaciones.
+
+PACKAGE_MANIFEST = "manifest.json"
+_ZIP_DATE = (1980, 1, 1, 0, 0, 0)
+
+
+def _canonical_json(payload: object) -> bytes:
+    return (
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    ).encode()
+
+
+def build_version_package_zip(
+    ticker: str,
+    note: Note,
+    *,
+    thesis_version_id: int,
+    claims: list[dict],
+    sources: list[dict],
+    checks: dict,
+    review: dict,
+) -> bytes:
+    """ZIP privado de una sola version: nota + estructurado + manifiesto."""
+    if not _TICKER_PATTERN.fullmatch(ticker):
+        raise ValueError("Ticker inválido")
+    folder = f"GerarAI/{ticker}"
+    files: dict[str, bytes] = {
+        f"{folder}/Tesis {ticker} v{note.version}.md": _render_thesis_note(
+            ticker, note
+        ).encode(),
+        f"{folder}/claims.json": _canonical_json(
+            {"thesis_version_id": thesis_version_id, "version": note.version,
+             "claims": claims}
+        ),
+        f"{folder}/sources.json": _canonical_json(
+            {"thesis_version_id": thesis_version_id, "version": note.version,
+             "sources": sources}
+        ),
+        f"{folder}/checks.json": _canonical_json(
+            {"thesis_version_id": thesis_version_id, "version": note.version,
+             "checks": checks, "review": review}
+        ),
+        f"{folder}/README.md": (
+            f"# Paquete de la tesis {ticker} v{note.version}\n\n"
+            "Paquete privado fijado a esta version publicada. "
+            "`manifest.json` lista el SHA-256 de cada archivo incluido; "
+            "verifica con `sha256sum` tras descomprimir. El hash confirma "
+            "integridad de bytes, no la veracidad de las afirmaciones. "
+            "Las fuentes restringidas viajan solo como referencia "
+            "(URL/identificador), sin extracto.\n\n"
+            f"{_DISCLAIMER}\n"
+        ).encode(),
+    }
+    manifest = {
+        "format": "gerarai-thesis-version-package.v1",
+        "ticker": ticker,
+        "thesis_version_id": thesis_version_id,
+        "version": note.version,
+        "status": note.status,
+        "version_date": note.date or "no registrada",
+        "hash_algorithm": "sha256",
+        "files": [
+            {
+                "path": path,
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "bytes": len(content),
+            }
+            for path, content in sorted(files.items())
+        ],
+        "referenced_sources": [
+            {"source_id": source.get("source_id"), "url": source.get("url")}
+            for source in sources
+            if not source.get("excerpt")
+        ],
+    }
+    files[f"{folder}/{PACKAGE_MANIFEST}"] = _canonical_json(manifest)
+    output = io.BytesIO()
+    with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+        for path in sorted(files):
+            info = ZipInfo(path, date_time=_ZIP_DATE)
+            info.compress_type = ZIP_DEFLATED
+            info.external_attr = 0o600 << 16
+            archive.writestr(info, files[path])
+    return output.getvalue()
+
+
+def verify_version_package(content: bytes) -> list[str]:
+    """Errores de integridad del paquete; [] si el manifiesto cuadra.
+
+    Cambiar un archivo, anadir uno no listado o quitar uno listado rompe la
+    verificacion. No afirma nada sobre la veracidad del contenido.
+    """
+    try:
+        archive = ZipFile(io.BytesIO(content))
+    except Exception:  # noqa: BLE001 - zip ilegible = paquete no verificable
+        return ["zip_unreadable"]
+    names = [name for name in archive.namelist() if not name.endswith("/")]
+    manifest_names = [n for n in names if n.endswith(f"/{PACKAGE_MANIFEST}")]
+    if len(manifest_names) != 1:
+        return ["manifest_missing"]
+    try:
+        manifest = json.loads(archive.read(manifest_names[0]))
+        listed = {entry["path"]: entry for entry in manifest["files"]}
+    except Exception:  # noqa: BLE001
+        return ["manifest_unreadable"]
+    errors = []
+    for path, entry in listed.items():
+        if path not in names:
+            errors.append(f"missing:{path}")
+            continue
+        data = archive.read(path)
+        if hashlib.sha256(data).hexdigest() != entry.get("sha256"):
+            errors.append(f"hash_mismatch:{path}")
+        if len(data) != entry.get("bytes"):
+            errors.append(f"size_mismatch:{path}")
+    errors.extend(
+        f"unlisted:{name}"
+        for name in names
+        if name not in listed and name != manifest_names[0]
+    )
+    return errors

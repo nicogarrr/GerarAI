@@ -32,6 +32,7 @@ const NON_APPROVABLE = {
  */
 export default function ThesisApproveButton({
     ticker,
+    thesisVersionId = null,
     disabled = false,
     latestStatus = null,
     latestVersion = null,
@@ -39,6 +40,8 @@ export default function ThesisApproveButton({
     olderPublishedVersion = null,
 }: {
     ticker: string;
+    /** Id de la version mostrada: la decision recae sobre ella, no sobre «la ultima». */
+    thesisVersionId?: number | null;
     /** Sin versiones de tesis no hay nada que aprobar/rechazar (B17). */
     disabled?: boolean;
     /** Estado de la ultima version; gobierna si "Aprobar" tiene sentido. */
@@ -58,7 +61,7 @@ export default function ThesisApproveButton({
     const alreadyPublished = latestStatus === 'published';
     const notApprovableKey = latestStatus && Object.hasOwn(NON_APPROVABLE, latestStatus) ? NON_APPROVABLE[latestStatus as keyof typeof NON_APPROVABLE] : undefined;
     const notApprovableReason = notApprovableKey ? t(notApprovableKey) : undefined;
-    const approveBlocked = disabled || alreadyPublished || notApprovableReason !== undefined;
+    const approveBlocked = disabled || thesisVersionId === null || alreadyPublished || notApprovableReason !== undefined;
     // Con la version ya publicada el estado lo dice el propio boton
     // («Publicada vX»): una leyenda al lado repetiria lo mismo.
     const blockNote = disabled
@@ -85,7 +88,8 @@ export default function ThesisApproveButton({
         setConfirming(null);
         setPending(decision);
         try {
-            const result = await approveThesis(ticker, decision);
+            if (thesisVersionId === null) return;
+            const result = await approveThesis(ticker, decision, thesisVersionId);
             if (result.decision === 'approved') {
                 const sync = result.knowledge_sync?.status;
                 if (sync === 'indexed') {
@@ -112,7 +116,15 @@ export default function ThesisApproveButton({
             preserveScrollPosition(() => router.refresh());
         } catch (exc) {
             if (isNextRedirectError(exc)) throw exc;
-            showErrorToast(exc, { onRetry: () => decide(decision, true) });
+            // 409 de version superada: entro una version nueva tras abrir
+            // esta. No se publico nada; se avisa y se refresca para revisar
+            // la actual antes de decidir.
+            if (exc instanceof Error && exc.message.includes('is stale')) {
+                toast.warning(t('research.thesisApprove.staleVersion'));
+                preserveScrollPosition(() => router.refresh());
+            } else {
+                showErrorToast(exc, { onRetry: () => decide(decision, true) });
+            }
         } finally {
             setPending(null);
         }
@@ -147,7 +159,7 @@ export default function ThesisApproveButton({
                 size="sm"
                 variant="outline"
                 onClick={() => decide('rejected')}
-                disabled={disabled || pending !== null}
+                disabled={disabled || thesisVersionId === null || pending !== null}
                 aria-busy={pending !== null}
             >
                 <XCircle aria-hidden="true" className="mr-2 h-4 w-4" />

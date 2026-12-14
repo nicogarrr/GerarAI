@@ -1907,6 +1907,41 @@ class ThesisVersion(TenantOwnedMixin, Base, TimestampMixin):
     company: Mapped[Company] = relationship(back_populates="thesis_versions")
 
 
+class ThesisOfficialFactSnapshot(TenantOwnedMixin, Base, TimestampMixin):
+    """Foto de los hechos oficiales reportados al generar una version.
+
+    Es la base de «que cambio y por que» antes de regenerar: sin esta foto
+    (versiones anteriores) la vista previa declara «no registrada» y no
+    reconstruye la base con datos actuales. Solo un tipo de dato oficial:
+    FinancialFact reportado de SEC/ESEF/CNMV.
+    """
+
+    __tablename__ = "thesis_official_fact_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "thesis_version_id", "metric", "period", "unit", "source_type",
+            name="uq_thesis_fact_snapshot_key",
+        ),
+        Index("ix_thesis_fact_snapshot_version", "thesis_version_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    thesis_version_id: Mapped[int] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="CASCADE"), index=True
+    )
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    metric: Mapped[str] = mapped_column(String(120))
+    period: Mapped[str] = mapped_column(String(40))
+    unit: Mapped[str] = mapped_column(String(40))
+    value: Mapped[Decimal] = mapped_column(Numeric(24, 6))
+    source_type: Mapped[str] = mapped_column(String(80))
+    source_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    accession_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    filed: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
 class ThesisDiff(TenantOwnedMixin, Base, TimestampMixin):
     __tablename__ = "thesis_diffs"
 

@@ -18,6 +18,7 @@ from app.models import Claim, ClaimEvidence, ThesisDiff, ThesisSection, ThesisVe
 from app.schemas import ThesisGenerateRequest, ThesisGraphOut, ThesisOut
 from app.schemas.api import (
     ThesisAudioStatusOut,
+    ThesisChangePreviewOut,
     ThesisHistoryOut,
     ThesisJobStatusOut,
     ThesisLatestJobOut,
@@ -52,6 +53,11 @@ from app.services.thesis_service import (
     engine_stale,
     latest_inputs_provenance,
     latest_missing_inputs,
+)
+from app.services.thesis_version_pin import (
+    build_version_package,
+    change_preview,
+    review_by_version,
 )
 
 router = APIRouter()
@@ -669,9 +675,9 @@ def thesis_versions(
 def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
     """Historial de versiones/aprobaciones: que cambio, cuando y con que resultado.
 
-    Solo lectura de lo persistido (versions + diffs). El "quien" no se
-    registra hoy: el historial muestra estado, fecha y resumen del cambio,
-    sin inventar actores.
+    Solo lectura de lo persistido (versions + diffs + auditoria de la
+    decision). La revision muestra version, resultado y fecha; el actor
+    queda en el registro interno y no sale ni aqui ni en enlaces publicos.
     """
     company = resolve_company(db, ticker)
     if not company:
@@ -703,6 +709,7 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
     # puerta de publicación no borra la cifra histórica (sin ella no hay
     # histórico que explicar), pero viaja como withheld_reason para que la
     # ficha la rotule archivada cuando el modelo vigente no la respalda.
+    reviews = review_by_version(db, [v.id for v in versions])
     withheld = thesis_withheld_reasons(db, versions + [
         v for v in previous_by_id.values() if v is not None
     ])
@@ -753,6 +760,7 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
                     "withheld_reason": reason,
                 },
                 "diff": diff_payload,
+                "review": reviews.get(version.id),
             }
         )
     latest_at = versions[0].created_at.isoformat() if versions else None
@@ -1124,6 +1132,9 @@ async def debate_thesis_endpoint(ticker: str, db: Session = Depends(get_db)) -> 
 
 class ThesisApproveRequest(BaseModel):
     decision: Literal["approved", "rejected"]
+    # Version exacta que la UI estaba mostrando: sin ella no hay aprobacion
+    # (422), nunca se sustituye por «la ultima que exista al llegar».
+    thesis_version_id: int = Field(gt=0)
     actor: str = Field(default="user", min_length=1, max_length=160)
 
 
@@ -1190,28 +1201,40 @@ def set_invalidation_rules(
 
 @router.post("/{ticker}/approve")
 def approve_thesis(ticker: str, payload: ThesisApproveRequest, db: Session = Depends(get_db)) -> dict:
-    """Aprueba o rechaza la ultima tesis persistida del ticker.
+    """Aprueba o rechaza la version exacta que la UI estaba viendo.
 
-    Transicion de estado honesta sobre lo persistido (status + updated_at);
-    el actor se registra en el log y se devuelve en la respuesta, pero hoy
-    no existe columna de actor en thesis_versions: la auditoria por actor
-    queda documentada como trabajo futuro. La aprobacion automatica por
-    Telegram (TELEGRAM_APPROVAL_ENABLED) tampoco esta cableada a este
-    endpoint: solo la pulsacion manual en la UI cambia el estado.
+    El cuerpo trae el id de esa version y la transicion lo comprueba: si
+    entre abrirla y confirmar entro una version nueva, la vista quedo
+    superada y se devuelve 409 sin publicar otra version ni registrar
+    auditoria de aprobacion. Hay que revisar la nueva y confirmar sobre
+    ella. El actor de la auditoria es el principal autenticado, nunca el
+    cuerpo.
     """
     company = resolve_company(db, ticker)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
-    thesis = (
-        db.scalar(
-            select(ThesisVersion)
-            .where(ThesisVersion.company_id == company.id)
-            .order_by(desc(ThesisVersion.version))
-            .limit(1)
+    thesis = db.scalar(
+        select(ThesisVersion).where(
+            ThesisVersion.id == payload.thesis_version_id,
+            ThesisVersion.company_id == company.id,
         )
     )
     if thesis is None:
         raise HTTPException(status_code=404, detail="No thesis for ticker")
+    latest = db.scalar(
+        select(ThesisVersion)
+        .where(ThesisVersion.company_id == company.id)
+        .order_by(desc(ThesisVersion.version))
+        .limit(1)
+    )
+    if latest is not None and latest.id != thesis.id:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"thesis v{thesis.version} is stale: v{latest.version} exists. "
+                "Review the current version before deciding."
+            ),
+        )
     # Delegate to the same transition function the Telegram poller uses. The
     # route used to assign `thesis.status = payload.decision` directly, with no
     # state check and a different vocabulary, so an `insufficient_data` or
@@ -1256,6 +1279,60 @@ def approve_thesis(ticker: str, payload: ThesisApproveRequest, db: Session = Dep
             note="Transicion de estado manual; sin aprobacion automatica por Telegram.",
         ),
     }
+
+
+@router.get("/{ticker}/change-preview", response_model=ThesisChangePreviewOut)
+def thesis_change_preview(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """«Que cambio y por que» frente a la publicada, antes de regenerar.
+
+    Compara la foto de hechos oficiales de la version publicada con los
+    hechos oficiales vivos (valor/periodo/fuente) y lista las afirmaciones
+    afectadas u obsoletas. Determinista, sin LLM. Sin foto registrada lo
+    declara; no reconstruye la base con datos actuales.
+    """
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return change_preview(db, company)
+
+
+@router.get("/{ticker}/versions/{thesis_version_id}/package.zip")
+def thesis_version_package(
+    ticker: str, thesis_version_id: int, db: Session = Depends(get_db)
+) -> Response:
+    """Paquete privado verificable fijado a una version publicada.
+
+    Solo la version pedida y solo del tenant de la sesion: otro usuario
+    recibe 404, igual que si no existiera. ZIP determinista con manifiesto
+    SHA-256 (ver obsidian_export.build_version_package_zip).
+    """
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    thesis = db.scalar(
+        select(ThesisVersion).where(
+            ThesisVersion.id == thesis_version_id,
+            ThesisVersion.company_id == company.id,
+        )
+    )
+    if thesis is None:
+        raise HTTPException(status_code=404, detail="No thesis for ticker")
+    try:
+        content = build_version_package(db, company, thesis)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return Response(
+        content=content,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="gerarai-tesis-{company.ticker}'
+                f'-v{thesis.version}-paquete.zip"'
+            ),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post("/generate-async", status_code=202, dependencies=[Depends(enforce_new_account_thesis_quota)])

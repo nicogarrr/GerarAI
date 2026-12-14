@@ -105,7 +105,7 @@ def test_approve_thesis_transitions_status(db):
     ))
     db.commit()
     result = approve_thesis(
-        "ACME", ThesisApproveRequest(decision="approved", actor="analyst"), db=db
+        "ACME", ThesisApproveRequest(decision="approved", actor="analyst", thesis_version_id=db.query(ThesisVersion).one().id), db=db
     )
     # La ruta REST delega ahora en la MISMA funcion de transicion que el
     # poller de Telegram, con un vocabulario unico: "published". Antes cada
@@ -129,7 +129,7 @@ def test_approve_thesis_refuses_an_insufficient_data_version(db):
     ))
     db.commit()
     with pytest.raises(HTTPException) as exc:
-        approve_thesis("ACME", ThesisApproveRequest(decision="approved"), db=db)
+        approve_thesis("ACME", ThesisApproveRequest(decision="approved", thesis_version_id=db.query(ThesisVersion).one().id), db=db)
     assert exc.value.status_code == 409
     stored = db.query(ThesisVersion).one()
     assert stored.status == "insufficient_data"
@@ -143,7 +143,7 @@ def test_approve_thesis_refuses_a_failed_audit_version(db):
     ))
     db.commit()
     with pytest.raises(HTTPException) as exc:
-        approve_thesis("ACME", ThesisApproveRequest(decision="approved"), db=db)
+        approve_thesis("ACME", ThesisApproveRequest(decision="approved", thesis_version_id=db.query(ThesisVersion).one().id), db=db)
     assert exc.value.status_code == 409
 
 
@@ -171,10 +171,10 @@ def test_approve_thesis_refuses_a_stale_version(db):
 def test_approve_thesis_rejects_and_404s_without_thesis(db):
     _company(db, ticker="EMPTY")
     with pytest.raises(HTTPException) as exc:
-        approve_thesis("EMPTY", ThesisApproveRequest(decision="approved"), db=db)
+        approve_thesis("EMPTY", ThesisApproveRequest(decision="approved", thesis_version_id=1), db=db)
     assert exc.value.status_code == 404
     with pytest.raises(HTTPException) as exc:
-        approve_thesis("NOPE", ThesisApproveRequest(decision="approved"), db=db)
+        approve_thesis("NOPE", ThesisApproveRequest(decision="approved", thesis_version_id=1), db=db)
     assert exc.value.status_code == 404
 
 

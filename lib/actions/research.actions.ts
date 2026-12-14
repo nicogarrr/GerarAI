@@ -303,6 +303,7 @@ export type ResearchThesis = {
 };
 
 type ResearchThesisHistoryEntry = components['schemas']['ThesisHistoryItemOut'];
+export type ThesisChangePreview = components['schemas']['ThesisChangePreviewOut'];
 
 type ResearchSourceDocument = {
   id: number;
@@ -949,7 +950,7 @@ export async function getResearchThesisWorkspace(ticker: string) {
       return { value: fallback, error: getSafeErrorMessage(error) };
     }
   };
-  const [thesis, history, claims, sections, historyDetail] = await Promise.all([
+  const [thesis, history, claims, sections, historyDetail, changePreview] = await Promise.all([
     getJson<ResearchThesis | null>(`/api/thesis/${encoded}/latest`, null),
     optional<ResearchThesisVersion[]>(`/api/thesis/${encoded}/versions`, []),
     optional<ResearchClaim[]>(`/api/memory/claims?ticker=${encoded}&limit=100`, []),
@@ -958,8 +959,11 @@ export async function getResearchThesisWorkspace(ticker: string) {
       `/api/thesis/${encoded}/history`,
       { count: 0, history: [] },
     ),
+    // «Que cambio y por que» frente a la publicada: capa secundaria, degrada
+    // a null sin tumbar la pestaña (backend anterior sin el endpoint).
+    optional<ThesisChangePreview | null>(`/api/thesis/${encoded}/change-preview`, null),
   ]);
-  const errors = [history, claims, sections, historyDetail]
+  const errors = [history, claims, sections, historyDetail, changePreview]
     .map((result) => result.error)
     .filter((error): error is string => Boolean(error));
   return {
@@ -968,6 +972,7 @@ export async function getResearchThesisWorkspace(ticker: string) {
     claims: claims.value,
     sections: sections.value,
     historyDetail: historyDetail.value,
+    changePreview: changePreview.value,
     partial: errors.length > 0,
     errors,
   };

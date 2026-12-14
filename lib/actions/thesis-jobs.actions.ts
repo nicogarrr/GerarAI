@@ -106,21 +106,22 @@ export interface ThesisApproval {
 }
 
 /**
- * POST /api/thesis/{ticker}/approve — aprobacion manual de la ultima tesis.
- * La aprobacion automatica por Telegram queda como futura (el endpoint lo
- * declara en `telegram_auto_approval: "future"`).
+ * POST /api/thesis/{ticker}/approve — decision sobre la version exacta vista.
+ * `thesisVersionId` es el id de la version que la UI mostraba al confirmar:
+ * si entro una version nueva, el backend responde 409 sin publicar otra.
  */
 export async function approveThesis(
     ticker: string,
     decision: 'approved' | 'rejected',
-    actor = 'user',
+    thesisVersionId: number,
 ): Promise<ThesisApproval> {
     await requireAuthenticatedUser();
     const clean = ticker.trim().toUpperCase();
     if (!/^[A-Z0-9.\-]{1,20}$/.test(clean)) throw new Error('Ticker no válido');
     if (decision !== 'approved' && decision !== 'rejected') throw new Error('Decisión no válida');
+    assertPositiveInt(thesisVersionId, 'thesisVersionId');
     return researchRequest<ThesisApproval>(`/api/thesis/${encodeURIComponent(clean)}/approve`, {
         method: 'POST',
-        body: JSON.stringify({ decision, actor: actor.slice(0, 160) || 'user' }),
+        body: JSON.stringify({ decision, thesis_version_id: thesisVersionId }),
     });
 }

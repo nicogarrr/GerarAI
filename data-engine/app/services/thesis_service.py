@@ -1873,6 +1873,17 @@ class ThesisService:
             # superados); el conteo no se usa todavia.
             supersede_claims_of(db, company.id, previous.id)
         self._persist_claims(db, company, thesis, claims)
+        # Foto de hechos oficiales que esta version uso: base de «que cambio
+        # y por que» antes de regenerar. En la misma transaccion; un fallo
+        # aqui no debe tumbar la tesis (sin foto, la vista previa declara
+        # «no registrada» en vez de reconstruir la base).
+        try:
+            from app.services.thesis_version_pin import snapshot_official_facts
+
+            with db.begin_nested():
+                snapshot_official_facts(db, thesis)
+        except Exception:
+            logger.warning("official_fact_snapshot_failed", exc_info=True)
         db.add(
             SourceAudit(
                 thesis_version_id=thesis.id,

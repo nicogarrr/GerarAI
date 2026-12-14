@@ -81,7 +81,7 @@ def test_thesis_approve_unknown_ticker_404(monkeypatch):
     client, tenant = _setup(monkeypatch)
     res = signed_request(
         client, SECRET, tenant, "u1", "POST", "/api/thesis/ZZZNOPE/approve",
-        json_body={"decision": "approved"},
+        json_body={"decision": "approved", "thesis_version_id": 1},
     )
     assert res.status_code == 404, res.text
 
@@ -91,7 +91,7 @@ def test_thesis_approve_without_persisted_thesis_404(monkeypatch):
     client, tenant = _setup(monkeypatch, with_company=True)
     res = signed_request(
         client, SECRET, tenant, "u1", "POST", "/api/thesis/WPTEST/approve",
-        json_body={"decision": "approved"},
+        json_body={"decision": "approved", "thesis_version_id": 1},
     )
     assert res.status_code == 404, res.text
     assert "No thesis" in res.text
