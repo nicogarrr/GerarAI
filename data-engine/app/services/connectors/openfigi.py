@@ -115,6 +115,14 @@ class OpenFIGIClient:
 
 RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 OPENFIGI_API_KEY_HEADER = "X-OPENFIGI-APIKEY"
+# https://www.openfigi.com/api/documentation#rate-limits
+ANONYMOUS_MAPPING_REQUESTS_PER_MINUTE = 25
+KEYED_MAPPING_REQUESTS_PER_MINUTE = 250
+
+
+def _mapping_quota(api_key: str | None, requested: int) -> int:
+    limit = KEYED_MAPPING_REQUESTS_PER_MINUTE if api_key else ANONYMOUS_MAPPING_REQUESTS_PER_MINUTE
+    return min(requested, limit)
 
 
 def is_retryable_status(status_code: int) -> bool:
@@ -129,6 +137,7 @@ class OpenFIGIRateLimiter:
         self.requests_per_minute = max(1, requests_per_minute)
         self._hits: deque[float] = deque()
         self._lock = Lock()
+        self._blocked_until = 0.0
 
     def _prune(self, now: float) -> None:
         cutoff = now - 60.0
@@ -154,6 +163,26 @@ class OpenFIGIRateLimiter:
         delay = self.wait_seconds()
         if delay > 0:
             time.sleep(delay)
+
+    def acquire(self) -> bool:
+        """Reserva cada intento bajo el lock; nunca duerme mas de una ventana por 429."""
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                self._prune(now)
+                cooldown = self._blocked_until - now
+                if cooldown > 60.0:
+                    return False
+                quota_delay = self._hits[0] + 60.0 - now if len(self._hits) >= self.requests_per_minute else 0.0
+                delay = max(cooldown, quota_delay)
+                if delay <= 0:
+                    self._hits.append(now)
+                    return True
+            time.sleep(delay)
+
+    def block_for(self, seconds: int) -> None:
+        with self._lock:
+            self._blocked_until = max(self._blocked_until, time.monotonic() + seconds)
 
 
 class OpenFIGICache:
@@ -209,7 +238,7 @@ class OpenFIGIConnector:
         client: httpx.Client | None = None,
     ) -> None:
         self.api_key = api_key or None
-        self.limiter = OpenFIGIRateLimiter(requests_per_minute)
+        self.limiter = OpenFIGIRateLimiter(_mapping_quota(self.api_key, requests_per_minute))
         self.cache = OpenFIGICache(cache_ttl_seconds)
         self.timeout_seconds = timeout_seconds
         self.max_retries = max(0, max_retries)
@@ -247,12 +276,14 @@ class OpenFIGIConnector:
         job: dict[str, str] = {"idType": id_type, "idValue": normalized}
         if exchange:
             job["exchCode"] = exchange
-        self.limiter.wait_if_needed()
         last_error: str | None = None
         response: httpx.Response | None = None
         registry = get_data_source_registry()
         for attempt in range(self.max_retries + 1):
-            self.limiter.record()
+            if not self.limiter.acquire():
+                response = None
+                last_error = "HTTP 429"
+                break
             try:
                 response = self._post([job])
             except httpx.TransportError as exc:
@@ -275,6 +306,14 @@ class OpenFIGIConnector:
                 }
                 return result
             last_error = f"HTTP {response.status_code}"
+            if response.status_code == 429:
+                # OpenFIGI documenta Retry-After como segundos enteros.
+                # Comparte el cooldown con otros conectores en el mismo bucket,
+                # incluso si esta consulta ya no tiene reintentos disponibles.
+                retry_after = response.headers.get("Retry-After", "").strip()
+                if retry_after.isascii() and retry_after.isdecimal() and len(retry_after) <= 9:
+                    self.limiter.block_for(int(retry_after))
+                    continue
             if attempt < self.max_retries:
                 time.sleep(min(2.0**attempt, 8.0))
         if response is None or response.status_code != 200:
@@ -371,7 +410,7 @@ def _limiter_for_key(api_key: str, requests_per_minute: int) -> OpenFIGIRateLimi
     with _LIMITERS_LOCK:
         limiter = _LIMITERS_BY_KEY.get(index)
         if limiter is None:
-            limiter = OpenFIGIRateLimiter(requests_per_minute)
+            limiter = OpenFIGIRateLimiter(_mapping_quota(api_key, requests_per_minute))
             _LIMITERS_BY_KEY[index] = limiter
         return limiter
 

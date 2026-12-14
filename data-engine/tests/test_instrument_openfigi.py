@@ -100,3 +100,43 @@ def test_sync_connector_invalid_inputs():
         raise AssertionError("debio fallar")
     except ValueError:
         pass
+
+
+def test_mapping_quota_caps_unkeyed_and_keyed_clients():
+    assert OpenFIGIConnector(requests_per_minute=600).limiter.requests_per_minute == 25
+    assert OpenFIGIConnector(api_key="fixture", requests_per_minute=600).limiter.requests_per_minute == 250
+    assert OpenFIGIConnector(api_key="fixture", requests_per_minute=7).limiter.requests_per_minute == 7
+
+
+def test_sync_retries_observe_retry_after_and_each_attempt_reserves_quota(monkeypatch):
+    now = [1000.0]
+    times = []
+    monkeypatch.setattr(mod.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(mod.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+
+    def handler(request):
+        times.append(now[0])
+        if len(times) == 1:
+            return httpx.Response(429, headers={"Retry-After": "30"})
+        if len(times) == 2:
+            return httpx.Response(503)
+        return httpx.Response(200, json=[{"data": [{"figi": "BBG1"}]}])
+
+    connector = _client(handler)
+    connector.limiter = OpenFIGIRateLimiter(2)
+    assert connector.map_identifier("US0378331005")["status"] == "matched"
+    assert times == [1000.0, 1030.0, 1060.0]
+
+
+def test_long_retry_after_skips_retry_and_later_requests_in_same_bucket(monkeypatch):
+    monkeypatch.setattr(mod.time, "monotonic", lambda: 1000.0)
+    times = []
+
+    def handler(request):
+        times.append(1)
+        return httpx.Response(429, headers={"Retry-After": "180"})
+
+    connector = _client(handler)
+    assert connector.map_identifier("US0378331005")["error"] == "HTTP 429"
+    assert connector.map_identifier("US5949181045")["error"] == "HTTP 429"
+    assert times == [1]
