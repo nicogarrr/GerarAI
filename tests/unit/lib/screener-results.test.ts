@@ -48,11 +48,14 @@ describe('regresión: formato de valores existente intacto', () => {
         expect(formatScreenCriterionValue('0.434')).toBe('0,434');
         expect(formatScreenCriterionValue(null)).toBe('N/D');
     });
-    it('margen_seguridad se acota a ≤ -100 % al mostrar, otras ratios no', () => {
+    it('márgenes y yield extremos se acotan a ±100 % al mostrar, otras ratios no', () => {
         expect(formatScreenCriterionValue('-4', 'margen_seguridad')).toMatch(/^≤ -100/);
         expect(formatScreenCriterionValue('-1.28', 'margen_seguridad')).toMatch(/^≤ -100/);
         expect(formatScreenCriterionValue('-0.085', 'margen_seguridad')).toMatch(/-8,50/);
-        expect(formatScreenCriterionValue('-1.28', 'net_margin')).toMatch(/-128/);
+        expect(formatScreenCriterionValue('-7.795', 'net_margin')).toMatch(/^≤ -100/);
+        expect(formatScreenCriterionValue('2.0073', 'dividend_yield_ttm')).toMatch(/^≥ 100/);
+        expect(formatScreenCriterionValue('1.5', 'net_margin_5y')).toMatch(/^≥ 100/);
+        expect(formatScreenCriterionValue('-1.28', 'effective_tax_rate')).toMatch(/-128/);
     });
     it('formatScreenRank con market_cap compacta', () => {
         expect(formatScreenRank('24000000', 'market_cap')).toBe('24 M');
