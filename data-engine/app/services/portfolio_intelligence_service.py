@@ -431,6 +431,20 @@ def _complete_total(values: Iterable[Decimal | None]) -> float | None:
     return float(total)
 
 
+def _xray_accounts(
+    rows: list[tuple[Position, Company]],
+    base_values: dict[int, float],
+    total_value: float,
+) -> dict[str, float]:
+    """Peso por cuenta/fuente para la regla cuenta_unica del X-ray."""
+    accounts: dict[str, float] = defaultdict(float)
+    if total_value <= 0:
+        return {}
+    for position, _company in rows:
+        if position.id in base_values:
+            accounts[position.source or "manual"] += base_values[position.id] / total_value
+    return dict(accounts)
+
 class PortfolioIntelligenceService:
     def build(self, db: Session, *, years: int = 5, benchmark: str | None = None) -> dict[str, Any]:
         # Referencia elegida por el usuario (preset o combinación a medida);
@@ -737,6 +751,14 @@ class PortfolioIntelligenceService:
                 exposures,
                 base_currency,
                 lookthrough=lookthrough,
+                context={
+                    "accounts": _xray_accounts(rows, base_values, total_value),
+                    "stale_days": {
+                        company.ticker: float(max((today_ - position.as_of).days, 0))
+                        for position, company in rows
+                        if position.as_of is not None
+                    },
+                },
             ),
             "lookthrough": lookthrough,
             "attribution": attribution,
