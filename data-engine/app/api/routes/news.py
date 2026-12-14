@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import Select, desc, false, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Load, Session
 
 from app.core.database import get_db
 from app.models import Company, NewsEvent
@@ -56,6 +56,23 @@ async def translate_external(payload: ExternalHeadlineRequest, db: Session = Dep
 
 _SCAN_CHUNK = 200
 _SCAN_LIMIT = 2000
+_SCAN_CHUNK_MIN = 32
+
+
+def _initial_chunk(limit: int, offset: int) -> int:
+    """Primer chunk del barrido, dimensionado a la pagina pedida.
+
+    La portada pide limit=11 (10 + 1 para saber si hay pagina siguiente),
+    pero el barrido leia siempre chunks de 200 filas completas y procesaba
+    las 200 (filtro off-topic, firma y clustering por fila) aunque la
+    pagina se llenara con las primeras: ~18x el trabajo necesario en la
+    pantalla mas lenta (Noticias, 3,4 s medidos el 14-dic-2026). El primer
+    chunk cubre 3x las filas visibles buscadas (margen para descartes y
+    absorciones de cobertura dentro de la ventana) y crece x2 hasta
+    _SCAN_CHUNK si el carril descarta mucho, asi que el barrido profundo
+    (macro/gobierno, offset alto) no multiplica consultas.
+    """
+    return min(_SCAN_CHUNK, max(_SCAN_CHUNK_MIN, (limit + offset) * 3))
 
 
 # Fragmento JSON compartido por el predicado y los indices parciales 0125.
@@ -154,7 +171,38 @@ def news_events(
     las fuentes absorbidas (regla determinista, ver news_story_cluster).
     ``tickers`` (csv, max 50) limita a esas empresas: carril «Para ti»
     (cartera + watchlist del usuario, que el cliente ya conoce)."""
-    stmt = select(NewsEvent, Company).outerjoin(Company, NewsEvent.company_id == Company.id)
+    # Solo las columnas que el feed lee: sin load_only cada fila del barrido
+    # traia la entidad completa (Company con sus JSON de factores/riesgos y
+    # NewsEvent con affected_*/processed_at/dedup_key...) para descartar la
+    # mayoria tras el clustering. Acceder a una columna fuera de la lista
+    # dispararia un lazy-load por fila: la lista cubre ruta, clustering,
+    # off-topic y related_tickers (id/ticker/name/currency).
+    stmt = (
+        select(NewsEvent, Company)
+        .outerjoin(Company, NewsEvent.company_id == Company.id)
+        .options(
+            Load(NewsEvent).load_only(
+                NewsEvent.id,
+                NewsEvent.company_id,
+                NewsEvent.date,
+                NewsEvent.title,
+                NewsEvent.source,
+                NewsEvent.url,
+                NewsEvent.summary,
+                NewsEvent.event_type,
+                NewsEvent.materiality_score,
+                NewsEvent.impact_direction,
+                NewsEvent.requires_update,
+                NewsEvent.metadata_,
+            ),
+            Load(Company).load_only(
+                Company.id,
+                Company.ticker,
+                Company.name,
+                Company.currency,
+            ),
+        )
+    )
     # Retired social stream: preserve stored rows but never serve them as news.
     retired_lane = NewsEvent.metadata_["news_lane"].as_string()
     stmt = stmt.where((retired_lane.is_(None)) | (retired_lane != "social"))
@@ -197,13 +245,16 @@ def news_events(
         # barridas; medido en lab 217-273 ms -> ~40-60 ms). (date, id) es
         # unico por id, orden total deterministico.
         last_key = None
+        chunk_size = _initial_chunk(limit, offset)
         while len(rows) < limit and scanned < _SCAN_LIMIT:
             page_stmt = ordered_stmt
             if last_key is not None:
                 page_stmt = ordered_stmt.where(
                     sa.tuple_(NewsEvent.date, NewsEvent.id) < sa.tuple_(*last_key)
                 )
-            chunk = db.execute(page_stmt.limit(_SCAN_CHUNK)).all()
+            chunk = db.execute(
+                page_stmt.limit(min(chunk_size, _SCAN_LIMIT - scanned))
+            ).all()
             if not chunk:
                 break
             scanned += len(chunk)
@@ -273,8 +324,11 @@ def news_events(
                     skipped += 1
                 elif len(rows) < limit:
                     rows.append(item)
-            if len(chunk) < _SCAN_CHUNK:
+            if len(chunk) < chunk_size:
                 break
+            # Carril con muchos descartes: crecer hasta el chunk clasico
+            # para no convertir el barrido profundo en decenas de consultas.
+            chunk_size = min(_SCAN_CHUNK, chunk_size * 2)
         return rows, clusters, story_index.groups
 
     # Frescura (solo carril macro): el carril se refresca cada hora
