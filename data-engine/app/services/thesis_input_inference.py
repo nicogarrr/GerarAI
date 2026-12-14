@@ -13,6 +13,14 @@ la tesis (la inferencia hace commit) y nunca rompe la generacion:
    modelo SOLO sobre extractos de documentos ya ingeridos, con base y URLs
    (``inferred_input_llm_service``: cuota diaria por tenant y presupuesto).
    El motor lo usa para la senda a rentabilidad, siempre orientativa.
+3. WACC trazable ausente tras recalcular la metrica -> WACC inferido por el
+   modelo (y crecimiento terminal si tampoco hay uno inferido: la pareja
+   debe ser coherente). Queda persistido como INFERIDO con base, URLs y
+   fecha; en cuanto exista un WACC trazable (dato real) este gana siempre
+   (``engines.base.resolve_rates``) y el inferido deja de usarse solo.
+   Sin cuota del LLM no se finge nada: se anota el motivo y la UI muestra
+   el hueco discreto con «supuestos pendientes de inferir»; en la
+   siguiente valoracion/tesis, con cuota, se pobla solo.
 """
 
 from __future__ import annotations
@@ -106,6 +114,29 @@ def _prepare_sector_inputs(db: Session, company: Company, valuation: dict[str, A
         return f"error:{type(exc).__name__}"
 
 
+def _infer_rate(db: Session, company: Company, input_key: str) -> str:
+    """Infiere una tasa (wacc/terminal_growth) con el LLM si no hay una
+    inferida valida ya. Nunca lanza: sin cuota/fuentes devuelve el motivo."""
+    try:
+        from app.services.inferred_input_service import InferredInputService
+
+        if InferredInputService().latest_valid(db, company.id, input_key) is not None:
+            return "ya_inferido"
+        from app.llm.thesis_inference_quota import scope
+        from app.services.async_bridge import run_from_any_context
+        from app.services.inferred_input_llm_service import infer_input
+
+        with scope(db.info.get("tenant_id")):
+            row = run_from_any_context(infer_input(db, company.ticker, input_key=input_key))  # type: ignore[arg-type]
+        db.commit()
+        return f"inferido:{float(row.value)}"
+    except Exception as exc:  # noqa: BLE001 - cuota, presupuesto, sin extractos: hueco honesto
+        db.rollback()
+        reason = getattr(exc, "reason", None) or str(exc)[:120] or type(exc).__name__
+        logger.info("inferencia de %s omitida para %s: %s", input_key, company.ticker, reason)
+        return f"omitido:{reason}"
+
+
 def prepare_missing_inputs(db: Session, company: Company) -> dict[str, Any]:
     out: dict[str, Any] = {}
     out["fmp"] = refresh_fmp_for_cross_check(db, company)
@@ -121,6 +152,19 @@ def prepare_missing_inputs(db: Session, company: Company) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 - opcional
         db.rollback()
         out["wacc"] = f"error:{type(exc).__name__}"
+    # WACC inferido solo si sigue sin haber uno trazable tras la metrica:
+    # el dato real siempre gana al inferido (resolve_rates), asi que
+    # inferir con WACC trazable presente seria gastar cuota sin uso.
+    try:
+        from app.valuation.engines.base import traceable_wacc
+
+        if traceable_wacc(db, company) is None:
+            out["wacc_inferred"] = _infer_rate(db, company, "wacc")
+            if out["wacc_inferred"].startswith("inferido"):
+                out["terminal_growth_inferred"] = _infer_rate(db, company, "terminal_growth")
+    except Exception as exc:  # noqa: BLE001 - opcional
+        db.rollback()
+        out["wacc_inferred"] = f"error:{type(exc).__name__}"
     try:
         from app.services.inferred_input_service import InferredInputService
         from app.services.valuation_service import ValuationService
