@@ -409,14 +409,19 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
             candidates,
             key=lambda value: datetime.fromisoformat(value.replace("Z", "+00:00")),
         )
-    weekly = (quota or {}).get("weekly") or {}
+    # Cualquier ventana agotada limita igual (rolling/weekly/monthly):
+    # mirar solo la semanal decía «ok» con la mensual al 100 % (2026-12-14).
+    windows = [(quota or {}).get(name) or {} for name in ("rolling", "weekly", "monthly")]
     go_state = "off"
     if go_active:
         go_state = (
             "limited"
             if go_until
-            or weekly.get("status") == "rate-limited"
-            or (weekly.get("percent") or 0) >= 100
+            or any(
+                window.get("status") == "rate-limited"
+                or (window.get("percent") or 0) >= 100
+                for window in windows
+            )
             else "ok"
         )
     legs.append({
