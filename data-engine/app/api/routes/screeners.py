@@ -1231,6 +1231,7 @@ def _refetch_real_items(
                 "priceAsOf": quote.get("asOf"),
                 "priceTimestampKind": "daily_candle_open" if active.name == "yahoo" else "quote",
                 "priceDate": quote.get("asOfDate"),
+                "priceSource": "Yahoo Finance" if active.name == "yahoo" else "Finnhub",
                 "currency": quote.get("currency"),
                 "change": quote["change"],
                 "changePercent": quote["changePercent"],

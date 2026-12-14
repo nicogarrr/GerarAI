@@ -472,5 +472,9 @@
         "iaError": "The write-up could not be generated. Please try again later.",
         "iaFuentes": "Sources cited: {count}",
         "verHoy": "See today's pulse"
+    },
+    "provenance": {
+        "label": "Price time and source",
+        "help": "Date and time of the figure you see and the provider that recorded it. The same figure carries the same time and the same source on Home, Portfolio, the company page and the screener when they read the same close."
     }
 }

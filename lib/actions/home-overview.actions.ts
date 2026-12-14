@@ -53,6 +53,10 @@ export type HomeWatchlistItem = {
     // F358: frescura del precio; un cierre se etiqueta con su fecha si la fuente la da.
     priceKind: 'live' | 'close' | null;
     priceAsOf: string | null;
+    /** Procedencia del precio: misma fuente y hora que watchlist/screener. */
+    priceSource: string | null;
+    priceTimestamp: number | null;
+    priceRegisteredAt: string | null;
     /** Motivo de N/D: corte de fila, corte de proveedor, error o respuesta sin precio. */
     noQuoteReason: 'timedOut' | 'quoteTimedOut' | 'error' | 'missing' | null;
 };
@@ -141,6 +145,9 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
                 changePercent: dated.changePercent,
                 priceKind: 'close',
                 priceAsOf: dated.date,
+                priceSource: dated.source,
+                priceTimestamp: null,
+                priceRegisteredAt: dated.registeredAt,
                 noQuoteReason: null,
             };
         }
@@ -154,6 +161,9 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
                 changePercent: entry.changePercent,
                 priceKind: entry.priceKind,
                 priceAsOf: entry.priceAsOf,
+                priceSource: entry.priceSource,
+                priceTimestamp: entry.priceTimestamp,
+                priceRegisteredAt: null,
                 noQuoteReason: entry.price === null ? (entry.quoteTimedOut ? 'quoteTimedOut' : 'missing') : null,
             };
         }
@@ -161,7 +171,7 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
         // honesto, pero CON nombre y divisa del master si se resolvió (un
         // cierre en € no sale en $); nunca se fabrica un 0.
         const fallbackName = basics?.name ?? symbol;
-        return { symbol, name: displayCompanyName(fallbackName, symbol), nameUnavailable: isBrokenCompanyName(fallbackName), price: null, currency: basics?.currency ?? null, changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: result.kind === 'read' ? 'missing' : result.kind };
+        return { symbol, name: displayCompanyName(fallbackName, symbol), nameUnavailable: isBrokenCompanyName(fallbackName), price: null, currency: basics?.currency ?? null, changePercent: null, priceKind: null, priceAsOf: null, priceSource: null, priceTimestamp: null, priceRegisteredAt: null, noQuoteReason: result.kind === 'read' ? 'missing' : result.kind };
     });
     return { unavailable: false, total: items.length, items: preview };
 }

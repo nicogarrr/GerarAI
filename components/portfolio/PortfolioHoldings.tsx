@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
+import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
 import { valuationHoldLabel } from '@/lib/portfolio/holding-display';
 import type { PortfolioFxRate, PortfolioHolding } from '@/lib/actions/portfolio.actions';
 import { deleteHolding, refreshPortfolioHoldings } from '@/lib/actions/portfolio.actions';
@@ -66,6 +67,7 @@ function PriceAsOfLine({ holding, ti, f }: { holding: PortfolioHolding; ti: TFun
   return (
     <span className="block text-sm font-normal text-gray-500">
       {holding.asOf ? ti('portfolio.holdings.priceAsOf', { date: f.formatMarketDate(holding.asOf) }) : ti('portfolio.holdings.priceUndated')}
+      <span className="block"><PriceProvenanceLine align="end" provenance={{ source: holding.priceSource, date: holding.asOf, registeredAt: holding.priceRegisteredAt }} /></span>
     </span>
   );
 }

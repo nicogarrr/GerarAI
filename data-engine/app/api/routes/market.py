@@ -740,6 +740,8 @@ def market_changes(
             "previous_close": m["previous_close"],
             "date": m["date"],
             "previous_date": m["previous_date"],
+            "source": m.get("source"),
+            "registered_at": m.get("registered_at"),
         }
         for m in movers
         if m["ticker"].upper() in wanted

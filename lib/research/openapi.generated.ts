@@ -16626,6 +16626,10 @@ export interface components {
             pnl_fx_effect_base: number | null;
             /** Pnl Price Effect Base */
             pnl_price_effect_base: number | null;
+            /** Price Registered At */
+            price_registered_at?: string | null;
+            /** Price Source */
+            price_source?: string | null;
             /** Quantity */
             quantity: number;
             /** Quote Missing */
@@ -18584,6 +18588,8 @@ export interface components {
             priceAsOf: number | null;
             /** Pricedate */
             priceDate: string | null;
+            /** Pricesource */
+            priceSource?: string | null;
             /**
              * Pricetimestampkind
              * @enum {string}

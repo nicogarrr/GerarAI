@@ -32,6 +32,8 @@ export function emptyWatchlistEntry(
         pePriceDate: null,
         priceKind: null,
         priceAsOf: null,
+        priceSource: null,
+        priceTimestamp: null,
         metricsNotApplicable: false,
         quoteSymbol,
     };

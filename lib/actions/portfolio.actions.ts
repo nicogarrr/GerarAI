@@ -111,6 +111,9 @@ export type PortfolioHolding = {
     firstBuyDate: string | null;
     /** Fecha de la valoración de ESTA posición (la del resumen es la mínima de todas). */
     asOf?: string | null;
+    /** Fuente y hora de registro del cierre que valora la posicion. */
+    priceSource?: string | null;
+    priceRegisteredAt?: string | null;
     holdingDays: number | null;
     fiscalBucket: 'corto_plazo' | 'largo_plazo' | null;
 };
@@ -411,6 +414,8 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             valueMissing: position.market_value_base === null,
             firstBuyDate: position.first_buy_date ?? null,
             asOf: position.as_of ?? null,
+            priceSource: position.price_source ?? null,
+            priceRegisteredAt: position.price_registered_at ?? null,
             holdingDays: position.holding_days ?? null,
             fiscalBucket: position.fiscal_bucket ?? null,
         };
