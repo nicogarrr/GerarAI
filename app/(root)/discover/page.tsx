@@ -1,39 +1,15 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
-import { flattenNavItems } from '@/lib/constants';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
 import { DiscoverPending } from '@/components/discover/DiscoverPending';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
 import DiscoverRecommendations from '@/components/discover/DiscoverRecommendations';
+import { HubChildren } from '@/components/layout/HubChildren';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-
-// Curaduría de Descubrir (A12 en vivo): 11 tarjetas con solapes. El
-// catálogo (lib/constants.ts) sigue siendo la única fuente para menú,
-// migas y buscador; aquí solo se decide qué tiene tarjeta en Descubrir:
-// - El screener es un solo destino (/screener, pestañas Explorar / Mis
-//   filtros): su tarjeta es la del catálogo, no una segunda ruta.
-// - «Panorama de mercado» (/mercados) es la misma vista que el bloque
-//   «Hoy en el mercado» de arriba.
-// - «13F» (/ownership) se pliega en «Inversores»: ambas son carteras
-//   declaradas en filings.
-// - «ProPicks» vive en el bloque «Ideas» de arriba y en el menú; la
-//   tercera tarjeta sobra.
-// - «Cripto» tiene tarjeta: la página ya sirve sentimiento y mercado con
-//   fuente y hora (alternative.me, Kraken, Coinbase) y ya estaba en el
-//   menú y el buscador; esconder solo la tarjeta y describirla como
-//   «cuando una fuente con licencia lo permita» era una promesa muerta
-//   que contradecía la página viva.
-// Las rutas siguen existiendo y se encuentran por menú, migas y buscador.
-const DISCOVER_HIDDEN_TOOLS = new Set(['/mercados', '/ownership', '/propicks']);
-const tools = flattenNavItems().filter(
-  (item) => item.hub === '/discover' && item.href !== '/discover' && item.descriptionKey && !DISCOVER_HIDDEN_TOOLS.has(item.href),
-);
 
 export async function generateMetadata(): Promise<Metadata> {
   return i18nPageTitle('discover.metaTitle');
@@ -65,20 +41,12 @@ export default async function Discover() {
 
       <section aria-labelledby="discover-tools-title">
         <h2 id="discover-tools-title" className="mb-3 text-xl font-semibold text-gray-100">{t('discover.tools.title')}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {tools.map(({ href, labelKey, descriptionKey, icon: Icon }) => (
-            <Link key={href} href={href} className="surface-card group rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/60">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-500/20 bg-teal-500/10">
-                  <Icon aria-hidden="true" className="h-4.5 w-4.5 text-teal-300" />
-                </span>
-                <h3 className="min-w-0 flex-1 text-lg font-semibold tracking-tight text-gray-100">{t(labelKey)}</h3>
-                <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-300" />
-              </div>
-              <p className="mt-2 text-sm leading-relaxed text-gray-400">{descriptionKey ? t(descriptionKey) : null}</p>
-            </Link>
-          ))}
-        </div>
+        {/* Índice real del hub: todos los hijos de Explorar del lateral
+            (NAV_SECTIONS), sin curaduría que esconda ninguno. Cripto y
+            Calendario macro se quedan como tarjetas extra: son hijos de
+            Mercados en el lateral, pero su tarjeta en Explorar ya era un
+            acceso usado y quitarla perdería el enlace desde aquí. */}
+        <HubChildren hubHref="/discover" extraHrefs={['/cripto', '/macro-calendar']} />
       </section>
     </main>
   );
