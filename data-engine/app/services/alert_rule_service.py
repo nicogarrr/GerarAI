@@ -22,6 +22,7 @@ from app.models import (
     Position,
     ResearchAlert,
 )
+from app.services.alert_anomaly import daily_changes_pct, score_move
 from app.services.market_calendar import ticker_market_closed
 from app.services.notification_service import NotificationService
 from app.services.number_format import format_number_es
@@ -451,11 +452,32 @@ class AlertRuleService:
                 jev_urgency = jev_metadata(classify_urgency_sync(alert_message))
             except Exception:  # noqa: BLE001 — Jev best-effort, nunca rompe alertas
                 jev_urgency = None
+            # P9 alertas inteligentes: cuan raro es el movimiento de hoy
+            # frente al historico propio (prioriza, no suprime ni crea).
+            anomaly = None
+            if observation.get("kind") in ("market_price", "price_change_percent"):
+                try:
+                    closes = [
+                        float(row.close)
+                        for row in db.scalars(
+                            select(MarketPrice)
+                            .where(MarketPrice.company_id == rule.company_id)
+                            .order_by(desc(MarketPrice.date))
+                            .limit(62)
+                        ).all()
+                        if row.close is not None
+                    ][::-1]
+                    changes = daily_changes_pct(closes)
+                    if changes:
+                        anomaly = score_move(changes[-1], changes[:-1])
+                except Exception:  # noqa: BLE001 - anomalia best-effort, nunca rompe la alerta
+                    anomaly = None
             alert_metadata: dict[str, Any] = {
                 "alert_rule_id": rule.id,
                 "condition": rule.condition,
                 "target": rule.target,
                 "observation": observation,
+                **({"anomaly": anomaly} if anomaly is not None else {}),
             }
             if language != "es":
                 alert_metadata["language"] = language
