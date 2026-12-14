@@ -356,60 +356,64 @@ def company_listings_by_ticker(db: Session, tickers: set[str]) -> dict[str, tupl
     Empate de ticker duplicado: gana el id menor, como en resolve_ciks."""
     if not tickers:
         return {}
-    rows = db.scalars(
-        select(Company)
+    rows = db.execute(
+        select(Company.ticker, Company.name, Company.exchange)
         .where(Company.ticker.in_(sorted({str(t).upper() for t in tickers})))
         .order_by(Company.id)
     ).all()
     listings: dict[str, tuple[str | None, str | None]] = {}
-    for c in rows:
-        if c.ticker:
+    for ticker, name, exchange in rows:
+        if ticker:
             listings.setdefault(
-                str(c.ticker).upper(),
-                (str(c.name) if c.name else None, str(c.exchange) if c.exchange else None),
+                str(ticker).upper(),
+                (str(name) if name else None, str(exchange) if exchange else None),
             )
     return listings
 
 
-def watchlist_us_tickers(db: Session, held_us: set[str]) -> set[str]:
-    """Tickers US (bolsa US y USD) de la watchlist que NO estan ya en cartera.
+def watchlist_tickers_both(
+    db: Session, held: set[str], held_us: set[str]
+) -> tuple[set[str], set[str]]:
+    """(watchlist US, watchlist total) en UNA consulta.
 
-    Misma regla ``_us_listed`` que las posiciones: NASDAQ solo se cruza con
-    lineas US. La cartera gana el origen: un ticker en ambas se etiqueta
-    ``cartera``.
+    Antes la ruta llamaba a watchlist_us_tickers y watchlist_tickers, que
+    ejecutaban la MISMA consulta (Company entera por fila) dos veces por
+    carga del calendario. Misma regla ``_us_listed`` que las posiciones:
+    NASDAQ solo se cruza con lineas US; para los dividendos ingeridos no
+    aplica el filtro US. La cartera gana el origen en ambas.
     """
+    from types import SimpleNamespace
+
     from app.models import WatchItem
 
-    rows = db.scalars(
-        select(Company)
+    rows = db.execute(
+        select(Company.ticker, Company.exchange, Company.currency)
         .join(WatchItem, WatchItem.symbol == Company.ticker)
         .where(*tenant_filters(db, WatchItem))
     ).all()
-    return {
-        str(c.ticker).upper()
-        for c in rows
-        if c.ticker and _us_listed(c) and str(c.ticker).upper() not in held_us
-    }
+    watch_us: set[str] = set()
+    watch_all: set[str] = set()
+    for ticker, exchange, currency in rows:
+        if not ticker:
+            continue
+        symbol = str(ticker).upper()
+        if symbol not in held:
+            watch_all.add(symbol)
+        if symbol not in held_us and _us_listed(
+            SimpleNamespace(exchange=exchange, currency=currency)
+        ):
+            watch_us.add(symbol)
+    return watch_us, watch_all
+
+
+def watchlist_us_tickers(db: Session, held_us: set[str]) -> set[str]:
+    """Tickers US de la watchlist que NO estan ya en cartera (ver both)."""
+    return watchlist_tickers_both(db, set(), held_us)[0]
 
 
 def watchlist_tickers(db: Session, held: set[str]) -> set[str]:
-    """Tickers de la watchlist (cualquier mercado) que NO estan en cartera.
-
-    Para los dividendos ingeridos no aplica el filtro US de NASDAQ: la fuente
-    es el historial propio. La cartera gana el origen igual que en el resto.
-    """
-    from app.models import WatchItem
-
-    rows = db.scalars(
-        select(Company)
-        .join(WatchItem, WatchItem.symbol == Company.ticker)
-        .where(*tenant_filters(db, WatchItem))
-    ).all()
-    return {
-        str(c.ticker).upper()
-        for c in rows
-        if c.ticker and str(c.ticker).upper() not in held
-    }
+    """Tickers de la watchlist (cualquier mercado) que NO estan en cartera."""
+    return watchlist_tickers_both(db, held, set())[1]
 
 
 def upcoming_dividend_records(
@@ -460,13 +464,19 @@ def held_tickers(db: Session) -> tuple[set[str], set[str]]:
 
     ``solo_us`` (bolsa US y USD) es el unico conjunto valido para cruzar con
     NASDAQ; ``todos`` sirve para las acciones corporativas propias."""
-    companies = db.scalars(
-        select(Company)
+    from types import SimpleNamespace
+
+    rows = db.execute(
+        select(Company.ticker, Company.exchange, Company.currency)
         .join(Position, Position.company_id == Company.id)
         .where(Position.quantity > 0, *tenant_filters(db, Position))
     ).all()
-    todos = {str(c.ticker).upper() for c in companies if c.ticker}
-    solo_us = {str(c.ticker).upper() for c in companies if c.ticker and _us_listed(c)}
+    todos = {str(ticker).upper() for ticker, _, _ in rows if ticker}
+    solo_us = {
+        str(ticker).upper()
+        for ticker, exchange, currency in rows
+        if ticker and _us_listed(SimpleNamespace(exchange=exchange, currency=currency))
+    }
     return todos, solo_us
 
 

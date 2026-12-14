@@ -211,8 +211,7 @@ def test_followed_materials_solo_eventos_confirmados(db, monkeypatch):
 
 def _fake_catalyst_common(monkeypatch, held, held_us, watch_us, watch_all):
     monkeypatch.setattr(catalyst_service, "held_tickers", lambda db_: (held, held_us))
-    monkeypatch.setattr(catalyst_service, "watchlist_us_tickers", lambda db_, us: watch_us)
-    monkeypatch.setattr(catalyst_service, "watchlist_tickers", lambda db_, h: watch_all)
+    monkeypatch.setattr(catalyst_service, "watchlist_tickers_both", lambda db_, h, us: (watch_us, watch_all))
     monkeypatch.setattr(catalyst_service, "company_listings_by_ticker", lambda db_, us: {})
     monkeypatch.setattr(catalyst_service, "pending_actions", lambda db_, s, e: [])
     monkeypatch.setattr(catalyst_service, "upcoming_dividend_records", lambda db_, t, s, e: [])

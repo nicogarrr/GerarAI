@@ -17,6 +17,7 @@ from app.models import (
     Company,
     EarningsDate,
     InsiderTransaction,
+    MarketPrice,
     NewsEvent,
     ResearchAlert,
     SavedScreen,
@@ -64,6 +65,13 @@ def route(monkeypatch):
                     source_label="TEST",
                 )
             )
+        # Precios para TODO el universo: en frio el lote debe leerlos en
+        # una consulta (get_prices_batch), no una por empresa.
+        for i in range(60):
+            db.add(MarketPrice(company_id=i + 1, date=date.today() - timedelta(days=1),
+                               close=10 + i, quote_currency="EUR", source="test"))
+            db.add(MarketPrice(company_id=i + 1, date=date.today(),
+                               close=20 + i, quote_currency="EUR", source="test"))
         db.commit()
 
     now = datetime.now(UTC)
@@ -171,8 +179,8 @@ def test_query_budget_and_wire_parity(route, size):
         tenant[0] = current
         statements.clear()
         cold = _batch(client, wanted)
-        # La caché de precio existente puede hacer una consulta por empresa en frío.
-        assert len(statements) <= size + 32, len(statements)
+        # Frio incluido: precios en lote (1 consulta), sin N+1 por empresa.
+        assert len(statements) <= 32, len(statements)
         statements.clear()
         actual = _batch(client, wanted)
         assert len(actual) == size
@@ -197,9 +205,11 @@ def test_evidence_keeps_latest_draft_top_five_ties_and_unknown(route):
         assert data["latest_theses"][1].status == "draft"
         assert [row.title for row in data["latest_news"][1]] == [f"Tenant1 news {i}" for i in range(7, 2, -1)]
         assert data["insider_counts"] == {"QX00": (1, 0), "QX01": (0, 0)}
-        assert data["with_earnings"] == {"QX00", "QX01"}
-        assert data["with_screens"] == {1}
-        assert data["with_alerts"] == {1, 2, 3}
+        assert set(data["earnings_by_ticker"]) == {"QX00", "QX01"}
+        assert data["screen_matches"] == {1: ["Tenant1 screen"]}
+        assert data["entry_alerts"] == {
+            1: ["Tenant1 alert 0"], 2: ["Tenant1 alert 1"], 3: ["Tenant1 alert 2"],
+        }
 
 
 def test_empty_and_failed_preload_use_the_original_path(route, monkeypatch):

@@ -1077,11 +1077,18 @@ def build_inputs(
     except Exception:  # noqa: BLE001 - degrada a SIN_DATOS
         logger.warning("recommendations: valor justo no disponible para %s", ticker, exc_info=True)
 
-    # 2. Precio de mercado en caché (5 min TTL).
+    # 2. Precio de mercado en caché (5 min TTL). En lote viene precargado
+    # con get_prices_batch (1 consulta para todo el universo; antes una
+    # por empresa en frío, hasta 60).
     try:
         from app.services.cached_market_data import CachedMarketDataService
 
-        quote = CachedMarketDataService().get_latest_price(db, int(company.id))
+        prices = shared.get("prices")
+        quote = (
+            prices.get(int(company.id))
+            if prices is not None
+            else CachedMarketDataService().get_latest_price(db, int(company.id))
+        )
         if quote:
             inp.price = float(quote["price"])
             inp.price_as_of = str(quote.get("as_of") or "")
@@ -1110,21 +1117,23 @@ def build_inputs(
     try:
         from app.models import SavedScreen, SavedScreenMatch
 
-        screens_present = shared.get("with_screens")
-        rows = [] if screens_present is not None and company.id not in screens_present else db.scalars(
-            select(SavedScreenMatch).where(
-                SavedScreenMatch.company_id == int(company.id),
-                SavedScreenMatch.active.is_(True),
-            )
-        ).all()
-        if rows:
-            screens = {
-                int(s.id): str(s.name)
-                for s in db.scalars(
-                    select(SavedScreen).where(SavedScreen.id.in_([int(r.saved_screen_id) for r in rows]))
-                ).all()
-            }
-            inp.screener_matches = [screens[int(r.saved_screen_id)] for r in rows if int(r.saved_screen_id) in screens]
+        if "screen_matches" in shared:
+            inp.screener_matches = list(shared["screen_matches"].get(int(company.id), []))
+        else:
+            rows = db.scalars(
+                select(SavedScreenMatch).where(
+                    SavedScreenMatch.company_id == int(company.id),
+                    SavedScreenMatch.active.is_(True),
+                )
+            ).all()
+            if rows:
+                screens = {
+                    int(s.id): str(s.name)
+                    for s in db.scalars(
+                        select(SavedScreen).where(SavedScreen.id.in_([int(r.saved_screen_id) for r in rows]))
+                    ).all()
+                }
+                inp.screener_matches = [screens[int(r.saved_screen_id)] for r in rows if int(r.saved_screen_id) in screens]
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: screener no disponible para %s", ticker, exc_info=True)
 
@@ -1144,22 +1153,24 @@ def build_inputs(
         from datetime import timedelta
 
         until = today + timedelta(days=90)
-        upcoming = shared.get("with_earnings")
-        earnings_rows = [] if upcoming is not None and ticker not in upcoming else db.scalars(
-            select(EarningsDate).where(
-                EarningsDate.ticker == ticker,
-                EarningsDate.event_date >= today,
-                EarningsDate.event_date <= until,
-            )
-        ).all()
-        earnings = [
-            {
-                "symbol": ticker,
-                "date": row.event_date.isoformat(),
-                "time": row.session or "time-not-supplied",
-            }
-            for row in earnings_rows
-        ]
+        if "earnings_by_ticker" in shared:
+            earnings = list(shared["earnings_by_ticker"].get(ticker, []))
+        else:
+            earnings_rows = db.scalars(
+                select(EarningsDate).where(
+                    EarningsDate.ticker == ticker,
+                    EarningsDate.event_date >= today,
+                    EarningsDate.event_date <= until,
+                )
+            ).all()
+            earnings = [
+                {
+                    "symbol": ticker,
+                    "date": row.event_date.isoformat(),
+                    "time": row.session or "time-not-supplied",
+                }
+                for row in earnings_rows
+            ]
         events = build_catalysts(
             held={ticker},
             held_us=set(),
@@ -1278,16 +1289,18 @@ def build_inputs(
         from app.models import ResearchAlert
         from app.services.recommendation_batch_reads import ENTRY_STATUSES
 
-        alerts_present = shared.get("with_alerts")
-        rows = [] if alerts_present is not None and company.id not in alerts_present else db.scalars(
-            select(ResearchAlert).where(
-                ResearchAlert.company_id == int(company.id),
-                ResearchAlert.status.in_(ENTRY_STATUSES),
-            )
-        ).all()
-        for row in rows:
-            label = str(getattr(row, "title", "") or getattr(row, "name", "") or f"alerta {row.id}")
-            inp.entry_alerts.append(label)
+        if "entry_alerts" in shared:
+            inp.entry_alerts = list(shared["entry_alerts"].get(int(company.id), []))
+        else:
+            rows = db.scalars(
+                select(ResearchAlert).where(
+                    ResearchAlert.company_id == int(company.id),
+                    ResearchAlert.status.in_(ENTRY_STATUSES),
+                )
+            ).all()
+            for row in rows:
+                label = str(getattr(row, "title", "") or getattr(row, "name", "") or f"alerta {row.id}")
+                inp.entry_alerts.append(label)
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: alertas no disponibles para %s", ticker, exc_info=True)
 
@@ -1412,6 +1425,17 @@ def recommend_for_companies(
         shared["fair_values"] = resolve_fair_values(db, companies)
     except Exception:  # noqa: BLE001 - por ticker degradará igual
         logger.warning("recommendations lote: valor justo no precalculado", exc_info=True)
+
+    try:
+        from app.services.cached_market_data import CachedMarketDataService
+
+        # 1 consulta (y 1 entrada de caché) para todo el lote en vez de
+        # una por empresa en frío: era el N+1 que quedaba (hasta 60).
+        shared["prices"] = CachedMarketDataService().get_prices_batch(
+            db, tuple(int(company.id) for company in companies)
+        )
+    except Exception:  # noqa: BLE001 - por ticker degradará igual
+        logger.warning("recommendations lote: precios no precalculados", exc_info=True)
 
     try:
         from app.services.cached_portfolio_valuation import CachedPortfolioValuationService

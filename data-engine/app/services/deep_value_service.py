@@ -17,11 +17,11 @@ review_reasons y seccion separada, nunca una ganga. limit acota CADA seccion.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.core.tenancy import tenant_filters
 from app.models import CalculatedMetric, Company
@@ -71,8 +71,52 @@ class DeepValueRow:
     review_reasons: list[str] = field(default_factory=list)
 
 
-def _latest_metrics(db: Session) -> dict[int, dict[str, CalculatedMetric]]:
-    """Ultima metrica valuation-v1 de cada tipo por empresa (period mas reciente).
+_METRIC_COLUMNS = (
+    CalculatedMetric.company_id,
+    CalculatedMetric.metric,
+    CalculatedMetric.value,
+    CalculatedMetric.period,
+    CalculatedMetric.status,
+    CalculatedMetric.calculation_trace,
+)
+
+
+def _winners(db: Session, metric: str, company_ids: list[int] | None = None):
+    """Filas ganadoras (period mas reciente) de una metrica, solo columnas usadas."""
+    ranked = (
+        select(
+            CalculatedMetric.id.label("id"),
+            func.row_number()
+            .over(
+                partition_by=CalculatedMetric.company_id,
+                order_by=(CalculatedMetric.period.desc(), CalculatedMetric.id.desc()),
+            )
+            .label("rn"),
+        )
+        .where(
+            CalculatedMetric.metric == metric,
+            CalculatedMetric.definition_version == METRIC_VERSION,
+            *(
+                [CalculatedMetric.company_id.in_(company_ids)]
+                if company_ids is not None
+                else []
+            ),
+            *tenant_filters(db, CalculatedMetric),
+        )
+        .subquery(f"latest_{metric}_ranked")
+    )
+    return (
+        select(CalculatedMetric)
+        .join(ranked, ranked.c.id == CalculatedMetric.id)
+        .where(ranked.c.rn == 1)
+        .options(load_only(*_METRIC_COLUMNS))
+    )
+
+
+def _latest_metrics(
+    db: Session, *, pb_max: Decimal, today: date
+) -> dict[int, dict[str, CalculatedMetric]]:
+    """Ultima metrica valuation-v1 por empresa, ya cribada por P/B en SQL.
 
     La ventana row_number acota en SQL: solo la fila ganadora por
     (empresa, metrica) llega a Python. Antes se leian TODAS las filas
@@ -80,42 +124,35 @@ def _latest_metrics(db: Session) -> dict[int, dict[str, CalculatedMetric]]:
     calculation_trace) y se descartaban en Python; con varias corridas
     en paralelo eso saturaba Postgres (4 CPU), retenia conexiones del
     pool minutos y tumbaba el resto de lecturas (incidente 2026-12-11
-    16:12-16:22 CET: deep-value 82-286 s, 92x503). La ventana usa el
-    indice unico (tenant_id, company_id, metric, period,
-    definition_version): con tenant y metrica fijos, PG hace Index Scan
-    + Incremental Sort y devuelve solo los ~3.600 ids ganadores (medido
-    en prod: 3.608 pares (empresa, metrica)). Equivalente a la lectura
-    anterior: (tenant, company, metric, period, version) es unico, asi
-    que no hay empates y la fila ganadora por period DESC es la misma.
+    16:12-16:22 CET: deep-value 82-286 s, 92x503).
+
+    Ahora ademas el filtro del cribado (P/B fresco y <= pb_max) se aplica
+    en SQL DESPUES de escoger la ganadora (rn=1: filtrar el valor antes
+    resucitaria un P/B antiguo de una empresa cuyo ultimo P/B ya supera
+    el umbral) y el yield solo se lee para las empresas que pasan: en
+    prod eran ~3.600 filas con su trace JSON para quedarse con unas
+    decenas. period es ISO (as_of.isoformat() al escribir), asi que el
+    corte de frescura lexicografico equivale al de fechas; un period
+    futuro sigue pasando, igual que en el filtro Python anterior.
     row_number() funciona en SQLite y Postgres (mismo patron que
     screener_service._facts_by_company).
     """
-    ranked = (
-        select(
-            CalculatedMetric.id.label("id"),
-            func.row_number()
-            .over(
-                partition_by=(CalculatedMetric.company_id, CalculatedMetric.metric),
-                order_by=(CalculatedMetric.period.desc(), CalculatedMetric.id.desc()),
-            )
-            .label("rn"),
+    cutoff = (today - timedelta(days=MAX_METRIC_AGE_DAYS)).isoformat()
+    pb_rows = db.scalars(
+        _winners(db, METRIC_PB).where(
+            CalculatedMetric.value.is_not(None),
+            CalculatedMetric.value > 0,
+            CalculatedMetric.value <= pb_max,
+            CalculatedMetric.period >= cutoff,
         )
-        .where(
-            CalculatedMetric.metric.in_([METRIC_PB, METRIC_YIELD]),
-            CalculatedMetric.definition_version == METRIC_VERSION,
-            *tenant_filters(db, CalculatedMetric),
-        )
-        .subquery("latest_metrics_ranked")
-    )
-    rows = db.scalars(
-        select(CalculatedMetric)
-        .join(ranked, ranked.c.id == CalculatedMetric.id)
-        .where(ranked.c.rn == 1)
     ).all()
-    out: dict[int, dict[str, CalculatedMetric]] = {}
-    for row in rows:
-        per = out.setdefault(row.company_id, {})
-        per.setdefault(row.metric, row)
+    out: dict[int, dict[str, CalculatedMetric]] = {
+        row.company_id: {METRIC_PB: row} for row in pb_rows
+    }
+    if not out:
+        return out
+    for row in db.scalars(_winners(db, METRIC_YIELD, list(out))).all():
+        out[row.company_id][METRIC_YIELD] = row
     return out
 
 
@@ -172,12 +209,24 @@ def find_deep_value(
     today: date | None = None,
 ) -> list[DeepValueRow]:
     today = today or date.today()
-    latest = _latest_metrics(db)
+    latest = _latest_metrics(db, pb_max=pb_max, today=today)
     if not latest:
         return []
     companies = {
         c.id: c
-        for c in db.scalars(select(Company).where(Company.id.in_(list(latest)))).all()
+        for c in db.scalars(
+            select(Company)
+            .where(Company.id.in_(list(latest)))
+            .options(
+                load_only(
+                    Company.ticker,
+                    Company.name,
+                    Company.exchange,
+                    Company.currency,
+                    Company.sector,
+                )
+            )
+        ).all()
     }
     rows: list[DeepValueRow] = []
     for company_id, metrics in latest.items():
