@@ -34,6 +34,7 @@ import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import { PageHeader } from '@/components/ui/page-header';
+import { HubChildren } from '@/components/layout/HubChildren';
 import { Panel } from '@/components/ui/panel';
 import { sectorIndustryLine } from '@/lib/labels';
 import { sortCompaniesByRelevance } from '@/lib/research/relevance';
@@ -926,10 +927,16 @@ export default async function ResearchPage({
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             <PageHeader
-                actions={<><WorkProductButton /><Link prefetch={false} className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-sm text-gray-200 transition hover:border-teal-700" href="/knowledge">{t('knowledge.library')}</Link></>}
+                actions={<WorkProductButton />}
                 kicker={t('research.kicker')}
                 title={t('research.indexTitle')}
             />
+
+            {/* Índice del hub: Noticias, Recomendaciones, Cómo acertamos y
+                Biblioteca, los hijos de Investigación del lateral. El
+                enlace suelto a Biblioteca de la cabecera se retira: ya
+                está aquí y en el lateral, no dos veces en la pantalla. */}
+            <HubChildren hubHref="/research" />
 
             <Panel
                 title={t('research.registryTitle')}
