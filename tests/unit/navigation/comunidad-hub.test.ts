@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -8,6 +11,7 @@ import {
   sectionForRoute,
 } from '@/lib/constants';
 import { buildCrumbs } from '@/lib/nav/build-crumbs';
+import { navItemMatchesSearch } from '@/lib/search/nav-search';
 import navEn from '@/lib/i18n/messages/en/nav.json';
 import navEs from '@/lib/i18n/messages/es/nav.json';
 import researchEn from '@/lib/i18n/messages/en/research.json';
@@ -55,6 +59,31 @@ describe('hub de Comunidad', () => {
       '/watchlist',
       '/portfolio',
     ]);
+  });
+
+  it('el buscador encuentra Comunidad como «foro» y Estrategia como «objetivos»', () => {
+    const comunidad = flattenNavItems().find((item) => item.href === '/comunidad');
+    expect(comunidad?.searchAliasKey).toBe('nav.subroutes.foro');
+    expect(navItemMatchesSearch([navEs.subroutes.foro], 'foro')).toBe(true);
+
+    // Los objetivos financieros viven en Estrategia, no en Comunidad.
+    const estrategia = flattenNavItems().find((item) => item.href === '/propicks/estrategias');
+    expect(estrategia?.searchAliasKey).toBe('research.goals.title');
+    expect(navItemMatchesSearch([researchEs.goals.title], 'objetivos')).toBe(true);
+    expect(navItemMatchesSearch([researchEn.goals.title], 'goals')).toBe(true);
+  });
+
+  it('watchlist vacía colapsada y objetivos fuera de Comunidad', () => {
+    const comunidadPage = readFileSync(
+      join(process.cwd(), 'app/(root)/comunidad/page.tsx'), 'utf8',
+    );
+    expect(comunidadPage).toContain('community-watchlist-empty-collapsed');
+    expect(comunidadPage).not.toContain('FinancialGoalsPanel');
+
+    const estrategiaPage = readFileSync(
+      join(process.cwd(), 'app/(root)/propicks/estrategias/page.tsx'), 'utf8',
+    );
+    expect(estrategiaPage).toContain('<FinancialGoalsPanel />');
   });
 
   it('tiene etiqueta y textos del hub en es y en', () => {
