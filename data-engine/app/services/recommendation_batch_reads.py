@@ -15,6 +15,7 @@ from app.models import (
     InsiderTransaction,
     NewsEvent,
     ResearchAlert,
+    SavedScreen,
     SavedScreenMatch,
     ThesisVersion,
 )
@@ -84,49 +85,76 @@ def _news(db: Session, ids: list[int]) -> dict[int, list[Any]]:
     return grouped
 
 
+def _screens(db: Session, ids: list[int]) -> dict[int, list[str]]:
+    """Nombres de screens activos por empresa en UNA consulta (antes:
+    presencia en lote + 2 consultas por empresa presente). Mismo orden de
+    filas que la lectura individual: sin ORDER BY en ninguna de las dos."""
+    rows = db.execute(
+        select(SavedScreenMatch.company_id, SavedScreen.name)
+        .join(SavedScreen, SavedScreen.id == SavedScreenMatch.saved_screen_id)
+        .where(
+            SavedScreenMatch.company_id.in_(ids),
+            SavedScreenMatch.active.is_(True),
+            *tenant_filters(db, SavedScreenMatch),
+            *tenant_filters(db, SavedScreen),
+        )
+    )
+    grouped: dict[int, list[str]] = {}
+    for company_id, name in rows:
+        grouped.setdefault(int(company_id), []).append(str(name))
+    return grouped
+
+
+def _alerts(db: Session, ids: list[int]) -> dict[int, list[str]]:
+    """Etiquetas de alertas de entrada por empresa en UNA consulta, con la
+    misma etiqueta que construía build_inputs fila a fila."""
+    rows = db.execute(
+        select(ResearchAlert.company_id, ResearchAlert.id, ResearchAlert.title)
+        .where(
+            ResearchAlert.company_id.in_(ids),
+            ResearchAlert.status.in_(ENTRY_STATUSES),
+            *tenant_filters(db, ResearchAlert),
+        )
+    )
+    grouped: dict[int, list[str]] = {}
+    for company_id, alert_id, title in rows:
+        grouped.setdefault(int(company_id), []).append(str(title or f"alerta {alert_id}"))
+    return grouped
+
+
+def _earnings(db: Session, tickers: list[str], today: date) -> dict[str, list[dict[str, str]]]:
+    """Earnings de la ventana por ticker en UNA consulta, ya en la forma
+    que build_inputs pasaba a build_catalysts."""
+    rows = db.execute(
+        select(EarningsDate.ticker, EarningsDate.event_date, EarningsDate.session).where(
+            EarningsDate.ticker.in_(tickers),
+            EarningsDate.event_date.between(today, today + timedelta(days=90)),
+        )
+    )
+    grouped: dict[str, list[dict[str, str]]] = {}
+    for ticker, event_date, session in rows:
+        grouped.setdefault(str(ticker), []).append(
+            {
+                "symbol": str(ticker),
+                "date": event_date.isoformat(),
+                "time": session or "time-not-supplied",
+            }
+        )
+    return grouped
+
+
 def batch_reads(db: Session, ids: list[int], tickers: list[str]) -> dict[str, Any]:
     """Clave ausente = precálculo fallido: build_inputs conserva su consulta individual."""
     if not 2 <= len(ids) <= 60 or session_tenant_id(db) is None:
         return {}
     today = date.today()
-    # Fuentes de cardinalidad no acotada: preguntar solo en qué emisores hay
-    # filas y conservar para ellos la lectura original, sin alterar su orden.
     sources = {
         "latest_theses": lambda: _theses(db, ids),
         "latest_news": lambda: _news(db, ids),
         "insider_counts": lambda: insider_counts(db, tickers),
-        "with_screens": lambda: set(
-            db.scalars(
-                select(SavedScreenMatch.company_id)
-                .distinct()
-                .where(
-                    SavedScreenMatch.company_id.in_(ids),
-                    SavedScreenMatch.active.is_(True),
-                    *tenant_filters(db, SavedScreenMatch),
-                )
-            )
-        ),
-        "with_alerts": lambda: set(
-            db.scalars(
-                select(ResearchAlert.company_id)
-                .distinct()
-                .where(
-                    ResearchAlert.company_id.in_(ids),
-                    ResearchAlert.status.in_(ENTRY_STATUSES),
-                    *tenant_filters(db, ResearchAlert),
-                )
-            )
-        ),
-        "with_earnings": lambda: set(
-            db.scalars(
-                select(EarningsDate.ticker)
-                .distinct()
-                .where(
-                    EarningsDate.ticker.in_(tickers),
-                    EarningsDate.event_date.between(today, today + timedelta(days=90)),
-                )
-            )
-        ),
+        "screen_matches": lambda: _screens(db, ids),
+        "entry_alerts": lambda: _alerts(db, ids),
+        "earnings_by_ticker": lambda: _earnings(db, tickers, today),
     }
     out: dict[str, Any] = {}
     for name, read in sources.items():
