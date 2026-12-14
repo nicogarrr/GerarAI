@@ -123,15 +123,13 @@ export default async function TaxesPage({ searchParams }: PageProps) {
             <header className="flex flex-col gap-3 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                     <p className="text-sm font-semibold uppercase text-teal-300">{t('taxes.header.eyebrow')}</p>
-                    <h1 className="mt-1 text-3xl font-bold text-gray-100">{t('taxes.header.title')}</h1>
+                    <h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{t('taxes.header.title')}<FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} sourcesLabel={t('taxes.notice.sources')} manualLabel={t('taxes.notice.manual')} modeloLabel={t('taxes.notice.modelo')} /></h1>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <Receipt className="h-4 w-4 text-teal-300" />
                     {t('taxes.header.yearBadge', { year: fiscalYear })}
                 </div>
             </header>
-
-            <FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} sourcesLabel={t('taxes.notice.sources')} manualLabel={t('taxes.notice.manual')} modeloLabel={t('taxes.notice.modelo')} />
 
             <TaxAssistant assistant={assistantRead.value} t={t} />
 
