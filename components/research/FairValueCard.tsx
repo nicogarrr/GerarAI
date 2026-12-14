@@ -116,7 +116,7 @@ export function FairValueCard({
       {hasValue ? (
         <p className="mt-2.5 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-gray-50">≈ {valueText}</p>
       ) : (
-        <p className="mt-2.5 text-lg font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
+        <p className="mt-1.5 text-base font-semibold text-gray-300">{t('research.fairValueCard.noValue')}</p>
       )}
 
       {range ? (
@@ -174,9 +174,6 @@ export function FairValueCard({
         </p>
       ) : null}
 
-      {!hasValue ? (
-        <p className="mt-1 text-sm leading-6 text-gray-500">{t('research.fairValueCard.noValueHint')}</p>
-      ) : null}
 
       <span className="mt-1 flex flex-wrap gap-x-4">
         <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href={assumptionsHref}>
