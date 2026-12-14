@@ -5,7 +5,8 @@ import { modelConditionState } from '@/lib/research/coverage-state';
 import { createFormatters, type Formatters } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
-import { etiquetaTipoEvento } from '@/lib/labels';
+import { etiquetaTipoEvento, etiquetaValor } from '@/lib/labels';
+import { sourceDisplay } from '@/lib/research/source-display';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { isModelCurrency } from '@/lib/research/model-valuation-currency';
 import { hasMarketSummary, hasModelPanel } from '@/lib/research/model-readiness';
@@ -143,7 +144,7 @@ const MODEL_STATUS_LABELS: Record<string, TranslationKey> = {
 function translate(map: Record<string, TranslationKey>, value: string | null | undefined, ti: TiFn, fallback?: string): string {
   if (value == null || value === '') return fallback ?? ti('research.model.na');
   const key = map[value];
-  return key ? ti(key) : value;
+  return key ? ti(key) : (fallback ?? value);
 }
 
 /** Prosa del backend (en inglés): en español se traduce; en inglés se muestra tal cual. */
@@ -241,7 +242,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           {/* La cobertura mide valores PRESENTES con fuente, no completitud:
               siempre con su alcance explícito y, si no es publicable
               (missing_inputs, bloqueos o cobertura <60), con la causa visible. */}
-          {ti('research.model.horizon', { years: model.horizon_years, status: translate(MODEL_STATUS_LABELS, model.status, ti, model.status) })}
+          {ti('research.model.horizon', { years: model.horizon_years, status: translate(MODEL_STATUS_LABELS, model.status, ti, etiquetaValor(model.status, locale)) })}
           {ti('research.model.coverage', { pct: fmt.formatNumber(model.source_coverage.coverage_percent, { maximumFractionDigits: 0 }) })}
           {model.publishable ? '' : ti('research.model.notPublishableTag')}
           {unvaluedCauseKeys.length ? ti('research.model.noValuationTag', { causes: unvaluedCauseKeys.map((key) => ti(key)).join(' · ') }) : ''}
@@ -302,7 +303,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
               const point = scenario.terminal_year;
               return (
                 <div key={name} className="rounded-lg border border-gray-800 bg-surface-2/40 p-3">
-                  <div className="font-semibold capitalize text-gray-200">{translate(SCENARIO_LABELS, name, ti)}</div>
+                  <div className="font-semibold capitalize text-gray-200">{translate(SCENARIO_LABELS, name, ti, etiquetaValor(name, locale))}</div>
                   <dl className="mt-2 space-y-1.5 text-sm">
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.revenue')}</dt><dd className="tabular-nums text-gray-300">{num(point?.revenue)}</dd></div>
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcf')}</dt><dd className="tabular-nums text-gray-300">{fcfMarginSane(point?.fcf_margin) ? num(point?.free_cash_flow) : fmt.na}</dd></div>
@@ -335,7 +336,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                   const point = scenario.terminal_year;
                   return (
                     <tr key={name} className="border-b border-gray-900 transition-colors hover:bg-surface-2/40 last:border-0">
-                      <th className="py-3 text-left text-sm font-semibold capitalize text-gray-200" scope="row">{translate(SCENARIO_LABELS, name, ti)}</th>
+                      <th className="py-3 text-left text-sm font-semibold capitalize text-gray-200" scope="row">{translate(SCENARIO_LABELS, name, ti, etiquetaValor(name, locale))}</th>
                       <td className="py-3 text-right text-gray-300">{num(point?.revenue)}</td>
                       <td className="py-3 text-right text-gray-300">{fcfMarginSane(point?.fcf_margin) ? num(point?.free_cash_flow) : fmt.na}</td>
                       <td className="py-3 text-right text-gray-300">{fcfMarginDisplay(point?.fcf_margin, fmt)}</td>
@@ -395,7 +396,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
       <div className="mt-5 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-md border border-gray-800 p-3 text-sm">
           <div className="text-xs font-semibold uppercase text-gray-500">{ti('research.model.growthQuality')}</div>
-          <div className="mt-2 text-xl font-semibold capitalize text-gray-200">{translate(QUALITY_LABELS, model.quality_of_growth.quality, ti)}</div>
+          <div className="mt-2 text-xl font-semibold capitalize text-gray-200">{translate(QUALITY_LABELS, model.quality_of_growth.quality, ti, etiquetaValor(model.quality_of_growth.quality, locale))}</div>
           <p className="mt-2 text-gray-400">{ti('research.model.growthLine', { cagr: pctv(model.quality_of_growth.revenue_cagr.value), change: pctv(model.quality_of_growth.fcf_margin_change.value) })}</p>
           <p className="mt-2 text-xs leading-5 text-gray-500">{model.quality_of_growth.conclusion ? backendProse(model.quality_of_growth.conclusion, locale) : model.quality_of_growth.conclusion}</p>
         </div>
@@ -412,7 +413,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
               <p className="mt-2 text-gray-400">{ti('research.model.tamLine', { tam: num(model.market_opportunity.top_down.tam.value), bottom: num(model.market_opportunity.bottom_up.value) })}</p>
               <p className="mt-2 text-gray-400">{ti('research.model.binding', { constraint: model.market_opportunity.constraints.binding_constraint ? termLabel(model.market_opportunity.constraints.binding_constraint, locale) : ti('research.model.unknownConstraint') })}</p>
               <p className="mt-2 text-xs leading-5 text-gray-500">
-                {translate(VERDICT_LABELS, model.market_opportunity.verdict.label, ti)} ·{' '}
+                {translate(VERDICT_LABELS, model.market_opportunity.verdict.label, ti, etiquetaValor(model.market_opportunity.verdict.label, locale))} ·{' '}
                 {model.market_opportunity.verdict.conclusion.startsWith('Base revenue uses') && model.market_opportunity.verdict.base_revenue_to_binding_capacity != null
                   ? ti('research.model.verdictBaseUses', { pct: fmt.formatPercent(model.market_opportunity.verdict.base_revenue_to_binding_capacity) })
                   : model.market_opportunity.verdict.conclusion}
@@ -442,7 +443,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
             {model.timeline.slice(0, 4).map((event, index) => (
               <div key={`${event.date}-${event.title}-${index}`} className="rounded-md border border-gray-800 p-2">
                 <div className="flex justify-between gap-3"><span className="font-medium text-gray-300">{event.title}</span><span className="text-xs text-gray-500">{event.date ? fmt.formatMarketDate(event.date.slice(0, 10)) : ti('research.model.na')}</span></div>
-                <div className="mt-1 text-xs text-gray-500">{etiquetaTipoEvento(event.type, locale)} · {event.source} · {ti('research.model.impact', { impact: translate(IMPACT_LABELS, event.thesis_impact, ti, event.thesis_impact) })}</div>
+                <div className="mt-1 text-xs text-gray-500">{etiquetaTipoEvento(event.type, locale)} · {sourceDisplay(event.source, ti)} · {ti('research.model.impact', { impact: translate(IMPACT_LABELS, event.thesis_impact, ti, etiquetaValor(event.thesis_impact, locale)) })}</div>
               </div>
             ))}
             {!model.timeline.length ? <div className="text-sm text-gray-500">{ti('research.model.noEvents')}</div> : null}
@@ -573,7 +574,7 @@ export function DecisionAndRealityPanel({
               })()}
               <p className="mt-2 text-xs text-gray-500">
                 {journalVersionLabel(entry, ti)}
-                {entry.status === 'reviewed' ? ` · ${ti('research.journal.statusReviewed')}` : entry.status === 'open' ? ` · ${ti('research.journal.statusOpen')}` : entry.status ? ` · ${entry.status}` : ''}
+                {entry.status === 'reviewed' ? ` · ${ti('research.journal.statusReviewed')}` : entry.status === 'open' ? ` · ${ti('research.journal.statusOpen')}` : entry.status ? ` · ${etiquetaValor(entry.status, locale)}` : ''}
                 {entry.price != null && Number.isFinite(entry.price) ? ` · ${ti('research.journal.priceAtDecision', { price: fmt.formatNumber(entry.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}
               </p>
               {entry.risks?.length ? (
@@ -593,7 +594,7 @@ export function DecisionAndRealityPanel({
                   } as const)[entry.outcome.verdict])}
                   {' — '}{entry.outcome.note}
                   {entry.outcome.return_since_decision_pct !== null && entry.outcome.return_since_decision_pct !== undefined
-                    ? ` (${entry.outcome.return_since_decision_pct.toLocaleString(locale === 'es' ? 'es-ES' : 'en-US', { signDisplay: 'exceptZero' })} %)` : ''}
+                    ? ` (${fmt.formatPercent(entry.outcome.return_since_decision_pct, { fromRatio: false, digits: 1, signDisplay: 'always' })})` : ''}
                 </p>
               ) : (
                 <details className="mt-2">

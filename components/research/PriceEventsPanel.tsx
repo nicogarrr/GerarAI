@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Formatters } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
+import { sourceDisplay } from '@/lib/research/source-display';
 import { EVENT_KIND_KEYS, EVENT_KIND_ORDER, EVENT_KINDS, summarizeDay, type PriceEvent, type PriceEventKind } from '@/lib/market/price-events';
 
 /** Eventos por página (auditoría 8, hallazgo 4): 498 filas con su botón
@@ -82,7 +83,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
                                 <li key={event.id} className="text-xs leading-5">
                                     <span className="mr-1 rounded px-1 font-semibold" style={{ color: EVENT_KINDS[event.kind].color }}>{t(EVENT_KIND_KEYS[event.kind])}</span>
                                     <span className="text-gray-200">{event.title}</span>{' '}
-                                    {event.source_url ? <a href={event.source_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-gray-500 underline sm:min-h-0 sm:min-w-0">{event.source}</a> : <span className="text-gray-500">{event.source}</span>}
+                                    {event.source_url ? <a href={event.source_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-gray-500 underline sm:min-h-0 sm:min-w-0">{sourceDisplay(event.source, t)}</a> : <span className="text-gray-500">{sourceDisplay(event.source, t)}</span>}
                                     {event.detail ? <span className="block whitespace-pre-line text-gray-400">{event.detail}</span> : null}
                                 </li>
                             ))}
@@ -112,7 +113,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
                                     fecha + tipo + fuente (~60 px a 390 px) y salía una palabra por
                                     línea, ilegible. Desde sm vuelve al comportamiento en línea. */}
                                 <span className="min-w-0 flex-1 basis-full text-gray-200 sm:basis-auto">{event.title}</span>
-                                {event.source_url ? <a href={event.source_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline sm:min-h-0 sm:min-w-0">{event.source}</a> : <span className="text-xs text-gray-500">{event.source}</span>}
+                                {event.source_url ? <a href={event.source_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline sm:min-h-0 sm:min-w-0">{sourceDisplay(event.source, t)}</a> : <span className="text-xs text-gray-500">{sourceDisplay(event.source, t)}</span>}
                                 {event.detail && !visibleDetail(event) ? <button type="button" aria-expanded={open === event.id} onClick={() => setOpen(open === event.id ? null : event.id)} className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 hover:text-gray-200 sm:min-h-0 sm:min-w-0">{open === event.id ? t('research.chart.less') : t('research.chart.detail')}</button> : null}
                             </div>
                             {event.detail && (visibleDetail(event) || open === event.id) ? <p className="mt-1 whitespace-pre-line text-gray-400">{event.detail}</p> : null}

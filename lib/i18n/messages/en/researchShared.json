@@ -223,7 +223,12 @@
       "fmp": "FMP",
       "fmpProfile": "FMP profile",
       "gdelt": "GDELT",
-      "calculatedMetric": "Calculated metric"
+      "calculatedMetric": "Calculated metric",
+      "ibkrFlex": "Broker statement (IBKR)",
+      "marketRefresh": "Market refresh",
+      "secFiling": "SEC filing",
+      "investorRelations": "Investor relations",
+      "earningsCall": "Earnings call"
     },
     "tier": {
       "tier1Regulatory": "Regulator (T1)",

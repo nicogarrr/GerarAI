@@ -2,7 +2,7 @@ import type { ResearchClaimEvidence } from '@/lib/actions/research.actions';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
-import { formatDate, naFor } from '@/lib/format';
+import { formatDate, formatPercent, naFor } from '@/lib/format';
 import { VersionEvidenceJump } from '@/components/research/VersionEvidenceJump';
 import { etiquetaTierFuente } from '@/lib/labels';
 import { auditClaimEvidence, traceEvidence, type TraceField } from '@/lib/research/evidence-audit';
@@ -114,7 +114,7 @@ function Source({ item, locale, t }: Omit<Props, 'evidence'> & { item: ResearchC
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <strong className={item.evidence_type === 'contradicts' ? 'text-gray-400' : 'text-gray-100'}>{t(relation)}</strong>
         <span>{etiquetaTierFuente(item.source_tier, locale)}</span>
-        <span>{t('common.labels.confidence')}: {item.confidence}</span>
+        <span>{t('common.labels.confidence')}: {formatPercent(item.confidence, { digits: 0 }, naFor(locale), locale)}</span>
         <span>{t('research.claimProof.recorded', { date: formatDate(item.created_at, undefined, undefined, locale) })}</span>
       </div>
       {quote ? (

@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { useT, useFormat } from '@/lib/i18n/client';
+import { sourceDisplay } from '@/lib/research/source-display';
+import { etiquetaSector, etiquetaValor } from '@/lib/labels';
 import {
     getPortfolioWealth,
     type PortfolioWealth as PortfolioWealthData,
@@ -80,13 +82,15 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     // Tarjeta sin dato fuera: un guion ocupando tarjeta es ruido, no información.
     const cards = allCards.filter(([, value]) => value !== '—');
 
-    const breakdown = (title: string, rows: typeof wealth.by_broker) => (
+    // La etiqueta del desglose es un código del backend según la dimensión:
+    // fuente de posición (ibkr_flex), sector (SIN_DATOS incluido) o divisa.
+    const breakdown = (title: string, rows: typeof wealth.by_broker, label: (value: string) => string = (value) => value) => (
         <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
             <h3 className="mb-2 text-sm font-semibold text-gray-200">{title}</h3>
             <ul className="space-y-1 text-sm text-gray-300">
                 {rows.map((row) => (
                     <li className="flex justify-between gap-3" key={row.label}>
-                        <span className="truncate">{row.label}</span>
+                        <span className="truncate">{label(row.label)}</span>
                         <span className="whitespace-nowrap"><span data-private-amount>{money(row.value_base)}</span> · {pct(row.weight_pct)}</span>
                     </li>
                 ))}
@@ -146,9 +150,9 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
             </section>
 
             <section className="grid gap-3 lg:grid-cols-3">
-                {breakdown(ti('portfolio.wealth.byBroker'), wealth.by_broker)}
+                {breakdown(ti('portfolio.wealth.byBroker'), wealth.by_broker, (value) => sourceDisplay(value, ti))}
                 {breakdown(ti('portfolio.wealth.byCurrency'), wealth.by_currency)}
-                {breakdown(ti('portfolio.wealth.bySector'), wealth.by_sector)}
+                {breakdown(ti('portfolio.wealth.bySector'), wealth.by_sector, (value) => value === 'SIN_DATOS' ? ti('portfolio.wealth.sinDatos') : etiquetaSector(value, f.locale))}
             </section>
 
             <section>
@@ -179,7 +183,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                                             : `${money(position.unrealized_base)}${position.unrealized_pct === null ? '' : ` (${pct(position.unrealized_pct)})`}`}
                                     </td>
                                     <td data-private-amount className="px-3 py-2 text-xs">
-                                        {position.brokers.map((b) => `${b.source}${b.portfolio_name ? ` (${b.portfolio_name})` : ''}: ${money(b.value_base)}`).join(' · ')}
+                                        {position.brokers.map((b) => `${sourceDisplay(b.source, ti)}${b.portfolio_name ? ` (${b.portfolio_name})` : ''}: ${money(b.value_base)}`).join(' · ')}
                                     </td>
                                 </tr>
                             ))}
@@ -192,7 +196,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                 {data.excluded_positions.length ? (
                     <p className="mt-2 text-xs text-gray-400">
                         {ti('portfolio.wealth.excluded')}:{' '}
-                        {data.excluded_positions.map((e) => `${e.ticker} (${e.source}, ${e.reason})`).join(', ')}
+                        {data.excluded_positions.map((e) => `${e.ticker} (${sourceDisplay(e.source, ti)}, ${e.reason === 'valoracion_en_suspenso' ? ti('portfolio.wealth.excludedReasonHold') : e.reason === 'sin_tipo_de_cambio_o_valor_base' ? ti('portfolio.wealth.excludedReasonNoFx') : etiquetaValor(e.reason, f.locale)})`).join(', ')}
                     </p>
                 ) : null}
             </section>
@@ -287,7 +291,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     <p className="mt-2 text-xs text-gray-400">
                         {ti('portfolio.wealth.cashNoRate')}:{' '}
                         {data.income_forecast.cash_without_known_rate
-                            .map((c) => `${c.source} ${money(c.balance_base)}`)
+                            .map((c) => `${sourceDisplay(c.source, ti)} ${money(c.balance_base)}`)
                             .join(', ')}
                     </p>
                 ) : null}

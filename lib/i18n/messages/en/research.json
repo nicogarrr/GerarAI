@@ -953,7 +953,7 @@
       "coverage": "{percent} coverage",
       "partialCoverage": "partial: under 90% of categories evidenced",
       "unevaluatedTitle": "Considered but not scored",
-      "version": "Method {version}",
+      "version": "Evidence method v{version}",
       "link": "Read the full policy in Methodology"
     },
     "ranking": {
@@ -1607,7 +1607,10 @@
     "fPeriod": "Period",
     "fUrl": "URL",
     "fText": "Text",
-    "optUserText": "User-provided text"
+    "optUserText": "User-provided text",
+    "optUrl": "Web page",
+    "typeSecFiling": "SEC filing",
+    "typeEarningsCall": "Earnings call"
   },
   "auditDetail": {
     "viewThesis": "View thesis",

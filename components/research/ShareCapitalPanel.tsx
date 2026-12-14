@@ -6,6 +6,7 @@ import type { CapitalFact, ShareCapital } from '@/lib/actions/share-capital.acti
 import { useFormat, useT } from '@/lib/i18n/client';
 import { Panel } from '@/components/ui/panel';
 import { Stat } from '@/components/ui/stat';
+import { sourceDisplay } from '@/lib/research/source-display';
 
 // recharts (~120 KB gzip con sus d3) solo sirve para la gráfica de evolución:
 // se carga diferida y el panel (stats + tabla) pinta sin ella. El esqueleto
@@ -26,7 +27,7 @@ function useNums() {
 function Source({ fact }: { fact: CapitalFact }) {
   const t = useT();
   const { formatMarketDate } = useFormat();
-  return <a href={fact.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-teal-300">{fact.source} · {formatMarketDate(fact.date)}{fact.reported_on ? t('research.shareCapital.filed', { date: formatMarketDate(fact.reported_on) }) : ''}</a>;
+  return <a href={fact.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs text-teal-300">{sourceDisplay(fact.source, t)} · {formatMarketDate(fact.date)}{fact.reported_on ? t('research.shareCapital.filed', { date: formatMarketDate(fact.reported_on) }) : ''}</a>;
 }
 function Fact({ fact }: { fact?: CapitalFact }) {
   const { compact, na } = useNums();

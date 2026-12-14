@@ -5,6 +5,7 @@ import { naFor } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { eventFilings, eventFilingUrl, filingLabel, knownHour, materialKind, meetingFilings, splitRatioLabel, type CompanyEventsHub } from '@/lib/research/company-events';
+import { sourceDisplay } from '@/lib/research/source-display';
 
 const num = (v: number | null | undefined, locale: Locale, digits = 2): string | null =>
   typeof v === 'number' && Number.isFinite(v) ? new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v) : null;
@@ -41,7 +42,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
               {next.date}{hour ? ` · ${hour === 'bmo' ? t('research.companyEvents.hourBmo') : t('research.companyEvents.hourAmc')}` : ''}
               {next.quarter && next.year ? ` · ${t('research.companyEvents.quarter', { quarter: next.quarter, year: next.year })}` : ''}
               {' · '}{t('research.companyEvents.estimates', { eps: num(next.eps_estimate, locale) ?? na })}
-              <span className="ml-2 text-xs text-gray-500">{next.source}</span>
+              <span className="ml-2 text-xs text-gray-500">{sourceDisplay(next.source, t)}</span>
             </p>
           : events.calendar_status === 'ok' ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.nextNone')}</p> : null}
       {events?.calendar_status === 'partial' ? <p className="mt-1 text-xs text-gray-400">{t('research.companyEvents.calendarPartial')}</p> : null}
@@ -53,7 +54,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
         : <ul className="mt-1 space-y-1 text-sm text-gray-300">{events.history.map((h) => <li key={`${h.period}-${h.source}`}>
             {h.period}{' · '}{t('research.companyEvents.epsLine', { actual: num(h.eps_actual, locale) ?? na, estimate: num(h.eps_estimate, locale) ?? na })}
             {num(h.eps_surprise_percent, locale, 1) ? ` · ${t('research.companyEvents.surprise', { pct: num(h.eps_surprise_percent, locale, 1) ?? na })}` : ''}
-            <span className="ml-2 text-xs text-gray-500">{h.source}</span>
+            <span className="ml-2 text-xs text-gray-500">{sourceDisplay(h.source, t)}</span>
           </li>)}</ul>}
       {events?.eps_history_status === 'partial' && events.history.length > 0 ? <p className="mt-1 text-xs text-gray-400">{t('research.companyEvents.historyPartial')}</p> : null}
     </section>
@@ -66,7 +67,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
           : <ul className="mt-1 space-y-1 text-sm text-gray-300">{splits.events.map((s) => <li key={s.id}>
               {splitRatioLabel(s.ratio, s.action_type) ?? na}{' · '}{s.effective_date ?? na}
               {s.action_type === 'reverse_split' ? ` · ${t('research.companyEvents.splitsReverse')}` : ''}
-              <span className="ml-2 text-xs text-gray-500">{s.source}</span>
+              <span className="ml-2 text-xs text-gray-500">{sourceDisplay(s.source, t)}</span>
             </li>)}</ul>}
       {splits != null ? <p className="mt-1 text-xs text-gray-500">{t('research.companyEvents.splitsNote')}</p> : null}
       {refreshSplitsAction && ticker ? <MutationForm aria-label={t('research.companyEvents.splitsRefreshFormAria')} action={refreshSplitsAction} successMessage={t('research.companyEvents.splitsRefreshed')}><Button type="submit" variant="outline" className="mt-2">{t('research.companyEvents.splitsRefresh')}</Button></MutationForm> : null}
