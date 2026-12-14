@@ -79,8 +79,7 @@ export default function FeedbackForm() {
             />
             {/* Campo trampa: fuera de pantalla y fuera del orden de tabulación. */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-                <label htmlFor="feedback-website">{t('auth.accessRequest.honeypotLabel')}</label>
-                <input id="feedback-website" name="website" tabIndex={-1} autoComplete="off"
+                <input id="feedback-website" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
                     value={website} onChange={(e) => setWebsite(e.target.value)} />
             </div>
             <label htmlFor="feedback-message" className="mt-4 block text-sm font-medium text-gray-200">
