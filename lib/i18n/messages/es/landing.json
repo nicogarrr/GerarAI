@@ -210,6 +210,7 @@
     "kicker": "Transparencia",
     "h1": "Metodología",
     "intro": "Fuentes, motores de valoración, límites y costes de GerarAI: de dónde sale cada dato, cómo se calcula cada número y qué no debes esperar de la plataforma.",
+    "tocAria": "Índice de la metodología",
     "actions": {
       "library": "Biblioteca",
       "search": "Buscar evidencia",
