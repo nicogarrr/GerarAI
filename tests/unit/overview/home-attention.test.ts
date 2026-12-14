@@ -43,3 +43,19 @@ describe('home attention DCA prioritisation', () => {
             .toEqual(['ZZZ', 'MMM', 'BBB', 'AAA']);
     });
 });
+describe('home attention DCA deduplication', () => {
+    it('un símbolo repetido es una sola decisión, la de mayor prioridad', () => {
+        const item = (symbol: string, over = {}, state = {}) => ({
+            symbol, in_watchlist: true, in_portfolio: false, effective_min_level: 3,
+            state: { level: 4, signal_date: '2026-10-27', status: 'forming', ...state }, ...over,
+        });
+        const payload = { items: [
+            item('UBER'),
+            item('uber', { in_portfolio: true }, { status: 'confirmed' }),
+            item('LYFT'),
+        ] } as unknown as DcaSignalsResponse;
+        const items = attentionDcaItems(payload, now);
+        expect(items.map((i) => i.symbol)).toEqual(['uber', 'LYFT']);
+        expect(items[0].inPortfolio).toBe(true);
+    });
+});
