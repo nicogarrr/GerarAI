@@ -6,6 +6,7 @@ import { buildContentSecurityPolicy } from '@/lib/security/csp';
 import { MW_START_HEADER } from '@/lib/home/ssr-timing';
 import { legacyResearchRedirect } from '@/lib/research/research-views';
 import { legacyRedirect } from '@/lib/routing/legacy-redirects';
+import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 
 /**
  * Dos responsabilidades por petición, en este orden:
@@ -34,6 +35,21 @@ import { legacyRedirect } from '@/lib/routing/legacy-redirects';
 
 // better-auth fija la cookie de sesión con prefijo __Secure- en HTTPS.
 const SESSION_COOKIES = ['better-auth.session_token', '__Secure-better-auth.session_token'] as const;
+
+/**
+ * Build que sirve ESTA respuesta, en cabecera. La versión visible sale de
+ * una única fuente (lib/config/brand -> components/layout/AppVersion),
+ * así que si pie y Ajustes enseñan SHAs distintos hay dos builds
+ * sirviendo a la vez (contenedor viejo compartiendo el alias tras un
+ * swap). Esta cabecera lo hace detectable desde fuera sin sesión:
+ * repetir `curl -sI` sobre cualquier ruta y comparar `x-gerarai-build`;
+ * si alterna, sobra un contenedor. Sin SHA horneado (build local) no se
+ * inventa: la cabecera no sale.
+ */
+function stampBuild<T extends NextResponse>(response: T): T {
+    if (APP_BUILD_SHA_SHORT) response.headers.set('x-gerarai-build', APP_BUILD_SHA_SHORT);
+    return response;
+}
 
 export function middleware(request: NextRequest) {
     // Buffer existe en el runtime edge del middleware (polyfill de Next); es
@@ -66,14 +82,14 @@ export function middleware(request: NextRequest) {
     if (legacyTarget) {
         const redirect = NextResponse.redirect(new URL(legacyTarget, request.url), 308);
         redirect.headers.set('Content-Security-Policy', csp);
-        return redirect;
+        return stampBuild(redirect);
     }
 
     const researchTarget = legacyResearchRedirect(request.nextUrl.pathname, request.nextUrl.search);
     if (researchTarget) {
         const redirect = NextResponse.redirect(new URL(researchTarget, request.url), 307);
         redirect.headers.set('Content-Security-Policy', csp);
-        return redirect;
+        return stampBuild(redirect);
     }
 
     // Bypass de los tests de navegador: mismas tres condiciones que
@@ -89,13 +105,13 @@ export function middleware(request: NextRequest) {
             // `?next=` conserva la ruta pedida para volver a ella tras el login.
             const redirect = NextResponse.redirect(signInUrlFor(request.url));
             redirect.headers.set('Content-Security-Policy', csp);
-            return redirect;
+            return stampBuild(redirect);
         }
     }
 
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     response.headers.set('Content-Security-Policy', csp);
-    return response;
+    return stampBuild(response);
 }
 
 export const config = {
