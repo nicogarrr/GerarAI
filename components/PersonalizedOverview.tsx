@@ -19,6 +19,7 @@ import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { dedupeTriggeredAlerts, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
+import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
@@ -975,7 +976,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // (lib/home/use-home-sections.ts): el componente solo pinta.
     const {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
@@ -1316,6 +1317,39 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     />
     );
 
+    // Estado REAL de canales: sin canal externo activo, una alerta crítica
+    // en Inicio no avisa a nadie fuera de la app; se dice aquí, con la
+    // acción de configurarlo, en vez de dejar que se asuma la entrega.
+    // Con canal activo se nombran los que entregan. Sin dato (unknown) no
+    // se afirma ni que entrega ni que no: se dice que no se pudo comprobar.
+    const activeChannelLabels = alertChannels ? [
+        t('alerts.deliveryLabels.channel.inApp'),
+        ...(alertChannels.telegram.state === 'on' ? [t('alerts.deliveryLabels.channel.telegram')] : []),
+        ...(alertChannels.email.state === 'on' ? [t('alerts.deliveryLabels.channel.email')] : []),
+        ...(alertChannels.push.state === 'on' ? [t('alerts.deliveryLabels.channel.push')] : []),
+    ] : [];
+    const alertsChannelsNotice = !alertsLoading && alertChannels && (alertsTotal > 0 || publishableTriggered.length > 0) ? (
+        alertChannels.allKnown && !alertChannels.hasActiveOutbound ? (
+            <div className="mb-3 rounded-lg border border-gray-600/40 bg-gray-500/10 p-3" role="alert" data-testid="home-alerts-no-channel">
+                <p className="text-sm text-gray-200">{t('alerts.form.noChannel')}</p>
+                <IntentLink href="/alerts#canales-entrega" className="mt-1 inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline">
+                    {t('alerts.form.goToChannels')}
+                </IntentLink>
+            </div>
+        ) : alertChannels.hasActiveOutbound ? (
+            <p className="mb-3 text-sm text-gray-400" data-testid="home-alerts-channels">
+                {t('alerts.channels.label')}: {activeChannelLabels.join(' · ')}
+            </p>
+        ) : (
+            <p className="mb-3 text-sm text-gray-400" role="status" data-testid="home-alerts-channels-unknown">
+                {t('alerts.form.channelUnknown')}{' '}
+                <IntentLink href="/alerts#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-300 hover:underline">
+                    {t('alerts.form.goToChannels')}
+                </IntentLink>
+            </p>
+        )
+    ) : null;
+
     // 2 · Alertas: la sección que faltaba en el inicio pese a existir /alerts.
     const alertsCard = (
     <Card>
@@ -1336,6 +1370,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
             ) : null}
             {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-sm text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
+            {alertsChannelsNotice}
             {alertsLoading ? (
                 <SectionSkeleton rows={2} />
             ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
@@ -1351,6 +1386,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         // anidados ni roles duplicados.
                         const destination = alertCardDestination(item);
                         const copy = alertCardCopy(item, t, locale);
+                        const sourceLabel = alertSourceLabel(item);
                         return (
                         <article
                             className={`min-w-0 rounded-lg border p-3 ${destination ? 'relative border-gray-700/50 bg-surface-2 transition-colors hover:border-teal-700/60 hover:bg-surface-1' : 'border-gray-700/50 bg-surface-2'}`}
@@ -1358,6 +1394,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         >
                             <div className="flex flex-wrap items-center gap-2">
                                 {(item.severity === 'critical' || item.severity === 'high') && <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge>}
+                                {sourceLabel ? <Badge variant="outline">{t('home.opportunities.source', { label: sourceLabel })}</Badge> : null}
                                 <span className="text-sm text-gray-500">{formatUserDateTime(item.createdAt)}</span>
                             </div>
                             <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
