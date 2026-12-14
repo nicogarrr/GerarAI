@@ -56,7 +56,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     };
 
     const wealth = data.wealth;
-    const cards: [string, string][] = [
+    const allCards: [string, string][] = [
         [ti('portfolio.wealth.netWorth'), money(wealth.net_worth_base)],
         // Solo si hay patrimonio manual declarado y convertido entero:
         // sin partidas no se inventa un total personal.
@@ -76,7 +76,9 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                 ? '—'
                 : f.formatNumber(wealth.concentration.effective_positions, { maximumFractionDigits: 1 }),
         ],
-    ].filter(([, value]) => value !== '—');
+    ];
+    // Tarjeta sin dato fuera: un guion ocupando tarjeta es ruido, no información.
+    const cards = allCards.filter(([, value]) => value !== '—');
 
     const breakdown = (title: string, rows: typeof wealth.by_broker) => (
         <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
