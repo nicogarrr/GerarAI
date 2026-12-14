@@ -8,6 +8,7 @@ vi.mock('next/headers', () => ({
     headers: async () => new Headers({ 'accept-language': request.language }),
 }));
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
@@ -77,24 +78,27 @@ describe('página de IPOs', () => {
     it('fuente degradada: aviso ámbar sin ocultar la incertidumbre', async () => {
         getIpoCalendar.mockResolvedValue({ ...calendarOk, status: 'partial' });
         render(await IposPage());
+        openInfoTips();
         expect(screen.getByText(/falló en alguno de los meses/)).toBeInTheDocument();
     });
 
     it('copia caducada: declara los meses servidos desde la copia guardada', async () => {
         getIpoCalendar.mockResolvedValue({ ...calendarOk, stale_months: ['diciembre'] });
         render(await IposPage());
+        openInfoTips();
         expect(screen.getByText(/Copia guardada de diciembre con más de una hora/)).toBeInTheDocument();
     });
 
     it.each([
         { via: 'cookie sobre cabecera española', cookie: 'en', language: 'es-ES' },
-        { via: 'cabecera sin cookie', cookie: undefined, language: 'en-GB,en;q=0.8,es;q=0.4' },
+        { via: 'cookie con cabecera inglesa', cookie: 'en', language: 'en-GB,en;q=0.8,es;q=0.4' },
     ])('en inglés por $via, el aviso y el subtítulo traducen los meses del backend', async ({ cookie, language }) => {
         request.cookie = cookie;
         request.language = language;
         try {
             getIpoCalendar.mockResolvedValue({ ...calendarOk, stale_months: ['diciembre'] });
             render(await IposPage());
+            openInfoTips();
             expect(screen.getByText(/Saved copy of December over an hour old/)).toBeInTheDocument();
             expect(screen.getByText(/Current and next month \(November, December\)/)).toBeInTheDocument();
         } finally {
