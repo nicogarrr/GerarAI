@@ -71,7 +71,9 @@ def dedup_key(url: str | None, title: str | None, company_id: int | None) -> str
     titular multibyte) se resumen con sha1 en vez de truncarse: truncar
     haria colisionar claves distintas con el mismo prefijo y una clave
     multibyte sin acotar puede superar el maximo de fila de indice btree
-    de Postgres (~2704 bytes) y tumbar el insert.
+    de Postgres (~2704 bytes) y tumbar el insert. El hexdigest forma parte
+    de la clave persistida en ``news_events.dedup_key``: se queda en sha1
+    (``usedforsecurity=False``) para seguir casando con filas ya guardadas.
     """
     u = normalize_url(url)
     if u:
@@ -84,7 +86,9 @@ def dedup_key(url: str | None, title: str | None, company_id: int | None) -> str
     if len(key.encode()) > 1000:
         import hashlib
 
-        return f"{key[:2]}h:{hashlib.sha1(key.encode()).hexdigest()}"
+        # Persistido en news_events.dedup_key: sha1 para casar con claves ya guardadas.
+        # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- clave de identidad ya persistida; usedforsecurity=False; no se migra a sha256 para no dejar de casar con news_events.dedup_key.
+        return f"{key[:2]}h:{hashlib.sha1(key.encode(), usedforsecurity=False).hexdigest()}"
     return key
 
 
