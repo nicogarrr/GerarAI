@@ -28,7 +28,7 @@ test('cada métrica del aviso va con etiqueta legible, no con el slug crudo', ()
   assert.match(RESULTS_SRC, /metricLabel\(field\)/);
 });
 
-test('el aviso es honesto: no inventa el dato', () => {
-  assert.match(SRC, /El filtro no inventa el dato que falta/);
+test('el aviso detalla el dato que falta', () => {
+  assert.match(SRC, /Sin coincidencias por falta de dato, no por incumplimiento: \{details\}\./);
   assert.match(SRC, /role="alert"/);
 });
