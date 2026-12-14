@@ -94,7 +94,7 @@
     "access": {
       "kicker": "Acceso",
       "title": "Sea cual sea tu plazo, esto es para ti",
-      "body": "Intradía, corto, medio o largo plazo: GerarAI se adapta a tu perfil con velas y alertas para el día a día, tesis y valoración para el largo, y la misma evidencia con fuente para todos. Los datos de mercado pueden llegar con retraso según la fuente; la app declara la hora de cada precio y nunca lo vende como tiempo real si no lo es.",
+      "body": "Intradía, corto, medio o largo plazo: GerarAI se adapta a tu perfil con velas y alertas para el día a día, tesis y valoración para el largo, y la misma evidencia con fuente para todos. Los datos de mercado pueden llegar con retraso según la fuente; la app muestra la hora de cada precio y su retraso.",
       "methodology": "Ver qué hay dentro",
       "note": "La pantalla de acceso indica si el alta está abierta o requiere solicitud."
     }
@@ -346,7 +346,7 @@
       "title": "Límites que debes conocer",
       "delay": {
         "title": "Datos con retraso",
-        "text": "Los datos de mercado llegan con el retraso que declare cada fuente; la app muestra la hora de cada precio. Sirve para intradía, corto, medio y largo plazo, sin fingir tiempo real cuando la fuente no lo da."
+        "text": "Los datos de mercado llegan con el retraso que declare cada fuente; la app muestra la hora de cada precio. Sirve para intradía, corto, medio y largo plazo, con la hora y el retraso de cada precio a la vista."
       },
       "coverage": {
         "title": "Cobertura parcial",
