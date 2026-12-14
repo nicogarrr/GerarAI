@@ -258,6 +258,16 @@ class DataSourceHealthRegistry:
                 is_primary=False,
                 fallback_source=None,
             ),
+            "boe": DataSourceStatus(
+                name="Bank Rate del Reino Unido (Bank of England IUDBEDR)",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "bundesbank": DataSourceStatus(
+                name="Rendimiento del Bund a 10 años (Bundesbank BBSIS)",
+                is_primary=False,
+                fallback_source=None,
+            ),
             "dbnomics": DataSourceStatus(
                 name="Deuda pública FMI WEO vía DBnomics",
                 is_primary=False,
