@@ -10,9 +10,11 @@ import { useT } from '@/lib/i18n/client';
  * MOBILE_TAB_ITEMS), sin Cerebro incrustado.
  *
  * El Cerebro pasa a boton propio en la cabecera movil (HeaderBrainButton),
- * como en escritorio: asi la rejilla vuelve a 5 columnas. Cada pantalla del
- * recorrido enciende su etapa (isNavHubActive). El resto del arbol sigue en
- * el menu hamburguesa.
+ * como en escritorio: asi la rejilla vuelve a 5 columnas. Solo enciende
+ * pestaña la pantalla cuyo hub es una de las cinco (isNavHubActive): en
+ * Mercados, Estrategia o Comunidad ninguna va activa, nunca una falsa
+ * (Comunidad no es Explorar ni Estrategia es Cartera). El resto del arbol
+ * sigue en el menu hamburguesa.
  */
 export default function BottomNav() {
     const pathname = usePathname();
