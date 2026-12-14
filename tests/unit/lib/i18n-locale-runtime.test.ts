@@ -12,15 +12,15 @@ describe('locale runtime', () => {
     expect(parseLocale('fr')).toBe('es');
     expect(parseLocale(null)).toBe('es');
   });
-  it('negotiates Accept-Language only when there is no valid cookie', () => {
+  it('Spanish by default: Accept-Language never imposes English, only the Settings cookie does', () => {
     expect(negotiateLocale('es', 'en-US,en;q=0.9')).toBe('es');
     expect(negotiateLocale('en', 'es-ES,es;q=0.9')).toBe('en');
-    expect(negotiateLocale(null, 'en-US,en;q=0.9,es;q=0.8')).toBe('en');
-    expect(negotiateLocale(null, 'fr-FR,fr;q=0.9,en;q=0.5')).toBe('en');
-    expect(negotiateLocale(null, 'es;q=0.4,en;q=0.9')).toBe('en');
+    expect(negotiateLocale(null, 'en-US,en;q=0.9,es;q=0.8')).toBe('es');
+    expect(negotiateLocale(null, 'fr-FR,fr;q=0.9,en;q=0.5')).toBe('es');
+    expect(negotiateLocale(null, 'es;q=0.4,en;q=0.9')).toBe('es');
     expect(negotiateLocale(null, 'en;q=0,es;q=0.5')).toBe('es');
     expect(negotiateLocale(null, 'fr-FR,de;q=0.9')).toBe('es');
-    expect(negotiateLocale('fr', 'en-GB')).toBe('en');
+    expect(negotiateLocale('fr', 'en-GB')).toBe('es');
     expect(negotiateLocale(null, null)).toBe('es');
     expect(negotiateLocale(null, '')).toBe('es');
   });

@@ -66,10 +66,10 @@ beforeEach(() => {
 });
 
 describe('Inicio configurable', () => {
-    it('por defecto se ven todos los bloques y el panel está cerrado', async () => {
+    it('por defecto Inicio es enfocado (sin mercado ni noticias) y el panel está cerrado', async () => {
         await renderHome();
-        expect(screen.getByText('Bloque mercado')).toBeInTheDocument();
-        expect(screen.getByText('Bloque noticias')).toBeInTheDocument();
+        expect(screen.queryByText('Bloque mercado')).not.toBeInTheDocument();
+        expect(screen.queryByText('Bloque noticias')).not.toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'Personalizar Inicio' })).not.toBeInTheDocument();
         expect(updateHomeLayout).not.toHaveBeenCalled();
     });
@@ -85,16 +85,18 @@ describe('Inicio configurable', () => {
         await renderHome();
         fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }));
         fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar Noticias' }));
-        expect(screen.queryByText('Bloque noticias')).not.toBeInTheDocument();
+        expect(screen.getByText('Bloque noticias')).toBeInTheDocument();
         await waitFor(() => expect(updateHomeLayout).toHaveBeenCalledTimes(1));
         const spec = updateHomeLayout.mock.calls[0][0] as string;
-        expect(parseHomeLayout(spec)?.hidden).toEqual(['news']);
+        expect(parseHomeLayout(spec)?.hidden).not.toContain('news');
         expect(await screen.findByText('Guardado en tu cuenta.')).toBeInTheDocument();
     });
 
-    it('la vista Mínima deja hoy, cartera y alertas, y Restablecer vuelve a Completa', async () => {
+    it('la vista Completa muestra todo, y Restablecer vuelve a la Mínima por defecto', async () => {
         await renderHome();
         fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Completa' }));
+        expect(screen.getByText('Bloque mercado')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Mínima' }));
         expect(screen.queryByText('Bloque mercado')).not.toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: /Watchlist/ })).not.toBeInTheDocument();
@@ -102,23 +104,20 @@ describe('Inicio configurable', () => {
         expect(parseHomeLayout(updateHomeLayout.mock.calls.at(-1)?.[0] as string)?.view).toBe('minima');
 
         fireEvent.click(screen.getByRole('button', { name: 'Restablecer' }));
-        expect(screen.getByText('Bloque mercado')).toBeInTheDocument();
+        expect(screen.queryByText('Bloque mercado')).not.toBeInTheDocument();
         await waitFor(() => expect(updateHomeLayout.mock.calls.length).toBeGreaterThanOrEqual(2));
-        expect(parseHomeLayout(updateHomeLayout.mock.calls.at(-1)?.[0] as string)?.view).toBe('completa');
+        expect(parseHomeLayout(updateHomeLayout.mock.calls.at(-1)?.[0] as string)?.view).toBe('minima');
     });
 
     it('subir un bloque cambia el orden visible y se guarda como personalizada', async () => {
         const { container } = await renderHome();
         fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }));
-        // Noticias sube por encima de Oportunidades/Watchlist hasta tras Alertas:
-        // basta un puesto para comprobar orden y persistencia.
-        fireEvent.click(screen.getByRole('button', { name: 'Subir Noticias' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Subir Tu cartera hoy' }));
         await waitFor(() => expect(updateHomeLayout).toHaveBeenCalledTimes(1));
         const layout = parseHomeLayout(updateHomeLayout.mock.calls[0][0] as string);
         expect(layout?.view).toBe('personalizada');
-        expect(layout?.order.at(-1)).toBe('opportunities');
-        expect(layout?.order.at(-2)).toBe('news');
-        expect(container.textContent).toContain('Bloque noticias');
+        expect(layout?.order[0]).toBe('portfolio');
+        expect(container.textContent).toContain('Tu cartera hoy');
     });
 
     it('si el guardado falla se dice y se puede reintentar, sin fingir guardado', async () => {

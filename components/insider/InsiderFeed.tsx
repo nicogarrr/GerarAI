@@ -209,7 +209,7 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
 
             {clusters.length > 0 ? (
                 <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                    <h2 className="text-sm font-semibold text-gray-100">{t('insider.feed.clustersTitle')}</h2>
+                    <h2 className="text-base font-semibold text-gray-100">{t('insider.feed.clustersTitle')}</h2>
                     <ul className="mt-3 divide-y divide-gray-900 text-sm">
                         {clusters.map((cluster) => (
                             <SignalLine key={`${cluster.ticker}-${cluster.window_start}`} signal={cluster}>
@@ -222,7 +222,7 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
 
             {bigBuys.length > 0 ? (
                 <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                    <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('insider.feed.bigBuysTitle')}<InfoTip label={t('insider.feed.bigBuysTitle')}><p>{t('insider.feed.bigBuysNote')}</p></InfoTip></h2>
+                    <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('insider.feed.bigBuysTitle')}<InfoTip label={t('insider.feed.bigBuysTitle')}><p>{t('insider.feed.bigBuysNote')}</p></InfoTip></h2>
                     <ul className="mt-3 divide-y divide-gray-900 text-sm">
                         {bigBuys.map((buy) => (
                             <SignalLine key={`big-${buy.accession_number}-${buy.tx_line}`} signal={buy} />
@@ -233,7 +233,7 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
 
             {csuiteBuys.length > 0 ? (
                 <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                    <h2 className="text-sm font-semibold text-gray-100">{t('insider.feed.csuiteTitle')}</h2>
+                    <h2 className="text-base font-semibold text-gray-100">{t('insider.feed.csuiteTitle')}</h2>
                     <ul className="mt-3 divide-y divide-gray-900 text-sm">
                         {csuiteBuys.map((buy) => (
                             <SignalLine key={`${buy.accession_number}-${buy.tx_line}`} signal={buy} />
@@ -243,7 +243,7 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
             ) : null}
 
             <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                <h2 className="text-sm font-semibold text-gray-100">{t('insider.feed.operationsTitle')}</h2>
+                <h2 className="text-base font-semibold text-gray-100">{t('insider.feed.operationsTitle')}</h2>
                 {transactions.length === 0 ? (
                     <p className="mt-3 text-sm text-gray-500">{t('insider.feed.emptyPeriod')}</p>
                 ) : (

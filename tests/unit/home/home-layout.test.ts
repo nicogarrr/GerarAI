@@ -13,9 +13,9 @@ import {
 } from '@/lib/home/home-layout';
 
 describe('home-layout', () => {
-    it('sin preferencia guardada, el orden por defecto es el histórico', () => {
-        expect(DEFAULT_HOME_LAYOUT.order).toEqual([...HOME_BLOCKS]);
-        expect(DEFAULT_HOME_LAYOUT.hidden).toEqual([]);
+    it('sin preferencia guardada, Inicio es la vista mínima enfocada (sin duplicar Cartera)', () => {
+        expect(DEFAULT_HOME_LAYOUT.view).toBe('minima');
+        expect(visibleHomeBlocks(DEFAULT_HOME_LAYOUT)).toEqual(['today', 'portfolio', 'alerts']);
         expect(isDefaultHomeLayout(DEFAULT_HOME_LAYOUT)).toBe(true);
         expect(parseHomeLayout(null)).toBeNull();
         expect(parseHomeLayout(undefined)).toBeNull();
@@ -28,7 +28,7 @@ describe('home-layout', () => {
             expect(spec.length).toBeLessThanOrEqual(64);
             expect(parseHomeLayout(spec)).toEqual(layout);
         }
-        const custom = moveHomeBlock(toggleHomeBlock(DEFAULT_HOME_LAYOUT, 'news'), 'watchlist', -1);
+        const custom = moveHomeBlock(toggleHomeBlock(homePresetLayout('completa'), 'news'), 'watchlist', -1);
         expect(custom.view).toBe('personalizada');
         expect(parseHomeLayout(serializeHomeLayout(custom))).toEqual(custom);
     });
@@ -71,11 +71,11 @@ describe('home-layout', () => {
 
     it('mover en el borde no cambia nada y volver al preset lo reconoce', () => {
         expect(moveHomeBlock(DEFAULT_HOME_LAYOUT, 'today', -1)).toEqual(DEFAULT_HOME_LAYOUT);
-        expect(moveHomeBlock(DEFAULT_HOME_LAYOUT, 'news', 1)).toEqual(DEFAULT_HOME_LAYOUT);
-        const moved = moveHomeBlock(DEFAULT_HOME_LAYOUT, 'market', -1);
+        expect(moveHomeBlock(DEFAULT_HOME_LAYOUT, 'onboarding', 1)).toEqual(DEFAULT_HOME_LAYOUT);
+        const moved = moveHomeBlock(DEFAULT_HOME_LAYOUT, 'portfolio', -1);
         expect(moved.view).toBe('personalizada');
-        const back = moveHomeBlock(moved, 'market', 1);
-        expect(back.view).toBe('completa');
+        const back = moveHomeBlock(moved, 'portfolio', 1);
+        expect(back.view).toBe('minima');
         expect(isDefaultHomeLayout(back)).toBe(true);
     });
 });

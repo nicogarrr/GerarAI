@@ -178,16 +178,20 @@ export default function InsiderOperationsView({ result, days }: { result: Inside
     }
     const daysText = f.formatNumber(days, { maximumFractionDigits: 0 });
     return (
-        <section aria-label={t('insider.operations.ariaLabel')} className="flex flex-col gap-3">
-            <div>
-                <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">
-                    {t('insider.operations.title')}
-                    <InfoTip label={t('insider.operations.coverageSummary')}>
-                        <p>{t('insider.operations.subtitle', { days: daysText })}</p>
-                        <p>{t('insider.operations.coverageBody')}</p>
-                    </InfoTip>
-                </h2>
-            </div>
+        // Agregado anual plegado por defecto: el feed filtrado de arriba es
+        // lo que se viene a mirar; esto es detalle a un toque, no otra
+        // pantalla de tarjetas empujando el final de la pagina.
+        <details aria-label={t('insider.operations.ariaLabel')} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+            <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100">
+                {t('insider.operations.title')}
+            </summary>
+            <div className="mt-3 flex flex-col gap-3">
+            <p className="flex items-center gap-1 text-sm text-gray-400">
+                {t('insider.operations.subtitle', { days: daysText })}
+                <InfoTip label={t('insider.operations.coverageSummary')}>
+                    <p>{t('insider.operations.coverageBody')}</p>
+                </InfoTip>
+            </p>
             {/* Aviso de filas futuras excluidas: una sola vez en la pagina
                 (app/(root)/insider/page.tsx), no repetido por seccion. */}
             {result.companies.length === 0 ? (
@@ -209,6 +213,7 @@ export default function InsiderOperationsView({ result, days }: { result: Inside
                     </p>
                 ) : null;
             })()}
-        </section>
+            </div>
+        </details>
     );
 }

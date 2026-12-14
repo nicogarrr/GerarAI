@@ -897,7 +897,7 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
                     <button
                         type="button"
-                        onClick={() => onApply(homePresetLayout('completa'))}
+                        onClick={() => onApply(DEFAULT_HOME_LAYOUT)}
                         className="inline-flex min-h-11 items-center text-sm text-gray-400 underline underline-offset-2 hover:text-teal-200"
                     >
                         {t('home.customize.reset')}
@@ -1265,7 +1265,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // sigue yendo antes que la cartera vacía, como hasta ahora. En cuanto
     // el usuario elige vista u orden, manda su elección.
     const effectiveLayout: HomeLayout = allZero && isDefaultHomeLayout(layout)
-        ? { ...layout, order: ['today', 'market', 'onboarding', 'portfolio', 'attention', 'alerts', 'calendar', 'watchlist', 'opportunities', 'news'] }
+        ? { ...layout, hidden: layout.hidden.filter((block) => block !== 'onboarding'), order: ['today', 'market', 'onboarding', 'portfolio', 'attention', 'alerts', 'calendar', 'watchlist', 'opportunities', 'news'] }
         : layout;
 
     // «Ahora» fijado al montar, compartido por «Qué ha cambiado» y la
