@@ -224,11 +224,9 @@ def test_listings_por_ticker_con_desempate_por_id(db):
     primero se queda). La UNIQUE de companies.ticker lo hace imposible hoy en
     sqlite, así que el desempate se prueba con filas simuladas; el código es
     defensivo ante históricos."""
-    from types import SimpleNamespace
-
     rows = [
-        SimpleNamespace(ticker="DUP", name="Primera, S.A.", exchange="BME"),
-        SimpleNamespace(ticker="DUP", name="Segunda, S.A.", exchange="NASDAQ"),
+        ("DUP", "Primera, S.A.", "BME"),
+        ("DUP", "Segunda, S.A.", "NASDAQ"),
     ]
 
     statements = []
@@ -238,7 +236,7 @@ def test_listings_por_ticker_con_desempate_por_id(db):
             return rows
 
     class _FakeDb:
-        def scalars(self, stmt):
+        def execute(self, stmt):
             statements.append(stmt)
             return _Result()
 
