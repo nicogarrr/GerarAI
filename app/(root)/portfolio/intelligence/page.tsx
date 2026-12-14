@@ -566,6 +566,37 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
           {rmExcluded.length > 0 ? (
             <p className="mt-2 rounded-lg border border-gray-800 bg-gray-900/40 p-3 text-sm text-gray-400">{ti('portfolio.intelligence.rmCoverageNote', { n: rmIncluded.length })}</p>
           ) : null}
+          {riskMatrix.factor_risk ? (
+            <>
+              <h3 className="mt-6 text-sm font-semibold text-gray-200">{ti('portfolio.intelligence.rmFactorTitle')}</h3>
+              <p className="mt-1 text-xs text-gray-500">{ti('portfolio.intelligence.rmFactorNote')}</p>
+              <p className="mt-3 text-sm text-gray-400">{ti('portfolio.intelligence.rmEffectiveBets')}: <span className="font-semibold text-gray-100">{ratio(riskMatrix.factor_risk.effective_bets)}</span>{' · '}{ti('portfolio.intelligence.rmDiversification')}: <span className="font-semibold text-gray-100">{ratio(riskMatrix.factor_risk.diversification_ratio)}</span>{' · '}{ti('portfolio.intelligence.rmVarParametric')}: <span className="font-semibold text-gray-100">{pct(riskMatrix.factor_risk.parametric_var.horizons['1d']?.var_99 ?? null)} / {pct(riskMatrix.factor_risk.parametric_var.horizons['1m']?.var_99 ?? null)}</span></p>
+              <div aria-label={ti('portfolio.intelligence.rmFactorTitle')} className="scroll-affordance-x mt-4 overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}>
+                <table className="w-full min-w-[480px] text-left text-sm">
+                  <caption className="sr-only">{ti('portfolio.intelligence.rmFactorTitle')}</caption>
+                  <thead className="text-xs uppercase text-gray-500"><tr><th className="border-b border-gray-800 py-2" scope="col">{ti('portfolio.intelligence.rmFactorCol')}</th><th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('portfolio.intelligence.rmFactorShare')}</th></tr></thead>
+                  <tbody>{riskMatrix.factor_risk.factors.map((factor) => (
+                    <tr className="border-b border-gray-900" key={factor.factor}>
+                      <th className="py-3 text-left text-sm font-semibold text-teal-300" scope="row">F{factor.factor}</th>
+                      <td className="py-3 text-right">{pct(factor.portfolio_variance_share)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <div aria-label={ti('portfolio.intelligence.rmScenarioCol')} className="scroll-affordance-x mt-4 overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}>
+                <table className="w-full min-w-[480px] text-left text-sm">
+                  <caption className="sr-only">{ti('portfolio.intelligence.rmScenarioCol')}</caption>
+                  <thead className="text-xs uppercase text-gray-500"><tr><th className="border-b border-gray-800 py-2" scope="col">{ti('portfolio.intelligence.rmScenarioCol')}</th><th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('portfolio.intelligence.rmScenarioImpact')}</th></tr></thead>
+                  <tbody>{riskMatrix.factor_risk.stress_scenarios.map((scenario) => (
+                    <tr className="border-b border-gray-900" key={scenario.code}>
+                      <th className="py-3 text-left text-sm font-normal text-gray-300" scope="row">{scenario.label}</th>
+                      <td className="py-3 text-right">{pct(scenario.portfolio_return)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
         </>
       ) : null}
       {rmExcluded.length > 0 ? (

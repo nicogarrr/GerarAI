@@ -39,6 +39,7 @@ from app.services.portfolio_intelligence_service import PortfolioIntelligenceSer
 from app.services.position_value import position_base_value
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.valuation.currency import normalize_currency
+from app.valuation.factor_risk import factor_decomposition
 from app.valuation.risk_matrix import (
     ANNUALIZATION_FACTOR,
     correlation_from_covariance,
@@ -175,6 +176,56 @@ def _convert_returns_to_base(
             continue
         converted[current] = (1.0 + returns[current]) * (rate_current / rate_previous) - 1.0
     return converted, dropped
+
+
+def _round_factor_risk(raw: dict[str, Any]) -> dict[str, Any]:
+    """Redondeo de presentacion del bloque factorial (6 decimales)."""
+    def r(value: float | None) -> float | None:
+        return round(float(value), 6) if value is not None else None
+
+    return {
+        "method": raw["method"],
+        "portfolio_vol_annualized": r(raw["portfolio_vol_annualized"]),
+        "effective_bets": r(raw["effective_bets"]),
+        "diversification_ratio": r(raw["diversification_ratio"]),
+        "factors": [
+            {
+                "factor": factor["factor"],
+                "variance_share_universe": r(factor["variance_share_universe"]),
+                "portfolio_variance_share": r(factor["portfolio_variance_share"]),
+                "portfolio_exposure": r(factor["portfolio_exposure"]),
+                "loadings": {t: r(v) for t, v in factor["loadings"].items()},
+            }
+            for factor in raw["factors"]
+        ],
+        "stress_scenarios": [
+            {
+                **{k: v for k, v in scenario.items() if k != "position_returns"},
+                "portfolio_return": r(scenario["portfolio_return"]),
+                **(
+                    {"vol_annualized_scenario": r(scenario["vol_annualized_scenario"])}
+                    if "vol_annualized_scenario" in scenario else {}
+                ),
+                **(
+                    {"vol_multiplier_vs_current": r(scenario["vol_multiplier_vs_current"])}
+                    if "vol_multiplier_vs_current" in scenario else {}
+                ),
+                "position_returns": {t: r(v) for t, v in scenario["position_returns"].items()},
+            }
+            for scenario in raw["stress_scenarios"]
+        ],
+        "parametric_var": {
+            "method": raw["parametric_var"]["method"],
+            "horizons": {
+                horizon: {k: r(v) for k, v in values.items()}
+                for horizon, values in raw["parametric_var"]["horizons"].items()
+            },
+            "component_share_1d_99": {
+                t: r(v) for t, v in raw["parametric_var"]["component_share_1d_99"].items()
+            },
+        },
+        "assumptions": raw["assumptions"],
+    }
 
 
 class PortfolioRiskMatrixService:
@@ -376,6 +427,7 @@ class PortfolioRiskMatrixService:
         correlation_out: dict[str, Any] | None = None
         portfolio_out: dict[str, Any] | None = None
         estimator_out: dict[str, Any] | None = None
+        factor_out: dict[str, Any] | None = None
         contribution_by_company: dict[int, dict[str, float | None]] = {}
 
         if matrix_ok:
@@ -414,6 +466,8 @@ class PortfolioRiskMatrixService:
                 "shrinkage": round(shrinkage, 6),
                 "annualization": ANNUALIZATION_FACTOR,
             }
+            factor_raw = factor_decomposition(included_weights, cov_annual, tickers)
+            factor_out = _round_factor_risk(factor_raw)
             for index, cid in enumerate(ordered_ids):
                 contribution_by_company[cid] = {
                     "weight_included": round(float(included_weights[index]), 6),
@@ -514,6 +568,7 @@ class PortfolioRiskMatrixService:
             "covariance_annualized": covariance_out,
             "correlation": correlation_out,
             "portfolio": portfolio_out,
+            "factor_risk": factor_out,
             "positions": positions_out,
             "excluded": excluded,
             "concentration": concentration,
@@ -550,6 +605,7 @@ class PortfolioRiskMatrixService:
             "covariance_annualized": None,
             "correlation": None,
             "portfolio": None,
+            "factor_risk": None,
             "positions": [],
             "excluded": [],
             "concentration": {

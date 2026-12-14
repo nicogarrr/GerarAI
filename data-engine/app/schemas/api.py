@@ -1947,6 +1947,40 @@ class RiskMatrixWarningOut(BaseModel):
     message: str
 
 
+class RiskMatrixFactorOut(BaseModel):
+    factor: int
+    variance_share_universe: float
+    portfolio_variance_share: float
+    portfolio_exposure: float
+    loadings: dict[str, float]
+
+
+class RiskMatrixStressScenarioOut(BaseModel):
+    code: str
+    label: str
+    portfolio_return: float
+    position_returns: dict[str, float]
+    vol_annualized_scenario: float | None = None
+    vol_multiplier_vs_current: float | None = None
+
+
+class RiskMatrixParametricVarOut(BaseModel):
+    method: str
+    horizons: dict[str, dict[str, float]]
+    component_share_1d_99: dict[str, float]
+
+
+class RiskMatrixFactorRiskOut(BaseModel):
+    method: str
+    portfolio_vol_annualized: float
+    effective_bets: float | None
+    diversification_ratio: float | None
+    factors: list[RiskMatrixFactorOut]
+    stress_scenarios: list[RiskMatrixStressScenarioOut]
+    parametric_var: RiskMatrixParametricVarOut
+    assumptions: list[str]
+
+
 class PortfolioRiskMatrixOut(BaseModel):
     as_of: str
     base_currency: str
@@ -1956,6 +1990,7 @@ class PortfolioRiskMatrixOut(BaseModel):
     covariance_annualized: RiskMatrixGridOut | None
     correlation: RiskMatrixCorrelationOut | None
     portfolio: RiskMatrixPortfolioOut | None
+    factor_risk: RiskMatrixFactorRiskOut | None = None
     positions: list[RiskMatrixPositionOut]
     excluded: list[RiskMatrixExcludedOut]
     concentration: RiskMatrixConcentrationOut
