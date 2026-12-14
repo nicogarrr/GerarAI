@@ -520,7 +520,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                * el servidor operativo y la lista vacía, «Sin datos de índices»
                * es la lectura honesta. */
               <div className="py-6 text-center">
-                <span className="inline-block rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1.5 text-sm font-semibold uppercase tracking-wide text-amber-300">
+                <span className="inline-block rounded-full border border-gray-700/60 bg-gray-800/40 px-3 py-1.5 text-sm font-semibold uppercase tracking-wide text-gray-400">
                   {t('screener.indicesUnavailable')}
                 </span>
                 <p className="mt-4 text-sm text-gray-400">
