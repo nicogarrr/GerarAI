@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
@@ -67,10 +67,14 @@ def test_latest_public_signals_with_ids_skips_discovery_group_by():
                    company_type="large_cap", valuation_model="dcf"))
     db.add(ProPicksRadarSnapshot(
         company_id=7, scan_date=date(2026, 10, 30), formula_version=FORMULA_VERSION,
-        status="ok", payload={"status": "ok", "formula_version": FORMULA_VERSION}))
+        evaluated_at=datetime(2026, 10, 30, 22, tzinfo=UTC),
+        status="ok", payload={"status": "ok", "formula_version": FORMULA_VERSION,
+                              "price_date": "2026-10-29",
+                              "current": {"level": 1, "close": 80, "signal_date": "2026-10-29"}}))
     db.commit()
     db.expunge_all()
     signals, statements = _capture(
         engine, lambda: latest_public_signals(db, as_of=AS_OF, company_ids={7}))
     assert [s["company_id"] for s in signals] == [7]
+    assert signals[0]["payload"]["status"] == "ok"
     assert not any("GROUP BY" in s.upper() for s in statements)
