@@ -296,9 +296,9 @@ function OnboardingSteps({
     // Una vez pintada, un reintento de lectura no la esconde: solo se
     // retiene antes de la primera resolución, que es cuando parpadearía.
     const [shownOnce, setShownOnce] = useState(false);
-    useEffect(() => {
-        if (!readingsPending) setShownOnce(true);
-    }, [readingsPending]);
+    // Ajuste durante el render (patrón React para estado derivado de props):
+    // sin efecto, la marca llega antes del pintado y no hay render en cascada.
+    if (!readingsPending && !shownOnce) setShownOnce(true);
     const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
     useIsoLayoutEffect(() => {
