@@ -3,6 +3,7 @@ import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline
 import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
+import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { alertThesisHref } from '@/lib/alerts/card-destination';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -14,6 +15,7 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
 }) {
     const copy = alertCardCopy(item, t, locale);
     const eventSource = safeHttpUrl(item.sourceUrl);
+    const sourceLabel = alertSourceLabel(item);
     const publicHeadline = eventSource ? item.publicSourceHeadline?.trim() : null;
 
     return <>
@@ -38,9 +40,9 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
             ) : eventSource ? (
                 <a className="inline-flex min-h-11 items-center text-xs font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
                     href={eventSource} rel="noopener noreferrer" target="_blank">
-                    {t('alerts.triggered.openEventSource')}
+                    {t('alerts.triggered.openEventSource')}{sourceLabel ? ` · ${sourceLabel}` : ''}
                 </a>
-            ) : <span className="text-xs text-gray-400">{t('alerts.triggered.eventSourceMissing')}</span>}
+            ) : <span className="text-xs text-gray-400">{sourceLabel ?? t('alerts.triggered.eventSourceMissing')}</span>}
             {item.ticker ? (
                 <Link className="inline-flex min-h-11 items-center text-xs text-gray-300 hover:text-teal-200 hover:underline"
                     href={alertThesisHref(item.ticker, item.id)}>

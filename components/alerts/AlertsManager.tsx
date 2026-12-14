@@ -46,7 +46,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
-import { groupTriggeredAlerts } from '@/lib/alerts/triggered-groups';
+import { dedupeTriggeredAlerts, groupTriggeredAlerts } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
@@ -1311,7 +1311,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         {ti('alerts.triggered.title')}
                     </h3>
                     <div className="mt-2 space-y-4">
-                        {groupTriggeredAlerts(triggered).map((group) => (
+                        {groupTriggeredAlerts(dedupeTriggeredAlerts(triggered)).map((group) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
                               {group.ticker ?? ti('alerts.triggered.groupGeneral')}
@@ -1337,9 +1337,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <p className="text-base font-semibold text-gray-100">{alertCardCopy(item, cardT, cardLocale).heading}</p>
-                                        {item.severity === 'critical' || item.severity === 'high' ? (
+                                        {item.severity === 'critical' || item.severity === 'high' || item.severity === 'medium' || item.severity === 'low' ? (
                                             <span className="inline-flex items-center rounded-full border border-gray-600 px-2.5 py-0.5 text-sm text-gray-200">
-                                                {ti(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}
+                                                {ti(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : item.severity === 'high' ? 'alerts.triggered.groupSeverityHigh' : item.severity === 'medium' ? 'alerts.triggered.groupSeverityMedium' : 'alerts.triggered.groupSeverityLow')}
                                             </span>
                                         ) : null}
                                         {item.status === 'acknowledged' ? (
@@ -1371,7 +1371,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     {item.channels.length === 0 ? (
                                         <Link href="#canales-entrega" className="inline-flex min-h-11 items-center text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('alerts.triggered.noChannels')}</Link>
                                     ) : (
-                                        item.channels.map((channel) => {
+                                        [...new Set(item.channels)].map((channel) => {
                                             const delivery = item.deliveries[channel];
                                             // Sin registro de entrega no hay estado «pendiente»:
                                             // mostrar pendiente sería inventar un envío en curso.

@@ -37,8 +37,17 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ResearchNewsPage({ searchParams }: PageProps) {
   const t = await getT();
   const query = await searchParams;
-  const lane = query.lane === 'macro' || query.lane === 'empresa' || query.lane === 'para-ti' || query.lane === 'gobierno' ? query.lane : null;
   const ticker = query.ticker?.trim().toUpperCase() || null;
+  // Defecto «Para ti»: sin carril explícito se entra por cartera+watchlist,
+  // no por el feed general donde una noticia de otra empresa se lee como
+  // etiquetada para el usuario (auditoría 2026-12-14). «Todas» sigue
+  // existiendo como lane=todas; con ticker manda la empresa pedida y el
+  // carril por defecto es el general de esa empresa.
+  const lane = query.lane === 'macro' || query.lane === 'empresa' || query.lane === 'para-ti' || query.lane === 'gobierno'
+    ? query.lane
+    : query.lane === 'todas' || ticker
+      ? null
+      : 'para-ti';
   const parsed = Number.parseInt(query.pagina ?? '1', 10);
   const page = Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
   // Se pide uno de más para saber si hay página siguiente sin contar toda la tabla.

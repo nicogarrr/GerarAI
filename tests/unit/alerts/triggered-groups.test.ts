@@ -39,6 +39,15 @@ describe('groupTriggeredAlerts', () => {
     expect(groups.flatMap((g) => g.items)).toHaveLength(input.length);
   });
 
+  it('info ordena por debajo de low, no como medium', () => {
+    const groups = groupTriggeredAlerts([
+      alert(1, 'info', 'AAA'),
+      alert(2, 'low', 'BBB'),
+      alert(3, 'medium', 'CCC'),
+    ]);
+    expect(groups.map((g) => g.ticker)).toEqual(['CCC', 'BBB', 'AAA']);
+  });
+
   it('sin alertas, sin grupos', () => {
     expect(groupTriggeredAlerts([])).toEqual([]);
   });
