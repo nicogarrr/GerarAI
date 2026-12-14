@@ -117,6 +117,7 @@
     "bigBuysNote": "Compras código P de más de 1 M$. Las marcadas «Institucional» son fondos o accionistas de más del 10 % (p. ej. Berkshire), no insiders personales.",
     "csuiteTitle": "Compras de CEO y CFO",
     "operationsTitle": "Operaciones",
+    "latestOperation": "Operación más reciente: {date}.",
     "emptyPeriod": "Sin operaciones en este periodo.",
     "colDate": "Fecha",
     "colTicker": "Ticker",

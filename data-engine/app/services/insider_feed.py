@@ -201,6 +201,51 @@ def dedupe_insider_txs(txs: list[dict]) -> tuple[list[dict], int]:
                 continue
             seen.add(key)
         unique.append(tx)
+    # Copia exacta re-presentada bajo OTRO accession (enmienda/copia sin
+    # saldo que lo corrobore): visible idéntica y contaba dos veces pese al
+    # aviso de deduplicación, porque _exact_copy_key exige saldo y la clave
+    # de la UI incluía el accession. Emparejamiento uno a uno entre
+    # accessions: la multiplicidad DENTRO de un accession (tramos reales
+    # idénticos) se conserva; entre accessions se conserva el máximo por
+    # accession, no la suma de copias.
+    def _visible_key(tx: dict) -> tuple | None:
+        insider = str(tx.get("insider_cik") or tx.get("insider") or "").strip().upper()
+        tx_date = tx.get("_tx_date") or tx.get("date")
+        if not tx.get("ticker") or not insider or not tx_date or tx.get("shares") is None:
+            return None
+        return (
+            str(tx["ticker"]).upper(), insider,
+            str(tx.get("role") or ""), str(tx.get("officer_title") or ""),
+            str(tx.get("type") or tx.get("code") or "").upper(),
+            str(tx.get("acquired_disposed") or "").upper(), str(tx_date),
+            float(tx["shares"]),
+            float(tx["_raw_price"]) if tx.get("_raw_price") is not None else None,
+            float(tx["_raw_value"]) if tx.get("_raw_value") is not None else None,
+            # Divisa declarada en una copia y no en otra no distingue la
+            # operación; 4 y 4/A tampoco (enmienda). PDMR/CA sí.
+            tx.get("form") if tx.get("form") in ("PDMR", "CA-INSIDER") else "SEC",
+            bool(tx.get("is_derivative")),
+            bool(tx.get("rule_10b5_1")),
+        )
+
+    per_accession: dict[tuple, dict[str, int]] = {}
+    for tx in unique:
+        key = _visible_key(tx)
+        if key is not None:
+            counts = per_accession.setdefault(key, {})
+            accession = str(tx.get("accession_number") or "")
+            counts[accession] = counts.get(accession, 0) + 1
+    keep_max = {key: max(counts.values()) for key, counts in per_accession.items()}
+    kept_counts: dict[tuple, int] = {}
+    collapsed: list[dict] = []
+    for tx in unique:
+        key = _visible_key(tx)
+        if key is not None:
+            kept_counts[key] = kept_counts.get(key, 0) + 1
+            if kept_counts[key] > keep_max[key]:
+                continue
+        collapsed.append(tx)
+    unique = collapsed
     rows = [
         {
             **tx,

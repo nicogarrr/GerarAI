@@ -49,6 +49,8 @@
   "currencyMissing": "Divisa N/D: proveedor sin divisa",
   "dailyData": "Dato diario del {date}",
   "capNote": "{source} · {date}",
+  "mixedSessions": "Sesiones mezcladas en la tabla: precios del {from} al {to}; la fila que difiere de la sesión más reciente declara su fecha.",
+  "capProvenance": "Capitalización: {source} · {date} (todas las filas).",
   "indicesTitle": "Índices y macro",
   "indicesUnavailable": "Índices no disponibles",
   "indexPoints": "ptos.",

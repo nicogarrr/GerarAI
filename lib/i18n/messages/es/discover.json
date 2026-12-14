@@ -2,8 +2,8 @@
   "title": "Explorar",
   "metaTitle": "Explorar",
   "market": {
-    "title": "Hoy en el mercado",
-    "subtitle": "Índices con la misma foto de Yahoo Finance que Inicio y Mercados; subidas y bajadas de la última sesión comparable.",
+    "title": "Mercado",
+    "subtitle": "Índices y movimientos declaran su sesión por bloque: no comparten fecha por estar en la misma tarjeta.",
     "open": "Abrir mercado",
     "indicesUnavailable": "No se pudieron cargar los índices. El resto de Explorar sigue disponible.",
     "gainers": "Mayores subidas",
@@ -11,7 +11,8 @@
     "moversUnavailable": "No se pudieron cargar los movimientos.",
     "retry": "Reintentar",
     "moversEmpty": "Sin movimientos comparables en la última sesión.",
-    "moversAsOf": "Subidas y bajadas de la sesión del {date}."
+    "moversAsOf": "Subidas y bajadas de la sesión del {date}.",
+    "moversStale": "Sesión anterior a hoy: no es el movimiento de hoy."
   },
   "ideas": {
     "title": "Ideas",

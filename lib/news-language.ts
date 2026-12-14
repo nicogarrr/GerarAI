@@ -32,3 +32,13 @@ export function headlineLanguage(text: string): 'en' | null {
     if (SPANISH_MARK.test(text)) return null;
     return ENGLISH_MARK.test(text) ? 'en' : null;
 }
+
+/**
+ * Marcas inglesas claras en el texto, haya o no marcas españolas: una
+ * «traducción» parcial («Apple sube after earnings») las conserva y no debe
+ * pintarse como titular en español; se descarta y se muestra el original
+ * etiquetado EN. Espejo de translation_still_english en el backend.
+ */
+export function hasEnglishMarks(text: string): boolean {
+    return ENGLISH_MARK.test(text);
+}

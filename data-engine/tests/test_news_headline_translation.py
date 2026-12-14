@@ -14,6 +14,7 @@ from app.services.news_headline_translation import (
     display_translation,
     fingerprint,
     translate_headline,
+    translation_still_english,
 )
 
 
@@ -348,3 +349,8 @@ async def test_no_sql_runs_on_the_event_loop_thread(db, monkeypatch):
     monkeypatch.setattr(db, "scalar", scalar)
     assert (await translate_headline(db, row2_id, provider=Provider()))["status"] == "busy"
     assert on_loop == [], f"SQL en el hilo del event loop: {on_loop[:3]}"
+
+
+def test_traduccion_parcial_sigue_inglesa():
+    assert translation_still_english("Apple sube after earnings")
+    assert not translation_still_english("Las acciones de Apple suben tras los resultados")
