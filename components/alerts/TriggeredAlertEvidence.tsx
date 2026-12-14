@@ -20,6 +20,15 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
         {publicHeadline
             ? <ExternalNewsHeadline headline={publicHeadline} className="mt-1 text-sm text-gray-300" />
             : <p className="mt-1 text-sm text-gray-300">{copy.summary}</p>}
+        {item.anomaly ? (
+            <p className="mt-1 text-sm font-medium text-amber-200" data-testid="alert-anomaly">
+                {t(item.anomaly.severity === 'extremo' ? 'alerts.triggered.anomalyExtreme' : 'alerts.triggered.anomalyNotable', {
+                    pct: new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(item.anomaly.todayPct / 100),
+                    percentile: new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { maximumFractionDigits: 0 }).format(item.anomaly.percentileAbs),
+                    sessions: item.anomaly.sessions,
+                })}
+            </p>
+        ) : null}
         <div className="mt-1 flex flex-wrap items-center gap-x-4">
             {item.alert_type === 'daily_digest' ? (
                 <Link className="inline-flex min-h-11 items-center text-xs font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
