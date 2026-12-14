@@ -2259,6 +2259,58 @@ class PortfolioTwrChainOut(BaseModel):
     first_unlinked_date: str | None
 
 
+class DataLineageFreshnessOut(BaseModel):
+    status: Literal["fresh", "stale", "missing"]
+    age_days: int | None
+    stale_after_days: int
+
+
+class PortfolioPriceLineageOut(BaseModel):
+    """Posición cuyo precio no es cotización de mercado vigente."""
+
+    ticker: str | None
+    level: Literal["market", "trade_average", "carried_forward", "missing"]
+    action: str
+    provider: str
+    dataset: str
+    source: str | None
+    license_class: str
+    observed_at: str | None
+    published_at: str | None
+    fetched_at: str | None
+    freshness: DataLineageFreshnessOut
+    attribution: str | None
+    commercial_use_allowed: bool | None
+    redistribution_allowed: bool | None
+    export_allowed: bool
+
+
+class PortfolioLineageSourceOut(BaseModel):
+    source: str
+    provider: str
+    license_class: str
+    attribution: str | None
+    commercial_use_allowed: bool | None
+    redistribution_allowed: bool | None
+    export_allowed: bool
+    positions: int
+
+
+class ExportBlockedFieldOut(BaseModel):
+    field: str
+    provider: str
+    license_class: str
+    reason: str
+
+
+class PortfolioLineageOut(BaseModel):
+    price_levels: dict[str, int]
+    affected_total: int
+    affected: list[PortfolioPriceLineageOut]
+    sources: list[PortfolioLineageSourceOut]
+    export_blocked_fields: list[ExportBlockedFieldOut]
+
+
 class PortfolioDataQualityOut(BaseModel):
     status: Literal["ok", "incomplete", "no_portfolio"]
     positions: int
@@ -2277,6 +2329,7 @@ class PortfolioDataQualityOut(BaseModel):
     latest_snapshot_date: str | None
     latest_pricing_coverage: float | None
     twr_chain: PortfolioTwrChainOut
+    lineage: PortfolioLineageOut | None = None
     reasons: list[str]
 # --- GET/PUT /api/portfolio/configuration ------------------------------------
 # Formas medidas contra las rutas (servicio real): GET emite siempre todas
