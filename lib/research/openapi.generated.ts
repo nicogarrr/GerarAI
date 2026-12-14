@@ -5651,8 +5651,9 @@ export interface paths {
          *
          *     Determinista (ningun numero lo escribe un LLM). Reglas de veracidad:
          *     - Solo tesis PUBLICADAS y modelos publicables (un draft no es vigente).
-         *     - Solo se suman valores en moneda base (market_value_base): sin
-         *       conversion la posicion es N/D y queda excluida, nunca suma silenciosa.
+         *     - Solo se suman valores en moneda base canonicos (position_base_value,
+         *       la misma regla que Inicio/Cartera): sin conversion la posicion es N/D
+         *       y queda excluida, nunca suma silenciosa.
          *     - Probabilidades validadas en [0, 1] y SIN renormalizar huecos: el
          *       esperado usa masa explicita y etiquetada.
          *     - Cada escenario agregado lleva su cobertura; covered_only divide por la
@@ -15585,6 +15586,7 @@ export interface components {
             /** Horizon Years */
             horizon_years: number;
             ledger_contribution: components["schemas"]["PortfolioLedgerContributionOut"];
+            lookthrough?: components["schemas"]["PortfolioLookthroughOut"] | null;
             /** Missing Fx */
             missing_fx: {
                 [key: string]: unknown;
@@ -15638,6 +15640,56 @@ export interface components {
             start_value: number | null;
             /** Ticker */
             ticker: string;
+        };
+        /** PortfolioLookthroughFundOut */
+        PortfolioLookthroughFundOut: {
+            /** Covered Pct */
+            covered_pct?: number | null;
+            /** Holdings As Of */
+            holdings_as_of?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "fresco" | "caducado" | "sin_datos";
+            /** Ticker */
+            ticker: string;
+            /** Weight */
+            weight: number;
+        };
+        /** PortfolioLookthroughOut */
+        PortfolioLookthroughOut: {
+            /** Funds */
+            funds: components["schemas"]["PortfolioLookthroughFundOut"][];
+            /** Overlaps */
+            overlaps: components["schemas"]["PortfolioLookthroughOverlapOut"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "parcial" | "sin_datos";
+        };
+        /** PortfolioLookthroughOverlapOut */
+        PortfolioLookthroughOverlapOut: {
+            /** Direct */
+            direct: number;
+            /** Indirect */
+            indirect: number;
+            /** Sources */
+            sources: components["schemas"]["PortfolioLookthroughSourceOut"][];
+            /** Ticker */
+            ticker: string;
+            /** Total */
+            total: number;
+        };
+        /** PortfolioLookthroughSourceOut */
+        PortfolioLookthroughSourceOut: {
+            /** Fund */
+            fund: string;
+            /** Indirect */
+            indirect: number;
+            /** Weight Pct */
+            weight_pct: number;
         };
         /** PortfolioMovementOut */
         PortfolioMovementOut: {

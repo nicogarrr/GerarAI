@@ -1567,6 +1567,36 @@ class PortfolioXrayRuleOut(BaseModel):
     threshold: float
 
 
+class PortfolioLookthroughSourceOut(BaseModel):
+    fund: str
+    indirect: float
+    weight_pct: float
+
+
+class PortfolioLookthroughOverlapOut(BaseModel):
+    ticker: str
+    direct: float
+    indirect: float
+    total: float
+    sources: list[PortfolioLookthroughSourceOut]
+
+
+class PortfolioLookthroughFundOut(BaseModel):
+    ticker: str
+    weight: float
+    # fresco = holdings oficiales dentro de la ventana; caducado/sin_datos =
+    # el fondo no aporta exposición (nunca se inventa ni se renormaliza).
+    status: Literal["fresco", "caducado", "sin_datos"]
+    holdings_as_of: str | None = None
+    covered_pct: float | None = None
+
+
+class PortfolioLookthroughOut(BaseModel):
+    status: Literal["ok", "parcial", "sin_datos"]
+    funds: list[PortfolioLookthroughFundOut]
+    overlaps: list[PortfolioLookthroughOverlapOut]
+
+
 class PortfolioConcentrationOut(BaseModel):
     top_1: float
     top_5: float
@@ -1722,6 +1752,8 @@ class PortfolioIntelligenceOut(BaseModel):
     concentration: PortfolioConcentrationOut
     exposures: PortfolioExposuresOut
     xray: list[PortfolioXrayRuleOut] = []
+    # Aditivo: exposición indirecta vía ETF/fondos con holdings oficiales.
+    lookthrough: PortfolioLookthroughOut | None = None
     attribution: PortfolioAttributionOut
     ledger_contribution: PortfolioLedgerContributionOut
     accounting_attribution: PortfolioAccountingAttributionOut

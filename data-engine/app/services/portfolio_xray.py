@@ -40,8 +40,17 @@ def portfolio_xray(
     concentration: dict[str, Any] | None,
     exposures: dict[str, dict[str, float]] | None,
     base_currency: str | None,
+    lookthrough: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Return one rule result per check: id, status (ok/aviso/sin_datos), subject, value, threshold."""
+    """Return one rule result per check: id, status (ok/aviso/sin_datos), subject, value, threshold.
+
+    With ``lookthrough`` (see portfolio_lookthrough) and at least one held
+    fund with a known holdings source, a fifth rule checks the largest
+    effective exposure to a constituent seen in the covered funds, with
+    any direct holding added, against the same single-position limit.
+    Direct-only positions are already covered by the first rule. No known fund held means
+    no rule: a stock-only portfolio gets no noise line.
+    """
     weights = (concentration or {}).get("weights") or {}
     exposures = exposures or {}
     if not weights:
@@ -57,9 +66,18 @@ def portfolio_xray(
     currency, currency_weight = _largest(exposures.get("currencies"), skip=base)
     sector, sector_weight = _largest(exposures.get("sectors"))
     country, country_weight = _largest(exposures.get("countries"))
-    return [
+    rules = [
         _rule("posicion_unica", top_ticker, top_weight, POSITION_LIMIT),
         _rule("divisa_unica", currency, currency_weight if exposures.get("currencies") else None, CLUSTER_LIMIT),
         _rule("sector_unico", sector, sector_weight if sector else None, CLUSTER_LIMIT),
         _rule("pais_unico", country, country_weight if country else None, CLUSTER_LIMIT),
     ]
+    if lookthrough and lookthrough.get("funds"):
+        subject, value = _largest(lookthrough.get("effective_by_ticker"))
+        # A breach in covered data is still a breach. Without one, missing
+        # holdings mean we cannot conclude that the rule passes.
+        if subject and (value > POSITION_LIMIT or lookthrough.get("status") == "ok"):
+            rules.append(_rule("solapamiento_indirecto", subject, value, POSITION_LIMIT))
+        else:
+            rules.append(_rule("solapamiento_indirecto", None, None, POSITION_LIMIT))
+    return rules
