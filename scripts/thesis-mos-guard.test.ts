@@ -25,6 +25,15 @@ describe('marginOfSafetyDisplay', () => {
         assert.notEqual(marginOfSafetyDisplay(0.2, 100), NA);
         assert.match(marginOfSafetyDisplay(0.2, 100), /20/);
     });
+    it('fuera de la banda 0,2x-5x -> N/D, nunca -776 % como cifra normal', () => {
+        assert.equal(marginOfSafetyDisplay(-7.76, 100), NA);
+        assert.equal(marginOfSafetyDisplay(-7.766, 100), NA);
+        assert.equal(marginOfSafetyDisplay(0.96, 100), NA);
+    });
+    it('dentro de banda y bajo -100 % se acota a «≤ -100 %»', () => {
+        assert.match(marginOfSafetyDisplay(-2.5, 100), /≤/);
+        assert.match(marginOfSafetyDisplay(-0.716, 100), /71,6|71\.6/);
+    });
     it('sin margen -> N/D', () => {
         assert.equal(marginOfSafetyDisplay(null, 100), NA);
     });
