@@ -42,11 +42,9 @@ export default async function Discover() {
       <section aria-labelledby="discover-tools-title">
         <h2 id="discover-tools-title" className="mb-3 text-xl font-semibold text-gray-100">{t('discover.tools.title')}</h2>
         {/* Índice real del hub: todos los hijos de Explorar del lateral
-            (NAV_SECTIONS), sin curaduría que esconda ninguno. Cripto y
-            Calendario macro se quedan como tarjetas extra: son hijos de
-            Mercados en el lateral, pero su tarjeta en Explorar ya era un
-            acceso usado y quitarla perdería el enlace desde aquí. */}
-        <HubChildren hubHref="/discover" extraHrefs={['/cripto', '/macro-calendar']} />
+            (NAV_SECTIONS), sin curaduría que esconda ninguno ni tarjetas
+            de otro hub (Cripto y Calendario macro viven en Mercados). */}
+        <HubChildren hubHref="/discover" />
       </section>
     </main>
   );
