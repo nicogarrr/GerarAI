@@ -6,13 +6,16 @@ import { BookOpen, Filter, Search as SearchIcon } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ProvenanceLine } from '@/components/ui/data-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { BeginnerNote } from '@/components/ui/experience-mode';
 import { Input } from '@/components/ui/input';
 import BackendOffline from '@/components/system/BackendOffline';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { searchResearchLibrary } from '@/lib/actions/research-tools.actions';
 import { groupSearchResultsByDocument } from '@/lib/knowledge/library-search';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
-import { formatDate, formatNumber, formatPercent } from '@/lib/format';
+import { formatNumber, formatPercent } from '@/lib/format';
 import { entityTypeDisplay, evidenceStatusDisplay, sourceDisplay, sourceTierDisplay } from '@/lib/research/source-display';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -140,6 +143,9 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
             </details>
           </div>
 
+          {response.results.length ? (
+            <BeginnerNote>{t('ui.dataState.provenanceHint')}</BeginnerNote>
+          ) : null}
           {groupSearchResultsByDocument(response.results).map((group) => (
             <section aria-label={t('search.resultsFor', { count: formatNumber(group.results.length, { maximumFractionDigits: 0 }, undefined, locale), query: group.title })} className="grid min-w-0 grid-cols-1 gap-4" key={group.key}>
               <h2 className="text-lg font-semibold text-gray-100">{t('search.resultsFor', { count: formatNumber(group.results.length, { maximumFractionDigits: 0 }, undefined, locale), query: group.title })}</h2>
@@ -154,7 +160,14 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
                   <div className="flex flex-wrap items-center gap-2"><Badge>{entityTypeDisplay(result.entity_type, t)}</Badge>{result.ticker ? <Badge variant="outline">{result.ticker}</Badge> : null}<Badge variant="outline">{sourceTierDisplay(result.source_tier, t)}</Badge><Badge variant="outline">{evidenceStatusDisplay(result.status, t)}</Badge></div>
                   <h2 className="mt-3 break-words text-lg font-semibold text-gray-100">{result.title}</h2>
                   <p className="mt-2 line-clamp-5 whitespace-pre-wrap text-sm leading-6 text-gray-300">{result.text}</p>
-                  <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500"><span>{result.collection ?? sourceDisplay(result.source_type, t)}</span><span>{formatDate(result.as_of, undefined, t('research.notAvailable'), locale)}</span><span>{t('search.confidence', { value: formatPercent(result.source_trust, { digits: 0 }, undefined, locale) })}</span></div>
+                  {/* Procedencia y antigüedad juntas: fuente, fecha exacta y
+                      edad del documento. Un documento histórico no caduca
+                      por edad (Infinity): se declara su antigüedad sin
+                      marcarlo como dato viejo. */}
+                  <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+                    <ProvenanceLine asOf={result.as_of} source={result.collection ?? sourceDisplay(result.source_type, t)} staleAfterMs={Number.POSITIVE_INFINITY} />
+                    <span className="text-xs text-gray-500">{t('search.confidence', { value: formatPercent(result.source_trust, { digits: 0 }, undefined, locale) })}</span>
+                  </div>
                   {result.ticker ? <Link className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200" href={`/research/${encodeURIComponent(result.ticker)}`}>{t('search.viewCompany', { ticker: result.ticker })}</Link> : null}
                   <details className="mt-2">
                     <summary className="min-h-11 cursor-pointer py-2 text-xs text-gray-500 hover:text-gray-300 sm:min-h-10">{t('search.techDetails')}</summary>
@@ -167,19 +180,20 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
             </section>
           ))}
           {!response.results.length ? (
-            <div data-testid="search-no-results" className="rounded-xl border border-dashed border-gray-800 p-8 text-center text-sm text-gray-500">
-              <p>{t('search.noEvidence')}</p>
-              <p className="mt-2">{t('search.noEvidenceHint')}</p>
-              <p className="mt-2">{t('search.emptyExamples')}</p>
-              {hasActiveFilters ? (
-                <Button asChild className="mt-4 h-11" variant="outline"><Link href={`/search?q=${encodeURIComponent(query.q ?? '')}`}>{t('search.clearFilters')}</Link></Button>
-              ) : null}
-            </div>
+            <EmptyState
+              action={hasActiveFilters ? (
+                <Button asChild className="h-11" variant="outline"><Link href={`/search?q=${encodeURIComponent(query.q ?? '')}`}>{t('search.clearFilters')}</Link></Button>
+              ) : undefined}
+              description={<>{t('search.noEvidenceHint')}<br />{t('search.emptyExamples')}</>}
+              icon={SearchIcon}
+              testId="search-no-results"
+              title={t('search.noEvidence')}
+            />
           ) : null}
         </section>
         </ErrorBoundary>
       ) : (
-        <section className="rounded-xl border border-dashed border-gray-800 p-10 text-center"><SearchIcon aria-hidden="true" className="mx-auto h-8 w-8 text-gray-500" /><h2 className="mt-3 font-semibold text-gray-300">{t('search.emptyTitle')}</h2><p className="mt-2 text-sm text-gray-500">{t('search.emptyExamples')}</p></section>
+        <EmptyState description={t('search.emptyExamples')} icon={SearchIcon} title={t('search.emptyTitle')} titleAs="h2" />
       )}
     </main>
   );
