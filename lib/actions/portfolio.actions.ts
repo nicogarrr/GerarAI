@@ -1289,6 +1289,8 @@ export type PortfolioWealth = {
         cash_assets_base: number | null;
         margin_debt_base: number | null;
         net_worth_base: number | null;
+        manual_net_base?: number | null;
+        personal_net_worth_base?: number | null;
         liquidity_pct: number | null;
         positions_count: number;
         brokers_count: number;
