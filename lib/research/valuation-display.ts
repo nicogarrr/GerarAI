@@ -21,6 +21,8 @@ const BLOCKER_LABEL_KEYS: Record<string, TranslationKey> = {
   inventario_impulsores_no_verificable: 'research.valuationText.blockers.driverInventoryUnverified',
   declared_input_default: 'research.valuationText.blockers.declaredInputDefault',
   inferred_sector_input: 'research.valuationText.blockers.inferredSectorInput',
+  sector_engine_fallback: 'research.valuationText.blockers.sectorEngineFallback',
+  inferred_assumptions: 'research.valuationText.blockers.inferredAssumptions',
 };
 
 export function blockerLabel(id: string, locale: 'es' | 'en' = 'es'): string {
