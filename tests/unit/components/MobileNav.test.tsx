@@ -72,13 +72,23 @@ describe('MobileNav (dialog nativo)', () => {
         expect(dialog.open).toBe(true);
         expect(dialog).toHaveAttribute('closedby', 'any');
         expect(screen.getByRole('link', { name: 'Cartera' })).toBeInTheDocument();
+        // Acordeón: en /inicio solo se ven los 7 hubs + Ayuda; los hijos
+        // (Aprender, Biblioteca…) salen al desplegar su hub, sin perder
+        // ningún destino del árbol.
+        const hubHrefs = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
+        const visible = () => [...dialog.querySelectorAll('nav a[href]')]
+            .map((link) => link.getAttribute('href'));
+        expect(visible()).toEqual([...hubHrefs, '/help']);
+        const seen = new Set<string | null>(visible());
+        for (const hub of ['Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad']) {
+            fireEvent.click(screen.getByRole('button', { name: `Desplegar ${hub}` }));
+            for (const href of visible()) seen.add(href);
+        }
         expect(screen.getByRole('link', { name: 'Aprender' })).toHaveAttribute('href', '/inversores/aprender');
-        expect(screen.getByRole('link', { name: 'Biblioteca' })).toHaveAttribute('href', '/knowledge');
-        const links = [...dialog.querySelectorAll('nav a[href]')];
-        expect(links.map((link) => link.getAttribute('href'))).toEqual([
-            ...flattenNavItems(NAV_SECTIONS).map((item) => item.href), '/help',
-        ]);
-        for (const link of links) expect(link).toHaveClass('min-h-11');
+        expect([...seen].sort()).toEqual(
+            [...flattenNavItems(NAV_SECTIONS).map((item) => item.href), '/help'].sort(),
+        );
+        for (const link of dialog.querySelectorAll('nav a[href]')) expect(link).toHaveClass('min-h-11');
     });
 
     it('no bloquea el scroll del body (ni al abrir ni al cerrar)', async () => {

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, cleanup, within } from '@testing-library/react';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, cleanup } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
 
 const m = vi.hoisted(() => ({ openBrain: vi.fn() }));
@@ -18,8 +18,6 @@ window.matchMedia = window.matchMedia || ((q: string) => ({ matches: false, medi
 import MobileNavDrawer from '@/components/MobileNavDrawer';
 
 afterEach(cleanup);
-// Drenar el chunk diferido del buscador antes del teardown (ver #3992/#3995).
-afterAll(async () => { await import('@/components/SearchCommandDialog'); });
 
 const setup = () => {
     const onClose = vi.fn();
@@ -29,7 +27,7 @@ const setup = () => {
 };
 
 describe('MobileNavDrawer (lote 54)', () => {
-    it('monta el dialog nativo con titulo, buscador, nav y boton de cierre', () => {
+    it('monta el dialog nativo con titulo, nav y boton de cierre', () => {
         setup();
         const dialog = document.getElementById('mobile-nav-drawer') as HTMLDialogElement;
         expect(dialog).toBeTruthy();
@@ -51,28 +49,25 @@ describe('MobileNavDrawer (lote 54)', () => {
         expect(onClose).toHaveBeenCalled();
     });
 
-    it('el contenido del buscador cae DENTRO de #mobile-nav-drawer, no en body (pin del auditor)', async () => {
-        // Sin setPortalContainer(node) el portal de Radix caeria en
-        // document.body, inerte dentro del <dialog> modal.
+    it('sin buscador duplicado: la paleta vive en la cabecera, no en el cajón', () => {
         setup();
-        fireEvent.click(await screen.findByTestId('search-command-trigger'));
-        const input = await screen.findByPlaceholderText('Busca NVDA, AAPL o «cartera»…');
         const drawer = document.getElementById('mobile-nav-drawer') as HTMLElement;
-        expect(drawer.contains(input)).toBe(true);
+        expect(drawer.querySelector('[data-testid="search-command-trigger"]')).toBeNull();
     });
 
-    it('las sugerencias de initialStocks se ven sin teclear (pin del auditor)', async () => {
-        const onClose = vi.fn();
-        const triggerRef = createRef<HTMLButtonElement>();
-        const initialStocks = [
-            { symbol: 'ASTS', name: 'AST SpaceMobile, Inc.' },
-        ] as unknown as StockWithWatchlistStatus[];
-        render(<MobileNavDrawer onClose={onClose} triggerRef={triggerRef} initialStocks={initialStocks} />);
-        fireEvent.click(await screen.findByTestId('search-command-trigger'));
+    it('acordeón de hubs: siete destinos y solo un hub despliega hijos', () => {
+        setup();
         const drawer = document.getElementById('mobile-nav-drawer') as HTMLElement;
-        await screen.findByPlaceholderText('Busca NVDA, AAPL o «cartera»…');
-        expect(await within(drawer).findByText('AST SpaceMobile, Inc.')).toBeTruthy();
-        expect(within(drawer).getByText(/ASTS/)).toBeTruthy();
+        // pathname '/' no pertenece a ningún hub: todo plegado, 7 hubs.
+        const toggles = drawer.querySelectorAll('button[aria-expanded]');
+        expect(toggles.length).toBe(6); // Inicio no tiene hijos ni chevron
+        expect([...toggles].every((button) => button.getAttribute('aria-expanded') === 'false')).toBe(true);
+        expect(drawer.querySelector('a[href="/alerts"]')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Desplegar Cartera/ }));
+        expect(drawer.querySelector('a[href="/alerts"]')).toBeTruthy();
+        expect(screen.getByRole('button', { name: /Plegar Cartera/ }).getAttribute('aria-expanded')).toBe('true');
+        // La demo no vive en el lateral (duplicaba el menú del avatar).
+        expect(drawer.querySelector('a[href="/paper-trading"]')).toBeNull();
     });
 
     it('clic en un enlace del nav cierra; clic en zona sin enlace NO cierra', () => {

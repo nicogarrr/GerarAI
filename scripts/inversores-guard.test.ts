@@ -61,6 +61,6 @@ test('la ficha no muestra tickers (el 13F solo trae CUSIP y emisor)', () => {
 });
 
 test('Inversores tiene entrada de nav una sola vez', () => {
-    const tree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export function flattenNavItems'));
+    const tree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));
     assert.equal(tree.split("href: '/inversores'").length - 1, 1);
 });

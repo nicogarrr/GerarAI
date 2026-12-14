@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import IntentLink from '@/components/layout/IntentLink';
 import { usePathname } from 'next/navigation';
-import { ChevronsLeft, ChevronsRight, CircleHelp } from 'lucide-react';
-import { isNavItemActive, isNavItemExact, NAV_SECTIONS, showsNavSectionTitle, type NavItem } from '@/lib/constants';
+import { ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp } from 'lucide-react';
+import { isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem } from '@/lib/constants';
 
 import { SIDEBAR_COLLAPSED_COOKIE } from '@/lib/ui/sidebar-preference';
 import { useT } from '@/lib/i18n/client';
@@ -24,6 +24,16 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
     const pathname = usePathname();
     const t = useT();
     const [collapsed, setCollapsed] = useState(initiallyCollapsed);
+    // Acordeón por hubs: solo un hub despliega sus hijos (el de la ruta
+    // actual al navegar); el resto se lee como siete destinos, no como
+    // 30+ filas planas. El chevron abre/cierra sin navegar; el enlace
+    // del hub navega a su página.
+    // La elección manual vale para la ruta actual; al navegar manda de
+    // nuevo el hub de la ruta (sin efecto: se deriva en el render).
+    const [hubOverride, setHubOverride] = useState<{ path: string; hub: string | null } | null>(null);
+    const openHub = hubOverride?.path === pathname ? hubOverride.hub : navHubForPathname(pathname);
+    const toggleHub = (href: string) =>
+        setHubOverride({ path: pathname, hub: openHub === href ? null : href });
 
     const toggle = () => {
         setCollapsed((prev) => {
@@ -71,7 +81,13 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                                 <ul className="flex flex-col gap-1">
                                     {section.items.map((item) => (
                                         <li key={item.href}>
-                                            <NavLink item={item} pathname={pathname} collapsed={collapsed} />
+                                            <NavLink
+                                                item={item}
+                                                pathname={pathname}
+                                                collapsed={collapsed}
+                                                open={!collapsed && openHub === item.href}
+                                                onToggle={() => toggleHub(item.href)}
+                                            />
                                         </li>
                                     ))}
                                 </ul>
@@ -105,27 +121,48 @@ function ariaCurrent(active: boolean, exact: boolean): 'page' | 'true' | undefin
     return exact ? 'page' : 'true';
 }
 
-function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
+function NavLink({ item, pathname, collapsed, open, onToggle }: {
+    item: NavItem;
+    pathname: string;
+    collapsed: boolean;
+    open: boolean;
+    onToggle: () => void;
+}) {
     const t = useT();
     const active = isNavItemActive(pathname, item.href);
     // Un padre se ilumina cuando la ruta cae en un hijo suyo, para que la
     // rama "Research" siga visible dentro de /research/news.
     const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href));
+    const childrenId = `sidebar-hub-${item.href.replace(/[^a-z0-9]+/gi, '-')}`;
 
     return (
         <>
-            <IntentLink
-                href={item.href}
-                aria-label={t(item.labelKey)}
-                title={collapsed ? t(item.labelKey) : undefined}
-                aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href))}
-                className={linkClasses(active, collapsed, 'text-sm', branchActive)}
-            >
-                {item.icon && <item.icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
-                {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
-            </IntentLink>
-            {item.children && (
-                <ul className={collapsed ? "mt-1 flex flex-col gap-1" : "mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3"}>
+            <div className="flex items-center gap-1">
+                <IntentLink
+                    href={item.href}
+                    aria-label={t(item.labelKey)}
+                    title={collapsed ? t(item.labelKey) : undefined}
+                    aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href))}
+                    className={`${linkClasses(active, collapsed, 'text-sm', branchActive)} min-w-0 flex-1`}
+                >
+                    {item.icon && <item.icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
+                    {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
+                </IntentLink>
+                {!collapsed && item.children && (
+                    <button
+                        type="button"
+                        onClick={onToggle}
+                        aria-expanded={open}
+                        aria-controls={childrenId}
+                        aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', { name: t(item.labelKey) })}
+                        className="flex min-h-11 min-w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-surface-2 hover:text-teal-300"
+                    >
+                        <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </button>
+                )}
+            </div>
+            {open && item.children && (
+                <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3">
                     {item.children.map((child) => {
                         const childActive = isNavItemActive(pathname, child.href);
                         return (
@@ -133,11 +170,10 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
                                 <IntentLink
                                     href={child.href}
                                     aria-label={t(child.labelKey)}
-                                    title={collapsed ? t(child.labelKey) : undefined}
                                     aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href))}
                                     className={linkClasses(childActive, collapsed, 'text-sm')}
                                 >
-                                    {collapsed ? <child.icon aria-hidden="true" className="h-4 w-4 shrink-0" /> : <span className="truncate">{t(child.labelKey)}</span>}
+                                    <span className="truncate">{t(child.labelKey)}</span>
                                 </IntentLink>
                             </li>
                         );

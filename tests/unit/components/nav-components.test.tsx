@@ -28,44 +28,64 @@ beforeEach(() => {
     window.localStorage.clear();
 });
 
+const HUB_CHILDREN: Record<string, ReadonlyArray<readonly [string, string]>> = {
+    Cartera: [
+        ['Inteligencia', '/portfolio/intelligence'],
+        ['Exposiciones', '/risk'],
+        ['Impuestos', '/taxes'],
+        ['Calendario', '/calendar'],
+        ['Acciones corp.', '/corporate-actions'],
+        ['Estrés histórico', '/portfolio/stress'],
+        ['Simulador What-If', '/portfolio/what-if'],
+        ['Alertas', '/alerts'],
+    ],
+    Explorar: [
+        ['13F', '/ownership'],
+        ['Temas', '/temas'],
+        ['Cuellos de botella', '/cuellos'],
+    ],
+    Mercados: [
+        ['Calendario macro', '/macro-calendar'],
+        ['Cripto', '/cripto'],
+    ],
+    Investigación: [
+        ['Noticias', '/research/news'],
+        ['Cómo acertamos', '/track-record'],
+        ['Biblioteca', '/knowledge'],
+    ],
+    Estrategia: [
+        ['Oportunidades DCA', '/dca'],
+    ],
+    Comunidad: [
+        ['Inversores', '/inversores'],
+        ['Aprender', '/inversores/aprender'],
+        ['Cartas de inversores', '/inversores/cartas'],
+    ],
+};
+
 describe('NavItems', () => {
-    it('renderiza todos los destinos del menú como enlaces', () => {
+    it('renderiza los siete hubs; los hijos salen al desplegar su hub', () => {
         render(<NavItems />);
-        // Biblioteca en el lateral, hija de Investigación (Nicolás, 2026-12-14).
-        for (const label of ['Inicio', 'Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad', 'Watchlist']) {
+        for (const label of ['Inicio', 'Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad']) {
             expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
         }
+        // Acordeón cerrado en /inicio: Watchlist no se pinta hasta abrir Explorar.
+        expect(screen.queryByRole('link', { name: 'Watchlist' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Desplegar Explorar' }));
+        expect(screen.getByRole('link', { name: 'Watchlist' })).toBeInTheDocument();
     });
     it('los destinos del antiguo menú superior viven como hijos del menú (sin perder enlaces)', () => {
         render(<NavItems />);
         // Antes solo existían en el subnav superior (SectionNav/HubNav,
-        // eliminados 2026-12-13 por duplicar este menú).
-        for (const [label, href] of [
-            ['Inteligencia', '/portfolio/intelligence'],
-            ['Exposiciones', '/risk'],
-            ['Impuestos', '/taxes'],
-            ['Calendario', '/calendar'],
-            ['Acciones corp.', '/corporate-actions'],
-            ['Estrés histórico', '/portfolio/stress'],
-            ['Simulador What-If', '/portfolio/what-if'],
-            ['Mi cuenta demo', '/paper-trading'],
-            ['Noticias', '/research/news'],
-            ['Cómo acertamos', '/track-record'],
-            ['Mercados', '/mercados'],
-            ['Inversores', '/inversores'],
-            ['13F', '/ownership'],
-            ['Aprender', '/inversores/aprender'],
-            ['Cartas de inversores', '/inversores/cartas'],
-            ['Estrategia', '/propicks/estrategias'],
-            ['Oportunidades DCA', '/dca'],
-            ['Temas', '/temas'],
-            ['Cuellos de botella', '/cuellos'],
-            ['Calendario macro', '/macro-calendar'],
-            ['Cripto', '/cripto'],
-        ] as const) {
-            expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
+        // eliminados 2026-12-13 por duplicar este menú). Hoy viven tras el
+        // acordeón: se despliega cada hub y se comprueban sus hijos.
+        for (const hub of ['Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad']) {
+            fireEvent.click(screen.getByRole('button', { name: `Desplegar ${hub}` }));
+            for (const [label, href] of HUB_CHILDREN[hub]) {
+                expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
+            }
         }
-        expect(screen.getByRole('link', { name: 'Biblioteca' })).toHaveAttribute('href', '/knowledge');
+        expect(screen.queryByRole('link', { name: 'Mi cuenta demo' })).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Fuentes' })).not.toBeInTheDocument();
     });
     it('en una página hija solo se marca el hijo; el hub queda como rama sin aria-current', () => {

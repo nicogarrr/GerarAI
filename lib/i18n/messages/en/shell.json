@@ -9,7 +9,9 @@
     "openMenu": "Open navigation menu",
     "menuTitle": "Navigation menu",
     "closeMenu": "Close navigation menu",
-    "mobileAria": "Mobile navigation"
+    "mobileAria": "Mobile navigation",
+    "expandHub": "Expand {name}",
+    "collapseHub": "Collapse {name}"
   },
   "breadcrumbs": {
     "aria": "Breadcrumb"

@@ -17,24 +17,34 @@ describe('Sidebar (navegación de escritorio)', () => {
         document.cookie = 'cavaai-sidebar-collapsed=;path=/;max-age=0';
     });
 
-    it('los destinos primarios y sus hijos salen con su href, con Biblioteca', () => {
+    it('acordeón: siete hubs a la vista y cada hub despliega sus hijos', () => {
         render(<Sidebar collapsed={false} />);
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
-        const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-        // 7 hubs P2; ningún destino se pierde. Biblioteca (/knowledge)
-        // en el lateral como hija de Investigación (Nicolás, 2026-12-14).
-        expect(hrefs).toEqual([
-            '/inicio',
-            '/portfolio', '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
-            '/corporate-actions', '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
-            '/alerts',
-            '/discover', '/screener', '/propicks', '/insider', '/watchlist',
-            '/ownership', '/temas', '/cuellos',
-            '/mercados', '/macro-calendar', '/cripto',
-            '/research', '/research/news', '/recomendaciones', '/track-record', '/knowledge',
-            '/propicks/estrategias', '/plan', '/dca',
-            '/comunidad', '/inversores', '/inversores/cartas', '/inversores/aprender',
+        const hrefs = () => [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+        // En /inicio ningún hub con hijos está abierto: nada de 33 filas planas.
+        expect(hrefs()).toEqual([
+            '/inicio', '/portfolio', '/discover', '/mercados', '/research',
+            '/propicks/estrategias', '/comunidad',
         ]);
+        // Cada chevron despliega solo su hub (Biblioteca, hija de
+        // Investigación, incluida); la demo ya no vive en el lateral.
+        const expected: Record<string, string[]> = {
+            Cartera: ['/portfolio/intelligence', '/risk', '/taxes', '/calendar',
+                '/corporate-actions', '/portfolio/stress', '/portfolio/what-if', '/alerts'],
+            Explorar: ['/screener', '/propicks', '/insider', '/watchlist',
+                '/ownership', '/temas', '/cuellos'],
+            Mercados: ['/macro-calendar', '/cripto'],
+            Investigación: ['/research/news', '/recomendaciones', '/track-record', '/knowledge'],
+            Estrategia: ['/plan', '/dca'],
+            Comunidad: ['/inversores', '/inversores/cartas', '/inversores/aprender'],
+        };
+        for (const [hub, children] of Object.entries(expected)) {
+            fireEvent.click(screen.getByRole('button', { name: `Desplegar ${hub}` }));
+            for (const href of children) expect(hrefs()).toContain(href);
+            expect(hrefs()).not.toContain('/paper-trading');
+            expect(screen.getByRole('button', { name: `Plegar ${hub}` }))
+                .toHaveAttribute('aria-expanded', 'true');
+        }
     });
 
     it('Ayuda vive al pie del lateral, fuera del menú principal (A14)', () => {

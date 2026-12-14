@@ -24,8 +24,8 @@ test('la cartera mantiene su Resumen, Research su entrada y Biblioteca su acceso
     assert.equal(catalog.find((item) => item.href === '/portfolio')?.labelKey, 'nav.items.resumen');
     assert.equal(menu.find((item) => item.href === '/portfolio')?.labelKey, 'nav.portfolio');
     assert.equal(menu.filter((item) => item.href === '/research').length, 1);
-    assert.ok(!menu.some((item) => item.href === '/knowledge'));
-    assert.equal(catalog.find((item) => item.href === '/knowledge')?.hub, '/knowledge');
+    assert.ok(menu.some((item) => item.href === '/knowledge'));
+    assert.equal(catalog.find((item) => item.href === '/knowledge')?.hub, '/research');
     assert.match(readFileSync('components/knowledge/KnowledgeHubTabs.tsx', 'utf8'), /href: '\/knowledge'/);
 });
 
@@ -49,9 +49,10 @@ test('la pista del componente es parametrizable sin romper el texto de tablas', 
     }
 });
 
-test('Alertas tiene entrada principal y campana, no una copia bajo Seguimiento', () => {
+test('Alertas vive bajo el hub Cartera y en la campana, sin copia', () => {
     const primary = NAV_SECTIONS.flatMap((section) => section.items);
-    assert.equal(primary.filter((item) => item.href === '/alerts').length, 1);
+    assert.equal(primary.filter((item) => item.href === '/alerts').length, 0);
+    assert.ok(primary.find((item) => item.href === '/portfolio')?.children?.some((item) => item.href === '/alerts'));
     assert.equal(menu.filter((item) => item.href === '/alerts').length, 1);
     assert.equal(catalog.find((item) => item.href === '/alerts')?.hub, '/alerts');
     assert.match(readFileSync('components/layout/HeaderAlertsLink.tsx', 'utf8'), /href="\/alerts" aria-current=\{current \? 'page' : undefined\}/);

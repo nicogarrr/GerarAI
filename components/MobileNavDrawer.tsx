@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import NavItems from '@/components/NavItems';
-import SearchCommand from '@/components/SearchCommand';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { useT } from '@/lib/i18n/client';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
@@ -15,7 +14,6 @@ import { useNativeNavDrawer } from '@/hooks/useNativeNavDrawer';
 type Props = {
     onClose: () => void;
     triggerRef: RefObject<HTMLButtonElement | null>;
-    initialStocks?: StockWithWatchlistStatus[];
 };
 
 /**
@@ -27,10 +25,11 @@ type Props = {
  * role="dialog" ni aria-modal escritos a mano, sin trampa de foco, sin inert
  * y sin bloqueo manual de scroll del body. El aislamiento lo aporta
  * showModal() (ver hooks/useNativeNavDrawer). El fondo es ::backdrop, no un
- * botón absoluto. open:flex respeta el estado cerrado nativo. El buscador
- * Radix anidado conserva su portal dentro del modal para no quedar inerte.
+ * botón absoluto. open:flex respeta el estado cerrado nativo. Sin
+ * buscador propio: la lupa de la cabecera ya abre la paleta; repetirla
+ * aquí era el buscador duplicado.
  */
-export default function MobileNavDrawer({ onClose, triggerRef, initialStocks }: Props) {
+export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
     const t = useT();
     const dialogRef = useRef<HTMLDialogElement>(null);
     const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -66,18 +65,6 @@ export default function MobileNavDrawer({ onClose, triggerRef, initialStocks }: 
                     >
                         <X className="h-6 w-6" aria-hidden="true" />
                     </button>
-                </div>
-
-                {/* El buscador va dentro del drawer: `initialStocks`
-                    llegaba por toda la cadena layout -> Header ->
-                    MobileNav -> NavItems y se descartaba con
-                    `void initialStocks`. Aqui se usa de verdad. */}
-                <div className="border-b border-gray-700/50 px-3 py-3">
-                    <SearchCommand
-                        renderAs="button"
-                        onNavigate={closeDrawer}
-                        initialStocks={initialStocks}
-                    />
                 </div>
 
                 {/* El cierre va en cada enlace, no en el <nav>: antes

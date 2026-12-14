@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Menu } from 'lucide-react';
 import { consumeEarlyNavOpen } from '@/lib/early-open';
 
-// El drawer (buscador, árbol de secciones y CTA del cerebro) solo hace falta
+// El drawer (árbol de hubs en acordeón y CTA del cerebro) solo hace falta
 // al abrir el menú: importado estático viajaba en el bundle inicial de TODAS
 // las rutas. El gatillo hamburguesa queda eager con precarga del chunk en
 // pointerdown/focus; el drawer llega al abrir y conserva su gestión de foco,
@@ -22,7 +22,7 @@ const MobileNavDrawer = dynamic(loadMobileNavDrawer, { loading: () => null });
  * `sm:hidden` y el sidebar `md:flex`, asi que entre 640px y 767px no existia
  * ninguna navegacion por secciones: solo logo, buscador y avatar.
  */
-export default function MobileNav({ initialStocks }: { initialStocks?: StockWithWatchlistStatus[] }) {
+export default function MobileNav() {
     const t = useT();
     const [open, setOpen] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -61,7 +61,6 @@ export default function MobileNav({ initialStocks }: { initialStocks?: StockWith
                 <MobileNavDrawer
                     onClose={() => setOpen(false)}
                     triggerRef={triggerRef}
-                    initialStocks={initialStocks}
                 />
             )}
         </>
