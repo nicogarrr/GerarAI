@@ -33,6 +33,7 @@ from app.models import (
 from app.services.ibkr_cost_reconciliation import mask_cost_under_review, reconcile_ibkr_costs
 from app.services.investment_plan_service import InvestmentPlanService
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
+from app.services.position_value import position_base_value
 from app.services.spreadsheet_export import (
     SpreadsheetTooLarge,
     build_csv_zip,
@@ -114,7 +115,9 @@ def export_year(
             else _num(p.market_value_native if p.market_value_native is not None else p.market_value),
             "cost_basis_native": _num(p.cost_basis_native),
             "unrealized_pnl_native": _num(p.unrealized_pnl) if pnl_known else None,
-            "market_value_base": _num(p.market_value_base),
+            # Canonico como /portfolio/positions: suspendida None y
+            # derivable GBp/eur con valor, no el ledger crudo.
+            "market_value_base": _num(position_base_value(p)),
             "cost_basis_base": _num(p.cost_basis_base),
             "unrealized_pnl_base": _num(p.unrealized_pnl_base) if pnl_known else None,
             "currency": p.currency,
