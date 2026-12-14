@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Bell, BellOff, Compass, MessageCircle, MessagesSquare, ThumbsUp } from 'lucide-react';
+import { Bell, BellOff, Compass, MessageCircle, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
-import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
@@ -29,6 +28,11 @@ export const dynamic = 'force-dynamic';
  */
 
 const MAX_FOLLOWED = 50;
+
+// Vacio o no disponible en Comunidad: una fila compacta, no una tarjeta
+// grande. Lo vacio no puede empujar lo util (descubrir, alertas) fuera de
+// pantalla; el aviso queda visible en una linea.
+const COLLAPSED_ROW = 'mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2';
 
 const levelKey = (level: string) => level === 'referente'
   ? 'research.community.levelReferente' as const
@@ -119,11 +123,11 @@ export default async function CommunityHubPage() {
         </div>
 
         {watchlist.unavailable ? (
-          <EmptyState
-            className="mt-3 px-5 py-6"
-            icon={MessagesSquare}
-            title={t('research.forum.hubWatchlistUnavailable')}
-          />
+          <div className={COLLAPSED_ROW} data-testid="community-watchlist-unavailable-collapsed">
+            <p className="min-w-0 flex-1 text-sm text-gray-400" role="status">
+              {t('research.forum.hubWatchlistUnavailable')}
+            </p>
+          </div>
         ) : followed.length === 0 ? (
           // Watchlist vacía colapsada a una fila compacta: sin empresas
           // seguidas no hay actividad que enseñar y la tarjeta grande de
@@ -218,11 +222,11 @@ export default async function CommunityHubPage() {
             {t('research.forum.hubFollowedRecentTitle')}
           </h2>
           {followedRecent.length === 0 ? (
-            <EmptyState
-              className="mt-3 px-5 py-6"
-              icon={MessageCircle}
-              title={t('research.forum.hubFollowedRecentEmpty')}
-            />
+            <div className={COLLAPSED_ROW} data-testid="community-followed-recent-empty-collapsed">
+              <p className="min-w-0 flex-1 text-sm text-gray-400">
+                {t('research.forum.hubFollowedRecentEmpty')}
+              </p>
+            </div>
           ) : (
             <ul className="mt-3 flex flex-col gap-3">
               {followedRecent.map((post) => (
@@ -266,26 +270,48 @@ export default async function CommunityHubPage() {
         </section>
       )}
 
-      <section aria-labelledby="community-alerts-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-        <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
-          {t('research.forum.hubAlertsTitle')}
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-gray-300">
-          {activeAlerts === null
-            ? t('research.forum.hubAlertsUnavailable')
-            : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
-          {activeAlerts !== null && followedWithoutAlert > 0 && (
-            <> {t('research.forum.hubAlertsGap', { count: followedWithoutAlert })}</>
-          )}
-        </p>
-        <Link
-          className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-          href="/alerts"
-          prefetch={false}
+      {activeAlerts === 0 && followedWithoutAlert === 0 ? (
+        <section
+          aria-labelledby="community-alerts-title"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2"
+          data-testid="community-alerts-empty-collapsed"
         >
-          {t('research.forum.hubAlertsLink')}
-        </Link>
-      </section>
+          <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
+            {t('research.forum.hubAlertsTitle')}
+          </h2>
+          <p className="min-w-0 flex-1 text-sm text-gray-400">
+            {t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+          </p>
+          <Link
+            className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+            href="/alerts"
+            prefetch={false}
+          >
+            {t('research.forum.hubAlertsLink')}
+          </Link>
+        </section>
+      ) : (
+        <section aria-labelledby="community-alerts-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+          <h2 className="text-base font-semibold text-gray-100" id="community-alerts-title">
+            {t('research.forum.hubAlertsTitle')}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-gray-300">
+            {activeAlerts === null
+              ? t('research.forum.hubAlertsUnavailable')
+              : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+            {activeAlerts !== null && followedWithoutAlert > 0 && (
+              <> {t('research.forum.hubAlertsGap', { count: followedWithoutAlert })}</>
+            )}
+          </p>
+          <Link
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+            href="/alerts"
+            prefetch={false}
+          >
+            {t('research.forum.hubAlertsLink')}
+          </Link>
+        </section>
+      )}
 
       <section aria-labelledby="community-discover-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -302,17 +328,17 @@ export default async function CommunityHubPage() {
           </Link>
         </div>
         {!hub.ok ? (
-          <EmptyState
-            className="mt-3 px-5 py-6"
-            icon={MessagesSquare}
-            title={t('research.forum.hubActivityUnavailable')}
-          />
+          <div className={COLLAPSED_ROW} data-testid="community-discover-unavailable-collapsed">
+            <p className="min-w-0 flex-1 text-sm text-gray-400" role="status">
+              {t('research.forum.hubActivityUnavailable')}
+            </p>
+          </div>
         ) : active.length === 0 && discoverRecent.length === 0 ? (
-          <EmptyState
-            className="mt-3 px-5 py-6"
-            icon={MessagesSquare}
-            title={t('research.forum.hubDiscoverEmpty')}
-          />
+          <div className={COLLAPSED_ROW} data-testid="community-discover-empty-collapsed">
+            <p className="min-w-0 flex-1 text-sm text-gray-400">
+              {t('research.forum.hubDiscoverEmpty')}
+            </p>
+          </div>
         ) : (
           <>
             {active.length > 0 && (

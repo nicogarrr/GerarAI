@@ -44,15 +44,37 @@ function mergeInsiders(a: InsiderOperationsInsider[], b: InsiderOperationsInside
     return [...byKey.values()];
 }
 
+/** Duplicado exacto: mismos filings, periodo, totales e insiders (REPX
+ *  llegando igual por cartera y por watchlist). Sumarlo duplicaria cada
+ *  importe; solo se fusiona sumando cuando las mitades difieren. */
+function sameCompanyData(a: InsiderOperationsCompany, b: InsiderOperationsCompany): boolean {
+    return a.filings === b.filings
+        && a.amended_filings === b.amended_filings
+        && a.excluded_codes === b.excluded_codes
+        && a.excluded_derivative === b.excluded_derivative
+        && a.rows_without_date === b.rows_without_date
+        && JSON.stringify(a.period) === JSON.stringify(b.period)
+        && JSON.stringify(a.totals) === JSON.stringify(b.totals)
+        && JSON.stringify(a.insiders) === JSON.stringify(b.insiders);
+}
+
 /** Una tarjeta por ticker: el mismo emisor puede llegar dos veces (cartera y
  *  watchlist, p. ej. REPX duplicado en produccion). Se fusionan totales e
- *  insiders en vez de pintar la empresa repetida; la cartera gana el origen. */
+ *  insiders en vez de pintar la empresa repetida; la cartera gana el origen.
+ *  El duplicado exacto no se suma: es el mismo dato dos veces. */
 export function dedupeInsiderCompanies(companies: InsiderOperationsCompany[]): InsiderOperationsCompany[] {
     const byTicker = new Map<string, InsiderOperationsCompany>();
     for (const company of companies) {
         const key = company.ticker.trim().toUpperCase();
         const prev = byTicker.get(key);
         if (!prev) { byTicker.set(key, { ...company, ticker: key }); continue; }
+        if (sameCompanyData(prev, company)) {
+            byTicker.set(key, {
+                ...prev,
+                origin: prev.origin === 'cartera' || company.origin === 'cartera' ? 'cartera' : 'watchlist',
+            });
+            continue;
+        }
         const from = [prev.period.from, company.period.from].filter(Boolean).sort()[0] ?? null;
         const to = [prev.period.to, company.period.to].filter(Boolean).sort().at(-1) ?? null;
         byTicker.set(key, {
