@@ -84,6 +84,10 @@ export default function ForgotPasswordForm({
                     aria-describedby={message && isError ? 'forgot-result' : undefined}
                     aria-invalid={message && isError ? true : undefined}
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoFocus
+                    inputMode="email"
+                    spellCheck={false}
                     className="mt-2 min-h-11"
                     id="forgot-email"
                     onChange={(event) => setEmail(event.target.value)}
