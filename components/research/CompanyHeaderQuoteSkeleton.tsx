@@ -15,9 +15,11 @@
  * movía la página ~600px (CLS medido en prod 0.22-0.26 a 390x844, primera
  * visita fría a ?view=tesis/finanzas).
  */
-export function CompanyHeaderQuoteSkeleton({ compact = false, withDecision = false }: { compact?: boolean; withDecision?: boolean }) {
+export function CompanyHeaderQuoteSkeleton({ compact = false, withDecision = false, label }: { compact?: boolean; withDecision?: boolean; label?: string }) {
     return (
-        <div aria-hidden="true" className="flex w-full animate-pulse flex-col gap-4" data-testid="company-header-quote-skeleton">
+        <div className="flex w-full flex-col gap-4" data-testid="company-header-quote-skeleton">
+            {label ? <p className="text-sm text-gray-400" role="status">{label}</p> : null}
+            <div aria-hidden="true" className="flex w-full animate-pulse flex-col gap-4">
             {/* Cotización: etiqueta, precio, insignia de variación y fechas. */}
             <div>
                 <div className="h-3 w-24 rounded bg-gray-800" />
@@ -53,6 +55,7 @@ export function CompanyHeaderQuoteSkeleton({ compact = false, withDecision = fal
                     <div className="h-[400px] rounded-xl border border-gray-800 bg-surface-1" />
                 </>
             )}
+            </div>
         </div>
     );
 }
