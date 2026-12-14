@@ -23,12 +23,16 @@ def _client():
     Base.metadata.create_all(engine)
     db = sessionmaker(engine)()
     db.add(Tenant(id=1, external_id="t"))
-    company = Company(ticker="ASTS", name="AST", exchange="NASDAQ", currency="USD",
+    company = Company(ticker="ASTS", name="AST SpaceMobile", exchange="NASDAQ", currency="USD",
                       company_type="holding", valuation_model="unassigned")
     db.add(company)
     db.flush()
+    temas = ["lanza un satélite BlueBird", "firma con una operadora europea",
+             "recibe permiso de espectro", "presenta resultados trimestrales",
+             "amplía su constelación orbital"]
     for i in range(5):
-        db.add(NewsEvent(tenant_id=1, company_id=company.id, title=f"emp {i}", source="rss",
+        db.add(NewsEvent(tenant_id=1, company_id=company.id,
+                         title=f"AST SpaceMobile {temas[i]}", source="rss",
                          url=f"https://p.example/e{i}", date=NOW - timedelta(hours=i),
                          metadata_={"date_source": "source"}))
     for i in range(3):
