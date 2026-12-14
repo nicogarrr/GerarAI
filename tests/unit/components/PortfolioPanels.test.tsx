@@ -87,7 +87,7 @@ describe('PortfolioValueBreakdown', () => {
         expect(screen.getByText('Caja (saldos positivos)').nextSibling!.textContent).toMatch(/500/);
         const debt = screen.getByText('Deuda de margen').nextSibling as HTMLElement;
         expect(debt.textContent).toMatch(/2\.?500/);
-        expect(debt.className).toContain('text-amber');
+        expect(debt.className).toContain('text-gray');
         expect(screen.queryByText('Caja / margen neto')).not.toBeInTheDocument();
     });
 
