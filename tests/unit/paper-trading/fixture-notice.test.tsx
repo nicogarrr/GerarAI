@@ -7,7 +7,15 @@ vi.mock('next/headers', () => ({
     headers: async () => new Headers({ 'accept-language': 'es-ES' }),
 }));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));
-vi.mock('@/lib/actions/manual-demo.actions',()=>({getManualDemoAccount:mocks.account,getManualDemoValuation:mocks.valuation,getManualDemoHistory:mocks.history,placeManualOrder:vi.fn(),convertManualDemoCurrency:vi.fn()}));
+vi.mock('@/lib/actions/manual-demo.actions',()=>({getManualDemoAccount:mocks.account,getManualDemoValuation:mocks.valuation,getManualDemoHistory:mocks.history,placeManualOrder:vi.fn(),convertManualDemoCurrency:vi.fn(),registerManualDemoSplit:vi.fn()}));
+vi.mock('@/lib/actions/demo-option-chain.actions',()=>({getDemoOptionChain:vi.fn()}));
+// Hermético: sin este mock la página resuelve la sesión real contra MongoDB
+// (getAuth -> connectToDatabase) y el test depende de que haya un Mongo
+// alcanzable; el MONGODB_URI de arriba solo gobierna la lógica de fixtures.
+vi.mock('@/lib/auth/require-user',()=>({requireAuthenticatedUser:async()=>({id:'u1',tradingHorizon:null})}));
+// Panel servidor asíncrono que fetchea al backend: sin mock suspende todo el
+// árbol renderizado (body vacío) y hace llamadas de red reales.
+vi.mock('@/components/paper-trading/BehaviorSimPanel',()=>({BehaviorSimPanel:()=>null}));
 vi.mock('@/components/paper-trading/ManualDemoPanel',()=>({ManualDemoPanel:()=>null}));
 vi.mock('@/components/ui/page-header',()=>({PageHeader:()=>null}));
 afterEach(()=>vi.unstubAllEnvs());
