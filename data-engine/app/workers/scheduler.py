@@ -48,6 +48,7 @@ from app.workers.dramatiq_app import (
     ingest_sec_bottleneck_filings,
     ingest_spy_daily,
     ingest_uk_pdmr_filings,
+    precompute_research,
     propicks_radar_scan,
     propose_paper_trades,
     recompute_fundamental_metrics,
@@ -378,6 +379,13 @@ def enqueue_for_all_tenants(actor, **kwargs) -> dict:
     return {"actor": actor.actor_name, "queued": queued}
 
 
+def enqueue_research_precompute() -> dict:
+    """Check the release flag before enumerating tenants or touching the queue."""
+    if not get_settings().research_precompute_enabled:
+        return {"actor": precompute_research.actor_name, "queued": [], "reason": "flag_apagado"}
+    return enqueue_for_all_tenants(precompute_research)
+
+
 def enqueue_official_closes_once() -> dict:
     """Prices are global, unlike tenant portfolios: enqueue only one context."""
     return enqueue_once(sync_official_closes)
@@ -691,6 +699,18 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="watchlist_thesis_backfill",
         hour=6,
         minute=20,
+        jitter=600,
+    )
+    # Cola de precálculo de investigación (P0, tras flag apagado por
+    # defecto): tras el backfill y antes de la revisión de las 07:00,
+    # encola solo los tickers de cartera/watchlist sin caché vigente.
+    _register(
+        scheduler,
+        enqueue_research_precompute,
+        "cron",
+        job_id="research_precompute",
+        hour=6,
+        minute=40,
         jitter=600,
     )
     # Estimaciones de analistas citadas en prensa (fuentes-1, 8-nov-2026): una vez

@@ -167,3 +167,37 @@ def test_main_cierra_sin_esperar_tras_keyboard_interrupt(monkeypatch):
     monkeypatch.setattr(scheduler, "build_scheduler", lambda background: falso)
     scheduler.main()
     falso.shutdown.assert_called_once_with(wait=False)
+
+
+def test_research_precompute_off_skips_tenant_lookup_and_queue(monkeypatch):
+    monkeypatch.setattr(scheduler, "get_settings", lambda: SimpleNamespace(research_precompute_enabled=False))
+    contexts = MagicMock(side_effect=AssertionError("must not enumerate tenants"))
+    send = MagicMock(side_effect=AssertionError("must not queue work"))
+    monkeypatch.setattr(scheduler, "tenant_contexts", contexts)
+    monkeypatch.setattr(scheduler, "coalesced_send", send)
+    assert scheduler.enqueue_research_precompute() == {
+        "actor": scheduler.precompute_research.actor_name, "queued": [], "reason": "flag_apagado",
+    }
+    contexts.assert_not_called()
+    send.assert_not_called()
+
+
+def test_research_precompute_on_cron_fans_out_with_user_and_tenant(monkeypatch):
+    settings = SimpleNamespace(
+        research_precompute_enabled=True, ibkr_dedicated_sync_enabled=False,
+        retention_job_enabled=False, error_watcher_enabled=False, error_events_retention_enabled=False,
+    )
+    monkeypatch.setattr(scheduler, "get_settings", lambda: settings)
+    _fake_tenants(monkeypatch, [(5, "u5"), (8, "u8")])
+    send = MagicMock(side_effect=[SimpleNamespace(message_id="m1"), None])
+    monkeypatch.setattr(scheduler, "coalesced_send", send)
+    job = scheduler.build_scheduler(background=True).get_job("research_precompute")
+    assert job is not None and job.func is scheduler.enqueue_research_precompute
+    out = job.func()
+    assert [call.args for call in send.call_args_list] == [
+        (scheduler.precompute_research, 5, "u5"), (scheduler.precompute_research, 8, "u8"),
+    ]
+    assert out["queued"] == [
+        {"tenant_id": 5, "user_id": "u5", "message_id": "m1"},
+        {"tenant_id": 8, "user_id": "u8", "suppressed": True},
+    ]

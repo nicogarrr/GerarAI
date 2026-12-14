@@ -1153,6 +1153,33 @@ class ThesisService:
         )
 
     @staticmethod
+    def _stamp_research_cache(db: Session, company: Company, thesis: ThesisVersion) -> None:
+        """Estampa la huella material + espejo Redis (best-effort).
+
+        Permite que versiones anteriores a la caché incremental entren en
+        ella tras la primera generación completa que las reutiliza.
+        """
+        try:
+            from app.core.config import get_settings
+            from app.core.i18n import language_from_db
+            from app.services.research_cache import stamp_material_fingerprint
+
+            stamp_material_fingerprint(
+                db,
+                company,
+                thesis,
+                prompt_version=PROMPT_VERSION,
+                language=language_from_db(db),
+                max_age_hours=get_settings().research_cache_max_age_hours,
+            )
+        except Exception:  # noqa: BLE001 - sin huella solo se pierde el atajo
+            logger.warning(
+                "caché de investigación no estampada para %s",
+                company.ticker,
+                exc_info=True,
+            )
+
+    @staticmethod
     def _insufficient_signature(valuation: dict, material_fp: str) -> dict:
         """Firma estructurada de una valoracion insufficient_data.
 
@@ -1286,6 +1313,40 @@ class ThesisService:
         # i18n B: narrativas, debate y revision heredan el idioma guardado
         # del tenant/peticion (db.info lo puebla get_db o el worker).
         from app.core.i18n import language_from_db, reset_language_scope, set_language_scope
+
+        # Investigación incremental (P0): si la evidencia material del
+        # ticker no cambió y la última versión sigue fresca, se reutiliza
+        # sin recoger evidencia (red), sin expertos (LLM) y sin valorar.
+        # Antes el atajo por huella llegaba tras todo ese trabajo. Nunca
+        # con force_new_version ni narrativa profunda pedida; cualquier
+        # fallo de la sonda degrada a la generación completa.
+        if not force_new_version and not include_deep_narrative:
+            try:
+                from app.core.config import get_settings
+
+                settings = get_settings()
+                if settings.research_incremental_enabled:
+                    company = resolve_company(db, ticker)
+                    if company is not None:
+                        from app.services.research_cache import (
+                            cached_thesis_if_unchanged,
+                        )
+
+                        hit = cached_thesis_if_unchanged(
+                            db,
+                            company,
+                            prompt_version=PROMPT_VERSION,
+                            language=language_from_db(db),
+                            max_age_hours=settings.research_cache_max_age_hours,
+                        )
+                        if hit is not None:
+                            return hit
+            except Exception:  # noqa: BLE001 - la caché nunca rompe la generación
+                logger.warning(
+                    "sonda incremental falló para %s; generación completa",
+                    ticker,
+                    exc_info=True,
+                )
 
         _lang_token = set_language_scope(language_from_db(db))
         try:
@@ -1495,14 +1556,18 @@ class ThesisService:
                     if savepoint is not None:
                         savepoint.rollback()
                     existing.updated_at = datetime.now(UTC)
+                    self._stamp_research_cache(db, company, existing)
                     db.flush()
                     return existing
             elif getattr(existing, "input_fingerprint", None) == fingerprint:
                 # Sin mutación previa: el fingerprint se calculó solo con
-                # lecturas, así que se devuelve sin tocar la transacción
-                # (el savepoint de generate() se libera solo).
+                # lecturas. Se estampa la huella material (tras revertir el
+                # savepoint) para que la próxima generación use el atajo
+                # incremental sin repetir este trabajo.
                 if savepoint is not None:
                     savepoint.rollback()
+                self._stamp_research_cache(db, company, existing)
+                db.flush()
                 return existing
             # Material evidence changed — fall through and create a new version.
 
@@ -1735,6 +1800,26 @@ class ThesisService:
             }
 
         valuation_basis = {**(valuation_basis or {}), RULES_ORIGIN_KEY: rules_origin}
+        # Huella material para la investigación incremental: se calcula con
+        # la evidencia ya ingerida, para que la próxima generación pueda
+        # reutilizar esta versión sin red ni LLM si nada cambió.
+        try:
+            from app.core.i18n import language_from_db
+            from app.services.research_cache import (
+                MATERIAL_FINGERPRINT_KEY,
+                material_fingerprint,
+            )
+
+            valuation_basis[MATERIAL_FINGERPRINT_KEY] = material_fingerprint(
+                db,
+                company,
+                prompt_version=PROMPT_VERSION,
+                language=language_from_db(db),
+            )
+        except Exception:  # noqa: BLE001 - sin huella solo se pierde el atajo
+            logger.warning(
+                "huella material no estampada para %s", company.ticker, exc_info=True
+            )
         if evidence_degraded:
             valuation_basis["evidence_degraded"] = True
         _phase("persist_thesis")
@@ -1775,6 +1860,8 @@ class ThesisService:
         )
         db.add(thesis)
         db.flush()
+        # Espejo Redis de la caché por ticker (la BD ya lleva la huella).
+        self._stamp_research_cache(db, company, thesis)
         log_narrative_modes(narrative_sections)
         # Close the claims of the version this one replaces. Without this the
         # previous version's claims stay indistinguishable from the new ones:
