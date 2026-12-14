@@ -1,6 +1,7 @@
 'use client';
 
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, ThumbsUp, Trash2 } from 'lucide-react';
 
 import {
@@ -11,13 +12,6 @@ import {
 import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-community.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { EmptyState } from '@/components/ui/empty-state';
-import { loadSpanishAreas } from '@/lib/i18n/messages';
-
-// Las cuentas con alias no necesitan el paquete de Ajustes para leer o publicar.
-const UsernameForm = lazy(async () => {
-  const [form] = await Promise.all([import('@/components/settings/UsernameForm'), loadSpanishAreas(['settings'])]);
-  return form;
-});
 
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -29,7 +23,6 @@ type Prompt = { kind: 'delete' | 'report'; id: number };
 export function CompanyForum({ ticker, initial, username }: Props) {
   const t = useT();
   const [feed, setFeed] = useState(initial.ok ? initial.data : null);
-  const [alias, setAlias] = useState(username);
   const [draft, setDraft] = useState('');
   const [attachThesis, setAttachThesis] = useState(false);
   const [evidenceUrl, setEvidenceUrl] = useState('');
@@ -105,9 +98,9 @@ export function CompanyForum({ ticker, initial, username }: Props) {
 
   function publish() {
     const body = draft.trim();
-    if (!feed || !body || !alias) return;
+    if (!feed || !body || !username) return;
     return run(async () => {
-      const result = await publishCompanyPost(ticker, body, replying?.id ?? null, alias, { attachThesis, evidenceUrl });
+      const result = await publishCompanyPost(ticker, body, replying?.id ?? null, username, { attachThesis, evidenceUrl });
       if (!result.ok) {
         // Nunca convertir una respuesta fallida en un comentario suelto.
         setError(result.message);
@@ -188,13 +181,15 @@ export function CompanyForum({ ticker, initial, username }: Props) {
               <p className="text-gray-300">{replying.body}</p>
             </div>
           )}
-          {alias ? <p className="mb-2 text-sm text-gray-300">{t('research.forum.identity', { name: alias })}</p> : (
-            <div className="mb-4">
-              <p className="mb-1 text-sm text-gray-200">{t('research.forum.aliasHint')}</p>
-              <Suspense fallback={<p role="status">{t('common.states.loading')}</p>}>
-                <UsernameForm initial={null} onSaved={setAlias} />
-              </Suspense>
-            </div>
+          {/* Se publica con el username de la cuenta, sin alias de foro.
+              Sin username (cuenta antigua) se elige en Ajustes. */}
+          {username ? <p className="mb-2 text-sm text-gray-300">{t('research.forum.identity', { name: username })}</p> : (
+            <p className="mb-4 text-sm text-gray-200">
+              {t('research.forum.usernameHint')}{' '}
+              <Link className="text-teal-300 underline hover:text-teal-200" href="/settings/perfil" prefetch={false}>
+                {t('research.forum.chooseUsername')}
+              </Link>
+            </p>
           )}
           <form onSubmit={event => { event.preventDefault(); void publish(); }}>
             <label className="sr-only" htmlFor="forum-message">{t('research.forum.compose', { ticker })}</label>
@@ -219,7 +214,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <span id="forum-counter" className="text-xs tabular-nums text-gray-400">{draft.length}/280</span>
-              <button type="submit" className={primary} disabled={busy || !alias || !draft.trim()}>
+              <button type="submit" className={primary} disabled={busy || !username || !draft.trim()}>
                 {t(replying ? 'research.forum.sendReply' : 'ui.thesisCommunity.publish')}
               </button>
             </div>
