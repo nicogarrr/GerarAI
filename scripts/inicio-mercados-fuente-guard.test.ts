@@ -23,10 +23,11 @@ test('Mercados declara fuente junto a la hora de actualización', () => {
     assert.ok(marketsEn.includes('(Madrid time) · Yahoo Finance'));
 });
 
-test('la fila de decisión solo marca severidad con titular o fuente', () => {
-    assert.ok(overview.includes('const severityLabel ='));
-    assert.ok(overview.includes('(copy.sourceHeadline || sourceLabel)'));
-    assert.ok(overview.includes('row.meta'));
+test('la fila de decisión no promueve una noticia respaldada solo por un enlace', () => {
+    assert.match(overview, /needsHeadlineReview\(item\)/);
+    assert.match(overview, /actionable: !reviewNote/);
+    assert.match(overview, /row\.actionable !== false/);
+    assert.match(overview, /alerts\.triggered\.openEventSource/);
 });
 
 test('Tu cartera hoy no pinta la rejilla de posiciones vacía', () => {

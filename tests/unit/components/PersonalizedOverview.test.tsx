@@ -74,6 +74,7 @@ vi.stubGlobal('fetch', (url: RequestInfo | URL): Promise<Response> => {
 });
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const holding = (symbol: string, over: Record<string, unknown> = {}) => ({
     symbol, quantity: 1, avgPrice: 10, currentPrice: 12, valuationHold: null, value: 1200, cost: 1000, gain: 200,
@@ -170,7 +171,9 @@ describe('PersonalizedOverview', () => {
         expect(watchlist).toHaveAttribute('data-prefetch', 'true');
         const alerts = screen.getByRole('link', { name: 'Gestionar' });
         fireEvent.touchStart(alerts);
-        expect(alerts).toHaveAttribute('data-prefetch', 'true');
+        // IntentLink no duplica el render de la navegación en táctil.
+        expect(alerts).toHaveAttribute('data-prefetch', 'false');
+        expect(alerts).toHaveAttribute('href', '/alerts');
     });
 
     it('muestra esqueletos mientras carga y el bloque de oportunidades no aparece', () => {
@@ -666,6 +669,65 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
     });
 
+    it.each([
+        ['es', 'Pendiente de revisión', 'Abrir fuente del evento', 'Decisión de hoy', 'crítica'],
+        ['en', 'Pending review', 'Open event source', "Today's decision", 'critical'],
+    ] as const)('sin titular, la noticia apunta a su fuente y no pide decidir (%s)', async (locale, pending, openSource, decision, critical) => {
+        const url = 'https://example.test/notice';
+        setup({ trig: [triggered({
+            alert_type: 'news_material_update', eventForm: null, eventHeadline: '  ', publicSourceHeadline: null,
+            sourceName: 'Synthetic Press', sourceUrl: url, severity: 'critical', triggeredAt: new Date(Date.now() - 60000).toISOString(),
+        })] });
+        render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" /></LocaleProvider>);
+        const today = within(await screen.findByTestId('today-priority'));
+        const link = await today.findByRole('link', { name: new RegExp(openSource) });
+        expect(link).toHaveTextContent(pending);
+        expect(link).toHaveTextContent('Synthetic Press');
+        expect(link).toHaveAttribute('href', url);
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(link).not.toHaveTextContent(decision);
+        expect(link).not.toHaveTextContent(critical);
+        expect(link.closest('li')).not.toHaveAttribute('data-decision');
+        expect(screen.getAllByText(/AST SpaceMobile ·/)).toHaveLength(1);
+    });
+
+    it('conserva ambos avisos: titular en Hoy y fuente por contrastar en Alertas, sin duplicados', async () => {
+        const recent = new Date(Date.now() - 60000).toISOString();
+        setup({ trig: [
+            triggered({ id: 8, alert_type: 'news_material_update', eventForm: null, severity: 'critical',
+                sourceName: 'Agencia', sourceUrl: 'https://example.test/informe', triggeredAt: recent }),
+            triggered({ id: 9, alert_type: 'tracked_news', eventForm: null, severity: 'critical', ticker: 'BBB', companyName: 'Beta',
+                sourceUrl: null, publicSourceHeadline: 'Beta publica resultados', triggeredAt: recent }),
+        ] });
+        await renderHome();
+        const today = within(screen.getByTestId('today-priority'));
+        expect(today.getByText('Decisión de hoy')).toBeVisible();
+        expect(today.getByText('2 en 24 h')).toBeVisible();
+        expect(today.getByRole('link', { name: /Beta publica resultados/ })).toHaveAttribute('href', '/research/BBB?view=fuentes#thesis-alert-9');
+        const article = within(cardWithHeading('Alertas')).getByRole('article');
+        expect(article).toHaveTextContent('Pendiente de revisión');
+        expect(article).not.toHaveTextContent(/crítica|Noticia sobre AST SpaceMobile/);
+        expect(article).toHaveTextContent('Agencia');
+        const source = within(article).getByRole('link', { name: /Abrir fuente del evento/ });
+        expect(source).toHaveAttribute('href', 'https://example.test/informe');
+        expect(source).toHaveClass('after:inset-0');
+        expect(within(article).getByRole('link', { name: /Revisar tesis/ })).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-8');
+        expect(screen.getAllByText(/Beta publica resultados/)).toHaveLength(1);
+    });
+
+    it('la copia local sin enlace utilizable no ofrece una falsa salida externa ni pierde titulares', async () => {
+        setup({ alerts: new Error('offline') });
+        window.localStorage.setItem('gerarai:home-alerts:u1', JSON.stringify({ fetchedAt: '2026-12-09T10:00:00Z', data: { rules: [], triggered: [
+            triggered({ id: 12, alert_type: 'tracked_news', eventForm: null, sourceUrl: '/interna', sourceName: 'Medio sin enlace' }),
+            triggered({ id: 13, alert_type: 'news_material_update', eventForm: null, sourceUrl: '/interna', eventHeadline: 'Evento confirmado' }),
+        ] } }));
+        await renderHome();
+        expect(screen.queryByText(/Medio sin enlace/)).toBeNull();
+        expect(screen.getByRole('link', { name: /Evento confirmado/ })).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-13');
+        expect(document.querySelector('a[href="/interna"]')).toBeNull();
+    });
+
     it('links the real headline, not the generic or filing summary', async () => {
         setup({ trig: [
             triggered({ id: 20, alert_type: 'tracked_news', title: 'News about ASTS: Backup', eventHeadline: 'Titular de origen', eventForm: null, sourceUrl: 'https://example.com/source' }),
@@ -679,7 +741,8 @@ describe('PersonalizedOverview', () => {
         expect(await screen.findByText('Titular de origen')).toBeInTheDocument();
         expect(screen.getAllByText('Titular de origen')).toHaveLength(1);
         expect(screen.queryByText('Backup')).not.toBeInTheDocument();
-        expect(screen.getByText('Noticia sobre Meta.')).toBeInTheDocument();
+        expect(screen.getByText('Pendiente de revisión')).toBeInTheDocument();
+        expect(screen.queryByText('Noticia sobre Meta.')).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Noticia sobre Meta.' })).not.toBeInTheDocument();
         expect(screen.getByText('Titular sin enlace')).not.toHaveAttribute('href');
         expect(screen.queryByRole('link', { name: 'Not the filing summary' })).not.toBeInTheDocument();
@@ -1082,6 +1145,8 @@ describe('PersonalizedOverview', () => {
         // la página; la tarjeta no repite «Qué ha cambiado hoy» como heading.
         expect(within(priority).queryByRole('heading', { name: /Qué ha cambiado/ })).not.toBeInTheDocument();
         expect(screen.getAllByRole('heading', { name: /Qué ha cambiado/ })).toHaveLength(1);
+        // El sondeo DCF empieza después de las lecturas primarias.
+        await within(priority).findByRole('link', { name: /TOP ·/ });
         const rows = priority.querySelectorAll('ul > li');
         expect(rows).toHaveLength(2);
         // La primera fila es la decisión del día, etiquetada una sola vez.

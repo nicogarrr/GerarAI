@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+// @ts-expect-error TS5097: extensión explícita para node --experimental-strip-types.
+import { displaySeverity, needsHeadlineReview } from '../lib/alerts/triggered-groups.ts';
 
 const SRC = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
 
@@ -12,11 +14,17 @@ test('fecha del hecho omitida cuando coincide con la de entrega', () => {
 });
 
 test('el badge de severidad solo sale en alta o crítica', () => {
-    assert.ok(SRC.includes("item.severity === 'critical' || item.severity === 'high'"));
+    assert.ok(SRC.includes('const severity = displaySeverity(item)'));
+    assert.ok(SRC.includes("severity === 'critical' || severity === 'high'"));
 });
 
-test('sin titular ni fuente no se llama crítica en Inicio', () => {
-    assert.ok(SRC.includes('(copy.sourceHeadline || sourceLabel)'));
+test('ni la URL ni el nombre del medio confirman el titular en Inicio', () => {
+    const news = { id: 1, alert_type: 'tracked_news', ticker: 'AAA', title: 'News about AAA: ',
+        sourceUrl: 'https://example.test/nota', sourceName: 'Medio', severity: 'critical',
+        triggeredAt: null, createdAt: '2026-12-14T11:00:00Z' };
+    assert.equal(needsHeadlineReview(news), true);
+    assert.equal(displaySeverity(news), 'medium');
+    assert.equal(displaySeverity({ ...news, publicSourceHeadline: 'Hecho comunicado' }), 'critical');
 });
 
 test('las noticias no llevan el desplegable de aviso original', () => {

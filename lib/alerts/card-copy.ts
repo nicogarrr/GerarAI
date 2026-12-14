@@ -27,7 +27,7 @@ function eventDateLabel(alert: TriggeredAlertDelivery, locale: Locale): string |
 /** No prose is inferred from a model score or an external headline. */
 export function alertCardCopy(alert: TriggeredAlertDelivery, t: TranslateFn, locale: Locale): AlertCardCopy {
     const company = alert.companyName?.trim() || alert.ticker || null;
-    const form = sourceForm(alert);
+    const form = alertSourceForm(alert);
     const kind = form ?? (alert.alert_type === 'tracked_news' ? t('alerts.card.kindNews') : alert.alert_type === 'news_material_update' ? t('alerts.card.kindMaterialNews') : t('alerts.card.kindAlert'));
     const date = eventDateLabel(alert, locale);
     const dateSuffix = date ? ` · ${alert.eventDateSource === 'gdelt_first_seen' ? t('alerts.card.dateDetected', { date }) : date}` : null;
@@ -61,12 +61,15 @@ export function alertCardCopy(alert: TriggeredAlertDelivery, t: TranslateFn, loc
     return { heading: `${company} · ${kind}${suffix}`, summary, sourceHeadline: headline, technical: `${alert.title}\n${alert.message}`, dateSuffix };
 }
 
-const sourceForm = (alert: Pick<TriggeredAlertDelivery, 'eventForm'>) =>
-    /^(?:10-K|10-Q|8-K|20-F|6-K)$/.test(alert.eventForm ?? '') ? alert.eventForm : null;
+export const alertSourceForm = (alert: { eventForm?: string | null }) =>
+    /^(?:10-K|10-Q|8-K|20-F|6-K)$/.test(alert.eventForm ?? '') ? alert.eventForm ?? null : null;
+
+type HeadlineFields = Pick<TriggeredAlertDelivery, 'alert_type' | 'eventHeadline' | 'publicSourceHeadline'>
+    & Partial<Pick<TriggeredAlertDelivery, 'title' | 'eventForm'>>;
 
 /** Use the source field first; legacy tracked-news titles use the ES/EN producer prefixes. */
-export function alertSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'publicSourceHeadline' | 'eventForm'>): string | null {
-    if (!alert.alert_type.includes('news') || sourceForm(alert)) return null;
+export function alertSourceHeadline(alert: HeadlineFields): string | null {
+    if (!alert.alert_type.includes('news') || alertSourceForm(alert)) return null;
     const explicit = alert.eventHeadline?.trim();
     if (explicit) return explicit;
     // El titular público verificado por el backend es el mismo titular de
@@ -75,7 +78,7 @@ export function alertSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_t
     const publicHeadline = alert.publicSourceHeadline?.trim();
     if (publicHeadline) return publicHeadline;
     if (alert.alert_type !== 'tracked_news') return null;
-    return /^(?:Noticia sobre|News about) [^:]+:\s*(.+)$/i.exec(alert.title.trim())?.[1].trim() || null;
+    return /^(?:Noticia sobre|News about) [^:]+:\s*(.+)$/i.exec(alert.title?.trim() ?? '')?.[1].trim() || null;
 }
 
 /**

@@ -19,7 +19,7 @@ const item: TriggeredAlertDelivery = {
 it('separates the recorded external source, thesis and original notice', () => {
     const url = 'https://www.sec.gov/Archives/fixture';
     render(<TriggeredAlertEvidence item={{ ...item, sourceUrl: url, publicSourceHeadline: 'Synthetic headline' }} t={createTranslator('en')} locale="en" />);
-    const source = screen.getByRole('link', { name: 'Open event source' });
+    const source = screen.getByRole('link', { name: 'Open event source · SEC EDGAR' });
     expect(source).toHaveAttribute('href', url);
     expect(source).toHaveAttribute('target', '_blank');
     expect(source).toHaveAttribute('rel', 'noopener noreferrer');

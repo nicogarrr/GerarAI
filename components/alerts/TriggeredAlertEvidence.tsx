@@ -4,6 +4,7 @@ import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
+import { displaySeverity } from '@/lib/alerts/triggered-groups';
 import { alertThesisHref } from '@/lib/alerts/card-destination';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -57,6 +58,9 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
         </div>
         <details className="mt-1 text-xs text-gray-400">
             <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
+            {displaySeverity(item) !== item.severity ? (
+                <p>{t('brain.library.original')}: {t(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
+            ) : null}
             <p className="whitespace-pre-wrap break-words">{copy.technical}</p>
         </details>
     </>;

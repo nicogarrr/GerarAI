@@ -18,8 +18,9 @@ import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
-import { dedupeTriggeredAlerts, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
+import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
+import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
@@ -478,8 +479,7 @@ interface TodayRow {
     extra?: string;
     /** Fecha, alcance y advertencias que dan contexto al dato. */
     note?: string;
-    /** false = no se presenta como «Decisión de hoy» (p. ej. alerta
-     *  crítica sin titular ni fuente que la respalde). */
+    /** false = contexto pendiente de contrastar, no «Decisión de hoy». */
     actionable?: boolean;
 }
 
@@ -556,34 +556,40 @@ function TodayPriority({
         // usa la misma para no repetir esta alerta debajo.
         const { item, recentCount: inDay } = pickTodayTriggeredAlert(triggeredAlerts, mountedAt);
         if (item) {
-            const destination = alertCardDestination(item);
+            // Si el único dato comprobable es un enlace, la primera acción
+            // es leer la fuente, no pedir una decisión sobre la tesis.
+            const reviewSource = needsHeadlineReview(item) ? item.sourceUrl : null;
+            const destination = reviewSource ? { href: reviewSource, external: true } : alertCardDestination(item);
             const copy = alertCardCopy(item, t, locale);
+            const sourceLabel = alertSourceLabel(item);
+            const heading = alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale);
             const noticeAt = [item.triggeredAt, item.createdAt].find(value => value && Date.parse(value) <= mountedAt);
-            const dateNote = copy.dateSuffix ? null : noticeAt
+            const dateNote = copy.dateSuffix && heading === copy.heading ? null : noticeAt
                 ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
                 : t('home.news.noDate');
-            // Crítica/alta sin titular ni fuente: se cuenta, pero no como
-            // decisión accionable del día (misma regla que la tarjeta de
-            // Alertas con su distintivo de severidad).
-            const alertHasEvidence = Boolean(copy.sourceHeadline || alertSourceLabel(item));
-            const alertActionable = !((item.severity === 'critical' || item.severity === 'high') && !alertHasEvidence);
+            const urgent = item.severity === 'critical' || item.severity === 'high';
+            const reviewNote = reviewSource
+                ? t('researchShared.sourceLabels.evidenceStatus.pendingReview')
+                : urgent && !copy.sourceHeadline && !sourceLabel ? t('home.alerts.noHeadline') : null;
             alertRow = {
-                actionable: alertActionable,
+                actionable: !reviewNote,
                 icon: BellRing,
                 label: t('home.alerts.title'),
                 // Misma cabecera que la tarjeta: sin repetir la fecha del
                 // hecho cuando la nota ya lleva la de entrega.
-                text: alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale),
+                text: heading,
                 // Resumen diario: la fila enseña los movimientos reales
                 // (digest_items), no solo el título con la fecha. Sin
                 // digest_items no se rellena con la frase genérica.
-                headline: copy.sourceHeadline ?? (item.alert_type === 'daily_digest' && item.digest ? copy.summary : null),
+                headline: reviewSource
+                    ? [t('alerts.triggered.openEventSource'), sourceLabel].filter(Boolean).join(' · ')
+                    : copy.sourceHeadline ?? (item.alert_type === 'daily_digest' && item.digest ? copy.summary : null),
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
                 extra: inDay > 0
                     ? t(inDay >= 3 ? 'home.changes.alerts24hAtLeast' : 'home.changes.alerts24h', { n: inDay })
                     : undefined,
-                note: [alertActionable ? null : t('home.alerts.noHeadline'), dateNote, alertsStaleNote].filter(Boolean).join(' · '),
+                note: [reviewNote, dateNote, alertsStaleNote].filter(Boolean).join(' · '),
             };
         } else {
             // Sin disparos (o sin reglas) no hay fila: «ninguna alerta» y
@@ -1070,7 +1076,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
      *  titular verificable ni enlace no se pinta. Si ninguna disparada es
      *  publicable, la tarjeta cae al listado de reglas. Sin duplicados: el
      *  mismo hecho entregado por dos reglas se pinta una sola vez. */
-    const publishableTriggered = dedupeTriggeredAlerts(triggeredAlerts.filter(alertCardIsPublishable));
+    // Las copias locales antiguas no pasaron necesariamente por el lector
+    // HTTP actual. Nunca usar un enlace no navegable como salida principal.
+    const publishableTriggered = dedupeTriggeredAlerts(triggeredAlerts
+        .map((item) => ({ ...item, sourceUrl: safeSourceUrl(item.sourceUrl) }))
+        .filter(alertCardIsPublishable));
 
     // Sin posiciones pero con caja/deuda el total existe y Cartera lo
     // muestra: Inicio no puede decir «vacía» y esconder esa cifra.
@@ -1457,46 +1467,52 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         const destination = alertCardDestination(item);
                         const copy = alertCardCopy(item, t, locale);
                         const sourceLabel = alertSourceLabel(item);
+                        const pending = needsHeadlineReview(item);
+                        const severity = displaySeverity(item);
+                        const sourceFirst = pending || !item.ticker;
+                        const primary = "after:absolute after:inset-0 after:rounded-lg after:content-['']";
+                        const secondary = 'relative z-10';
+                        const sourceLink = item.sourceUrl && (
+                            <a
+                                className={`inline-flex min-h-[44px] min-w-0 items-center gap-1 text-sm wrap-anywhere text-teal-400 hover:text-teal-300 hover:underline ${sourceFirst ? primary : secondary}`}
+                                href={item.sourceUrl}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                {pending ? [t('alerts.triggered.openEventSource'), sourceLabel].filter(Boolean).join(' · ') : t('home.alerts.openDocument')}
+                                <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
+                            </a>
+                        );
                         return (
                         <article
                             className={`min-w-0 rounded-lg border p-3 ${destination ? 'relative border-gray-700/50 bg-surface-2 transition-colors hover:border-teal-700/60 hover:bg-surface-1' : 'border-gray-700/50 bg-surface-2'}`}
                             key={item.id}
                         >
                             <div className="flex flex-wrap items-center gap-2">
-                                {/* Severidad solo con titular o fuente que la respalde:
-                                    sin ninguno no se llama «crítica» en Inicio; queda el
-                                    resumen honesto con su fecha (auditoría móvil 2026-12-14). */}
-                                {(item.severity === 'critical' || item.severity === 'high') && (copy.sourceHeadline || sourceLabel) ? <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge> : null}
-                                {sourceLabel ? <Badge variant="outline">{t('home.opportunities.source', { label: sourceLabel })}</Badge> : null}
+                                {pending ? <Badge variant="neutral">{t('researchShared.sourceLabels.evidenceStatus.pendingReview')}</Badge> : null}
+                                {(severity === 'critical' || severity === 'high') && (copy.sourceHeadline || sourceLabel) ? <Badge variant="outline">{t(SEVERITY_KEYS[severity])}</Badge> : null}
+                                {sourceLabel && !pending ? <Badge variant="outline" className="min-w-0 max-w-full wrap-anywhere">{t('home.opportunities.source', { label: sourceLabel })}</Badge> : null}
                                 <span className="text-sm text-gray-500">{t('home.changes.alertNoticeAt', { time: formatUserDateTime(item.triggeredAt ?? item.createdAt) })}</span>
                             </div>
                             <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
                             {copy.sourceHeadline ? (
                                 <ExternalNewsHeadline headline={copy.sourceHeadline} url={item.sourceUrl} className="mt-1 text-sm break-words text-gray-300" />
-                            ) : (
+                            ) : pending ? null : (
                                 <p className="mt-1 text-sm break-words text-gray-300">{copy.summary}</p>
                             )}
                             {!item.alert_type.includes('news') && <details className="relative z-10 mt-2 break-words text-sm text-gray-400"><summary className="min-h-11 cursor-pointer py-2 text-teal-300 sm:min-h-10">{t('home.alerts.originalNotice')}</summary><p className="whitespace-pre-wrap">{copy.technical}</p></details>}
                             {(item.ticker || item.sourceUrl) && (
-                                <span className="mt-2 inline-flex flex-wrap gap-3">
+                                <span className="mt-2 flex min-w-0 flex-wrap gap-x-4">
+                                    {sourceFirst ? sourceLink : null}
                                     {item.ticker && (
                                         <IntentLink
-                                            className="inline-flex min-h-[44px] items-center text-sm text-teal-400 after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-teal-300 hover:underline"
+                                            className={`inline-flex min-h-[44px] items-center text-sm wrap-anywhere hover:text-teal-300 hover:underline ${sourceFirst ? `${secondary} text-gray-300` : `${primary} text-teal-400`}`}
                                             href={alertThesisHref(item.ticker, item.id)}
                                         >
                                             {t('home.alerts.reviewThesis', { symbol: item.ticker })}
                                         </IntentLink>
                                     )}
-                                    {item.sourceUrl && (
-                                        <a
-                                            className={`inline-flex min-h-[44px] items-center text-sm text-teal-400 hover:text-teal-300 hover:underline ${item.ticker ? 'relative z-10' : "after:absolute after:inset-0 after:rounded-lg after:content-['']"}`}
-                                            href={item.sourceUrl}
-                                            rel="noopener noreferrer"
-                                            target="_blank"
-                                        >
-                                            {t('home.alerts.openDocument')}
-                                        </a>
-                                    )}
+                                    {sourceFirst ? null : sourceLink}
                                 </span>
                             )}
                         </article>

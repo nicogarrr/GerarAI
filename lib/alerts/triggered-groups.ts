@@ -1,3 +1,6 @@
+// @ts-expect-error TS5097: extensión explícita para los guards de node --experimental-strip-types.
+import { alertSourceForm, alertSourceHeadline } from './card-copy.ts';
+
 /**
  * Alertas disparadas agrupadas por importancia y contexto (P6).
  *
@@ -16,7 +19,7 @@ export type TriggeredGroupable = {
   createdAt: string;
   /** Estado de triaje cuando consta (open/acknowledged/resolved/snoozed). */
   status?: string;
-  /** Evidencia verificable cuando consta: titular o documento fuente. */
+  /** Una URL permite contrastar la noticia, pero no sustituye al titular. */
   title?: string;
   sourceUrl?: string | null;
   eventForm?: string | null;
@@ -24,31 +27,27 @@ export type TriggeredGroupable = {
   publicSourceHeadline?: string | null;
 };
 
-/**
- * Titular o documento comprobable: URL fuente, titular de la noticia o
- * formulario SEC. Mismo criterio que alertCardIsPublishable en card-copy
- * (Inicio ya suprime de su tarjeta la noticia sin ninguno de los tres).
- */
+/** Para destacar un aviso exigimos el hecho que la tarjeta puede enseñar:
+ * el titular de origen o el tipo de documento reconocido. Publicar una
+ * noticia solo con enlace sigue siendo útil para que se pueda contrastar. */
 export function hasVerifiableHeadline(item: TriggeredGroupable): boolean {
-  if (item.sourceUrl?.trim()) return true;
-  if (/^(?:10-K|10-Q|8-K|20-F|6-K)$/.test(item.eventForm ?? '')) return true;
-  if (item.eventHeadline?.trim() || item.publicSourceHeadline?.trim()) return true;
-  return item.alert_type === 'tracked_news'
-    && /^(?:Noticia sobre|News about) [^:]+:\s*.+$/i.test((item.title ?? '').trim());
+  return Boolean(alertSourceForm(item) || alertSourceHeadline(item));
+}
+
+export function needsHeadlineReview(item: TriggeredGroupable): boolean {
+  return item.alert_type.includes('news') && !hasVerifiableHeadline(item);
 }
 
 /**
  * Severidad que se pinta y ordena. Una noticia «crítica» o «alta» sin
- * titular ni fuente verificable no puede encabezar la lista como crítica:
+ * titular ni formulario reconocible no puede encabezar la lista como crítica:
  * se degrada a media en la vista (la fila y la regla del usuario no se
  * tocan; auditoría 2026-12-14: cientos de «críticas» sin titular/fuente).
  * Las alertas que no son de noticia (precio, cartera, resumen) conservan
  * su severidad: su evidencia es la propia condición disparada.
  */
 export function displaySeverity(item: TriggeredGroupable): string {
-  if ((item.severity === 'critical' || item.severity === 'high')
-    && item.alert_type.includes('news')
-    && !hasVerifiableHeadline(item)) {
+  if ((item.severity === 'critical' || item.severity === 'high') && needsHeadlineReview(item)) {
     return 'medium';
   }
   return item.severity;
@@ -182,8 +181,9 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
 }
 
 /**
- * La alerta que encabeza «Qué ha cambiado»: la disparada más reciente de
- * las últimas 24 h o, si no hay ninguna en ese plazo, la última conocida.
+ * La alerta que encabeza «Qué ha cambiado»: dentro de las últimas 24 h
+ * se prioriza el primer hecho sobre una noticia sin titular. Sin ningún
+ * disparo en ese plazo se conserva la última conocida.
  * Un aviso con reloj adelantado no cuenta como disparado; sin
  * triggeredAt no se afirma la hora del suceso ni entra en el recuento.
  * Inicio usa esta misma elección para no repetir esa alerta en la tarjeta
@@ -200,7 +200,7 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   const recent = eligible.filter(({ triggeredAt }) =>
     Date.parse(triggeredAt ?? '') >= nowMs - 24 * 60 * 60 * 1000);
   return {
-    item: recent[0] ?? eligible[0] ?? null,
+    item: recent.find((entry) => !needsHeadlineReview(entry)) ?? recent[0] ?? eligible[0] ?? null,
     recentCount: new Set(recent.map((entry) => entry.id)).size,
   };
 }

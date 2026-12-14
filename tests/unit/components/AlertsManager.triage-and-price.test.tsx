@@ -129,6 +129,24 @@ beforeEach(() => {
 });
 
 describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () => {
+    it('un dominio sin titular no cuenta como crítica; el detalle conserva el grado declarado', async () => {
+        api.getRecentTriggeredAlerts.mockResolvedValue([{
+            ...triggeredItem, alert_type: 'news_material_update', severity: 'critical',
+            title: 'Aviso de prueba', sourceUrl: 'https://example.test/nota', sourceName: 'Fuente de prueba',
+        }]);
+        render(<AlertsManager />);
+        expect(await screen.findByTestId('triggered-severity-summary')).toHaveTextContent('Media ×1');
+        expect(screen.getByRole('heading', { level: 4, name: /AAPL/ })).toHaveAccessibleName('AAPL Media ×1');
+        expect(screen.queryByText('1 por revisar')).toBeNull();
+        expect(screen.getByRole('link', { name: /Abrir fuente del evento · Fuente de prueba/ })).toHaveAttribute('href', 'https://example.test/nota');
+        expect(screen.getByText(/no trae titular verificable/)).toBeVisible();
+        const detail = screen.getByText('Ver detalles de la alerta');
+        expect(screen.getByText('Original: Crítica')).not.toBeVisible();
+        fireEvent.click(detail);
+        expect(screen.getByText('Original: Crítica')).toBeVisible();
+        expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
+    });
+
     it('permite reconocer y descartar una alerta disparada', async () => {
         render(<AlertsManager />);
 
@@ -143,6 +161,8 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         fireEvent.click(dismiss);
 
         await waitFor(() => expect(api.actOnTriggeredAlert).toHaveBeenCalledWith(99, 'resolve'));
+        // Al resolver el aviso pasa de la cola abierta al histórico.
+        fireEvent.click(await screen.findByRole('button', { name: /Ver el resto de esta lista/ }));
         expect(await screen.findByText('Descartada')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument();
     });
