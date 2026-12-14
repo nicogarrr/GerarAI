@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { MoatMethodPanel } from '@/components/research/MoatPanel';
 import type { ResearchMoat } from '@/lib/actions/research.actions';
@@ -71,10 +71,13 @@ describe('moat method panel shows the scoring policy next to the result', () => 
       },
     })} ti={createTranslator(locale)} locale={locale} />);
     expect(screen.queryByText('0/100')).not.toBeInTheDocument();
-    const warning = screen.getByText(locale === 'en' ? /not evaluable/i : /no evaluable/i);
-    const method = screen.getByText('Fixture aggregate method sentence.');
-    expect(warning.closest('p')?.nextElementSibling).toBe(method);
-    expect(method).toHaveTextContent(/^Fixture aggregate method sentence\.$/);
+    // Compacto: titular corto; la explicación larga vive tras la (i).
+    expect(screen.getByText(locale === 'en' ? 'Not evaluable' : 'No evaluable')).toBeInTheDocument();
+    expect(screen.queryByText(locale === 'en' ? /not enough primary-source evidence/i : /falta evidencia de fuente primaria/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más información|More information/ }));
+    expect(screen.getByText(locale === 'en' ? /not enough primary-source evidence/i : /falta evidencia de fuente primaria/i)).toBeInTheDocument();
+    const method = screen.getByText(/Fixture aggregate method sentence\./);
+    expect(method).toBeInTheDocument();
   });
 
   it('omits the panel for old payloads without method fields instead of inventing them', () => {
