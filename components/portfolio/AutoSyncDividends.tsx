@@ -70,7 +70,7 @@ export default function AutoSyncDividends({ userId }: { userId: string }) {
         return <p role="status" className="text-sm text-gray-400">{t('portfolio.dividends.autoSync')}</p>;
     }
     if (state === 'failed') {
-        return <p role="status" className="text-sm text-amber-300">{t('portfolio.dividends.autoSyncFailed')}</p>;
+        return <p role="status" className="text-sm text-gray-400">{t('portfolio.dividends.autoSyncFailed')}</p>;
     }
     return null;
 }
