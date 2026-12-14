@@ -11,6 +11,8 @@ import { saveSotpResult } from '@/lib/actions/sotp.actions';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
 import { formatNumberForInput, formatUserDate } from '@/lib/format';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { sourceDisplay } from '@/lib/research/source-display';
+import { metricLabel } from '@/lib/research/metric-labels';
 import { SOTP_EXTRA_DILUTION, SOTP_EXTRA_PARTS, SOTP_EXTRA_SCENARIOS, getSotp, type SotpCompaniesHouse, type SotpModel, type SotpResponse, type SotpSource, type SotpVariantKey, type SotpWhy } from '@/lib/research/sotp';
 
 type T = Awaited<ReturnType<typeof getT>>;
@@ -185,7 +187,7 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
               </ul>
             </div>
           ) : null}
-          {model?.source ? <p className="text-xs text-gray-500">{model.source}</p> : null}
+          {model?.source ? <p className="text-xs text-gray-500">{sourceDisplay(model.source, t)}</p> : null}
           {baseRateText ? (
             <p className="rounded-lg border border-gray-800 bg-surface-2/50 p-3 text-xs text-gray-300" data-testid="sotp-base-rate">
               {baseRate.applies === false ? t('research.sotp.baseRateNotApplies') : baseRate.applies === null ? t('research.sotp.baseRateUnknown') : null}
@@ -197,7 +199,7 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
       ) : null}
       {model && result ? (
         <>
-          {model.discount_rate_source ? <p className="text-xs text-gray-500">{t('research.sotp.rateSource', { source: model.discount_rate_source })}</p> : null}
+          {model.discount_rate_source ? <p className="text-xs text-gray-500">{t('research.sotp.rateSource', { source: sourceDisplay(model.discount_rate_source, t) })}</p> : null}
           {model.dilution.length ? (
             <div className="text-xs text-gray-400">
               <p className="text-gray-300">{t('research.sotp.dilutionTitle')}</p>
@@ -300,7 +302,7 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
           ))}
         </section>
       ) : null}
-      {data.companies_house?.length ? <SotpCompaniesHouseAccounts rows={data.companies_house} t={t} fmt={fmt} /> : null}
+      {data.companies_house?.length ? <SotpCompaniesHouseAccounts rows={data.companies_house} t={t} fmt={fmt} locale={locale} /> : null}
       {editable ? <SotpAgentsButton hasProposal={(data.variants ?? []).some((v) => v.key === 'agents' && v.available)} ticker={ticker} /> : null}
       {editable ? <SotpEditor model={model} t={t} locale={locale} ticker={ticker} saved={data.origin === 'saved'} versions={data.saved?.versions ?? 0} fromAgents={data.origin === 'agents'} /> : null}
     </>
@@ -336,7 +338,7 @@ const CH_METRIC_KEYS = {
 const CH_METRICS = Object.keys(CH_METRIC_KEYS) as (keyof typeof CH_METRIC_KEYS)[];
 
 /** Cuentas británicas escaneadas del grupo: cada cifra con su página, la línea literal y su comprobación. */
-function SotpCompaniesHouseAccounts({ rows, t, fmt }: { rows: SotpCompaniesHouse[]; t: T; fmt: F }) {
+function SotpCompaniesHouseAccounts({ rows, t, fmt, locale }: { rows: SotpCompaniesHouse[]; t: T; fmt: F; locale: 'es' | 'en' }) {
   return (
     <section className={`${BOX} space-y-2`} data-testid="sotp-companies-house">
       <h4 className="text-sm font-semibold text-gray-200">{t('research.sotp.chTitle')}</h4>
@@ -364,7 +366,7 @@ function SotpCompaniesHouseAccounts({ rows, t, fmt }: { rows: SotpCompaniesHouse
             <p key={i} className={`text-xs ${c.ok ? 'text-gray-500' : 'text-gray-300'}`}>{t('research.sotp.chChecks', { why: c.why })}</p>
           ))}
           {(row.rejected ?? []).map((r, i) => (
-            <p key={`r-${i}`} className="text-xs text-gray-300">{t('research.sotp.chRejected', { metric: r.metric, page: r.page ?? '—', reason: r.reason ?? '—' })}</p>
+            <p key={`r-${i}`} className="text-xs text-gray-300">{t('research.sotp.chRejected', { metric: metricLabel(r.metric, locale), page: r.page ?? '—', reason: r.reason ?? '—' })}</p>
           ))}
         </div>
       ))}
