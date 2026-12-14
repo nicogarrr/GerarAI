@@ -56,7 +56,10 @@ describe('middleware de sesión', () => {
         for (const stat of ['/robots.txt', '/sw.js', '/manifest.webmanifest', '/sitemap.xml', '/favicon.ico', '/assets/icons/icon-192.png', '/investors/buffett.jpg', '/landing/ficha-movil.png']) {
             assert.equal(re.test(stat), false, `${stat} debe quedar fuera del middleware`);
         }
-        for (const covered of ['/', '/sign-in', '/metodologia', '/help', '/api/auth/session', '/inicio', '/research/AAPL']) {
+        // '/investors/<slug>' y '/companies/<ticker>' son enlaces históricos
+        // que legacy-redirects lleva a la ficha real: deben llegar al
+        // middleware, no quedar excluidos como si fueran fotos públicas.
+        for (const covered of ['/', '/sign-in', '/metodologia', '/help', '/api/auth/session', '/inicio', '/research/AAPL', '/investors/warren-buffett', '/companies/AAPL', '/strategy-lab']) {
             assert.equal(re.test(covered), true, `${covered} debe pasar por el middleware (CSP)`);
         }
     });
