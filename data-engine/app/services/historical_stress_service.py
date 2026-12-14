@@ -23,6 +23,7 @@ from app.services.connectors.yahoo import YahooFinanceClient
 from app.services.data_source_health import get_data_source_registry
 
 _REGISTRY_KEY = "yahoo_finance"
+from app.services.position_value import position_base_value
 from app.services.propicks_price_service import yahoo_symbol
 from app.valuation.currency import normalize_currency
 
@@ -263,12 +264,16 @@ class HistoricalStressService:
                     "currency": (company.currency or "").strip().upper() or None,
                 }
                 weight_dates[tick] = position.as_of.isoformat() if position.as_of else None
-                value = position.market_value_base
+                # Canonico en la divisa principal de su base: derivable
+                # GBp/eur sin ledger pesa, suspendida no, y eur+EUR es la
+                # misma divisa (antes el texto tal cual echaba a todas).
+                base_major = normalize_currency(position.base_currency)[0]
+                value = position_base_value(position, base_major) if base_major else None
                 if value is None or not math.isfinite(float(value)) or value <= 0:
                     missing_values.append(tick)
                 else:
                     values[tick] = values.get(tick, 0.0) + float(value)
-                    currencies.add(position.base_currency)
+                    currencies.add(base_major)
             if len(currencies) > 1:
                 missing_values.extend(values)
             total = sum(values.values())
@@ -404,5 +409,5 @@ class HistoricalStressService:
             "companies": companies,
             "portfolio": portfolio if not ticker else [],
             "methodology": "adjusted_close_calendar_year;current_equity_weights_buy_and_hold;local_currency;no_fx;no_cash;no_proxies",
-            "weight_sources": "positions.market_value_base" if not ticker else None,
+            "weight_sources": "positions.position_base_value" if not ticker else None,
         }
