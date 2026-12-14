@@ -354,5 +354,20 @@
     "note": "Market data may be delayed depending on the source; every price shows its timestamp.",
     "saved": "Horizon saved.",
     "invalid": "Invalid horizon."
+  },
+  "experience": {
+    "title": "Experience mode",
+    "description": "Beginner explains every figure in plain language and folds technical detail away. Advanced shows everything up front.",
+    "options": {
+      "principiante": "Beginner",
+      "avanzado": "Advanced"
+    },
+    "hints": {
+      "principiante": "You will see plain explanations next to each figure, with its source and date, and technical detail will be one tap away.",
+      "avanzado": "You will see technical detail up front, without repeated basic explanations."
+    },
+    "note": "Neither mode hides modules, data or figures: it only changes how much context accompanies each figure. It is saved in this browser.",
+    "applying": "Applying…",
+    "saved": "Mode saved."
   }
 }

@@ -10,6 +10,7 @@ import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { useT } from '@/lib/i18n/client';
 import { ONBOARDING_RESHOW_PARAM } from '@/lib/home/onboarding-completion';
 import FeedbackForm from '@/components/support/FeedbackForm';
+import { EmptyState } from '@/components/ui/empty-state';
 
 
 
@@ -109,12 +110,15 @@ export default function HelpTabs() {
         <h2 className="mt-8 text-2xl font-semibold text-gray-100">{t('help.journeysTitle')}</h2>
         <p className="mt-2 text-base leading-7 text-gray-400">{t('help.journeysSubtitle')}</p>
         {noResults ? (
-          <div className="mt-6 rounded-lg border border-dashed border-gray-700 bg-gray-800/60 p-6 text-center">
-            <p className="text-gray-300">{t('help.searchEmpty')}</p>
-            <button type="button" onClick={() => setQuery('')} className="mt-3 inline-flex min-h-11 items-center rounded-md border border-teal-800 px-4 py-2 text-base text-teal-300 hover:border-teal-600">
-              {t('help.searchClear')}
-            </button>
-          </div>
+          <EmptyState
+            action={(
+              <button type="button" onClick={() => setQuery('')} className="inline-flex min-h-11 items-center rounded-md border border-teal-800 px-4 py-2 text-base text-teal-300 hover:border-teal-600">
+                {t('help.searchClear')}
+              </button>
+            )}
+            className="mt-6"
+            title={t('help.searchEmpty')}
+          />
         ) : null}
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           {journeys.map((journey) => (
