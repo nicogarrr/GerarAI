@@ -7,7 +7,7 @@
 export type NativePnl = { amount: number; percent: number | null; currency: string };
 
 export function nativePnlIfContradicts(input: {
-  gain: number;
+  gain: number | null;
   gainKnown: boolean;
   nativeGain: number | null | undefined;
   nativeCost: number | null | undefined;
@@ -15,7 +15,7 @@ export function nativePnlIfContradicts(input: {
   baseCurrency: string;
 }): NativePnl | null {
   const { gain, gainKnown, nativeGain, nativeCost, nativeCurrency, baseCurrency } = input;
-  if (!gainKnown || nativeGain == null || !Number.isFinite(nativeGain)) return null;
+  if (!gainKnown || gain === null || nativeGain == null || !Number.isFinite(nativeGain)) return null;
   if (!nativeCurrency || !baseCurrency || nativeCurrency === baseCurrency) return null;
   // Se compara lo que SE VE: ambos importes se pintan con 2 decimales
   // (formatMoney), así que un 0,004 sale «0,00». Declarar contradicción
