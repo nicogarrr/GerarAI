@@ -19,7 +19,7 @@
   "header": {
     "homeAria": "GerarAI, inicio",
     "alerts": "Alertas",
-    "alertsOpen": "{label}: {pending} por revisar · Abiertas: {count}"
+    "alertsOpen": "{label}: {pending} eventos por revisar (crítica o alta) de {count} eventos abiertos en la bandeja. No son reglas activas."
   },
   "offline": {
     "banner": "Sin conexión. Algunos datos pueden estar desactualizados hasta que se recupere la conexión."
