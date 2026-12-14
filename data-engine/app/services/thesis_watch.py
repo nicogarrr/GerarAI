@@ -366,13 +366,41 @@ def _sentences(text: str) -> list[str]:
     return [part.strip() for part in parts if len(part.strip()) >= 25]
 
 
+#: Negación inmediatamente anterior a un término de relación: «no se
+#: retrasa», «sin retraso», «not delayed», «no ha sido cancelado» NO son
+#: un retraso ni una cancelación. Sin esto, la tesis viva marcaba
+#: retrasado/contradicho justo cuando la evidencia decía lo contrario.
+_NEGATORS = frozenset({
+    "no", "not", "sin", "never", "nunca", "jamas", "ni", "without",
+    "ningun", "ninguna", "ninguno", "tampoco", "hardly",
+    "descarta", "descartan", "niega", "niegan", "denies", "denied",
+    "ruled", "rules",
+})
+
+
+def _has_unnegated_term(norm_text: str, term: str) -> bool:
+    """El término aparece sin negación en las 4 palabras previas.
+
+    Los términos que ya llevan la negación dentro («no seguira»,
+    «will not proceed») casan tal cual: su negador es parte del término,
+    no del contexto previo.
+    """
+    pattern = re.compile(rf"(?<![a-z0-9]){re.escape(_norm(term))}(?![a-z0-9])")
+    for match in pattern.finditer(norm_text):
+        before = re.findall(r"[a-z0-9]+", norm_text[: match.start()])[-4:]
+        if not any(word in _NEGATORS for word in before):
+            return True
+    return False
+
+
 def _relation(sentence: str) -> str:
-    norm = _norm(sentence)
-    if any(_has_term(norm, term) for term in _CONTRADICT):
+    # «sin embargo» es un conector, no una negación del término siguiente.
+    norm = _norm(sentence).replace("sin embargo", "pero")
+    if any(_has_unnegated_term(norm, term) for term in _CONTRADICT):
         return "contradice"
-    if any(_has_term(norm, term) for term in _DELAY):
+    if any(_has_unnegated_term(norm, term) for term in _DELAY):
         return "retrasa"
-    if any(_has_term(norm, term) for term in _CONFIRM):
+    if any(_has_unnegated_term(norm, term) for term in _CONFIRM):
         return "confirma"
     return "actualiza"
 
