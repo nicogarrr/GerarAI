@@ -727,6 +727,15 @@ class Settings(BaseSettings):
     # Telegram/push se anaden solo con la suscripcion "earnings" activa.
     earnings_alerts_enabled: bool = False
     earnings_alert_channels: str = "in_app,email"
+    # Briefings de sesión (apertura, mediodía, cierre) y resumen semanal del
+    # lunes. Apagado por defecto: el scheduler no registra el job, no se
+    # emite ninguna alerta y no hay llamada al modelo. Encender con
+    # SESSION_BRIEFINGS_ENABLED=true y reiniciar el proceso (el scheduler lee
+    # el flag al arrancar). Cada usuario lo activa además en Alertas.
+    # Festivos y medios días salen del calendario de la bolsa (XNYS, XMAD,
+    # XLON). El resumen del lunes usa el LLM ya configurado, tope 480 tokens,
+    # caché de respuestas y una llamada por usuario y semana.
+    session_briefings_enabled: bool = False
     # Langfuse Cloud EU shadow tracing (stage 3): SOLO observabilidad.
     # Apagado por defecto; nunca es fuente de verdad de negocio (eso es
     # Postgres). Sin payloads: solo metadatos de la allowlist. Muestreo del
