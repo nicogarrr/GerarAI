@@ -39,6 +39,9 @@ vi.mock('@/lib/actions/llm-settings.actions', () => ({
 }));
 vi.mock('@/lib/actions/portfolio-settings.actions', () => ({ getPortfolioCurrencySettings: vi.fn(async () => h.currency) }));
 vi.mock('@/lib/actions/taxes.actions', () => ({ getTaxDeclarant: vi.fn(async () => h.declarant) }));
+// jsdom no resuelve RSC asíncronos anidados. Usamos la rama real de
+// fuentes sin datos. El desglose se cubre en data-sources-health.test.tsx.
+vi.mock('@/components/settings/DataSourcesHealthPanel', () => import('@/components/settings/SectionRetry'));
 // El panel de Telegram sondea su estado al montar; aquí no se prueba.
 vi.mock('@/lib/actions/telegram.actions', () => ({
     getTelegramStatus: vi.fn(async () => null),
@@ -117,13 +120,25 @@ describe('Ajustes: estados de datos por página', () => {
         expect(textOf(view)).toContain('Configuración con tu clave API.');
     });
 
+    it('cada acceso conserva su destino aunque IBKR y las fuentes no respondan', async () => {
+        h.locale = 'es';
+        empty();
+        const view = render(<LocaleProvider locale="es">{await SettingsConnectionsPage()}</LocaleProvider>);
+        const links = view.getByRole('navigation', { name: 'Conexiones' }).querySelectorAll('a');
+        expect([...links].map(link => link.hash)).toEqual(['#ibkr', '#telegram', '#fuentes']);
+        for (const link of links) expect(view.container.querySelector(link.hash)).toHaveAttribute('tabindex', '-1');
+        for (const id of ['ibkr', 'fuentes']) {
+            expect(view.container.querySelector(`#${id} button`)).toHaveTextContent('Reintentar');
+        }
+    });
+
     it('IBKR sin sincronizar desde hace días avisa en Conexiones y en el índice', async () => {
         h.locale = 'es';
         empty();
         const elevenDaysAgo = new Date(Date.now() - 11 * 86_400_000).toISOString();
         h.ibkr = { ...FRESH['/api/settings/ibkr'], connected: true, account_id: 'U1234567', last_success_at: elevenDaysAgo, statement_date: '2025-11-30' };
         const view = render(<LocaleProvider locale="es">{await SettingsConnectionsPage()}</LocaleProvider>);
-        expect(textOf(view)).toContain('lleva 11 días sin sincronizar');
+        expect(view.container.querySelector('#ibkr [role="alert"]')).toHaveTextContent('lleva 11 días sin sincronizar');
         const hub = render(<LocaleProvider locale="es">{await SettingsHubPage()}</LocaleProvider>);
         expect(textOf(hub)).toContain('lleva 11 días sin sincronizar');
     });

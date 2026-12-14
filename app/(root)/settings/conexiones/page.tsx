@@ -4,6 +4,7 @@ import { getIBKRConnection } from '@/lib/actions/ibkr-settings.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsNav from '@/components/settings/SettingsNav';
+import ConnectionShortcuts from '@/components/settings/ConnectionShortcuts';
 import SectionRetry from '@/components/settings/SectionRetry';
 import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
@@ -19,6 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return { title: t('settings.pages.connections.title') };
 }
+
+const targetClass = 'scroll-mt-14 [&_:focus-visible]:scroll-mt-14 target:border-teal-400/60 focus-visible:outline-2 focus-visible:outline-teal-300';
 
 export default async function SettingsConnectionsPage() {
   try {
@@ -44,23 +47,24 @@ export default async function SettingsConnectionsPage() {
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.connections.title')}</h1>
       <SettingsNav />
-      {sync.kind === 'stale' && lastSyncDate ? (
-        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
-          {t('settings.pages.connections.stale', { days: sync.days, date: lastSyncDate })}
-        </p>
-      ) : null}
-      {sync.kind === 'never' ? (
-        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
-          {t('settings.pages.connections.neverSynced')}
-        </p>
-      ) : null}
-      <Panel title={t('settings.ibkr.title')}>
+      <ConnectionShortcuts />
+      <Panel id="ibkr" tabIndex={-1} aria-label={t('settings.ibkr.title')} title={t('settings.ibkr.title')} className={targetClass}>
+        {sync.kind === 'stale' && lastSyncDate ? (
+          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+            {t('settings.pages.connections.stale', { days: sync.days, date: lastSyncDate })}
+          </p>
+        ) : null}
+        {sync.kind === 'never' ? (
+          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+            {t('settings.pages.connections.neverSynced')}
+          </p>
+        ) : null}
         {ibkr ? <IBKRConnectionForm initial={ibkr} /> : <SectionRetry />}
       </Panel>
-      <Panel title={t('settings.telegram.title')}>
+      <Panel id="telegram" tabIndex={-1} aria-label={t('settings.telegram.title')} title={t('settings.telegram.title')} className={targetClass}>
         <TelegramLinkPanel />
       </Panel>
-      <Panel title={t('settings.sourcesHealth.title')}>
+      <Panel id="fuentes" tabIndex={-1} aria-label={t('settings.sourcesHealth.title')} title={t('settings.sourcesHealth.title')} className={targetClass}>
         <DataSourcesHealthPanel />
       </Panel>
     </main>

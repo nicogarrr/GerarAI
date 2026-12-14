@@ -370,6 +370,7 @@
     "saved": "Modo guardado."
   },
   "sourcesHealth": {
+    "link": "Fuentes",
     "title": "Salud de las fuentes de datos",
     "overallHealthy": "Todo en orden",
     "overallDegraded": "Hay fuentes con problemas",
