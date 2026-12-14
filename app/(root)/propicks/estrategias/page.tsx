@@ -39,6 +39,51 @@ export default async function EstrategiasPage() {
         (a, b) => (a.metrics.sharpe === null ? 1 : 0) - (b.metrics.sharpe === null ? 1 : 0)
             || (b.metrics.sharpe ?? 0) - (a.metrics.sharpe ?? 0),
     );
+    // Sin veredictos, el vacio que explica que falta (DTB3) va ANTES de
+    // objetivos: debajo, en movil la primera pantalla era solo el panel
+    // de objetivos vacio y la pagina parecia no decir nada de estrategias.
+    // Con auditorias, objetivos primero como hasta ahora.
+    const auditEmpty = !failed && audits.length === 0 ? (
+        // Vacío discriminante en una fila: faltan series concretas,
+        // no hay sesiones comunes, o los datos están listos y la
+        // auditoría aún no ha corrido. Sin veredicto fingido y con
+        // la siguiente acción útil al lado.
+        <div className="rounded-xl border border-zinc-800 p-4" data-testid="audit-empty">
+            <p className="flex items-center gap-1 text-sm font-medium text-zinc-200">
+                <span className="min-w-0">
+                {panel?.ready && panel.commonSessions !== null && panel.from && panel.to
+                    ? t('propicks.audit.emptyReady', {
+                        sessions: f.formatNumber(panel.commonSessions),
+                        from: f.formatDate(panel.from),
+                        to: f.formatDate(panel.to),
+                    })
+                    : panel && panel.missing.length > 0 && !panel.missing.includes('fechas_comunes')
+                        ? t('propicks.audit.emptyMissing', { series: panel.missing.join(', ') })
+                        : panel
+                            ? t('propicks.audit.emptyCommonDates')
+                            : t('propicks.audit.empty')}
+                </span>
+                {/* Qué falta exactamente, qué desbloquea y qué
+                    aparecerá cuando exista la auditoría, en la (i):
+                    el detalle largo no ocupa la pantalla en móvil. */}
+                <InfoTip label={t('propicks.audit.title')}>
+                    {panel && panel.missing.length > 0 && !panel.missing.includes('fechas_comunes') ? (
+                        <p>{panel.missing.length === 1 && panel.missing[0] === 'DTB3'
+                            ? t('propicks.audit.emptyMissingInfoDtb3')
+                            : t('propicks.audit.emptyMissingInfo')}</p>
+                    ) : null}
+                    <p>{t('propicks.audit.emptyHint')}</p>
+                </InfoTip>
+            </p>
+            {/* Una sola siguiente accion, en chip a todo el ancho en
+                movil: Plan y DCA ya estan en los accesos del hub,
+                arriba; repetirlos aqui dejaba tres enlaces flotantes
+                junto al texto. */}
+            <Link className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200 sm:w-auto" href="/propicks?tab=backtest" prefetch={false}>
+                {t('propicks.audit.emptyBacktest')}
+            </Link>
+        </div>
+    ) : null;
     return (
         <main className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
             <h1 className="flex items-center gap-1 text-xl font-semibold">{t('propicks.audit.title')}<InfoTip label={t('propicks.audit.title')}><p>{t('propicks.audit.intro')}</p></InfoTip></h1>
@@ -65,6 +110,7 @@ export default async function EstrategiasPage() {
                 de auditoria. Vivían en Comunidad, donde no pintaban nada;
                 el buscador los encuentra como «Objetivos financieros»
                 (searchAliasKey en el catálogo). */}
+            {auditEmpty}
             <FinancialGoalsPanel />
             {latest.length > 0 ? (
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
@@ -102,49 +148,7 @@ export default async function EstrategiasPage() {
                     </div>
                 </section>
             ) : null}
-            {failed ? null : audits.length === 0 ? (
-                // Vacío discriminante en una fila: faltan series concretas,
-                // no hay sesiones comunes, o los datos están listos y la
-                // auditoría aún no ha corrido. Sin veredicto fingido y con
-                // la siguiente acción útil al lado.
-                <div className="rounded-xl border border-zinc-800 p-4" data-testid="audit-empty">
-                    <p className="flex items-center gap-1 text-sm font-medium text-zinc-200">
-                        <span className="min-w-0">
-                        {panel?.ready && panel.commonSessions !== null && panel.from && panel.to
-                            ? t('propicks.audit.emptyReady', {
-                                sessions: f.formatNumber(panel.commonSessions),
-                                from: f.formatDate(panel.from),
-                                to: f.formatDate(panel.to),
-                            })
-                            : panel && panel.missing.length > 0 && !panel.missing.includes('fechas_comunes')
-                                ? t('propicks.audit.emptyMissing', { series: panel.missing.join(', ') })
-                                : panel
-                                    ? t('propicks.audit.emptyCommonDates')
-                                    : t('propicks.audit.empty')}
-                        </span>
-                        {/* Qué falta exactamente, qué desbloquea y qué
-                            aparecerá cuando exista la auditoría, en la (i):
-                            el detalle largo no ocupa la pantalla en móvil. */}
-                        <InfoTip label={t('propicks.audit.title')}>
-                            {panel && panel.missing.length > 0 && !panel.missing.includes('fechas_comunes') ? (
-                                <p>{panel.missing.length === 1 && panel.missing[0] === 'DTB3'
-                                    ? t('propicks.audit.emptyMissingInfoDtb3')
-                                    : t('propicks.audit.emptyMissingInfo')}</p>
-                            ) : null}
-                            <p>{t('propicks.audit.emptyHint')}</p>
-                        </InfoTip>
-                    </p>
-                    {/* Una sola siguiente accion, en chip a todo el ancho en
-                        movil: Plan y DCA ya estan en los accesos del hub,
-                        arriba; repetirlos aqui dejaba tres enlaces flotantes
-                        junto al texto. */}
-                    <Link className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200 sm:w-auto" href="/propicks?tab=backtest" prefetch={false}>
-                        {t('propicks.audit.emptyBacktest')}
-                    </Link>
-                </div>
-            ) : (
-                audits.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)
-            )}
+            {audits.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)}
         </main>
     );
 }
