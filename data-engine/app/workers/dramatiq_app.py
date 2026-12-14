@@ -3465,13 +3465,53 @@ def ingest_news_strip_etfs_daily(
 
 
 @dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=EXTERNA_QUEUE_NAME)
+def ingest_dtb3_daily(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Serie DTB3 diaria (FRED publico, sin clave) en benchmark_prices.
+
+    Dato global sin tenant: el scheduler la encola una sola vez
+    (enqueue_once, lun-vie tras el cierre US) y el lease global frena
+    duplicados. Sin esta corrida programada el panel del Strategy Lab
+    se quedaba sin DTB3 (los ETFs entraban a mano y nadie encolaba esto),
+    y Estrategia declaraba que no habia auditoria posible.
+    """
+    from app.services.benchmark_etf_ingest import ingest_dtb3
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("ingest_dtb3_daily", exc, tenant_id=tenant_id)
+    try:
+        lease = acquire_job_lease(
+            "ingest_dtb3_daily", ttl_seconds=3600, redis_url=_lease_redis_url()
+        )
+    except Exception:
+        db.close()
+        raise
+    if lease is None:
+        db.close()
+        return {"status": "skipped", "actor": "ingest_dtb3_daily", "reason": "lease_held"}
+    try:
+        return {"actor": "ingest_dtb3_daily", **ingest_dtb3(db)}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("ingest_dtb3_daily", exc, tenant_id=tenant_id)
+    finally:
+        release_job_lease("ingest_dtb3_daily", lease, redis_url=_lease_redis_url())
+        db.close()
+
+
+@dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=EXTERNA_QUEUE_NAME)
 def ingest_benchmark_etfs(
     tenant_id: int | None = None,
     user_id: str | None = None,
 ) -> dict[str, Any]:
     """ETFs del Strategy Lab (Tiingo BYOK) y T-bill DTB3 (FRED) en benchmark_prices.
 
-    Sin cron ni flag: solo corre si alguien lo encola. Uso personal.
+    Sin cron ni flag: solo corre si alguien lo encola (clave BYOK). DTB3
+    ya no depende de este actor: va a diario en ingest_dtb3_daily.
     """
     from app.services.benchmark_etf_ingest import ingest_benchmark_series
 

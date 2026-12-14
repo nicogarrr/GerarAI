@@ -16,7 +16,11 @@ Fuentes y licencia (cada fila lleva su fuente):
 ``benchmark_prices`` es una tabla global (sin tenant_id) y SPY sigue en su
 ingesta de Yahoo: aqui SPY no se toca. Estos datos son de uso personal: no
 se sirven a otros tenants. Sin escritura si falla una validacion (todo o
-nada). Sin cron ni flag: solo corre cuando alguien lo lanza.
+nada). DTB3 no necesita clave ni tenant: su actor diario
+(``ingest_dtb3_daily``, programado en el scheduler) la mantiene al dia;
+los ETFs Tiingo siguen siendo manuales con la clave BYOK del tenant.
+Antes DTB3 solo corria si alguien encolaba el actor de ETFs a mano, y el
+panel del Strategy Lab se quedaba sin la serie aunque los 8 ETF estuvieran.
 """
 
 from __future__ import annotations
@@ -267,6 +271,27 @@ def _start_for(db: Session, symbol: str) -> date:
     return DEFAULT_START if last is None else last - timedelta(days=OVERLAP_DAYS)
 
 
+def ingest_dtb3(
+    db: Session,
+    *,
+    fred_fetcher: Callable[[date], tuple[list[BenchRow], int]] = fetch_fred_dtb3,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Solo DTB3 (FRED publico, sin clave ni tenant): la serie de liquidez.
+
+    Separada de los ETFs para poder programarla a diario sin exigir la
+    clave BYOK de Tiingo: sin ella el panel del Strategy Lab no corre.
+    Serie vacia = error declarado, nunca un ok silencioso.
+    """
+    rows, missing = fred_fetcher(_start_for(db, TBILL_SYMBOL))
+    if not rows:
+        raise EmptySeriesError(TBILL_SYMBOL)
+    reports = upsert_rows(db, rows, source=SOURCE_FRED, today=today)
+    for rep in reports:
+        rep["days_without_value"] = missing
+    return {"status": "ok", "series": reports, "errors": []}
+
+
 def ingest_benchmark_series(
     db: Session,
     tenant_id: int,
@@ -293,13 +318,7 @@ def ingest_benchmark_series(
                 db.rollback()
                 errors.append({"symbol": symbol, "error": type(exc).__name__})
     try:
-        rows, missing = fred_fetcher(_start_for(db, TBILL_SYMBOL))
-        if not rows:
-            raise EmptySeriesError(TBILL_SYMBOL)
-        reports = upsert_rows(db, rows, source=SOURCE_FRED, today=today)
-        for rep in reports:
-            rep["days_without_value"] = missing
-        series += reports
+        series += ingest_dtb3(db, fred_fetcher=fred_fetcher, today=today)["series"]
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         errors.append({"symbol": TBILL_SYMBOL, "error": type(exc).__name__})

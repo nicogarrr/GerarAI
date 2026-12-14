@@ -50,3 +50,24 @@ test('barra inferior: ninguna pestaña falsa fuera de las cinco', () => {
     bottomNav,
   ]) assert.doesNotMatch(src, /amber/);
 });
+
+test('DTB3 se ingiere a diario sin clave y el vacio va antes que objetivos', () => {
+  // Causa raiz del «falta DTB3» con los 8 ETF presentes: la serie solo
+  // entraba si alguien encolaba a mano el actor con clave BYOK. Ahora hay
+  // actor diario propio (FRED publico) programado con enqueue_once.
+  const scheduler = source('data-engine/app/workers/scheduler.py');
+  assert.match(scheduler, /job_id="dtb3_benchmark_daily"/);
+  assert.match(scheduler, /partial\(enqueue_once, ingest_dtb3_daily\)/);
+  const ingest = source('data-engine/app/services/benchmark_etf_ingest.py');
+  assert.match(ingest, /def ingest_dtb3\(/);
+  // Sin veredictos, el vacio explicativo precede al panel de objetivos en
+  // el render (en movil era la primera pantalla y parecia pagina vacia).
+  const page = source('app/(root)/propicks/estrategias/page.tsx');
+  assert.ok(page.indexOf('{auditEmpty}') < page.indexOf('<FinancialGoalsPanel />'));
+  // Objetivos cargando no es objetivos vacios.
+  const goals = source('components/research/FinancialGoalsPanel.tsx');
+  assert.match(goals, /data-testid="goals-loading"/);
+  // Comunidad sin debate: foros reales de tus seguidas a un toque.
+  const comunidad = source('app/(root)/comunidad/page.tsx');
+  assert.match(comunidad, /data-testid="community-quiet-forum-link"/);
+});

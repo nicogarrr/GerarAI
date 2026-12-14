@@ -44,6 +44,7 @@ from app.workers.dramatiq_app import (
     ingest_cnmv_nod_daily,
     ingest_cnmv_oir,
     ingest_cnmv_ps_daily,
+    ingest_dtb3_daily,
     ingest_corporate_splits,
     ingest_house_ptr,
     ingest_news_strip_etfs_daily,
@@ -1002,6 +1003,20 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         day_of_week="mon-fri",
         hour=22,
         minute=40,
+    )
+    # Serie DTB3 (T-bill 3m, FRED publico sin clave) para el panel del
+    # Strategy Lab: sin ella no hay auditoria de estrategias aunque los
+    # 8 ETF esten. Antes solo entraba si alguien encolaba a mano el actor
+    # de ETFs con clave BYOK, y en produccion faltaba. Dato global: un
+    # solo encolado, tras el cierre US como SPY.
+    _register(
+        scheduler,
+        partial(enqueue_once, ingest_dtb3_daily),
+        "cron",
+        job_id="dtb3_benchmark_daily",
+        day_of_week="mon-fri",
+        hour=22,
+        minute=45,
     )
     # Metricas de valoracion (P/B, yield TTM) de todo el universo, tras los
     # cierres oficiales de las 22:30 UTC para usar el close del dia asentado.
