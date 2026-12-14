@@ -88,12 +88,12 @@ const PortfolioWealth = dynamic(() => import('@/components/portfolio/PortfolioWe
 const ManualNetWorthPanel = dynamic(() => import('@/components/portfolio/ManualNetWorthPanel'), { loading: TabFallback });
 
 import { Wallet, LayoutDashboard, Briefcase, TrendingUp, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
-import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType, PortfolioXray as PortfolioXrayType } from '@/lib/actions/portfolio.actions';
+import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioScores as PortfolioScoresData, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType, PortfolioXray as PortfolioXrayType } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
 
-export type PortfolioScoresValue = { quality: number | null; growth: number | null; value: number | null; dividend: number | null; cagr3y: number | null; history?: PortfolioPerformanceHistory; historyObservations?: number | null; historySnapshots?: number | null };
+export type PortfolioScoresValue = PortfolioScoresData;
 export type PortfolioTransactionPageValue = { items: PortfolioTransaction[]; total: number; offset: number; filters?: TransactionFilters };
 
 // Lecturas tolerantes: llegan como promesas ya lanzadas en el servidor, cada
@@ -294,7 +294,6 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
     const tabParam = searchParams.get('tab');
     const [activeTab, setActiveTab] = useState<PortfolioTab>(() => normalizeTab(tabParam));
 
-
     // Navegación cliente posterior a la hidratación (atrás/adelante,
     // enlaces con ?tab=): sincroniza el estado con la URL. Se ajusta durante
     // el render al cambiar el parámetro (patrón de React para estado derivado
@@ -359,7 +358,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         {/* Acción principal de la página: antes solo existía dentro de la
                             pestaña «Posiciones», y con la cartera vacía el «Resumen» era un
                             callejón sin salida. */}
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {/* En móvil, el CTA aprovecha el espacio libre. Caja, PDF y
+                            actualizar conservan su área táctil sin dejar un icono solo en otra fila. */}
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 max-sm:[&>button]:px-2 max-sm:[&>button:first-child]:wrap-anywhere sm:flex sm:shrink-0 sm:flex-wrap">
                             <AddTransactionButton userId={userId} />
                             <CashBalanceDialog baseCurrency={summary.baseCurrency} />
                             <PortfolioReportButton />
@@ -392,7 +393,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     pestaña va flex-none/shrink-0 con etiqueta entera: el
                     flex-1 del trigger base encogía Resumen/Historial/
                     Posiciones por debajo de su texto en móvil. */}
-                <TabsList className="mb-4 overscroll-x-contain scroll-px-3">
+                <TabsList aria-label={ti('portfolio.tabs.region')} className="mb-4 overscroll-x-contain scroll-px-3">
                     <TabsTrigger
                         value="resumen"
                         className={TAB_TRIGGER_CLASS}

@@ -42,15 +42,18 @@ const counts = () => [h.summary, h.notice, h.allocation, h.tearsheet].map((fn) =
 const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ value, error });
 // Las lecturas tolerantes son promesas desenvueltas con use() en <Suspense>:
 // hay que vaciar la cola de microtareas para asertar los paneles resueltos.
-const base = { transactions: stream({ items: [], total: 0, offset: 0 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null), moves: stream(null) };
+const base = { transactions: stream({ items: [], total: 0, offset: 0 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null), moves: stream(null), wealth: stream(null), xray: stream(null) };
 
 describe('Resumen: cambiar el periodo del gráfico', () => {
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         expect(counts()).toEqual([1, 1, 1, 0]);
         const before = Number(screen.getByTestId('nav-chart').dataset.points);
-        fireEvent.click(within(screen.getByRole('group')).getByRole('button', { name: '1A' }));
-        fireEvent.click(within(screen.getByRole('group')).getByRole('button', { name: '3M' }));
+        for (const name of ['1A', '3M']) {
+            const button = within(screen.getByRole('group')).getByRole('button', { name });
+            await act(async () => { fireEvent.click(button); });
+            expect(button).toHaveAttribute('aria-pressed', 'true');
+        }
         expect(Number(screen.getByTestId('nav-chart').dataset.points)).not.toBe(before);
         expect(within(screen.getByRole('group')).getByRole('button', { name: '3M' })).toHaveAttribute('aria-pressed', 'true');
         expect(counts()).toEqual([1, 1, 1, 0]);

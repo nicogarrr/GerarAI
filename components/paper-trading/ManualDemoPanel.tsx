@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -142,7 +142,25 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
     const locale = useLocale();
     const wired = account !== null;
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState('operar');
+    const tabParam = useSearchParams().get('tab');
+    const view = tabParam === 'divisas' || tabParam === 'posiciones' || tabParam === 'historial' ? tabParam : 'operar';
+    // El historial nativo actualiza la URL al instante; Next sincroniza
+    // useSearchParams en una transición. Mantener el foco y el panel juntos
+    // mientras tanto, como en Cartera, sin tocar el borrador de una orden.
+    const [activeTab, setActiveTab] = useState<string>(view);
+    const [previousTab, setPreviousTab] = useState(tabParam);
+    if (previousTab !== tabParam) {
+        setPreviousTab(tabParam);
+        setActiveTab(view);
+    }
+    const changeTab = (next: string) => {
+        setActiveTab(next);
+        const url = new URL(window.location.href);
+        if (next === 'operar') url.searchParams.delete('tab');
+        else url.searchParams.set('tab', next);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    };
+
     // Radix desmonta las pestañas inactivas. Conservar borrador e id al
     // consultar Historial, solo mientras pueda faltar la confirmación.
     const [trade, setTrade] = useState<TicketConfirmation>('confirmed');
@@ -309,8 +327,8 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
 
             {account ? <AccountSummary account={account} /> : null}
 
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
-                <TabsList className="min-h-[50px]">
+            <Tabs value={activeTab} onValueChange={changeTab}>
+                <TabsList aria-label={ti('paperTrading.page.title')} className="min-h-[50px]">
                     <TabsTrigger className="min-h-11" value="operar">{ti('paperTrading.panel.tabTrade')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="divisas" onPointerEnter={preloadDivisas} onFocus={preloadDivisas}>{ti('paperTrading.panel.tabFx')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="posiciones" onPointerEnter={preloadPosiciones} onFocus={preloadPosiciones}>{ti('paperTrading.panel.tabPositions')}</TabsTrigger>

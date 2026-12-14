@@ -32,7 +32,7 @@ vi.mock('@/components/portfolio/PortfolioHoldings', () => ({ default: () => <div
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => <button>add-tx</button> }));
 vi.mock('@/components/portfolio/PortfolioTransactions', () => ({ default: () => <div>transactions-tab</div> }));
 vi.mock('@/components/portfolio/PortfolioAllocation', () => ({ default: () => null }));
-vi.mock('@/components/portfolio/PortfolioScores', () => ({ default: () => <div>scores-tab</div> }));
+vi.mock('@/components/portfolio/PortfolioScores', () => ({ default: ({ loadError }: { loadError?: string | null }) => <div>{loadError ?? 'scores-tab'}</div> }));
 vi.mock('@/components/portfolio/PortfolioTearsheet', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/RefreshPortfolioButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioForecast', () => ({ default: () => <div>forecast-tab</div> }));
@@ -182,6 +182,13 @@ describe('PortfolioTabs contenido', () => {
         expect(await screen.findByText('dividends-tab')).toBeInTheDocument();
     });
 
+    it('Factores comunica el fallo de la lectura aunque se haya resuelto con indicadores nulos', async () => {
+        nav.params = new URLSearchParams({ tab: 'factores' });
+        const scores: ScoresValue = { quality: null, growth: null, value: null, dividend: null, cagr3y: null, loadError: true };
+        await renderTabs({ scores });
+        expect(await screen.findByText('No se pudieron cargar los indicadores. Reintenta en unos segundos.')).toBeInTheDocument();
+    });
+
     it('mensaje de cartera parcial solo si lo hay', async () => {
         const { unmount } = await renderTabs({ partialMessage: 'faltan precios' });
         expect(screen.getByText(/Cartera parcialmente disponible: faltan precios/)).toBeInTheDocument();
@@ -216,19 +223,18 @@ describe('PortfolioTabs contenido', () => {
         expect(screen.queryByText(/\+25,00/)).not.toBeInTheDocument();
     });
 
-    it('con base de coste: rentabilidad y ganancia una sola vez, en el resumen fijo', async () => {
-        await renderTabs();
-        // Sin duplicados: el panel Resumen ya no repite valor total ni
-        // G/P; viven solo en el resumen fijo de encima de las pestañas.
-        expect(screen.getAllByText(/\+25,00\s?%/)).toHaveLength(1);
-        expect(within(screen.getByRole('tabpanel')).queryByText(/\+25,00\s?%/)).not.toBeInTheDocument();
-        expect(within(screen.getByRole('tabpanel')).queryByText(/G\/P desde compra/)).not.toBeInTheDocument();
-    });
-
-    it('perdida: una sola vez y sin repetir en el panel', async () => {
-        await renderTabs({ summary: summary({ totalGain: -500, totalGainPercent: -5 }) });
-        expect(screen.getAllByText(/-5,00\s?%|−5,00\s?%/)).toHaveLength(1);
-        expect(within(screen.getByRole('tabpanel')).queryByText(/-5,00\s?%|−5,00\s?%/)).not.toBeInTheDocument();
+    it.each([
+        { totalGain: 2000, totalGainPercent: 25, percentage: /\+25,00\s?%/ },
+        { totalGain: -500, totalGainPercent: -5, percentage: /[-−]5,00\s?%/ },
+    ])('rentabilidad $totalGainPercent%: solo en De un vistazo, dentro de Resumen', async ({ totalGain, totalGainPercent, percentage }) => {
+        await renderTabs({ summary: summary({ totalGain, totalGainPercent }) });
+        const panel = within(screen.getByRole('tabpanel', { name: 'Resumen' }));
+        const glance = within(panel.getByRole('region', { name: 'De un vistazo' }));
+        expect(screen.getAllByText(percentage)).toEqual([glance.getByText(percentage)]);
+        expect(panel.queryByText(/G\/P desde compra/)).not.toBeInTheDocument();
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: 'Historial' })); });
+        expect(screen.getByRole('tabpanel', { name: 'Historial' })).toBeVisible();
+        expect(screen.queryByText(percentage)).not.toBeInTheDocument();
     });
 
     it('sin serie historica: no dibuja grafico, lo explica y ancla el valor actual', async () => {
@@ -333,7 +339,8 @@ describe('PortfolioTabs: cabecera con coste pendiente de revisión', () => {
 describe('Cartera móvil: pestañas sin solape', () => {
     it('las 8 pestañas no se comprimen: etiqueta completa y tira desplazable', async () => {
         await renderTabs();
-        const tabs = screen.getAllByRole('tab');
+        const list = screen.getByRole('tablist', { name: 'Secciones de la cartera' });
+        const tabs = within(list).getAllByRole('tab');
         expect(tabs).toHaveLength(8);
         for (const tab of tabs) {
             expect(tab.className).toContain('shrink-0');
