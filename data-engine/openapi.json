@@ -9412,6 +9412,88 @@
         "title": "FXRateOut",
         "type": "object"
       },
+      "FactorObservation": {
+        "properties": {
+          "entry_date": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Entry Date",
+            "type": "string"
+          },
+          "entry_price": {
+            "exclusiveMinimum": 0.0,
+            "title": "Entry Price",
+            "type": "number"
+          },
+          "exit_prices": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "maxProperties": 12,
+            "minProperties": 1,
+            "title": "Exit Prices",
+            "type": "object"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "signal_date": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Signal Date",
+            "type": "string"
+          },
+          "ticker": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal_date",
+          "entry_date",
+          "ticker",
+          "score",
+          "entry_price",
+          "exit_prices"
+        ],
+        "title": "FactorObservation",
+        "type": "object"
+      },
+      "FactorValidationRequest": {
+        "properties": {
+          "min_names": {
+            "default": 10,
+            "maximum": 500.0,
+            "minimum": 3.0,
+            "title": "Min Names",
+            "type": "integer"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/FactorObservation"
+            },
+            "maxItems": 20000,
+            "minItems": 1,
+            "title": "Observations",
+            "type": "array"
+          },
+          "quantiles": {
+            "default": 5,
+            "maximum": 10.0,
+            "minimum": 2.0,
+            "title": "Quantiles",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "observations"
+        ],
+        "title": "FactorValidationRequest",
+        "type": "object"
+      },
       "FeedCreate": {
         "properties": {
           "scope": {
@@ -20915,6 +20997,16 @@
               }
             ]
           },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TearsheetPerformanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "qualification": {
             "anyOf": [
               {
@@ -27627,6 +27719,149 @@
           "periods_per_year"
         ],
         "title": "TearsheetMetricsOut",
+        "type": "object"
+      },
+      "TearsheetPerformanceOut": {
+        "description": "TWRR frente a MWRR/XIRR del tramo continuo (hueco comparable 4).",
+        "properties": {
+          "base_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Currency"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "mwrr_xirr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mwrr Xirr"
+          },
+          "net_external_flow_base": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net External Flow Base"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "insufficient_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "timing_effect": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing Effect"
+          },
+          "twrr_annualized": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Twrr Annualized"
+          },
+          "twrr_cumulative": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Twrr Cumulative"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "start_date",
+          "end_date",
+          "days",
+          "base_currency",
+          "twrr_cumulative",
+          "twrr_annualized",
+          "mwrr_xirr",
+          "timing_effect",
+          "net_external_flow_base",
+          "method"
+        ],
+        "title": "TearsheetPerformanceOut",
         "type": "object"
       },
       "TearsheetQualificationOut": {
@@ -105075,8 +105310,21 @@
     },
     "/api/plan/drift": {
       "get": {
+        "description": "Deriva frente a objetivos; ``min_trade_base`` es el minimo del broker\npara el asignador de la cuota hacia objetivos infraponderados.",
         "operationId": "drift_analysis_api_plan_drift_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "min_trade_base",
+            "required": false,
+            "schema": {
+              "default": 0.0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Min Trade Base",
+              "type": "number"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -127803,6 +128051,244 @@
           }
         },
         "summary": "Metric Coverage",
+        "tags": [
+          "screeners"
+        ]
+      }
+    },
+    "/api/screeners/pro-score/validation": {
+      "post": {
+        "description": "IC/RankIC/cuantiles/decaimiento de un panel pro_score t -> t+1.\n\nSin panel historico persistido todavia: el llamante aporta las\nobservaciones (senal en t, entrada en t+1 o despues, precios de salida\npor horizonte) y el servidor calcula los retornos forward. Las filas\ncon entrada el mismo dia de la senal se descartan por fuga temporal.",
+        "operationId": "validate_pro_score_api_screeners_pro_score_validation_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorValidationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Validate Pro Score Api Screeners Pro Score Validation Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Pro Score",
         "tags": [
           "screeners"
         ]
