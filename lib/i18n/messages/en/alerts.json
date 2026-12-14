@@ -162,7 +162,9 @@
     "groupSeverityHigh": "High",
     "groupSeverityMedium": "Medium",
     "groupSeverityLow": "Low",
-    "groupGeneral": "General"
+    "groupGeneral": "General",
+    "anomalyExtreme": "Extreme move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
+    "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions."
   },
   "confirm": {
     "title": "Delete alert",
