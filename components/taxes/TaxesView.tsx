@@ -507,7 +507,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
     // 513 px) inflaba la vía implícita de esta grid y la página hacía scroll
     // horizontal; con min-w-0 cada tarjeta cabe y su tabla desliza dentro.
     return (
-        <div className="grid gap-6 [&_a.font-mono]:inline-flex [&_a.font-mono]:min-h-11 [&_a.font-mono]:items-center [&>*]:min-w-0">
+        <div className="grid gap-4 sm:gap-6 [&_a.font-mono]:inline-flex [&_a.font-mono]:min-h-11 [&_a.font-mono]:items-center [&>*]:min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
                     <label htmlFor="tax-year" className="text-sm text-gray-400">
@@ -526,17 +526,19 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                         ))}
                     </select>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    {userId ? <ImportIBKRButton userId={userId} /> : null}
-                </div>
+                {userId ? (
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 max-sm:[&_svg]:mr-0">
+                        <ImportIBKRButton userId={userId} />
+                    </div>
+                ) : null}
             </div>
             {staleNotice ? (
                 <div
                     role="status"
                     data-testid="stale-report-notice"
-                    className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm text-gray-300"
+                    className="flex flex-col items-start gap-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm text-gray-300 sm:flex-row sm:items-center"
                 >
-                    <span className="min-w-0 flex-1">{staleNotice}</span>
+                    <span className="min-w-0 sm:flex-1">{staleNotice}</span>
                     <Button size="sm" variant="outline" onClick={handleRegenerate} disabled={regenerating}>
                         {ti('taxes.stale.regenerateNow')}
                     </Button>
@@ -556,25 +558,21 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                         <Link href="/settings/conexiones" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-300 hover:bg-gray-800 hover:text-gray-100">
                             {ti('taxes.emptyYear.connectIbkr')}
                         </Link>
-                        {userId ? <ImportIBKRButton userId={userId} /> : null}
                     </div>
                 </div>
             ) : null}
             <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-4">
-                <TabsList
-                    aria-label={ti('taxes.tabs.ariaLabel')}
-                    className="scroll-affordance-x flex w-full max-w-full min-w-0 snap-x justify-start gap-1 overflow-x-auto p-1"
-                >
-                    <TabsTrigger value="resumen" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
+                <TabsList aria-label={ti('taxes.tabs.ariaLabel')}>
+                    <TabsTrigger value="resumen">
                         {ti('taxes.tabs.summary')}
                     </TabsTrigger>
-                    <TabsTrigger value="irpf" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
+                    <TabsTrigger value="irpf">
                         {ti('taxes.tabs.irpf')}
                     </TabsTrigger>
-                    <TabsTrigger value="modelo720" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
+                    <TabsTrigger value="modelo720">
                         {ti('taxes.tabs.modelo720')}
                     </TabsTrigger>
-                    <TabsTrigger value="cosecha" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
+                    <TabsTrigger value="cosecha">
                         {ti('taxes.tabs.harvest')}
                     </TabsTrigger>
                 </TabsList>

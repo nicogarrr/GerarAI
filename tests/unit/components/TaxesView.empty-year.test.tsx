@@ -33,6 +33,14 @@ describe('TaxesView: ejercicio sin actividad', () => {
         expect(screen.getByRole('link', { name: 'Conectar IBKR' })).toHaveAttribute('href', '/settings/conexiones');
     });
 
+    it('una sola vía por tipo de importación aunque no haya operaciones', () => {
+        render(<TaxesView initialHoldings={[]} initialReport={emptyReport} initialThresholds720={null}
+            initialFile720={null} year={2026} userId="qa-user" />);
+        expect(screen.getByTestId('empty-tax-year')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Importar IBKR' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Subir fichero' })).toBeInTheDocument();
+    });
+
     it('con dividendos, ventas o posiciones no muestra el aviso', () => {
         const { unmount } = view({ ...emptyReport, dividends: [{ ticker: 'KO', amount: 10 }] });
         expect(screen.queryByTestId('empty-tax-year')).not.toBeInTheDocument();

@@ -36,6 +36,12 @@ beforeEach(() => {
 });
 
 describe('pagina /taxes', () => {
+  it.each([['es', 'Ejercicio 2025'], ['en', 'Tax year 2025']] as const)('acceso al ejercicio desde la cabecera (%s)', async (locale, name) => {
+    h.locale = locale;
+    await renderPage();
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', '#tax-year');
+  });
+
   it('muestra aviso fiscal, asistente y vista, en ese orden', async () => {
     await renderPage();
     const notice = screen.getByTestId('fiscal-notice');
