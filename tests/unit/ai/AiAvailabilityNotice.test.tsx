@@ -58,7 +58,7 @@ describe('AI readiness before the user sends anything', () => {
         render(<Demo />);
         expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Volver a comprobar' })).toHaveAttribute('title', 'Vuelve a leer el estado sin gastar cuota.');
-        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent('IA en pausa. Cuota agotada; no se finge respuesta. Vuelve en 1 hora.');
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent('IA en pausa. Cuota del proveedor de IA agotada. Vuelve en 1 hora.');
     });
     it('la espera del bloqueo se dice en horas o minutos, no en segundos crudos', async () => {
         // El backend devuelve segundos crudos: «espera al menos 70.682 s» (~19,6 h).
@@ -164,7 +164,7 @@ it('retains a confirmed block after a failed refresh, after the wait, and across
     m.get.mockResolvedValue(ready);
     const blocks: AiAvailabilityBlocks = new Map();
     const { unmount } = render(<Demo blocks={blocks} />);
-    await screen.findByText(/Cuota agotada; no se finge respuesta/);
+    await screen.findByText(/Cuota del proveedor de IA agotada/);
     await screen.findByText(/1 s\./);
     const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
     try {
@@ -174,7 +174,7 @@ it('retains a confirmed block after a failed refresh, after the wait, and across
         expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
         expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
         expect(screen.queryByText(/1 s\./)).not.toBeInTheDocument();
-        expect(screen.getByText(/Cuota agotada; no se finge respuesta/)).toBeInTheDocument();
+        expect(screen.getByText(/Cuota del proveedor de IA agotada/)).toBeInTheDocument();
         unmount();
         render(<Demo blocks={blocks} />);
         await screen.findByText(/Se mantiene el último bloqueo confirmado/);
@@ -245,7 +245,7 @@ describe('«comprobando» honesto: ni enmascara la pausa ni se cuelga (14-dic-20
         fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
         await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2));
         expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/IA en pausa/);
-        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/Cuota agotada/);
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/Cuota del proveedor de IA agotada/);
         expect(screen.queryByText(/Comprobando disponibilidad/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Volver a comprobar' })).toBeDisabled();
     });
@@ -281,5 +281,35 @@ describe('aviso idéntico una sola vez por pantalla (duplicados 13-dic-2026)', (
         render(<><Demo /><PriorityDemo /></>);
         await waitFor(() => expect(screen.getAllByText(/IA en pausa/)).toHaveLength(1));
         expect(screen.getByTestId('priority-slot')).toHaveTextContent(/IA en pausa/);
+    });
+});
+
+describe('cuota larga y avisos no idénticos (14-dic-2026)', () => {
+    it('una espera de 11 días se dice en días, no en 264 horas', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 11 * 86400, resets_at: null });
+        render(<Demo />);
+        expect(await screen.findByText(/Vuelve en 11 días/)).toBeInTheDocument();
+        expect(screen.queryByText(/264 horas/)).not.toBeInTheDocument();
+    });
+    it('una renovación a 11 días programa la relectura automática', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const resetsAt = new Date(Date.now() + 11 * 86400_000).toISOString();
+            m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 86400, resets_at: resetsAt })
+                .mockResolvedValue(ready);
+            render(<Demo />);
+            expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+            await act(async () => { await vi.advanceTimersByTimeAsync(11 * 86400_000 + 3000); });
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled());
+            expect(m.get).toHaveBeenCalledTimes(2);
+        } finally { vi.useRealTimers(); }
+    });
+    it('dos pausas con distinta espera visible no se tapan entre sí', async () => {
+        m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null })
+            .mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 7200, resets_at: null });
+        render(<><Demo /><Demo /></>);
+        await waitFor(() => expect(screen.getAllByText(/IA en pausa/)).toHaveLength(2));
+        expect(screen.getByText(/Vuelve en 1 hora/)).toBeInTheDocument();
+        expect(screen.getByText(/Vuelve en 2 horas/)).toBeInTheDocument();
     });
 });

@@ -79,7 +79,7 @@ describe('Cerebro en la ficha: cuota agotada y recuperación sin reenvíos', () 
         enter(input);
         await waitFor(() => expect(chat).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(input).toHaveValue(question));
-        expect(screen.getAllByText(/cuota agotada|cuota de IA se agotó/i)).toHaveLength(1);
+        expect(screen.getAllByText(/cuota del proveedor de IA agotada|cuota de IA se agotó/i)).toHaveLength(1);
         expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/La cuota se renueva el/);
         expect(screen.queryByText(/internal-only/)).not.toBeInTheDocument();
         expect(send()).toBeDisabled();
@@ -108,7 +108,7 @@ describe('Cerebro en la ficha: cuota agotada y recuperación sin reenvíos', () 
         const input = await open();
         enter(input);
         expect(await screen.findByText(/Hay demasiadas consultas ahora.*3 minutos/)).toBeInTheDocument();
-        expect(screen.queryByText(/cuota agotada|cuota de IA se agotó/i)).toBeNull();
+        expect(screen.queryByText(/cuota del proveedor de IA agotada|cuota de IA se agotó/i)).toBeNull();
         expect(input).toHaveValue(question);
         expect(chat).toHaveBeenCalledTimes(1);
     });
@@ -123,7 +123,7 @@ describe('Cerebro en la ficha: cuota agotada y recuperación sin reenvíos', () 
         await act(async () => reject(new ExternalAPIError('offline', 'research', new Error('offline'))));
         expect(await screen.findByText(/asistente no está disponible/)).toBeInTheDocument();
         expect(input).toHaveValue('Borrador nuevo');
-        expect(screen.queryByText(/cuota agotada/i)).toBeNull();
+        expect(screen.queryByText(/cuota del proveedor de IA agotada/i)).toBeNull();
         expect(chat).toHaveBeenCalledTimes(1);
     });
 

@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
-const BANNED = /sin humo|sin ruido|no hacen ruido|no magia|se inventa|inventad[oa]s?\b|inventarlo|inventarlos|inventar un|inventar el|without hype|no hype|without noise|not magic|invented|inventing|made-up|made up|making it up/i;
+const BANNED = /sin humo|sin ruido|no hacen ruido|no magia|se inventa|inventad[oa]s?\b|inventarlo|inventarlos|inventar un|inventar el|se finge|fingid[oa]s?\b|without hype|no hype|without noise|not magic|invented|inventing|made-up|made up|making it up|fake answer|faked/i;
 
 function visibleCopy(): { file: string; text: string }[] {
   const out: { file: string; text: string }[] = [];
