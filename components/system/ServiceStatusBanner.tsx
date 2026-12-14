@@ -1,97 +1,116 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Info, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useT } from '@/lib/i18n/client';
-
-type BackendStatus = 'unknown' | 'ok' | 'down';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useLocale, useT } from '@/lib/i18n/client';
+import type { BackendStatus } from '@/lib/system/backend-status-probe';
 
 const POLL_MS = 60_000;
 const CHECK_TIMEOUT_MS = 5_000;
 
-/**
- * Banda global de «servicio en mantenimiento»:
- * una sola banda visible en toda la app cuando el backend FastAPI no
- * responde, en vez de ocho errores distintos por pantalla. Vive junto a
- * OnlineBanner en el shell pegajoso del layout de (root).
- *
- * No usa /api/health del frontend (esa sonda solo dice que Next responde):
- * pregunta a /api/backend-status, que comprueba el /api/health del backend
- * con un timeout corto. No se muestra si la página ya pinta su propio
- * <BackendOffline> de página completa (data-backend-offline), para no
- * duplicar el mismo mensaje.
- */
-export function ServiceStatusBanner() {
+type Labels = { degraded: string; unknown: string; details: string };
+type Status = BackendStatus | 'unknown';
+
+// Una comprobación incompleta o una sonda ilegible no confirman una caída.
+// Mismo contrato que /estado: HTTP 200 puede ser un servicio degradado.
+async function readStatus(signal: AbortSignal): Promise<Status> {
+  try {
+    const res = await fetch('/api/backend-status', { cache: 'no-store', signal });
+    if (res.status >= 500) return 'down';
+    if (!res.ok) return 'unknown';
+    const data: unknown = await res.json();
+    const status = data && typeof data === 'object' && 'status' in data ? data.status : null;
+    return status === 'ok' || status === 'degraded' || status === 'down' ? status : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+export function ServiceStatusBanner(labels: Labels) {
+  // Sin red ya lo anuncia OnlineBanner. Al reconectar se inicia una
+  // comprobación nueva, sin reutilizar el último aviso ni su hora.
+  const online = useOnlineStatus();
+  return online ? <StatusProbe {...labels} /> : null;
+}
+
+function StatusProbe({ degraded, unknown, details }: Labels) {
   const t = useT();
-  const [status, setStatus] = useState<BackendStatus>('unknown');
-  const [failedAt, setFailedAt] = useState<string | null>(null);
+  const locale = useLocale();
+  const [status, setStatus] = useState<Status | null>(null);
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
+  const pending = useRef<AbortController | null>(null);
 
   const check = useCallback(async () => {
+    if (pending.current || !navigator.onLine || document.visibilityState !== 'visible') return;
+    const controller = new AbortController();
+    pending.current = controller;
     setChecking(true);
-    try {
-      const res = await fetch('/api/backend-status', {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-      });
-      const data: unknown = await res.json().catch(() => null);
-      const ok =
-        res.ok &&
-        typeof data === 'object' &&
-        data !== null &&
-        (data as { status?: unknown }).status === 'ok';
-      if (ok) {
-        setStatus('ok');
-        setFailedAt(null);
-      } else {
-        setStatus('down');
-        setFailedAt((previous) => previous ?? new Date().toLocaleTimeString());
-      }
-    } catch {
-      setStatus('down');
-      setFailedAt((previous) => previous ?? new Date().toLocaleTimeString());
-    } finally {
-      setChecking(false);
-    }
+    const timeout = window.setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+    const next = await readStatus(controller.signal);
+    window.clearTimeout(timeout);
+    if (pending.current !== controller) return;
+    pending.current = null;
+    const now = Date.now();
+    setStatus(next);
+    setFailedAt(previous => next === 'down' ? previous ?? now : null);
+    setChecking(false);
   }, []);
 
   useEffect(() => {
     void check();
-    // Pestaña oculta: no gastar red sondeando un estado que nadie ve (mismo
-    // patrón que LiveMarketsPanel/WatchlistRefreshButton); al volver a la
-    // pestaña se comprueba al instante, sin esperar al siguiente ciclo.
-    const tick = () => {
-      if (document.visibilityState === 'visible') void check();
-    };
-    const timer = setInterval(tick, POLL_MS);
-    document.addEventListener('visibilitychange', tick);
+    const timer = setInterval(check, POLL_MS);
+    document.addEventListener('visibilitychange', check);
     return () => {
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
+      document.removeEventListener('visibilitychange', check);
+      pending.current?.abort();
+      pending.current = null;
     };
   }, [check]);
 
-  if (status !== 'down') return null;
-  // La página ya explica la caída a pantalla completa: la banda sobra.
-  if (typeof document !== 'undefined' && document.querySelector('[data-backend-offline]')) {
-    return null;
-  }
+  const message = status === 'degraded' ? degraded
+    : status === 'unknown' ? unknown
+      : status === 'down' ? t('ui.system.maintenanceBanner') : null;
 
+  // :has reacciona al montar/desmontar BackendOffline durante la navegación
+  // sin esperar al próximo sondeo. La región viva existe antes del aviso.
   return (
     <div
-      className="w-full bg-gray-300 py-2 text-center text-sm text-gray-500"
-      role="status"
+      data-service-banner={message ? true : undefined}
+      className={message
+        ? 'flex w-full items-center justify-center gap-1 border-b border-gray-700 bg-surface-2 pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.5rem+env(safe-area-inset-right))] text-sm text-gray-300 sm:gap-4 [body:has([data-backend-offline])_&]:hidden'
+        : 'sr-only'}
     >
-      {t('ui.system.maintenanceBanner')}
-      {failedAt ? ` ${t('ui.system.failedAt', { time: failedAt })}` : ''}
-      <button
-        className="ml-2 min-h-11 font-semibold underline underline-offset-2 disabled:opacity-50"
-        disabled={checking}
-        onClick={() => void check()}
-        type="button"
-      >
-        {t('common.actions.retry')}
-      </button>
+      <span role="status" aria-live="polite" aria-atomic="true" className="min-w-0 py-1">
+        {message}
+        {failedAt !== null ? ` ${t('ui.system.failedAt', { time: new Date(failedAt).toLocaleTimeString(locale) })}` : null}
+      </span>
+      {message && (
+        <>
+          <a
+            href="/estado"
+            title={details}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md text-teal-300 underline underline-offset-4 hover:bg-gray-700 focus-visible:outline-offset-[-2px]"
+          >
+            <Info aria-hidden="true" className="size-4" />
+            <span className="sr-only lg:not-sr-only">{details}</span>
+          </a>
+          <button
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md font-semibold text-gray-100 hover:bg-gray-700 focus-visible:outline-offset-[-2px]"
+            title={t('common.actions.retry')}
+            aria-busy={checking}
+            aria-disabled={checking}
+            onClick={() => void check()}
+            type="button"
+          >
+            <RefreshCw aria-hidden="true" className={checking ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
+            <span className="sr-only md:not-sr-only">{t('common.actions.retry')}</span>
+          </button>
+        </>
+      )}
     </div>
   );
 }
