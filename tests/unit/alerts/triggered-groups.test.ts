@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { groupTriggeredAlerts } from '@/lib/alerts/triggered-groups';
+import { countActionableTriggered, displaySeverity, groupTriggeredAlerts, hasVerifiableHeadline } from '@/lib/alerts/triggered-groups';
 
 const alert = (id: number, severity: string, ticker: string | null,
   alert_type = 'price', triggeredAt = '2026-12-14T10:00:00Z') => ({
@@ -99,5 +99,50 @@ describe('pickTodayTriggeredAlert', () => {
     ], now);
     expect(picked.item?.id).toBe(2);
     expect(picked.recentCount).toBe(0);
+  });
+});
+
+describe('displaySeverity: crítica sin titular verificable no encabeza', () => {
+  const news = (over: Record<string, unknown> = {}) => ({
+    ...alert(1, 'critical', 'NVDA', 'news_material_update'),
+    title: 'NVDA: material update', sourceUrl: null, eventForm: null,
+    eventHeadline: null, publicSourceHeadline: null, ...over,
+  });
+  it('degrada crítica/alta de noticia sin titular ni fuente a media', () => {
+    expect(displaySeverity(news())).toBe('medium');
+    expect(displaySeverity(news({ severity: 'high' }))).toBe('medium');
+    expect(hasVerifiableHeadline(news())).toBe(false);
+  });
+  it('conserva la severidad con URL fuente, titular o formulario SEC', () => {
+    expect(displaySeverity(news({ sourceUrl: 'https://example.com/noticia' }))).toBe('critical');
+    expect(displaySeverity(news({ eventHeadline: 'Titular real' }))).toBe('critical');
+    expect(displaySeverity(news({ publicSourceHeadline: 'Titular público' }))).toBe('critical');
+    expect(displaySeverity(news({ eventForm: '8-K' }))).toBe('critical');
+    expect(displaySeverity({ ...news(), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados' })).toBe('critical');
+  });
+  it('no degrada alertas que no son de noticia ni severidades bajas', () => {
+    expect(displaySeverity(alert(2, 'critical', 'NVDA', 'price'))).toBe('critical');
+    expect(displaySeverity(news({ severity: 'low' }))).toBe('low');
+  });
+  it('el grupo cuenta la severidad mostrada, no la heredada', () => {
+    const groups = groupTriggeredAlerts([news(), alert(3, 'low', 'NVDA', 'price')]);
+    expect(groups[0].severity).toBe('medium');
+    expect(groups[0].severityCounts).toEqual({ medium: 1, low: 1 });
+    expect(groups[0].items).toHaveLength(2);
+  });
+});
+
+describe('countActionableTriggered: el badge cuenta solo lo accionable', () => {
+  it('excluye degradadas sin evidencia y ya triadas', () => {
+    const items = [
+      { ...alert(1, 'critical', 'AAA', 'filing'), status: 'open', sourceUrl: 'https://sec.gov/a' },
+      { ...alert(2, 'high', 'BBB', 'price'), status: 'acknowledged' },
+      { ...alert(3, 'critical', 'CCC', 'news_material_update'), status: 'open', title: 'sin titular', sourceUrl: null },
+      { ...alert(4, 'medium', 'DDD', 'price'), status: 'open' },
+      { ...alert(5, 'high', 'EEE', 'price'), status: 'snoozed' },
+      { ...alert(6, 'high', 'FFF', 'price'), status: 'resolved' },
+    ];
+    expect(countActionableTriggered(items)).toBe(1);
+    expect(countActionableTriggered([])).toBe(0);
   });
 });
