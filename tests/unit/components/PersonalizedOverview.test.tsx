@@ -960,7 +960,10 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText(/Fuente: Tesis publicada v3/)).toBeInTheDocument();
         expect(screen.getAllByText('Orientativo').length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText(/Precio \(divisa N\/D\): 10/)).toBeInTheDocument();
-        expect(screen.getByText(/Las 3 con más potencial de 4/)).toBeInTheDocument();
+        expect(screen.getByText(/Mostramos 3 de 4/)).toBeInTheDocument();
+        fireEvent.click(within(oppsCard).getByRole('button', { name: 'Ver todas las oportunidades' }));
+        expect(within(oppsCard).getAllByRole('link').filter(l => l.getAttribute('href')?.includes('view=valoracion'))).toHaveLength(4);
+        fireEvent.click(within(oppsCard).getByRole('button', { name: 'Mostrar las principales' }));
         expect(screen.getByText(/1 no se pudieron evaluar/)).toBeInTheDocument();
         expect(screen.getByText('+80,0 % potencial')).toBeInTheDocument();
         expect(getHomeOpportunities).toHaveBeenCalledWith({ marketCapMoreThan: 10_000_000_000, limit: 10, candidateLimit: 6 });
@@ -973,7 +976,7 @@ describe('PersonalizedOverview', () => {
         const { container } = await renderHome();
         const bar = container.querySelector('div[style]') as HTMLElement;
         expect(bar.style.width).toBe('100%');
-        expect(screen.queryByText(/Las 3 con más potencial/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Mostramos 3 de/)).not.toBeInTheDocument();
     });
 
     it('error de oportunidades se muestra y se reintenta; sin candidatas no hay bloque', async () => {
