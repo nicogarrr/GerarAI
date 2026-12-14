@@ -10,6 +10,7 @@ import {
     type DefensibilityCatalyst,
 } from '@/lib/research/defensibility';
 import { invalidationRuleViews } from '@/lib/research/thesis-invalidation-rules';
+import { boundedSafetyMargin, plausibleSafetyMargin } from '@/lib/research/valuation-summary';
 
 type Catalyst = DefensibilityCatalyst;
 
@@ -90,7 +91,7 @@ export async function DecisionDefensibilityPanel({
         thesis.valuation_basis?.insufficient_signature?.missing_inputs ??
         [];
     const expected = numeric(thesis.expected_value);
-    const margin = numeric(thesis.margin_of_safety);
+    const margin = plausibleSafetyMargin(numeric(thesis.margin_of_safety));
     const coverage = numeric(thesis.source_coverage_score);
     // Claves literales (no plantillas): check-i18n solo ve usos escritos al completo.
     const verdictLabel = verdict === 'strong' ? t('research.defensibility.strong') : verdict === 'partial' ? t('research.defensibility.partial') : t('research.defensibility.weak');
@@ -147,7 +148,7 @@ export async function DecisionDefensibilityPanel({
                     <dd className="mt-1 text-sm text-gray-200">
                         {ratingLabel}
                         {expected !== null ? ` · ${f.formatPrice(expected, currency)}` : ''}
-                        {margin !== null ? ` · ${f.formatPercent(margin)}` : ''}
+                        {margin !== null ? ` · ${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${f.formatPercent(boundedSafetyMargin(margin).value)}` : ''}
                     </dd>
                 </div>
                 <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3">
