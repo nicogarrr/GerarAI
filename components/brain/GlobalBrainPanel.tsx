@@ -975,7 +975,7 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
             ) : null}
             {risks.length > 0 ? (
                 <div>
-                    <p className="text-sm font-semibold text-amber-300">{t('brain.panel.risks')}</p>
+                    <p className="text-sm font-semibold text-gray-400">{t('brain.panel.risks')}</p>
                     <ul className="mt-1 list-disc space-y-1 pl-4">
                         {risks.map((risk, index) => (
                             <li key={`${risk.kind}-${index}`} className="text-sm text-slate-300">{risk.detail}</li>
