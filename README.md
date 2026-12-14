@@ -62,7 +62,9 @@ Para observar una idea sin abrir una posición puedes usar **Seguimiento**, cons
 
 ## Arranque rápido
 
-Elige **una** de estas formas de arrancar. La primera permite probar la interfaz y la API sin contratar un proveedor de IA. La segunda ejecuta los servicios en contenedores y exige que el modelo esté configurado.
+Desarrollo local: clona el repo y arranca el data-engine (FastAPI) y el frontend Next.js en tu máquina. La guía mantenida es [docs/development-setup.md](docs/development-setup.md). Producción es la VM Oracle de Nicolás; los usuarios entran por [gerarai.duckdns.org](https://gerarai.duckdns.org). Alta de esa VM: [docs/oracle-setup.md](docs/oracle-setup.md). Despliegue, migraciones y copias: [docs/deployment.md](docs/deployment.md).
+
+Elige **una** de estas formas de arrancar en local. La primera permite probar la interfaz y la API sin contratar un proveedor de IA. La segunda ejecuta los servicios en contenedores y exige que el modelo esté configurado.
 
 ### Preparar una copia local
 
@@ -140,7 +142,7 @@ Compose inicia también las dependencias, incluido PostgreSQL. El [contenedor de
 
 - **[Web](app)** · Next.js, React y TypeScript. Better Auth guarda cuentas y sesiones en MongoDB. El servidor web firma las peticiones a la API.
 - **[Motor de investigación](data-engine)** · FastAPI y SQLAlchemy. La valoración y los cálculos de cartera se ejecutan en código. El modelo de lenguaje ayuda a interpretar los documentos.
-- **[Procesos en segundo plano](data-engine/app/workers)** · Dramatiq y Redis coordinan tareas. MinIO guarda documentos en el entorno de contenedores y Qdrant mantiene el índice vectorial.
+- **[Procesos en segundo plano](data-engine/app/workers)** · Dramatiq y Redis coordinan tareas. En el compose local, MinIO guarda documentos; en producción los guarda Garage. Qdrant mantiene el índice vectorial.
 
 [Diseño del sistema](docs/ARCHITECTURE.md) · [API](docs/api.md) · [Privacidad y conservación](docs/PRIVACY_AND_DATA_RETENTION.md) · [Despliegue](docs/deployment.md)
 

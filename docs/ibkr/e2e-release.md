@@ -28,7 +28,7 @@ Fecha congelada (2026-10-27) en el importador y el servicio de conexión, sin so
 ## Qué NO prueba
 
 - El formato real de una cuenta. Los XML son sintéticos y anónimos (cuenta `U0000001`, emisores ficticios) modelados sobre los atributos Flex documentados; la cancelación usa `buySell="BUY (Ca.)"` y `notes="Ca"` según [ibflex](https://github.com/csingley/ibflex/blob/master/ibflex/enums.py), sin captura real.
-- Latencia real, límites de Vercel, IP allow-list de IBKR ni caducidad real del token.
+- Latencia real, el tope de duración de la ruta Next en la VM Oracle, la allow-list de IP de IBKR ni la caducidad real del token.
 - Que el scheduler arranque en un despliegue: solo que el job está registrado y el actor funciona.
 
 Sigue siendo necesaria la validación con cuenta audit y consulta real autorizada descrita en `tenant-connector.md`.

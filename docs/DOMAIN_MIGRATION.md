@@ -3,7 +3,7 @@
 Estado: **preparado, no ejecutado**. Nada registrado ni pagado desde el
 repo; el registro lo hace el titular (ver lista al final). Sin las
 variables nuevas, produccion sigue identica en `gerarai.duckdns.org`.
-Sin Vercel: el frontend sigue en la VM Oracle detras de Caddy.
+El frontend sigue en la VM Oracle detras de Caddy.
 
 Dominios previstos: `gerarai.es` principal (DonDominio, 6,95 EUR/ano
 registro = renovacion, sin IVA, consultado 2026-12-12) y `gerarai.eu`

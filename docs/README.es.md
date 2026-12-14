@@ -108,20 +108,7 @@ quedas editando dentro del contenedor con Node 22 y Python 3.
 4. En una máquina de 2 cores puedes ahorrar RAM parando lo que no uses:
    `docker compose stop worker scheduler`.
 
-**Opción C — desarrollo por piezas:**
-
-```bash
-# Backend
-cd data-engine
-python -m venv .venv && ./.venv/Scripts/activate  # Windows
-pip install -r requirements.txt
-python -m alembic upgrade head
-python -m uvicorn main:app --host 127.0.0.1 --port 8000
-
-# Frontend (otra terminal, desde la raíz)
-npm install
-npm run dev
-```
+**Desarrollo local (la guía mantenida):** clona el repo y arranca FastAPI y Next.js en la máquina, con `uv` (no con un venv + `pip install` suelto). Pasos, variables y servicios Docker: [development-setup.md](development-setup.md).
 
 **Variables mínimas** (ver `docker.env.example` para la lista completa):
 
@@ -194,7 +181,8 @@ Todos aceptan `--json` para volcar el informe. El eval del RAG indexa en
 
 Next.js (App Router, server actions firmadas HMAC) habla con FastAPI
 (`/api/*`, firma X-CavaAI-*): Postgres como canónico, Qdrant como índice
-semántico reconstruible, MinIO para originales y Redis/Dramatiq para jobs.
+semántico reconstruible, Garage para originales en producción (MinIO solo en
+el compose local) y Redis/Dramatiq para jobs.
 OpenCode Go es el LLM por defecto, con respaldos gratuitos (Groq/Gemini)
 que entran solos cuando hay clave y plan gratuito confirmado, y Jev hace las
 micro-decisiones.
@@ -225,21 +213,11 @@ Ver [docs/PRODUCT_VISION.md](PRODUCT_VISION.md) y la propia app en
 
 ## Producción
 
-- **Camino de despliegue**: frontend en Vercel + backend con
-  `docker-compose.prod.yml` en Oracle Cloud. Es el único despliegue probado de
-  punta a punta (healthchecks, reinicio automático y restore drill en CI).
-- **Oracle Cloud (Always Free)**: `docker-compose.prod.yml` levanta el stack 24/7
-  en una VM Ampere ARM (Caddy + PostgreSQL + Redis + Qdrant + MinIO + backend +
-  worker + scheduler), con healthchecks y reinicio automático; ver
-  [oracle-setup.md](oracle-setup.md) para la cuenta y el `.env.production`.
-- **Autoarranque local (Windows)**: `arrancar_gerarai.bat` para uso personal en el PC.
-- **Render (experimental, no soportado)**: `render.yaml` (raíz del repo) solo
-  describe el backend con `data-engine/Dockerfile.prod`. **No despliega tal
-  cual**: `/health/ready` exige Postgres, Redis, Qdrant y MinIO externos que hay
-  que configurar a mano en el dashboard, el tier free hiberna a los ~15 min y los
-  workers van apagados (`WORKERS_ENABLED=false`).
-- Migraciones siempre explícitas (`alembic upgrade head`); el seed solo instala taxonomía pública, nunca tu cartera.
-- Puertos de BD cerrados al exterior; secretos solo en el dashboard de deploy.
+- **Camino de despliegue**: la VM Oracle de Nicolás. Los usuarios abren Next.js en `https://gerarai.duckdns.org`. El backend va en `docker-compose.prod.yml` (Caddy + PostgreSQL + Redis + Qdrant + Garage + backend + workers + scheduler). Alta de la VM: [oracle-setup.md](oracle-setup.md). Despliegue, migraciones y copias: [deployment.md](deployment.md). El frontend de esa VM: [frontend-oracle.md](frontend-oracle.md).
+- **Autoarranque local (Windows)**: `arrancar_gerarai.bat` para uso personal en el PC. No es producción.
+- **Render**: `render.yaml` es experimental y no es un destino de producción.
+- En la imagen de producción las migraciones son `python -m alembic` (la imagen no trae `uv`). El seed solo instala taxonomía pública, nunca tu cartera.
+- Puertos de BD cerrados al exterior; secretos solo en `.env.production` y `.env.frontend.production` de la VM.
 - Qdrant se reconstruye desde Postgres (`RAGIndex().rebuild_tenant`).
 
 ## Licencia

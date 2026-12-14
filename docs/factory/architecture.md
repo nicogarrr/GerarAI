@@ -7,19 +7,19 @@
 
 ## 1. Visión general del sistema
 
-GerarAI es un Research OS de inversión personal. Combina un frontend en Next.js desplegado en Vercel con un backend FastAPI en Oracle Cloud (Always Free ARM64). La autenticación usa MongoDB Atlas (M0 gratuito). Todo el procesamiento pesado ocurre en el servidor; el cliente recibe datos ya preparados.
+GerarAI es un Research OS de inversión personal. El frontend Next.js y el backend FastAPI corren en la VM Oracle Cloud de Nicolás (ARM64, 4 OCPU / 24 GB). Los usuarios abren `https://gerarai.duckdns.org`. La autenticación usa MongoDB Atlas (M0 gratuito). Todo el procesamiento pesado ocurre en el servidor; el cliente recibe datos ya preparados. Alta de la VM: [oracle-setup.md](../oracle-setup.md). Despliegue: [deployment.md](../deployment.md).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         Usuario (navegador)                             │
 └───────────────────────────────┬─────────────────────────────────────────┘
-                                │ HTTPS
+                                │ HTTPS  gerarai.duckdns.org
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│              Vercel (frontend — Next.js 16 App Router)                  │
+│         Oracle Cloud ARM64 — Caddy (TLS) → Next.js (misma VM)           │
 │  Server Components · Server Actions · API Routes proxy                  │
 └───────────────────────────────┬─────────────────────────────────────────┘
-                                │ HTTPS (Bearer token)
+                                │ HTTP en la red Docker (backend:8000)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                   Oracle Cloud ARM64 (4 OCPU / 24 GB)                   │
@@ -31,7 +31,7 @@ GerarAI es un Research OS de inversión personal. Combina un frontend en Next.js
 │                        │                                                │
 │            ┌───────────┼───────────────────────┐                        │
 │            ▼           ▼                       ▼                        │
-│         Redis 7    Qdrant 1.19.2           MinIO / Garage               │
+│         Redis 7    Qdrant 1.19.2              Garage                    │
 │         (cola +    (vectores RAG)           (objetos S3)                │
 │          caché)                                                         │
 │                                                                         │
@@ -63,7 +63,7 @@ GerarAI es un Research OS de inversión personal. Combina un frontend en Next.js
 | Base de datos principal | PostgreSQL | 17 |
 | Cola de mensajes / caché | Redis | 7 |
 | Almacén vectorial | Qdrant | 1.19.2 |
-| Almacén de objetos | MinIO (prod); Garage (migración) | — |
+| Almacén de objetos | Garage en producción; MinIO solo en el compose local | Garage v2.4.1 |
 | Cola de tareas | Dramatiq | >=1.17.0 |
 | Scheduler | APScheduler | >=3.10.4 |
 | Reverse proxy / TLS | Caddy | 2 |
@@ -188,8 +188,8 @@ Almacén vectorial para dos usos:
 
 Solo expuesto en loopback (`127.0.0.1:6333`).
 
-#### MinIO / Garage (S3)
-Almacenamiento de objetos:
+#### Garage (S3) en producción
+El compose de producción no tiene MinIO. El proceso sigue leyendo el endpoint por las variables históricas `MINIO_*`, que `docker-compose.prod.yml` rellena desde `OBJECT_STORAGE_*` (`garage:3900`, región `garage`). El compose local (`docker-compose.yml`) sí levanta MinIO. Almacenamiento de objetos:
 - Documentos originales (PDFs de earnings, filings, documentos de conocimiento)
 - Exportaciones generadas (PDF de tesis, EPUB, audio)
 - Imágenes de portfolio
@@ -304,7 +304,7 @@ Scheduler (APScheduler cron)
   → Redis (cola HSET)
   → Worker dedica a esa cola
   → Service (lógica de negocio)
-  → Postgres / Qdrant / MinIO
+  → Postgres / Qdrant / Garage (objetos)
   → (opcional) Notificación in-app / email / Telegram
 ```
 
@@ -326,7 +326,7 @@ Usuario → /api/chat → chat.py (FastAPI route, streaming SSE)
 Scheduler / petición de usuario
   → Conector (FMP / Finnhub / Yahoo / SEC / GDELT / FRED / EIA)
   → Service de ingesta (normalización, deduplicación)
-  → Postgres (datos estructurados) + MinIO (documentos originales)
+  → Postgres (datos estructurados) + Garage (documentos originales en producción)
   → (si aplica) Qdrant (chunks vectorizados)
   → Invalidar caché Redis pertinente
 ```
@@ -542,7 +542,7 @@ Todas las entidades que heredan `TenantOwnedMixin` tienen `tenant_id FK → tena
 - El backend FastAPI es stateless: puede desplegarse en múltiples réplicas detrás de Caddy
 - Los workers Dramatiq consumen de Redis: escalar horizontalmente añadiendo réplicas de cada worker service
 - Postgres es el cuello de botella en escalado horizontal; la migración a una BD gestionada (p.ej. Supabase) es la ruta natural
-- El almacén de objetos (MinIO → Garage → S3) es ya nativamente horizontal
+- El almacén de objetos en producción es Garage (API S3)
 - Qdrant soporta clústeres; la configuración actual es nodo único
 
 ---
@@ -551,24 +551,7 @@ Todas las entidades que heredan `TenantOwnedMixin` tienen `tenant_id FK → tena
 
 ### Servicios Docker Compose (producción)
 
-| Contenedor | Imagen | CPU límite | Memoria límite | Puertos |
-|---|---|---|---|---|
-| `cavaai-caddy` | caddy:2-alpine | 0.10 | 64 MB | 80, 443 (BIND_IP) |
-| `cavaai-postgres` | postgres:17 | 2.00 | 896 MB | interno |
-| `cavaai-redis` | redis:7-alpine | 0.25 | 896 MB | interno |
-| `cavaai-qdrant` | qdrant/qdrant:v1.19.2 | 0.50 | 768 MB | 127.0.0.1:6333 |
-| `cavaai-minio` | cavaai-minio (local) | 0.25 | 256 MB | interno |
-| `cavaai-garage` | dxflrs/garage:v2.4.1 | 0.10 | 192 MB | interno |
-| `cavaai-backend` | cavaai-backend:prod | 1.00 | 3072 MB | interno |
-| `cavaai-worker-default` | cavaai-backend:prod | 0.75 | 3072 MB | — |
-| `cavaai-worker-thesis` | cavaai-backend:prod | 0.50 | 1024 MB | — |
-| `cavaai-worker-kpis` | cavaai-backend:prod | 0.40 | 448 MB | — |
-| `cavaai-worker-alerts` | cavaai-backend:prod | 0.20 | 320 MB | — |
-| `cavaai-worker-gdelt` | cavaai-backend:prod | 0.30 | 640 MB | — |
-| `cavaai-worker-knowledge` | cavaai-backend:prod | 0.50 | 512 MB | — |
-| `cavaai-scheduler` | cavaai-backend:prod | 0.10 | 128 MB | — |
-
-**Total memoria límite declarada:** ~12.032 GB de 24 GB disponibles.
+Los nombres, límites de CPU y memoria y los puertos viven en `docker-compose.prod.yml`. La cabecera de ese fichero fija la suma: 23.232 MiB en el compose de producción; con `docker-compose.frontend.yml` y `docker-compose.ibkr-sync.yml`, 24.768 MiB. No hay servicio MinIO. Los objetos los sirve Garage (`cavaai-garage`, `dxflrs/garage:v2.4.1`, límite 320M, API S3 en el puerto 3900 de la red Docker). El frontend de usuarios es otro compose y responde en `gerarai.duckdns.org`. No mantengas aquí una segunda tabla de límites: se desfasa.
 
 ### Health checks
 Todos los servicios declaran `healthcheck`. Postgres y Redis usan comandos nativos (`pg_isready`, `redis-cli ping`). Los workers y el scheduler verifican que su proceso principal esté vivo y que Redis responda, sin exponer puerto HTTP. Qdrant usa `/dev/tcp` desde bash (la imagen no incluye curl).
@@ -580,7 +563,7 @@ El backend espera a que Postgres y Redis estén `healthy`. Los workers esperan a
 - TLS terminado en Caddy con un subdominio DuckDNS (gratuito)
 - `BACKEND_DOMAIN` configurable; soporta IP pública si no hay dominio
 - `BIND_IP` configurable para entornos con Tailscale u otras configuraciones de red
-- El frontend (Vercel) accede al backend por su dominio público con HTTPS
+- El frontend, en la misma VM, llama al backend por la red Docker (`http://backend:8000`). Los usuarios no abren ese puerto: entran por `https://gerarai.duckdns.org`.
 
 ### Variables de entorno
 Todas las variables secretas van en `.env.production` (no en el repositorio). El `.env.production.example` documenta cada variable con su descripción. `config.py` valida al arranque que no haya placeholders ni credenciales débiles conocidas en producción.

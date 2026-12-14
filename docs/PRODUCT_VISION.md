@@ -207,19 +207,18 @@ GerarAI is working when the user can add a company, upload filings/results/lette
 ## Estado de implementación (2026-12-07)
 
 La instantánea del 23-ago-2026 queda archivada como histórica: afirmaba que
-la producción viva era `gerarai.vercel.app` y que el despliegue en Oracle
-estaba «en curso». El estado real, verificable en el README y en
-`docs/RELEASE_0.7.md`, es el siguiente.
+el frontend vivía en otro hosting y que el despliegue en Oracle estaba «en
+curso». El estado real, verificable en el README y en `docs/RELEASE_0.7.md`,
+es el siguiente.
 
 ### Producción actual (verificable en main)
 
-- Producción en Oracle Cloud Always Free: frontend y backend en la misma VM
-  (`docker-compose.frontend.yml` y `docker-compose.prod.yml`), en
-  `gerarai.duckdns.org` (acceso por solicitud). Guía: `docs/oracle-setup.md`;
-  runbook del frontend: `docs/frontend-oracle.md`.
-- `vercel.json` queda solo como vía de respaldo, con los despliegues
-  desactivados (`git.deploymentEnabled: false`); recuperación:
-  `docs/RUNBOOK_VERCEL_DEPLOY_RECOVERY.md`. `render.yaml` sigue como
+- Producción en la VM Oracle de Nicolás: frontend y backend en la misma máquina
+  (`docker-compose.frontend.yml` y `docker-compose.prod.yml`). Los usuarios
+  entran por `https://gerarai.duckdns.org` (acceso por solicitud). Alta:
+  `docs/oracle-setup.md`. Despliegue: `docs/deployment.md`. Frontend:
+  `docs/frontend-oracle.md`.
+- No hay un segundo hosting del frontend. `render.yaml` sigue como
   experimental y sin soporte.
 - Release actual: v0.7.0 (3-dic-2026, etiqueta `v0.7.0` sobre `54a097f`): 373
   tesis publicadas, 338 empresas con decisión completa y 0 tesis bloqueadas
@@ -237,10 +236,10 @@ estaba «en curso». El estado real, verificable en el README y en
    `docs/RELEASE_0.7.md`.
 3. E2E Playwright en CI (specs existentes; ampliar cobertura de finanzas).
 4. Legal/privacidad y backup drills (Postgres + Mongo).
-5. El token temporal de Vercel citado en la instantánea de agosto quedó sin
-   efecto al desactivar los despliegues de Vercel; la rotación de credenciales
-   del historial sigue el plan de `docs/ROTACION_CLAVES.md` (otra línea de
-   trabajo).
+5. El token temporal del hosting de frontend ya retirado, citado en la
+   instantánea de agosto, no sirve tráfico. La rotación de credenciales del
+   historial sigue el plan de `docs/ROTACION_CLAVES.md` (otra línea de
+   trabajo). Los secretos de producción están en la VM.
 
 ## Cierre del programa de mejora (2026-09-23)
 

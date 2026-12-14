@@ -13,7 +13,7 @@ se detuvieron. No se afirma una correlación de request ID con la captura.
 Causa reproducible en código: chatWithPortfolio usaba researchRequest con el
 presupuesto global de 15 s, mientras el LLM admite 45 s más trabajo de servicio.
 PortfolioChat convertía cualquier excepción en "Error de conexión.". La página
-no exportaba maxDuration y vercel.json tenía un patrón de páginas de 10 s. El
+no exportaba maxDuration y el hosting de entonces cortaba las páginas a 10 s. El
 presupuesto de 15 s ya existe antes del cambio #1084. Un rollback de #1084 no
 corrige ese presupuesto.
 
@@ -42,14 +42,13 @@ proveedor responda siempre. El presupuesto total solo evita cortar una respuesta
 válida antes de su ventana. Un backend que supera 55 s produce un aviso de
 reintento, no una respuesta inventada.
 
-## Fuentes actuales de límites gratuitos
+## Dónde está el límite ahora
 
-- https://vercel.com/docs/functions/configuring-functions/duration
-  Hobby con Fluid: máximo 300 s. Se elige 60 s, no se requiere plan Pro.
-- https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/maxDuration
-  Server Actions toman maxDuration de la página.
-- https://vercel.com/docs/fluid-compute
-  La configuración de código tiene prioridad sobre vercel.json.
+El corte de 10 s era del hosting de frontend ya retirado. En la VM Oracle el
+tope de esa página es el `maxDuration` que exporta el propio código Next.
+Referencia de Next.js:
+https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/maxDuration
+(las Server Actions toman `maxDuration` de la página).
 
 Pendiente: CI, auditoría, permiso de SHA, despliegue y comprobación de la
 configuración emitida por el build. No hay merge ni cambio de producción aquí.

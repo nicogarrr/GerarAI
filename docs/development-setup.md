@@ -2,7 +2,9 @@
 
 Fulfills: VAL-DOC-005 (document-development-setup)
 
-Esta guía detalla los pasos requeridos para configurar un entorno de desarrollo local completo para GerarAI, tanto para el frontend (Next.js) como para el backend (FastAPI + SQLAlchemy).
+Esta guía es el arranque local: clonar el repo y ejecutar el data-engine (FastAPI) y el frontend Next.js en la máquina de desarrollo. No despliega producción. La VM Oracle y `https://gerarai.duckdns.org` están en [oracle-setup.md](oracle-setup.md); el despliegue, las migraciones y las copias, en [deployment.md](deployment.md).
+
+En local, `docker-compose.yml` sigue levantando MinIO para documentos. En producción el almacén de objetos es Garage (`OBJECT_STORAGE_*`); MinIO no está en `docker-compose.prod.yml`.
 
 ---
 

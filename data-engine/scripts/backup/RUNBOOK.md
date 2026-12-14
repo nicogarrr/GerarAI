@@ -74,7 +74,14 @@ al arrancar.
 
 Copia el directorio **completo** fuera de la maquina (R2 u otro host) antes de
 considerarlo un backup: un backup en el mismo disco que se ha roto no es un
-backup. `scripts/backup.sh` sube a Cloudflare R2 si se define `RCLONE_REMOTE`.
+backup. Este runbook no sube el directorio: copialo tu. No uses
+`scripts/backup.sh`: sale con error y no sube nada.
+
+Este documento recupera un manifiesto de `backup_all` (volcado custom de
+Postgres mas archivo de objetos). No es el procedimiento de la VM Oracle.
+Ese esta en [docs/deployment.md](../../../docs/deployment.md): el volcado
+diario es SQL gzip de `scripts/ops/pg-daily-backup.sh`, y no hay un restore
+de objetos Garage validado en el repo.
 
 ## Paso 1 — Parar la app y decidir el alcance (2 min)
 
@@ -96,8 +103,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production stop backen
   arrancar esta **por detras** de ese head, el restore "funciona" y la app
   rompe en la primera peticion: restaura el backup y sube el codigo al commit
   del `git_commit` del manifiesto, o mas adelante.
-- **Ventana de mantenimiento** y a quien se avisa. El frontend en Vercel
- _apuntara_ al backend caido: pausa el aviso o acepta el 502.
+- **Ventana de mantenimiento** y a quien se avisa. El frontend en
+  `gerarai.duckdns.org` llamara al backend caido: pausa el aviso o acepta el 502.
 - **Si hay riesgo de volver atras.** Un restore sobre production NO es
   reversible salvo que hagas tu propio backup de los datos actuales ANTES del
   paso 4. Es strongly recomendable.

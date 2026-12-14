@@ -31,18 +31,25 @@ Principles: every figure carries provenance (official, inferred or unavailable),
 
 ## Stack and quick start
 
-Next.js 16 + React 19 frontend; FastAPI + SQLAlchemy + Alembic backend (`data-engine/`, Python 3.12); PostgreSQL as source of truth, Redis/Dramatiq workers, Qdrant vector index, Garage/MinIO object storage, Better Auth on MongoDB.
+Next.js 16 + React 19 frontend; FastAPI + SQLAlchemy + Alembic backend (`data-engine/`, Python 3.12); PostgreSQL as source of truth, Redis/Dramatiq workers, Qdrant vector index, Better Auth on MongoDB. Local Compose stores objects in MinIO. Production stores them in Garage on Nicolás's Oracle Cloud VM. Users open the Next.js app at [gerarai.duckdns.org](https://gerarai.duckdns.org).
+
+Local development is the API and the web on the host, not a production image. Maintained steps: [docs/development-setup.md](docs/development-setup.md). Production deploy: [docs/oracle-setup.md](docs/oracle-setup.md) and [docs/deployment.md](docs/deployment.md).
 
 ```bash
 git clone https://github.com/nicogarrr/GerarAI.git
 cd GerarAI
-cp docker.env.example .env        # fill in the keys you need
-docker compose up --build
-docker compose exec backend python -m alembic upgrade head
-docker compose exec backend python -m app.seed
+cp docker.env.example .env
+cp .env data-engine/.env
+# Replace BETTER_AUTH_SECRET and RESEARCH_AUTH_SECRET (32+ characters, same RESEARCH_AUTH_SECRET in both files).
+docker compose up -d mongodb postgres redis qdrant minio
+cd data-engine
+uv sync --frozen --extra test --extra dev --no-install-project
+source .venv/bin/activate
+python -m alembic upgrade head
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open <http://localhost:3000>. Configuration, data sources and licensing notes, testing gates and deployment are documented in the [Spanish README](README.md#configuración) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+In another terminal, from the repo root: `npm ci` then `npm run dev`. Open <http://localhost:3000>. The API defaults to SQLite (`DATABASE_URL` in `docker.env.example`) unless you point `data-engine/.env` at the Postgres container. `npm run dev` calls the API at `http://localhost:8000` unless `FMP_BACKEND_URL` is set.
 
 ## Declared limits
 

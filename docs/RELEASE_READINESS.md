@@ -197,13 +197,11 @@ Tras desplegar (a mano, 10 minutos, con tu usuario):
 Referencia completa: `.env.production.example` y `docker.env.example`. Ninguna
 se versiona con valor real.
 
-### Frontend Next.js (VM Oracle; Vercel como respaldo)
+### Frontend Next.js (VM Oracle, `https://gerarai.duckdns.org`)
 
 En producción las variables del frontend van en `.env.frontend.production` de la
 VM (runbook: `docs/frontend-oracle.md`). `FMP_BACKEND_URL` NO hace falta:
 `docker-compose.frontend.yml` la fuerza a `http://backend:8000` (red interna).
-Si se despliega la vía de respaldo en Vercel, las mismas variables van en el
-proyecto de Vercel.
 
 | Variable | Obligatoria | Nota |
 |---|---|---|
@@ -211,7 +209,7 @@ proyecto de Vercel.
 | `BETTER_AUTH_URL` | sí | URL pública de la app (`https://gerarai.duckdns.org` en la instalación actual) |
 | `MONGODB_URI` | sí | **nueva tras la rotación** de la contraseña de Atlas |
 | `RESEARCH_AUTH_SECRET` | sí | **el mismo valor que en el backend** (firma las llamadas al data-engine) |
-| `FMP_BACKEND_URL` | solo en la vía Vercel | URL pública del backend (`BACKEND_DOMAIN`); en la VM la fuerza el compose a `http://backend:8000` |
+| `FMP_BACKEND_URL` | no hace falta en la VM | el compose del frontend la fuerza a `http://backend:8000` |
 | `FINNHUB_API_KEY`, `FINNHUB_BASE_URL` | sí | clave **rotada** |
 | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL` | sí | nuevas desde la 0.9 |
 | `APP_ENV` | sí | `production` |
@@ -232,7 +230,7 @@ Producción usa `docker-compose.prod.yml` con `.env.production` en la VM
 | `REDIS_URL`, `QDRANT_URL` | sí | |
 | `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY` (acepta alias `MINIO_*`) | sí | en producción van a Garage (S3); claves por defecto rechazadas |
 | `GARAGE_RPC_SECRET`, `GARAGE_ACCESS_KEY`, `GARAGE_SECRET_KEY` | sí | almacenamiento Garage (genera con `openssl rand -hex`) |
-| `REDIS_PASSWORD` | recomendada | si Redis tiene contraseña |
+| `REDIS_PASSWORD` | sí | `docker-compose.prod.yml` no arranca Redis sin ella; solo letras y números |
 | `TELEGRAM_LINK_SECRET` | opcional | vinculación de cuentas de Telegram |
 | `COMPANIES_HOUSE_API_KEY`, `EIA_API_KEY` | opcionales | fuentes de datos adicionales |
 | `CORS_ORIGINS` | según uso | por defecto solo `localhost`; pon el dominio del frontend si el navegador llama directo al data-engine (Next lo llama desde el servidor con firma). `*` se rechaza |
@@ -256,7 +254,7 @@ Receta **local** (no producción): las mismas variables de ambos bloques en
 `docker-compose.prod.yml` con `.env.production` vía `./scripts/deploy.sh`
 (`docs/oracle-setup.md`).
 
-- [ ] Frontend VM: `docker compose -p gerarai-front -f docker-compose.frontend.yml --env-file .env.frontend.production up -d --build --wait` y verificación del runbook (`docs/frontend-oracle.md`). La vía de respaldo en Vercel no se redepliega salvo que se use.
+- [ ] Frontend VM: `docker compose -p gerarai-front -f docker-compose.frontend.yml --env-file .env.frontend.production up -d --build --wait` y verificación del runbook (`docs/frontend-oracle.md`). Los usuarios entran por `https://gerarai.duckdns.org`.
 - [ ] Backend VM: `.env.production` al día en la VM y `./scripts/deploy.sh` en verde (`docs/oracle-setup.md`).
 - [ ] El data-engine arranca sin errores de validación en los logs.
 
@@ -264,6 +262,6 @@ Receta **local** (no producción): las mismas variables de ambos bloques en
 
 - [ ] Confirmar el alcance y el commit exacto con Nico.
 - [ ] Revisar el changelog, CI y auditoría del commit elegido.
-- [ ] Verificar backup y restauración antes de cambiar producción.
+- [ ] Verificar la copia de Postgres (`scripts/ops/pg-daily-backup.sh`) antes de cambiar producción. No uses `scripts/backup.sh` ni `scripts/restore.sh`: salen con error. No hay un restore de objetos Garage validado en el repo (`docs/deployment.md`).
 - [ ] Avisar a Nico, desplegar y repetir el smoke de la sección 3.
 - [ ] Solo crear una nueva etiqueta o release cuando Nico lo pida.

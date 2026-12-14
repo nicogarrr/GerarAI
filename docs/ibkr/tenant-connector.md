@@ -20,7 +20,7 @@ Desconectar borra ciphertext, incrementa revisión y deshabilita siguientes impo
 
 Migración 0089 aditiva, backup previo y revisión obligatoria. Downgrade conserva tabla/historial cifrado; no elimina datos. La adopción create_all valida forma/tipos/nullable/unicidad. El integrador debe aplicar migración antes de activar nuevas rutas/jobs. No se configura la clave de cifrado ni se copia un token real desde esta PR.
 
-QA pendiente antes de afirmar E2E: cuenta audit con consulta real autorizada, comprobar import con informe IBKR vigente y scheduler activo, confirmar almacenamiento cifrado y unlink, evaluar latencia end-to-end y límites Vercel en requests de hasta 90 segundos. Tests locales y previews sintéticos no sustituyen esa validación.
+QA pendiente antes de afirmar E2E: cuenta audit con consulta real autorizada, comprobar import con informe IBKR vigente y scheduler activo, confirmar almacenamiento cifrado y unlink, evaluar latencia end-to-end en la VM Oracle (peticiones de hasta 90 segundos frente al `maxDuration` de la ruta Next). Tests locales no sustituyen esa validación.
 
 ## Investigación 27 octubre 2026
 

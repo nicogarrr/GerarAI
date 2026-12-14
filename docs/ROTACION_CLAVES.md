@@ -19,8 +19,8 @@ el valor afectado, sus consumidores y el reemplazo.
 
 | Elemento | Evidencia disponible | Que queda pendiente |
 |---|---|---|
-| Better Auth | Comparacion privada de tres asignaciones historicas de `docker.env.example` (`e7e5597b`) y `.env.bak` (`70098ea9`) con `BETTER_AUTH_SECRET` en la configuracion Production actual de Vercel: ninguna coincide. No se imprimieron valores ni se intentaron falsificar sesiones. | La configuracion de proyecto no acredita por si sola cada despliegue antiguo, Preview, copia local o consumidor externo. No se ha hecho rotacion en esta revision. |
-| Marketstack | `MARKETSTACK_API_KEY` no figura en las variables actuales del proyecto Vercel. Quitar una variable no revoca la clave del proveedor. | Revocacion en el proveedor sin acreditar. No hay login utilizable disponible; el intento de abrir el panel termino en timeout. No se ha reseteado ninguna clave. |
+| Better Auth | Comparacion privada de tres asignaciones historicas de `docker.env.example` (`e7e5597b`) y `.env.bak` (`70098ea9`) con `BETTER_AUTH_SECRET` en la configuracion Production del frontend de entonces (hosting ya retirado, no la VM Oracle): ninguna coincide. No se imprimieron valores ni se intentaron falsificar sesiones. | Esa configuracion no acredita la VM actual, ni cada despliegue antiguo, ni una copia local. No se ha hecho rotacion en esta revision. |
+| Marketstack | `MARKETSTACK_API_KEY` no figuraba en las variables de ese proyecto de frontend ya retirado. Quitar una variable no revoca la clave del proveedor. | Revocacion en el proveedor sin acreditar. No hay login utilizable disponible; el intento de abrir el panel termino en timeout. No se ha reseteado ninguna clave. |
 | MongoDB Atlas | La consola redirige a login; no hay sesion de administrador accesible en la comprobacion de hoy. | No se ha revisado Database Access ni Activity Feed ni cambiado usuarios. Una URI de conexion no sustituye el acceso al panel. |
 | Gemini y otros proveedores | El informe operativo del 28-oct indicaba tres claves historicas Gemini rechazadas y la contraseña historica Atlas rechazada; no encontro valores reales de Finnhub/FMP/Twelve Data/Alpha Vantage/Polygon en su barrido. | Es un informe previo, no una nueva prueba de validez ni un inventario exhaustivo reproducido el 29-oct. No presentar esos proveedores como exposiciones confirmadas sin recuperar evidencia concreta. |
 | Barrido gitleaks del historial completo (30-oct-2026) | 10.825 commits con reglas por defecto + reglas propias, valores redactados y solo comparados en privado (forma, longitud, entropia; ninguno probado contra el proveedor). Valores con forma de clave real, no marcadores: **Gemini/Google** 3 claves distintas (`RESUMEN_FINAL.md` e `INSTRUCCIONES_DESPLIEGUE.md` en `574df4ec`; `docker.env.example` en `e7e5597b`; `.env.bak` en `70098ea9`); **MongoDB Atlas** contrasena de usuario en la URI del cluster (`INSTRUCCIONES_DESPLIEGUE.md`, `574df4ec` y `97cf1049`); **Finnhub** (`.env.bak`, `docker.env.example`, `RESUMEN_FINAL.md`), **FMP**, **Twelve Data**, **Alpha Vantage**, **Marketstack** y **Better Auth** (`.env.bak` `70098ea9`, `docker.env.example` `e7e5597b`). **Polygon** solo aparece como marcador. Ningun valor real sigue en el arbol actual de `main`. | Corrige la fila anterior: Finnhub, FMP, Twelve Data, Alpha Vantage y Marketstack si tienen valores no ficticios en el historial. Validez sin comprobar (probar una clave filtrada contra el proveedor no se hizo). |
@@ -64,15 +64,14 @@ redespliega → comprueba que funciona → revoca la antigua.**
 2. Edita el usuario que aparece en la URI filtrada → *Edit Password* → genera una
    contraseña nueva (o crea un usuario nuevo y **borra** el antiguo).
 3. *Security → Network Access*: quita `0.0.0.0/0` si está; deja solo la IP de
-   la VM (y las de Vercel si usas la vía de respaldo).
+   la VM Oracle.
 4. Revisa *Project → Activity Feed* / logs de acceso por si hubo conexiones raras.
 5. No borres usuarios ni clusters por su nombre antiguo. Verifica consumidores,
    dependencias y backup; cualquier retirada requiere un plan propio.
 
 ### 2. Better Auth (`BETTER_AUTH_SECRET`)
 1. Si se confirma que el secreto activo esta expuesto, genera y guarda uno nuevo en el gestor de secretos.
-2. Ponlo en el frontend de producción (`.env.frontend.production` en la VM; en la
-   vía de respaldo, también en el proyecto de Vercel) y en tu `.env` local. **Efecto:** todas las sesiones abiertas
+2. Ponlo en el frontend de producción (`.env.frontend.production` en la VM) y en tu `.env` local. **Efecto:** todas las sesiones abiertas
    se invalidan y hay que volver a iniciar sesión. Es lo esperado.
 3. Si produccion usa otro valor, no invalides sesiones por rutina. Comprueba
    que el valor historico no sigue en despliegues accesibles u otros consumidores.
@@ -110,21 +109,19 @@ Si alguna de 6–9 ya no se usa en la app, basta con revocarla y no poner ningun
 
 ## 3. Dónde cambiar cada variable
 
-| Variable | Frontend prod (VM, `.env.frontend.production`) | Backend prod (VM, `.env.production`) | Respaldo Vercel | Local (`docker.env`) |
-|---|---|---|---|---|
-| `MONGODB_URI` | sí | sí (figura en `.env.production.example`) | sí | sí |
-| `BETTER_AUTH_SECRET` | sí | sí (figura en `.env.production.example`) | sí | sí |
-| `FINNHUB_API_KEY` | opcional (rutas Next en modo degradado) | sí | opcional | sí |
-| `ALPHA_VANTAGE_API_KEY` | opcional | — | opcional | sí |
-| `GEMINI_API_KEY`, `FMP_API_KEY` | — | sí, si están configuradas | — | sí |
+| Variable | Frontend prod (VM, `.env.frontend.production`) | Backend prod (VM, `.env.production`) | Local (`docker.env`) |
+|---|---|---|---|
+| `MONGODB_URI` | sí | sí (figura en `.env.production.example`) | sí |
+| `BETTER_AUTH_SECRET` | sí | sí (figura en `.env.production.example`) | sí |
+| `FINNHUB_API_KEY` | opcional (rutas Next en modo degradado) | sí | sí |
+| `ALPHA_VANTAGE_API_KEY` | opcional | — | sí |
+| `GEMINI_API_KEY`, `FMP_API_KEY` | — | sí, si están configuradas | sí |
 
 - **VM (producción):** edita `.env.frontend.production` (frontend) y
   `.env.production` (backend) en la VM. Frontend: `docker compose -p
   gerarai-front -f docker-compose.frontend.yml --env-file
   .env.frontend.production up -d` (rebuild solo si cambian `NEXT_PUBLIC_*`).
   Backend: `./scripts/deploy.sh` (`docs/oracle-setup.md`).
-- **Vercel (solo si se usa la vía de respaldo):** Project → *Settings → Environment Variables* (Production **y**
-  Preview) → guardar → *Deployments → Redeploy* del último de `main`.
 - **Render:** `render.yaml` es experimental y sin soporte; no es un destino de producción.
 - **Local (docker compose de desarrollo):** edita `docker.env` y `docker compose --env-file docker.env up -d`.
 - Comprueba: login en la web (Better Auth + Mongo), una ficha con cotización

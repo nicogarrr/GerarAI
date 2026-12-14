@@ -6,7 +6,7 @@ Candidato: el parche de esta PR, construido sobre ese control. Ambos builds con
 
 ## Qué se mide y qué NO
 
-Canario de **fallo controlado**, NO benchmark de Vercel. Mongo apunta a un puerto
+Canario de **fallo controlado**, no una medida del sitio en producción (`gerarai.duckdns.org`, VM Oracle). Mongo apunta a un puerto
 loopback sin servidor (`mongodb://127.0.0.1:27029/cava_perf_absent`). Ninguna cuenta,
 ningún dato de producción, ningún registro/login y ningún bypass E2E. Los secretos
 son aleatorios y efímeros. No se modificó configuración de producción.

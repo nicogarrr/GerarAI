@@ -1,5 +1,15 @@
 # Backup and Restore Runbook
 
+Produccion (VM Oracle): el procedimiento que hay que seguir esta en
+[deployment.md](deployment.md). Resumen: `scripts/ops/pg-daily-backup.sh` para
+Postgres, `scripts/mongo-backup.sh` para la auth, y no hay un backup ni un
+restore de objetos Garage validados en este repo. `scripts/backup.sh`,
+`scripts/restore.sh` y `scripts/verify-backup-restore.sh` salen con error.
+
+Los comandos PowerShell de abajo son el helper local de Windows
+(`scripts/backup.ps1` / `scripts/restore.ps1`) contra el compose de desarrollo,
+que aun tiene MinIO. No son el flujo de la VM y no restauran Garage.
+
 Create a PostgreSQL backup:
 
 ```powershell
@@ -18,15 +28,15 @@ Restore only during a maintenance window. The restore command requires an explic
 .\scripts\restore.ps1 -BackupPath .\backups\YYYYMMDD-HHMMSS -ConfirmRestore
 ```
 
-After restore, run `docker compose run --rm backend alembic upgrade head`, verify `/health/ready`, compare tenant/document/position counts with the backup manifest, open one stored document, and execute a read-only company snapshot. Production backups should be copied to encrypted storage outside the Docker host and tested with a quarterly restore drill.
+After that local restore, run `docker compose run --rm backend python -m alembic upgrade head`, verify `/health/ready`, compare tenant/document/position counts with the backup manifest, open one stored document, and execute a read-only company snapshot. That `python -m alembic` form is also what the production image runs (`data-engine/Dockerfile.prod` does not ship `uv`). Production copies and their limits are the Oracle section below and [deployment.md](deployment.md).
 
 ## Produccion personal (Linux / Oracle VM)
 
 **Obsoleto, no usar:** `scripts/backup.sh`, `scripts/restore.sh` y
 `scripts/verify-backup-restore.sh` son flujos legacy de volumen MinIO y hoy
 terminan con error explicito ANTES de tocar nada; no respaldan ni restauran
-Garage (ver `docs/MINIO_RETIREMENT.md`). Lo que sigue en esta seccion es el
-formato del flujo antiguo, conservado solo como referencia.
+Garage (ver `docs/MINIO_RETIREMENT.md`). Lo que sigue es el estado de los
+pilares que si estan en el repo, no un procedimiento del script retirado.
 
 Estado real de los pilares de backup (a 18-nov-2026):
 
@@ -71,28 +81,10 @@ desactiva a sabiendas. Limite honesto: el repo vigila la marca y su edad;
 ejecutar el drill de cada pilar en la VM y dejar la primera marca sigue
 siendo trabajo de instalacion, no algo que esta PR haya hecho.
 
-Referencia del flujo legacy (NO ejecutar): los equivalentes en bash eran
-`scripts/backup.sh` y `scripts/restore.sh` (contrato: Postgres `pg_dump -Fc`,
-snapshots de Qdrant, tar de MinIO y DuckDB, manifest por backup; restore
-exigia `--confirm-restore`).
-
-- `backup.sh --stop-storage` para backend, TODOS los workers (worker,
-  worker-thesis, worker-kpis, worker-alerts, worker-gdelt, worker-knowledge),
-  el scheduler y MinIO; sin eso el tar puede capturar un original a medias.
-- Antes de subir a R2 o purgar retencion, `backup.sh` recalcula los checksums
-  del manifest y aborta si no cuadran. `restore.sh` verifica esos mismos
-  checksums antes del primer `dropdb`: un artefacto corrupto no llega a tocar
-  los datos.
-- `backup.sh` sube a Cloudflare R2 si se define `RCLONE_REMOTE`. Guia completa
-  en `docs/oracle-setup.md`.
-
-## Retencion (flujo legacy, referencia)
-
-- Local (`backups/`): `backup.sh` conservaba los ultimos
-  `${BACKUP_RETENTION_COUNT:-8}` backups y borraba los mas antiguos solo tras
-  una ejecucion correcta (con `set -e`, un fallo no purga nada).
-- R2: la retencion la impone el lifecycle del bucket (regla de expiracion en
-  el dashboard de Cloudflare, p. ej. 30 dias); `rclone copy` nunca borra.
+Esos tres scripts de bash salen con error antes de leer un backup, parar un
+contenedor o subir nada a R2. No conservan retencion ni comprueban checksums:
+el proceso termina en la primera linea util. El procedimiento vigente de la
+VM esta en [deployment.md](deployment.md) y en las secciones de abajo.
 
 ## MongoDB Atlas (sesiones de Better Auth)
 

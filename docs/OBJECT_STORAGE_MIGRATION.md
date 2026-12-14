@@ -1,5 +1,8 @@
 # Migracion de almacenamiento de objetos: MinIO -> Garage
 
+Historico. En `docker-compose.prod.yml` el almacen de objetos es Garage y no
+hay servicio MinIO. Operar la VM de hoy: [deployment.md](deployment.md).
+
 MinIO esta archivado (abril 2026). Decision: [[cavaai-minio-garage]] (compilar MinIO ahora, migrar a Garage despues). Esto es la segunda parte. Coste: 0 EUR (Garage es AGPL, imagen `dxflrs/garage:v2.4.1`, publicada para arm64).
 
 ## Que cambia y que no
