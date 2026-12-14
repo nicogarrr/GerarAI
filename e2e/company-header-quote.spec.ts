@@ -22,7 +22,8 @@ test("cabecera de la ficha con precio, variación y gráfico técnico (desktop)"
   const strip = header(page).getByTestId('company-metric-strip');
   await expect(strip).toBeVisible();
   await expect(strip.getByText(/^334,20\sUS\$$/)).toBeVisible();
-  await expect(strip.getByText('N/D', { exact: true })).toBeVisible();
+  await expect(strip.getByText(/^334,22\sUS\$$/)).toBeVisible();
+  await expect(header(page).getByTestId('regular-change')).toContainText('8 sept 2026');
   // Cabecera limpia (Nico, 30-oct-2026): sin línea de procedencia ni «Más detalle».
   await expect(header(page).getByText('Fixture local · 17:00 (Madrid)', { exact: true })).toHaveCount(0);
   await expect(header(page).getByText('Más detalle', { exact: true })).toHaveCount(0);

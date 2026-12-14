@@ -23,7 +23,7 @@ const bundle = await build({
         },
         load(id) {
             if (id === '\0quote-i18n') return `import { createFormatters } from '@/lib/format';
-                const fmt = createFormatters('es'); const t = key => ({ 'research.headerQuote.liveUnavailable': 'Cotización en vivo no disponible', 'research.headerQuote.open': 'Apertura', 'research.headerQuote.high': 'Máximo', 'research.headerQuote.low': 'Mínimo', 'research.headerQuote.previousClose': 'Cierre anterior' }[key] ?? key);
+                const fmt = createFormatters('es'); const t = key => ({ 'research.headerQuote.liveUnavailable': 'Cotización en vivo no disponible', 'research.headerQuote.vsRegularClose': 'vs cierre regular', 'research.headerQuote.closeChangeLabel': 'Cierre 9 sept 2026', 'research.headerQuote.open': 'Apertura', 'research.headerQuote.high': 'Máximo', 'research.headerQuote.low': 'Mínimo', 'research.headerQuote.previousClose': 'Cierre anterior' }[key] ?? key);
                 export const useFormat = () => fmt; export const useLocale = () => 'es'; export const useT = () => t;`;
             if (id === '\0quote-chart') return 'export const CompanyTechnicalWorkspace = () => null;';
         },
@@ -41,7 +41,7 @@ await new Promise(resolve => server.once('listening', resolve));
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {}) });
 const measurements = [];
 try {
-    for (const width of [390, 1440]) for (const compact of [true, false]) for (const state of ['regular', 'negative', 'flat', 'closed', 'unavailable', 'delayed']) {
+    for (const width of [390, 1440]) for (const compact of [true, false]) for (const state of ['regular', 'negative', 'flat', 'closed', 'unavailable', 'delayed', 'post', 'missing-base']) {
         const page = await browser.newPage({ viewport: { width, height: 900 } });
         const errors = [];
         page.on('pageerror', error => { errors.push(error.message); console.error('PAGE ERROR', error.message); });
@@ -57,15 +57,31 @@ try {
         if (state === 'regular') await page.screenshot({ path: path.join(out, `${name}-loading.png`), fullPage: true });
         await page.evaluate((state) => window.resolveQuote({
             ticker: 'MSFT', fetched_at: 1788966000, source: 'fixture', status: 'available', price: 336.56, currency: 'USD',
+            listing_symbol: 'MSFT', previous_close_date: '2026-09-08', previous_close: 334.22, trading_date: '2026-09-09',
             timestamp: 1788966000, price_session: 'regular', session: 'regular', change: 2.34, change_percent: 0.70,
-            ...(state === 'negative' ? { change: -2.34, change_percent: -0.70 } : {}),
-            ...(state === 'flat' ? { change: 0, change_percent: 0 } : {}),
-            ...(state === 'closed' ? { session: 'cerrado', close_change: 2.34, close_change_percent: 0.70, close_change_date: '2026-09-08', close_change_previous_date: '2026-09-07' } : {}),
+            ...(state === 'negative' ? { price: 331.88, change: -2.34, change_percent: -0.70 } : {}),
+            ...(state === 'flat' ? { price: 334.22, change: 0, change_percent: 0 } : {}),
+            ...(state === 'closed' ? { session: 'cerrado', close_change: 2.34, close_change_percent: 0.70, close_change_date: '2026-09-09', close_change_previous_date: '2026-09-08' } : {}),
+            ...(state === 'post' || state === 'missing-base' ? {
+                session: 'post', price_session: 'post', trading_date: '2026-12-14', timestamp: 1797286080, fetched_at: 1797286080,
+                price: 428.82, regular_close: state === 'post' ? 428.19 : null, regular_close_date: '2026-12-14',
+                previous_close: 439.91, previous_close_date: '2026-12-11', change: 0.63, change_percent: 0.15,
+            } : {}),
             ...(state === 'unavailable' ? { status: 'unavailable', price: null } : {}),
             ...(state === 'delayed' ? { status: 'retrasado' } : {}),
         }), state);
         await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
         const after = await measure();
+        const status = await page.getByTestId('company-header-quote-status').innerText();
+        if (state === 'post') {
+            assert.match(status, /0,15/);
+            assert.match(status, /vs cierre regular/);
+            assert.match(status, /428,19/);
+            assert.match(status, /14 dic 2026/);
+            assert.doesNotMatch(status, /439,91/);
+        }
+        if (state === 'missing-base' || state === 'flat') assert.equal(status.trim(), '');
+        if (state === 'regular' || state === 'negative') assert.match(status, /334,22/);
         if (state === 'regular') await page.screenshot({ path: path.join(out, `${name}-loaded.png`), fullPage: true });
         measurements.push({ name, before, after, errors });
         await page.close();
@@ -77,7 +93,7 @@ try {
         assert.equal(after.quoteHeight, before.quoteHeight, `${name}: quote height changed`);
         assert.equal(after.linkY, before.linkY, `${name}: content below the quote moved`);
     }
-    console.log('PASS 390/1440 × compact/full × six quote states: stable quote and link with real app CSS');
+    console.log('PASS 390/1440 × compact/full × eight quote states: stable quote and link with real app CSS');
 } finally {
     await writeFile(path.join(out, 'measurements.json'), JSON.stringify(measurements, null, 2));
     await browser.close(); server.close();
