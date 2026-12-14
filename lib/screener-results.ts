@@ -11,9 +11,17 @@ export function formatScreenOperator(operator: string): string {
 /** Ranking is a metric value, often serialized Decimal, not an ordinal rank. */
 export function formatScreenRank(value: string | number | null, formula?: string | null, locale: Locale = DEFAULT_LOCALE): string {
   if (value === null || value === '' || !Number.isFinite(Number(value))) return naFor(locale);
-  return formula?.trim() === 'market_cap'
-    ? formatCompact(value, { maximumFractionDigits: 2 }, undefined, locale)
-    : formatNumber(value, { maximumFractionDigits: 4 }, undefined, locale);
+  if (formula?.trim() === 'market_cap') {
+    return formatCompact(value, { maximumFractionDigits: 2 }, undefined, locale);
+  }
+  // Ranking por una métrica ratio (margen de seguridad, márgenes, yield):
+  // mismo formato acotado que el criterio, nunca el decimal crudo del
+  // backend («-7,766» se lee como cifra imposible en la columna).
+  const metric = formula?.trim();
+  if (metric && metricUnit(metric) === 'ratio') {
+    return formatScreenCriterionValue(value, metric, locale);
+  }
+  return formatNumber(value, { maximumFractionDigits: 4 }, undefined, locale);
 }
 
 /** Valor real con el que la empresa cumple el criterio del filtro (Decimal serializado). */
@@ -39,6 +47,12 @@ export function formatScreenCriterionValue(
       || (metric !== null && metric !== undefined && /^(gross|operating|net|fcf)_margin(_5y)?$/.test(metric));
     if (bounded && Number(value) < -1) {
       return `≤ ${formatPercent(-1, { fromRatio: true, digits: 2 }, undefined, locale)}`;
+    }
+    // Margen de seguridad por encima de la banda 0,2x-5x (> +80 %, valor
+    // justo más de 5 veces el precio, p. ej. PRM +96 % a 27x): se acota a
+    // «≥ +80 %» en vez de publicar el extremo exacto como señal.
+    if (metric === 'margen_seguridad' && Number(value) > 0.8) {
+      return `≥ ${formatPercent(0.8, { fromRatio: true, digits: 2 }, undefined, locale)}`;
     }
     if (bounded && metric !== 'margen_seguridad' && Number(value) > 1) {
       return `≥ ${formatPercent(1, { fromRatio: true, digits: 2 }, undefined, locale)}`;
