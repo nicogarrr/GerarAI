@@ -125,3 +125,20 @@ describe('/screeners: recuperación del workspace', () => {
     expect(html).toMatch(/<button[^>]*type="button"[^>]*>(?:(?!<\/button>).)*Reintentar/s);
   });
 });
+
+describe('/screener?tab=filtros: puntuación transversal (pro_score P9)', () => {
+  it('pinta la puntuación con sus criterios y N/D cuando no puntúa', async () => {
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+      match_count: 2,
+      results: [
+        rowOf({ pro_score: { score_0_100: 72.4, coverage: 0.75, scored_criteria: 3, total_criteria: 4 } }),
+        rowOf({ company_id: 12, ticker: 'BBB', name: 'Beta', pro_score: { score_0_100: null, coverage: 0.25, scored_criteria: 1, total_criteria: 4 } }),
+      ],
+    }));
+    const html = await renderPage({ left: 'net_margin', operator: '>', right: '0.1' });
+    expect(html).toContain('Puntuación');
+    expect(html).toContain('72');
+    expect(html).toContain('3/4 criterios');
+    expect(html).not.toContain('1/4 criterios');
+  });
+});
