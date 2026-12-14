@@ -197,7 +197,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
               className="w-full scroll-mt-52 resize-y rounded-lg border border-gray-700 bg-surface-0 p-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400"
               rows={3} maxLength={280} disabled={busy} value={draft} onChange={event => setDraft(event.target.value)}
               placeholder={t('research.forum.prompt', { ticker })} />
-            <p id="forum-help" className="mt-1 text-xs leading-5 text-gray-400">{t('research.forum.help')}</p>
+            <p id="forum-help" className="mt-1 text-sm leading-6 text-gray-400">{t('research.forum.help')}</p>
             <div className="mt-3 flex flex-col gap-2">
               <label className="inline-flex min-h-11 items-center gap-2 text-sm text-gray-300">
                 <input type="checkbox" checked={attachThesis} disabled={busy}
@@ -213,7 +213,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
               </label>
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <span id="forum-counter" className="text-xs tabular-nums text-gray-400">{draft.length}/280</span>
+              <span id="forum-counter" className="text-sm tabular-nums text-gray-400">{draft.length}/280</span>
               <button type="submit" className={primary} disabled={busy || !username || !draft.trim()}>
                 {t(replying ? 'research.forum.sendReply' : 'ui.thesisCommunity.publish')}
               </button>
@@ -234,11 +234,36 @@ export function CompanyForum({ ticker, initial, username }: Props) {
         </button>
       </div>
       {feed && feed.posts.length === 0 && (
-        <EmptyState
-          className="px-5 py-6"
-          icon={MessageCircle}
-          title={t(parent ? 'research.forum.noReplies' : 'research.forum.empty', { ticker })}
-        />
+        <div>
+          <EmptyState
+            className="px-5 py-6"
+            icon={MessageCircle}
+            title={t(parent ? 'research.forum.noReplies' : 'research.forum.empty', { ticker })}
+          />
+          {/* Vacío accionable: el editor está arriba, pero en móvil queda
+              fuera de pantalla tras el estado vacío; este botón lleva a él
+              (o a elegir username, sin el cual no se puede publicar). */}
+          {!parent && (username ? (
+            <button
+              type="button"
+              className={`${primary} mt-3 w-full sm:w-auto`}
+              data-testid="forum-first-post-action"
+              disabled={busy}
+              onClick={() => editor.current?.focus()}
+            >
+              {t('research.forum.firstPostAction')}
+            </button>
+          ) : (
+            <Link
+              className={`${primary} mt-3 w-full sm:w-auto`}
+              data-testid="forum-first-post-action"
+              href="/settings/perfil"
+              prefetch={false}
+            >
+              {t('research.forum.chooseUsername')}
+            </Link>
+          ))}
+        </div>
       )}
       {feed && feed.posts.length > 0 && (
         <PostList ticker={ticker} posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}
