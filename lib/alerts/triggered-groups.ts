@@ -34,6 +34,67 @@ export function severityRank(severity: string): number {
   return SEVERITY_RANK[severity] ?? 2;
 }
 
+export type TriggeredDedupable = TriggeredGroupable & {
+  title: string;
+  sourceUrl: string | null;
+  eventForm: string | null;
+  eventDate: string | null;
+};
+
+/**
+ * Pliega las entregas duplicadas de un mismo hecho: la misma alerta
+ * repetida en la respuesta (mismo id) o el mismo documento disparado por
+ * dos reglas (mismo ticker, tipo, titular y URL fuente). Sin URL fuente no
+ * se fusiona nada por parecido: dos avisos de precio distintos del mismo
+ * valor no son un duplicado. Se conserva la primera, que es la que el
+ * motor ordena antes.
+ */
+export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[]): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const item of alerts) {
+    const keys = [`id:${item.id}`];
+    if (item.sourceUrl) {
+      keys.push([
+        'event',
+        item.ticker?.trim().toUpperCase() ?? '',
+        item.alert_type,
+        item.eventForm ?? '',
+        item.eventDate ?? '',
+        item.sourceUrl,
+      ].join('|'));
+    }
+    if (keys.some((key) => seen.has(key))) continue;
+    for (const key of keys) seen.add(key);
+    result.push(item);
+  }
+  return result;
+}
+
+/**
+ * La alerta que encabeza «Qué ha cambiado»: la disparada más reciente de
+ * las últimas 24 h o, si no hay ninguna en ese plazo, la última conocida.
+ * Un aviso con reloj adelantado no cuenta como disparado; sin
+ * triggeredAt no se afirma la hora del suceso ni entra en el recuento.
+ * Inicio usa esta misma elección para no repetir esa alerta en la tarjeta
+ * de Alertas de abajo.
+ */
+export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
+  alerts: T[],
+  nowMs: number,
+): { item: T | null; recentCount: number } {
+  const eligible = alerts.filter(({ triggeredAt }) => {
+    const at = Date.parse(triggeredAt ?? '');
+    return !Number.isFinite(at) || at <= nowMs;
+  });
+  const recent = eligible.filter(({ triggeredAt }) =>
+    Date.parse(triggeredAt ?? '') >= nowMs - 24 * 60 * 60 * 1000);
+  return {
+    item: recent[0] ?? eligible[0] ?? null,
+    recentCount: new Set(recent.map((entry) => entry.id)).size,
+  };
+}
+
 export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   alerts: T[],
 ): TriggeredGroup<T>[] {
