@@ -232,6 +232,8 @@ export interface InsiderOperationsSide {
     /** Acciones de filas sin importe: no entran al precio medio. */
     shares_without_value: number;
     rows_without_value: number;
+    /** Filas sin acciones: tampoco entran al precio medio (lo manda el motor). */
+    rows_without_shares?: number;
 }
 
 export interface InsiderOperationsInsider {
