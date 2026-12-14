@@ -104,6 +104,15 @@ export default function RadarGlobalView() {
                 </Button>
             </div>
             <span className="inline-flex"><InfoTip label={t('propicks.radar.search')}><p>{t('propicks.radar.liveNote')}</p></InfoTip></span>
+            {!result && !loading && !error && (
+                <p className="text-sm text-gray-400" role="status">{t('propicks.radar.idleHint')}</p>
+            )}
+            {loading && (
+                <p className="flex items-center gap-2 text-sm text-gray-300" role="status" aria-busy="true">
+                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />
+                    {t('propicks.radar.liveNote')}
+                </p>
+            )}
             {error && (
                 <Card className="border-amber-800 bg-amber-950/40 p-4">
                     <p className="text-sm text-amber-200" role="alert">{error}</p>
