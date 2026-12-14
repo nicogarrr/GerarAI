@@ -50,7 +50,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
-import { dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, triageTriggeredView } from '@/lib/alerts/triggered-groups';
+import { dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, isActionable, triageTriggeredView } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
@@ -399,7 +399,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [showAllTriggered, setShowAllTriggered] = useState(false);
     // El servidor ya ha aplicado identidad y filtro a la página. El triaje
     // local solo se utiliza en una copia antigua o sin el nuevo contrato.
-    const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(triggered);
+    // Una muestra o copia antigua tampoco debe abrir el historial entre
+    // dos lecturas ni tras un fallo. No inferir un cero de esas muestras.
+    const previewOnly = !page && (pageBusy || inboxError || showingCache);
+    const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(previewOnly ? triggered.filter(isActionable) : triggered);
+    const showInbox = !loading && (page !== null || distinctTriggered.length > 0);
     const triggeredView = page
         ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
         : triageTriggeredView(distinctTriggered, showAllTriggered);
@@ -569,7 +573,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             if (failed) failedPage.current = { offset: 0, priorityOnly: true };
             setShowAllTriggered(false);
             setCachedAt(null);
-            if (userId) {
+            if (userId && !failed) {
                 // Solo el dato real y fresco se guarda; un fallo nunca pisa
                 // el último dato bueno.
                 const snapshot: CachedAlertsOverview = {
@@ -641,7 +645,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             }
             // Tras actuar ya no se puede afirmar el total anterior. Nunca
             // restar uno a mano: otra copia del hecho puede seguir abierta.
-            if (afterMutation) acceptPage(null);
+            if (afterMutation) {
+                setTriggered([]);
+                acceptPage(null);
+            }
             failedPage.current = { offset, priorityOnly };
             setInboxError(true);
         } finally {
@@ -654,8 +661,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
 
     useEffect(() => {
         const refresh = () => {
-            if (page && !loading && !refreshInFlight.current && triaging === null && !loadError) {
-                void loadPage(page.offset, page.priorityOnly);
+            // Si el último cambio se guardó pero falló su lectura, la página
+            // anterior ya no es válida. Reintentar solo la GET al reconectar.
+            const target = page ?? failedPage.current;
+            if (target && !loading && !refreshInFlight.current && triaging === null && !loadError) {
+                void loadPage(target.offset, target.priorityOnly);
             }
         };
         window.addEventListener(ALERT_INBOX_REFRESH, refresh);
@@ -1456,7 +1466,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 qué ha saltado no debería bajar toda la lista. Ronda A12. */}
             {!loading && pageBusy && !page && !inboxError ? (
                 <p role="status" className="mb-2 text-sm text-gray-400">
-                    {ti('alerts.triggered.previewBusy')}
+                    {ti(distinctTriggered.length ? 'alerts.triggered.previewBusy' : 'alerts.triggered.loadingReview')}
                 </p>
             ) : null}
             {!loading && inboxError ? (
@@ -1472,7 +1482,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     </Button>
                 </div>
             ) : null}
-            {!loading && triggered.length > 0 ? (
+            {showInbox ? (
                 <div className="mb-6" id="disparadas" aria-busy={pageBusy}>
                     {channelsNotice ? <div className="mb-3">{channelsNotice}</div> : null}
                     <h3 className="flex flex-wrap items-center gap-1 text-base font-semibold text-gray-100">
@@ -1487,7 +1497,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         ) : null}
                     </h3>
                     {page ? (
-                        <AlertInboxPager page={page} busy={pageBusy || triaging !== null}
+                        <AlertInboxPager page={page} busy={pageBusy || triaging !== null} stale={inboxError || !!loadError}
                             onChange={(offset, priorityOnly) => void loadPage(offset, priorityOnly)} />
                     ) : pageBusy ? null : (() => {
                         const openItems = distinctTriggered.filter((item) => item.status === 'open');
@@ -1721,7 +1731,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             onBulkDelete: (targets) => setConfirmBulk(targets),
                         }}
                         busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
-                        channelsNotice={!loading && triggered.length > 0 ? null : channelsNotice}
+                        channelsNotice={showInbox ? null : channelsNotice}
                     />
                 </div>
             )}

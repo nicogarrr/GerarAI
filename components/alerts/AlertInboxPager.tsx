@@ -14,40 +14,48 @@ const LABELS = {
 
 const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-50 aria-pressed:border-teal-400 aria-pressed:bg-teal-950/50 aria-pressed:text-teal-200';
 
-export default function AlertInboxPager({ page, busy, onChange }: {
+export default function AlertInboxPager({ page, busy, stale, onChange }: {
     page: AlertInboxMeta;
     busy: boolean;
+    stale: boolean;
     onChange: (offset: number, priorityOnly: boolean) => void;
 }) {
     const t = useT();
     const { formatNumber } = useFormat();
     const { offset, limit, priorityOnly, total, openCount } = page;
     const pending = actionableCount(openCount);
-    const review = t('alerts.triggered.actionableCount', { count: formatNumber(pending) });
-    const all = t('alerts.triggered.allCount', { count: formatNumber(total) });
+    const review = pending === 1
+        ? t('alerts.triggered.actionableOne')
+        : t('alerts.triggered.actionableCount', { count: formatNumber(pending) });
+    const history = priorityOnly
+        ? t('alerts.triggered.showHistory')
+        : t('alerts.triggered.allCount', { count: formatNumber(total) });
     const size = inboxSize(page);
     const end = Math.min(offset + limit, size);
     return <>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            {pending > 0 && pending < total ? (
-                <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+                {priorityOnly && pending === 0 ? (
+                    stale ? null : <span role="status" className="font-medium text-teal-200">
+                        {t('alerts.triggered.reviewEmpty')}
+                    </span>
+                ) : priorityOnly && pending === total ? (
+                    <span className="font-medium text-teal-200">{review}</span>
+                ) : (
                     <button className={button} type="button" disabled={busy}
                         title={busy ? t('alerts.triggered.busyReason') : undefined}
                         aria-pressed={priorityOnly} onClick={() => !priorityOnly && onChange(0, true)}>
                         {review}
                     </button>
+                )}
+                {!priorityOnly || pending < total ? (
                     <button className={button} type="button" disabled={busy}
                         title={busy ? t('alerts.triggered.busyReason') : undefined}
                         aria-pressed={!priorityOnly} onClick={() => priorityOnly && onChange(0, false)}>
-                        {all}
+                        {history}
                     </button>
-                </div>
-            ) : (
-                <div className="flex flex-wrap gap-2 text-sm tabular-nums">
-                    <span className="font-medium text-teal-200">{review}</span>
-                    {pending === 0 ? <span className="text-gray-300">{all}</span> : null}
-                </div>
-            )}
+                ) : null}
+            </div>
             {size > limit ? (
                 <nav className="flex flex-wrap items-center gap-2" aria-label={t('alerts.triggered.title')}>
                     <span className="text-sm tabular-nums text-gray-300" aria-live="polite">
@@ -69,7 +77,7 @@ export default function AlertInboxPager({ page, busy, onChange }: {
                 </nav>
             ) : null}
         </div>
-        {openCount.open > 0 ? (
+        {!priorityOnly && openCount.open > 0 ? (
             <p className="mt-2 text-sm tabular-nums text-gray-400" data-testid="triggered-severity-summary">
                 {t('alerts.triggered.globalSummary', {
                     count: formatNumber(openCount.open),

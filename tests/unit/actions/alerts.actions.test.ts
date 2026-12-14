@@ -272,6 +272,23 @@ describe('getRecentTriggeredAlerts', () => {
         expect(researchRequest).toHaveBeenCalledTimes(1);
     });
 
+    it('un motor anterior puede abrir el historial al agotarse la prioridad: respeta la selección del usuario', async () => {
+        const previous = {
+            ...response, items: [row], total: 1, offset: 0, priority_only: false,
+            open_count: { open: 1, critical: 0, high: 0, medium: 0, low: 0, info: 1 },
+        };
+        researchRequest.mockResolvedValue(previous);
+        expect(await getAlertInbox(15, true)).toEqual({
+            recent: [],
+            page: { offset: 0, limit: 15, total: 1, priorityOnly: true, openCount: previous.open_count },
+        });
+        expect((await getAlertInbox(0, false)).recent).toHaveLength(1);
+        researchRequest.mockResolvedValue({ ...previous, open_count: { open: 1, high: 1 } });
+        await expect(getAlertInbox()).rejects.toThrow();
+        researchRequest.mockResolvedValue(response);
+        await expect(getAlertInbox(30, false)).rejects.toThrow();
+    });
+
     it('solo un motor anterior con 404 permite la muestra sin resumen, no una denegación', async () => {
         researchRequest.mockRejectedValueOnce(new AppError('unknown', 'RESEARCH_API_ERROR', 404)).mockResolvedValueOnce([row]);
         const fallback = await getAlertInbox();
