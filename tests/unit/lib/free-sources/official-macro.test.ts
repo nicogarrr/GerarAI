@@ -9,6 +9,8 @@ const env = {
 const today = '2026-12-14';
 const ecb = { id: 'tipo_bce_mro', fuente: 'BCE', unidad: '%', tipo: 'cambio', periodo: '2026-09-16', estado: 'ok', valor: 2.65, consultado_en: '2026-12-13T23:00:00+00:00' };
 const ea = { id: 'paro_area_euro', fuente: 'Eurostat', dataset: 'une_rt_m', geo: 'EA21', periodo: '2026-10', estado: 'ok', valor: 6.6, actualizado: '2026-12-02', consultado_en: '2026-12-13T23:01:00+00:00' };
+const bisUs = { id: 'tipo_oficial_eeuu_bis', fuente: 'BIS', dataset: 'WS_CBPOL', geo: 'US', unidad: '%', periodo: '2026-12-08', estado: 'ok', valor: 3.875, consultado_en: '2026-12-13T23:02:00+00:00' };
+const debtEs = { id: 'deuda_publica_espana_fmi', fuente: 'FMI (WEO) vía DBnomics', dataset: 'WEO:2026-10', geo: 'ESP', unidad: '% del PIB', periodo: '2025', estado: 'ok', valor: 100.5, consultado_en: '2026-12-13T23:03:00+00:00' };
 
 describe('official macro rollout', () => {
     it('both sources are opt-in behind the master switch and only for medium/long horizons', () => {
@@ -18,6 +20,26 @@ describe('official macro rollout', () => {
         for (const horizon of ['intradia', 'corto', null, undefined, 'bad']) expect(officialMacroProviders(horizon, env)).toEqual([]);
         expect(officialMacroProviders('medio', { ...env, FREE_SOURCES_ECB_MRO_ENABLED: 'true' })).toEqual(['eurostat']);
         expect(officialMacroProviders('largo', env)).toEqual(['ecb', 'eurostat']);
+        const all = { ...env, FREE_SOURCES_BIS_POLICY_RATES_ENABLED: '1', FREE_SOURCES_DBNOMICS_IMF_ENABLED: '1' };
+        expect(officialMacroProviders('largo', all)).toEqual(['ecb', 'eurostat', 'bis', 'dbnomics']);
+        expect(officialMacroProviders('corto', all)).toEqual([]);
+        expect(officialMacroProviders('medio', { ...all, FREE_SOURCES_BIS_POLICY_RATES_ENABLED: 'true' }))
+            .toEqual(['ecb', 'eurostat', 'dbnomics']);
+    });
+    it('BIS and DBnomics/IMF rows keep attribution, contract and closed-year rules', () => {
+        expect(OFFICIAL_MACRO_PROVIDERS.bis.attribution).toContain('Bank for International Settlements');
+        expect(OFFICIAL_MACRO_PROVIDERS.dbnomics.attribution).toContain('International Monetary Fund');
+        expect(officialMacroRows('bis', { indicators: [bisUs] }, today)[0])
+            .toMatchObject({ status: 'ready', value: 3.875, observed: '2026-12-08', observedKind: 'date' });
+        expect(officialMacroRows('dbnomics', { indicators: [debtEs] }, today)[0])
+            .toMatchObject({ status: 'ready', value: 100.5, observed: '2025', observedKind: 'year' });
+        for (const patch of [{ geo: 'GB' }, { dataset: 'WS_EER' }, { periodo: '2026-12-15' }, { valor: 99 }]) {
+            expect(officialMacroRows('bis', { indicators: [{ ...bisUs, ...patch }] }, today)[0].value).toBeNull();
+        }
+        // WEO current-year estimate / projection and non-WEO dataset never show.
+        for (const patch of [{ periodo: '2026' }, { periodo: '2027' }, { dataset: 'IFS:2026-10' }, { geo: 'DEU' }, { valor: -1 }]) {
+            expect(officialMacroRows('dbnomics', { indicators: [{ ...debtEs, ...patch }] }, today)[0].value).toBeNull();
+        }
     });
     it('keeps ECB attribution and effective change versus observed/updated/fetched dates separate', () => {
         expect(OFFICIAL_MACRO_PROVIDERS.ecb.attribution).toBe('Source: ECB statistics');
