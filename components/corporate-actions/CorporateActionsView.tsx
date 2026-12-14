@@ -75,13 +75,22 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
     const ti = useT();
     const f = useFormat();
     const [applyingId, setApplyingId] = useState<number | null>(null);
+    // Por defecto solo mi cartera: los eventos de empresas sin posición
+    // (no_position) eran ruido (201 ajenos en la auditoría 6041149c). Con
+    // ?ticker= explícito se respeta esa empresa aunque no haya posición.
+    const [onlyMine, setOnlyMine] = useState(true);
 
     // Filtro por empresa al llegar desde la ficha (?ticker=): se aplica a la
     // lista inicial Y a cada refetch, o la tabla volveria a mostrar todas las
     // empresas tras aplicar una accion.
     const matchesTicker = (record: DataRecord): boolean =>
         !ticker || String(record.ticker ?? '').toUpperCase() === ticker;
-    const visibleActions = initialActions.filter(matchesTicker);
+    const matchesScope = (record: DataRecord): boolean =>
+        matchesTicker(record) && (!onlyMine || Boolean(ticker) || record.no_position !== true);
+    const visibleActions = initialActions.filter(matchesScope);
+    const hiddenForeign = onlyMine && !ticker
+        ? initialActions.filter((record) => record.no_position === true).length
+        : 0;
 
     const handleApply = async (record: DataRecord, replace: ReplaceRecord) => {
         const actionId = recordActionId(record);
@@ -107,13 +116,29 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
 
     return (
         <div className="[&_a.font-mono]:inline-flex [&_a.font-mono]:min-h-11 [&_a.font-mono]:min-w-11 [&_a.font-mono]:items-center">
+        {!ticker ? (
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-300">
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                    <input
+                        checked={onlyMine}
+                        className="size-4 accent-teal-400"
+                        onChange={(event) => setOnlyMine(event.target.checked)}
+                        type="checkbox"
+                    />
+                    {ti('corporateActions.filter.onlyMine')}
+                </label>
+                {hiddenForeign > 0 ? (
+                    <span className="text-gray-500">{ti('corporateActions.filter.hiddenForeign', { n: hiddenForeign })}</span>
+                ) : null}
+            </div>
+        ) : null}
         <RecordList
             title={ti('corporateActions.view.title')}
             titleAs="h2"
             // La página ya muestra título, descripción y recuento: no se repiten en la tarjeta.
             hideTitle
             records={visibleActions}
-            fetchRecords={async () => (await getCorporateActions()).filter(matchesTicker)}
+            fetchRecords={async () => (await getCorporateActions()).filter(matchesScope)}
             // Columnas que sí sirve GET /api/corporate-actions
             // (corporate_actions._payload). `status` no está en ese payload:
             // la columna se pintaba siempre a «—».
@@ -130,7 +155,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                 description: (value, record) => dividendDescription(ti, f, record, value),
                 ratio: (value) => f.formatNumber(value as number | string | null, { maximumFractionDigits: 4 }),
             }}
-            emptyMessage={emptyMessage ?? (ticker ? ti('corporateActions.emptyForTicker', { ticker }) : ti('corporateActions.empty'))}
+            emptyMessage={hiddenForeign > 0 && visibleActions.length === 0 ? ti('corporateActions.filter.emptyMine') : emptyMessage ?? (ticker ? ti('corporateActions.emptyForTicker', { ticker }) : ti('corporateActions.empty'))}
             pageSize={25}
             paginationLabel={ti('corporateActions.paginationLabel')}
             linkColumns={{ ticker: (record) => researchHrefFor(record) }}
