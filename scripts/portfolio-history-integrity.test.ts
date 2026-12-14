@@ -48,8 +48,13 @@ test('rebuild boundary: la serie visible empieza en la base nueva y se marca el 
  const v3=10000*Math.pow(1.01,2);
  const after=[row('04',{total_value_base:v3*1.01,daily_return:0.01,cumulative_twr:0.01}),row('05',{total_value_base:v3*1.01*1.01,daily_return:0.01,cumulative_twr:1.01*1.01-1})];
  const result=verifiedPortfolioHistory([...rebuilt,base,...after],'EUR');
- assert.deepEqual(result?.dates,['2026-10-04','2026-10-05']);
+ // La base real sí aporta una valoración, nunca un retorno artificial.
+ assert.deepEqual(result?.dates,['2026-10-03','2026-10-04','2026-10-05']);
+ assert.deepEqual(result?.daily_returns,[0.01,0.01]);
  assert.equal(result?.rebuild_reset_date,'2026-10-03');
+ // Un corte posterior no pierde ni duplica la base del tramo ya cerrado.
+ const partial=row('06',{pricing_coverage:0.5});
+ assert.deepEqual(verifiedPortfolioHistory([...rebuilt,base,...after,partial],'EUR'),result);
 });
 test('sin reconstrucción no hay corte marcado; un hueco posterior lo anula',()=>{
  assert.equal(verifiedPortfolioHistory([row('01'),row('02')],'EUR')?.rebuild_reset_date,null);

@@ -16,9 +16,11 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
     // (p. ej. la foto de hoy sin cobertura total): el gráfico muestra ese
     // tramo con su fecha de fin real en vez de quedarse vacío, sin puentear
     // el hueco ni inventar el tramo que falta.
-    let closed: { rows: PortfolioSnapshotPoint[]; rebuildReset: string | null } | null = null;
+    // TypeScript no sigue las asignaciones a una variable local dentro de
+    // closeSegment. Guardar juntos el tramo y su fecha en una referencia.
+    const previous: { closed?: { rows: PortfolioSnapshotPoint[]; rebuildReset: string | null } } = {};
     const closeSegment = () => {
-        if (valid.length >= 2 && valid.at(-1)?.daily_return !== null) closed = { rows: valid, rebuildReset };
+        if (valid.length >= 2 && valid.at(-1)?.daily_return !== null) previous.closed = { rows: valid, rebuildReset };
         valid = [];
     };
     // Corte por reconstrucción: fecha de la base nueva cuando la serie visible
@@ -76,6 +78,7 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
     // base + foto con retorno cuadrado, o dos fotos con retorno. Si el
     // tramo final no llega, vale el último tramo verificado cerrado.
     if (valid.length < 2 || valid.at(-1)?.daily_return === null) {
+        const { closed } = previous;
         if (!closed) return undefined;
         valid = closed.rows;
         rebuildReset = closed.rebuildReset;
