@@ -44,6 +44,18 @@ describe('fuentes gratuitas por horizonte', () => {
         expect(freeIndicatorsForHorizon(indicators, 'largo')).toHaveLength(2);
     });
 
+    it('P4: ESEF catalogada sin servir y BCE/Eurostat cableados tras flag propio', () => {
+        const byId = new Map(FREE_SOURCES.map((source) => [source.id, source]));
+        expect(byId.get('esef')).toMatchObject({ horizons: ['medio', 'largo'], wired: false, keyless: true });
+        expect(byId.get('esef')?.license).toContain('no se sirve');
+        expect(byId.get('dbnomics')?.wired).toBe(false);
+        expect(byId.get('bis')?.wired).toBe(false);
+        expect(byId.get('ecb-data')?.wired).toBe(true);
+        expect(byId.get('eurostat')?.wired).toBe(true);
+        // Cableado no crea indicadores nuevos en el fan-out por plazo.
+        expect(freeIndicatorsForHorizon([], 'largo')).toEqual([]);
+    });
+
     it('el flag nace apagado', () => {
         expect(freeSourcesEnabled({})).toBe(false);
         expect(freeSourcesEnabled({ FREE_SOURCES_ENABLED: '1' })).toBe(true);
