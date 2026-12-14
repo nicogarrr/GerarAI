@@ -187,7 +187,7 @@ def test_compose_dedicated_queues_and_fixed_connection_pool():
     assert kpi["environment"]["dramatiq_delay_queue_prefetch"] == "1"
     assert kpi["environment"]["KPI_QUEUE_MAX_PENDING"] == "${KPI_QUEUE_MAX_PENDING:-100}"
     assert kpi["deploy"]["resources"]["limits"] == {"cpus": "0.40", "memory": "1G"}
-    assert kpi["healthcheck"]["test"] == ["CMD-SHELL", "python -m app.workers.kpi_consumer_health"]
+    assert kpi["healthcheck"]["test"] == ["CMD-SHELL", "python -m app.workers.consumer_health kpis"]
     # Runtime SQLAlchemy defaults remain 5 + 10, no larger database pool.
     from app.core.database import engine
 
