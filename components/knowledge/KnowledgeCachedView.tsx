@@ -117,7 +117,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
           { label: t('knowledge.stats.pendingApproval'), value: snapshot.proposedTotal },
         ].map((stat) => (
           <div className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-4" key={stat.label}>
-            <div className="text-xs font-semibold uppercase leading-tight tracking-wide text-gray-500">{stat.label}</div>
+            <div className="text-sm font-semibold uppercase leading-tight tracking-wide text-gray-400">{stat.label}</div>
             <div className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:mt-2 sm:text-2xl">{formatNumber(Number(stat.value), { maximumFractionDigits: 0 }, undefined, locale)}</div>
           </div>
         ))}
@@ -147,7 +147,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
             {snapshot.documents.map((document) => (
               <article className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1/90 p-4 break-words" key={document.id}>
                 <p className="min-w-0 font-medium text-gray-200">{document.title}</p>
-                <div className="mt-1 text-xs text-gray-500">
+                <div className="mt-1 text-sm text-gray-400">
                   {document.author ?? t('knowledge.unknownAuthor')}
                   {document.publication_date && formatDate(document.publication_date, undefined, '', locale)
                     ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}`
@@ -183,7 +183,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
               <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
                 <span>
                   <span className="font-medium text-gray-200">{collection.name}</span>
-                  <span className="ml-2 text-xs text-gray-500">· {collection.count === 1 ? t('knowledge.documentsCount.one', { count: collection.count }) : t('knowledge.documentsCount.other', { count: collection.count })}</span>
+                  <span className="ml-2 text-sm text-gray-400">· {collection.count === 1 ? t('knowledge.documentsCount.one', { count: collection.count }) : t('knowledge.documentsCount.other', { count: collection.count })}</span>
                 </span>
               </li>
             ))}
@@ -206,7 +206,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
                   <Badge variant="outline" className={statusTone(principle.status)}>{label(principle.status, t)}</Badge>
                   <Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge>
                   {principle.version !== null || principle.confidence !== null ? (
-                    <span className="text-xs text-gray-500">
+                    <span className="text-sm text-gray-400">
                       {t('knowledge.versionConfidence', {
                         version: principle.version === null ? t('common.na') : formatNumber(Number(principle.version), { maximumFractionDigits: 0 }, undefined, locale),
                         confidence: principle.confidence === null ? t('common.na') : formatPercent(Number(principle.confidence), { digits: 0 }, undefined, locale),
@@ -215,7 +215,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
                   ) : null}
                 </div>
                 <h3 className="mt-3 font-semibold leading-6 text-gray-100">{principle.principle}</h3>
-                <div className="mt-3 text-xs text-gray-500">
+                <div className="mt-3 text-sm text-gray-400">
                   {documentNames.get(principle.knowledge_document_id) ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })}
                   {principle.page_number === null || principle.page_number === undefined
                     ? ''
