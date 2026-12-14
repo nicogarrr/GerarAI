@@ -22,9 +22,11 @@ export function OecdIndicatorRow({ item, ti = esT, valueLabel }: {
                     </span>
                 )}
             </div>
-            {hasValue && item.periodo ? (
-                <p className="text-xs text-gray-400">{ti('calendar.macro.oecdUnit')} · {ti('calendar.macro.oecdPeriod', { period: item.periodo })}</p>
-            ) : null}
+            <p className="text-xs text-gray-400">
+                {ti('calendar.macro.oecdTitle')} · {ti('calendar.macro.oecdUnit')}
+                {hasValue && item.periodo ? <> · {ti('calendar.macro.oecdPeriod', { period: item.periodo })}</> : null}
+                {' · '}{ti('calendar.macro.oecdSource')}
+            </p>
         </li>
     );
 }
@@ -58,7 +60,7 @@ export function OecdSection({ data, ti = esT, formatValue }: {
                 ) : null}
             </CalendarSectionHeading>
             {visible.length === 0 ? (
-                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.oecdNoValue') : ti('calendar.macro.oecdUnavailable')}</p>
+                <p role="status" className="mt-1 text-sm text-gray-400">{ti('calendar.macro.oecdSource')} · {missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.oecdNoValue') : ti('calendar.macro.oecdUnavailable')}</p>
             ) : (
                 <ul className="mt-3 divide-y divide-gray-800 rounded-xl border border-gray-800">
                     {visible.map((item) => (
