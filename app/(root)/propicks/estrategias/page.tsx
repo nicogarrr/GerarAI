@@ -42,6 +42,17 @@ export default async function EstrategiasPage() {
                 Estrategia del lateral. Sin nota interna de cobertura:
                 lo que no está verificado no se le cuenta al usuario. */}
             <HubChildren hubHref="/propicks/estrategias" />
+            {/* El error de carga va ANTES de objetivos: debajo del panel
+                quedaba bajo el pliegue y la página parecía solo vacía. */}
+            {failed ? (
+                <div data-testid="audit-error">
+                    <DegradedState
+                        title={t('propicks.audit.loadError')}
+                        description={t('propicks.audit.loadErrorHint')}
+                        retryLabel={t('common.actions.retry')}
+                    />
+                </div>
+            ) : null}
             {/* Objetivos financieros: tu plan antes que las estrategias
                 auditadas. Vivían en Comunidad, donde no pintaban nada;
                 el buscador los encuentra como «Objetivos financieros»
@@ -83,15 +94,7 @@ export default async function EstrategiasPage() {
                     </div>
                 </section>
             ) : null}
-            {failed ? (
-                <div data-testid="audit-error">
-                    <DegradedState
-                        title={t('propicks.audit.loadError')}
-                        description={t('propicks.audit.loadErrorHint')}
-                        retryLabel={t('common.actions.retry')}
-                    />
-                </div>
-            ) : audits.length === 0 ? (
+            {failed ? null : audits.length === 0 ? (
                 <p className="text-sm" data-testid="audit-empty">{t('propicks.audit.empty')}</p>
             ) : (
                 audits.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)
