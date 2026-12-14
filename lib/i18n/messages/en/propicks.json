@@ -38,7 +38,11 @@
     "colReturn": "Annual return",
     "colVol": "Volatility",
     "colDd": "Worst drawdown",
-    "colConsistency": "Positive months"
+    "colConsistency": "Positive months",
+    "colDeltaBenchmark": "Vs benchmark",
+    "colTurnover": "Turnover",
+    "turnoverValue": "{v}×/yr",
+    "segmentStability": "Segment stability: {pct} of {segments} segments positive (worst segment Sharpe {worst})."
   },
   "follow": "Follow",
   "followed": "Following",
