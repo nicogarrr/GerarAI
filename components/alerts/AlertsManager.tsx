@@ -387,8 +387,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [overviewSettled, setOverviewSettled] = useState(false);
     const [triggered, setTriggered] = useState<TriggeredAlertDelivery[]>([]);
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
-     *  formulario. Se carga al abrir un diálogo, no al montar: la lista no lo
-     *  necesita y el panel de abajo ya lo pide por su cuenta. */
+     *  formulario y para el aviso de canales de la lista. Se carga al montar
+     *  compartiendo la GET en vuelo del panel de abajo (fetchDeliveryChannels
+     *  deduplica) y se relee en cada apertura de diálogo: el aviso decía
+     *  siempre «Canales: En la app» aunque hubiera correo/push activos, y no
+     *  decía nada cuando no había ningún canal externo (2026-12-14). */
     const [channelCheck, setChannelCheck] = useState(0);
     const [channelResult, setChannelResult] = useState<{
         check: number;
@@ -590,7 +593,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     }, [editError]);
 
     useEffect(() => {
-        if (showingCache || (!open && editing === null)) return;
+        if (showingCache) return;
         // Every opening observes the current GET, even if it was started by
         // another dialog. Cleaning up one observer cannot strand the next.
         let finished = false;
@@ -607,7 +610,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         }, 10_000);
         void fetchDeliveryChannels().then(settle, () => settle(null));
         return () => { finished = true; window.clearTimeout(timeout); };
-    }, [open, editing, channelCheck, showingCache]);
+    }, [channelCheck, showingCache]);
 
     /**
      * Valida y normaliza el formulario, con las mismas reglas que la server
@@ -659,6 +662,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         };
     };
 
+    const listChannelSummary = channelsData !== null && telegram !== null
+        ? summarizeAlertChannels(telegram, channelsData, 'price_above')
+        : null;
     const createChannelSummary = summarizeAlertChannels(telegram, channelsData, formData.type);
     const createSummary = createChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null) ? createChannelSummary : null;
     const createAllOff = !createChannelSummary.typeOnlyApp && channelsData !== null &&
@@ -1310,13 +1316,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
                               {group.ticker ?? ti('alerts.triggered.groupGeneral')}
                               <span className="font-normal text-gray-400">
-                                {group.severity === 'critical'
-                                  ? ti('alerts.triggered.groupSeverityCritical')
-                                  : group.severity === 'high'
-                                    ? ti('alerts.triggered.groupSeverityHigh')
-                                    : group.severity === 'low'
-                                      ? ti('alerts.triggered.groupSeverityLow')
-                                      : ti('alerts.triggered.groupSeverityMedium')}
+                                {([
+                                    ['critical', 'alerts.triggered.groupSeverityCritical'],
+                                    ['high', 'alerts.triggered.groupSeverityHigh'],
+                                    ['medium', 'alerts.triggered.groupSeverityMedium'],
+                                    ['low', 'alerts.triggered.groupSeverityLow'],
+                                  ] as const)
+                                  .filter(([severity]) => (group.severityCounts[severity] ?? 0) > 0)
+                                  .map(([severity, key]) => `${ti(key)} ×${group.severityCounts[severity]}`)
+                                  .join(' · ')}
                                 {' · '}{ti('alerts.triggered.groupCount', { count: group.items.length })}
                               </span>
                             </h4>
@@ -1329,6 +1337,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <p className="text-base font-semibold text-gray-100">{alertCardCopy(item, cardT, cardLocale).heading}</p>
+                                        {item.severity === 'critical' || item.severity === 'high' ? (
+                                            <span className="inline-flex items-center rounded-full border border-gray-600 px-2.5 py-0.5 text-sm text-gray-200">
+                                                {ti(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}
+                                            </span>
+                                        ) : null}
                                         {item.status === 'acknowledged' ? (
                                             <span className="inline-flex items-center rounded-full border border-teal-800 px-2.5 py-0.5 text-sm text-teal-200">
                                                 {ti('alerts.triggered.statusAcknowledged')}
@@ -1487,7 +1500,26 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             onBulkDelete: (targets) => setConfirmBulk(targets),
                         }}
                         busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
-                        channelsNotice={showingCache ? null :
+                        channelsNotice={showingCache ? null : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
+                            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
+                                <span>{ti('alerts.form.noChannel')}</span>
+                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                    {ti('alerts.form.goToChannels')}
+                                </Link>
+                            </p>
+                        ) : listChannelSummary && listChannelSummary.hasActiveOutbound ? (
+                            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
+                                <span>{ti('alerts.channels.label')}: {[
+                                    etiquetaCanal('in_app', ti),
+                                    ...(listChannelSummary.telegram.state === 'on' ? [etiquetaCanal('telegram', ti)] : []),
+                                    ...(listChannelSummary.email.state === 'on' ? [etiquetaCanal('email', ti)] : []),
+                                    ...(listChannelSummary.push.state === 'on' ? [etiquetaCanal('push', ti)] : []),
+                                ].join(' · ')}</span>
+                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                    {ti('alerts.form.goToChannels')}
+                                </Link>
+                            </p>
+                        ) : (
                             <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
                                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
@@ -1497,7 +1529,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     {telegramLabel}
                                 </Link>
                             </p>
-                        }
+                        )}
                     />
                 </div>
             )}
