@@ -168,41 +168,130 @@ export function orderedSummaries(items: Record<string, ValuationSummary>, quotes
 }
 
 /** Same compact reading in portfolio, watchlist and discovery. One batch, no new model. */
-/** Sin respuesta en este tiempo la carga se da por fallida y se ofrece reintentar. */
-export const VALUATION_SUMMARY_TIMEOUT_MS = 30_000;
+/** Sin respuesta en este tiempo el lote se da por fallido y se ofrece reintentar. */
+export const VALUATION_SUMMARY_TIMEOUT_MS = 15_000;
+/** Símbolos por lote: el screener pide 25 y watchlist hasta 60; en un solo
+ *  lote la sección no pintaba nada hasta que el backend terminaba con todos
+ *  (y al pasar el presupuesto, reintentar repetía el lote entero). Por lotes
+ *  las primeras tarjetas salen en cuanto llega su lote y un fallo solo
+ *  afecta a sus símbolos. */
+export const VALUATION_SUMMARY_BATCH_SIZE = 6;
+const VALUATION_SUMMARY_CONCURRENCY = 2;
+/** Resúmenes de instantáneas persistidas (salud anual, valor justo guardado):
+ *  5 min de caché por símbolo en el cliente; volver al screener o saltar de
+ *  sector y regresar no vuelve a pedir lo ya leído. El margen se recalcula
+ *  con la cotización fresca de la página, no con la de la caché. */
+const VALUATION_SUMMARY_CACHE_TTL_MS = 5 * 60_000;
+const summaryCache = new Map<string, { at: number; item: ValuationSummary | null }>();
+
+export function clearValuationSummaryCache() {
+  summaryCache.clear();
+}
+
+function cachedSummaries(symbols: string[]): { items: Record<string, ValuationSummary>; missing: string[] } {
+  const now = Date.now();
+  const items: Record<string, ValuationSummary> = {};
+  const missing: string[] = [];
+  for (const symbol of symbols) {
+    const hit = summaryCache.get(symbol);
+    if (hit && now - hit.at < VALUATION_SUMMARY_CACHE_TTL_MS) {
+      if (hit.item) items[symbol] = hit.item;
+    } else {
+      missing.push(symbol);
+    }
+  }
+  return { items, missing };
+}
+
+type GridState = {
+  key: string;
+  attempt: number;
+  items: Record<string, ValuationSummary>;
+  failed: string[];
+  pending: number;
+};
 
 export default function ValuationSummaryGrid({ quotes: allQuotes }: { quotes: SummaryQuote[] }) {
   const t = useT();
   const quotes = openQuotes(allQuotes);
-  const key = [...new Set(quotes.map(q => q.symbol.toUpperCase()))].sort().slice(0, 60).join(',');
-  const [loaded, setLoaded] = useState<{ key: string; attempt: number; items: Record<string, ValuationSummary>; failed: boolean } | null>(null);
+  const symbols = [...new Set(quotes.map(q => q.symbol.toUpperCase()))].sort().slice(0, 60);
+  const key = symbols.join(',');
   const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<GridState | null>(null);
+  // La caché se lee en el render: volver a la sección pinta al instante lo
+  // ya leído y el efecto solo pide los símbolos que faltan (al reintentar,
+  // solo los del lote fallido).
+  const cached = cachedSummaries(symbols);
   useEffect(() => {
     if (!key) return;
     let active = true;
-    const timer = setTimeout(() => { if (active) setLoaded({ key, attempt, items: {}, failed: true }); }, VALUATION_SUMMARY_TIMEOUT_MS);
-    // Ruta GET propia: las server actions de un cliente van EN SERIE (medido
-    // en prod 8-dic-2026) y esta lectura convive con extended-quotes y
-    // analyst-targets; con fetch corre en paralelo a ellas.
-    fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(key)}`, {
-      cache: 'no-store',
-      // A16 rendimiento: el timer de UI declaraba fallo a los 30 s pero
-      // la peticion seguia viva; pulsar Reintentar apilaba otra encima
-      // de la colgada (amplificador A11 en pequeno). Abortar de verdad.
-      signal: AbortSignal.timeout(VALUATION_SUMMARY_TIMEOUT_MS),
-    })
-      .then(response => (response.ok ? response.json() as Promise<{ data?: Record<string, ValuationSummary> | null; error?: string | null }> : Promise.reject(new Error('valuation summaries unavailable'))))
-      .then(body => {
+    const { missing } = cachedSummaries(key.split(','));
+    const batches: string[][] = [];
+    for (let i = 0; i < missing.length; i += VALUATION_SUMMARY_BATCH_SIZE) {
+      batches.push(missing.slice(i, i + VALUATION_SUMMARY_BATCH_SIZE));
+    }
+    if (!batches.length) return () => { active = false; };
+    let pending = batches.length;
+    const settle = (update: (prev: GridState) => GridState) => {
+      if (!active) return;
+      pending -= 1;
+      setState(prev => {
+        const base = prev && prev.key === key && prev.attempt === attempt
+          ? prev
+          : { key, attempt, items: {}, failed: [], pending: batches.length };
+        return { ...update(base), pending };
+      });
+    };
+    let next = 0;
+    const runBatch = async (batch: string[]) => {
+      try {
+        // Ruta GET propia: las server actions de un cliente van EN SERIE (medido
+        // en prod 8-dic-2026) y esta lectura convive con extended-quotes y
+        // analyst-targets; con fetch corre en paralelo a ellas.
+        // Abortar de verdad al vencer el plazo: sin esto la petición
+        // colgada seguía viva y Reintentar apilaba otra encima. Temporizador
+        // propio además de la señal: el plazo se declara aunque el fetch
+        // nunca responda ni rechace.
+        const controller = new AbortController();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const deadline = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => { controller.abort(); reject(new Error('valuation summaries timeout')); }, VALUATION_SUMMARY_TIMEOUT_MS);
+        });
+        const response = await Promise.race([
+          fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(batch.join(','))}`, {
+            cache: 'no-store',
+            signal: controller.signal,
+          }),
+          deadline,
+        ]).finally(() => clearTimeout(timer));
+        const body = response.ok
+          ? await response.json() as { data?: Record<string, ValuationSummary> | null; error?: string | null }
+          : null;
         // sectionResponse degrada a 200 {data:{}, error:clave} cuando el motor
         // falla: eso es un fallo (Reintentar), nunca una lista vacía.
-        if (body.error || !body.data) throw new Error('valuation summaries unavailable');
-        if (active) { clearTimeout(timer); setLoaded({ key, attempt, items: body.data, failed: false }); }
-      })
-      .catch(() => { if (active) { clearTimeout(timer); setLoaded({ key, attempt, items: {}, failed: true }); } });
-    return () => { active = false; clearTimeout(timer); };
+        if (!body || body.error || !body.data) throw new Error('valuation summaries unavailable');
+        const data = body.data;
+        const at = Date.now();
+        for (const symbol of batch) summaryCache.set(symbol, { at, item: data[symbol] ?? null });
+        settle(prev => ({ ...prev, items: { ...prev.items, ...data } }));
+      } catch {
+        settle(prev => ({ ...prev, failed: [...prev.failed, ...batch] }));
+      }
+    };
+    const worker = async () => {
+      while (active && next < batches.length) {
+        const batch = batches[next++];
+        await runBatch(batch);
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(VALUATION_SUMMARY_CONCURRENCY, batches.length) }, worker));
+    return () => { active = false; };
   }, [key, attempt]);
   if (!key) return null;
-  const current = loaded?.key === key && loaded.attempt === attempt ? loaded : null;
+  const current = state?.key === key && state.attempt === attempt ? state : null;
+  const cards = orderedSummaries({ ...cached.items, ...current?.items }, quotes);
+  const loading = current ? current.pending > 0 : cached.missing.length > 0;
+  const failed = current?.failed ?? [];
   return <section aria-label={t('researchShared.valuationSummary.title')} className="min-w-0 space-y-2">
     <h2 className="flex items-center gap-1 text-lg font-bold text-gray-100">{t('researchShared.valuationSummary.title')}<InfoTip label={t('researchShared.valuationSummary.title')}><p>{t('researchShared.valuationSummary.marginHelp')}</p><p>{t('researchShared.valuationSummary.reconcileNote')}</p></InfoTip></h2>
     {/* Reconciliación (auditoría 8 §3): en la misma tarjeta conviven valor
@@ -211,6 +300,9 @@ export default function ValuationSummaryGrid({ quotes: allQuotes }: { quotes: Su
         DCF inverso (backend: reverse_dcf.market_price = current_price del
         snapshot), por eso se reetiqueta. El margen y el DCF inverso
         responden preguntas distintas y no se contradicen. */}
-    {!current ? <p role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />{t('researchShared.valuationSummary.loading')}</p> : current.failed ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-gray-400">{t('researchShared.valuationSummary.failed')}</p><button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700 hover:text-teal-200" onClick={() => setAttempt(n => n + 1)} type="button">{t('researchShared.valuationSummary.retry')}</button></div> : <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{orderedSummaries(current.items, quotes).map(item => <ValuationSummaryCard key={item.ticker} item={item} quote={quotes.find(q => q.symbol.toUpperCase() === item.ticker) ?? { symbol: item.ticker, price: null, currency: null }} />)}{Object.keys(current.items).length === 0 ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.empty')}</p> : null}</div>}
+    {cards.length > 0 ? <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{cards.map(item => <ValuationSummaryCard key={item.ticker} item={item} quote={quotes.find(q => q.symbol.toUpperCase() === item.ticker) ?? { symbol: item.ticker, price: null, currency: null }} />)}</div> : null}
+    {loading ? <p role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />{t('researchShared.valuationSummary.loading')}</p> : null}
+    {!loading && failed.length > 0 ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-gray-400">{t('researchShared.valuationSummary.failed')}</p><button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700 hover:text-teal-200" onClick={() => setAttempt(n => n + 1)} type="button">{t('researchShared.valuationSummary.retry')}</button></div> : null}
+    {!loading && failed.length === 0 && cards.length === 0 ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.empty')}</p> : null}
   </section>;
 }
