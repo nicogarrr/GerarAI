@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import Learn, { generateMetadata as learnMeta } from '@/app/(root)/inversores/aprender/page';
 import { InvestorAvatar } from '@/app/(root)/inversores/_components/Avatar';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/inversores/aprender' }));
 
 it('Aprender conecta Biblioteca, Conceptos y Grafo sin recuperar Canales ni Vídeos', async () => {

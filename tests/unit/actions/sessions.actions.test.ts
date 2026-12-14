@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
     revokeOtherSessions: vi.fn(),
 }));
 
-vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/better-auth/auth', () => ({
     getAuth: async () => ({
         api: {

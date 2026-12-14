@@ -6,7 +6,8 @@ import { getResearchCompanySnapshot, getResearchThesisWorkspace } from '@/lib/ac
 import { researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
 import ThesisReadingPage from '@/app/(root)/research/[ticker]/tesis/page';
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock('@/lib/actions/research.actions', () => ({ getResearchCompanySnapshot: vi.fn(), getResearchThesisWorkspace: vi.fn() }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: vi.fn() }));
 vi.mock('@/lib/public-fonts-editorial', () => ({ publicEditorial: { variable: '' } }));

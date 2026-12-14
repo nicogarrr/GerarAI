@@ -5,6 +5,7 @@ import { researchRequest } from '@/lib/research/client';
 import ThesisReadingPage from '@/app/(root)/research/[ticker]/tesis/page';
 
 vi.mock('@/lib/actions/research.actions', () => ({ getResearchCompanySnapshot: vi.fn(), getResearchThesisWorkspace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: vi.fn() }));
 vi.mock('@/lib/public-fonts-editorial', () => ({ publicEditorial: { variable: '' } }));
 vi.mock('@/components/research/PrintButton', () => ({ default: () => null }));

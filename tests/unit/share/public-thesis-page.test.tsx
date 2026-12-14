@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ getPublicThesis: vi.fn() }));
 vi.mock('next/headers', () => ({
     headers: async () => new Headers({ 'x-forwarded-for': '198.51.100.1, 203.0.113.7' }),
+    cookies: async () => ({ get: () => undefined }),
 }));
 vi.mock('next/navigation', () => ({
     notFound: () => { throw new Error('NOT_FOUND'); },

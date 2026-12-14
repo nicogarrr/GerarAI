@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (name === 'gerarai_locale' ? { value: 'en' } : undefined) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (name === 'gerarai_locale' ? { value: 'en' } : undefined) }), headers: async () => new Headers() }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'u1' })) }));
 const researchRequest = vi.fn();
 vi.mock('@/lib/research/client', () => ({ researchRequest: (...args: unknown[]) => researchRequest(...args) }));

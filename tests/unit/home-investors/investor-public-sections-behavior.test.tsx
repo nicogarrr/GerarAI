@@ -1,7 +1,7 @@
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 const ingest=vi.hoisted(()=>vi.fn());
-vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:'es'})})}));
+vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:'es'})}), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/research-tools.actions',()=>({ingestLettersCorpusNow:ingest}));
 import {InvestorLetters} from '@/app/(root)/inversores/_components/InvestorLetters';
 import {PublicProfileSection} from '@/app/(root)/inversores/_components/PublicProfile';

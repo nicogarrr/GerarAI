@@ -1,7 +1,7 @@
 import {render,screen} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 const m=vi.hoisted(()=>({one:vi.fn(),all:vi.fn(),portfolio:vi.fn(),letters:vi.fn()}));
-vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:'es'})})}));
+vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:'es'})}), headers: async () => new Headers() }));
 vi.mock('next/navigation',()=>({notFound:()=>{throw new Error('NOT_FOUND')},useRouter:()=>({push:vi.fn()}),usePathname:()=>'/inversores',useSearchParams:()=>new URLSearchParams()}));
 vi.mock('@/lib/actions/investors.actions',()=>({getInvestor:m.one,getInvestors:m.all,getInvestorPortfolio:m.portfolio}));
 vi.mock('@/lib/actions/research-tools.actions',()=>({getKnowledgeLetters:m.letters}));

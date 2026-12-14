@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
     investors: [] as Record<string, unknown>[],
     offline: false as false | 'app' | 'other',
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/inversores' }));
 vi.mock('@/lib/actions/investors.actions', () => ({
     getInvestors: async () => {

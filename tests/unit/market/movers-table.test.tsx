@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Server component: getT/getFormat leen la cookie de locale via next/headers;
 // sin cookie, «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 
 import { MoversTable, type TickerSets } from '@/components/market/MoversTable';
 import type { MarketMover } from '@/lib/actions/market.actions';

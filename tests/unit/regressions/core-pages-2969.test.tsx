@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   actions: vi.fn(), status: vi.fn(), calendar: vi.fn(), materials: vi.fn(),
   signals: vi.fn(), filings: vi.fn(), feed: vi.fn(), operations: vi.fn(), politicians: vi.fn(),
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/corporate-actions.actions', () => ({ getCorporateActions: mocks.actions, getCorporateActionsSyncStatus: mocks.status }));
 vi.mock('@/lib/actions/catalysts.actions', () => ({ getFollowedEarnings: mocks.calendar }));
 vi.mock('@/lib/actions/earnings-materials.actions', () => ({ getEarningsMaterials: mocks.materials }));
@@ -15,7 +15,7 @@ vi.mock('@/lib/actions/politicians.actions', () => ({ getPoliticians: mocks.poli
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: (e: unknown) => e instanceof Error && e.message === 'offline' }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: ({retryHref}: {retryHref: string}) => <a href={retryHref}>Backend offline</a> }));
 vi.mock('@/components/corporate-actions/CorporateActionsView', () => ({ default: ({emptyMessage}: {emptyMessage?: string}) => <p>{emptyMessage}</p> }));
-vi.mock('@/components/insider/InsiderFeed', () => ({ default: () => <p>Feed available</p> }));
+vi.mock('@/components/insider/InsiderFeed', () => ({ default: () => <p>Feed available</p>, InsiderFeedFilters: () => null }));
 vi.mock('@/components/insider/InsiderOperationsView', () => ({ default: () => <p>Operations available</p> }));
 vi.mock('@/components/insider/InsiderSignalsView', () => ({ default: () => null }));
 import CorporatePage from '@/app/(root)/corporate-actions/page';

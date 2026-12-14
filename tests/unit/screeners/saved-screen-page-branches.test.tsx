@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
+  headers: async () => new Headers(),
 }));
 vi.mock('next/navigation', () => ({
   notFound: mocks.notFound,

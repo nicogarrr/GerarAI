@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 // esqueletos de carga, salto al contenido, cabecera de Mercados, botones y
 // etiquetas sueltas. En castellano no cambia nada.
 const mocks = vi.hoisted(() => ({ locale: 'en' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
     // usePathname: lo leen componentes de la cáscara al renderizar Mercados.

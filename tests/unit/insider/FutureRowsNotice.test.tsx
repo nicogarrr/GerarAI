@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ feed: vi.fn(), operations: vi.fn(), locale: 'es' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: api.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: api.locale }) }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/insider.actions', () => ({
     getInsiderFeed: api.feed,

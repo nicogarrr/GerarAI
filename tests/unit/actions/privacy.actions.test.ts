@@ -22,7 +22,7 @@ const m = vi.hoisted(() => ({
     userFindOne: vi.fn(),
 }));
 
-vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/better-auth/auth', () => ({ getAuth: async () => ({ api: { getSession: m.getSession } }) }));
 vi.mock('@/lib/auth/endpoint', () => ({ callAuthEndpoint: m.callAuth }));
 vi.mock('@/lib/auth/delete-reauth', () => ({ DELETE_REAUTH_HEADER: 'x-delete-reauth', createDeleteReauthToken: m.createToken }));

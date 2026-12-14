@@ -4,7 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {mobileHoldings,mobileChanges} from '../../fixtures/ownership-mobile';
 const mocks=vi.hoisted(()=>({locale:'es',managers:vi.fn(),holdings:vi.fn(),changes:vi.fn()}));
-vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:mocks.locale})})}));
+vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:mocks.locale})}), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/ownership.actions',()=>({getOwnershipManagers:mocks.managers,getManagerHoldings:mocks.holdings,getManagerChanges:mocks.changes}));
 vi.mock('@/app/(root)/ownership/SyncButton',()=>({default:()=>null}));
 vi.mock('@/app/(root)/inversores/_components/SyncPortfoliosButton',()=>({SyncPortfoliosButton:()=>null}));
