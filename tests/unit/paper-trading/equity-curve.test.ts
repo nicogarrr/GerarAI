@@ -28,11 +28,13 @@ function row(over: Partial<HistoryRow> = {}): HistoryRow {
 }
 
 describe('flag de la curva de capital', () => {
-    it('apagado por defecto y solo se enciende con el valor exacto', () => {
-        expect(isPaperEquityCurveEnabled({})).toBe(false);
-        expect(isPaperEquityCurveEnabled({ PAPER_EQUITY_CURVE_ENABLED: '0' })).toBe(false);
-        expect(isPaperEquityCurveEnabled({ PAPER_EQUITY_CURVE_ENABLED: 'true' })).toBe(false);
+    it('encendida por defecto y se apaga con 0/false/off', () => {
+        expect(isPaperEquityCurveEnabled({})).toBe(true);
+        expect(isPaperEquityCurveEnabled({ PAPER_EQUITY_CURVE_ENABLED: 'true' })).toBe(true);
         expect(isPaperEquityCurveEnabled({ PAPER_EQUITY_CURVE_ENABLED: ' 1 ' })).toBe(true);
+        expect(isPaperEquityCurveEnabled({ PAPER_EQUITY_CURVE_ENABLED: '0' })).toBe(false);
+        expect(isPaperEquityCurveEnabled({ PAPER_EQUITY_CURVE_ENABLED: 'false' })).toBe(false);
+        expect(isPaperEquityCurveEnabled({ PAPER_EQUITY_CURVE_ENABLED: 'off' })).toBe(false);
     });
 });
 
