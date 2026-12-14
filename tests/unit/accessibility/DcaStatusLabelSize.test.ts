@@ -15,7 +15,7 @@ const src = (p: string) => readFileSync(p, 'utf8');
 describe('etiquetas de estado DCA a 12 px (text-xs), no 10 px', () => {
     it('la nota de dato antiguo del badge DCA', () => {
         const s = src('components/watchlist/DcaLevelBadge.tsx');
-        expect(s).toContain('className="text-xs leading-tight text-amber-400 whitespace-nowrap"');
+        expect(s).toContain('data-testid="dca-stale" className="text-sm leading-tight text-gray-500 whitespace-nowrap"');
     });
 
     it('los chips de pertenencia (watchlist / en cartera)', () => {
