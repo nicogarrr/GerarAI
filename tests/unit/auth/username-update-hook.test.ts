@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { usernameUpdateBefore } from '@/lib/auth/username-update-hook';
-import { USERNAME_CHANGE_COOLDOWN_CODE, USERNAME_CHANGE_COOLDOWN_MS } from '@/lib/auth/username-policy';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -32,7 +31,7 @@ describe('hook update.before del username', () => {
         expect(findOne).not.toHaveBeenCalled();
     });
 
-    it('reenvío del mismo nombre (otras mayúsculas y espacios): no sella ni exige cooldown', async () => {
+    it('reenvío del mismo nombre (otras mayúsculas y espacios): no resella', async () => {
         const { ctx: c } = ctx({ username: 'inversor_1', usernameChangedAt: new Date() });
         await expect(usernameUpdateBefore({ username: '  INVERSOR_1 ' }, c)).resolves.toBeUndefined();
     });
@@ -43,16 +42,15 @@ describe('hook update.before del username', () => {
         expect(result).toEqual({ data: { username: 'primer_nombre', usernameChangedAt: expect.any(Date) } });
     });
 
-    it('cambio real dentro de los 30 días: APIError 429 con el código estable', async () => {
-        const { ctx: c } = ctx({ username: 'viejo', usernameChangedAt: new Date(Date.now() - 10 * DAY) });
-        await expect(usernameUpdateBefore({ username: 'nuevo' }, c)).rejects.toMatchObject({
-            status: 429,
-            body: { code: USERNAME_CHANGE_COOLDOWN_CODE },
+    it('sin cooldown: cambio real al día siguiente también pasa y resella', async () => {
+        const { ctx: c } = ctx({ username: 'viejo', usernameChangedAt: new Date(Date.now() - DAY) });
+        await expect(usernameUpdateBefore({ username: 'nuevo' }, c)).resolves.toEqual({
+            data: { username: 'nuevo', usernameChangedAt: expect.any(Date) },
         });
     });
 
-    it('cambio real con sello como string de más de 30 días: sella en la misma escritura', async () => {
-        const { ctx: c } = ctx({ username: 'viejo', usernameChangedAt: new Date(Date.now() - USERNAME_CHANGE_COOLDOWN_MS - DAY).toISOString() });
+    it('cambio real con sello como string: sella en la misma escritura', async () => {
+        const { ctx: c } = ctx({ username: 'viejo', usernameChangedAt: new Date(Date.now() - 31 * DAY).toISOString() });
         const result = await usernameUpdateBefore({ username: 'nuevo', otro: 1 }, c);
         expect(result).toEqual({ data: { username: 'nuevo', otro: 1, usernameChangedAt: expect.any(Date) } });
     });
