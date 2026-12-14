@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { HELP_JOURNEYS, helpMatches, journeyKeys } from '@/lib/help/journeys';
@@ -13,30 +14,39 @@ import { ONBOARDING_RESHOW_PARAM } from '@/lib/home/onboarding-completion';
 import FeedbackForm from '@/components/support/FeedbackForm';
 import { EmptyState } from '@/components/ui/empty-state';
 
-
-
-
 export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = {}) {
   const t = useT();
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState('faq');
-  // Deep-links de ayuda: #docs-* vive en Documentación y #contacto en
-  // Contacto; sin abrir su pestaña, el ancla no existe en el DOM y el
-  // enlace no llevaba a ningún sitio. #recorrido-* está sobre las pestañas.
+  const search = useRef<HTMLInputElement>(null);
+  const [anchor, setAnchor] = useState<{ id: string } | null>(null);
+
+  // Un enlace puede apuntar a otro panel o a un recorrido oculto por el filtro.
+  // El destino recibe el foco una vez que Radix ha montado el panel correcto.
+  function openSection(hash: string) {
+    const target = hash.startsWith('docs-') ? 'api' : hash === 'contacto' ? 'community'
+      : hash === 'recorridos' || hash.startsWith('recorrido-') ? 'faq' : null;
+    if (!target) return;
+    if (target === 'faq') setQuery('');
+    setTab(target);
+    setAnchor({ id: hash });
+  }
   useEffect(() => {
-    const openFromHash = () => {
-      const hash = window.location.hash.replace('#', '');
-      if (!hash) return;
-      const target = hash.startsWith('docs-') ? 'api' : hash === 'contacto' ? 'community' : null;
-      if (target) setTab(target);
-      requestAnimationFrame(() => {
-        document.getElementById(hash)?.scrollIntoView({ block: 'start' });
-      });
-    };
+    const openFromHash = () => openSection(window.location.hash.slice(1));
     openFromHash();
     window.addEventListener('hashchange', openFromHash);
     return () => window.removeEventListener('hashchange', openFromHash);
   }, []);
+  useEffect(() => {
+    if (!anchor) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(anchor.id);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [anchor]);
+
   const modules = [
     { href: '/research', title: t('help.modules.item0.title'), text: t('help.modules.item0.text') },
     { href: '/research', title: t('help.modules.item1.title'), text: t('help.modules.item1.text') },
@@ -67,63 +77,42 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
     const item = { ...journey, title: t(keys.title), goal: t(keys.goal), steps: [t(keys.step1), t(keys.step2), t(keys.step3)], cta: t(keys.cta) };
     return item;
   }).filter((j) => helpMatches(query, `${j.title} ${j.goal} ${j.steps.join(' ')} ${j.keywords}`));
-  const glossary = (Object.keys(GLOSSARY_KEYS) as GlossaryKey[])
-    .map((key) => ({ key, ...glossaryEntry(key, t) }))
-    .filter((entry) => helpMatches(query, `${entry.term} ${entry.short}`));
-  const matchedFaqs = faqs.filter((faq) => helpMatches(query, `${faq.question} ${faq.answer}`));
   const searching = query.trim().length > 0;
-  const noResults = searching && journeys.length === 0 && glossary.length === 0 && matchedFaqs.length === 0;
-  return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-4xl px-4 py-10 sm:py-14">
-      <div className="mb-10 text-left sm:mb-12 sm:text-center">
-        <h1 className="mb-4 text-4xl font-bold text-gray-100 sm:text-5xl">{t('help.title')}</h1>
-        <p className="mb-4 text-lg leading-8 text-gray-200 sm:text-xl sm:leading-9">
-          {t('help.subtitle')}
-        </p>
-        <p className="mt-4 text-base text-gray-400">
-          {t('help.methodologyQuestion')}{' '}
-          <Link href="/metodologia" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
-            {t('help.methodologyLink')}
+  // El glosario solo se pinta al buscar. No hay que traducirlo al abrir Ayuda.
+  const glossary = searching ? (Object.keys(GLOSSARY_KEYS) as GlossaryKey[])
+    .map((key) => ({ key, ...glossaryEntry(key, t) }))
+    .filter((entry) => helpMatches(query, `${entry.term} ${entry.short}`)) : [];
+  const matchedFaqs = faqs.filter((faq) => helpMatches(query, `${faq.question} ${faq.answer}`));
+  const sections = searching ? [
+    { id: 'docs-inicio', label: t('help.tabDocs'), text: t('help.docsSubtitle') },
+    { id: 'docs-primeros-pasos', label: t('help.docsIndexFirst'), text: t('help.firstStepsTitle') },
+    { id: 'docs-modulos', label: t('help.moduleGuideTitle'), text: modules.map((m) => m.title).join(' ') },
+    { id: 'docs-glosario', label: t('help.glossaryTitle'), text: t('help.glossary.text') },
+    { id: 'contacto', label: t('help.tabContact'), text: t('help.supportTitle') },
+  ].filter((section) => helpMatches(query, `${section.label} ${section.text}`)) : [];
+  const noResults = searching && !journeys.length && !glossary.length && !matchedFaqs.length && !sections.length;
+  // Solo antes de enlaces a la aplicación. Contacto y las búsquedas sin
+  // recorridos no necesitan ni un aviso de acceso ni las acciones de Inicio.
+  const context = (
+    <div className="my-4 space-y-2 text-sm leading-6 text-gray-300">
+      {signedIn ? (<>
+        <p>
+          {t('help.session.active')}{' '}
+          <Link href="/inicio" className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200">
+            {t('landing.header.dashboard')}
           </Link>
         </p>
-        {/* El tour ya no sale solo al entrar; desde aquí se vuelve a ver
-            cuando uno quiera (?tour=1). Solo con sesión: ambos enlaces
-            llevan a /inicio y a una visita anónima la dejaban en el
-            formulario de acceso sin aviso (Ayuda consciente de sesión). */}
-        {signedIn ? (<>
-        <p className="mt-2 text-base text-gray-400">
-          <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+        <div className="flex flex-wrap gap-x-4" title={t('help.tourNote')}>
+          <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">
             {t('help.tourReplay')}
           </Link>
-          {' · '}
-          {/* Vuelta atrás de «Primeros pasos» si se ocultó en Inicio:
-              ?primeros-pasos=1 limpia la marca al llegar (la consume
-              Inicio, que conoce al usuario; Ayuda es pública). */}
-          <Link href={`/inicio?${ONBOARDING_RESHOW_PARAM}=1`} className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+          <Link href={`/inicio?${ONBOARDING_RESHOW_PARAM}=1`} className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">
             {t('help.onboardingReplay')}
           </Link>
-        </p>
-        <p className="mt-1 text-sm leading-6 text-gray-500">{t('help.tourNote')}</p>
-        </>) : null}
-        {/* Esta página es pública, pero casi todos los módulos que documenta
-            viven dentro de la app. Se avisa aquí para que nadie pulse un enlace
-            y se encuentre de golpe con el formulario de acceso. */}
-        {/* Los huecos entre fragmentos son {' '} explícitos: el espacio
-            literal JSX es frágil ante un reformateo y ya pegó «watchlisty»
-            (auditoría 7, hallazgo 17) y «aresearch,cartera,riesgo» (vivo
-            A11). Ningún hueco de este párrafo depende del formato. */}
-        {/* Con sesión iniciada el aviso de login contradice la visita: en su
-            lugar se confirma la sesión activa y se enlaza al panel, para que
-            Ayuda no trate como anónima a quien ya entró (móvil 2026-12-14). */}
-        {signedIn ? (
-          <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-teal-800/60 bg-teal-950/40 p-5 text-left text-base leading-7 text-gray-200">
-            {t('help.session.active')}{' '}
-            <Link href="/inicio" className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200">
-              {t('landing.header.dashboard')}
-            </Link>
-          </p>
-        ) : (
-        <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-gray-700/50 bg-gray-800/60 p-5 text-left text-base leading-7 text-gray-200">
+        </div>
+      </>) : null}
+      {signedIn ? null : (
+        <p className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3">
           {t('help.login.prefix')}{' '}<span className="text-gray-100">research</span>,{' '}
           <span className="text-gray-100">{t('help.login.portfolio')}</span>,{' '}<span className="text-gray-100">{t('help.login.risk')}</span>,{' '}
           <span className="text-gray-100">ProPicks</span>,{' '}<span className="text-gray-100">{t('help.login.alerts')}</span>,{' '}
@@ -131,98 +120,50 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
           <span className="text-gray-100">{t('help.login.export')}</span>{' '}{t('help.login.description')}{' '}
           <strong className="text-gray-100">{t('help.login.required')}</strong>{t('help.login.public')}
         </p>
+      )}
+      <div className="flex flex-wrap gap-x-4">
+        {tab === 'faq' && !searching && (
+          <a href="#recorridos" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">
+            {t('help.journeysTitle')}
+          </a>
         )}
+        <Link href="/metodologia" title={t('help.methodologyQuestion')} className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">
+          {t('help.methodologyLink')}
+        </Link>
+      </div>
+    </div>
+  );
+
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-4xl px-4 py-6 sm:py-12">
+      <div className="mb-5 text-left sm:mb-8 sm:text-center">
+        <h1 className="text-3xl font-bold text-gray-100 sm:text-5xl">{t('help.title')}</h1>
+        <p className="mt-2 text-base leading-6 text-gray-300 sm:text-xl sm:leading-9">
+          {t('help.subtitle')}
+        </p>
       </div>
 
-      {/* Buscador + recorridos: la ayuda se busca por tarea o término y
-          cada recorrido enlaza a la pantalla real (sin muro de texto). */}
-      <section className="mb-12" aria-label={t('help.journeysTitle')}>
-        <label htmlFor="help-search" className="mb-2 block text-base font-medium text-gray-100">{t('help.searchLabel')}</label>
-        <input
-          id="help-search"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('help.searchPlaceholder')}
-          className="min-h-12 w-full rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <h2 className="mt-8 text-2xl font-semibold text-gray-100">{t('help.journeysTitle')}</h2>
-        <p className="mt-2 text-base leading-7 text-gray-400">{t('help.journeysSubtitle')}</p>
-        {noResults ? (
-          <EmptyState
-            action={(
-              <button type="button" onClick={() => setQuery('')} className="inline-flex min-h-11 items-center rounded-md border border-teal-800 px-4 py-2 text-base text-teal-300 hover:border-teal-600">
-                {t('help.searchClear')}
-              </button>
-            )}
-            className="mt-6"
-            title={t('help.searchEmpty')}
-          />
-        ) : null}
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
-          {journeys.map((journey) => (
-            <article key={journey.id} id={`recorrido-${journey.id}`} className="scroll-mt-24 rounded-2xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6">
-              <h3 className="text-lg font-semibold text-gray-100">{journey.title}</h3>
-              <p className="mt-2 text-base leading-7 text-gray-300">{journey.goal}</p>
-              <details className="mt-3" open={searching}>
-                <summary aria-label={`${t('help.journeysStepsToggle')}: ${journey.title}`} className="inline-flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{t('help.journeysStepsToggle')}</summary>
-                <ol className="mt-3 list-decimal space-y-2.5 pl-6 text-base leading-7 text-gray-200">
-                  {journey.steps.map((step) => <li key={step}>{step}</li>)}
-                </ol>
-              </details>
-              <Link href={journey.href} className="mt-2 inline-flex min-h-11 items-center text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200">
-                {journey.cta}
-              </Link>
-            </article>
-          ))}
-        </div>
-        {searching && matchedFaqs.length > 0 ? (
-          <div className="mt-8 space-y-4">
-            {matchedFaqs.map((faq) => (
-              <div key={faq.question} className="rounded-2xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6">
-                <h3 className="font-semibold text-gray-100">{faq.question}</h3>
-                <p className="mt-2 text-base leading-7 text-gray-200">{faq.answer}</p>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        {searching && glossary.length > 0 ? (
-          <div className="mt-8 rounded-lg border bg-gray-800 p-5">
-            <h3 className="font-semibold text-gray-100">{t('help.glossaryListTitle')}</h3>
-            <dl className="mt-3 space-y-3">
-              {glossary.map((entry) => (
-                <div key={entry.key}>
-                  <dt className="text-base font-semibold text-teal-300">{entry.term}</dt>
-                  <dd className="text-base leading-7 text-gray-200">{entry.short}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ) : null}
-      </section>
-
-      {/* Tabs */}
       <Tabs value={tab} onValueChange={setTab} className="w-full min-w-0">
         <TabsList
           tabIndex={0}
           aria-label={t('help.tabsAria')}
-          className="mb-8 border-gray-700 bg-gray-800 pb-2 text-gray-400 sm:h-9 sm:w-auto sm:pb-[3px]"
+          className="mb-3 border-gray-700 bg-gray-800 text-gray-300"
         >
           <TabsTrigger
             value="faq"
-            className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300"
+            className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2 sm:px-3 data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300"
           >
             FAQs
           </TabsTrigger>
           <TabsTrigger
             value="api"
-            className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300"
+            className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2 sm:px-3 data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300"
           >
             {t('help.tabDocs')}
           </TabsTrigger>
           <TabsTrigger
             value="community"
-            className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300"
+            className="min-h-[44px] min-w-fit flex-none snap-start whitespace-nowrap px-2 sm:px-3 data-[state=active]:bg-gray-700 data-[state=active]:text-teal-300"
           >
             {t('help.tabContact')}
           </TabsTrigger>
@@ -230,51 +171,141 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
 
         {/* FAQ Tab */}
         <TabsContent value="faq">
-          {/* Help Philosophy */}
-          <div className="grid md:grid-cols-3 gap-6 mb-12">
-            <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
-              <h2 className="text-lg font-semibold text-blue-500 mb-2">{t('help.learnTitle')}</h2>
-              <p className="text-base leading-7 text-gray-200">
-                {t('help.learnText')}
-              </p>
+          <div role="search">
+            <label htmlFor="help-search" className="mb-2 block text-base font-medium text-gray-100">{t('help.searchLabel')}</label>
+            <div className="relative">
+              <input
+                ref={search}
+                id="help-search"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t('help.searchPlaceholder')}
+                className="min-h-12 w-full rounded-xl border border-gray-700 bg-gray-800 py-3 pl-4 pr-12 text-base text-gray-100 placeholder:text-gray-400 focus:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label={t('help.searchClear')}
+                  onClick={() => { setQuery(''); search.current?.focus(); }}
+                  className="absolute inset-y-0 right-1 my-auto inline-flex size-11 items-center justify-center rounded-lg text-gray-200 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X aria-hidden="true" className="size-5" />
+                </button>
+              )}
             </div>
-
-            <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
-              <h2 className="text-lg font-semibold text-green-500 mb-2">{t('help.supportTitle')}</h2>
-              <p className="text-base leading-7 text-gray-200">
-                {t('help.supportText')}
-              </p>
-              <Link href="/privacidad" className="mt-2 inline-flex min-h-11 items-center text-base text-teal-300 underline underline-offset-4 hover:text-teal-300">
-                {t('help.supportLink')}
-              </Link>
+            <div role="status">
+              {noResults && <EmptyState className="mt-4 py-6" title={t('help.searchEmpty')} />}
             </div>
-
-            <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
-              <h2 className="text-lg font-semibold text-purple-400 mb-2">{t('help.sourcedTitle')}</h2>
-              <p className="text-base leading-7 text-gray-200">
-                {t('help.sourcedText')}
-              </p>
-            </div>
+            {sections.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-x-4">
+                {sections.map(({ id, label }) => (
+                  <li key={id}>
+                    <a
+                      href={`#${id}`}
+                      className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                      onClick={(event) => {
+                        // Al volver desde otra pestaña el enlace puede tener
+                        // el mismo hash: el navegador no emitirá hashchange.
+                        if (event.currentTarget.hash === window.location.hash) openSection(id);
+                      }}
+                    >
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
-          {/* Community FAQs */}
-          <section className="mb-12">
-            <h2 className="text-3xl font-bold text-gray-100 mb-8 text-center">{t('help.faqTitle')}</h2>
-            <div className="space-y-4">
-              {faqs.map((faq) => (
-                <div key={faq.question} className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
-                  <h3 className="text-lg font-semibold text-gray-100 mb-2">{faq.question}</h3>
-                  <p className="text-base leading-7 text-gray-200">{faq.answer}</p>
-                </div>
-              ))}
+          {!searching || (!signedIn && journeys.length > 0) ? context : null}
+          {matchedFaqs.length > 0 && (
+            <section className="my-6">
+              <h2 className="mb-3 text-2xl font-semibold text-gray-100">{t('help.faqTitle')}</h2>
+              <div className="divide-y divide-gray-700/60 rounded-2xl border border-gray-700/60 bg-surface-1">
+                {matchedFaqs.map((faq) => (
+                  <details key={faq.question} open={searching} className="group">
+                    <summary className="cursor-pointer list-none rounded-lg px-4 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                      <h3 className="flex min-h-11 items-center justify-between gap-3 py-3 text-base font-semibold text-gray-100">
+                        {faq.question}
+                        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-teal-300 group-open:rotate-180" />
+                      </h3>
+                    </summary>
+                    <p className="px-4 pb-4 text-base leading-7 text-gray-200">{faq.answer}</p>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
+          {journeys.length > 0 && (
+            <section id="recorridos" tabIndex={-1} aria-label={t('help.journeysTitle')} className="mb-6 scroll-mt-24">
+              <h2 className="mt-5 text-2xl font-semibold text-gray-100">{t('help.journeysTitle')}</h2>
+              <p className="mt-2 text-base leading-7 text-gray-400">{t('help.journeysSubtitle')}</p>
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                {journeys.map((journey) => (
+                  <article key={journey.id} id={`recorrido-${journey.id}`} tabIndex={-1} className="scroll-mt-24 rounded-2xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6">
+                    <h3 className="text-lg font-semibold text-gray-100">{journey.title}</h3>
+                    <p className="mt-2 text-base leading-7 text-gray-300">{journey.goal}</p>
+                    <details className="mt-3" open={searching}>
+                      <summary aria-label={`${t('help.journeysStepsToggle')}: ${journey.title}`} className="inline-flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{t('help.journeysStepsToggle')}</summary>
+                      <ol className="mt-3 list-decimal space-y-2.5 pl-6 text-base leading-7 text-gray-200">
+                        {journey.steps.map((step) => <li key={step}>{step}</li>)}
+                      </ol>
+                    </details>
+                    <Link href={journey.href} className="mt-2 inline-flex min-h-11 items-center text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200">
+                      {journey.cta}
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+          {glossary.length > 0 ? (
+            <div className="mt-8 rounded-lg border bg-gray-800 p-5">
+              <h2 className="font-semibold text-gray-100">{t('help.glossaryListTitle')}</h2>
+              <dl className="mt-3 space-y-3">
+                {glossary.map((entry) => (
+                  <div key={entry.key}>
+                    <dt className="text-base font-semibold text-teal-300">{entry.term}</dt>
+                    <dd className="text-base leading-7 text-gray-200">{entry.short}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
-          </section>
+          ) : null}
+          {!searching && (
+            <div className="grid gap-6 md:grid-cols-3">
+              <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+                <h2 className="text-lg font-semibold text-blue-500 mb-2">{t('help.learnTitle')}</h2>
+                <p className="text-base leading-7 text-gray-200">
+                  {t('help.learnText')}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+                <h2 className="text-lg font-semibold text-green-500 mb-2">{t('help.supportTitle')}</h2>
+                <p className="text-base leading-7 text-gray-200">
+                  {t('help.supportText')}
+                </p>
+                <Link href="/privacidad" className="mt-2 inline-flex min-h-11 items-center text-base text-teal-300 underline underline-offset-4 hover:text-teal-300">
+                  {t('help.supportLink')}
+                </Link>
+              </div>
+
+              <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+                <h2 className="text-lg font-semibold text-purple-400 mb-2">{t('help.sourcedTitle')}</h2>
+                <p className="text-base leading-7 text-gray-200">
+                  {t('help.sourcedText')}
+                </p>
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         {/* Documentation Tab */}
         <TabsContent value="api" className="mt-0">
           <div className="space-y-8">
-            <div className="mb-8">
+            <div id="docs-inicio" tabIndex={-1} className="mb-8 scroll-mt-24">
               <h2 className="text-3xl font-bold text-gray-100 mb-4">{t('help.docsTitle')}</h2>
               <p className="mb-4 text-lg leading-8 text-gray-200 sm:text-xl sm:leading-9">
                 {t('help.docsSubtitle')}
@@ -284,6 +315,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
                 <a href="#docs-modulos" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">{t('help.docsIndexModules')}</a>
                 <a href="#docs-glosario" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">{t('help.docsIndexGlossary')}</a>
               </nav>
+              {context}
               <figure className="mt-6 overflow-hidden rounded-2xl border border-gray-700/60 bg-surface-1">
                 <Image
                   alt={t('help.docsShotAlt')}
@@ -298,7 +330,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
             </div>
 
             {/* Primeros pasos */}
-            <section id="docs-primeros-pasos" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+            <section id="docs-primeros-pasos" tabIndex={-1} className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.firstStepsTitle')}</h2>
               <ol className="space-y-4 text-base leading-7 text-gray-200">
                 <li><strong className="text-teal-400">{t('help.firstSteps.importTitle')}</strong>{' '}
@@ -321,7 +353,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
             </section>
 
             {/* Guía por módulo */}
-            <section id="docs-modulos" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+            <section id="docs-modulos" tabIndex={-1} className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.moduleGuideTitle')}</h2>
               <div className="grid md:grid-cols-2 gap-4">
                 {modules.map((module) => (
@@ -338,7 +370,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
             </section>
 
             {/* Glosario y metodología */}
-            <section id="docs-glosario" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+            <section id="docs-glosario" tabIndex={-1} className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.glossaryTitle')}</h2>
               <p className="text-gray-200 mb-4">
                 {t('help.glossary.text')}{' '}
@@ -350,7 +382,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
 
         {/* Community Tab */}
         <TabsContent value="community" className="mt-0">
-          <section id="contacto" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-8 text-center">
+          <section id="contacto" tabIndex={-1} className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-5 text-center sm:p-8">
             <h2 className="text-2xl font-bold text-gray-100 mb-4">{t('help.contactTitle')}</h2>
             <p className="text-gray-300 mb-3">
               {SUPPORT_EMAIL_DISPLAY
@@ -390,4 +422,3 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
     </main>
   );
 }
-
