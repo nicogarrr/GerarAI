@@ -43,11 +43,23 @@ function rowSafetyMargin(price: number | null, priceCurrency: string | null, val
     if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
     return (value - major) / value;
 }
+/** Valor/precio comparable (misma guarda de divisa/unidad), o null. */
+function rowRatio(price: number | null, priceCurrency: string | null, value: number, valueCurrency: string | null): number | null {
+    if (price === null || !Number.isFinite(price) || price <= 0) return null;
+    const quoteUnit = chartPriceUnit(priceCurrency);
+    const fairUnit = chartPriceUnit(valueCurrency);
+    if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
+    return value / (price / quoteUnit.divisor);
+}
 export type FairValueReading = {
     kind: 'publishable' | 'indicative' | 'none';
     value: number | null;
     currency: string | null;
     margin: number | null;
+    /** Valor/precio fuera de la banda de cordura 0,2x-5x: la cifra se
+        enseña como orientación con aviso, nunca con margen ni ordenando
+        el ranking decisorio (margen null la manda al final). */
+    extreme: boolean;
     source: 'tesis' | 'motor' | 'motor_orientativo' | null;
     label: string | null;
     asOf: string | null;
@@ -64,17 +76,22 @@ export function fairValueReading(
         ? monitor.fair_value : null;
     if (!monitor || value === null) {
         return {
-            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null,
+            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, extreme: false,
             source: monitor?.fair_value_source ?? null, label: monitor?.fair_value_label ?? null,
             asOf: monitor?.fair_value_as_of ?? null, reason: monitor?.fair_value_reason ?? null,
         };
     }
     const currency = monitor.currency ?? priceCurrency ?? null;
+    const comparableMargin = rowSafetyMargin(price ?? null, priceCurrency ?? null, value, currency);
     return {
         kind: monitor.fair_value_publishable ? 'publishable' : 'indicative',
         value,
         currency,
-        margin: rowSafetyMargin(price ?? null, priceCurrency ?? null, value, currency),
+        // No publicable = sin margen decisorio (misma regla que
+        // safetyMargin en Investigación); la cifra orientativa se queda
+        // etiquetada, el porcentaje derivado no.
+        margin: monitor.fair_value_publishable ? comparableMargin : null,
+        extreme: comparableMargin === null && rowRatio(price ?? null, priceCurrency ?? null, value, currency) !== null,
         source: monitor.fair_value_source,
         label: monitor.fair_value_label,
         asOf: monitor.fair_value_as_of ?? null,
