@@ -282,6 +282,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'app/(root)/ownership/SyncButton.tsx': 'useTransition, useState, jsx-onClick',
   'app/(root)/temas/_components/ThemeBrainButton.tsx': 'jsx-onClick, browser:window',
   'app/(root)/temas/_components/ThemeOrderToggle.tsx': 'next-navigation:useRouter',
+  'app/(root)/track-record/TrackRecordMain.tsx': 'useEffect, useRef, onClickCapture (recupera la fila y los detalles al volver de una ficha)',
   'app/global-error.tsx': 'jsx-onClick',
   'components/ErrorBoundary.tsx': 'jsx-onClick, browser:window, jsx-spread',
   'components/GlossaryTerm.tsx': 'importa cliente: components/ui/tooltip.tsx',

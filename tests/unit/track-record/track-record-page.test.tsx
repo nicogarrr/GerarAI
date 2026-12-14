@@ -1,6 +1,7 @@
+import { fireEvent, render, screen } from '@testing-library/react';
 import { prerender } from 'react-dom/static';
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Prerender de app/(root)/track-record/page.tsx (#6234, entró sin tests).
 // La tarjeta se mockea a nivel de componente: sus ramas viven en
@@ -120,6 +121,99 @@ describe('/track-record', () => {
         expect(markup).not.toContain('Por empresa');
         expect(markup).not.toContain('track-record-card-stub');
         expect(markup).not.toMatch(/\d\s*%/);
+    });
+});
+
+describe('/track-record: volver de una ficha', () => {
+    const url = '/track-record?context=demo#keep';
+    const original = { state: window.history.state, url: window.location.href };
+    const mount = async () => render(<div onClick={(event) => event.preventDefault()}>{await TrackRecordPage()}</div>);
+    const ticker = () => screen.getByRole('link', { name: 'ASTS' });
+    beforeEach(() => window.history.replaceState({ other: 42 }, '', url));
+    afterEach(() => window.history.replaceState(original.state, '', original.url));
+
+    it('recupera la empresa una sola vez, sin reescribir ruta, consulta, ancla ni estado del router', async () => {
+        const view = await mount();
+        const length = window.history.length;
+        fireEvent.click(ticker());
+        expect(window.history.state.other).toBe(42);
+        view.unmount();
+        const back = await mount();
+        expect(ticker()).toHaveFocus();
+        expect(window.history.length).toBe(length);
+        expect(window.history.state).toEqual({ other: 42 });
+        expect(window.location.pathname + window.location.search + window.location.hash).toBe(url);
+        back.unmount();
+        await mount();
+        expect(ticker()).not.toHaveFocus();
+    });
+
+    it('abrir en otra pestaña o seguir el enlace general de Research no deja una vuelta pendiente', async () => {
+        await mount();
+        fireEvent.click(ticker(), { ctrlKey: true });
+        fireEvent.click(ticker(), { metaKey: true });
+        fireEvent.click(ticker(), { button: 1 });
+        fireEvent.click(screen.getByRole('link', { name: 'Volver a Research' }));
+        expect(window.history.state).toEqual({ other: 42 });
+    });
+
+    it('mantiene la altura de lectura con teclado y no la impone si ya no cabe', async () => {
+        const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+        let top = 180;
+        vi.spyOn(HTMLAnchorElement.prototype, 'getBoundingClientRect').mockImplementation(
+            () => new DOMRect(0, top, 44, 44),
+        );
+        const view = await mount();
+        fireEvent.click(ticker(), { detail: 0 });
+        view.unmount();
+        top = 1380;
+        const back = await mount();
+        expect(scroll).toHaveBeenCalledWith({ top: 1200, behavior: 'instant' });
+        scroll.mockClear();
+        top = window.innerHeight - 20;
+        fireEvent.click(ticker(), { detail: 0 });
+        back.unmount();
+        top = 1380;
+        await mount();
+        expect(ticker()).toHaveFocus();
+        expect(scroll).not.toHaveBeenCalled();
+    });
+
+    it('no roba el foco si el usuario ya se ha movido', async () => {
+        const view = await mount();
+        fireEvent.click(ticker());
+        view.unmount();
+        render(<button>Menú</button>);
+        const menu = screen.getByRole('button', { name: 'Menú' });
+        menu.focus();
+        await mount();
+        expect(menu).toHaveFocus();
+        expect(window.history.state).toEqual({ other: 42 });
+    });
+
+    it('si desaparece la empresa no salta a una distinta', async () => {
+        const view = await mount();
+        fireEvent.click(ticker());
+        view.unmount();
+        mocks.getTenantTrackRecord.mockResolvedValue({ ...tenant, tickers: [{ ...tenant.tickers[0], ticker: 'DEMO' }] });
+        await mount();
+        expect(screen.getByRole('link', { name: 'DEMO' })).not.toHaveFocus();
+        expect(window.history.state).toEqual({ other: 42 });
+    });
+
+    it('un historial que rechaza escrituras no bloquea la ficha', async () => {
+        const view = await mount();
+        const write = vi.spyOn(window.history, 'replaceState').mockImplementationOnce(() => { throw new Error('blocked'); });
+        fireEvent.click(ticker());
+        expect(write).toHaveBeenCalledOnce();
+        expect(ticker()).toHaveAttribute('href', '/research/ASTS');
+        expect(window.history.state).toEqual({ other: 42 });
+        fireEvent.click(ticker());
+        view.unmount();
+        // Si se bloquea solo al volver, no reutilizar una marca imposible de consumir.
+        write.mockImplementationOnce(() => { throw new Error('blocked'); });
+        await mount();
+        expect(ticker()).not.toHaveFocus();
     });
 });
 

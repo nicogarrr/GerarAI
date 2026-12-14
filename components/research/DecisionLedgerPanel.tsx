@@ -150,6 +150,7 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                   <span className="flex w-full items-center gap-x-3 sm:w-auto">
                     <Link
                       className="inline-flex min-h-11 min-w-11 items-center font-mono font-semibold text-teal-300 transition-colors hover:text-teal-200"
+                      data-track-anchor={`decision:${entry.id}`}
                       href={`/research/${encodeURIComponent(entry.ticker)}`}
                     >
                       {entry.ticker}

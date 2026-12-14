@@ -9,6 +9,7 @@ import { getDecisionLedger } from '@/lib/actions/decision-ledger.actions';
 import { getTenantTrackRecord } from '@/lib/actions/thesis-track-record.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { TrackRecordMain } from './TrackRecordMain';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -23,7 +24,7 @@ export default async function TrackRecordPage() {
   const [data, ledger] = await Promise.all([getTenantTrackRecord(), getDecisionLedger()]);
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <TrackRecordMain>
       <PageHeader
         title={t('research.trackRecordPage.title')}
         description={t('research.trackRecordPage.description')}
@@ -38,7 +39,11 @@ export default async function TrackRecordPage() {
               <ul className="mt-3 divide-y divide-gray-700/40">
                 {data.tickers.map((item) => (
                   <li key={item.ticker} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                    <Link className="inline-flex min-h-11 items-center font-mono font-semibold text-teal-300 transition-colors hover:text-teal-200" href={`/research/${encodeURIComponent(item.ticker)}`}>
+                    <Link
+                      className="inline-flex min-h-11 items-center font-mono font-semibold text-teal-300 transition-colors hover:text-teal-200"
+                      data-track-anchor={`company:${item.ticker}`}
+                      href={`/research/${encodeURIComponent(item.ticker)}`}
+                    >
                       {item.ticker}
                     </Link>
                     <span className="flex flex-wrap items-center gap-2 text-xs">
@@ -89,6 +94,6 @@ export default async function TrackRecordPage() {
 
       <p className="text-xs leading-5 text-gray-500">{t('research.trackRecordPage.note')}</p>
       <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href="/research">{t('research.trackRecordPage.back')}</Link>
-    </main>
+    </TrackRecordMain>
   );
 }
