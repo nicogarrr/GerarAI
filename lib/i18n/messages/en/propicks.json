@@ -42,7 +42,11 @@
     "colDeltaBenchmark": "Vs benchmark",
     "colTurnover": "Turnover",
     "turnoverValue": "{v}×/yr",
-    "segmentStability": "Segment stability: {pct} of {segments} segments positive (worst segment Sharpe {worst})."
+    "segmentStability": "Segment stability: {pct} of {segments} segments positive (worst segment Sharpe {worst}).",
+    "emptyHint": "Each strategy will appear here once it completes its pre-registered audit: return per unit of risk, worst fall, consistency and the checks it passes or fails. Without a completed audit, no figure is shown.",
+    "emptyNext": "Meanwhile",
+    "emptyPlan": "Your investment plan",
+    "emptyBacktest": "Test a strategy (backtest)"
   },
   "follow": "Follow",
   "followed": "Following",
