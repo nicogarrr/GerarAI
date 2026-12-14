@@ -81,6 +81,10 @@ PACKAGE_PREFIXES: tuple[str, ...] = (
     "app/llm",
     "app/schemas",
     "app/data",
+    # app/providers nacio despues de la linea base y sin prefijo propio caia
+    # en el cubo "app" (seed.py, 98,18 %): su cobertura real diluia ese cubo
+    # y el gate fallaba por "app" sin nombrar al paquete nuevo.
+    "app/providers",
     "app/workers",
     "app/valuation",
     "app/api",
