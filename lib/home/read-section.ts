@@ -1,4 +1,5 @@
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import type { AlertChannelSummary } from '@/lib/alerts/channel-status';
 import type { HomeWatchlistPreview } from '@/lib/actions/home-overview.actions';
 import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { sectionErrorKey } from '@/lib/section-error';
@@ -49,8 +50,24 @@ export const isPortfolioSection = (value: unknown): value is PortfolioSummary =>
 // AlertRuleOut.rule_type is an open string. It includes thesis rules and legacy
 // rows; only the renderer decides whether a price-specific label makes sense.
 export type HomeAlertRule = { _id: string; symbol: string; type: string; name?: string | null; condition: { operator?: unknown; value?: unknown } };
-export type HomeAlerts = { rules: HomeAlertRule[]; total?: number; triggered: TriggeredAlertDelivery[] };
+export type HomeAlerts = {
+    rules: HomeAlertRule[];
+    total?: number;
+    triggered: TriggeredAlertDelivery[];
+    /** Estado real de canales (sin correo ni dispositivos: solo estados).
+     *  Ausente en respuestas/cachés anteriores a este campo. */
+    channels?: AlertChannelSummary | null;
+};
+
+const channelInfo = (value: unknown) => record(value)
+    && typeof value.state === 'string' && ['on', 'off', 'unknown'].includes(value.state)
+    && typeof value.reason === 'string';
+const isChannels = (value: unknown) => value === undefined || value === null || (record(value)
+    && typeof value.hasActiveOutbound === 'boolean' && typeof value.allKnown === 'boolean'
+    && typeof value.typeOnlyApp === 'boolean'
+    && [value.inApp, value.telegram, value.email, value.push].every(channelInfo));
 export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
+    && isChannels(value.channels)
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
     && value.rules.every((rule: unknown) => record(rule) && symbol(rule._id) && text(rule.symbol) && symbol(rule.type)
         && optionalText(rule.name) && record(rule.condition))
