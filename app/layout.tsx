@@ -10,6 +10,7 @@ import { APPLE_SPLASH_IMAGES } from "@/lib/pwa/apple-splash";
 import { LocaleProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { metadataBaseUrl } from "@/lib/config/site";
+import { publicSans } from "@/lib/public-fonts";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -102,8 +103,8 @@ export default async function RootLayout({
   const locale = await getLocale();
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
-    <html lang={locale} className="dark" suppressHydrationWarning>
-      <body className="antialiased" suppressHydrationWarning>
+    <html lang={locale} className={`dark ${publicSans.variable}`} suppressHydrationWarning>
+      <body className="font-sans antialiased" suppressHydrationWarning>
         {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- script estatico de captura pre-hidratacion: constante controlada de lib/early-open.ts, sin datos de usuario ni de terceros; el nonce CSP lo autoriza en cada peticion. Va en el layout RAIZ: este no se remonta en navegaciones cliente, asi que React nunca lo renderiza en cliente (el error "Encountered a script tag" y su omision silenciosa solo ocurren al montar un arbol nuevo); llega siempre en el HTML inicial, que es donde corre. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />
         <LocaleProvider locale={locale}>{children}</LocaleProvider>

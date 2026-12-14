@@ -7,6 +7,7 @@ vi.mock('@/lib/i18n/server', async () => {
     return { getT: async () => createTranslator(state.locale), getLocale: async () => state.locale };
 });
 vi.mock('@/components/landing/LandingMockup', () => ({ default: () => <div /> }));
+vi.mock('@/lib/public-fonts-editorial-italic', () => ({ publicEditorialItalic: { variable: '', className: '' } }));
 import PublicLanding, { generateMetadata } from '@/components/landing/PublicLanding';
 import es from '@/lib/i18n/messages/es/landing.json';
 import en from '@/lib/i18n/messages/en/landing.json';

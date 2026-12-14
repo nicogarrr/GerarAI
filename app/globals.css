@@ -6,7 +6,9 @@
 @theme inline {
     --color-background: var(--background);
     --color-foreground: var(--foreground);
-    --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    /* Manrope via next/font (`publicSans.variable` en <html>). Sin esa
+       variable, la pila del sistema. El mono sigue siendo del sistema. */
+    --font-sans: var(--font-manrope, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
     --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);

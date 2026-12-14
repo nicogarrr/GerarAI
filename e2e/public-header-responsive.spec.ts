@@ -15,18 +15,24 @@ test.describe('landing: tipografía y header compacto', () => {
       const highlight = page.locator('h1 span').first();
       await expect(highlight).toHaveCSS('font-family', /editorial/i);
       await expect(highlight).toHaveCSS('font-style', 'italic');
+      await expect(highlight).toHaveCSS('font-weight', '400');
       const loadedFamilies = await page.evaluate(() => {
         const normalize = (family: string) => family.replace(/["']/g, '').trim();
         return [document.querySelector('.public-shell')!, document.querySelector('h1')!, document.querySelector('h1 span')!].map((element) => {
           const family = normalize(getComputedStyle(element).fontFamily.split(',')[0]);
           const faces = [...document.fonts].filter((face) => normalize(face.family) === family);
-          return { family, statuses: faces.map((face) => face.status) };
+          return {
+            family,
+            statuses: faces.map((face) => face.status),
+            styles: faces.map((face) => face.style),
+          };
         });
       });
       for (const { family, statuses } of loadedFamilies) {
         expect(statuses.length, `FontFace registrada para ${family}`).toBeGreaterThan(0);
         expect(statuses, `FontFace cargada para ${family}`).toContain('loaded');
       }
+      expect(loadedFamilies[2]?.styles, 'cursiva real de Instrument Serif, no un oblicuo sintetizado').toContain('italic');
       const header = page.locator('.public-header-inner');
       await expect(header).toBeVisible();
       const geometry = await header.evaluate((element) => {

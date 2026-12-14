@@ -6,6 +6,7 @@ import LandingMockup from '@/components/landing/LandingMockup';
 import { LandingGlassBadge, LandingGlassButton, LandingGlassCard } from '@/components/landing/LandingGlass';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { publicEditorialItalic } from '@/lib/public-fonts-editorial-italic';
 
 /**
  * Metadatos de la landing.
@@ -73,7 +74,7 @@ export default async function PublicLanding() {
                     {t('landing.hero.kicker')}
                 </p>
                 <h1 className="mx-auto mt-4 max-w-3xl text-balance text-[clamp(2.5rem,5.5vw,4.25rem)] font-semibold leading-[1.08] tracking-[-0.02em] text-gray-100 sm:mt-6">
-                    {t('landing.hero.titlePre')}<span className="italic text-teal-300" style={{ fontFamily: "var(--font-editorial), Georgia, serif" }}>{t('landing.hero.titleHighlight')}</span>{t('landing.hero.titlePost')}
+                    {t('landing.hero.titlePre')}<span className={`${publicEditorialItalic.variable} font-normal italic text-teal-300`} style={{ fontFamily: "var(--font-editorial-italic), Georgia, serif" }}>{t('landing.hero.titleHighlight')}</span>{t('landing.hero.titlePost')}
                 </h1>
                 <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-gray-400 sm:mt-7 sm:text-balance sm:text-xl sm:leading-9">
                     {t('landing.hero.subtitle')}
