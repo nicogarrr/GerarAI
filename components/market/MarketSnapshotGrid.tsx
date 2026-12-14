@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { changeToneClass } from '@/lib/format';
 import type { Formatters } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
-import { LIVE_INDICES, type LiveMarketsResult } from '@/lib/market/live-quotes';
+import { LIVE_INDICES, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 
 /**
@@ -37,7 +37,14 @@ export function MarketSnapshotGrid({
     unavailableLabel?: string;
 }) {
     const quotes = snapshot?.groups.find((group) => group.key === 'indice')?.quotes ?? [];
-    const bySymbol = new Map(quotes.filter(Boolean).map((quote) => [quote!.symbol, quote!]));
+    const bySymbol = new Map<string, LiveQuote>();
+    for (const quote of quotes) {
+        // La unidad aquí siempre es puntos. Una foto parcial o desactualizada
+        // no debe convertir otro instrumento en índice ni inventar un cero.
+        if (quote?.kind === 'indice' && quote.unit === 'index' && Number.isFinite(quote.price) && quote.price > 0) {
+            bySymbol.set(quote.symbol, quote);
+        }
+    }
     const rows = SNAPSHOT_SYMBOLS.map((symbol) => ({
         spec: LIVE_INDICES.find((item) => item.symbol === symbol),
         quote: bySymbol.get(symbol) ?? null,
@@ -46,16 +53,20 @@ export function MarketSnapshotGrid({
     if (!snapshot || rows.every((row) => row.quote === null)) {
         return (
             <p className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-4 text-sm text-gray-400">
-                {unavailableLabel ?? t('home.market.unavailable')}
+                {unavailableLabel ?? (snapshot && quotes.length === 0 ? t('home.market.empty') : t('home.market.unavailable'))}
             </p>
         );
     }
 
     const fetchedAt = snapshot.fetchedAt;
+    const validCut = Number.isFinite(fetchedAt) && fetchedAt > 0 && Number.isFinite(new Date(fetchedAt).getTime());
+    const source = validCut
+        ? t('home.market.sourceCut', { time: timeFormatter.format(fetchedAt) })
+        : t('home.market.source');
     return (
         <div className="min-w-0">
             <p className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-sm text-gray-400">
-                <span>{t('home.market.snapshot', { time: timeFormatter.format(fetchedAt) })}</span>
+                <span>{source}</span>
                 <Link
                     href="/mercados"
                     className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200"
@@ -67,7 +78,8 @@ export function MarketSnapshotGrid({
                 {rows.map(({ spec, quote }) => {
                     const name = t(LIVE_QUOTE_INSTRUMENT_KEYS[spec!.nameKey]);
                     const quoteMs = quote?.timestamp ? quote.timestamp * 1000 : null;
-                    const quoteTime = quoteMs !== null && Number.isFinite(quoteMs) && quoteMs <= fetchedAt
+                    const changePercent = quote && Number.isFinite(quote.changePercent) ? quote.changePercent : null;
+                    const quoteTime = validCut && quoteMs !== null && quoteMs > 0 && quoteMs <= fetchedAt
                         ? `${dayFormatter.format(quoteMs) !== dayFormatter.format(fetchedAt) ? `${dayFormatter.format(quoteMs)} ` : ''}${timeFormatter.format(quoteMs)}`
                         : null;
                     const session = quote?.session === 'pre'
@@ -76,30 +88,28 @@ export function MarketSnapshotGrid({
                             ? t('markets.live.postmarket')
                             : null;
                     return (
-                        <li key={spec!.symbol} className="min-w-0 bg-surface-1 px-3 py-2.5">
-                            <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs font-medium text-gray-400">
-                                <span className="truncate" title={name}>{name}</span>
-                                {quoteTime ? (
-                                    <span className="shrink-0 tabular-nums text-gray-500" data-testid="market-row-freshness">
-                                        <time dateTime={new Date(quoteMs!).toISOString()}>{quoteTime}</time>
-                                        {session ? ` · ${session}` : ''}
-                                    </span>
-                                ) : null}
-                            </p>
+                        <li key={spec!.symbol} className="min-w-0 bg-surface-1 px-3 py-2.5 last:col-span-2 xl:last:col-span-1">
+                            <p className="wrap-anywhere text-xs font-medium text-gray-400">{name}</p>
                             {quote ? (
                                 <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-                                    <span className="truncate text-[15px] font-semibold tracking-tight text-gray-100 tabular-nums">
+                                    <span className="min-w-0 wrap-anywhere text-[15px] font-semibold tracking-tight text-gray-100 tabular-nums">
                                         {fmt.formatNumber(quote.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t('screener.indexPoints')}
                                     </span>
-                                    <span className={`text-xs font-medium tabular-nums ${changeToneClass(quote.changePercent)}`}>
-                                        {quote.changePercent === null
+                                    <span className={`text-xs font-medium tabular-nums ${changeToneClass(changePercent)}`}>
+                                        {changePercent === null
                                             ? t('home.market.changeMissing')
-                                            : fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                            : fmt.formatPercent(changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                     </span>
                                 </p>
                             ) : (
                                 <p className="mt-0.5 text-[15px] font-semibold text-gray-500 tabular-nums">{fmt.na}</p>
                             )}
+                            {quoteTime ? (
+                                <p className="mt-0.5 wrap-anywhere text-xs tabular-nums text-gray-500" data-testid="market-row-freshness">
+                                    <time dateTime={new Date(quoteMs!).toISOString()}>{quoteTime}</time>
+                                    {session ? ` ${session}` : ''}
+                                </p>
+                            ) : null}
                         </li>
                     );
                 })}

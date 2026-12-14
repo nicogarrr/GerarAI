@@ -382,6 +382,7 @@ describe('PersonalizedOverview', () => {
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByText(/1\.234,56/)).toBeInTheDocument();
         expect(within(portfolioCard).getByTestId('portfolio-cash-positions-as-of')).toBeInTheDocument();
+        expect(within(portfolioCard).queryByTestId('home-holding-grid')).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Ver detalles/ })).toHaveAttribute('href', '/portfolio');
     });
 
@@ -396,6 +397,7 @@ describe('PersonalizedOverview', () => {
     it('con datos: se mantiene el orden de siempre, cartera antes que «Primeros pasos»', async () => {
         setup({ portfolio: summary([holding('AAA')]) });
         await renderHome();
+        expect(within(screen.getByTestId('home-holding-grid')).getByRole('link', { name: /AAA/ })).toBeVisible();
         const steps = screen.getByText('Primeros pasos');
         const portfolioHeading = screen.getByRole('heading', { name: 'Tu cartera hoy' });
         expect(portfolioHeading.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
