@@ -172,6 +172,7 @@
     "groupSeverityMedium": "Medium",
     "groupSeverityLow": "Low",
     "groupGeneral": "General",
+    "actionableCount": "{count} to review",
     "anomalyExtreme": "Extreme move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",

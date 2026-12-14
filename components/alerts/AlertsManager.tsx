@@ -47,7 +47,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
-import { dedupeTriggeredAlerts, groupTriggeredAlerts } from '@/lib/alerts/triggered-groups';
+import { countActionableTriggered, dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
@@ -1313,13 +1313,18 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         <InfoTip label={ti('alerts.triggered.title')}>
                             {ti('alerts.triggered.severityInfo')}
                         </InfoTip>
+                        {countActionableTriggered(dedupeTriggeredAlerts(triggered)) > 0 ? (
+                            <span className="inline-flex items-center rounded-full border border-red-800 bg-red-950/40 px-2.5 py-0.5 text-sm font-medium text-red-200">
+                                {ti('alerts.triggered.actionableCount', { count: countActionableTriggered(dedupeTriggeredAlerts(triggered)) })}
+                            </span>
+                        ) : null}
                     </h3>
                     {(() => {
                         const openItems = dedupeTriggeredAlerts(triggered)
                             .filter((item) => item.status !== 'resolved');
                         if (openItems.length === 0) return null;
                         const counts = (['critical', 'high', 'medium', 'low', 'info'] as const)
-                            .map((severity) => [severity, openItems.filter((item) => item.severity === severity).length] as const)
+                            .map((severity) => [severity, openItems.filter((item) => displaySeverity(item) === severity).length] as const)
                             .filter(([, n]) => n > 0);
                         const keys = {
                             critical: 'alerts.triggered.groupSeverityCritical',
@@ -1364,9 +1369,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <p className="text-base font-semibold text-gray-100">{alertCardCopy(item, cardT, cardLocale).heading}</p>
-                                        {item.severity === 'critical' || item.severity === 'high' ? (
-                                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm ${item.severity === 'critical' ? 'border-red-800 text-red-200' : 'border-teal-800 text-teal-200'}`}>
-                                                {ti(item.severity === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}
+                                        {displaySeverity(item) === 'critical' || displaySeverity(item) === 'high' ? (
+                                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm ${displaySeverity(item) === 'critical' ? 'border-red-800 text-red-200' : 'border-teal-800 text-teal-200'}`}>
+                                                {ti(displaySeverity(item) === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}
                                             </span>
                                         ) : null}
                                         {item.status === 'acknowledged' ? (
