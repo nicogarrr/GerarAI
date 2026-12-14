@@ -70,6 +70,13 @@ export function FinancialGoalsPanel() {
         {/* El aviso va fuera del alta plegada: dentro, un fallo de lectura
             quedaba invisible y el panel parecia simplemente vacio. */}
         {notice ? <p role="status" className="mt-1 text-sm text-teal-300">{notice}</p> : null}
+        {/* Cargando no es vacio: sin esto el panel era solo el titulo y
+            parecia que no habia objetivos ni forma de crearlos. */}
+        {goals === null && !notice ? (
+          <p role="status" aria-busy="true" data-testid="goals-loading" className="mt-1 text-sm text-gray-400">
+            {t('common.states.loading')}
+          </p>
+        ) : null}
       </div>
       {goals === null || goals.length === 0 ? null : (
         <ul className="grid gap-3">
