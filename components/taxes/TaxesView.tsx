@@ -534,7 +534,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                 <div
                     role="status"
                     data-testid="stale-report-notice"
-                    className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200"
+                    className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm text-gray-300"
                 >
                     <span className="min-w-0 flex-1">{staleNotice}</span>
                     <Button size="sm" variant="outline" onClick={handleRegenerate} disabled={regenerating}>
@@ -752,7 +752,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                 const badgeClass = item.state === 'ok'
                                                     ? 'border-teal-500/40 bg-teal-500/10 text-teal-300'
                                                     : item.state === 'review'
-                                                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                                                        ? 'border-gray-600/40 bg-gray-500/10 text-gray-400'
                                                         : 'border-gray-600/70 bg-surface-2 text-gray-300';
                                                 const badgeLabel = item.state === 'ok'
                                                     ? ti('taxes.cockpit.statusOk')
