@@ -8,10 +8,10 @@ import { isAuthError } from '@/lib/types/errors';
 import type { TranslationKey } from '@/lib/i18n/t';
 import type { PoliticiansList } from '@/lib/research/insiders-politicians';
 
-// Lista de políticos (PTR de la Cámara) como SECCIÓN de /insider (#politicos):
-// Nico, 8-nov-2026 16:22 «No hagas más pestañas, solo mete lo que aporte valor
-// en cosas ya existentes». La antigua página /politicos redirige aquí con sus
-// mismos filtros (camara, partido, orden, q, n).
+// Lista de políticos (PTR de la Cámara) como PESTAÑA de /insider
+// (?vista=politicos, junto a la pestaña Insider): filtros arriba y
+// paginación real (pagina, 30 por página). La antigua página /politicos
+// redirige aquí con sus mismos filtros (camara, partido, orden, q).
 export const POLITICIANS_ANCHOR = 'politicos';
 
 const PAGE = 30;
@@ -38,23 +38,25 @@ const SORT_KEYS = {
   on_time: 'insider.politicians.sorts.onTime',
 } as const satisfies Record<(typeof SORTS)[number], TranslationKey>;
 
-export type PoliticiansSearchParams = { camara?: string; partido?: string; orden?: string; q?: string; n?: string };
+export type PoliticiansSearchParams = { camara?: string; partido?: string; orden?: string; q?: string; n?: string; pagina?: string };
 
 function pick<T extends readonly string[]>(options: T, value: string | undefined, fallback: T[number]): T[number] {
   return (options as readonly string[]).includes(value ?? '') ? (value as T[number]) : fallback;
 }
 
-/** Enlace a la sección de /insider con los filtros de la lista. */
+/** Enlace a la pestaña Políticos de /insider con los filtros de la lista.
+ *  Cambiar un filtro vuelve a la página 1: solo el paginador pasa `pagina`. */
 export function politiciansHref(current: Required<Pick<PoliticiansSearchParams, 'camara' | 'partido' | 'orden'>> & { q?: string }, patch: Partial<PoliticiansSearchParams>): string {
   const params = new URLSearchParams();
+  params.set('vista', 'politicos');
   const next = { ...current, ...patch };
   if (next.camara && next.camara !== 'all') params.set('camara', next.camara);
   if (next.partido && next.partido !== 'all') params.set('partido', next.partido);
   if (next.orden && next.orden !== 'trades') params.set('orden', next.orden);
   if (next.q) params.set('q', next.q);
-  if (patch.n) params.set('n', patch.n);
-  const qs = params.toString();
-  return qs ? `/insider?${qs}#${POLITICIANS_ANCHOR}` : `/insider#${POLITICIANS_ANCHOR}`;
+  const page = Number(patch.pagina);
+  if (Number.isFinite(page) && page > 1) params.set('pagina', String(Math.floor(page)));
+  return `/insider?${params.toString()}#${POLITICIANS_ANCHOR}`;
 }
 
 function Pill({ active, to, children }: { active: boolean; to: string; children: React.ReactNode }) {
@@ -74,7 +76,9 @@ export type PoliticiansSectionView = {
   partido: (typeof PARTIES)[number];
   orden: (typeof SORTS)[number];
   q: string;
+  /** Tamaño de página (30). Se conserva el nombre: lo leen tests y la vista. */
   shown: number;
+  page: number;
   data: PoliticiansList | null;
   offline: boolean;
 };
@@ -86,11 +90,13 @@ export async function loadPoliticiansSection(sp: PoliticiansSearchParams): Promi
   const partido = pick(PARTIES, sp.partido, 'all');
   const orden = pick(SORTS, sp.orden, 'trades');
   const q = (sp.q ?? '').trim().slice(0, 80);
-  const shown = Math.min(Math.max(Number(sp.n) || PAGE, PAGE), 300);
-  const view: PoliticiansSectionView = { camara, partido, orden, q, shown, data: null, offline: false };
+  // Paginación real; `n` (antiguo «ver más» acumulativo) se traduce a página.
+  const legacyPage = Math.ceil((Number(sp.n) || PAGE) / PAGE);
+  const page = Math.min(Math.max(Math.floor(Number(sp.pagina)) || legacyPage, 1), 100);
+  const view: PoliticiansSectionView = { camara, partido, orden, q, shown: PAGE, page, data: null, offline: false };
   if (camara === 'senate' || camara === 'executive') return view;
   try {
-    const query: PoliticiansQuery = { chamber: camara, party: partido === 'all' ? null : partido, sort: orden, q: q || null, limit: shown };
+    const query: PoliticiansQuery = { chamber: camara, party: partido === 'all' ? null : partido, sort: orden, q: q || null, limit: PAGE, offset: (page - 1) * PAGE };
     view.data = await getPoliticians(query);
   } catch (error) {
     if (isAuthError(error)) throw error;
@@ -102,7 +108,7 @@ export async function loadPoliticiansSection(sp: PoliticiansSearchParams): Promi
 /** Sección «Políticos» de /insider: filtros por cámara, partido y orden, búsqueda y tarjetas. */
 export function PoliticiansListSection({ view, locale = DEFAULT_LOCALE }: { view: PoliticiansSectionView; locale?: Locale }) {
   const t = createTranslator(locale);
-  const { camara, partido, orden, q, shown, data, offline } = view;
+  const { camara, partido, orden, q, page, data, offline } = view;
   const current = { camara, partido, orden, q };
   const unavailable = camara === 'senate' || camara === 'executive';
   return (
@@ -122,6 +128,7 @@ export function PoliticiansListSection({ view, locale = DEFAULT_LOCALE }: { view
           {SORTS.map((s) => <Pill active={orden === s} key={s} to={politiciansHref(current, { orden: s })}>{t(SORT_KEYS[s])}</Pill>)}
         </div>
         <form aria-label={t('insider.politicians.searchFormAria')} action={`/insider#${POLITICIANS_ANCHOR}`} className="flex gap-2" method="get">
+          <input name="vista" type="hidden" value="politicos" />
           {camara !== 'all' ? <input name="camara" type="hidden" value={camara} /> : null}
           {partido !== 'all' ? <input name="partido" type="hidden" value={partido} /> : null}
           {orden !== 'trades' ? <input name="orden" type="hidden" value={orden} /> : null}
@@ -143,12 +150,39 @@ export function PoliticiansListSection({ view, locale = DEFAULT_LOCALE }: { view
           <p className="text-xs text-gray-500">
             {t('insider.politicians.count', { total: data.total })} · {t('insider.politicians.coverage', { filings: data.coverage.filings, years: data.coverage.years.join(', '), scanned: data.coverage.scanned_filings })}
           </p>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {data.politicians.map((card) => <PoliticianCardView card={card} key={card.member_key} locale={locale} />)}
-          </ul>
-          {data.total > data.politicians.length ? (
-            <Link className="inline-flex min-h-11 items-center self-center rounded-lg border border-gray-700 px-4 text-sm text-gray-200" href={politiciansHref(current, { n: String(shown + PAGE) })}>{t('insider.politicians.more')}</Link>
-          ) : null}
+          {(() => {
+            // Una ficha por político: un member_key repetido es el mismo
+            // dato dos veces, no dos políticos.
+            const seen = new Set<string>();
+            const cards = data.politicians.filter((card) => {
+              if (seen.has(card.member_key)) return false;
+              seen.add(card.member_key);
+              return true;
+            });
+            const pages = Math.max(1, Math.ceil(data.total / PAGE));
+            const currentPage = Math.min(page, pages);
+            const btn = 'inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-4 text-sm text-gray-200';
+            const pager = pages > 1 ? (
+              <nav aria-label={t('insider.politicians.title')} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                {currentPage > 1 ? (
+                  <Link className={btn} href={politiciansHref(current, { pagina: String(currentPage - 1) })}>{t('ui.pagination.prev')}</Link>
+                ) : <span aria-disabled="true" className={`${btn} opacity-40`}>{t('ui.pagination.prev')}</span>}
+                <span aria-live="polite" className="text-xs text-gray-400">{t('researchShared.pageOf', { current: currentPage, total: pages })} · {t('insider.politicians.count', { total: data.total })}</span>
+                {currentPage < pages ? (
+                  <Link className={btn} href={politiciansHref(current, { pagina: String(currentPage + 1) })}>{t('ui.pagination.next')}</Link>
+                ) : <span aria-disabled="true" className={`${btn} opacity-40`}>{t('ui.pagination.next')}</span>}
+              </nav>
+            ) : null;
+            return (
+              <>
+                {pager}
+                <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {cards.map((card) => <PoliticianCardView card={card} key={card.member_key} locale={locale} />)}
+                </ul>
+                {pager}
+              </>
+            );
+          })()}
         </>
       ) : (
         <p className="text-sm text-gray-400" role="status">{t('insider.politicians.empty')}</p>
