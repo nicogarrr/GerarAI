@@ -28,6 +28,23 @@ describe('PortfolioTearsheet TWRR frente a MWRR/XIRR', () => {
         expect(row.textContent).toContain('12,00');
     });
 
+    it('sin MWRR ni timing no hay cajas N/D: solo la celda TWRR con dato', () => {
+        const tearsheet = {
+            ...base,
+            performance: {
+                status: 'ok', reason: 'tramo_corto_sin_anualizar', start_date: '2026-12-01', end_date: '2026-12-03',
+                days: 2, base_currency: 'EUR', twrr_cumulative: 0.0802, twrr_annualized: null,
+                mwrr_xirr: null, timing_effect: null, net_external_flow_base: 0,
+                method: 'twrr_chain_vs_xirr_snapshot_flows_v1',
+            },
+        };
+        const { getByTestId, queryByText } = render(<PortfolioTearsheet tearsheet={tearsheet} />);
+        const row = getByTestId('tearsheet-performance');
+        expect(row.textContent).toContain('TWRR');
+        expect(row.textContent).not.toContain('MWRR');
+        expect(queryByText('N/D')).toBeNull();
+    });
+
     it('sin bloque performance no pinta la fila (cliente viejo)', () => {
         const { queryByTestId } = render(<PortfolioTearsheet tearsheet={base} />);
         expect(queryByTestId('tearsheet-performance')).toBeNull();
