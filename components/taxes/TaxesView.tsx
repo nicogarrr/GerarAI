@@ -703,7 +703,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                     state: hasManualReview ? 'review' as const : 'ok' as const,
                                                     detail: hasManualReview
                                                         ? ti('taxes.cockpit.checkManualReviewIssues', {
-                                                            count: Math.max(1, filingManualReview.length + (summaryRaw.manual_review === true ? 1 : 0)),
+                                                            count: filingManualReview.length > 0 ? filingManualReview.length : 1,
                                                         })
                                                         : null,
                                                 },
