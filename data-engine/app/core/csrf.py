@@ -48,6 +48,9 @@ _EXCLUDED_METHOD_PATHS = frozenset(
         # Errores del navegador (sendBeacon no puede llevar cabeceras): ruta sin
         # auth ni datos, con tope de 8KB y limite por IP.
         ("POST", "/api/client-errors"),
+        # MCP de solo lectura: cliente no navegador con Bearer propio y
+        # flag apagado por defecto; sin sesion que proteger con CSRF.
+        ("POST", "/api/mcp"),
     }
 )
 
