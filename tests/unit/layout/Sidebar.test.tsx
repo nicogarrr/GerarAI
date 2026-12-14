@@ -17,12 +17,12 @@ describe('Sidebar (navegación de escritorio)', () => {
         document.cookie = 'cavaai-sidebar-collapsed=;path=/;max-age=0';
     });
 
-    it('los destinos primarios y sus hijos salen con su href, sin Biblioteca', () => {
+    it('los destinos primarios y sus hijos salen con su href, con Biblioteca', () => {
         render(<Sidebar collapsed={false} />);
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
         // 7 hubs P2; ningún destino se pierde. Biblioteca (/knowledge)
-        // fuera del menú por decisión de Nicolás (2026-12-12).
+        // en el lateral como hija de Investigación (Nicolás, 2026-12-14).
         expect(hrefs).toEqual([
             '/inicio',
             '/portfolio', '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
@@ -31,7 +31,7 @@ describe('Sidebar (navegación de escritorio)', () => {
             '/discover', '/screener', '/propicks', '/insider', '/watchlist',
             '/ownership', '/temas', '/cuellos',
             '/mercados', '/macro-calendar', '/cripto',
-            '/research', '/research/news', '/recomendaciones', '/track-record',
+            '/research', '/research/news', '/recomendaciones', '/track-record', '/knowledge',
             '/propicks/estrategias', '/plan', '/dca',
             '/comunidad', '/inversores', '/inversores/cartas', '/inversores/aprender',
         ]);

@@ -5,18 +5,19 @@ import { flattenNavItems } from '@/lib/constants';
 
 // /cripto ya sirve datos con fuente y hora y estaba en el menú y el buscador;
 // esconder solo su tarjeta de Descubrir (y describirla como promesa
-// condicionada a una licencia) contradecía la página viva.
+// condicionada a una licencia) contradecía la página viva. Ahora Explorar
+// es el índice real de su hub (HubChildren sobre NAV_SECTIONS, sin
+// curaduría que esconda hijos) y Cripto se queda como tarjeta extra.
 describe('Descubrir: tarjeta de Cripto', () => {
-    it('cripto está en el catálogo del hub Descubrir con descripción', () => {
+    it('cripto está en el catálogo con descripción', () => {
         const cripto = flattenNavItems().find((item) => item.href === '/cripto');
-        expect(cripto?.hub).toBe('/discover');
         expect(cripto?.descriptionKey).toBe('nav.descriptions.cripto');
     });
 
-    it('la curaduría de Descubrir ya no esconde /cripto', () => {
+    it('Explorar enlaza todos sus hijos y conserva Cripto como extra, sin lista de ocultos', () => {
         const source = readFileSync('app/(root)/discover/page.tsx', 'utf8');
-        const hidden = source.match(/DISCOVER_HIDDEN_TOOLS = new Set\(\[([^\]]*)\]\)/)?.[1] ?? '';
-        expect(hidden).not.toContain('/cripto');
-        expect(hidden).toContain('/mercados');
+        expect(source).not.toContain('DISCOVER_HIDDEN_TOOLS');
+        expect(source).toContain('<HubChildren hubHref="/discover"');
+        expect(source).toContain("'/cripto'");
     });
 });

@@ -31,7 +31,7 @@ beforeEach(() => {
 describe('NavItems', () => {
     it('renderiza todos los destinos del menú como enlaces', () => {
         render(<NavItems />);
-        // Biblioteca fuera del menú por decisión de Nicolás (2026-12-12).
+        // Biblioteca en el lateral, hija de Investigación (Nicolás, 2026-12-14).
         for (const label of ['Inicio', 'Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad', 'Watchlist']) {
             expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
         }
@@ -65,7 +65,7 @@ describe('NavItems', () => {
         ] as const) {
             expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
         }
-        expect(screen.queryByRole('link', { name: 'Biblioteca' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Biblioteca' })).toHaveAttribute('href', '/knowledge');
         expect(screen.queryByRole('link', { name: 'Fuentes' })).not.toBeInTheDocument();
     });
     it('en una página hija solo se marca el hijo; el hub queda como rama sin aria-current', () => {

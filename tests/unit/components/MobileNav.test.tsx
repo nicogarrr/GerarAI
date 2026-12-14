@@ -73,7 +73,7 @@ describe('MobileNav (dialog nativo)', () => {
         expect(dialog).toHaveAttribute('closedby', 'any');
         expect(screen.getByRole('link', { name: 'Cartera' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Aprender' })).toHaveAttribute('href', '/inversores/aprender');
-        expect(screen.queryByRole('link', { name: 'Biblioteca' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Biblioteca' })).toHaveAttribute('href', '/knowledge');
         const links = [...dialog.querySelectorAll('nav a[href]')];
         expect(links.map((link) => link.getAttribute('href'))).toEqual([
             ...flattenNavItems(NAV_SECTIONS).map((item) => item.href), '/help',

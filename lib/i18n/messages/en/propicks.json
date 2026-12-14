@@ -2,7 +2,6 @@
   "audit": {
     "title": "Audited strategies",
     "intro": "Lab strategies with their pre-registration, checks and failures in plain view. Only the exploration segment is shown. Not investment advice.",
-    "dataCaveat": "Data from 8 fixed ETFs from sources already in use. Multi-user production coverage is unverified.",
     "empty": "No saved runs yet (data pending). They will appear here once the lab runs with ETF data.",
     "loadError": "Could not read the strategies. Try again later.",
     "nd": "N/A",
