@@ -285,5 +285,16 @@
     "observed": "observed in your history.",
     "insufficient": "not enough data yet.",
     "cohort": "{name}: {paired} paired of {simulated} simulated against {real} real."
+  },
+  "equityCurve": {
+    "title": "Equity curve",
+    "methodLabel": "How the equity curve is calculated",
+    "method": "Simulated equity after each recorded trade. Positions are valued at the last price you entered for each instrument, without market quotes, so the curve does not move between trades. Each currency is shown separately, with no conversion.",
+    "chartLabel": "Simulated equity over time in {currency}",
+    "endEquity": "Equity in {currency}",
+    "change": "Total change",
+    "maxDrawdown": "Maximum drawdown",
+    "operations": "Trades",
+    "skipped": "{count} trades do not match the cash balance or position and were not applied to the curve."
   }
 }
