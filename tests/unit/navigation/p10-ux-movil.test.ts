@@ -48,10 +48,10 @@ describe('P10 UX móvil', () => {
         expect(src('components/PersonalizedOverview.tsx')).toContain('home.customize.button');
     });
 
-    it('Insider y Comunidad: lo secundario plegado, ayuda del alias visible', () => {
+    it('Insider y Comunidad: lo secundario plegado, identidad (username) visible', () => {
         expect(src('components/insider/InsiderOperationsView.tsx')).toContain('<details');
         const comunidad = src('app/(root)/comunidad/page.tsx');
         expect(comunidad.match(/<details/g)?.length).toBeGreaterThanOrEqual(2);
-        expect(comunidad.indexOf('aliasHint')).toBeLessThan(comunidad.indexOf('<CommunityHubJump'));
+        expect(comunidad.indexOf('usernameHint')).toBeLessThan(comunidad.indexOf('<CommunityHubJump'));
     });
 });
