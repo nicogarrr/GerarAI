@@ -1647,6 +1647,7 @@
     "noSourceLink": "Sin enlace a la fuente guardado; la cita es lo que hay."
   },
   "documentsList": {
+    "archive": "Buscar por título en todo el archivo",
     "searchAria": "Buscar documentos",
     "searchPlaceholder": "Buscar por título o tipo",
     "noMatch": "Ningún documento coincide con la búsqueda.",

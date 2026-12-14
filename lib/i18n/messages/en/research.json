@@ -1647,6 +1647,7 @@
     "noSourceLink": "No saved source link; the quote is what there is."
   },
   "documentsList": {
+    "archive": "Search titles across the full archive",
     "searchAria": "Search documents",
     "searchPlaceholder": "Search by title or type",
     "noMatch": "No documents match your search.",

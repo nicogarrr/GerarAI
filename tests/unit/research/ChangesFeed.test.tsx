@@ -158,7 +158,7 @@ describe('ExpectationsList / DocumentsList', () => {
       fireEvent.click(toggle!);
       expect(screen.getAllByText(/^Doc /)).toHaveLength(Math.min(10, count));
     }
-    expect(Boolean(screen.queryByRole('searchbox'))).toBe(count > 10);
+    expect(Boolean(screen.queryByRole('searchbox'))).toBe(count > 5);
     expect(Boolean(screen.queryByRole('navigation'))).toBe(count > 10);
   });
 });

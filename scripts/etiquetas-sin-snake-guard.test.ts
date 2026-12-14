@@ -14,11 +14,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import {
-  companyTypeLabel, etiquetaComponenteAtribucion, etiquetaDireccionImpacto,
-  etiquetaSector, etiquetaSeveridad, etiquetaTemaMacro, etiquetaTierFuente,
-  etiquetaTipoEvento, etiquetaTipoInstrumento, etiquetaValor,
-} from '../lib/labels.ts';
+import { companyTypeLabel, etiquetaComponenteAtribucion, etiquetaDireccionImpacto, etiquetaSector, etiquetaSeveridad, etiquetaTemaMacro, etiquetaTierFuente, etiquetaTipoEvento, etiquetaTipoInstrumento, etiquetaValor } from '../lib/labels.ts';
 
 test('código desconocido se humaniza en todos los etiquetadores, sin guiones bajos', () => {
   const casos: [string, string][] = [

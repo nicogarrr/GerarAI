@@ -254,7 +254,7 @@ const readLibraryReadings = cache((ticker: string) => getKnowledgeDocumentsForTi
 
 type PageProps = {
   params: Promise<{ ticker: string }>;
-  searchParams: Promise<{ view?: string; chat?: string; pagina?: string; ia_status?: string; ia_page?: string; metrics?: string; years?: string; periodicity?: string; sotp?: string }>;
+  searchParams: Promise<{ view?: string; docPage?: string; docTitle?: string; chat?: string; pagina?: string; ia_status?: string; ia_page?: string; metrics?: string; years?: string; periodicity?: string; sotp?: string }>;
 };
 
 
@@ -738,7 +738,7 @@ const EMPTY_VIEW_DATA: { [K in keyof ViewWorkspaces]: ViewWorkspaces[K] } = {
   moat: null,
   peers: { comparison: null, analysis: null },
   valuation: null,
-  documents: [],
+  documents: { documents: [], documentsTotal: null, page: 1, pageInfo: null },
   sources: [],
   holders: null,
   terminal: null,
@@ -764,6 +764,7 @@ function launchTabData(
   activeView: View,
   ticker: string,
   terminalQuery: { metrics?: string; years: number; periodicity: string },
+  documentQuery: { page: number; q: string },
 ): { key: keyof ViewWorkspaces; promise: Promise<unknown> }[] {
   // Cada lectura se envuelve en su telemetría en el sitio donde se lanza
   // (guard D2a): un helper que la añadiera dentro volvería invisible el
@@ -804,7 +805,7 @@ function launchTabData(
       tasks.push({ key: 'capital', promise: withResearchTelemetry('share-capital', () => getShareCapital(ticker)) });
       break;
     case 'documents':
-      tasks.push({ key: 'documents', promise: withResearchTelemetry('documents-workspace', () => getResearchDocumentsWorkspace(ticker, false)) });
+      tasks.push({ key: 'documents', promise: withResearchTelemetry('documents-workspace', () => getResearchDocumentsWorkspace(ticker, false, documentQuery)) });
       tasks.push({ key: 'sources', promise: withResearchTelemetry('source-audits', () => getResearchSourceAuditsWorkspace(ticker)) });
       // Seguimiento ahora vive dentro de Datos y fuentes. Sus formularios
       // distinguen una lista realmente vacía de una lectura no realizada.
@@ -901,7 +902,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     years: Math.max(1, Math.min(20, Number(query.years) || 10)),
     periodicity: ['all', 'annual', 'quarterly'].includes(query.periodicity ?? '') ? query.periodicity! : 'annual',
   };
-  const viewTasks = launchTabData(activeView, ticker, terminalQuery);
+  const docTitle = typeof query.docTitle === 'string' ? query.docTitle.trim().slice(0, 120) : '';
+  const viewTasks = launchTabData(activeView, ticker, terminalQuery, { page: Number(query.docPage), q: docTitle });
   // This card does not hold the entry or any other financial section open.
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
@@ -2100,7 +2102,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const fmt = await getFormat();
     // Conexión 10a: las lecturas de la biblioteca enlazadas a este ticker se
     // piden en paralelo; si la biblioteca falla, la vista sigue sin ellas.
-    const [documents, libraryReadings, doctrinePrinciples] = await Promise.all([
+    const [archive, libraryReadings, doctrinePrinciples] = await Promise.all([
       viewData('documents'),
       readLibraryReadings(ticker),
       // W-G7: qué dice la doctrina sobre esta empresa (principios aprobados
@@ -2108,14 +2110,33 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       // la vista.
       getKnowledgePrinciplesForTicker(ticker).catch(() => null),
     ]);
+    const { documents, documentsTotal, page, pageInfo } = archive;
+    const archiveUrl = (n: number) => `?${new URLSearchParams({ view: "fuentes", docPage: String(n), docTitle })}#documentos`;
+    const hasNext = pageInfo ? page < pageInfo.pages : documents.length === 50;
     return (
       <div className="space-y-6">
         {/* F249: las fichas enlazan a la fuente primaria cuando el
             documento tiene source_url (filings SEC la traen); sin URL la
             ficha queda como texto, nunca un enlace roto. */}
         <Panel title={t('research.fichaDocuments')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
+          {docTitle || page > 1 || hasNext ? (
+            <div className="mb-4 space-y-3">
+              <form action="#documentos" className="flex flex-wrap gap-2">
+                <input type="hidden" name="view" value="fuentes" />
+                <input name="docTitle" key={docTitle} defaultValue={docTitle} type="search" maxLength={120}
+                  aria-label={t('research.documentsList.archive')} placeholder={t('research.documentsList.archive')}
+                  className="min-h-11 min-w-0 flex-1 rounded-md border border-gray-700 bg-gray-900 px-3" />
+                <button className="min-h-11 text-teal-300" type="submit">{t('research.documentsList.searchAria')}</button>
+              </form>
+              <nav className="flex flex-wrap items-center gap-4 text-sm" aria-label={t('research.documentsList.archive')}>
+                {page > 1 ? <Link className="inline-flex min-h-11 items-center text-teal-300" href={archiveUrl(page - 1)}>{t('ui.pagination.prev')}</Link> : null}
+                {pageInfo && documentsTotal !== null ? <span>{pageInfo.from}–{pageInfo.to} / {documentsTotal}</span> : null}
+                {hasNext ? <Link className="inline-flex min-h-11 items-center text-teal-300" href={archiveUrl(page + 1)}>{t('ui.pagination.next')}</Link> : null}
+              </nav>
+            </div>
+          ) : null}
           {documents.length ? (
-            <DocumentsList
+            <DocumentsList key={archiveUrl(page)}
               documents={documents.map((document) => ({
                 id: document.id,
                 title: document.title,
@@ -2127,6 +2148,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 publishedTs: document.published_at ?? null,
               }))}
             />
+          ) : docTitle || page > 1 ? (
+            <p>{t('research.documentsList.noMatch')}</p>
           ) : (
             <EmptyState
               action={<EmptyLink href="#anadir-fuente">{t('research.fichaImportFirstDoc')}</EmptyLink>}
