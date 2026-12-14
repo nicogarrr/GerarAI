@@ -101,4 +101,29 @@ describe('middleware de sesión', () => {
         expect(requiresSession(path)).toBe(true);
         expect(matcher.test(path)).toBe(true);
     });
+
+    // 2026-12-14: una URL inventada sin cookie recibía 307 a /sign-in en
+    // producción en vez del 404 real. Lo desconocido pasa al enrutador
+    // (Next responde app/not-found.tsx con 404), con o sin cookie.
+    it.each(['/ruta-que-no-existe-xyz123', '/portfolio/no-existe', '/research/AAPL/no-existe'])(
+        'ruta inexistente %s sin cookie NO redirige a /sign-in (404 real)',
+        (path) => {
+            const res = middleware(request(path));
+            expect(res.status).not.toBe(307);
+            expect(res.headers.get('location')).toBeNull();
+            expect(res.headers.get('x-middleware-next')).toBe('1');
+        },
+    );
+
+    it('ruta inexistente con cookie tampoco redirige: el 404 es el mismo', () => {
+        const res = middleware(request('/ruta-que-no-existe-xyz123', { 'better-auth.session_token': 'tok' }));
+        expect(res.headers.get('location')).toBeNull();
+        expect(res.headers.get('x-middleware-next')).toBe('1');
+    });
+
+    it('enlace público de lista compartida /l/<token> pasa sin cookie, como /t/', () => {
+        const res = middleware(request('/l/token-de-lista'));
+        expect(res.headers.get('location')).toBeNull();
+        expect(res.headers.get('x-middleware-next')).toBe('1');
+    });
 });

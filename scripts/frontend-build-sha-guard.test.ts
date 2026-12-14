@@ -41,3 +41,25 @@ test('docker-compose.frontend.yml pasa APP_BUILD_SHA como build arg sin hacerlo 
   assert.match(compose, /^\s+APP_BUILD_SHA: \$\{APP_BUILD_SHA:-\}\s*$/m);
   assert.doesNotMatch(compose, /APP_BUILD_SHA:\?/);
 });
+
+// Doble build en pantalla (pie/forgot/Ajustes con SHAs distintos,
+// 2026-12-14): la versión visible tiene UNA fuente (lib/config/brand) y
+// UN componente que la pinta (AppVersion). Si difieren en pantalla son
+// dos contenedores sirviendo a la vez, y se detecta desde fuera con la
+// cabecera x-gerarai-build del middleware o el build de /api/health.
+test('pie público y Ajustes pintan la versión con el mismo componente', () => {
+  const publicLayout = readFileSync('app/(public)/layout.tsx', 'utf8');
+  const settings = readFileSync('app/(root)/settings/page.tsx', 'utf8');
+  for (const [name, source] of [['pie público', publicLayout], ['Ajustes', settings]]) {
+    assert.match(source, /<AppVersion \/>/, `${name} debe usar <AppVersion />`);
+    assert.doesNotMatch(source, /APP_BUILD_SHA_SHORT|APP_VERSION/, `${name} no debe leer la versión por su cuenta`);
+  }
+});
+
+test('el middleware estampa x-gerarai-build y /api/health expone el build', () => {
+  const middleware = readFileSync('middleware.ts', 'utf8');
+  assert.match(middleware, /x-gerarai-build/);
+  assert.match(middleware, /APP_BUILD_SHA_SHORT/);
+  const health = readFileSync('app/api/health/route.ts', 'utf8');
+  assert.match(health, /build: APP_BUILD_SHA_SHORT/);
+});

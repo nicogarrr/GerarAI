@@ -1,24 +1,33 @@
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 
 /**
- * Sonda del backend FastAPI compartida por /api/backend-status (banda
- * global de mantenimiento y monitores externos) y por la página pública
- * /estado, que la espera en el servidor para pintar el estado real en el
- * HTML inicial en vez de «Comprobando…» hasta que el cliente monta y
- * hace su propio fetch (r33: uso real sin sesión, 2026-12-13; el texto
- * SSR de /estado era solo «Comprobando…» con el motor sano).
+ * Sonda del servicio compartida por /api/backend-status (banda global de
+ * mantenimiento y monitores externos) y por la página pública /estado,
+ * que la espera en el servidor para pintar el estado real en el HTML
+ * inicial en vez de «Comprobando…» hasta que el cliente monta y hace su
+ * propio fetch (r33).
  *
- * Contrato (sin sesión y sin datos: solo si el backend responde o no):
- * - `ok`: el motor responde y su /api/health dice `ok`.
- * - `degraded`: el motor responde pero su /api/health no dice `ok`
- *   (`reason`: `database` si el SELECT 1 falla, `schema` si hay problemas
- *   de migración a medio aplicar, `degraded` en otro caso).
- * - `down`: el motor no responde o su /api/health devuelve HTTP de error
- *   (`reason`: `unreachable`, HTTP 503 para que un monitor externo
- *   estándar alerte por código).
- * Además propaga la `version` que ya devuelve el /api/health del backend
- * (`main-<sha>`, con lista blanca) para confirmar desde fuera qué
- * despliegue está vivo, y el techo por consulta efectivo si es plausible.
+ * Estado POR COMPONENTE, sin fingir (2026-12-14): antes /estado solo
+ * miraba el /api/health del backend (SELECT 1 + esquema) y decía
+ * «Operativo» mientras el backend devolvía 502 en las rutas reales por
+ * una dependencia caída que health no sondea. Ahora la sonda cruza dos
+ * fuentes del motor en paralelo:
+ * - GET /api/health: ¿responde el motor? ¿BD y esquema sanos? ¿versión?
+ * - GET /health/ready: database, redis, qdrant, object_storage, pool,
+ *   queues, embeddings y llm, uno a uno.
+ * El agregado nunca dice `ok` si algún componente conocido no está ok,
+ * si falta, o si readiness no se pudo leer: en ese caso es `degraded`
+ * (o `down` si el motor no responde, devuelve HTTP de error, o
+ * readiness declara caída una dependencia dura con 503).
+ *
+ * Contrato público (sin sesión y sin datos internos: solo estados):
+ * - `status`: ok | degraded | down (down = HTTP 503 para monitores).
+ * - `components`: web, engine, database, schema, scheduler, redis, search, storage, pool,
+ *   queues, embeddings, llm -> ok | degraded | down | unknown.
+ *   `unknown` es honesto: si el motor no responde no se afirma que
+ *   Redis esté caído ni que esté sano, no se sabe.
+ * - `version` (`main-<sha>`, lista blanca) y `reason` cuando no es ok.
+ * - `statement_timeout_ms` efectivo si es plausible (ver A15 abajo).
  *
  * Coalescing + caché de 5 s (A14, lib/system/public-probe-cache): la
  * página y la ruta comparten la misma entrada `backend-status`, así que
@@ -26,16 +35,28 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  */
 
 export type BackendStatus = 'ok' | 'degraded' | 'down';
+export type ComponentStatus = 'ok' | 'degraded' | 'down' | 'unknown';
 
-/** Estado de un componente en /estado: `unknown` = no se pudo comprobar. */
-export type ComponentState = 'ok' | 'degraded' | 'down' | 'unknown';
+export const SERVICE_COMPONENTS = [
+  'web',
+  'engine',
+  'database',
+  'schema',
+  'scheduler',
+  'redis',
+  'search',
+  'storage',
+  'pool',
+  'queues',
+  'embeddings',
+  'llm',
+] as const;
+export type ServiceComponent = (typeof SERVICE_COMPONENTS)[number];
+export type ServiceComponents = Record<ServiceComponent, ComponentStatus>;
 
-export type BackendComponents = {
-  web: ComponentState;
-  engine: ComponentState;
-  database: ComponentState;
-  schema: ComponentState;
-  scheduler: ComponentState;
+export type ServiceStatus = {
+  status: BackendStatus;
+  components: ServiceComponents;
 };
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
@@ -49,6 +70,21 @@ type BackendHealth = {
   version?: unknown;
   statement_timeout_ms?: unknown;
 };
+
+// Checks de /health/ready del backend -> componente público. La lista es
+// cerrada: un check nuevo del backend no se expone en público por
+// accidente, y uno que desaparezca cuenta como no-ok (degradado), nunca
+// como operativo por omisión.
+const READINESS_COMPONENTS: ReadonlyArray<readonly [string, ServiceComponent]> = [
+  ['database', 'database'],
+  ['redis', 'redis'],
+  ['qdrant', 'search'],
+  ['object_storage', 'storage'],
+  ['pool', 'pool'],
+  ['queues', 'queues'],
+  ['embeddings', 'embeddings'],
+  ['llm', 'llm'],
+];
 
 // Techo por consulta efectivo del backend (A15, #8034): se propaga solo si
 // es un entero en un rango plausible. Permite verificar desde fuera, tras
@@ -92,68 +128,181 @@ function degradedReason(data: BackendHealth): string {
   return 'degraded';
 }
 
-/**
- * Desglose por componente para /estado, solo con lo que la sonda sabe:
- * la web responde (está sirviendo esta respuesta), el motor responde o
- * no, y BD/esquema/tareas salen del /api/health del backend. Con el motor
- * caído, BD/esquema/tareas son `unknown`, nunca `ok`: sin respuesta no se
- * puede afirmar que estén bien. El scheduler externo (running: null en
- * producción) también es `unknown`, no «operativo».
- */
-function componentsOf(data: BackendHealth, engineResponds: boolean): BackendComponents {
-  if (!engineResponds) {
-    return { web: 'ok', engine: 'down', database: 'unknown', schema: 'unknown', scheduler: 'unknown' };
-  }
-  const scheduler = schedulerOf(data);
+function baseComponents(engine: ComponentStatus): ServiceComponents {
   return {
+    // La web es este frontend: si la sonda se está ejecutando, responde.
     web: 'ok',
-    engine: 'ok',
-    database: data.database === 'ok' ? 'ok' : 'down',
-    schema: Array.isArray(data.schema) && data.schema.length > 0 ? 'degraded' : 'ok',
-    scheduler: scheduler.running === true ? 'ok' : schedulerStopped(data) ? 'down' : 'unknown',
+    engine,
+    database: 'unknown',
+    schema: 'unknown',
+    scheduler: 'unknown',
+    redis: 'unknown',
+    search: 'unknown',
+    storage: 'unknown',
+    pool: 'unknown',
+    queues: 'unknown',
+    embeddings: 'unknown',
+    llm: 'unknown',
   };
 }
 
-async function probeBackend(): Promise<PublicProbeResult> {
+type ProbeResponse = { status: number; data: Record<string, unknown> } | null;
+
+async function fetchJson(path: string): Promise<ProbeResponse> {
   try {
-    const res = await fetch(`${BACKEND_URL}/api/health`, {
+    const res = await fetch(`${BACKEND_URL}${path}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     const data: unknown = await res.json().catch(() => null);
-    const backend: BackendHealth =
-      typeof data === 'object' && data !== null ? (data as BackendHealth) : {};
-    const version = versionOf(backend);
-    const statementTimeoutMs = statementTimeoutOf(backend);
-    const ceiling = statementTimeoutMs === undefined ? {} : { statement_timeout_ms: statementTimeoutMs };
-    const components = componentsOf(backend, res.ok);
-    if (res.ok && backend.status === 'ok' && !schedulerStopped(backend)) {
-      return { status: 200, body: { status: 'ok', components, ...(version ? { version } : {}), ...ceiling } };
-    }
-    if (res.ok) {
-      return {
-        status: 200,
-        body: {
-          status: 'degraded',
-          components,
-          ...(version ? { version } : {}),
-          ...ceiling,
-          reason: degradedReason(backend),
-        },
-      };
-    }
-    // `down` es 503, no 200 (A14): un monitor externo estándar alerta por
-    // código HTTP; con 200 la caída del motor era invisible para él (la
-    // banda sí lo veía porque parsea el cuerpo y exige res.ok + status ok).
-    // `degraded` se queda en 200, como readiness con presión de pool. El
-    // 503 también se cachea 5 s (#8049): no enmascara la caída, la repite.
     return {
-      status: 503,
-      body: { status: 'down', components, ...(version ? { version } : {}), reason: 'unreachable' },
+      status: res.status,
+      data: typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {},
     };
   } catch {
-    return { status: 503, body: { status: 'down', components: componentsOf({}, false), reason: 'unreachable' } };
+    return null;
   }
+}
+
+/**
+ * Componentes según readiness, o null si la respuesta no es el contrato
+ * (inalcanzable, no-JSON, sin checks): no saber no es estar operativo.
+ */
+function readinessComponents(
+  readiness: ProbeResponse,
+): { components: Partial<ServiceComponents>; failing: ServiceComponent | null } | null {
+  if (!readiness) return null;
+  const checks = readiness.data.checks;
+  if (typeof checks !== 'object' || checks === null) return null;
+  if (readiness.data.status !== 'ready' && readiness.data.status !== 'degraded') return null;
+  const raw = checks as Record<string, unknown>;
+  const components: Partial<ServiceComponents> = {};
+  let failing: ServiceComponent | null = null;
+  for (const [check, component] of READINESS_COMPONENTS) {
+    const ok = raw[check] === 'ok';
+    components[component] = ok ? 'ok' : 'degraded';
+    if (!ok && failing === null) failing = component;
+  }
+  return { components, failing };
+}
+
+async function probeBackend(): Promise<PublicProbeResult> {
+  const [health, readiness] = await Promise.all([
+    fetchJson('/api/health'),
+    fetchJson('/health/ready'),
+  ]);
+  const backend: BackendHealth = health?.data ?? {};
+  const version = versionOf(backend);
+  const statementTimeoutMs = statementTimeoutOf(backend);
+  const ceiling = statementTimeoutMs === undefined ? {} : { statement_timeout_ms: statementTimeoutMs };
+  const versionField = version ? { version } : {};
+  const ready = readinessComponents(readiness);
+
+  // Motor caído o con HTTP de error (p. ej. el 502 del proxy cuando el
+  // contenedor no está): down, y los componentes internos quedan
+  // `unknown` porque desde fuera no se pueden observar.
+  if (!health || health.status < 200 || health.status >= 300) {
+    return {
+      status: 503,
+      body: {
+        status: 'down',
+        ...versionField,
+        reason: 'unreachable',
+        components: baseComponents('down'),
+      },
+    };
+  }
+
+  const components: ServiceComponents = {
+    ...baseComponents(backend.status === 'ok' ? 'ok' : 'degraded'),
+    ...(ready?.components ?? {}),
+  };
+  // Health sí observa la BD (SELECT 1) y el esquema aunque readiness falle.
+  if (backend.database === 'ok' && components.database === 'unknown') {
+    components.database = 'ok';
+  } else if (backend.database !== 'ok') {
+    components.database = 'degraded';
+  }
+  components.schema =
+    Array.isArray(backend.schema) && backend.schema.length > 0 ? 'degraded' : 'ok';
+  // Scheduler externo (running: null en producción): `unknown`, no
+  // «operativo»; parado conociéndolo degrada el agregado (abajo).
+  const scheduler = schedulerOf(backend);
+  components.scheduler =
+    scheduler.running === true ? 'ok' : schedulerStopped(backend) ? 'down' : 'unknown';
+
+  // Readiness 503 = dependencia dura caída (BD o LLM en el backend):
+  // el servicio no está degradado, está caído para el usuario.
+  if (readiness && readiness.status === 503 && ready) {
+    return {
+      status: 503,
+      body: {
+        status: 'down',
+        ...versionField,
+        ...ceiling,
+        reason: ready.failing ?? 'readiness',
+        components,
+      },
+    };
+  }
+
+  if (backend.status !== 'ok') {
+    return {
+      status: 200,
+      body: {
+        status: 'degraded',
+        ...versionField,
+        ...ceiling,
+        reason: degradedReason(backend),
+        components,
+      },
+    };
+  }
+
+  if (schedulerStopped(backend)) {
+    return {
+      status: 200,
+      body: {
+        status: 'degraded',
+        ...versionField,
+        ...ceiling,
+        reason: 'scheduler',
+        components,
+      },
+    };
+  }
+
+  // Health ok pero readiness ilegible o con algún componente no-ok:
+  // antes esto salía como «Operativo» y era falso.
+  if (!ready) {
+    return {
+      status: 200,
+      body: {
+        status: 'degraded',
+        ...versionField,
+        ...ceiling,
+        reason: 'readiness',
+        components,
+      },
+    };
+  }
+  if (ready.failing !== null) {
+    return {
+      status: 200,
+      body: {
+        status: 'degraded',
+        ...versionField,
+        ...ceiling,
+        reason: ready.failing,
+        components,
+      },
+    };
+  }
+
+  return {
+    status: 200,
+    body: { status: 'ok', ...versionField, ...ceiling, components },
+  };
 }
 
 /** Resultado completo de la sonda (cuerpo público + código HTTP). */
@@ -161,37 +310,34 @@ export function getBackendStatusProbe(): Promise<PublicProbeResult> {
   return cachedPublicProbe('backend-status', probeBackend);
 }
 
+function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
+  const status: BackendStatus =
+    body.status === 'ok' || body.status === 'degraded' ? body.status : 'down';
+  const raw =
+    typeof body.components === 'object' && body.components !== null
+      ? (body.components as Record<string, unknown>)
+      : {};
+  const components = baseComponents(status === 'down' ? 'down' : 'unknown');
+  for (const component of SERVICE_COMPONENTS) {
+    const value = raw[component];
+    if (value === 'ok' || value === 'degraded' || value === 'down' || value === 'unknown') {
+      components[component] = value;
+    }
+  }
+  return { status, components };
+}
+
 /**
- * Solo el estado en lenguaje llano, para pintar en servidor (/estado).
+ * Estado agregado + por componente, para pintar en servidor (/estado).
  * La sonda nunca rechaza: un backend caído es `down`, no una excepción
  * que tumbe la página que precisamente informa de la caída.
  */
-export async function getBackendStatus(): Promise<BackendStatus> {
+export async function getServiceStatus(): Promise<ServiceStatus> {
   const { body } = await getBackendStatusProbe();
-  return body.status === 'ok' || body.status === 'degraded' ? body.status : 'down';
+  return parseServiceStatus(body);
 }
 
-const COMPONENT_STATES: ReadonlySet<string> = new Set(['ok', 'degraded', 'down', 'unknown']);
-
-/**
- * Desglose por componente para pintar en servidor (/estado), de la misma
- * sonda cacheada. Cualquier valor fuera de la lista blanca se lee como
- * `unknown`: la página nunca pinta «operativo» sin evidencia.
- */
-export async function getBackendComponents(): Promise<BackendComponents> {
-  const { body } = await getBackendStatusProbe();
-  const raw = (typeof body.components === 'object' && body.components !== null
-    ? body.components
-    : {}) as Record<string, unknown>;
-  const pick = (key: keyof BackendComponents): ComponentState =>
-    typeof raw[key] === 'string' && COMPONENT_STATES.has(raw[key])
-      ? (raw[key] as ComponentState)
-      : 'unknown';
-  return {
-    web: pick('web'),
-    engine: pick('engine'),
-    database: pick('database'),
-    schema: pick('schema'),
-    scheduler: pick('scheduler'),
-  };
+/** Solo el agregado, para quien no pinta componentes. */
+export async function getBackendStatus(): Promise<BackendStatus> {
+  return (await getServiceStatus()).status;
 }

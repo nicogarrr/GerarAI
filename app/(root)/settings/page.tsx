@@ -11,7 +11,7 @@ import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsLegacyHashRedirect from '@/components/settings/SettingsLegacyHashRedirect';
 import HubRetry from '@/components/settings/HubRetry';
 import { withSettingsTimeout } from '@/lib/settings/with-timeout';
-import { APP_BUILD_SHA_SHORT, APP_VERSION } from '@/lib/config/brand';
+import { AppVersion, hasAppVersion } from '@/components/layout/AppVersion';
 import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
 import { llmQuotaAlert } from '@/lib/settings/llm-quota-status';
@@ -175,11 +175,10 @@ export default async function SettingsPage() {
       />
       {declarant === null || llmUsage === null || ibkr === null || dca === null ? <HubRetry /> : null}
       </div>
-      {APP_VERSION || APP_BUILD_SHA_SHORT ? (
+      {hasAppVersion() ? (
         <p className="text-center text-sm text-gray-500">
           GerarAI
-          {APP_VERSION ? (<>{' · '}v{APP_VERSION}</>) : null}
-          {APP_BUILD_SHA_SHORT ? (<>{' · '}{APP_BUILD_SHA_SHORT}</>) : null}
+          <AppVersion />
         </p>
       ) : null}
     </main>

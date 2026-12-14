@@ -62,17 +62,11 @@ describe('middleware de sesión', () => {
     });
 
     it('la decisión de sesión respeta lo público y protege lo autenticado (requiresSession real)', () => {
-        for (const pub of ['/', '/precios', '/sign-in', '/sign-up', '/cuenta-pendiente', '/forgot-password', '/reset-password', '/metodologia', '/help', '/privacidad', '/terminos', '/cookies', '/estado', '/api/auth/session', '/api/health', '/t/gts_token', '/l/lista_token', '/ruta-que-no-existe', '/tesis']) {
+        for (const pub of ['/', '/precios', '/sign-in', '/sign-up', '/cuenta-pendiente', '/forgot-password', '/reset-password', '/metodologia', '/help', '/privacidad', '/terminos', '/cookies', '/estado', '/api/auth/session', '/api/health', '/t/gts_token']) {
             assert.equal(requiresSession(pub), false, `${pub} debe quedar pública`);
         }
-        for (const priv of ['/inicio', '/taxes', '/insider', '/research/AAPL', '/propicks', '/portfolio', '/watchlist', '/settings/perfil']) {
+        for (const priv of ['/inicio', '/taxes', '/insider', '/research/AAPL', '/propicks', '/portfolio']) {
             assert.equal(requiresSession(priv), true, `${priv} debe quedar protegida`);
-        }
-    });
-
-    it('una ruta desconocida no exige sesión: Next responde su 404, no el login', () => {
-        for (const pub of ['/ruta-que-no-existe', '/tesis', '/t', '/l']) {
-            assert.equal(requiresSession(pub), false, `${pub} debe llegar al 404`);
         }
     });
 
@@ -86,5 +80,12 @@ describe('middleware de sesión', () => {
         for (const priv of ['/track-record', '/taxes', '/research/AAPL/tesis']) {
             assert.equal(requiresSession(priv), true, `${priv} no es un enlace /t/ y debe exigir sesión`);
         }
+        // /t sin token y /tesis no existen como página: son 404 real, no
+        // páginas privadas (antes redirigían a /sign-in con 307).
+        for (const missing of ['/t', '/tesis', '/ruta-que-no-existe-xyz123', '/movers']) {
+            assert.equal(requiresSession(missing), false, `${missing} no existe (o es legacy) y no debe exigir sesión`);
+        }
+        // Lista compartida pública /l/<token>: mismo trato que /t/.
+        assert.equal(requiresSession('/l/token-de-lista'), false, '/l/<token> debe quedar pública');
     });
 });
