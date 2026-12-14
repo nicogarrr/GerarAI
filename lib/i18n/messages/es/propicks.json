@@ -38,7 +38,11 @@
     "colReturn": "Rent. anual",
     "colVol": "Volatilidad",
     "colDd": "Peor caída",
-    "colConsistency": "Meses positivos"
+    "colConsistency": "Meses positivos",
+    "colDeltaBenchmark": "Frente al índice",
+    "colTurnover": "Rotación",
+    "turnoverValue": "{v}×/año",
+    "segmentStability": "Estabilidad por tramos: {pct} de {segments} tramos en positivo (peor tramo, Sharpe {worst})."
   },
   "follow": "Seguir",
   "followed": "Siguiendo",
