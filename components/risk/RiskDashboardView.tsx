@@ -314,8 +314,15 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
     useEffect(() => { refreshRef.current = refreshDashboard; });
     const positions = extractPositions(dashboard);
     const alerts = extractAlerts(dashboard);
-    // Cartera nueva (valor 0 y sin posiciones): siguiente paso claro en vez de un «sin datos».
-    const isEmptyPortfolio = !!dashboard && Number(dashboard.total_value ?? NaN) === 0 && Number(dashboard.equity_value ?? 0) === 0;
+    // El servicio excluye las posiciones sin FX o en suspenso antes de
+    // sumar. Incluso con ambos totales a cero puede haber inversiones.
+    const missingFx = dashboard?.status === 'incomplete_fx'
+        || (Array.isArray(dashboard?.missing_fx) && dashboard.missing_fx.length > 0);
+    const heldValuations = dashboard?.status === 'incomplete_valuation'
+        || (Array.isArray(dashboard?.valuation_hold) && dashboard.valuation_hold.length > 0);
+    const isEmptyPortfolio = dashboard?.status === 'ok' && !missingFx && !heldValuations
+        && Array.isArray(dashboard.positions) && dashboard.positions.length === 0
+        && dashboard.total_value === 0 && dashboard.equity_value === 0;
     const highAlerts = alerts.filter(alert => alert.severity === 'high').length;
     const weightLabel = dashboard?.weight_basis === 'gross_equity'
         ? t('risk.positions.weightGross')
@@ -378,7 +385,7 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
             />
 
             <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-gray-700/50 pb-4">
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-3 space-y-0 border-b border-gray-700/50 pb-4">
                     <div className="flex items-center gap-3">
                         <Briefcase className="h-5 w-5 text-teal-400" aria-hidden="true" />
                         <div>
@@ -389,13 +396,13 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
                     </div>
                     <Link
                         href="/portfolio"
-                        className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-teal-300 hover:text-teal-200"
+                        className="inline-flex min-h-11 items-center whitespace-nowrap px-3 text-sm font-semibold text-teal-300 hover:text-teal-200"
                     >
                         {t('risk.positions.viewPortfolio')}
                     </Link>
                 </CardHeader>
                 <CardContent className="pt-4">
-                    {positions.length === 0 && isEmptyPortfolio ? (
+                    {isEmptyPortfolio ? (
                         <div className="py-8 text-center text-sm text-gray-400">
                             <p>{t('risk.positions.emptyPortfolio')}</p>
                             <Link
@@ -406,9 +413,11 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
                             </Link>
                         </div>
                     ) : positions.length === 0 ? (
-                        <p className="py-10 text-center text-sm text-gray-500">
-                            {t('risk.positions.empty')}
-                        </p>
+                        <div role="status" className="space-y-1 py-6 text-center text-sm text-gray-400">
+                            <p>{t('risk.positions.empty')}</p>
+                            {missingFx && <p>{t('risk.status.incompleteFx')}</p>}
+                            {heldValuations && <p>{t('risk.status.incompleteValuation')}</p>}
+                        </div>
                     ) : (
                         <>
                             {/* Escritorio: tabla completa, con la región de scroll enfocada por teclado */}

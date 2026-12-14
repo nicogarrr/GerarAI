@@ -52,6 +52,37 @@ describe('RiskDashboardView: valoración en suspenso', () => {
     });
 });
 
+describe('Exposición por posición: cartera vacía frente a cálculo parcial', () => {
+    const empty = { status: 'ok', total_value: 0, equity_value: 0, positions: [], alerts: [] };
+    const missing = { status: 'incomplete_fx', missing_fx: [{ kind: 'position', ticker: 'DEMO' }] };
+    const held = { status: 'incomplete_valuation', valuation_hold: [{ ticker: 'TEST', reason: 'precio pendiente' }] };
+
+    it.each([
+        [missing, 'Incompleto: faltan tipos de cambio'],
+        [held, 'Incompleto: valoración en suspenso'],
+    ] as const)('no invita a registrar otra compra si se excluyeron posiciones: %s', (partial, reason) => {
+        render(<RiskDashboardView initialDashboard={{ ...empty, ...partial }} />);
+        expect(screen.queryByText(/Aún no tienes posiciones/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Añadir inversión' })).not.toBeInTheDocument();
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent('Sin posiciones con exposición calculada.');
+        expect(status).toHaveTextContent(reason);
+        expect(screen.getByRole('link', { name: /Ver cartera/ })).toHaveAttribute('href', '/portfolio');
+    });
+
+    it('solo ofrece la primera compra con una respuesta completa, dos ceros y una lista vacía explícita', () => {
+        const { rerender } = render(<RiskDashboardView initialDashboard={empty} />);
+        for (const patch of [
+            { status: 'insufficient_data' }, { status: undefined }, { equity_value: null },
+            { total_value: '' }, { positions: undefined }, { positions: [null] },
+            { missing_fx: missing.missing_fx }, { valuation_hold: held.valuation_hold },
+        ]) {
+            rerender(<RiskDashboardView initialDashboard={{ ...empty, ...patch }} />);
+            expect(screen.queryByRole('link', { name: 'Añadir inversión' })).not.toBeInTheDocument();
+        }
+    });
+});
+
 describe('RiskDashboardView', () => {
     it('muestra resumen formateado en español y posiciones enlazadas', () => {
         render(<RiskDashboardView initialDashboard={base} />);
@@ -199,4 +230,24 @@ it('separa integridad del cálculo y alertas, prioriza alertas y usa la base rea
     expect(screen.getAllByText('Peso (con caja)')).toHaveLength(3);
     rerender(<RiskDashboardView initialDashboard={{ ...base, weight_basis: null }} />);
     expect(screen.getAllByText('Peso (base no disponible)')).toHaveLength(3);
+});
+
+it('al refrescar cambia la acción y explica ambas exclusiones sin perder el foco del botón', async () => {
+    const empty = { status: 'ok', total_value: 0, equity_value: 0, positions: [], alerts: [] };
+    getRiskDashboard.mockResolvedValueOnce({
+        ...empty, status: 'incomplete_fx', missing_fx: [{ kind: 'position', ticker: 'A' }],
+        valuation_hold: [{ ticker: 'B', reason: 'precio pendiente' }],
+    }).mockResolvedValueOnce(empty);
+    render(<RiskDashboardView initialDashboard={empty} />);
+    const refresh = screen.getByRole('button', { name: /Refrescar/ });
+    refresh.focus();
+    fireEvent.click(refresh);
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('faltan tipos de cambio');
+    expect(status).toHaveTextContent('valoración en suspenso');
+    expect(screen.queryByRole('link', { name: 'Añadir inversión' })).not.toBeInTheDocument();
+    expect(refresh).toHaveFocus();
+    fireEvent.click(refresh);
+    expect(await screen.findByRole('link', { name: 'Añadir inversión' })).toHaveAttribute('href', '/portfolio?anadir=1');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
