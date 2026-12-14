@@ -129,6 +129,15 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     ))}
                 </div>
                 <p className="mt-2 text-xs text-gray-500">{wealth.note}</p>
+                {wealth.cash_as_of_oldest && wealth.positions_as_of_oldest
+                    && wealth.cash_as_of_oldest !== wealth.positions_as_of_oldest ? (
+                    <p className="mt-1 text-xs text-gray-400" data-testid="wealth-cash-positions-as-of">
+                        {ti('portfolio.wealth.cashPositionsAsOf', {
+                            cash: f.formatDate(wealth.cash_as_of_oldest),
+                            positions: f.formatDate(wealth.positions_as_of_oldest),
+                        })}
+                    </p>
+                ) : null}
                 {wealth.multi_broker_tickers.length ? (
                     <p className="mt-1 text-xs text-gray-400">
                         {ti('portfolio.wealth.multiBroker')}: {wealth.multi_broker_tickers.join(', ')}
@@ -177,6 +186,9 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                         </tbody>
                     </table>
                 </div>
+                {data.consolidated_positions.some((position) => position.unrealized_base === null) ? (
+                    <p className="mt-2 text-xs text-gray-400">{ti('portfolio.wealth.unrealizedNd')}</p>
+                ) : null}
                 {data.excluded_positions.length ? (
                     <p className="mt-2 text-xs text-gray-400">
                         {ti('portfolio.wealth.excluded')}:{' '}
