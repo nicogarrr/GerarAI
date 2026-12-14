@@ -172,7 +172,10 @@
     "groupSeverityLow": "Low",
     "groupGeneral": "General",
     "anomalyExtreme": "Extreme move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
-    "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions."
+    "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
+    "groupSeverityInfo": "Info",
+    "openSummary": "In this list, {count} not closed: {summary}",
+    "severityInfo": "Severity: critical only when a negative event can invalidate the thesis; high, high materiality; medium and low, follow-up. The summary counts each severity separately: the total is not labelled critical when only part of it is. Each alert shows headline, source and date when they are known; when there is no source link it says so instead of inventing one."
   },
   "confirm": {
     "title": "Delete alert",
