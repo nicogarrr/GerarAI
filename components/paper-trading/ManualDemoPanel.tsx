@@ -117,7 +117,7 @@ function ValuationSummary({ valuation, asOf, onRefresh, refreshIntervalMs, pendi
                 ) : null}
                 {asOf ? ti('paperTrading.valuation.asOf', { time: asofFormat.format(new Date(asOf)) }) : ''}.
             </p>
-            {error ? <p role="alert" className="text-xs text-amber-300">{error}</p> : null}
+            {error ? <p role="alert" className="text-xs text-gray-400">{error}</p> : null}
             {onRefresh ? (
                 <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={pending}>
                     {pending ? ti('paperTrading.valuation.refreshing') : ti('paperTrading.valuation.refresh')}
@@ -375,7 +375,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                                         ? ti('paperTrading.valuation.stale')
                                         : ti('paperTrading.valuation.unavailable')}
                                 </p>
-                                {refreshError ? <p role="alert" className="text-xs text-amber-300">{refreshError}</p> : null}
+                                {refreshError ? <p role="alert" className="text-xs text-gray-400">{refreshError}</p> : null}
                                 <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={refreshBusy}>
                                     {refreshBusy ? ti('paperTrading.valuation.refreshing') : ti('paperTrading.valuation.consult')}
                                 </Button>
@@ -388,7 +388,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                     <Panel title={ti('paperTrading.panel.historyPanel')}>
                         {unknownSubmission ? (
                             <div className="mb-3 space-y-2">
-                                <p role="status" className="text-sm text-amber-300">{ti('paperTrading.panel.historyMayBeStale')}</p>
+                                <p role="status" className="text-sm text-gray-400">{ti('paperTrading.panel.historyMayBeStale')}</p>
                                 <Button type="button" variant="outline" disabled={checkingHistory || loadingMore}
                                     onClick={() => startCheckHistory(() => router.refresh())}>
                                     {ti('paperTrading.panel.refreshHistory')}
@@ -406,7 +406,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                             pages={historyView.pages}
                         />
                         {loadMoreError ? (
-                            <p role="alert" className="mt-2 text-xs text-amber-300">
+                            <p role="alert" className="mt-2 text-xs text-gray-400">
                                 {ti('paperTrading.panel.loadMoreError', { error: loadMoreError })}
                             </p>
                         ) : null}
