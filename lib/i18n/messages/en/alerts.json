@@ -371,7 +371,7 @@
   "helpJourney": "How alerts work",
   "compound": {
     "title": "Combined and moving-average crossover alerts",
-    "info": "The engine checks stored daily closes every 5 minutes. A crossover alerts only in the session where the short average moves to the other side of the long one; without enough sessions, the alert waits instead of inventing a crossover. In a combined alert you choose whether all conditions or any of them must hold.",
+    "info": "The engine checks stored daily closes every 5 minutes. A crossover alerts only in the session where the short average moves to the other side of the long one; without enough sessions, the alert waits until enough sessions are available. In a combined alert you choose whether all conditions or any of them must hold.",
     "modeCross": "Moving-average crossover",
     "modeCombined": "Combined",
     "symbol": "Symbol",
