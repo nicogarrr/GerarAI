@@ -479,6 +479,46 @@ def portfolio_risk_lines(
     return lines, sources
 
 
+def recommendation_results_answer(db: Session, question: str) -> ChatResponse:
+    from app.services.recommendation_history_service import recommendation_history
+
+    data = recommendation_history(db)
+    path = "recommendation_results"
+    if not data["snapshots"]:
+        return _response(["Aún no hay recomendaciones guardadas en tu historial."], [], path)
+    lines = [f"Historial de recomendaciones hasta {data['last_snapshot_date']} · "
+             f"{data['snapshots']} observaciones diarias de tu cartera y seguimiento."]
+    requested = set(re.findall(r"(?i)\b(3|6|12)\s*m(?:eses)?\b", question))
+    labels = {"estudiar": "Estudiar", "vigilar": "Vigilar",
+              "no_prioritaria": "No prioritaria", "sin_base": "Sin base"}
+    for months in ("3", "6", "12"):
+        if requested and months not in requested:
+            continue
+        for verdict, label in labels.items():
+            summary = data["by_verdict"][verdict][months + "M"]
+            median = summary["median_realized_return"]
+            if median is None:
+                continue
+            text = (f"{label} a {months} meses · retorno mediano {_pct(median)} "
+                    f"({summary['samples']} observaciones).")
+            if summary["few_samples"]:
+                text += " Muestra pequeña."
+            rate = summary["beat_benchmark_rate"]
+            if rate is None:
+                text += " Sin comparación válida con SPY."
+            else:
+                text += (f" Superó a SPY en el {_pct(rate)} de las "
+                         f"{summary['excess_samples']} observaciones comparables.")
+            lines.append(text)
+    if len(lines) == 1:
+        lines.append("Todavía no hay resultados medibles para ese horizonte.")
+    if len(data["engine_versions"]) > 1:
+        lines.append("El resumen reúne varias versiones del motor.")
+    lines.append(data["note"])
+    return _response(lines, [_source("recommendations", "history", "Investigación y empresas seguidas",
+                                    "/research")], path)
+
+
 def portfolio_risk_answer(db: Session, tenant: int, *, today: date | None = None) -> ChatResponse:
     lines, sources = portfolio_risk_lines(db, tenant, today=today)
     if not lines:
@@ -969,6 +1009,9 @@ def answer_context_question(
     # «nivel/zona de compra» nombra el nivel DCA, no es una orden de compra.
     if _ORDER_RE.search(_DCA_RE.sub(" ", question)):
         return None
+    if re.search(r"(?i)\b(?:historial|acierto|resultados?|rendimiento|rentabilidad)\s+"
+                 r"(?:de\s+)?(?:mis\s+|las\s+|tus\s+)?recomendaciones\b", question):
+        return recommendation_results_answer(db, question)
     if _DCA_RE.search(question):
         # «¿Qué es el DCA?» pide la definición, no tus niveles guardados (antes
         # contestaba «Niveles DCA guardados…» o «Sin nivel DCA»).

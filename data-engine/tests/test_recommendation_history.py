@@ -404,3 +404,26 @@ def test_excess_requires_same_currency_dates_and_basis(currency, shift, adjusted
     assert h["realized_return"] == pytest.approx(0.2)
     assert h["benchmark_status"] == reason
     assert h["excess_return"] is None
+
+
+def test_cerebro_history_uses_session_and_horizon():
+    from app.services.brain_data_tools import answer_data_question
+
+    init_db()
+    with SessionLocal() as db:
+        owner = _tenant(db, "brain-owner")
+        other = _tenant(db, "brain-other")
+        company = _company(db, uuid4().hex[:8].upper())
+        horizons = [dict(h, status="matured", realized_return=0.125) for h in svc._initial_horizons(DAY)]
+        db.add(_snapshot(owner, company, verdict="estudiar", horizons=horizons))
+        db.commit()
+        db.info["tenant_id"] = owner
+        answer = answer_data_question(db, "Resultados de mis recomendaciones a 6 meses")
+        assert answer and "12,5 %" in answer.answer
+        assert "6 meses" in answer.answer and "3 meses" not in answer.answer
+        assert "Sin comparación" in answer.answer and "Muestra pequeña" in answer.answer
+        assert answer.model == "deterministic"
+        db.info["tenant_id"] = other
+        other_answer = answer_data_question(db, "Historial de recomendaciones")
+        assert other_answer and "no hay recomendaciones" in other_answer.answer
+        assert "12,5" not in other_answer.answer
