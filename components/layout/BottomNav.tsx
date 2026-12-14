@@ -5,12 +5,14 @@ import { MOBILE_TAB_ITEMS, isNavHubActive, isNavItemExact } from '@/lib/constant
 import { useT } from '@/lib/i18n/client';
 
 /**
- * Barra inferior del movil: cinco destinos, sin Cerebro incrustado.
+ * Barra inferior del movil: las cinco etapas del recorrido de inversion
+ * (Inicio -> Explorar -> Investigacion -> Watchlist -> Cartera, en
+ * MOBILE_TAB_ITEMS), sin Cerebro incrustado.
  *
  * El Cerebro pasa a boton propio en la cabecera movil (HeaderBrainButton),
- * como en escritorio: asi la rejilla vuelve a 5 columnas y el orden coincide
- * con los cinco primeros destinos del sidebar. El resto del arbol sigue en el
- * menu hamburguesa.
+ * como en escritorio: asi la rejilla vuelve a 5 columnas. Cada pantalla del
+ * recorrido enciende su etapa (isNavHubActive). El resto del arbol sigue en
+ * el menu hamburguesa.
  */
 export default function BottomNav() {
     const pathname = usePathname();

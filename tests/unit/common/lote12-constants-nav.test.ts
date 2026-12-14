@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     flattenNavItems, isNavHubActive, isNavItemActive, isNavItemExact, sectionForRoute, showsNavSectionTitle,
-    NAV_SECTIONS, ROUTE_CATALOG, type NavSection,
+    MOBILE_TAB_ITEMS, NAV_SECTIONS, ROUTE_CATALOG, type NavSection,
 } from '@/lib/constants';
 
 describe('lote 12: constants.ts, funciones de navegacion', () => {
@@ -24,6 +24,16 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavHubActive('/portfolio/intelligence', '/portfolio')).toBe(true);
         expect(isNavHubActive('/mercados', '/discover')).toBe(true);
         expect(isNavHubActive('/propicks', '/discover')).toBe(true); // hijo de Explorar: enciende su pestaña
+        expect(isNavHubActive('/screener', '/discover')).toBe(true);
+        expect(isNavHubActive('/insider', '/discover')).toBe(true);
+        expect(isNavHubActive('/recomendaciones', '/research')).toBe(true);
+        // Otra pestaña exacta solo se enciende a si misma, no a su hub.
+        expect(isNavHubActive('/watchlist', '/discover')).toBe(false);
+        expect(isNavHubActive('/watchlist', '/watchlist')).toBe(true);
+        // Detalle de filtro guardado (URL hermana /screeners/[id]).
+        expect(isNavItemActive('/screeners/5', '/screener')).toBe(true);
+        expect(isNavHubActive('/screeners/5', '/discover')).toBe(true);
+        expect(sectionForRoute('/screeners/5')).toBe('/discover');
         expect(isNavItemActive('/research/MSFT', '/research')).toBe(true);
         expect(isNavItemActive('/research/MSFT', '/discover')).toBe(false);
     });
@@ -71,6 +81,12 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavItemActive('/alerts', '/alerts')).toBe(true);
         expect(isNavItemActive('/watchlist', '/watchlist')).toBe(true);
         expect(isNavItemActive('/watchlist', '/discover')).toBe(false);
+    });
+
+    it('barra inferior: las cinco etapas del recorrido en orden', () => {
+        expect(MOBILE_TAB_ITEMS.map((item) => item.href)).toEqual([
+            '/inicio', '/discover', '/research', '/watchlist', '/portfolio',
+        ]);
     });
 
     it('isNavItemExact es igualdad estricta (para aria-current=page)', () => {
