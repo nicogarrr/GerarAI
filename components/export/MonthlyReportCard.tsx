@@ -57,7 +57,7 @@ export function MonthlyReportCard() {
           {t('export.monthly.download')}
         </button>
       </div>
-      <p role="status" className="mt-2 text-sm text-amber-300 empty:hidden">{notice}</p>
+      <p role="status" className="mt-2 text-sm text-gray-400 empty:hidden">{notice}</p>
     </section>
   );
 }
