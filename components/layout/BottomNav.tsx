@@ -12,7 +12,7 @@ import { useT } from '@/lib/i18n/client';
  * El Cerebro pasa a boton propio en la cabecera movil (HeaderBrainButton),
  * como en escritorio: asi la rejilla vuelve a 5 columnas. Solo enciende
  * pestaña la pantalla cuyo hub es una de las cinco (isNavHubActive): en
- * Mercados, Estrategia o Comunidad ninguna va activa, nunca una falsa
+ * Mercados, Estrategia, Comunidad o Alertas ninguna va activa, nunca una falsa
  * (Comunidad no es Explorar ni Estrategia es Cartera). El resto del arbol
  * sigue en el menu hamburguesa.
  *
