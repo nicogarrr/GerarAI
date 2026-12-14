@@ -137,7 +137,11 @@ export function ThesisDecisionCard({
   const thesisSnapshotNote = (canonical || live) && snapshotDate && thesisPrice !== fmt.na
     ? t('research.thesisDecision.snapshotNote', { date: snapshotDate, price: thesisPrice, margin: thesisMargin })
     : null;
-  const rating = thesis.rating && RATING_KEYS[thesis.rating]
+  // «Precio incompleto» es un rating persistido al generar la tesis: si
+  // hoy hay cotización verificada en la propia tarjeta, repetirlo dice
+  // que falta un precio que está justo debajo. Se omite el badge.
+  const rating = thesis.rating === 'incomplete_price' && live ? null
+    : thesis.rating && RATING_KEYS[thesis.rating]
     ? t(RATING_KEYS[thesis.rating])
     : thesis.rating?.replaceAll('_', ' ') ?? null;
   const catalysts = (thesis.catalysts ?? [])
