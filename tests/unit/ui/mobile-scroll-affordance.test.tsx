@@ -21,7 +21,7 @@ it('calendar tabs expose the same cue without changing destinations',()=>{
  expect(screen.getByRole('navigation')).not.toHaveClass('scrollbar-hide');
 });
 it('all three politician filter groups expose the same cue',()=>{
- render(<PoliticiansListSection view={{camara:'all',partido:'all',orden:'trades',q:'',shown:30,data:null,offline:false}}/>);
+ render(<PoliticiansListSection view={{camara:'all',partido:'all',orden:'trades',q:'',shown:30,page:1,data:null,offline:false}}/>);
  const groups=screen.getAllByRole('group');expect(groups).toHaveLength(3);
  for(const group of groups){expect(group).toHaveClass('scroll-affordance-x','overflow-x-auto');expect(group).not.toHaveClass('scrollbar-hide');}
 });
