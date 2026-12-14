@@ -11,7 +11,7 @@ vi.mock('@/lib/actions/knowledge-chat.actions', () => ({ askKnowledge: vi.fn(), 
 vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio: vi.fn() }));
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { BrainAnswerMarkdown } from '@/components/brain/GlobalBrainPanel';
@@ -77,6 +77,14 @@ describe('pintado de respuestas del Cerebro', () => {
         const link = await screen.findByRole('link', { name: 'Ver análisis de ASTS' });
         expect(link.getAttribute('href')).toBe('/research/ASTS');
         expect(link.getAttribute('target')).toBeNull();
+    });
+
+    it('un enlace interno dentro del diálogo lo cierra al navegar', async () => {
+        const close = vi.fn();
+        render(<dialog ref={(node) => { if (node) node.close = close; }}><BrainAnswerMarkdown content="[Ver ASTS](/research/ASTS)" /></dialog>);
+        const link = await screen.findByRole('link', { name: 'Ver ASTS' });
+        fireEvent.click(link);
+        expect(close).toHaveBeenCalledTimes(1);
     });
 
     it('las anclas internas (#sección) abren sin recargar', async () => {
