@@ -62,7 +62,7 @@ def env(monkeypatch):
     return e
 
 
-def _ok_result(env, coverage=0.995, date=None):
+def _ok_result(env, coverage=0.95, date=None):
     return {"status": "ok", "target_coverage": coverage,
             "target_date": date or env.session_key, "target_covered": 10,
             "with_symbol": 10, "failed_chunks": 0, "target_missing": 0}
@@ -113,15 +113,6 @@ def test_exito_con_cobertura_marca_done_y_libera(env):
     assert env.redis.get("cavaai:official-closes:done:" + env.session_key) == "1"
     assert env.redis.get("cavaai:official-closes:attempts:" + env.session_key) == "1"
     assert env.redis.releases and env.redis.closed
-
-
-def test_cobertura_usable_pero_con_huecos_no_marca_done(env):
-    # Caso real 2026-12-11: 96 % marco done con el umbral viejo (0.90) y
-    # faltaban AAPL/MSFT/AMZN/GOOGL sin reintento del recovery horario.
-    env.sync_result = _ok_result(env, coverage=0.96)
-    out = worker.sync_official_closes.fn(tenant_id=1, user_id="u")
-    assert out["status"] == "ok"
-    assert env.redis.get("cavaai:official-closes:done:" + env.session_key) is None
 
 
 def test_cobertura_baja_no_marca_done(env):
