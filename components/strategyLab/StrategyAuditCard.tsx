@@ -46,6 +46,7 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                     <li>{t('propicks.audit.annualReturn', { v: pct(audit.metrics.annualReturn) })}</li>
                     <li>{t('propicks.audit.dsr', { v: num(audit.dsr) })}</li>
                     <li>{t('propicks.audit.maxDd', { v: pct(audit.drawdown?.max ?? audit.metrics.maxDrawdown) })}</li>
+                    <li>{t('propicks.audit.consistency', { v: pct(audit.metrics.positiveMonths), worst: pct(audit.metrics.worstMonth) })}</li>
                     {audit.drawdown ? (
                         <li>{t('propicks.audit.ddDuration', { v: audit.drawdown.maxDuration === null ? nd : String(audit.drawdown.maxDuration) })}</li>
                     ) : null}

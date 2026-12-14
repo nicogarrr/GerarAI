@@ -13,6 +13,12 @@ Una propuesta PENDIENTE con split posterior a su creacion NO rellena: sus
 niveles pre-split no son comparables con cotizaciones post-split, asi que se
 marca con aviso y queda fuera de los fills. Un trade CERRADO jamas se
 reescribe: se marca con aviso y el scoreboard lo excluye del hit-rate.
+
+Fusiones, spin-offs y cambios de ticker: los terminos (contraprestacion,
+nuevo simbolo, reparto) NO estan en la fila, asi que no se inventa ajuste
+alguno: se marca ``<tipo>_sin_ajustar`` con fuente, la posicion queda
+congelada (sin fills ni marcas nuevas) y el scoreboard la excluye como a
+los splits sin ajustar. Ajustarla exige los terminos oficiales.
 """
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -31,6 +37,7 @@ from app.services.dividend_records import (
 )
 
 SPLIT_TYPES = ("split", "reverse_split")
+NON_SPLIT_TYPES = ("merger", "spin_off", "ticker_change")
 PENDING_SPLIT_WARNING = "split_pendiente_sin_ajustar"
 CLOSED_SPLIT_WARNING = "split_cerrado_sin_ajustar"
 DIVIDEND_SOURCE = "Yahoo Finance chart/dividends (fallback FMP stable/dividends), via DividendRecord"
@@ -127,7 +134,7 @@ def sync_splits_for_quote(
         select(CorporateAction)
         .where(
             CorporateAction.company_id == company.id,
-            CorporateAction.action_type.in_(SPLIT_TYPES),
+            CorporateAction.action_type.in_((*SPLIT_TYPES, *NON_SPLIT_TYPES)),
             CorporateAction.effective_date > _day(anchor),
             CorporateAction.effective_date <= through,
             *tenant_filters(db, CorporateAction),
@@ -137,21 +144,40 @@ def sync_splits_for_quote(
     if not actions:
         return False, None
     done = _applied_ids(row)
-    pending = [a for a in actions if a.id not in done]
+    other_changed = False
+    others = [a for a in actions if a.action_type in NON_SPLIT_TYPES and a.id not in done]
+    if others:
+        # Sin terminos oficiales no hay ajuste honesto: aviso + congelar.
+        action = others[-1]
+        row.corporate_action_warning = f"{action.action_type}_sin_ajustar"
+        row.last_corporate_action = _note(action)
+        done.update(a.id for a in others)
+        row.applied_split_ids = ",".join(str(i) for i in sorted(done))
+        if row.status in ("pending", "open"):
+            row.mark_at = None
+            row.mark_price = None
+            row.price_source = None
+        other_changed = True
+        # El resto (splits) sigue su curso en la misma pasada si los hay.
+        if not any(a.action_type in SPLIT_TYPES for a in actions):
+            return True, action.effective_date
+    splits = [a for a in actions if a.action_type in SPLIT_TYPES]
+    pending = [a for a in splits if a.id not in done]
     if row.status == "closed":
         # En (entrada, salida] o ingerido tarde: nunca se reescribe el cierre.
         if pending and not row.corporate_action_warning:
             row.corporate_action_warning = CLOSED_SPLIT_WARNING
             row.last_corporate_action = _note(pending[-1])
             return True, None
-        return False, None
+        return other_changed, None
     if row.status == "pending":
         if not pending:
-            return False, None
-        row.corporate_action_warning = PENDING_SPLIT_WARNING
-        row.last_corporate_action = _note(pending[-1])
+            return other_changed, None
+        row.corporate_action_warning = row.corporate_action_warning or PENDING_SPLIT_WARNING
+        if not other_changed:
+            row.last_corporate_action = _note(pending[-1])
         return True, None
-    changed = False
+    changed = other_changed
     for action in pending:
         ratio = Decimal(action.ratio)
         if not ratio.is_finite() or ratio <= 0:

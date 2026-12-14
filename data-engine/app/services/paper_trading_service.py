@@ -227,7 +227,7 @@ def scoreboard(rows: list[PaperTrade], now: datetime | None = None) -> dict:
                 "confidence_interval": None, "validation_claim": False,
                 "basis": "trade_closures_are_overlapping_variable_horizon_not_periodic_portfolio_returns",
             }, "groups": cells, "conviction_bins": bins, "hit_rate": "positive_gross_return_on_closed_positions",
-            "basis": "spot_gross_no_fees_dividends_fx_or_corporate_actions", "mode": "paper"}
+            "basis": "bruto spot sin comisiones ni dividendos; neto con supuesto de costes y dividendos devengados con fuente; sin FX", "mode": "paper"}
 
 
 def refresh_trades(db: Session, fetch_quote=None, *, only_id: int | None = None) -> dict:
@@ -270,14 +270,14 @@ def refresh_trades(db: Session, fetch_quote=None, *, only_id: int | None = None)
                 unavailable += 1
             else:
                 from app.services.paper_corporate_actions_service import (
-                    PENDING_SPLIT_WARNING,
                     sync_dividends,
                     sync_splits_for_quote,
                 )
                 now = datetime.now(UTC)
                 row.updated_at = now
                 _, split_cutoff = sync_splits_for_quote(db, row, as_of=now.date())
-                blocked = row.status == "pending" and row.corporate_action_warning == PENDING_SPLIT_WARNING
+                # Aviso sin ajustar (split pendiente o fusion/spin-off/ticker): congelar.
+                blocked = row.corporate_action_warning is not None
                 if split_cutoff is not None:
                     # También en refrescos sucesivos: una cotización de ayer
                     # puede tener menos de 24 h pero seguir en la escala vieja.

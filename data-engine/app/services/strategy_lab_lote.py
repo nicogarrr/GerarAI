@@ -59,12 +59,24 @@ def _max_dd(rets: Series) -> float:
     return dd
 
 
-def _metricas(rets: Series) -> dict:
+def _metricas(rets: Series, fechas: Sequence | None = None) -> dict:
     n = len(rets)
-    return {"n": n, "sharpe": annual_sharpe(rets),
-            "retorno_anual_aritmetico": sum(rets) / n * TRADING_DAYS if n else None,
-            "vol_anual": pstdev(rets) * math.sqrt(TRADING_DAYS) if n >= 2 else None,
-            "dd_max": _max_dd(rets) if n else None}
+    out = {"n": n, "sharpe": annual_sharpe(rets),
+           "retorno_anual_aritmetico": sum(rets) / n * TRADING_DAYS if n else None,
+           "vol_anual": pstdev(rets) * math.sqrt(TRADING_DAYS) if n >= 2 else None,
+           "dd_max": _max_dd(rets) if n else None,
+           # Consistencia: sin fechas alineadas es N/D, nunca 0.
+           "meses_positivos_pct": None, "peor_mes": None, "meses": 0}
+    if fechas is not None and len(fechas) == n and n and all(hasattr(d, 'year') for d in fechas):
+        meses: dict[tuple[int, int], float] = {}
+        for dia, r in zip(fechas, rets):
+            clave = (dia.year, dia.month)
+            meses[clave] = meses.get(clave, 1.0) * (1 + r)
+        mensuales = [v - 1 for v in meses.values()]
+        out["meses"] = len(mensuales)
+        out["meses_positivos_pct"] = sum(m > 0 for m in mensuales) / len(mensuales)
+        out["peor_mes"] = min(mensuales)
+    return out
 
 
 def _sr_diario(rets: Series) -> float | None:
@@ -184,7 +196,7 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
         if len(rets) != fin - a or not all(math.isfinite(x) for x in rets):
             row["estado"] = "retornos_no_validos"
             continue
-        row["metricas"] = _metricas(rets)
+        row["metricas"] = _metricas(rets, fechas[a:fin])
         row["_rets"] = rets
         row["auditoria"] = _auditoria(c, rets, fechas, precios, tipos, a, fin)
         if c.turnover_fn is not None:
@@ -314,5 +326,5 @@ def evaluar_holdout(c: Candidata, fechas: Series, precios: Panel, tipos: Panel |
     if len(rets) != n - fin or not all(math.isfinite(x) for x in rets):
         out["estado"] = "retornos_no_validos"
         return out
-    out["metricas"] = _metricas(rets)
+    out["metricas"] = _metricas(rets, fechas[fin:n])
     return out

@@ -27,7 +27,7 @@ export type StrategyAudit = {
     dsr: number | null;
     variants: number | null;
     obs: number | null;
-    metrics: { sharpe: number | null; annualReturn: number | null; vol: number | null; maxDrawdown: number | null; n: number | null };
+    metrics: { sharpe: number | null; annualReturn: number | null; vol: number | null; maxDrawdown: number | null; n: number | null; positiveMonths: number | null; worstMonth: number | null };
     benchmarkBeaten: boolean | null;
     sharpeDeltaBenchmark: number | null;
     costBp: number | null;
@@ -144,6 +144,8 @@ export function parseStrategyAudit(row: unknown): StrategyAudit | null {
             vol: finiteOrNull(m.vol_anual),
             maxDrawdown: finiteOrNull(m.dd_max),
             n: finiteOrNull(m.n),
+            positiveMonths: finiteOrNull(m.meses_positivos_pct),
+            worstMonth: finiteOrNull(m.peor_mes),
         },
         benchmarkBeaten: boolOrNull(lote.bate_benchmark),
         sharpeDeltaBenchmark: finiteOrNull(lote.delta_sharpe_vs_benchmark),

@@ -1,4 +1,6 @@
 """Laboratorio de estrategias: calidad de datos (solo lectura)."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -10,9 +12,11 @@ from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
 from app.models.strategy_lab_preregistration import StrategyLabPreregistration
 from app.models.strategy_lab_verdict import StrategyLabVerdict
+from app.services.strategy_lab_comparison import compare_verdicts
 from app.services.strategy_lab_data_quality import ticker_report, universe_report
 from app.services.strategy_lab_prereg import registrar
 from app.services.strategy_lab_runner import VERSION, cargar_panel, ejecutar_lote
+from app.services.strategy_lab_universe import point_in_time_universe
 
 router = APIRouter()
 
@@ -30,23 +34,35 @@ async def data_quality_ticker(ticker: str = Path(min_length=1, max_length=20), d
     return report
 
 
+def _verdict_rows(db: Session, limit: int) -> list[dict]:
+    rows = db.scalars(
+        select(StrategyLabVerdict).where(*tenant_filters(db, StrategyLabVerdict))
+        .order_by(StrategyLabVerdict.created_at.desc(), StrategyLabVerdict.id.desc()).limit(limit)
+    ).all()
+    return [{"run_key": r.run_key, "estrategia": r.strategy_key, "veredicto": r.veredicto,
+             "estado": r.estado, "dsr": r.dsr, "n_trials": r.n_trials, "n_obs": r.n_obs,
+             "as_of": r.as_of.isoformat() if r.as_of else None,
+             "lote": (r.raw or {}).get("lote"), "avisos": r.avisos} for r in rows]
+
+
 @router.get("/verdicts")
 async def verdicts(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)) -> dict:
     """Veredictos guardados, el mas reciente primero. Solo lectura; nada se recalcula."""
+    rows = await run_in_threadpool(_verdict_rows, db, limit)
+    return {"count": len(rows), "verdicts": rows}
 
-    def _leer() -> dict:
-        rows = db.scalars(
-            select(StrategyLabVerdict).where(*tenant_filters(db, StrategyLabVerdict))
-            .order_by(StrategyLabVerdict.created_at.desc(), StrategyLabVerdict.id.desc()).limit(limit)
-        ).all()
-        return {"count": len(rows), "verdicts": [
-            {"run_key": r.run_key, "estrategia": r.strategy_key, "veredicto": r.veredicto, "estado": r.estado,
-             "dsr": r.dsr, "n_trials": r.n_trials, "n_obs": r.n_obs,
-             "as_of": r.as_of.isoformat() if r.as_of else None,
-             "lote": (r.raw or {}).get("lote"), "avisos": r.avisos}
-            for r in rows]}
 
-    return await run_in_threadpool(_leer)
+@router.get("/comparison")
+async def comparison(db: Session = Depends(get_db)) -> dict:
+    """Comparación riesgo/rentabilidad/consistencia del último veredicto por estrategia."""
+    rows = await run_in_threadpool(_verdict_rows, db, 100)
+    return compare_verdicts(rows)
+
+
+@router.get("/universe")
+async def universe(as_of: date = Query(...), db: Session = Depends(get_db)) -> dict:
+    """Universo point-in-time en ``as_of``: sin lookahead y con las deslistadas dentro."""
+    return await run_in_threadpool(point_in_time_universe, db, as_of)
 
 
 @router.post("/runs", status_code=201)

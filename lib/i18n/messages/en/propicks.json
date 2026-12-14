@@ -29,7 +29,16 @@
       "falla": "Fail",
       "nd": "N/A"
     },
-    "notAdvice": "Not investment advice. Thresholds uncalibrated."
+    "notAdvice": "Not investment advice. Thresholds uncalibrated.",
+    "consistency": "Consistency: {v} positive months (worst month {worst})",
+    "comparison": "Strategy comparison",
+    "comparisonIntro": "Latest verdict per strategy, ordered by risk-adjusted return. No metrics goes last; not a recommendation.",
+    "colStrategy": "Strategy",
+    "colSharpe": "Sharpe",
+    "colReturn": "Annual return",
+    "colVol": "Volatility",
+    "colDd": "Worst drawdown",
+    "colConsistency": "Positive months"
   },
   "follow": "Follow",
   "followed": "Following",

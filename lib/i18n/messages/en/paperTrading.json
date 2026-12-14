@@ -276,5 +276,14 @@
     "duplicateRejected": "This split was already rejected: {reason}",
     "submit": "Record split",
     "submitPending": "Recording…"
+  },
+  "behavior": {
+    "title": "Your behaviour and simulated vs real trades",
+    "intro": "Patterns observed in your imported real trades and tracking of simulated trades against real ones. Insufficient sample is stated; not a diagnosis or advice.",
+    "loadError": "Behaviour analysis could not be loaded. Try again later.",
+    "pattern": "Pattern",
+    "observed": "observed in your history.",
+    "insufficient": "not enough data yet.",
+    "cohort": "{name}: {paired} paired of {simulated} simulated against {real} real."
   }
 }
