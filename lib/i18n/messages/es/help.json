@@ -260,8 +260,8 @@
     "title": "Estado del servicio",
     "text": "Estado actual de cada componente de GerarAI, comprobado ahora mismo.",
     "loading": "Comprobando…",
-    "ok": "Operativo: todo responde con normalidad.",
-    "degraded": "Degradado: el servicio responde, pero algo va mal por dentro.",
+    "ok": "Operativo: todos los componentes comprobados responden.",
+    "degraded": "Degradado: algún componente no está operativo o no se pudo comprobar.",
     "down": "Caído: el motor de datos no responde ahora mismo.",
     "unknown": "No se pudo comprobar el estado ahora mismo.",
     "stateOk": "Operativo",
@@ -294,7 +294,9 @@
     "transitionSince": "desde el {when}",
     "subscribeTitle": "Avisos de estado",
     "subscribeText": "No hay suscripción automática a avisos de estado. Si una caída te afecta, escríbenos desde el centro de ayuda y te respondemos ahí.",
-    "subscribeLink": "Ir a Ayuda y contacto"
+    "subscribeLink": "Ir a Ayuda y contacto",
+    "llmNote": "La inteligencia artificial no está operativa ahora mismo (por ejemplo, cuota del proveedor agotada hasta su renovación). El resto del servicio sigue disponible.",
+    "schedulerNote": "Las tareas programadas (ingestas y notificaciones) no constan recientes o no se pudieron comprobar; los datos que dependen de ellas pueden no estar al día."
   },
   "contactResponse": "Puedes escribir sin iniciar sesión: déjanos un correo y te respondemos ahí. No hay un plazo de respuesta garantizado; indicar la página y qué esperabas ver ayuda a resolverlo antes.",
   "tourNote": "Los recorridos guiados de esta página se leen sin cuenta. El tour dentro de la aplicación y «Primeros pasos» requieren iniciar sesión.",
