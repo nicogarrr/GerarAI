@@ -112,7 +112,7 @@ export default function ThesisShareButton({
       ) : null}
       <p className="basis-full text-xs text-gray-500">{t('research.thesisDoc.sharePublicHint')}</p>
       {error ? (
-        <p className="basis-full text-xs text-amber-300" role="alert">{error}</p>
+        <p className="basis-full text-xs text-gray-400" role="alert">{error}</p>
       ) : null}
     </div>
   );
