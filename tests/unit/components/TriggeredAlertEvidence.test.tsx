@@ -26,7 +26,7 @@ it('separates the recorded external source, thesis and original notice', () => {
     expect(screen.getByText('View alert details').tagName).toBe('SUMMARY');
     expect(screen.getByTestId('external-translation')).toHaveTextContent('Synthetic headline');
     expect(screen.getByText('Synthetic headline').closest('a')).toBeNull();
-    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([url, '/research/TEST?view=thesis']);
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([url, '/research/TEST?view=fuentes#thesis-alert-1']);
 });
 
 it.each([null, '/apparent-source', 'javascript:void(0)'])('does not substitute a source when the URL is unusable (%s)', (sourceUrl) => {
@@ -41,4 +41,15 @@ it('does not send a legacy or generated title to translation even with a link', 
     render(<TriggeredAlertEvidence item={{ ...item, sourceUrl: 'https://example.com/story' }} t={createTranslator('en')} locale="en" />);
     expect(screen.getByText('Synthetic headline')).toBeVisible();
     expect(screen.queryByTestId('external-translation')).not.toBeInTheDocument();
+});
+
+it('pinta la anomalía solo cuando el movimiento es destacado o extremo', () => {
+    render(<TriggeredAlertEvidence item={{ ...item, anomaly: { severity: 'extremo', todayPct: -8, percentileAbs: 100, sessions: 60 } }} t={createTranslator('es')} locale="es" />);
+    expect(screen.getByTestId('alert-anomaly')).toHaveTextContent('Movimiento extremo');
+    expect(screen.getByTestId('alert-anomaly')).toHaveTextContent('60 sesiones');
+});
+
+it('sin anomalía (movimiento normal) no añade ruido', () => {
+    render(<TriggeredAlertEvidence item={{ ...item, anomaly: null }} t={createTranslator('es')} locale="es" />);
+    expect(screen.queryByTestId('alert-anomaly')).toBeNull();
 });
