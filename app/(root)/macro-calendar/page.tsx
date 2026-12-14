@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { ResearchSectionContent } from '@/components/research/DeferredResearchSection';
 import { Skeleton } from '@/components/ui/skeleton';
+import { InfoTip } from '@/components/ui/info-tip';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
@@ -137,16 +138,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
 
             <section aria-labelledby="macro-title">
                 <h2 id="macro-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.macroTitle')}</h2>
-                {down.length > 0 && (
-                    <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/40 px-3 py-2 text-sm text-amber-300">
-                        {ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}
+                {down.length > 0 || short.length > 0 ? (
+                    <p role="status" className="mt-3 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
+                        {down.length > 0 ? ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null}
+                        {down.length > 0 && short.length > 0 ? ' ' : null}
+                        {short.length > 0 ? ti('calendar.macro.sourcesPartial', { names: short.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null}
                     </p>
-                )}
-                {short.length > 0 && (
-                    <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/40 px-3 py-2 text-sm text-amber-300">
-                        {ti('calendar.macro.sourcesPartial', { names: short.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}
-                    </p>
-                )}
+                ) : null}
                 {macro.events.length === 0 ? (
                     macro.status === 'unavailable' ? null : (
                         <p className="mt-4 text-sm text-gray-400">{ti('calendar.macro.emptyMacro')}</p>
@@ -162,8 +160,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             </section>
 
             <section aria-labelledby="k8-title">
-                <h2 id="k8-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.k8Title')}</h2>
-                <p className="mt-1 text-xs text-gray-500">{ti('calendar.macro.k8Note')}</p>
+                <h2 id="k8-title" className="flex items-center gap-1 text-xl font-semibold text-gray-100">{ti('calendar.macro.k8Title')}<InfoTip label={ti('calendar.macro.k8Title')}><p>{ti('calendar.macro.k8Note')}</p></InfoTip></h2>
                 {digest.items.length === 0 ? (
                     <p className="mt-4 text-sm text-gray-400">{eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}</p>
                 ) : (
