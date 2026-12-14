@@ -280,9 +280,14 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                 </Button>
             </div>
             <Tabs value={active} onValueChange={selectTab} className="mt-3">
-                <TabsList aria-label={t('markets.metaTitle')}>
+                {/* Móvil: etiquetas largas («Acciones Europa», «Materias
+                    primas») con su ancho natural y scroll horizontal táctil.
+                    El flex-1 por defecto de TabsTrigger las apelotonaba en
+                    390 px; flex-none + shrink-0 impide encogerlas o truncarlas
+                    y la flecha de TabsList indica que hay más a la derecha. */}
+                <TabsList aria-label={t('markets.metaTitle')} className="touch-pan-x overscroll-x-contain">
                     {TABS.map((tab) => (
-                        <TabsTrigger className="min-h-11" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
+                        <TabsTrigger className="min-h-11 shrink-0 flex-none px-4" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
                     ))}
                 </TabsList>
                 {TABS.map((tab) => {
