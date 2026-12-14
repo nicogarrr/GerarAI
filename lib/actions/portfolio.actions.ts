@@ -1339,7 +1339,11 @@ export type PortfolioWealth = {
         sector: string | null;
         quantity: number | null;
         value_base: number | null;
+        /** null = sin coste verificado (misma puerta que Cartera): G/P no disponible, nunca 0. */
+        cost_base: number | null;
         unrealized_base: number | null;
+        /** Puntos porcentuales sobre el coste (como gainPercent en Cartera). */
+        unrealized_pct: number | null;
         weight_pct: number | null;
         brokers: { source: string; portfolio_name: string | null; quantity: number | null; value_base: number | null }[];
     }[];
