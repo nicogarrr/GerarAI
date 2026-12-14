@@ -119,7 +119,7 @@ export default function InferInputsButton({
         </div>
       ) : null}
       {result && result.inferred.length === 0 ? (
-        <p role="status" className="max-w-xs text-xs leading-5 text-amber-300">
+        <p role="status" className="max-w-xs text-xs leading-5 text-gray-400">
           {t('research.memo.inferInputsNone')}
         </p>
       ) : null}
