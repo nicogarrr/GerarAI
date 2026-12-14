@@ -3,8 +3,7 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
     useAiAvailability: () => ({ canStart: true, refresh: async () => true }),
     AiAvailabilityNotice: () => null,
 }));
-import { act } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-markdown', () => ({
@@ -35,7 +34,7 @@ describe('auditoría #7772: respuesta tardía', () => {
         fireEvent.change(screen.getByLabelText('Pregunta al cerebro'), { target: { value: '¿Cuánto vale mi cartera hoy?' } });
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await act(async () => {});
-        await act(async () => { vi.advanceTimersByTime(30_000); });
+        await act(async () => { vi.advanceTimersByTime(65_000); });
         expect(screen.getByText('La respuesta está tardando demasiado.')).not.toBeNull();
         await act(async () => { resolveChat({ success: true, message: 'RESPUESTA TARDÍA' }); });
         expect(screen.getByText('RESPUESTA TARDÍA')).not.toBeNull();

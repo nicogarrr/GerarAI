@@ -71,5 +71,11 @@ describe('GlobalBrainPanel: espera visible y dejar de esperar', () => {
             resolveChat({ success: true, message: 'Respuesta tardía que no debe verse' });
         });
         expect(screen.queryByText('Respuesta tardía que no debe verse')).not.toBeInTheDocument();
+        expect(JSON.stringify(window.sessionStorage)).not.toContain('Has dejado de esperar');
+        chatWithPortfolio.mockResolvedValueOnce({ success: true, message: 'Respuesta nueva', citations: [] });
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        expect(await screen.findByText('Respuesta nueva')).toBeInTheDocument();
+        expect(chatWithPortfolio.mock.calls[1][3]).toEqual(chatWithPortfolio.mock.calls[0][3]);
+        expect(screen.getAllByText('¿Cómo va mi cartera?')).toHaveLength(1);
     });
 });

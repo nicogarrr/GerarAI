@@ -7,8 +7,7 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
     useAiAvailability: () => ({ canStart: true, refresh: async () => true }),
     AiAvailabilityNotice: () => null,
 }));
-import { act } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-markdown', () => ({
@@ -16,7 +15,7 @@ vi.mock('react-markdown', () => ({
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/portfolio', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({ askKnowledge: vi.fn(), askKnowledgeResult: vi.fn() }));
-const chatWithPortfolio = vi.fn((_q: string) => new Promise<never>(() => {}));
+const chatWithPortfolio = vi.fn((..._args: unknown[]) => new Promise<never>(() => {}));
 vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio }));
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));
 
@@ -85,6 +84,8 @@ describe('GlobalBrainPanel: timeout de espera', () => {
         await act(async () => {});
         expect(chatWithPortfolio).toHaveBeenCalledTimes(2);
         expect(chatWithPortfolio.mock.calls[1][0]).toBe(QUESTION);
+        expect(chatWithPortfolio.mock.calls[1][3]).toEqual(chatWithPortfolio.mock.calls[0][3]);
+        expect(screen.getAllByText(QUESTION)).toHaveLength(1);
         expect(screen.queryByText('La respuesta está tardando demasiado.')).toBeNull();
 
         await act(async () => { vi.advanceTimersByTime(65_000); });

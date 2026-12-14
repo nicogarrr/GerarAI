@@ -1,7 +1,7 @@
 'use server';
 
 import { getAiAvailability } from '@/lib/actions/ai-availability.actions';
-import { knownQuotaResetAt } from '@/lib/ai/availability-reason';
+import { knownQuotaBlock, knownQuotaResetAt } from '@/lib/ai/availability-reason';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { trimBrainHistory, type BrainHistoryTurn } from '@/lib/brain/history';
 import type { BrainPageContext } from '@/lib/brain/page-context';
@@ -45,6 +45,19 @@ type ResearchChatResponse = {
     }>;
 };
 
+// El motor también comunica la saturación y el fin del plazo con HTTP
+// 200. No clasificar por el texto ni por «fallback»: si se agotó el tiempo
+// del RAG, el motor puede devolver una respuesta determinista válida con
+// el mismo fallback_reason, pero sin el deadline_seconds del aviso final.
+function isUnavailableNotice({ model, llm_trace, sources }: ResearchChatResponse) {
+    if (!llm_trace || typeof llm_trace !== 'object' || sources.length) return false;
+    const trace = llm_trace as Record<string, unknown>;
+    if (model === 'hy4-flash-free') return trace.path === 'hy4_blocked';
+    if (model !== 'deterministic' || trace.fallback !== true) return false;
+    return trace.path === 'chat_busy' || trace.path === 'chat_hard_deadline'
+        || (trace.fallback_reason === 'chat_total_deadline' && typeof trace.deadline_seconds === 'number');
+}
+
 /**
  * Cerebro global de GerarAI (SOLO LECTURA): una sola acción para el chat
  * montado en el layout. El contexto de página ("Viendo X") viaja como texto
@@ -70,7 +83,7 @@ export async function chatWithPortfolio(
         throw new ValidationError('Modelo no válido', 'model');
     }
     // Fail-fast honesto (móvil, 2026-12-14): con la cuota del proveedor
-    // agotada y fecha de renovación conocida, no se llama al proveedor ni
+    // agotada, incluso sin fecha, no se llama al proveedor ni
     // se espera a que la cadena de respaldos agote su plazo (>20 s y error
     // genérico). El panel ya bloquea el envío con ese estado; esta puerta
     // cubre la prelectura fallida del cliente y cualquier otro llamante.
@@ -79,19 +92,19 @@ export async function chatWithPortfolio(
     // como hasta ahora: no se inventa un bloqueo.
     if (!model) {
         const availability = await getAiAvailability('chat').catch(() => null);
-        const quotaResetAt = knownQuotaResetAt(availability);
-        if (availability && (quotaResetAt || !availability.can_start)) {
+        const quotaExhausted = knownQuotaBlock(availability);
+        if (availability && (quotaExhausted || !availability.can_start)) {
             return {
                 success: false,
-                message: quotaResetAt
+                message: quotaExhausted
                     ? 'Cuota del proveedor de IA agotada.'
                     : availability.state === 'off'
                         ? 'IA desactivada para esta función. Puedes seguir viendo los datos guardados.'
                         : 'IA en pausa.',
                 transportFailed: false,
-                rateLimited: Boolean(quotaResetAt),
-                quotaExhausted: Boolean(quotaResetAt),
-                quotaResetsAt: quotaResetAt,
+                rateLimited: quotaExhausted,
+                quotaExhausted,
+                quotaResetsAt: knownQuotaResetAt(availability),
                 retryAfterSeconds: availability.retry_after_seconds,
                 proposedActions: [],
                 proposedActionTargets: [],
@@ -144,17 +157,17 @@ export async function chatWithPortfolio(
         if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 429) {
             rateLimited = true;
             retryAfterSeconds = researchRateLimitWaitSeconds(error);
-            try {
-                const availability = await getAiAvailability('chat');
-                quotaExhausted = availability.feature === 'chat' && availability.can_start === false
-                    && availability.state === 'paused' && availability.reason === 'quota';
-                if (quotaExhausted && typeof availability.resets_at === 'string') quotaResetsAt = availability.resets_at;
-                if (typeof availability.retry_after_seconds === 'number' && availability.retry_after_seconds > 0) {
-                    retryAfterSeconds = availability.retry_after_seconds;
+            // Hy4 usa otra ruta: su 429 no hereda la cuota ni la espera
+            // del proveedor por defecto.
+            if (!model) {
+                const availability = await getAiAvailability('chat').catch(() => null);
+                if (availability?.feature === 'chat') {
+                    quotaExhausted = knownQuotaBlock(availability);
+                    quotaResetsAt = knownQuotaResetAt(availability);
+                    if (availability.retry_after_seconds && availability.retry_after_seconds > 0) {
+                        retryAfterSeconds = Math.max(retryAfterSeconds ?? 0, availability.retry_after_seconds);
+                    }
                 }
-            } catch {
-                // La burbuja usa el genérico de rate limit con la espera de
-                // la cabecera; nunca se muestra un motivo no confirmado.
             }
         }
         return {
@@ -176,7 +189,7 @@ export async function chatWithPortfolio(
         };
     }
     return {
-        success: !response.blocked,
+        success: !response.blocked && !isUnavailableNotice(response),
         message: response.answer,
         transportFailed: false,
         rateLimited: false,
