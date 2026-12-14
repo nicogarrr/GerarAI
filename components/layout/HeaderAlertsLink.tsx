@@ -63,8 +63,14 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
         // llegar tarde y sustituir un total más reciente después de actuar.
         if (current) window.addEventListener(ALERT_INBOX_COUNT, receive);
         else queueMicrotask(() => { if (mounted) void refresh(); });
+        // El navegador puede emitir focus y visibilitychange en cualquier
+        // orden, incluso tras completar la primera respuesta. Agrupar solo
+        // ese retorno: el refresco posterior a una acción nunca pasa por aquí.
+        let lastVisibleRefresh = -Infinity;
         const onVisible = () => {
-            if (document.visibilityState !== 'visible') return;
+            const now = Date.now();
+            if (document.visibilityState !== 'visible' || now - lastVisibleRefresh < 1_000) return;
+            lastVisibleRefresh = now;
             if (current) window.dispatchEvent(new Event(ALERT_INBOX_REFRESH));
             else void refresh();
         };

@@ -665,7 +665,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
         expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
         expect(within(alertsCard).getByText('Titular real')).toBeInTheDocument();
-        expect(screen.getByText('2 reglas activas · el motor las evalúa cada 5 min.')).toBeInTheDocument();
+        expect(screen.getByText('2 reglas activas · muestra de avisos recientes.')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
     });
 
@@ -760,7 +760,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.queryByText(/Noticia sobre VOYAGER/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Noticia sobre Zzz/)).not.toBeInTheDocument();
         // Sin disparadas publicables, la tarjeta cae al listado de reglas.
-        expect(screen.getByText('1 regla activa · ninguna se ha disparado todavía.')).toBeInTheDocument();
+        expect(screen.getByText('1 regla activa · sin avisos visibles en la muestra.')).toBeInTheDocument();
     });
 
     it('la cabecera omite la fecha del hecho si es la misma que la de entrega', async () => {
@@ -772,7 +772,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText('AST SpaceMobile · 10-K')).toHaveLength(1);
         expect(within(alertsCard).queryByText('AST SpaceMobile · 10-K')).not.toBeInTheDocument();
         expect(within(alertsCard).getByText(/AST SpaceMobile · 10-Q · 5 ene 2025/)).toBeInTheDocument();
-        expect(screen.getByText('1 regla activa · el motor las evalúa cada 5 min.')).toBeInTheDocument();
+        expect(screen.getByText('1 regla activa · muestra de avisos recientes.')).toBeInTheDocument();
     });
 
     it('falso onboarding: alta completa en el servidor sin visitas en este navegador retira la tarjeta', async () => {
@@ -811,7 +811,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
         const alertsCard = cardWithHeading('Alertas');
         expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
-        expect(within(alertsCard).getByText('2 reglas activas · el motor las evalúa cada 5 min.')).toBeInTheDocument();
+        expect(within(alertsCard).getByText('2 reglas activas · muestra de avisos recientes.')).toBeInTheDocument();
     });
 
     it('reglas idénticas heredadas ocupan una sola fila en la tarjeta', async () => {
@@ -837,7 +837,7 @@ describe('PersonalizedOverview', () => {
         expect(links[1].textContent).toMatch(/^MSFT: /);
         // Área táctil de 44 px en móvil: antes eran enlaces de ~24 px (py-0.5).
         for (const l of links) expect(l).toHaveClass('min-h-11');
-        expect(screen.getByText('4 reglas activas · ninguna se ha disparado todavía.')).toBeInTheDocument();
+        expect(screen.getByText('4 reglas activas · sin avisos visibles en la muestra.')).toBeInTheDocument();
     });
 
     it('muestra el operador guardado y marca el umbral redondeado', async () => {
@@ -858,7 +858,7 @@ describe('PersonalizedOverview', () => {
     it('una sola regla usa singular', async () => {
         setup({ alerts: [rule('1')] });
         await renderHome();
-        expect(screen.getByText('1 regla activa · ninguna se ha disparado todavía.')).toBeInTheDocument();
+        expect(screen.getByText('1 regla activa · sin avisos visibles en la muestra.')).toBeInTheDocument();
     });
 
     it('sin reglas invita a crear la primera alerta', async () => {

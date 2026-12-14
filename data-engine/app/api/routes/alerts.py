@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import desc, or_, select
+from sqlalchemy import case, desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -490,24 +490,29 @@ def _triage_row(alert, company, event):
     )
 
 
-def _alert_relations(db, alerts):
-    company_ids = {a.company_id for a in alerts if a.company_id is not None}
-    companies = {
-        c.id: c
-        for c in db.scalars(select(Company).where(Company.id.in_(company_ids)))
-    } if company_ids else {}
+def _alert_relations(db, alerts, companies=None, events=None):
+    # Cachés acotadas y solo durante esta lectura del tenant actual.
+    companies = {} if companies is None or len(companies) > 2000 else companies
+    events = {} if events is None or len(events) > 2000 else events
+    company_ids = {a.company_id for a in alerts if a.company_id is not None} - companies.keys()
+    if company_ids:
+        companies.update(
+            (c.id, c) for c in db.scalars(select(Company).where(Company.id.in_(company_ids)))
+        )
     news_ids = {
         (a.metadata_ or {}).get("news_event_id") for a in alerts
         if (a.metadata_ or {}).get("news_event_id")
-    }
-    events = {
-        e.id: e for e in db.scalars(select(NewsEvent).where(NewsEvent.id.in_(news_ids)))
-    } if news_ids else {}
+    } - events.keys()
+    if news_ids:
+        events.update(
+            (e.id, e) for e in db.scalars(select(NewsEvent).where(NewsEvent.id.in_(news_ids)))
+        )
     return companies, events
 
 
-def _triage_rows(alerts, companies, events):
+def _triage_rows(alerts, companies, events, relevance=None):
     """Descartar noticias ajenas antes de contar y paginar."""
+    relevance = {} if relevance is None else relevance
     rows = []
     for alert in alerts:
         company = companies.get(alert.company_id)
@@ -517,7 +522,10 @@ def _triage_rows(alerts, companies, events):
         ):
             from app.api.routes.news import _is_off_topic
 
-            if _is_off_topic(event, company):
+            key = (event.id, company.id)
+            if key not in relevance:
+                relevance[key] = _is_off_topic(event, company)
+            if relevance[key]:
                 continue
         rows.append(_triage_row(alert, company, event))
     return rows
@@ -572,22 +580,65 @@ def _visible_alerts(db, now, ticker=None, status=None, include_snoozed=False):
     return statement
 
 
-def _alert_projection(db, statement, now):
-    """Triaje global, sin un límite arbitrario de filas crudas.
+def _alert_sample(db, statement, now, limit):
+    """Clientes de lista (p. ej. Inicio), sin prometer un total global.
 
-    Las relaciones se leen en lotes, no por fila. En listas pequeñas se
-    reutilizan los objetos del único lote. Si hay más, no se retiene el
-    histórico ORM entero en memoria: solo filas ligeras para el triaje y
-    después se hidrata la página seleccionada.
+    Evitar proyectar todo el historial por tres tarjetas. Si el primer
+    recorte está lleno de copias se amplía una vez, siempre hasta el tope
+    histórico de 2.000 filas. Los totales nunca leen de esta muestra.
+    """
+    expired = (ResearchAlert.status == "snoozed") & (ResearchAlert.snoozed_until <= now)
+    ranked = statement.order_by(
+        case(
+            (or_(ResearchAlert.status == "open", expired), 0),
+            (ResearchAlert.status == "acknowledged", 1),
+            (ResearchAlert.status == "snoozed", 2),
+            else_=3,
+        ),
+        case(
+            (ResearchAlert.severity == "critical", 0),
+            (ResearchAlert.severity == "high", 1),
+            (ResearchAlert.severity == "medium", 2),
+            (ResearchAlert.severity == "low", 3),
+            else_=4,
+        ),
+        desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
+        desc(ResearchAlert.id),
+    )
+    scan_limit = min(2000, max(200, 20 * limit))
+    batch = db.scalars(ranked.limit(scan_limit)).all()
+    companies, events = _alert_relations(db, batch)
+    rows = _triage_rows(batch, companies, events)
+    representatives = triage(rows, now)
+    if len(representatives) < limit and len(batch) == scan_limit < 2000:
+        extra = db.scalars(ranked.offset(scan_limit).limit(2000 - scan_limit)).all()
+        companies, events = _alert_relations(db, extra, companies, events)
+        rows.extend(_triage_rows(extra, companies, events))
+        representatives = triage(rows, now)
+        batch = [*batch, *extra]
+    return representatives, {a.id: a for a in batch}, companies, events
+
+
+def _alert_projection(db, statement, now):
+    """Triaje exacto de la campana y la bandeja, sin hidratar todo el histórico.
+
+    Se proyectan solo las columnas necesarias. Se reutilizan las relaciones
+    entre lotes y se hidratan únicamente los elementos de la página elegida.
     """
     rows = []
-    single_batch = None
-    batches = db.scalars(statement.execution_options(yield_per=1000)).partitions()
-    for index, batch in enumerate(batches):
-        companies, events = _alert_relations(db, batch)
-        rows.extend(_triage_rows(batch, companies, events))
-        single_batch = ({a.id: a for a in batch}, companies, events) if index == 0 else None
-    return triage(rows, now), single_batch
+    companies, events, relevance = {}, {}, {}
+    candidates = statement.with_only_columns(
+        ResearchAlert.id, ResearchAlert.company_id, ResearchAlert.status,
+        ResearchAlert.severity, ResearchAlert.alert_type, ResearchAlert.title,
+        ResearchAlert.metadata_, ResearchAlert.snoozed_until,
+        ResearchAlert.last_triggered_at, ResearchAlert.created_at,
+    )
+    for batch in db.execute(candidates.execution_options(yield_per=1000)).partitions():
+        companies, events = _alert_relations(db, batch, companies, events)
+        if len(relevance) > 2000:
+            relevance.clear()
+        rows.extend(_triage_rows(batch, companies, events, relevance))
+    return triage(rows, now), companies, events
 
 
 def _open_counts(representatives, now):
@@ -633,7 +684,7 @@ def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
     """
     now = datetime.now(UTC)
     statement = _visible_alerts(db, now, status="open")
-    representatives, _ = _alert_projection(db, statement, now)
+    representatives, _, _ = _alert_projection(db, statement, now)
     return _open_counts(representatives, now)
 
 
@@ -658,15 +709,21 @@ def list_alerts(
 ) -> list[ResearchAlertOut]:
     # Se conserva el contrato de lista de Inicio y otros consumidores.
     return _inbox_page(
-        db, limit=limit, ticker=ticker, status=status, include_snoozed=include_snoozed,
+        db, limit=limit, ticker=ticker, status=status, include_snoozed=include_snoozed, sample=True,
     ).items
 
 
-def _inbox_page(db, *, limit, offset=0, priority_only=False, ticker=None, status=None, include_snoozed=False):
+def _inbox_page(
+    db, *, limit, offset=0, priority_only=False, ticker=None, status=None,
+    include_snoozed=False, sample=False,
+):
     _t0 = time.monotonic()
     now = datetime.now(UTC)
     statement = _visible_alerts(db, now, ticker, status, include_snoozed)
-    representatives, single_batch = _alert_projection(db, statement, now)
+    if sample:
+        representatives, by_id, companies, news_events = _alert_sample(db, statement, now, limit)
+    else:
+        representatives, companies, news_events = _alert_projection(db, statement, now)
     open_count = _open_counts(representatives, now)
     ordered = _ordered_inbox(representatives, now, ticker)
     total = len(ordered)
@@ -678,12 +735,10 @@ def _inbox_page(db, *, limit, offset=0, priority_only=False, ticker=None, status
         offset = ((size - 1) // limit) * limit if size else 0
     selected_rows = ordered[offset:min(offset + limit, size)]
     triage_by_id = {row.id: row for row in selected_rows}
-    if single_batch is None:
+    if not sample:
         selected = db.scalars(statement.where(ResearchAlert.id.in_(triage_by_id.keys()))).all() if selected_rows else []
         by_id = {a.id: a for a in selected}
-        companies, news_events = _alert_relations(db, selected)
-    else:
-        by_id, companies, news_events = single_batch
+        companies, news_events = _alert_relations(db, selected, companies, news_events)
     alerts = [by_id[row.id] for row in selected_rows if row.id in by_id]
     # Un GET no escribe. Antes el handler reabria las alertas cuyo snooze habia
     # caducado y hacia commit, lo que hacia la operacion no idempotente (dos
