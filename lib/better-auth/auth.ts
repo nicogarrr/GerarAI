@@ -320,6 +320,9 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             // Columnas/filtros por vista: spec v1|clave=valor;…
             // (lib/ui/view-prefs-spec); sin campo, solo local.
             viewPrefs: { type: 'string', required: false },
+            // Diferenciadores P13: objetivos del gemelo + diario manual,
+            // spec v1:<json> (lib/diferenciadores/persistencia).
+            diferenciadores: { type: 'string', required: false },
         },
         // Autoservicio real: delete-user borra user, sessions y accounts de
         // Mongo. El endpoint publico NO acepta una sesion fresca como unica
