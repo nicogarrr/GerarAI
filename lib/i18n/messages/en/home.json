@@ -120,6 +120,41 @@
   "overview": {
     "title": "What changed"
   },
+  "customize": {
+    "button": "Customize",
+    "title": "Customize Home",
+    "hint": "Pick a view or adjust which blocks show and in what order. It is saved to your account.",
+    "viewLabel": "View",
+    "blocksLabel": "Blocks",
+    "reset": "Reset",
+    "saving": "Saving…",
+    "saved": "Saved to your account.",
+    "saveError": "Could not save. Your change shows now but will not stick after reloading.",
+    "retry": "Retry",
+    "invalid": "That Home layout is not valid.",
+    "showBlock": "Show {block}",
+    "moveUp": "Move {block} up",
+    "moveDown": "Move {block} down",
+    "views": {
+      "completa": "Full",
+      "cartera": "Portfolio",
+      "mercado": "Market",
+      "minima": "Minimal",
+      "personalizada": "Custom"
+    },
+    "blocks": {
+      "today": "What changed today",
+      "market": "Market",
+      "portfolio": "Your portfolio today",
+      "onboarding": "Getting started",
+      "attention": "Needs attention",
+      "alerts": "Alerts",
+      "calendar": "Calendar and discover",
+      "watchlist": "Watchlist",
+      "opportunities": "Opportunities",
+      "news": "News"
+    }
+  },
   "changes": {
     "title": "What changed today",
     "alertNoticeAt": "Alert time: {time}",
