@@ -111,6 +111,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
   }, [ticker]);
 
   if (!data || data.thesis_version == null) return null;
+  const thesisVersion = data.thesis_version;
   if (!data.enabled && data.items.length === 0) return null;
 
   // Un código futuro desconocido se humaniza (guiones bajos → espacios):
@@ -232,7 +233,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                     </button>
                     <button type="button" onClick={() => decide(event.id, 'actualizar')}
                       className="rounded-md border border-teal-600 px-2 py-1 text-xs text-teal-200">
-                      {t('research.thesisWatch.update', { version: (data.thesis_version ?? 0) + 1 })}
+                      {t('research.thesisWatch.update', { version: thesisVersion + 1 })}
                     </button>
                     <button type="button" onClick={() => decide(event.id, 'descartar')}
                       className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-400">
