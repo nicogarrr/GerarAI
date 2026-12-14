@@ -26,6 +26,7 @@ import { Trash2, RefreshCw, FileText } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
+import { fairValueCoverage } from '@/lib/portfolio/holding-signals';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
@@ -46,6 +47,11 @@ type Props = {
   baseCurrency?: string;
   /** Tipos de cambio de la cartera: convierten el objetivo de analistas del ADR (USD) a la divisa de la fila. */
   fxRates?: PortfolioFxRate[];
+  /** Fecha de la foto de caja (la más antigua si hay varias): la fila de
+   *  caja la declara para no leerse como caja de hoy junto a posiciones
+   *  de otra fecha. */
+  cashAsOf?: string | null;
+  positionsAsOf?: string | null;
 };
 
 /**
@@ -448,7 +454,7 @@ export function sortHoldings(holdings: PortfolioHolding[], sort: HoldingSort, lo
   });
 }
 
-export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency, fxRates }: Props) {
+export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency, fxRates, cashAsOf, positionsAsOf }: Props) {
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
@@ -472,6 +478,11 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const weight = (symbol: string) => f.formatPercent(weights.get(symbol), { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
   const signals = useHoldingSignalsState(currentHoldings.map((holding) => holding.symbol));
+  // Cobertura de valor justo con el denominador declarado (símbolos
+  // únicos sin caja, ver fairValueCoverage): «1 de 7» sin decir qué son
+  // los 7 no cuadraba con el «3 de 4» de Inicio. Mientras carga no se
+  // pinta fracción alguna; si la lectura falló se dice, no se pinta 0.
+  const coverage = signals.signals ? fairValueCoverage(currentHoldings, signals.signals.fairValues) : null;
   const sortedHoldings = sortHoldings(currentHoldings, sort, locale);
 
   // Aviso de coste global: el mismo mensaje en cada fila
@@ -598,6 +609,13 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
           <p className="text-sm font-normal text-gray-500">
             {ti('portfolio.holdings.pnlNote', { currency: cashCurrency })}
           </p>
+          {coverage && coverage.total > 0 ? (
+            <p className="text-sm font-normal text-gray-500" data-testid="fair-value-coverage">
+              {signals.fairValuesFailed
+                ? ti('portfolio.holdings.fairValueCoverageFailed')
+                : ti('portfolio.holdings.fairValueCoverage', { withFair: coverage.withFairValue, total: coverage.total })}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
         <ImportIBKRButton userId={userId} />
@@ -695,6 +713,9 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-lg font-bold text-gray-300">{ti('portfolio.holdings.cash')}</span>
                   </div>
+                  {cashAsOf ? (
+                    <p className="mt-1 text-sm text-gray-500">{ti('portfolio.holdings.cashAsOf', { date: f.formatDate(cashAsOf) })}{positionsAsOf && positionsAsOf !== cashAsOf ? ` · ${ti('portfolio.holdings.positionsAsOf', { date: f.formatDate(positionsAsOf) })}` : ''}</p>
+                  ) : null}
                   <dl className="mt-3 space-y-1.5 text-sm">
                     <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{format(cash, cashCurrency)}</dd></div>
                     <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colWeight')}</dt><dd className="text-gray-500">{ABSENCE_TOKEN}</dd></div>
@@ -766,6 +787,9 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   <TableRow className="border-gray-700 border-dashed hover:bg-gray-800/50">
                     <TableCell>
                       <span className="font-bold text-gray-300">{ti('portfolio.holdings.cash')}</span>
+                      {cashAsOf ? (
+                        <span className="block text-sm font-normal text-gray-500">{ti('portfolio.holdings.cashAsOf', { date: f.formatDate(cashAsOf) })}{positionsAsOf && positionsAsOf !== cashAsOf ? ` · ${ti('portfolio.holdings.positionsAsOf', { date: f.formatDate(positionsAsOf) })}` : ''}</span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
                     {hideAverage ? null : <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>}
