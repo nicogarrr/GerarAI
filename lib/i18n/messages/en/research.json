@@ -367,6 +367,49 @@
     "back": "Back to Research",
     "link": "How we did"
   },
+    "decisionLedger": {
+      "title": "Decision ledger: what we said and what happened",
+      "description": "Published theses, recommendation verdict changes and expert verdicts, evaluated at 30, 90 and 365 days against {benchmark}.",
+      "method": "Entry: first close on or after the decision day. Horizon: first close at maturity. Excess versus SPY is only computed in USD, with the same dates and price basis. Recommendations enter only when their verdict changes; conviction is shown only if the source declared it.",
+      "biasesTitle": "Biases in this sample",
+      "bias": {
+        "survivorship": "Survivorship: companies that stopped trading may have no exit price and drop out of the outcome.",
+        "lookahead": "Lookahead: a thesis date is its version date, not always its publication date; entry therefore uses the first later close.",
+        "selection": "Selection: only published theses, verdict changes and expert verdicts enter; this is not everything that was analysed.",
+        "overlap": "Overlap: nearby decisions on the same company share a window; the sample is not independent observations.",
+        "benchmark_currency": "Benchmark: excess versus SPY is only valid in USD; in other currencies the return is shown without comparison."
+      },
+      "type": {
+        "thesis": "Thesis",
+        "recommendation": "Recommendation",
+        "expert": "Experts"
+      },
+      "stance": {
+        "attractive": "Attractive",
+        "watch": "Watch",
+        "expensive": "Expensive",
+        "estudiar": "Study",
+        "vigilar": "Watch",
+        "no_prioritaria": "Not a priority",
+        "sin_base": "No basis",
+        "positive": "Positive",
+        "negative": "Negative",
+        "neutral": "Neutral"
+      },
+      "draft": "draft",
+      "conviction": "Conviction {value}",
+      "matured": "{days}d: {samples} evaluated",
+      "pending": "The first horizon has not matured yet; the first result lands on {date}.",
+      "empty": "No decisions recorded yet. The ledger fills with published theses, verdict changes and expert verdicts.",
+      "unavailable": "The decision ledger could not be loaded. That is not a zero: it is a read failure.",
+      "detail": "What we said: thesis, dissent and invalidation",
+      "dissent": "Dissent",
+      "invalidation": "Thesis breaks if",
+      "citations": "Citations",
+      "price": "Price at decision: {price} {currency} · {benchmark}: {benchmarkPrice}",
+      "excessHint": "Excess versus {benchmark}",
+      "outcome": "{days} days: return {realized}, excess versus {benchmark} {excess}"
+    },
   "thesisDecision": {
     "priceAtThesis": "Price on {date}",
     "priceThesis": "Thesis price",
