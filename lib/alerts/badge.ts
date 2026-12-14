@@ -39,10 +39,19 @@ export function parseOpenAlertsCount(value: unknown): OpenAlertsCount | null {
     return { open, ...counts };
 }
 
-/** Texto del badge: vacío sin abiertas, «99+» por encima de 99. */
+/**
+ * Texto del badge: solo lo accionable (críticas + altas del triaje).
+ * Contar todas las abiertas —miles de medium/low/info ya decaídas por
+ * edad— dejaba un «99+» permanente que no discrimina nada (auditoría
+ * 2026-12-14: 4.953 abiertas). Sin críticas ni altas no hay badge; el
+ * desglose completo sigue en el título/lector de pantalla
+ * (severitySummary) y en la lista de /alerts.
+ */
 export function badgeLabel(count: OpenAlertsCount | null): string | null {
-    if (!count || count.open <= 0) return null;
-    return count.open > 99 ? '99+' : String(count.open);
+    if (!count) return null;
+    const actionable = count.critical + count.high;
+    if (actionable <= 0) return null;
+    return actionable > 99 ? '99+' : String(actionable);
 }
 
 /**
