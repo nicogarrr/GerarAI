@@ -6729,6 +6729,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recommendations/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recommendations History
+         * @description Qué pasó después de cada veredicto/score, a 3M/6M/12M vs SPY.
+         *
+         *     Solo muestras vencidas ya puntuadas por el actor diario; sin horizontes
+         *     vencidos el estado es ``pending`` con la primera fecha de vencimiento,
+         *     nunca una cifra inventada.
+         */
+        get: operations["recommendations_history_api_recommendations_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/recommendations/{ticker}": {
         parameters: {
             query?: never;
@@ -16579,6 +16603,56 @@ export interface components {
              * @default 90
              */
             window_days: number;
+        };
+        /** RecommendationHistoryResponse */
+        RecommendationHistoryResponse: {
+            /** Benchmark Ticker */
+            benchmark_ticker: string;
+            /** By Score Bucket */
+            by_score_bucket: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["RecommendationHorizonSummary"];
+                };
+            };
+            /** By Verdict */
+            by_verdict: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["RecommendationHorizonSummary"];
+                };
+            };
+            /** Engine Versions */
+            engine_versions: string[];
+            /** First Maturity Date */
+            first_maturity_date: string | null;
+            /** First Snapshot Date */
+            first_snapshot_date: string | null;
+            /** Last Snapshot Date */
+            last_snapshot_date: string | null;
+            /** Min Samples */
+            min_samples: number;
+            /** Note */
+            note: string;
+            /** Snapshots */
+            snapshots: number;
+            /** Status */
+            status: string;
+        };
+        /** RecommendationHorizonSummary */
+        RecommendationHorizonSummary: {
+            /** Beat Benchmark Rate */
+            beat_benchmark_rate: number | null;
+            /** Excess Samples */
+            excess_samples: number;
+            /** Few Samples */
+            few_samples: boolean;
+            /** Median Excess Return */
+            median_excess_return: number | null;
+            /** Median Realized Return */
+            median_realized_return: number | null;
+            /** Negative Rate */
+            negative_rate: number | null;
+            /** Samples */
+            samples: number;
         };
         /** RefreshMarketStageOut */
         RefreshMarketStageOut: {
@@ -36242,6 +36316,48 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommendations_history_api_recommendations_history_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationHistoryResponse"];
                 };
             };
             /** @description Validation Error */
