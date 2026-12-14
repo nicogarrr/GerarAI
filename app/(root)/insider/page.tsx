@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
 import { ArrowLeft } from 'lucide-react';
-import InsiderFeed from '@/components/insider/InsiderFeed';
+import Link from 'next/link';
+import InsiderFeed, { InsiderFeedFilters } from '@/components/insider/InsiderFeed';
 import InsiderOperationsView from '@/components/insider/InsiderOperationsView';
 import InsiderSignalsView from '@/components/insider/InsiderSignalsView';
 import { loadPoliticiansSection, PoliticiansListSection, type PoliticiansSearchParams, type PoliticiansSectionView } from '@/components/insider/PoliticiansListSection';
@@ -32,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 type PageProps = {
-    searchParams: Promise<{ ticker?: string; lado?: string; dias?: string } & PoliticiansSearchParams>;
+    searchParams: Promise<{ ticker?: string; lado?: string; dias?: string; vista?: string } & PoliticiansSearchParams>;
 };
 
 /** Un 4xx (ticker sin CIK, sin filings) es "no hay datos de este ticker", no
@@ -47,7 +48,11 @@ export default async function InsiderPage({ searchParams }: PageProps) {
     const t = await getT();
     const locale = await getLocale();
     const query = await searchParams;
-    const { ticker: rawTicker, lado, dias } = query;
+    const { ticker: rawTicker, lado, dias, vista } = query;
+    // Pestañas Insider / Políticos arriba. Enlaces viejos con filtros de
+    // políticos (camara/partido/orden/q/n/pagina) abren su pestaña.
+    const politiciansTab = !rawTicker && (vista === 'politicos'
+        || ['camara', 'partido', 'orden', 'q', 'n', 'pagina'].some((key) => query[key as keyof PoliticiansSearchParams]));
     const side = lado === 'buy' || lado === 'sell' ? lado : 'all';
     const days = [30, 365].includes(Number(dias)) ? Number(dias) : 90;
     const ticker = rawTicker?.trim().toUpperCase() || null;
@@ -75,12 +80,15 @@ export default async function InsiderPage({ searchParams }: PageProps) {
         }
     }
 
-    if (!ticker) {
+    if (!ticker && politiciansTab) {
+        politicians = await loadPoliticiansSection(query);
+    } else if (!ticker) {
         // Feed y agregado por empresa son lecturas independientes: que una
-        // falle no puede tumbar la otra (estado honesto por seccion).
+        // falle no puede tumbar la otra (estado honesto por seccion). Solo se
+        // lee la pestaña activa: la de políticos no carga el feed ni al revés.
         let feedError: unknown = null;
         let opsError: unknown = null;
-        [feed, operations, politicians] = await Promise.all([
+        [feed, operations] = await Promise.all([
             getInsiderFeed(side, days).catch((error) => {
                 if (isAuthError(error)) throw error;
                 feedError = error;
@@ -91,7 +99,6 @@ export default async function InsiderPage({ searchParams }: PageProps) {
                 opsError = error;
                 return null;
             }),
-            loadPoliticiansSection(query),
         ]);
         if (isBackendUnavailableError(feedError) && isBackendUnavailableError(opsError)) {
             return <BackendOffline feature={t('insider.meta.backendFeature')} retryHref={retryHref} />;
@@ -130,18 +137,41 @@ export default async function InsiderPage({ searchParams }: PageProps) {
                 <p role="status" className="-mt-3 text-sm text-amber-300">{futureNotice}</p>
             ) : null}
 
-            <InsiderSignalsView
-                initialTicker={ticker ?? ''}
-                initialResult={signals}
-                initialFilings={filings}
-            />
             {!ticker ? (
-                <>
-                    <InsiderOperationsView days={365} result={operations} />
-                    <InsiderFeed days={days} feed={feed} side={side} />
-                    {politicians ? <PoliticiansListSection locale={locale} view={politicians} /> : null}
-                </>
+                <nav aria-label={t('insider.header.tabsLabel')} className="flex gap-1 border-b border-gray-800">
+                    {([
+                        ['insider', t('insider.header.tabInsider'), `/insider${queryString ? `?${queryString}` : ''}`, !politiciansTab],
+                        ['politicos', t('insider.header.tabPoliticians'), '/insider?vista=politicos#politicos', politiciansTab],
+                    ] as const).map(([key, label, href, active]) => (
+                        <Link
+                            aria-current={active ? 'page' : undefined}
+                            className={`inline-flex min-h-11 items-center border-b-2 px-4 text-sm font-semibold ${active ? 'border-teal-400 text-teal-300' : 'border-transparent text-gray-400 hover:text-gray-100'}`}
+                            href={href}
+                            key={key}
+                        >
+                            {label}
+                        </Link>
+                    ))}
+                </nav>
             ) : null}
+            {politiciansTab && politicians ? (
+                <PoliticiansListSection locale={locale} view={politicians} />
+            ) : (
+                <>
+                    {!ticker ? <InsiderFeedFilters days={days} side={side} /> : null}
+                    <InsiderSignalsView
+                        initialTicker={ticker ?? ''}
+                        initialResult={signals}
+                        initialFilings={filings}
+                    />
+                    {!ticker ? (
+                        <>
+                            <InsiderOperationsView days={365} result={operations} />
+                            <InsiderFeed days={days} feed={feed} showFilters={false} side={side} />
+                        </>
+                    ) : null}
+                </>
+            )}
         </main>
     );
 }
