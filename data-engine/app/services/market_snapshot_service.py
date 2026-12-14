@@ -6,7 +6,7 @@ import hashlib
 import json
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.models import MarketObservation, MarketRegimeSnapshot
@@ -22,18 +22,41 @@ def build_snapshot(db: Session, as_of: date, generated_at: datetime | None = Non
         raise ValueError("Fecha inválida")
     metrics: dict = {}
     evidence_ids: list[int] = []
-    for key, (_, _, max_age) in FRED_SERIES.items():
-        point = db.scalar(
-            select(MarketObservation)
-            .where(
-                MarketObservation.metric_key == key,
-                MarketObservation.observation_date <= as_of,
-                MarketObservation.status == "observed",
-                MarketObservation.fetched_at <= generated_at,
+    # Última observación de TODAS las series en una consulta (P12): antes
+    # era una consulta LIMIT 1 por serie. row_number por metric_key con el
+    # mismo orden total (fecha, fetched_at, id) elige la misma fila.
+    ranked = (
+        select(
+            MarketObservation.id.label("id"),
+            func.row_number()
+            .over(
+                partition_by=MarketObservation.metric_key,
+                order_by=(
+                    desc(MarketObservation.observation_date),
+                    desc(MarketObservation.fetched_at),
+                    desc(MarketObservation.id),
+                ),
             )
-            .order_by(desc(MarketObservation.observation_date), desc(MarketObservation.fetched_at), desc(MarketObservation.id))
-            .limit(1)
+            .label("rn"),
         )
+        .where(
+            MarketObservation.metric_key.in_(list(FRED_SERIES)),
+            MarketObservation.observation_date <= as_of,
+            MarketObservation.status == "observed",
+            MarketObservation.fetched_at <= generated_at,
+        )
+        .subquery()
+    )
+    latest_by_key = {
+        point.metric_key: point
+        for point in db.scalars(
+            select(MarketObservation)
+            .join(ranked, ranked.c.id == MarketObservation.id)
+            .where(ranked.c.rn == 1)
+        ).all()
+    }
+    for key, (_, _, max_age) in FRED_SERIES.items():
+        point = latest_by_key.get(key)
         if not point or point.observation_date < as_of - timedelta(days=max_age):
             continue
         metrics[key] = {
