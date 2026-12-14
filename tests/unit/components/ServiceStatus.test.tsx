@@ -15,6 +15,9 @@ const ALL_OK: ServiceComponents = {
     storage: 'ok',
     pool: 'ok',
     queues: 'ok',
+    news: 'ok',
+    notifications: 'ok',
+    providers: 'ok',
     embeddings: 'ok',
     llm: 'ok',
 };
@@ -42,6 +45,9 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         expect(screen.getByText('Motor de datos')).toBeInTheDocument();
         expect(screen.getByText('Caché')).toBeInTheDocument();
         expect(screen.getByText('Inteligencia artificial')).toBeInTheDocument();
+        expect(screen.getByText('Ingesta de noticias')).toBeInTheDocument();
+        expect(screen.getByText('Notificaciones')).toBeInTheDocument();
+        expect(screen.getByText('Proveedores de datos')).toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
@@ -67,7 +73,7 @@ describe('ServiceStatus: estado por componente en /estado', () => {
 
     // La hora de /estado es la de Madrid (CET/CEST) en servidor y cliente:
     // 16:31 UTC en diciembre son las 17:31 CET, no las 16:31 del servidor.
-    it('la última comprobación se pinta en hora de Madrid', async () => {
+    it.each([false, true])('la última comprobación se pinta en hora de Madrid y explica persistent=%s', async (persistent) => {
         vi.stubGlobal('fetch', vi.fn(async () =>
             Response.json({ status: 'ok', components: ALL_OK }),
         ));
@@ -80,11 +86,16 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     checkedAt: '2026-12-14T16:31:39.000Z',
                     checks: 1,
                     okChecks: 1,
+                    persistent,
                     transitions: [{ status: 'ok', at: '2026-12-14T16:31:39.000Z' }],
                 }}
             />,
         );
         expect(screen.getByText(/Última comprobación:.*17:31 CET/)).toBeInTheDocument();
+        const memory = /Registro en memoria del proceso/;
+        const saved = /Registro guardado en el servidor/;
+        expect(screen.getByText(persistent ? saved : memory)).toBeInTheDocument();
+        expect(screen.queryByText(persistent ? memory : saved)).not.toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 

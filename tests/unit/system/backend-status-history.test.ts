@@ -5,7 +5,7 @@ import { BackendStatusHistory } from '@/lib/system/backend-status-history';
 
 describe('BackendStatusHistory: historial de /estado', () => {
     it('cuenta comprobaciones y operativas, con ventana declarada', () => {
-        const history = new BackendStatusHistory();
+        const history = new BackendStatusHistory(null);
         history.record('ok', new Date('2026-12-14T10:00:00Z'));
         history.record('ok', new Date('2026-12-14T10:01:00Z'));
         history.record('down', new Date('2026-12-14T10:02:00Z'));
@@ -17,7 +17,7 @@ describe('BackendStatusHistory: historial de /estado', () => {
     });
 
     it('solo anota transiciones cuando el estado cambia, la reciente primero', () => {
-        const history = new BackendStatusHistory();
+        const history = new BackendStatusHistory(null);
         history.record('ok', new Date('2026-12-14T10:00:00Z'));
         history.record('ok', new Date('2026-12-14T10:01:00Z'));
         history.record('degraded', new Date('2026-12-14T10:02:00Z'));
@@ -26,8 +26,8 @@ describe('BackendStatusHistory: historial de /estado', () => {
     });
 
     it('sin comprobaciones no inventa ventana ni porcentaje', () => {
-        expect(new BackendStatusHistory().snapshot()).toEqual({
-            since: null, checkedAt: null, checks: 0, okChecks: 0, transitions: [],
+        expect(new BackendStatusHistory(null).snapshot()).toEqual({
+            since: null, checkedAt: null, checks: 0, okChecks: 0, transitions: [], persistent: false,
         });
     });
 });

@@ -20,8 +20,12 @@ const route = readFileSync('app/api/backend-status/route.ts', 'utf8');
 const probe = readFileSync('lib/system/backend-status-probe.ts', 'utf8');
 
 test('/estado espera la sonda en servidor y pasa el estado inicial', () => {
-  assert.match(page, /getServiceStatus\(\)/);
-  assert.match(page, /<ServiceStatus initialStatus=\{initial\.status\} initialComponents=\{initial\.components\} \/>/);
+  assert.match(page, /getBackendStatusSnapshot\(\)/);
+  const component = page.match(/<ServiceStatus\b[^>]*\/>/)?.[0] ?? '';
+  assert.match(component, /initialStatus=\{initial\.status\}/);
+  assert.match(component, /initialComponents=\{initial\.components\}/);
+  assert.match(component, /initialFreshness=\{initial\.freshness\}/);
+  assert.match(component, /initialHistory=\{initial\.history\}/);
   assert.doesNotMatch(page, /<ServiceStatus \/>/);
 });
 

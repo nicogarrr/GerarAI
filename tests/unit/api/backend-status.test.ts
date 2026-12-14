@@ -8,7 +8,8 @@ vi.hoisted(() => {
 });
 
 import { GET } from '@/app/api/backend-status/route';
-import { getBackendStatus, getServiceStatus } from '@/lib/system/backend-status-probe';
+import { resetBackendStatusHistoryForTests } from '@/lib/system/backend-status-history';
+import { getBackendStatus, getBackendStatusSnapshot, getServiceStatus, type ServiceComponents } from '@/lib/system/backend-status-probe';
 import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
 
 const fetchMock = vi.fn();
@@ -17,6 +18,7 @@ vi.stubGlobal('fetch', fetchMock);
 beforeEach(() => {
     fetchMock.mockReset();
     resetPublicProbeCacheForTests();
+    resetBackendStatusHistoryForTests();
 });
 
 const upstream = (status: number, body: unknown) =>
@@ -45,8 +47,23 @@ const ALL_COMPONENTS_OK = {
     storage: 'ok',
     pool: 'ok',
     queues: 'ok',
+    news: 'ok',
+    notifications: 'ok',
+    providers: 'ok',
     embeddings: 'ok',
     llm: 'ok',
+} satisfies ServiceComponents;
+
+// Horas distintas: un cruce de latidos entre componentes también debe fallar.
+const FRESHNESS = {
+    scheduler: { state: 'ok', last_run_at: '2026-12-14T19:00:00Z' },
+    news: { state: 'ok', last_run_at: '2026-12-14T18:55:00Z' },
+    notifications: { state: 'ok', last_run_at: '2026-12-14T18:59:00Z' },
+};
+const EXPECTED_FRESHNESS = {
+    scheduler: { lastRunAt: FRESHNESS.scheduler.last_run_at },
+    news: { lastRunAt: FRESHNESS.news.last_run_at },
+    notifications: { lastRunAt: FRESHNESS.notifications.last_run_at },
 };
 
 /** La sonda cruza health + readiness en paralelo: dos fetch por ventana. */
@@ -58,7 +75,10 @@ function mockProbe(health: Response | Error, readiness: Response | Error) {
 }
 
 const healthOk = (extra: Record<string, unknown> = {}) =>
-    upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [], ...extra });
+    upstream(200, {
+        status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [],
+        freshness: FRESHNESS, providers: { state: 'ok' }, ...extra,
+    });
 const readinessOk = (checks: Record<string, string> = ALL_CHECKS_OK, status = 200) =>
     upstream(status, { status: status === 200 && Object.values(checks).every((v) => v === 'ok') ? 'ready' : 'degraded', checks });
 
@@ -75,6 +95,7 @@ describe('/api/backend-status: estado por componente', () => {
             status: 'ok',
             version: 'main-22db97ba',
             components: ALL_COMPONENTS_OK,
+            freshness: EXPECTED_FRESHNESS,
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(String(fetchMock.mock.calls[0][0])).toBe('http://backend:8000/api/health');
@@ -139,6 +160,9 @@ describe('/api/backend-status: estado por componente', () => {
                 storage: 'unknown',
                 pool: 'unknown',
                 queues: 'unknown',
+                news: 'unknown',
+                notifications: 'unknown',
+                providers: 'unknown',
                 embeddings: 'unknown',
                 llm: 'unknown',
             },
@@ -158,10 +182,24 @@ describe('/api/backend-status: estado por componente', () => {
     });
 
     it('backend ok sin version: sin campo version', async () => {
-        mockProbe(upstream(200, { status: 'ok', database: 'ok', schema: [] }), readinessOk());
+        mockProbe(healthOk({ version: undefined }), readinessOk());
         const body = await (await GET()).json();
         expect(body.status).toBe('ok');
         expect(body).not.toHaveProperty('version');
+    });
+
+    it('un motor anterior sin frescura ni proveedores no se anuncia operativo', async () => {
+        mockProbe(upstream(200, { status: 'ok', database: 'ok', schema: [] }), readinessOk());
+        const res = await GET();
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.components).toEqual({
+            ...ALL_COMPONENTS_OK, news: 'unknown', notifications: 'unknown', providers: 'unknown',
+        });
+        expect(body.freshness).toEqual({
+            scheduler: { lastRunAt: null }, news: { lastRunAt: null }, notifications: { lastRunAt: null },
+        });
     });
 
     it('backend degradado por BD: degraded, reason database, componente database degradado', async () => {
@@ -200,15 +238,26 @@ describe('/api/backend-status: estado por componente', () => {
     // Antes: scheduler externo «Sin comprobar» y agregado «Operativo» a la
     // vez, con ingestas de noticias/notificaciones de hacia dias. Sin
     // latidos que lo prueben, el agregado degrada y nombra el componente.
-    it('scheduler sin latidos observables: unknown y agregado degradado, nunca operativo', async () => {
+    const noHeartbeat = {
+        scheduler: { enabled: false, running: null, external: true },
+        freshness: { ...FRESHNESS, scheduler: { state: 'unknown', last_run_at: null } },
+    };
+
+    it('si readiness responde pero omite el check scheduler, ese check se degrada igual que queues', async () => {
         const { scheduler: _omitido, ...checksSinScheduler } = ALL_CHECKS_OK;
-        mockProbe(
-            healthOk({ scheduler: { enabled: false, running: null, external: true } }),
-            readinessOk(checksSinScheduler),
-        );
+        mockProbe(healthOk(noHeartbeat), readinessOk(checksSinScheduler));
         const body = await (await GET()).json();
         expect(body.status).toBe('degraded');
         expect(body.reason).toBe('scheduler');
+        expect(body.components.scheduler).toBe('degraded');
+        expect(body.freshness.scheduler.lastRunAt).toBeNull();
+    });
+
+    it('sin readiness ni latido observable, scheduler sí queda en unknown y el agregado se degrada', async () => {
+        mockProbe(healthOk(noHeartbeat), new Error('ECONNREFUSED'));
+        const body = await (await GET()).json();
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('readiness');
         expect(body.components.scheduler).toBe('unknown');
     });
 
@@ -260,7 +309,22 @@ describe('getServiceStatus/getBackendStatus: SSR de /estado', () => {
         await expect(getServiceStatus()).resolves.toEqual({
             status: 'ok',
             components: ALL_COMPONENTS_OK,
+            freshness: EXPECTED_FRESHNESS,
         });
+    });
+
+    it('la instantánea SSR comparte la lectura HTTP y no duplica el historial', async () => {
+        mockProbe(healthOk(), readinessOk());
+        const body = await (await GET()).json();
+        const snapshot = await getBackendStatusSnapshot();
+        expect(snapshot.status).toBe('ok');
+        expect(snapshot.components).toEqual(body.components);
+        expect(snapshot.freshness).toEqual(EXPECTED_FRESHNESS);
+        expect(snapshot.history).toMatchObject({
+            checks: 1, okChecks: 1, persistent: false,
+            transitions: [{ status: 'ok', at: expect.any(String) }],
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('health ok con un componente caído -> degraded, nunca ok', async () => {
