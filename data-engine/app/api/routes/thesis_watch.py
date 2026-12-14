@@ -38,7 +38,13 @@ def post_watch_decision(
         raise HTTPException(status_code=404, detail="Company not found")
     try:
         return decide_watch_event(
-            db, event_id, decision=payload.decision, actor=payload.actor
+            db,
+            event_id,
+            decision=payload.decision,
+            actor=payload.actor,
+            company_id=company.id,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Event not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
