@@ -31,7 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { Explained } from '@/components/ui/explained';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
-import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
+import { DEGRADED_TIMEOUT_MS, DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
@@ -303,7 +303,7 @@ function CompanyCard({
                 <div className="mt-2.5 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {unreadable ? (
-                            <span className="text-xs text-warn">{t('research.unreadable')}</span>
+                            <span className="text-xs text-gray-400">{t('research.unreadable')}</span>
                         ) : !snapshot ? (
                             <span className="text-xs text-gray-500">{t('research.noResearch')}</span>
                         ) : (
@@ -441,7 +441,15 @@ async function ValuableCount({
     t: TranslateFn;
     mode: 'count' | 'note';
 }) {
-    const classification = await classificationPromise.catch((): null => null);
+    // Mismo plazo que el resto de esqueletos: si la clasificación de todas
+    // las tesis tarda más, el contador declara N/D en vez de dejar el
+    // marcador pulsante en la pestaña sin fin (registro >15 s en móvil).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const classification = await Promise.race([
+        classificationPromise.catch((): null => null),
+        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), DEGRADED_TIMEOUT_MS); }),
+    ]);
+    if (timer) clearTimeout(timer);
     if (!classification) return mode === 'count' ? <span title={t('research.scopePartial')}>{fmt.na}</span> : null;
     const { valuableTickers, unreadableClassified } = deriveValuable(thesisCompanies, classification);
     const partial = unreadableClassified > 0;
@@ -846,7 +854,7 @@ async function ResearchIndexSection({
                     </p>
                     </div>
                     {visible.unreadable.size > 0 ? (
-                        <p className="mb-3 text-xs text-warn">{t(visiblePressure ? 'research.visibleSnapshotsBusy' : 'research.visibleSnapshotsPartial')}</p>
+                        <p className="mb-3 text-xs text-gray-400">{t(visiblePressure ? 'research.visibleSnapshotsBusy' : 'research.visibleSnapshotsPartial')}</p>
                     ) : null}
                     {rows.length ? (
                         <Suspense fallback={<CompanyGrid dated={null} fmt={fmt} locale={locale} pricePending rows={rows} t={t} />}>
