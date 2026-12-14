@@ -39,7 +39,8 @@
       "indicative": "inferido · motor orientativo",
       "fromThesis": "tesis publicada",
       "fromEngine": "motor de valoración",
-      "none": "Sin valor justo: ni tesis publicada ni valoración del motor con datos suficientes."
+      "none": "Sin valor justo: ni tesis publicada ni valoración del motor con datos suficientes.",
+      "extreme": "fuera de banda 0,2x–5x: orientación, sin margen"
     },
     "earningsUnavailable": "Calendario de resultados no disponible ahora mismo.",
     "earningsPartial": "Calendario de resultados incompleto: puede faltar alguna fecha.",
