@@ -11,6 +11,7 @@ import { horizonDefaults, type TradingHorizon } from '@/lib/profile/horizon';
 import { OfficialMacroPanel } from '@/components/markets/OfficialMacroPanel';
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
 import { PageHeader } from '@/components/ui/page-header';
+import { HubChildren } from '@/components/layout/HubChildren';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Formatters } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -113,6 +114,12 @@ export default async function MercadosPage() {
                 title={t('markets.metaTitle')}
                 description={t('markets.pageDescription')}
             />
+            {/* Hijos del hub (Calendario macro y Cripto): antes solo se
+                llegaba por el lateral; los accesos por horizonte de abajo
+                son atajos a otros hubs, no el índice de Mercados. */}
+            <div className="mb-4">
+                <HubChildren hubHref="/mercados" compact />
+            </div>
             <nav aria-label={t('markets.horizon.title')} className="mb-4 flex flex-wrap gap-2">
                 {modules.map((mod) => (
                     <Link key={mod.href} href={mod.href} className="inline-flex min-h-11 items-center rounded-lg border border-gray-800 px-3 text-sm text-gray-300 transition hover:border-teal-400/40 hover:text-teal-300">
