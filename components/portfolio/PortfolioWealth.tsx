@@ -56,17 +56,17 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     };
 
     const wealth = data.wealth;
-    const allCards: [string, string][] = [
-        [ti('portfolio.wealth.netWorth'), money(wealth.net_worth_base)],
+    const allCards: [string, string, boolean?][] = [
+        [ti('portfolio.wealth.netWorth'), money(wealth.net_worth_base), true],
         // Solo si hay patrimonio manual declarado y convertido entero:
         // sin partidas no se inventa un total personal.
         ...(wealth.personal_net_worth_base != null
-            ? [[ti('portfolio.wealth.personalNetWorth'), money(wealth.personal_net_worth_base)] as [string, string],
-               [ti('portfolio.wealth.manualNet'), money(wealth.manual_net_base)] as [string, string]]
+            ? [[ti('portfolio.wealth.personalNetWorth'), money(wealth.personal_net_worth_base), true] as [string, string, boolean],
+               [ti('portfolio.wealth.manualNet'), money(wealth.manual_net_base), true] as [string, string, boolean]]
             : []),
-        [ti('portfolio.wealth.equity'), money(wealth.equity_base)],
-        [ti('portfolio.wealth.cash'), money(wealth.cash_assets_base)],
-        [ti('portfolio.wealth.debt'), money(wealth.margin_debt_base)],
+        [ti('portfolio.wealth.equity'), money(wealth.equity_base), true],
+        [ti('portfolio.wealth.cash'), money(wealth.cash_assets_base), true],
+        [ti('portfolio.wealth.debt'), money(wealth.margin_debt_base), true],
         [ti('portfolio.wealth.liquidity'), pct(wealth.liquidity_pct)],
         [ti('portfolio.wealth.top1'), pct(wealth.concentration.top_1_weight_pct)],
         [ti('portfolio.wealth.top5'), pct(wealth.concentration.top_5_weight_pct)],
@@ -87,7 +87,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                 {rows.map((row) => (
                     <li className="flex justify-between gap-3" key={row.label}>
                         <span className="truncate">{row.label}</span>
-                        <span className="whitespace-nowrap">{money(row.value_base)} · {pct(row.weight_pct)}</span>
+                        <span className="whitespace-nowrap"><span data-private-amount>{money(row.value_base)}</span> · {pct(row.weight_pct)}</span>
                     </li>
                 ))}
             </ul>
@@ -121,10 +121,10 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
 
             <section aria-label={ti('portfolio.wealth.title')}>
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {cards.map(([label, value]) => (
+                    {cards.map(([label, value, isAmount]) => (
                         <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4" key={label}>
                             <div className="text-xs uppercase tracking-wide text-gray-500">{label}</div>
-                            <div className="mt-1 text-lg font-semibold text-gray-100">{value}</div>
+                            <div data-private-amount={isAmount ? '' : undefined} className="mt-1 text-lg font-semibold text-gray-100">{value}</div>
                         </div>
                     ))}
                 </div>
@@ -160,11 +160,11 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                             {data.consolidated_positions.map((position) => (
                                 <tr className="border-t border-gray-800 text-gray-300" key={position.ticker}>
                                     <td className="px-3 py-2 font-medium text-gray-100">{position.ticker}</td>
-                                    <td className="px-3 py-2">{position.quantity === null ? '—' : f.formatNumber(position.quantity, { maximumFractionDigits: 4 })}</td>
-                                    <td className="px-3 py-2">{money(position.value_base)}</td>
+                                    <td data-private-amount className="px-3 py-2">{position.quantity === null ? '—' : f.formatNumber(position.quantity, { maximumFractionDigits: 4 })}</td>
+                                    <td data-private-amount className="px-3 py-2">{money(position.value_base)}</td>
                                     <td className="px-3 py-2">{pct(position.weight_pct)}</td>
-                                    <td className="px-3 py-2">{money(position.unrealized_base)}</td>
-                                    <td className="px-3 py-2 text-xs">
+                                    <td data-private-amount className="px-3 py-2">{money(position.unrealized_base)}</td>
+                                    <td data-private-amount className="px-3 py-2 text-xs">
                                         {position.brokers.map((b) => `${b.source}${b.portfolio_name ? ` (${b.portfolio_name})` : ''}: ${money(b.value_base)}`).join(' · ')}
                                     </td>
                                 </tr>
