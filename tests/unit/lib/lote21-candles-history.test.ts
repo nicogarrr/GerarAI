@@ -152,6 +152,35 @@ describe('portfolio-history: solo una serie continua, completa y con retornos cu
         expect(h?.rebuild_reset_date).toBe('2026-01-06');
         expect(h?.truncated_before).toBe(false);
     });
+    it('foto base real (retornos null, como la emite el backend) es el primer punto', () => {
+        // Base + una foto con retorno cuadrado: dos puntos reales, un retorno.
+        const rows = [snap('2026-01-05', 100, null, null), snap('2026-01-06', 101, 0.01, 0.01)];
+        const h = verifiedPortfolioHistory(rows, 'EUR');
+        expect(h?.dates).toEqual(['2026-01-05', '2026-01-06']);
+        expect(h?.nav).toEqual([100, 101]);
+        expect(h?.daily_returns).toEqual([0.01]);
+        expect(h?.twr).toBeCloseTo(0.01, 12);
+        // La base sola, o dos bases, no dibujan nada.
+        expect(verifiedPortfolioHistory([rows[0]], 'EUR')).toBeUndefined();
+        expect(verifiedPortfolioHistory([rows[0], snap('2026-01-06', 101, null, null)], 'EUR')).toBeUndefined();
+        // Retorno que no cuadra contra la base: no se puentea.
+        expect(verifiedPortfolioHistory([rows[0], snap('2026-01-06', 150, 0.01, 0.01)], 'EUR')).toBeUndefined();
+        // Base con cobertura parcial no arranca serie.
+        expect(verifiedPortfolioHistory([
+            snap('2026-01-05', 100, null, null, { pricing_coverage: 0.5 }), rows[1],
+        ], 'EUR')).toBeUndefined();
+    });
+    it('base de reconstruccion null/null arranca en su fecha y queda marcada', () => {
+        const rows = [
+            snap('2026-01-05', 100, 0, 0),
+            snap('2026-01-06', 999, null, null, { metadata: { twr_base_after_scope_change: true } }),
+            snap('2026-01-07', 1008.99, 0.01, 0.01),
+        ];
+        const h = verifiedPortfolioHistory(rows, 'EUR');
+        expect(h?.dates).toEqual(['2026-01-06', '2026-01-07']);
+        expect(h?.rebuild_reset_date).toBe('2026-01-06');
+        expect(h?.start_date).toBe('2026-01-06');
+    });
     it('metricas historicas: solo valen si cuadran con la serie verificada', () => {
         const rows = [snap('2026-01-05', 100, 0, 0), snap('2026-01-06', 101, 0.01, 0.01)];
         const h = verifiedPortfolioHistory(rows, 'EUR')!;

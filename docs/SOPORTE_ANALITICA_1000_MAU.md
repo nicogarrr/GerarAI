@@ -11,15 +11,19 @@ publicable solo si el despliegue lo aprueba
 
 Nuevo en esta PR:
 
-- **Feedback con sesión** en la pestaña Contacto de `/help` →
-  `POST /api/support/feedback`. Tras flag `SUPPORT_FEEDBACK_ENABLED=true`
+- **Contacto público** en la pestaña Contacto de `/help` →
+  `POST /api/support/feedback`, sin exigir sesión (quien tiene un problema
+  de acceso es quien más necesita contactar). Con sesión manda el correo
+  de la cuenta; sin sesión se exige un correo de respuesta válido y el
+  mensaje se marca «no session». Tras flag `SUPPORT_FEEDBACK_ENABLED=true`
   y con SMTP configurado; sin alguna de las dos cosas responde 503
-  `support_unavailable` y la UI lo dice y deja el correo como alternativa.
-  El mensaje sale por el SMTP existente al buzón de soporte con
-  `replyTo` del usuario y **no se guarda en base de datos** (sin
-  superficie RGPD nueva; retención = la del buzón). Categoría de lista
-  blanca, 10–2.000 caracteres, sin inyección de cabeceras, máximo
-  5 mensajes/usuario/día.
+  `support_unavailable` y la UI lo dice sin inventar un correo alternativo
+  no publicado. El mensaje sale por el SMTP existente al buzón de soporte
+  con `replyTo` del remitente y **no se guarda en base de datos** (sin
+  superficie RGPD nueva; retención = la del buzón). Anti-spam: honeypot
+  (202 sin enviar), categoría de lista blanca, 10–2.000 caracteres, sin
+  inyección de cabeceras, máximo 5 mensajes/día por usuario o por IP
+  hasheada (nunca en claro).
 - **Estado público** `/estado` (sin sesión): operativo/degradado/caído
   desde la sonda existente `/api/backend-status` (caché 5 s), enlazado
   desde Ayuda. Sin datos internos.

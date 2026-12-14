@@ -172,9 +172,10 @@
     "forecastLowCoverage": "This forecast only covers {pct} of your portfolio: the rest has no published thesis in force and is not included in the calculation.",
     "forecastError": "The forecast could not be loaded. Try again in a few seconds.",
     "dividendsError": "The dividend projection could not be loaded. Try again in a few seconds.",
-    "noChartAction": "See positions",
+    "noChartAction": "See history and rebuild",
+    "noChartCurrent": "Current value: {value}",
     "tabWealth": "Wealth",
-    "noChartShort": "No verifiable series yet"
+    "noChartShort": "There are not yet two linked verifiable valuations to draw the trend."
   },
   "glance": {
     "title": "At a glance",

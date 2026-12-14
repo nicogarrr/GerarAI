@@ -221,16 +221,17 @@ describe('PortfolioTabs contenido', () => {
         expect(within(screen.getByRole('tabpanel')).queryByText(/-5,00\s?%|−5,00\s?%/)).not.toBeInTheDocument();
     });
 
-    it('sin serie historica: no dibuja grafico y lo explica', async () => {
+    it('sin serie historica: no dibuja grafico, lo explica y ancla el valor actual', async () => {
         await renderTabs();
-        expect(screen.getByText(/Sin serie verificable todavía/)).toBeInTheDocument();
-        expect(screen.queryByText(/Aún no hay una serie continua/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Aún no hay dos valoraciones verificables enlazadas/)).toBeInTheDocument();
+        expect(screen.getByText(/Valor actual:/)).toBeInTheDocument();
         expect(screen.queryByTestId('nav-chart')).not.toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('N/D');
     });
 
-    it('sin serie historica: el estado vacío enlaza a Posiciones', async () => {
+    it('sin serie historica: el estado vacío enlaza a Historial (reconstrucción)', async () => {
         await renderTabs();
-        expect(screen.getByRole('link', { name: 'Ver posiciones' })).toHaveAttribute('href', '/portfolio?tab=posiciones');
+        expect(screen.getByRole('link', { name: 'Ver historial y reconstrucción' })).toHaveAttribute('href', '/portfolio?tab=historial');
     });
 
     it('con serie: dibuja el grafico y el periodo cambia el numero de puntos', async () => {
