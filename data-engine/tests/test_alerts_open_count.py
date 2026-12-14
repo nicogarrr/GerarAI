@@ -23,9 +23,13 @@ def _alert(db, key, *, severity="medium", status="open", alert_type="price_above
            snoozed_until=None, metadata=None):
     db.add(ResearchAlert(
         company_id=None, alert_type=alert_type, severity=severity,
-        title=key, message="m", fingerprint=f"fp-{key}",
+        title=f"Alerta {key} con titular concreto y verificable",
+        message="m", fingerprint=f"fp-{key}",
         channels=["in_app"], status=status, snoozed_until=snoozed_until,
-        metadata_=metadata or {},
+        last_triggered_at=datetime.now(UTC),
+        # Crítica/alta solo cuentan como tales con fuente verificable
+        # (triaje 2026-12-14); el resto de severidades no la necesita.
+        metadata_=metadata or {"source_url": f"https://example.com/{key}"},
     ))
 
 
