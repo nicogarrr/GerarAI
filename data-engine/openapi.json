@@ -20459,6 +20459,28 @@
             ],
             "title": "Pnl Price Effect Base"
           },
+          "price_registered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Registered At"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source"
+          },
           "quantity": {
             "title": "Quantity",
             "type": "number"
@@ -26639,6 +26661,17 @@
               }
             ],
             "title": "Pricedate"
+          },
+          "priceSource": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricesource"
           },
           "priceTimestampKind": {
             "enum": [
