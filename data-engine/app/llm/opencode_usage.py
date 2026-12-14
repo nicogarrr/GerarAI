@@ -172,6 +172,20 @@ def cached_go_weekly_resets_at() -> str | None:
     return _parse_resets_at(resets_at)
 
 
+def last_known_go_quota_resets_at() -> str | None:
+    """Ultima fecha de renovacion conocida si aun es futura.
+
+    A diferencia de ``cached_go_weekly_resets_at`` no exige que la lectura
+    siga dentro del TTL: la cuota mensual puede renovarse dentro de dias y
+    el estado publico no debe pasar a «operativo» solo porque la cache de
+    15 min caduco entre dos lecturas de /usage. Solo sirve para declarar
+    degradacion (nunca para sembrar breakers: eso sigue exigiendo lectura
+    vigente); una fecha pasada se descarta en ``_parse_resets_at``.
+    """
+    resets_at = _go_resets_cache.get("resets_at")
+    return _parse_resets_at(resets_at) if isinstance(resets_at, str) else None
+
+
 def fetch_cached_go_weekly_resets_at(
     base_url: str,
     api_key: str,
