@@ -39,7 +39,7 @@ from app.services.portfolio_accounting_attribution import (
 )
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
-from app.services.portfolio_lookthrough import portfolio_lookthrough
+from app.services.portfolio_lookthrough import consolidate_fund_symbols, portfolio_lookthrough
 from app.services.portfolio_reconstruction_service import (
     PortfolioReconstructionService,
     is_external_transfer,
@@ -636,7 +636,11 @@ class PortfolioIntelligenceService:
         # Look-through ETF/fondos: solo fondos con fuente oficial de holdings
         # (EtfHolding del emisor). Sin holdings frescos no se inventa
         # exposición: el fondo queda declarado caducado/sin_datos.
-        held_known_funds = [ticker for ticker in weights_by_ticker if ticker.upper() in ETF_HOLDINGS_SOURCES]
+        fund_weights = consolidate_fund_symbols(
+            weights_by_ticker,
+            {src.yahoo_symbol: key for key, src in ETF_HOLDINGS_SOURCES.items() if src.yahoo_symbol},
+        )
+        held_known_funds = [ticker for ticker in fund_weights if ticker in ETF_HOLDINGS_SOURCES]
         fund_holdings: list[tuple[str, str, float, date]] = []
         if held_known_funds:
             fund_holdings = [
@@ -647,7 +651,7 @@ class PortfolioIntelligenceService:
                 ).all()
             ]
         lookthrough = portfolio_lookthrough(
-            weights_by_ticker,
+            fund_weights,
             fund_holdings,
             known_funds=ETF_HOLDINGS_SOURCES,
             today=today_,
