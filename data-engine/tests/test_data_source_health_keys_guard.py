@@ -58,4 +58,4 @@ def test_solo_sin_circuito_las_declaradas() -> None:
     sin_circuito = {
         card.key for card in PROVIDER_INVENTORY if card.health_key is None
     }
-    assert sin_circuito == {"marketstack", "llm"}
+    assert sin_circuito == {"marketstack", "llm", "fr_inpi"}
