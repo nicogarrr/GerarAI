@@ -1279,9 +1279,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 </div>
             ) : null}
 
-            {/* La lista ya enlaza el estado de Telegram. Solo destacar una
-                interrupción real; en la vista vacía no hay resumen de canales. */}
-            {telegram && (!telegram.configured || alerts.length === 0) ? (
+            {/* Canal inactivo, una sola vez y donde se decide: con reglas, el
+                resumen de canales de la lista (alerts-channels-once) ya declara
+                que no hay canal externo activo; repetirlo aqui como banner de
+                Telegram duplicaba el aviso en la misma pantalla. Solo queda en
+                la vista vacia, donde no hay resumen de canales. */}
+            {telegram && alerts.length === 0 ? (
                 <p role="note" className={`mb-4 flex items-center gap-2 rounded-lg border p-3 text-sm ${telegram.configured
                     ? 'border-gray-700/60 text-gray-300'
                     : 'border-gray-700/60 bg-gray-800/20 text-gray-300'}`}>
