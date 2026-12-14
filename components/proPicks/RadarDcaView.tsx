@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { dcaPrice } from '@/lib/dca/format';
 import { dcaEngineText } from '@/lib/dca/engine-text';
@@ -125,7 +126,10 @@ function readFilters(params: Pick<URLSearchParams, 'get'> | null) {
         level: /^[1-4]$/.test(level) ? Number(level) : null,
         sector: sector.length <= 120 ? sector : '',
         outsideTracked: params?.get('dcaOutside') === '1',
-        qualityClear: params?.get('dcaQuality') === '1',
+        // Calidad/liquidez por defecto: sin filtro encabezaban el ranking
+        // valores caídos 99-100% con precio ajustado dudoso. Solo se apaga
+        // desmarcando la casilla (dcaQuality=0 explícito en la URL).
+        qualityClear: params?.get('dcaQuality') !== '0',
     };
 }
 
@@ -245,7 +249,7 @@ export default function RadarDcaView() {
             dcaLevel: next.level === null ? null : String(next.level),
             dcaSector: next.sector || null,
             dcaOutside: next.outsideTracked ? '1' : null,
-            dcaQuality: next.qualityClear ? '1' : null,
+            dcaQuality: next.qualityClear ? null : '0',
         };
         for (const [key, value] of Object.entries(params)) {
             if (value === null) url.searchParams.delete(key);
@@ -366,6 +370,20 @@ export default function RadarDcaView() {
                         invalid: result.coverage.invalid,
                         stale: result.coverage.stale,
                     })}
+                </p>
+            )}
+
+            {result?.excluded && ((result.excluded.quality ?? 0) > 0 || result.excluded.implausible > 0) && (
+                <p className="flex flex-wrap items-center gap-1 text-sm text-gray-400" data-testid="radar-dca-excluded">
+                    <span>
+                        {t('propicks.radarDca.excluded', {
+                            quality: result.excluded.quality ?? 0,
+                            implausible: result.excluded.implausible,
+                        })}
+                    </span>
+                    <InfoTip label={t('propicks.radarDca.excludedLabel')}>
+                        <p>{t('propicks.radarDca.excludedHelp')}</p>
+                    </InfoTip>
                 </p>
             )}
 
