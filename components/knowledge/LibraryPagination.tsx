@@ -58,7 +58,7 @@ export function LibraryPagination({
           </span>
         );
       })}
-      <span className="text-xs whitespace-nowrap text-gray-500">
+      <span className="text-sm whitespace-nowrap text-gray-400">
         {t('researchShared.pageOf', { current: currentPage, total: totalPages })}
       </span>
       {offset + count < total ? (
