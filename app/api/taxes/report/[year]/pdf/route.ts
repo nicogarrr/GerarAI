@@ -15,9 +15,13 @@ import { buildMemoPdf } from '@/lib/thesis/memo-pdf';
 async function getHandler(_req: Request, { params }: { params: Promise<{ year: string }> }) {
     await requireAuthenticatedUser();
     const { year: raw } = await params;
-    const year = Number.parseInt(raw, 10);
     const t = await getT();
-    if (!Number.isInteger(year) || year < 2000 || year > 2200) {
+    // Lista blanca como /api/export/[year]: parseInt aceptaba '2026abc'.
+    if (!/^\d{4}$/.test(raw)) {
+        return NextResponse.json({ error: t('taxes.pdf.unavailable') }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const year = Number(raw);
+    if (year < 2000 || year > 2200) {
         return NextResponse.json({ error: t('taxes.pdf.unavailable') }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
     }
     let report;
