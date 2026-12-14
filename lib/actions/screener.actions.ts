@@ -75,7 +75,10 @@ export type RealScreenerFilters = {
   limit?: number;
 };
 
-export type RealScreenerRow = components['schemas']['ScreenerRealItemOut'];
+export type RealScreenerRow = components['schemas']['ScreenerRealItemOut'] & {
+  /** Hora de registro del cierre datado que sustituye al precio de la fila. */
+  priceRegisteredAt?: string | null;
+};
 
 export type RealScreenerResponse = components['schemas']['ScreenerRealOut'];
 
@@ -132,6 +135,8 @@ export const getScreenerStocksRealWithStatus = cache(
         changePercent: d.changePercent,
         prevClose: d.previousClose,
         priceDate: d.date,
+        priceSource: d.source,
+        priceRegisteredAt: d.registeredAt,
       };
     });
     return { rows: mapped, refreshing, unavailable, universeSize };
