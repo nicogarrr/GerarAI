@@ -55,7 +55,8 @@ def test_oportunidad_y_vieja_nunca_critica():
              created_at=NOW - timedelta(days=200)),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
-    assert by_id == {1: "high", 2: "low", 3: "info"}
+    # Oportunidad DCA: como mucho medium, no alimenta el badge.
+    assert by_id == {1: "medium", 2: "low", 3: "info"}
 
 
 def test_una_critica_por_empresa_y_dedup_mismo_hecho():
