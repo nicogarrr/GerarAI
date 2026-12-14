@@ -629,13 +629,13 @@ describe('PersonalizedOverview', () => {
             ],
         });
         await renderHome();
-        expect(screen.getByText('alta')).toBeInTheDocument();
         expect(screen.getByText('crítica')).toBeInTheDocument();
         expect(screen.queryByText('baja')).not.toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Revisar tesis de ASTS' })).toBeInTheDocument();
-        expect(screen.getAllByRole('link', { name: 'Abrir documento' })[0]).toHaveAttribute('href', 'https://sec.gov/doc');
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).getByText(/AST SpaceMobile · 8-K/)).toBeInTheDocument();
+        // La disparada más reciente encabeza «Qué ha cambiado» y no se
+        // repite en la tarjeta de Alertas: una sola vez en pantalla.
+        expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
+        expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
         expect(within(alertsCard).getByText('Titular real')).toBeInTheDocument();
         expect(screen.getByText('2 reglas activas · el motor las evalúa cada 5 min.')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
@@ -649,7 +649,10 @@ describe('PersonalizedOverview', () => {
             triggered({ id: 23, alert_type: 'tracked_news', title: 'News about ASTS: Filing', eventHeadline: 'Not the filing summary', eventForm: '8-K', sourceUrl: 'https://example.com/filing' }),
         ] });
         await renderHome();
-        expect(await screen.findByRole('link', { name: 'Titular de origen' })).toHaveAttribute('href', 'https://example.com/source');
+        // La más reciente encabeza «Qué ha cambiado» (enlace a su tesis) y
+        // no se repite en la tarjeta: el titular real se lee una sola vez.
+        expect(await screen.findByText('Titular de origen')).toBeInTheDocument();
+        expect(screen.getAllByText('Titular de origen')).toHaveLength(1);
         expect(screen.queryByText('Backup')).not.toBeInTheDocument();
         expect(screen.getByText('Noticia sobre Meta.')).toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Noticia sobre Meta.' })).not.toBeInTheDocument();
@@ -676,9 +679,46 @@ describe('PersonalizedOverview', () => {
         setup({ trig: [triggered({ eventDate: '2026-10-27T10:00:00Z', eventForm: '10-K' }), triggered({ id: 2, eventDate: '2025-01-05T10:00:00Z', eventForm: '10-Q' })], alerts: [rule('1')] });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).getByText('AST SpaceMobile · 10-K')).toBeInTheDocument();
+        // La 10-K encabeza «Qué ha cambiado» sin fecha repetida y no se
+        // duplica en la tarjeta; la 10-Q sí va en la tarjeta con su fecha.
+        expect(screen.getAllByText('AST SpaceMobile · 10-K')).toHaveLength(1);
+        expect(within(alertsCard).queryByText('AST SpaceMobile · 10-K')).not.toBeInTheDocument();
         expect(within(alertsCard).getByText(/AST SpaceMobile · 10-Q · 5 ene 2025/)).toBeInTheDocument();
         expect(screen.getByText('1 regla activa · el motor las evalúa cada 5 min.')).toBeInTheDocument();
+    });
+
+    it('falso onboarding: alta completa en el servidor sin visitas en este navegador retira la tarjeta', async () => {
+        // Navegador nuevo: sin cavaai:last-visit, pero la cuenta ya tiene
+        // watchlist, tesis y posición. Antes quedaba en 3 de 4 para siempre.
+        setup({
+            portfolio: summary([holding('AAA')]),
+            watch: { unavailable: false, total: 2, items: [watch('AAPL'), watch('MSFT')] },
+            alerts: [rule('1')],
+            thesis: ['AAA'],
+        });
+        await renderHome();
+        await waitFor(() => expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument());
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBe('1');
+    });
+
+    it('alertas duplicadas del mismo hecho se pintan una sola vez', async () => {
+        setup({
+            alerts: [rule('1'), rule('2')],
+            trig: [triggered(), triggered({ id: 2 }), triggered()],
+        });
+        await renderHome();
+        expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
+        expect(within(alertsCard).getByText('2 reglas activas · el motor las evalúa cada 5 min.')).toBeInTheDocument();
+    });
+
+    it('reglas idénticas heredadas ocupan una sola fila en la tarjeta', async () => {
+        setup({ alerts: [rule('1'), rule('2'), rule('3', { symbol: 'MSFT' })] });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        const links = within(alertsCard).getAllByRole('link').filter((l) => l.getAttribute('href') === '/alerts' && /:/.test(l.textContent ?? ''));
+        expect(links).toHaveLength(2);
     });
 
     it('sin alertas disparadas lista las reglas (máx. 3) con su texto legible', async () => {
@@ -1021,7 +1061,7 @@ describe('PersonalizedOverview', () => {
         setup({
             portfolio: summary([holding('ASTS')]),
             alerts: [rule('1')],
-            trig: [triggered({ triggeredAt: recent }), triggered({ id: 2, triggeredAt: recent }), triggered({ id: 3, triggeredAt: recent })],
+            trig: [triggered({ triggeredAt: recent }), triggered({ id: 2, triggeredAt: recent, sourceUrl: 'https://sec.gov/doc2' }), triggered({ id: 3, triggeredAt: recent, sourceUrl: 'https://sec.gov/doc3' })],
             watch: { unavailable: false, total: 9, items: [watch('AAA', { changePercent: 1.2 }), watch('NVDA', { changePercent: -4.5 }), watch('BBB', { changePercent: null })] },
             opps: [],
         });
