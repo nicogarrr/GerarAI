@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
     latest: vi.fn(),
     status: vi.fn(),
     availabilityRefresh: vi.fn(),
+    availability: null as null | Record<string, unknown>,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -18,14 +19,15 @@ vi.mock('next/navigation', () => ({
 // La puerta de disponibilidad de IA (main) deshabilita el botón si no se
 // puede generar: sin este mock el click no llega nunca a startThesisJob.
 vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
-    useAiAvailability: () => ({
-        status: { feature: 'thesis', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null },
+    useAiAvailability: () => m.availability ?? ({
+        status: { feature: 'thesis', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null },
         failed: false,
         checking: false,
         canStart: true,
         refresh: m.availabilityRefresh,
+        refreshStatus: async () => ({ kind: 'known', status: { feature: 'thesis', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null } }),
     }),
-    AiAvailabilityNotice: () => null,
+    AiAvailabilityNotice: ({ failFastQuota }: { failFastQuota?: boolean }) => failFastQuota ? <div data-testid="ai-notice" /> : null,
 }));
 vi.mock('@/lib/actions/thesis-jobs.actions', () => ({
     startThesisJob: m.start,
@@ -61,6 +63,7 @@ function runningJob(): ThesisJobStatus {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    m.availability = null;
     m.availabilityRefresh.mockResolvedValue(true);
     m.latest.mockResolvedValue(null);
     m.start.mockResolvedValue(runningJob());
@@ -123,6 +126,24 @@ describe('ThesisGenerateButton: feedback honesto', () => {
         render(<ThesisGenerateButton ticker="TEST" />);
         expect(await screen.findByRole('alert')).toHaveTextContent('La generación falló. La vía de IA configurada no está disponible.');
         expect(screen.queryByText(/FreeLLMUnavailable|cuota agotada/)).not.toBeInTheDocument();
+        expect(m.start).not.toHaveBeenCalled();
+    });
+
+    it('cuota agotada en degradado: fail-fast sin error interno ni reintento imposible (NVDA)', async () => {
+        const status = { feature: 'thesis', state: 'degraded', can_start: true, reason: 'fallback', retry_after_seconds: null, resets_at: '2999-12-25T00:00:00Z' };
+        m.availability = {
+            status, failed: false, checking: false, canStart: true,
+            refresh: m.availabilityRefresh,
+            refreshStatus: async () => ({ kind: 'known', status }),
+        };
+        m.latest.mockResolvedValue({ ...runningJob(), status: 'failed', error_class: 'InternalError' });
+        render(<ThesisGenerateButton ticker="NVDA" />);
+        const button = await screen.findByRole('button', { name: 'Generar tesis' });
+        await waitFor(() => expect(button).toBeDisabled());
+        expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByText(/error interno|La generación falló/)).not.toBeInTheDocument();
+        fireEvent.click(button);
         expect(m.start).not.toHaveBeenCalled();
     });
 

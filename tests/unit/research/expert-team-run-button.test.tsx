@@ -30,6 +30,20 @@ describe('ExpertTeamRunButton (R34: puerta de disponibilidad)', () => {
         expect(startExpertTeamJob).not.toHaveBeenCalled();
     });
 
+    it('degradado con cuota agotada conocida: fail-fast, pausa con fecha y no encola', async () => {
+        fetchAiAvailability.mockResolvedValue({
+            feature: 'thesis', state: 'degraded', can_start: true,
+            reason: 'fallback', retry_after_seconds: null, resets_at: '2999-12-25T00:00:00Z',
+        });
+        render(<ExpertTeamRunButton ticker="NVDA" hasRun={false} />);
+        const button = await screen.findByRole('button', { name: /generar con expertos/i });
+        await waitFor(() => expect(button).toBeDisabled());
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/ia en pausa/i);
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/25 dic/i);
+        fireEvent.click(button);
+        expect(startExpertTeamJob).not.toHaveBeenCalled();
+    });
+
     it('con IA disponible encola tras el preflight fresco', async () => {
         fetchAiAvailability.mockResolvedValue({
             feature: 'thesis', state: 'unverified', can_start: true,

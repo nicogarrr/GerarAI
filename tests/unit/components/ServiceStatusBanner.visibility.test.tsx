@@ -131,6 +131,26 @@ describe('ServiceStatusBanner', () => {
         expect(screen.getByRole('status')).toHaveTextContent('Fallo detectado');
     });
 
+    it('solo la IA degradada (cuota) no pinta la banda global; el aviso va donde se usa la IA', async () => {
+        probe.mockResolvedValue(Response.json({
+            status: 'degraded', reason: 'llm',
+            components: { web: 'ok', engine: 'ok', database: 'ok', llm: 'degraded' },
+        }));
+        await show();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('IA degradada junto a otro componente sí pinta la banda global', async () => {
+        probe.mockResolvedValue(Response.json({
+            status: 'degraded', reason: 'providers',
+            components: { web: 'ok', engine: 'ok', providers: 'degraded', llm: 'degraded' },
+        }));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+    });
+
     it('sin red solo avisa OnlineBanner; al reconectar revalida sin esperar un minuto', async () => {
         const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
         probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }));

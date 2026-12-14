@@ -13,6 +13,24 @@ const CHECK_TIMEOUT_MS = 5_000;
 type Labels = { degraded: string; unknown: string; details: string };
 type Status = BackendStatus | 'unknown';
 
+// Solo la IA degradada (cuota agotada hasta su renovación) no es una
+// degradación del servicio para el resto de pantallas: el aviso claro va
+// una vez donde se usa la IA (AiAvailabilityNotice, con fecha) y /estado
+// sigue mostrando el componente llm degradado. La banda global en cada
+// página era ruido genérico («algún componente…») duplicando ese aviso.
+// Solo se suprime con prueba completa: components presente, llm no-ok y
+// todos los demás componentes ok. Sin components o con otro componente
+// no-ok, la banda se pinta como siempre.
+function isLlmOnlyDegraded(data: unknown): boolean {
+  if (!data || typeof data !== 'object' || !('components' in data)) return false;
+  const components = data.components;
+  if (!components || typeof components !== 'object') return false;
+  const entries = Object.entries(components as Record<string, unknown>);
+  return entries.length > 1
+    && entries.some(([name, value]) => name === 'llm' && value !== 'ok')
+    && entries.every(([name, value]) => name === 'llm' || value === 'ok');
+}
+
 // Una comprobación incompleta o una sonda ilegible no confirman una caída.
 // Mismo contrato que /estado: HTTP 200 puede ser un servicio degradado.
 async function readStatus(signal: AbortSignal): Promise<Status> {
@@ -22,6 +40,7 @@ async function readStatus(signal: AbortSignal): Promise<Status> {
     if (!res.ok) return 'unknown';
     const data: unknown = await res.json();
     const status = data && typeof data === 'object' && 'status' in data ? data.status : null;
+    if (status === 'degraded' && isLlmOnlyDegraded(data)) return 'ok';
     return status === 'ok' || status === 'degraded' || status === 'down' ? status : 'unknown';
   } catch {
     return 'unknown';
