@@ -49,6 +49,7 @@ from scripts.backup._kit import (  # noqa: E402
     artifacts_by_pillar,
     format_table,
     load_manifest,
+    object_storage_env_credentials,
     qdrant_base_url,
     redact,
     require,
@@ -458,8 +459,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pg-port", type=int, default=None)
     parser.add_argument("--pg-password", default=None)
     parser.add_argument("--minio-endpoint", default="127.0.0.1:9002")
-    parser.add_argument("--minio-access-key", default="portfolio")
-    parser.add_argument("--minio-secret-key", default="portfoliosecret")
+    env_access, env_secret = object_storage_env_credentials()
+    parser.add_argument("--minio-access-key", default=env_access)
+    parser.add_argument(
+        "--minio-secret-key",
+        default=env_secret,
+        help="Por defecto, OBJECT_STORAGE_SECRET_KEY/GARAGE_SECRET_KEY del "
+        "entorno. No pasarlo por argv en produccion: es visible en ps.",
+    )
     parser.add_argument("--qdrant-url", default="http://127.0.0.1:6333")
     parser.add_argument("--qdrant-api-key", default=None)
     parser.add_argument(
