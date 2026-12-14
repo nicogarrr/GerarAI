@@ -59,6 +59,18 @@ pilares y alerta por cron si uno envejece: script y tests entregados en este
 repo, NO instalado todavia en el cron de la VM. Hasta instalarlo, las
 frescuras de arriba solo se pueden comprobar a mano en la VM.
 
+Restauracion periodica (P5): la frescura del artefacto no prueba que se
+pueda restaurar. Postgres ya tiene restauracion estricta semanal vigilada
+(`postgres-full`, <=192 h). Para mongo/garage/qdrant el chequeo exige
+ademas un drill trimestral (<=92 dias, `RESTORE_DRILL_MAX_AGE_H`) en
+entorno efimero/aislado — nunca sobre produccion — que deje la marca
+`<pilar>-restore-<ts>.verified` en `RESTORE_DRILL_DIR` solo tras verificar
+el contenido restaurado (conteos/documento de muestra, como en la cabecera).
+Sin `RESTORE_DRILL_DIR` el chequeo alerta; `RESTORE_DRILL_CHECK=off` lo
+desactiva a sabiendas. Limite honesto: el repo vigila la marca y su edad;
+ejecutar el drill de cada pilar en la VM y dejar la primera marca sigue
+siendo trabajo de instalacion, no algo que esta PR haya hecho.
+
 Referencia del flujo legacy (NO ejecutar): los equivalentes en bash eran
 `scripts/backup.sh` y `scripts/restore.sh` (contrato: Postgres `pg_dump -Fc`,
 snapshots de Qdrant, tar de MinIO y DuckDB, manifest por backup; restore
