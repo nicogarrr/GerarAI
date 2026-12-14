@@ -41,6 +41,9 @@ export function CommunityHubJump() {
       <label className="text-sm font-medium text-gray-200" htmlFor="community-ticker">
         {t('research.forum.hubJumpLabel')}
       </label>
+      <p className="mt-1 text-sm leading-6 text-gray-400">
+        {t('research.forum.hubJumpHint')}
+      </p>
       <div className="mt-2 flex flex-col gap-2 sm:flex-row">
         <div className="w-full min-w-0 flex-1">
           <TickerSearchInput
