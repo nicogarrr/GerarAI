@@ -292,3 +292,105 @@ def test_decisions_vs_alternatives_buy_sell_and_sin_datos(db):
     aaa_item = next(i for i in out["decisions"]["items"] if i["ticker"] == "AAA")
     assert aaa_item["status"] == "SIN_DATOS"
     assert aaa_item["difference_vs_alternative"] is None
+
+
+# -- fuente única de coste/G/P con Cartera ---------------------------------
+# Regresión: Patrimonio leía cost_basis_base crudo y enseñaba G/P mientras
+# Cartera/posiciones enmascaraban ese coste (conciliación IBKR, coste cero
+# o ausente, sin cotización). La puerta es la misma en todas las pestañas.
+
+def _only_position(db):
+    out = PortfolioWealthService().build(db)
+    assert len(out["consolidated_positions"]) == 1
+    return out["consolidated_positions"][0]
+
+
+def test_unrealized_pct_is_gain_over_cost_in_percentage_points(db):
+    main = _portfolio(db, "Main")
+    win = _company(db, "WIN")
+    _position(db, main, win, qty="10", value="1000", cost="800", source="manual")
+    row = _only_position(db)
+    assert row["cost_base"] == 800.0
+    assert row["unrealized_base"] == 200.0
+    # 200/800 = +25 %, en puntos porcentuales como gainPercent en Cartera
+    # (no 0,25 ni 2500).
+    assert row["unrealized_pct"] == pytest.approx(25.0)
+
+
+def test_zero_cost_is_unknown_not_full_value_gain(db):
+    main = _portfolio(db, "Main")
+    gift = _company(db, "GIFT")
+    position = _position(db, main, gift, qty="10", value="1000", cost="0",
+                         source="manual")
+    position.average_cost = Decimal("0")
+    db.commit()
+    row = _only_position(db)
+    assert row["value_base"] == 1000.0
+    assert row["cost_base"] is None
+    assert row["unrealized_base"] is None
+    assert row["unrealized_pct"] is None
+
+
+def test_ibkr_cost_under_review_is_masked_like_positions(db):
+    # IBKR Flex sin compras nativas comparables: /positions enmascara el
+    # coste (not_comparable); Patrimonio no puede publicar su G/P.
+    main = _portfolio(db, "Main")
+    flex = _company(db, "FLEX")
+    position = _position(db, main, flex, qty="10", value="1000", cost="800",
+                         source="ibkr_flex")
+    position.cost_basis_native = Decimal("800")
+    db.commit()
+    row = _only_position(db)
+    assert row["value_base"] == 1000.0
+    assert row["cost_base"] is None
+    assert row["unrealized_base"] is None
+    assert row["unrealized_pct"] is None
+
+
+def test_cost_in_another_base_currency_is_not_relabelled(db):
+    main = _portfolio(db, "Main")
+    usd = _company(db, "USDB")
+    position = _position(db, main, usd, qty="10", value="1000", cost="800",
+                         source="manual")
+    # El coste guardado está en USD y el patrimonio se pide en EUR: sumarlo
+    # como euros inventaba la G/P. El valor sí se deriva del nativo en EUR.
+    position.base_currency = "USD"
+    db.commit()
+    row = _only_position(db)
+    assert row["value_base"] == 1000.0
+    assert row["cost_base"] is None
+    assert row["unrealized_base"] is None
+
+
+def test_last_buy_price_without_quote_publishes_no_pnl(db):
+    # Sin cotización, el precio guardado es el de la última compra: Cartera
+    # oculta la G/P (quote_missing) y Patrimonio hace lo mismo.
+    main = _portfolio(db, "Main")
+    ledger = _company(db, "LEDG")
+    _position(db, main, ledger, qty="10", value="100", cost="100",
+              source="postgres_ledger")
+    db.add(Transaction(company_id=ledger.id, trade_date=date.today(),
+                       action="buy", quantity=Decimal("10"),
+                       price=Decimal("10"), fees=Decimal("0"),
+                       currency="EUR"))
+    db.commit()
+    row = _only_position(db)
+    assert row["value_base"] == 100.0
+    assert row["cost_base"] is None
+    assert row["unrealized_base"] is None
+    assert row["unrealized_pct"] is None
+
+
+def test_consolidated_cost_is_unknown_if_one_leg_is_masked(db):
+    # Misma empresa en dos brókers, una pata sin coste verificable: el
+    # consolidado no suma solo la pata conocida como si fuera el total.
+    main = _portfolio(db, "Main")
+    other = _portfolio(db, "Secundaria")
+    mix = _company(db, "MIX")
+    _position(db, main, mix, qty="10", value="600", cost="480", source="manual")
+    _position(db, other, mix, qty="10", value="400", cost=None, source="manual")
+    row = _only_position(db)
+    assert row["value_base"] == 1000.0
+    assert row["cost_base"] is None
+    assert row["unrealized_base"] is None
+    assert row["unrealized_pct"] is None

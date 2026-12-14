@@ -56,7 +56,12 @@ from app.models.entities import (
     Transaction,
 )
 from app.services.dividend_projection_service import DividendProjectionService
+from app.services.ibkr_cost_reconciliation import (
+    reconcile_ibkr_costs,
+    verified_position_cost_base,
+)
 from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_ledger_service import trade_price_fallback_marks
 from app.services.position_value import position_base_value
 from app.services.tax_irpf_filing import calculate_savings_tax
 
@@ -144,7 +149,16 @@ class PortfolioWealthService:
             else {}
         )
 
-        consolidated, excluded = self._consolidate(rows, portfolios, base)
+        # Fuente única de coste/G/P con Cartera: la conciliación IBKR y la
+        # marca de precio de última operación se aplican aquí igual que en
+        # /positions; sin esto Patrimonio enseñaba pérdidas/ganancias con
+        # un coste que el resto de pestañas enmascara como no disponible.
+        positions = [position for position, _ in rows]
+        cost_checks = reconcile_ibkr_costs(db, positions)
+        fallback_marks = trade_price_fallback_marks(db, positions)
+        consolidated, excluded = self._consolidate(
+            rows, portfolios, base, cost_checks, fallback_marks
+        )
         cash = self._cash(cash_rows, cash_table, base)
         manual = self._manual(db, fx, base, today)
         equity = sum((c["value_base"] for c in consolidated if c["value_base"] is not None), ZERO)
@@ -172,7 +186,7 @@ class PortfolioWealthService:
         }
 
     # -- consolidación -------------------------------------------------
-    def _consolidate(self, rows, portfolios, base):
+    def _consolidate(self, rows, portfolios, base, cost_checks, fallback_marks):
         by_company: dict[int, dict[str, Any]] = {}
         excluded: list[dict[str, Any]] = []
         for position, company in rows:
@@ -209,10 +223,23 @@ class PortfolioWealthService:
             )
             entry["quantity"] += Decimal(position.quantity or 0)
             entry["value_base"] += value
-            if position.cost_basis_base is None:
+            # Coste publicable según la puerta única (media positiva,
+            # coste en base positivo y en la divisa pedida, conciliación
+            # IBKR ok). Sin cotización real —el precio es el de la última
+            # compra— la G/P tampoco es publicable, como en Cartera; una
+            # venta ejecutada sí es referencia observable. Si una pata del
+            # consolidado no tiene coste, el total es desconocido, nunca
+            # una suma parcial ni el valor entero como ganancia.
+            cost = verified_position_cost_base(
+                position, base, cost_checks.get(position.id)
+            )
+            mark = fallback_marks.get(company.id)
+            if mark is not None and mark.action != "sell":
+                cost = None
+            if cost is None:
                 entry["cost_known"] = False
             else:
-                entry["cost_base"] += Decimal(position.cost_basis_base)
+                entry["cost_base"] += cost
             if position.currency:
                 entry["currencies"].add(position.currency)
             portfolio = portfolios.get(position.portfolio_id)
@@ -482,6 +509,11 @@ class PortfolioWealthService:
             "value_base": _money(c["value_base"]),
             "cost_base": _money(c["cost_base"]),
             "unrealized_base": _money(unrealized),
+            # Puntos porcentuales sobre el coste, igual que gainPercent en
+            # Cartera (G/P / coste * 100); sin coste verificado, None.
+            "unrealized_pct": _f(unrealized / c["cost_base"] * 100)
+            if unrealized is not None and c["cost_base"] > 0
+            else None,
             "weight_pct": _f(c["value_base"] / net_worth * 100) if net_worth > 0 else None,
             "currencies": sorted(c["currencies"]),
             "brokers": c["brokers"],
