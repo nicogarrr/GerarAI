@@ -32,6 +32,7 @@ describe('/inicio sin esperar a los tickers de la cartera', () => {
 
   it('devuelve la página aunque la lectura de resultados seguidos no haya respondido (una sola, compartida)', async () => {
     tickerContext.mockResolvedValue({ portfolioTickers: [], watchlistTickers: [], availability: { portfolio: true, watchlist: true } });
+    followedEarnings.mockClear();
     followedEarnings.mockReturnValue(new Promise(() => {}));
     const { default: Home } = await import('@/app/(root)/inicio/page');
     const page = await Promise.race([
