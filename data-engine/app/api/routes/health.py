@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 
@@ -76,7 +77,81 @@ def _scheduler_job_count() -> int:
     return len(probe.get_jobs())
 
 
-def _scheduler_status() -> dict:
+# Frescura por componente para /estado (14-dic-2026): la pagina decia
+# «Operativo: todo responde» con la ingesta de noticias parada desde el
+# 12-dic y las notificaciones desde el 11-dic, porque ningun componente
+# miraba la ultima ejecucion real. Los latidos por job ya existen en Redis
+# (scheduler_heartbeat, EVENT_JOB_EXECUTED): aqui se resumen por componente
+# con un techo de edad acorde a su cadencia. Sin latido legible el estado es
+# ``unknown`` (no consta), con latido viejo ``stale``: ninguno de los dos es
+# «operativo», y la sonda web degrada el agregado en ambos casos.
+_FRESHNESS_JOBS: dict[str, tuple[tuple[str, ...], float]] = {
+    # Watchdogs cada 5 min: si el mas reciente pasa de 15 min, el
+    # planificador externo no esta ejecutando (o Redis no deja verlo).
+    "scheduler": (("queue_watchdog", "source_health_watchdog", "db_connection_watchdog"), 900.0),
+    # rss 15 min, news/ticker 30 min, macro 1 h: techo 2 h sobre el mas nuevo.
+    "news": (("rss_refresh", "news_refresh", "ticker_news_refresh", "macro_news_refresh"), 7_200.0),
+    # Evaluacion 5 min, reconciliacion/recordatorios 10, in-app 15, outbox 20.
+    "notifications": (
+        (
+            "alert_rule_evaluation",
+            "alert_delivery_reconcile",
+            "macro_event_reminders",
+            "tracked_news_in_app",
+            "insider_alert_outbox",
+        ),
+        3_600.0,
+    ),
+}
+
+
+def _freshness_entry(last_runs, max_age_seconds: float, *, now: datetime) -> dict:
+    """Resume los latidos de un componente: ok | stale | unknown + ultima vez."""
+    seen = [run for run in last_runs if run is not None]
+    if not seen:
+        return {"state": "unknown", "last_run_at": None}
+    latest = max(seen)
+    age = (now - latest).total_seconds()
+    # Latido futuro mas alla del desfase de reloj: no es frescura, es un
+    # dato corrupto; no se afirma salud con el.
+    state = "ok" if -60 <= age <= max_age_seconds else "stale"
+    return {"state": state, "last_run_at": latest.astimezone(UTC).isoformat()}
+
+
+def _freshness_status(*, now: datetime | None = None) -> dict:
+    """Frescura de scheduler/noticias/notificaciones desde los latidos Redis."""
+    from app.services.scheduler_heartbeat import last_runs
+
+    moment = now or datetime.now(UTC)
+    job_ids = [job for jobs, _ in _FRESHNESS_JOBS.values() for job in jobs]
+    try:
+        heartbeats = last_runs(job_ids)
+    except Exception:  # noqa: BLE001 - sin Redis no consta: unknown, no ok
+        heartbeats = {}
+    return {
+        component: _freshness_entry(
+            [heartbeats.get(job) for job in jobs], max_age, now=moment
+        )
+        for component, (jobs, max_age) in _FRESHNESS_JOBS.items()
+    }
+
+
+def _providers_status() -> dict:
+    """Proveedores de datos en una palabra, sin revelar cuales ni TTL.
+
+    Freno 429 abierto (Redis, cross-proceso) o registro degradado =
+    ``degraded`` («con limites» no es operativo). Registro sano = ``ok``.
+    Sin senal (el registro es memoria de este proceso y la ingesta corre en
+    el scheduler) = ``unknown``: no se afirma lo que no se ha comprobado.
+    """
+    overall = get_data_source_registry().overall_status()
+    if overall == "degraded" or _open_provider_brakes():
+        return {"state": "degraded"}
+    if overall == "healthy":
+        return {"state": "ok"}
+    return {"state": "unknown"}
+
+def _scheduler_status(freshness: dict | None = None) -> dict:
     """Estado del scheduler de workers.
 
     La app arranca el scheduler dentro del lifespan (APScheduler en
@@ -92,15 +167,21 @@ def _scheduler_status() -> dict:
         # false" se leia como "no hay scheduler". Esta instancia no lo ejecuta y
         # no puede observarlo desde aqui: se declara tal cual (running: None =
         # desconocido, no "parado").
+        # Observable por sus latidos: los watchdogs laten cada 5 min en
+        # Redis. Latido fresco = ejecutando; latido viejo = parado de
+        # verdad; sin latido = no consta (running None) y /estado degrada
+        # el agregado en vez de decir «todo responde» sin comprobarlo.
+        entry = (freshness or {}).get("scheduler") or {}
+        state = entry.get("state")
         return {
             "enabled": False,
-            "running": None,
+            "running": True if state == "ok" else False if state == "stale" else None,
             "jobs": 0,
-            "last_run_at": None,
+            "last_run_at": entry.get("last_run_at"),
             "external": True,
             "note": (
-                "El scheduler corre en un servicio aparte; esta API no lo "
-                "observa, no se puede afirmar que este parado ni activo."
+                "El scheduler corre en un servicio aparte; su estado sale "
+                "del latido de sus watchdogs en Redis."
             ),
         }
     try:
@@ -138,17 +219,28 @@ async def health() -> dict:
     database = await asyncio.to_thread(_probe_database)
     # El conteo de jobs y la versión ya vienen cacheados por proceso; aun
     # asi se resuelven en hilo para no hacer trabajo síncrono en el loop.
-    scheduler, version = await asyncio.gather(
-        asyncio.to_thread(_scheduler_status),
+    # Frescura/proveedores leen Redis: tambien en hilo.
+    freshness, providers, version = await asyncio.gather(
+        asyncio.to_thread(_freshness_status),
+        asyncio.to_thread(_providers_status),
         asyncio.to_thread(_git_version),
     )
+    scheduler = await asyncio.to_thread(_scheduler_status, freshness)
     # Esquema a medio migrar = degradado aunque SELECT 1 responda: la sonda
     # de BD no ve las columnas que faltan. Solo la CLASE del error se expone
     # (nunca texto de excepción, puede llevar SQL y rutas).
     schema_issues = schema_migration_issues()
     return {
-        "status": "degraded" if database != "ok" or schema_issues else "ok",
+        # Scheduler parado conociendolo (latido viejo o build que falla)
+        # degrada tambien aqui, no solo en la sonda web.
+        "status": (
+            "degraded"
+            if database != "ok" or schema_issues or scheduler.get("running") is False
+            else "ok"
+        ),
         "database": database,
+        "freshness": freshness,
+        "providers": providers,
         # Techo por consulta activo en ESTE proceso (A15): el de #8034 vive
         # solo en el compose (DB_STATEMENT_TIMEOUT_MS, defecto 60000 en el
         # backend HTTP) y un override en el .env de produccion lo dejaria a
