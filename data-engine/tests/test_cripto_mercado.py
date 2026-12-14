@@ -114,6 +114,8 @@ def test_ranking_por_volumen_usd_de_kraken():
     btc = out["items"][0]
     assert btc["precio_usd"] == 50266.2 and btc["precio_procedencia"] == "OFICIAL"
     assert btc["volumen_procedencia"] == "INFERIDO"
+    # Variacion hoy: ultimo (50266.2) vs apertura Kraken "o" (47293.8).
+    assert btc["variacion_pct"] == 6.285 and btc["variacion_procedencia"] == "INFERIDO"
     assert btc["precio_contraste_usd"] == 50271.47
     assert btc["divergencia_pct"] == 0.01 and btc["aviso"] is None
     assert out["status"] == "ok" and out["fuente"] == "Kraken" and out["contraste"] == "Coinbase Exchange"
