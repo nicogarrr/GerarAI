@@ -1,10 +1,13 @@
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
+import type { AlertInboxMeta } from '@/lib/alerts/inbox';
 import type { TriggeredAlertDelivery, UserAlertsResult } from '@/lib/actions/alerts.actions';
 
 export type AlertsOverviewData = {
     result: UserAlertsResult | null;
     telegramStatus: TelegramStatus | null;
     recent: TriggeredAlertDelivery[];
+    page?: AlertInboxMeta | null;
+    inboxError?: boolean;
 };
 
 /** Plazo de la lectura de la lista en /alerts. Sin él, con el motor

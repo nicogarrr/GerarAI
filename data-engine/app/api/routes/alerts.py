@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import case, desc, func, or_, select
+from sqlalchemy import desc, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,7 @@ from app.schemas import (
     ResearchAlertOut,
 )
 from app.services.alert_rule_service import AlertRuleService
+from app.services.alert_triage import SEVERITIES, is_open, triage
 
 logger = logging.getLogger(__name__)
 from app.services.company_resolver import resolve_company
@@ -489,15 +490,7 @@ def _triage_row(alert, company, event):
     )
 
 
-def _triaged(db, alerts, now):
-    """Representantes triados de `alerts` (dedup + severidad efectiva).
-
-    Las alertas de noticia ajena/clickbait se excluyen ANTES de contar o
-    paginar, con el mismo gate de relevancia del feed de noticias: el
-    badge y la lista ven el mismo universo.
-    """
-    from app.services.alert_triage import triage
-
+def _alert_relations(db, alerts):
     company_ids = {a.company_id for a in alerts if a.company_id is not None}
     companies = {
         c.id: c
@@ -510,8 +503,12 @@ def _triaged(db, alerts, now):
     events = {
         e.id: e for e in db.scalars(select(NewsEvent).where(NewsEvent.id.in_(news_ids)))
     } if news_ids else {}
+    return companies, events
+
+
+def _triage_rows(alerts, companies, events):
+    """Descartar noticias ajenas antes de contar y paginar."""
     rows = []
-    by_id = {}
     for alert in alerts:
         company = companies.get(alert.company_id)
         event = events.get((alert.metadata_ or {}).get("news_event_id"))
@@ -523,8 +520,7 @@ def _triaged(db, alerts, now):
             if _is_off_topic(event, company):
                 continue
         rows.append(_triage_row(alert, company, event))
-        by_id[alert.id] = alert
-    return triage(rows, now), by_id, companies, events
+    return rows
 
 
 # Estados que escribe ReviewAlertService (y el «open» de alta). Un filtro con
@@ -533,41 +529,123 @@ def _triaged(db, alerts, now):
 _ALERT_STATUSES = frozenset({"open", "acknowledged", "snoozed", "resolved"})
 
 
+class AlertInboxPageOut(BaseModel):
+    """Una página y el total de hechos de su misma lectura, antes del corte."""
+
+    items: list[ResearchAlertOut]
+    open_count: OpenAlertsCountOut
+    total: int
+    offset: int
+    limit: int
+    priority_only: bool
+
+
+def _visible_alerts(db, now, ticker=None, status=None, include_snoozed=False):
+    # Filtros de producto siempre antes de la proyección, también para la campana.
+    statement = select(ResearchAlert).where(
+        ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
+        or_(
+            ResearchAlert.metadata_["audience"].as_string().is_(None),
+            ResearchAlert.metadata_["audience"].as_string() != "internal_ops",
+        ),
+    )
+    if ticker:
+        # Mismo criterio de identidad que /rules: SAN.MC resuelve SAN.
+        company = resolve_company(db, ticker)
+        if not company:
+            raise HTTPException(status_code=404, detail="Company not found")
+        statement = statement.where(ResearchAlert.company_id == company.id)
+    if status and status not in _ALERT_STATUSES:
+        raise HTTPException(status_code=422, detail="Invalid alert status")
+    expired = (ResearchAlert.status == "snoozed") & (ResearchAlert.snoozed_until <= now)
+    if status == "open":
+        statement = statement.where(or_(ResearchAlert.status == "open", expired))
+    elif status == "snoozed":
+        statement = statement.where(
+            ResearchAlert.status == "snoozed",
+            or_(ResearchAlert.snoozed_until.is_(None), ResearchAlert.snoozed_until > now),
+        )
+    elif status:
+        statement = statement.where(ResearchAlert.status == status)
+    elif not include_snoozed:
+        statement = statement.where(or_(ResearchAlert.status != "snoozed", expired))
+    return statement
+
+
+def _alert_projection(db, statement, now):
+    """Triaje global, sin un límite arbitrario de filas crudas.
+
+    Las relaciones se leen en lotes, no por fila. En listas pequeñas se
+    reutilizan los objetos del único lote. Si hay más, no se retiene el
+    histórico ORM entero en memoria: solo filas ligeras para el triaje y
+    después se hidrata la página seleccionada.
+    """
+    rows = []
+    single_batch = None
+    batches = db.scalars(statement.execution_options(yield_per=1000)).partitions()
+    for index, batch in enumerate(batches):
+        companies, events = _alert_relations(db, batch)
+        rows.extend(_triage_rows(batch, companies, events))
+        single_batch = ({a.id: a for a in batch}, companies, events) if index == 0 else None
+    return triage(rows, now), single_batch
+
+
+def _open_counts(representatives, now):
+    counts = dict.fromkeys(SEVERITIES, 0)
+    for row in representatives:
+        if is_open(row, now):
+            counts[row.effective_severity] += 1
+    return OpenAlertsCountOut(open=sum(counts.values()), **counts)
+
+
+def _ordered_inbox(representatives, now, ticker):
+    # Mantener el orden estable del triaje dentro de cada banda. La
+    # diversidad por empresa nunca relega la cuarta alta tras una baja,
+    # y no depende del tamaño de página ni del offset solicitados.
+    bands = ([], [], [], [])
+    for row in representatives:
+        if is_open(row, now):
+            band = 0 if row.effective_severity in ("critical", "high") else 1
+        else:
+            band = {"acknowledged": 1, "snoozed": 2}.get(row.status, 3)
+        bands[band].append(row)
+    result = []
+    for band in bands:
+        per_company = {}
+        deferred = []
+        for row in band:
+            key = row.company_id if row.company_id is not None else row.alert_type
+            if not ticker and per_company.get(key, 0) >= 3:
+                deferred.append(row)
+            else:
+                result.append(row)
+                per_company[key] = per_company.get(key, 0) + 1
+        result.extend(deferred)
+    return result
+
+
 @router.get("/open-count", response_model=OpenAlertsCountOut)
 def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
-    """Conteo de la campana: abiertas TRIADAS por severidad efectiva.
+    """Abiertas por severidad efectiva antes de paginar la bandeja.
 
-    Mismo universo y misma proyección que el listado (sin tipos
-    operativos ni audiencia internal_ops; snooze caducado cuenta como
-    abierta): duplicados plegados, «critical» solo accionable con
-    titular/fuente/fecha y máximo una por empresa. Antes contaba la
-    severidad cruda guardada: 4.953 abiertas y 491 críticas sin titular
-    verificable (auditoría 2026-12-14), un badge increíble que además
-    no cuadraba con la lista. El escaneo lee solo las columnas del
-    triaje; shortcut: si las abiertas crecen a decenas de miles, mover
-    la proyección a SQL o cachear el conteo por tenant.
+    Un hecho por empresa y documento; sin operativas internas ni copias
+    resueltas. Los silencios caducados cuentan como abiertos.
     """
     now = datetime.now(UTC)
-    alerts = list(db.scalars(
-        select(ResearchAlert).where(
-            ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
-            or_(
-                ResearchAlert.metadata_["audience"].as_string().is_(None),
-                ResearchAlert.metadata_["audience"].as_string() != "internal_ops",
-            ),
-            or_(
-                ResearchAlert.status == "open",
-                (ResearchAlert.status == "snoozed")
-                & (ResearchAlert.snoozed_until.is_not(None))
-                & (ResearchAlert.snoozed_until <= now),
-            ),
-        ).limit(20000)
-    ).all())
-    representatives, _by_id, _companies, _events = _triaged(db, alerts, now)
-    counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
-    for row in representatives:
-        counts[row.effective_severity] += 1
-    return OpenAlertsCountOut(open=len(representatives), **counts)
+    statement = _visible_alerts(db, now, status="open")
+    representatives, _ = _alert_projection(db, statement, now)
+    return _open_counts(representatives, now)
+
+
+@router.get("/inbox", response_model=AlertInboxPageOut)
+def alert_inbox(
+    limit: Annotated[int, Query(ge=1, le=100)] = 15,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    priority_only: bool = True,
+    db: Session = Depends(get_db),
+) -> AlertInboxPageOut:
+    """Bandeja de alertas con totales anteriores al corte y a la vista de prioridad."""
+    return _inbox_page(db, limit=limit, offset=offset, priority_only=priority_only)
 
 
 @router.get("", response_model=list[ResearchAlertOut])
@@ -578,116 +656,35 @@ def list_alerts(
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
 ) -> list[ResearchAlertOut]:
-    # Diagnostico (ALERTS_TIMING=1): desglose por tramos. Perfil local
-    # 2026-10-31 con volumen de prod (100 alertas): handler ~17,6 ms sin
-    # tramo dominante; prod p50 263 ms. Coste con flag apagado: 7
-    # time.monotonic() (~1 us). Los marcos no cambian ninguna consulta.
-    # El join de compania del 31-oct se revirtio el mismo dia: el A/B del
-    # piloto lo midio peor (~4-10 %). companies_ms vuelve a ser una consulta.
+    # Se conserva el contrato de lista de Inicio y otros consumidores.
+    return _inbox_page(
+        db, limit=limit, ticker=ticker, status=status, include_snoozed=include_snoozed,
+    ).items
+
+
+def _inbox_page(db, *, limit, offset=0, priority_only=False, ticker=None, status=None, include_snoozed=False):
     _t0 = time.monotonic()
     now = datetime.now(UTC)
-    # Product feed is not an operations console. Filter BEFORE limit so an
-    # operational alert cannot consume a user-visible slot. Keep stored rows.
-    # Legacy TypeSafe incidents predate the explicit audience marker.
-    # La compañía va en una consulta IN aparte, NO en el join del listado:
-    # el A/B del 31-oct sobre restore PG midio el outerjoin 1:1 como
-    # regresion (p50 25,4 -> 27,9/26,3 ms, ~4-10 % peor) y la consulta IN
-    # separada como la forma rapida. Solo lo que mide mejor se queda.
-    statement = select(ResearchAlert).where(
-        ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
-        or_(
-            ResearchAlert.metadata_["audience"].as_string().is_(None),
-            ResearchAlert.metadata_["audience"].as_string() != "internal_ops",
-        ),
-    )
-    if ticker:
-        # F313: mismo criterio de identidad que /api/alerts/rules (que sí
-        # usa resolve_company): el alias europeo SAN.MC resuelve SAN; el
-        # match literal devolvía 404 para la misma entidad.
-        company = resolve_company(db, ticker)
-        if not company:
-            raise HTTPException(status_code=404, detail="Company not found")
-        statement = statement.where(ResearchAlert.company_id == company.id)
-    if status:
-        if status not in _ALERT_STATUSES:
-            raise HTTPException(status_code=422, detail="Invalid alert status")
-        statement = statement.where(ResearchAlert.status == status)
-    elif not include_snoozed:
-        # Solo REAPARECEN las alertas cuyo snooze ya caduco: un snooze sin
-        # fecha es indefinido (silenciar = ocultar) y uno con fecha futura
-        # sigue activo; ambos quedan fuera salvo include_snoozed=True.
-        # (`snoozed_until <= now` con NULL evalua a NULL -> excluida, que es
-        # exactamente la semantica de snooze indefinido.)
-        statement = statement.where(
-            or_(
-                ResearchAlert.status != "snoozed",
-                ResearchAlert.snoozed_until <= now,
-            )
-        )
-    # Priorizacion (749 alertas, navegador 2026-12-12): con limite 100 y
-    # orden solo por recencia, una critica abierta de ayer quedaba fuera
-    # tras 100 avisos menores de hoy. Primero lo accionable (abierta >
-    # reconocida > snoozed > resuelta), luego severidad, luego el ultimo
-    # disparo real. Filas antiguas sin last_triggered_at caen a created_at.
-    # Accionables (abierta o reconocida) primero y, entre ellas, manda la
-    # severidad: una alta reconocida no queda tras una baja abierta solo
-    # por el estado. Silenciadas y resueltas, al final.
-    status_rank = case(
-        (ResearchAlert.status.in_(("open", "acknowledged")), 0),
-        (ResearchAlert.status == "snoozed", 1),
-        else_=2,
-    )
-    severity_rank = case(
-        (ResearchAlert.severity == "critical", 0),
-        (ResearchAlert.severity == "high", 1),
-        (ResearchAlert.severity == "medium", 2),
-        (ResearchAlert.severity == "low", 3),
-        else_=4,
-    )
-    # Triaje antes de paginar (auditoría 2026-12-14): se escanea un
-    # margen amplio, se pliegan duplicados del mismo hecho, se recalcula
-    # la severidad efectiva (crítica solo accionable con evidencia) y
-    # recién entonces se corta a `limit`. Con el corte en SQL, 100
-    # copias/ruido ocupaban la página y el badge contaba otra cosa.
-    scan_limit = min(2000, max(limit * 20, 200))
-    scanned = list(
-        db.scalars(
-            statement.order_by(
-                status_rank,
-                severity_rank,
-                desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
-                desc(ResearchAlert.id),
-            ).limit(scan_limit)
-        ).all()
-    )
-    representatives, _by_id, companies, news_events = _triaged(db, scanned, now)
-    _sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-    representatives.sort(key=lambda row: (
-        0 if row.status in ("open", "acknowledged") else 1 if row.status == "snoozed" else 2,
-        _sev_rank[row.effective_severity],
-    ))
-    # Máximo creíble visible: sin filtro por empresa, una sola empresa no
-    # copa la página (3 por empresa en primera pasada; si sobran huecos
-    # se rellena con el resto en su orden de triaje).
-    selected_rows = []
-    if ticker:
-        selected_rows = representatives[:limit]
-    else:
-        per_company: dict[object, int] = {}
-        deferred = []
-        for row in representatives:
-            company_key = row.company_id if row.company_id is not None else row.alert_type
-            if per_company.get(company_key, 0) >= 3:
-                deferred.append(row)
-                continue
-            per_company[company_key] = per_company.get(company_key, 0) + 1
-            selected_rows.append(row)
-            if len(selected_rows) >= limit:
-                break
-        if len(selected_rows) < limit:
-            selected_rows.extend(deferred[: limit - len(selected_rows)])
+    statement = _visible_alerts(db, now, ticker, status, include_snoozed)
+    representatives, single_batch = _alert_projection(db, statement, now)
+    open_count = _open_counts(representatives, now)
+    ordered = _ordered_inbox(representatives, now, ticker)
+    total = len(ordered)
+    priority = open_count.critical + open_count.high
+    # Si ya no quedan pendientes, mantener accesible el historial.
+    priority_only = priority_only and priority > 0
+    size = priority if priority_only else total
+    if offset >= size:
+        offset = ((size - 1) // limit) * limit if size else 0
+    selected_rows = ordered[offset:min(offset + limit, size)]
     triage_by_id = {row.id: row for row in selected_rows}
-    alerts = [_by_id[row.id] for row in selected_rows]
+    if single_batch is None:
+        selected = db.scalars(statement.where(ResearchAlert.id.in_(triage_by_id.keys()))).all() if selected_rows else []
+        by_id = {a.id: a for a in selected}
+        companies, news_events = _alert_relations(db, selected)
+    else:
+        by_id, companies, news_events = single_batch
+    alerts = [by_id[row.id] for row in selected_rows if row.id in by_id]
     # Un GET no escribe. Antes el handler reabria las alertas cuyo snooze habia
     # caducado y hacia commit, lo que hacia la operacion no idempotente (dos
     # GET seguidos no dan el mismo resultado), rompia cualquier cache HTTP de la
@@ -806,7 +803,10 @@ def list_alerts(
             (_t6 - _t0) * 1000,
             len(alerts), len(companies), len(news_events), len(delivery_rows),
         )
-    return result
+    return AlertInboxPageOut(
+        items=result, open_count=open_count, total=total,
+        offset=offset, limit=limit, priority_only=priority_only,
+    )
 
 
 @router.get("/{alert_id}/analysis", response_model=AlertAnalysisReadOut,

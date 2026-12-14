@@ -7,13 +7,15 @@ const api = vi.hoisted(() => ({
     getUserAlertsResult: vi.fn(),
     getTelegramStatus: vi.fn(),
     getRecentTriggeredAlerts: vi.fn(),
+    fetchAlertInbox: vi.fn(),
     actOnTriggeredAlert: vi.fn(),
     getAlertAnalysis: vi.fn(),
     getAlertTickerQuote: vi.fn(),
 }));
-const state = vi.hoisted(() => ({ query: '' }));
+const state = vi.hoisted(() => ({ query: '', page: null as AlertInboxMeta | null }));
 
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query), usePathname: () => '/alerts' }));
+vi.mock('@/lib/alerts/alerts-inbox-fetch', () => ({ fetchAlertInbox: api.fetchAlertInbox }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
 vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
@@ -26,7 +28,7 @@ vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
             telegram.getTelegramStatus().catch(() => null),
             alerts.getRecentTriggeredAlerts(10).catch(() => []),
         ]);
-        return { result, telegramStatus, recent };
+        return { result, telegramStatus, recent, page: state.page };
     },
 }));
 vi.mock('@/lib/actions/research.actions', () => ({ reviewResearchExpectations: vi.fn() }));
@@ -66,6 +68,8 @@ vi.mock('@/components/research/ExternalNewsHeadline', () => ({
 }));
 
 import AlertsManager from '@/components/alerts/AlertsManager';
+import HeaderAlertsLink from '@/components/layout/HeaderAlertsLink';
+import type { AlertInboxMeta } from '@/lib/alerts/inbox';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 
 const triggeredItem: TriggeredAlertDelivery = {
@@ -90,6 +94,8 @@ const triggeredItem: TriggeredAlertDelivery = {
 beforeEach(() => {
     vi.clearAllMocks();
     state.query = '';
+    state.page = null;
+    api.fetchAlertInbox.mockReset();
     api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [] });
     api.getTelegramStatus.mockResolvedValue(null);
     api.getRecentTriggeredAlerts.mockResolvedValue([triggeredItem]);
@@ -129,6 +135,81 @@ beforeEach(() => {
 });
 
 describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () => {
+    const metadata = (high: number, offset = 0, priorityOnly = true): AlertInboxMeta => ({
+        openCount: { open: high + 1, high, critical: 0, medium: 1, low: 0, info: 0 },
+        offset, limit: 15, total: high + 3, priorityOnly,
+    });
+    const batch = (start: number, length: number) => Array.from({ length }, (_, i) => ({
+        ...triggeredItem, id: start + i, ticker: `FIX${start + i}`,
+    }));
+
+    it('mantiene campana y resumen global al paginar y cambiar el filtro sin releer canales', async () => {
+        state.page = metadata(33);
+        api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 15));
+        api.fetchAlertInbox
+            .mockResolvedValueOnce({ recent: batch(16, 15), page: metadata(33, 15) })
+            .mockResolvedValueOnce({ recent: batch(31, 3), page: metadata(33, 30) })
+            .mockResolvedValueOnce({ recent: batch(1, 15), page: metadata(33, 0, false) });
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('33');
+        expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Abiertas: 34 · Alta ×33 · Media ×1');
+        expect(screen.getByRole('button', { name: '33 por revisar' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByText('1–15 de 33')).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Página anterior de alertas' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de alertas' }));
+        expect(await screen.findByText('16–30 de 33')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de alertas' }));
+        expect(await screen.findByText('31–33 de 33')).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Página siguiente de alertas' })).toBeDisabled();
+        expect(screen.getAllByRole('button', { name: 'Reconocer' })).toHaveLength(3);
+        expect(screen.getByTestId('alerts-badge')).toHaveTextContent('33');
+        fireEvent.click(screen.getByRole('button', { name: 'Todas (36)' }));
+        expect(await screen.findByText('1–15 de 36')).toBeVisible();
+        expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [30, true], [0, false]]);
+        expect(api.getTelegramStatus).toHaveBeenCalledTimes(1);
+        expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
+    });
+
+    it('un silencio caducado ya proyectado abierto admite triaje y la última alta solo sale al cerrarse el hecho', async () => {
+        state.page = metadata(1);
+        // Contrato del GET: el silencio caducado sale abierto sin cambiar su fila.
+        const expired = { ...triggeredItem, title: 'Expiró el silencio', status: 'open', groupedCount: 1 };
+        api.getRecentTriggeredAlerts.mockResolvedValue([expired]);
+        api.fetchAlertInbox
+            .mockResolvedValueOnce({ page: metadata(1), recent: [{ ...triggeredItem, id: 101, ticker: 'REST' }] })
+            .mockResolvedValueOnce({
+                page: metadata(0, 0, false),
+                recent: [{ ...triggeredItem, status: 'acknowledged', severity: 'medium' }],
+            });
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('1');
+        fireEvent.click(screen.getByRole('button', { name: 'Reconocer' }));
+        expect(await screen.findByRole('heading', { name: 'REST Alta ×1' })).toBeInTheDocument();
+        expect(screen.getByTestId('alerts-badge')).toHaveTextContent('1');
+        fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+        await waitFor(() => expect(screen.queryByTestId('alerts-badge')).toBeNull());
+        expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge'], [101, 'resolve']]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+    });
+
+    it('un fallo de paginación conserva el último dato y permite reintentar sin accionar', async () => {
+        state.page = metadata(16);
+        api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 15));
+        api.fetchAlertInbox.mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce({ page: metadata(16, 15), recent: batch(16, 1) });
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+        fireEvent.click(await screen.findByRole('button', { name: 'Página siguiente de alertas' }));
+        const notice = await screen.findByText('No se ha podido actualizar la bandeja.');
+        expect(screen.getByTestId('alerts-badge')).toHaveTextContent('16');
+        expect(screen.getByText('1–15 de 16')).toBeVisible();
+        fireEvent.click(within(notice).getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(notice).not.toBeInTheDocument());
+        expect(screen.getByText('16–16 de 16')).toBeVisible();
+        expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [15, true]]);
+        expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
+    });
+
     it('un dominio sin titular no cuenta como crítica; el detalle conserva el grado declarado', async () => {
         api.getRecentTriggeredAlerts.mockResolvedValue([{
             ...triggeredItem, alert_type: 'news_material_update', severity: 'critical',
