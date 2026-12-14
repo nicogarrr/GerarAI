@@ -11,10 +11,13 @@ que devuelven ``None`` sin clave.
 from __future__ import annotations
 
 import csv
+import math
 import os
 import time
+from datetime import date, datetime
 from io import StringIO
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -213,16 +216,23 @@ async def fetch_observations(
                 response = await owned.get(f"{FREDClient.base_url}/series/observations", params=params)
         response.raise_for_status()
         data = response.json()
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("observations"), list)
+        or ("series_id" in data and data["series_id"] != series_id)
+    ):
+        registry.record_failure(REGISTRY_KEY, "respuesta sin observaciones verificables")
+        return None
     registry.record_success(REGISTRY_KEY, (time.perf_counter() - started) * 1000)
-    data.setdefault("series_id", series_id)
-    return data
+    return {**data, "series_id": series_id}
 
 
 async def latest_observation(
     indicator: str,
     client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any] | None:
-    """Ultima observacion {series_id, date, value} o ``None`` sin clave/datos."""
+    """Última observación no futura; el corte limita fechas, no revisiones ALFRED."""
+    cutoff = datetime.now(ZoneInfo("America/New_York")).date()
     try:
         data = await fetch_observations(indicator, limit=12, client=client)
     except ValueError:
@@ -232,16 +242,26 @@ async def latest_observation(
     if not data:
         return None
     series_id = data.get("series_id", resolve_series_id(indicator))
-    points = [
-        o
-        for o in (data.get("observations") or [])
-        if isinstance(o, dict) and o.get("value") not in (".", None, "")
-    ]
+    points: dict[str, set[float]] = {}
+    for row in data["observations"]:
+        if not isinstance(row, dict):
+            continue
+        day = row.get("date")
+        raw = row.get("value")
+        if not isinstance(day, str) or isinstance(raw, bool):
+            continue
+        try:
+            observation_day = date.fromisoformat(day)
+            if observation_day.isoformat() != day or observation_day > cutoff:
+                continue
+            value = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(value):
+            points.setdefault(day, set()).add(value)
     if not points:
         return None
-    last = points[0]
-    try:
-        value: Any = float(last["value"])
-    except (KeyError, TypeError, ValueError):
-        value = last.get("value")
-    return {"series_id": series_id, "date": last.get("date"), "value": value}
+    day = max(points)
+    if len(points[day]) != 1:
+        return None
+    return {"series_id": series_id, "date": day, "value": next(iter(points[day]))}
