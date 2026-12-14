@@ -110,6 +110,10 @@ def test_confidence_is_bounded_and_capped_when_fair_value_is_stale():
     rec_np = build_recommendation(_full_inputs(fair_value=non_pub))
     assert rec_np.confidence <= 0.5
     assert any("no es publicable" in r for r in rec_np.risks)
+    # No publicable: ni potencial publicado ni 35/35 de valoración.
+    assert rec_np.upside_pct is None
+    assert rec_np.score_components["valoracion"] == 0
+    assert not any("Potencial frente al valor justo" in w for w in rec_np.why)
 
 
 def test_price_above_fair_value_is_not_a_priority_and_names_the_risk():

@@ -111,16 +111,18 @@ describe('fairValueReading (valor justo por fila)', () => {
         expect(r.value).toBe(125);
         expect(r.margin).toBeCloseTo(0.2);
     });
-    it('orientativo: cifra real etiquetada inferida, no «sin valoración»', () => {
+    it('orientativo: cifra etiquetada inferida, sin margen decisorio', () => {
         const r = fairValueReading({ ...base, fair_value: 80, fair_value_publishable: false, fair_value_source: 'motor_orientativo' }, 100, 'USD');
         expect(r.kind).toBe('indicative');
         expect(r.value).toBe(80);
-        expect(r.margin).toBeCloseTo(-0.25);
+        expect(r.margin).toBeNull();
+        expect(r.extreme).toBe(false);
     });
     it('fuera de banda 0,2x-5x o divisa distinta: cifra sin margen imposible', () => {
         const extreme = fairValueReading({ ...base, fair_value: 2700, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
         expect(extreme.value).toBe(2700);
         expect(extreme.margin).toBeNull();
+        expect(extreme.extreme).toBe(true);
         const fx = fairValueReading({ ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'EUR');
         expect(fx.margin).toBeNull();
     });

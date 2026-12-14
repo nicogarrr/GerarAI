@@ -291,6 +291,12 @@ class RecommendationInputs:
         price = self.comparable_price
         if self.fair_value is None or price is None or price <= 0:
             return None
+        # No publicable = sin potencial ni puntos de valoración: un
+        # 35/35 junto a «valor justo no publicable» se leía como decisión
+        # (auditoría 15-dic-2026). La cifra orientativa se declara en
+        # risks; el porcentaje derivado no se publica.
+        if self.fair_value.get("publishable") is False:
+            return None
         value = self.fair_value.get("value")
         if value is None or not fair_value_plausible(value, price):
             return None

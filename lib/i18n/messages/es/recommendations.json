@@ -53,7 +53,8 @@
     "viewCompany": "Ver ficha",
     "viewThesis": "Ver tesis",
     "vsFairValue": "potencial frente al valor justo",
-    "scoreLabel": "Puntuación {score}/{max}"
+    "scoreLabel": "Puntuación {score}/{max}",
+    "valuationNotPublishable": "sin publicar"
   },
   "scoreBlocks": {
     "analistas": "Analistas",

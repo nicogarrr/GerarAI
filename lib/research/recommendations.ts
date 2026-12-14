@@ -45,7 +45,7 @@ export interface Recommendation {
    * la confianza puede estar por debajo sin que el techo «muerda».
    */
   confidence_cap?: number | null;
-  confidence_cap_reason?: 'stale_fair_value' | 'not_publishable' | null;
+  confidence_cap_reason?: 'stale_fair_value' | 'not_publishable' | 'fair_value_not_plausible' | null;
   upside_pct: number | null;
   fair_value: {
     value: number | null;
@@ -85,7 +85,11 @@ export function rankingItem(rec: Recommendation) {
     ticker, verdict, verdict_label, score, score_max, confidence, score_components,
     confidence_blocks_present, confidence_blocks_total, confidence_cap, confidence_cap_reason, upside_pct, what,
     missing_data: rec.missing_data.slice(0, 1),
-    fair_value: rec.fair_value ? { thesis_version: rec.fair_value.thesis_version } : null,
+    // publishable viaja a la vista: sin él el ranking pintaba potencial
+    // y 35/35 de valoración junto a «no publicable» sin poder saberlo.
+    fair_value: rec.fair_value
+      ? { thesis_version: rec.fair_value.thesis_version, publishable: rec.fair_value.publishable }
+      : null,
   };
 }
 

@@ -138,7 +138,7 @@ export function FairValueCard({
       ) : null}
       {marginComparable && margin === null ? (
         <p className="mt-1 text-sm leading-6 text-gray-400" data-testid="fair-value-margin-out-of-band">
-          {t('researchShared.valuationSummary.marginOutOfBand')}
+          {t(reading.publishable ? 'researchShared.valuationSummary.marginOutOfBand' : 'researchShared.valuationSummary.marginNotPublishable')}
         </p>
       ) : null}
       {margin !== null && livePrice !== null ? (

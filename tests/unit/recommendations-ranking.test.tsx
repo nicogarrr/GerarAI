@@ -141,3 +141,23 @@ describe('ranking paginado en memoria', () => {
     expect(row.fair_value).toEqual({ thesis_version: 3 });
   });
 });
+
+describe('valor justo no publicable (coherencia 15-dic-2026)', () => {
+  it('sin potencial, sin 35/35 y tras lo publicable aunque puntúe más', () => {
+    const indicative = rankingItem({
+      ...fixture, ticker: 'ORIE', score: 95, upside_pct: 0.9,
+      confidence_cap: 0.5, confidence_cap_reason: 'not_publishable',
+      fair_value: { ...fixture.fair_value!, publishable: false, stale: false },
+    });
+    const publishable = rankingItem({ ...fixture, ticker: 'PUBL', score: 40 });
+    render(<RecommendationsRanking items={[indicative, publishable]} origins={{}} />);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveAttribute('data-testid', 'recommendation-PUBL');
+    const text = squash(screen.getByTestId('recommendation-ORIE').textContent ?? '');
+    expect(text).not.toContain('35/35');
+    expect(text).not.toContain('+90');
+    expect(text).toContain('Valoración sin publicar');
+    // Puntuación decisoria: 95 - 35 de valoración no publicable.
+    expect(text).toContain('Puntuación 60/100');
+  });
+});

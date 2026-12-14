@@ -106,7 +106,10 @@ const esNum = (n: number) => new Intl.NumberFormat('es-ES', { maximumFractionDig
  *
  * Escalas de categoria (0-100, deterministas, documentadas):
  *  - profitability: quality_moat_score_v2 es un recuento de criterios (0-8): se escala a 0-100 (moatChecksToScore).
- *  - value: 50 + (cfroi_approx - wacc) * 500 (spread +10% -> 100, -10% -> 0).
+ *  - value: 50 + 50*tanh((cfroi_approx - wacc) / 0,10): spread +5pp -> 73,
+ *    +10pp -> 88, +20pp -> 96. La escala lineal anterior saturaba a 100
+ *    con spread >= +10pp y casi todo el top salía «Valor 100» sin
+ *    discriminar (auditoría 15-dic-2026); tanh nunca llega a 0/100.
  *    La UI lo etiqueta «Spread CFROI-WACC»: mide rentabilidad del capital menos su coste,
  *    no valoracion por multiplos. Los factores observacionales (factors-v0) no entran aqui.
  *  - growth: 50 + revenue_cagr * 250 (+20% anual -> 100, -20% -> 0).
@@ -143,7 +146,7 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
 
   const profitability = moat !== null ? clamp(moatChecksToScore(moat)) : 50;
   if (moat === null) facts['moat_neutral_sin_datos'] = 'si';
-  const value = cfroi !== null && wacc !== null ? clamp(round1(50 + (cfroi - wacc) * 500)) : 50;
+  const value = cfroi !== null && wacc !== null ? clamp(round1(50 + 50 * Math.tanh((cfroi - wacc) / 0.1))) : 50;
   if (cfroi === null || wacc === null) facts['valoracion_neutral_sin_datos'] = 'si';
   const growth = cagr !== null ? clamp(round1(50 + cagr * 250)) : 50;
   if (cagr === null) facts['crecimiento_neutral_sin_datos'] = 'si';

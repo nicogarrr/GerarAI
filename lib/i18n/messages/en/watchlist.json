@@ -39,7 +39,8 @@
       "indicative": "inferred · indicative engine",
       "fromThesis": "published thesis",
       "fromEngine": "valuation engine",
-      "none": "No fair value: no published thesis and no engine valuation with enough data."
+      "none": "No fair value: no published thesis and no engine valuation with enough data.",
+      "extreme": "outside the 0.2x–5x band: guidance only, no margin"
     },
     "earningsUnavailable": "Earnings calendar unavailable right now.",
     "earningsPartial": "Earnings calendar incomplete: some dates may be missing.",

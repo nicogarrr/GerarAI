@@ -1023,9 +1023,10 @@ export default async function WatchlistPage({
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
                                             const reading = fairValueReading(monitored.monitor, monitored.price, monitored.currency);
                                             const bounded = reading.margin === null ? null : boundedSafetyMargin(reading.margin);
-                                            const sourceText = reading.kind === 'indicative'
+                                            const sourceText = (reading.extreme ? `${t('watchlist.page.fairValue.extreme')} · ` : '')
+                                                + (reading.kind === 'indicative'
                                                 ? t('watchlist.page.fairValue.indicative')
-                                                : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine');
+                                                : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine'));
                                             const detail = [reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
                                             return <TableCell data-testid="watchlist-fair-value" className="block font-mono text-base text-gray-100 xl:table-cell xl:text-right" title={detail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span>
