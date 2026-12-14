@@ -202,6 +202,8 @@ export interface InsiderFeedResult {
         filings_total: number;
         filings_with_transactions: number;
         filings_pending: number;
+        /** Copias de la misma operación retiradas antes de sumar (totales = filas deduplicadas). */
+        duplicates_removed?: number;
     };
     /** Operaciones con fecha futura excluidas del feed (se declaran, no se suman). */
     excluded_future_rows?: number;
@@ -258,6 +260,8 @@ export interface InsiderOperationsCompany {
     excluded_codes: number;
     excluded_derivative: number;
     rows_without_date: number;
+    /** Copias de la misma operación retiradas antes de agregar. */
+    duplicates_removed?: number;
 }
 
 export interface InsiderOperationsResult {
