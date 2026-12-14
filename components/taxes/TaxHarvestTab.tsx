@@ -59,7 +59,7 @@ export default function TaxHarvestTab({ year }: { year: number }) {
 
     if (state.status === 'error') {
         return (
-            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-300">
                 <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1">{t('taxes.harvest.loadError')}</span>
                 <Button size="sm" variant="outline" onClick={() => void load(false)}>
