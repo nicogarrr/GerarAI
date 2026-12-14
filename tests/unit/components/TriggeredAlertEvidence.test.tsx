@@ -53,3 +53,8 @@ it('sin anomalía (movimiento normal) no añade ruido', () => {
     render(<TriggeredAlertEvidence item={{ ...item, anomaly: null }} t={createTranslator('es')} locale="es" />);
     expect(screen.queryByTestId('alert-anomaly')).toBeNull();
 });
+
+it('declara las copias del mismo hecho agrupadas por el triaje', () => {
+    render(<TriggeredAlertEvidence item={{ ...item, groupedCount: 2 }} t={createTranslator('es')} locale="es" />);
+    expect(screen.getByTestId('alert-grouped-copies')).toHaveTextContent('3 copias del mismo hecho, agrupadas');
+});
