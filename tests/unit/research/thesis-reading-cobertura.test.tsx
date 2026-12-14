@@ -7,7 +7,7 @@ import ThesisReadingPage, { generateMetadata } from '@/app/(root)/research/[tick
 // Fixtures de opcionales de la variante publicada (auditoría de cobertura
 // 30-nov-2026): tras borrar la variante provisional inalcanzable, el gate de
 // branches exige cubrir los lados opcionales del documento publicado.
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/research.actions', () => ({ getResearchCompanySnapshot: vi.fn(), getResearchThesisWorkspace: vi.fn() }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: vi.fn() }));
 vi.mock('@/lib/public-fonts-editorial', () => ({ publicEditorial: { variable: '' } }));
