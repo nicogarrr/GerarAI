@@ -17,6 +17,30 @@ export function markOnboardingComplete(storage: StorageLike, userId: string): vo
     storage.setItem(onboardingCompleteKey(userId), '1');
 }
 
+/**
+ * Pasos verificables en el servidor (watchlist, tesis y posición/alerta).
+ * El cuarto paso, el brief, solo se comprobaba con las fichas abiertas en
+ * ESTE navegador: un usuario ya dado de alta que entraba desde otro
+ * navegador o dispositivo veía «Primeros pasos» atascado en 3 de 4 para
+ * siempre (falso onboarding), aunque su cuenta ya tuviera watchlist, tesis
+ * y cartera. Una tesis guardada prueba que ya pasó por la ficha, así que
+ * con los pasos de servidor completos el alta está hecha sin depender del
+ * almacenamiento local. null = lectura aún no resuelta o fallida: no se
+ * afirma nada.
+ */
+export function serverOnboardingComplete(input: {
+    watchlistCount: number | null;
+    holdingCount: number | null;
+    alertCount: number | null;
+    thesisCount: number | null;
+}): boolean {
+    const { watchlistCount, holdingCount, alertCount, thesisCount } = input;
+    if (watchlistCount === null || holdingCount === null || alertCount === null || thesisCount === null) {
+        return false;
+    }
+    return watchlistCount >= 2 && thesisCount > 0 && (holdingCount > 0 || alertCount > 0);
+}
+
 /** Vuelta atrás desde Ayuda: «/inicio?primeros-pasos=1» vuelve a mostrar la
  *  tarjeta aunque se hubiera ocultado o completado (mismo patrón que el
  *  tour, ?tour=1). Ayuda es pública y no conoce al usuario: quien consume
