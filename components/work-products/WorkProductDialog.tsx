@@ -157,7 +157,7 @@ export default function WorkProductDialog() {
                     />
                 </div>
 
-                {error ? <p id="wp-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
+                {error ? <p id="wp-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-gray-400">{error}</p> : null}
                 {/* QA /research: el texto no puede desaparecer mientras
                     genera (quedaba una barra teal vacía): el primario y la
                     etiqueta siempre presentes junto al spinner. */}
