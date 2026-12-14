@@ -22,6 +22,15 @@ export type EngineScreenRow = {
    *  criterio más antiguo, no solo la del más reciente. */
   oldest_data_at?: string | null;
   missing_fields: string[];
+  /** Puntuación transversal 0-100 (P9): percentil orientado por criterio
+   *  sobre el universo evaluado, sin imputar ausencias. `score_0_100` es
+   *  null si puntúan menos de la mitad de los criterios orientables. */
+  pro_score?: {
+    score_0_100: number | null;
+    coverage: number;
+    scored_criteria: number;
+    total_criteria: number;
+  } | null;
 };
 
 /** Fila de una pantalla guardada: la del motor más el detalle por criterio. */
