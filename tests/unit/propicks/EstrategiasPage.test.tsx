@@ -31,6 +31,10 @@ describe('Estrategia sin veredictos', () => {
         });
         expect(card).toHaveTextContent(/datos listos.*sin veredicto/i);
         expect(card).toHaveTextContent(/1\.753 sesiones comunes.*10 dic 2019.*11 dic 2026/);
+        // Qué falta, cuándo y frescura: sin inventar veredicto ni fecha.
+        expect(card).toHaveTextContent(/Falta ejecutar la auditoría con pre-registro/);
+        expect(card).toHaveTextContent(/no hay una corrida programada/);
+        expect(card).toHaveTextContent(/Última sesión común: 11 dic 2026/);
         expect(card).not.toHaveTextContent(/comprobaciones|fallos/i);
     });
 
