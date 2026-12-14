@@ -56,7 +56,7 @@ describe('texto legible en /portfolio: nada de lectura por debajo de 12 px', () 
     it('PortfolioDividends: notas de bruto a text-xs', () => {
         const s = src('components/portfolio/PortfolioDividends.tsx');
         expect(s).not.toContain('text-[10px]');
-        expect(s.match(/block text-xs text-amber-400\/90/g)?.length).toBeGreaterThanOrEqual(2);
+        expect(s.match(/block text-xs text-gray-500\/90/g)?.length).toBeGreaterThanOrEqual(2);
     });
 
     it('PortfolioScores: etiqueta sin datos a text-xs', () => {
