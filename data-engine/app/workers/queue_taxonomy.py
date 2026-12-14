@@ -131,6 +131,7 @@ ACTOR_CLASS: dict[str, str] = {
     "refresh_valuation_metrics": CALCULO,
     "review_theses": CALCULO,
     "backfill_watchlist_theses": CALCULO,  # solo encola tesis (la genera generate_thesis_job)
+    "sweep_tracked_valuations": CALCULO,  # valoración determinista cartera/watchlist, sin LLM
     "precompute_research": CALCULO,  # cola de precálculo tras flag: solo encola review_theses por ticker
     "run_daily_research": CALCULO,
     "run_propicks_funnel": CALCULO,
