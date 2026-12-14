@@ -11,7 +11,7 @@ import pytest
 from app.services import strategy_lab_battery as b
 from app.services import strategy_lab_engine as engine
 from app.services.strategy_lab_overfitting import expected_max_sharpe
-from app.services.strategy_lab_validation import annual_sharpe
+from app.services.strategy_lab_validation import GAP_WARN, annual_sharpe
 from app.services.technical_indicators import macd, rsi
 
 SMALL = {"train": 300, "test": 150, "holdout": 150}
@@ -225,7 +225,7 @@ class TestBattery:
 
     def test_estructura_y_contador_global(self):
         out = self.run()
-        assert out["metodo"] == "bateria_walk_forward_dsr_v1"
+        assert out["metodo"] == "bateria_walk_forward_dsr_v2"
         assert [r["senal"] for r in out["senales"]] == list(b.SIGNALS)
         assert out["pruebas_totales"] == sum(r["walk_forward"]["pruebas"] for r in out["senales"])
         assert out["supuestos"] == {"comision_bps": 5.0, "slippage_bps": 5.0, "version": engine.CostAssumptions().version,
@@ -269,29 +269,42 @@ class TestBattery:
         assert alone["varianza_sharpes"] == pytest.approx(svar(members["momentum"]))
         assert both["senales"][0]["dsr"]["varianza_sharpes"] != pytest.approx(alone["varianza_sharpes"])
 
-    def test_tramos_sin_sharpe_de_test_no_entran_en_oos_ni_miembros(self, monkeypatch):
+    def test_los_tramos_incluidos_no_dependen_del_sharpe(self, monkeypatch):
+        # La mascara de inclusion es explicita (el tramo entro al OOS, motivo None), no que su
+        # Sharpe de test este definido: un tramo plano (sharpe_test None) conserva sus fechas
+        # para OOS, DSR y benchmark; un tramo sin ganador (motivo declarado) queda fuera.
         cal, matrix = engine.build_matrix({**self.prices, b.BENCH: self.bench})
         full = b._measure_signal("rebalance", cal, matrix, 0.001, 300, 150, 150)
         n = full["sesiones_serie"]
         calls = {}
+        p0 = b.GRIDS["rebalance"][0]
 
         def fake(grid, evaluate, explore, *, train, test):
             calls["explore"] = explore
-            return {"ventanas": [{"test": [10, 60], "sharpe_test": 1.0}, {"test": [60, 100], "sharpe_test": None},
-                                 {"test": [100, 140], "sharpe_test": 0.5}],
-                    "n_ventanas": 3, "pruebas": 7, "oos_retornos": [0.001] * 90}
+            return {"ventanas": [{"test": [10, 60], "parametros": dict(p0), "sharpe_test": 1.0, "motivo": None},
+                                 {"test": [60, 100], "parametros": dict(p0), "sharpe_test": None, "motivo": None},
+                                 {"test": [100, 140], "parametros": None, "sharpe_test": None,
+                                  "motivo": "ningun parametro con Sharpe calculable en el train"}],
+                    "n_ventanas": 3, "pruebas": 7, "sharpe_is": 1.0, "oos_retornos": [0.001] * 90,
+                    "avisos": []}
 
         monkeypatch.setattr(b, "walk_forward", fake)
         row = b._measure_signal("rebalance", cal, matrix, 0.001, 300, 150, 150)
         common = len(cal) - 1 - n
         assert calls["explore"] == n - 150
-        assert row["_oos_idx"] == [common + 1 + k for k in list(range(10, 60)) + list(range(100, 140))]
+        # Rango contiguo: del primer tramo incluido (10) al final de la ultima ventana (140); el
+        # tramo saltado [100, 140) deja el capital expuesto y sus dias CUENTAN.
+        assert row["_oos_idx"] == [common + 1 + k for k in range(10, 140)]
+        assert len(row["_oos"]) == len(row["_oos_idx"]) == 130
+        assert any("1 tramo(s) sin seleccion valida" in a for a in row["walk_forward"]["avisos"])
         sims = {}
         for params in b.GRIDS["rebalance"]:
             _, rets = b._sim_returns(cal, matrix, b._targets("rebalance", params, cal, matrix), 0.001, 150)
             sims[b._key(params)] = rets[len(rets) - n:]
-        want = [b._per_period_sharpe(sr[10:60] + sr[100:140]) for sr in sims.values()]
+        want = [b._per_period_sharpe(sr[10:140]) for sr in sims.values()]
         assert row["_members"] == pytest.approx(want)
+        ultima = row["walk_forward"]["ventanas"][2]
+        assert ultima["sharpe_test"] is None and ultima["parametros"] is None
 
     def test_ruina_solo_en_el_holdout_no_descarta_de_extremo_a_extremo(self, monkeypatch):
         real = engine._simulate
@@ -315,10 +328,15 @@ class TestBattery:
         assert [d["motivo"] for d in bad["descartados"]] == ["no llega a operar o ruina"] * 2
 
     def test_aviso_del_contador_dice_que_los_descartados_no_suman(self):
-        text = b.BASE_WARNINGS[-1]
+        text = next(w for w in b.BASE_WARNINGS if w.startswith("El contador de pruebas"))
         assert text == ("El contador de pruebas suma solo las evaluaciones del walk-forward: los miembros de la "
                         "rejilla descartados antes (no operan, ruina en exploracion o parametros no validos) "
                         "no suman, y quedan listados en 'descartados'.")
+        assert text in self.run(signals=["rebalance"])["avisos"]
+
+    def test_aviso_de_trayectoria_continua_y_etiqueta_historica(self):
+        text = next(w for w in b.BASE_WARNINGS if w.startswith("Trayectoria OOS continua"))
+        assert "NO_VERIFICADAS" in text and "no desplegable" in text
         assert text in self.run(signals=["rebalance"])["avisos"]
 
     def test_holdout_no_se_usa(self):
@@ -337,9 +355,12 @@ class TestBattery:
         n = row["sesiones_serie"]
         offset = len(cal) - 1 - n  # indice de retorno (0-based) del primer retorno de la serie
         wf = row["walk_forward"]
-        idx = [offset + k for rec in wf["ventanas"] if rec["sharpe_test"] is not None
-               for k in range(*rec["test"])]
+        inc = [rec for rec in wf["ventanas"] if rec["motivo"] is None]
+        idx = [offset + k for k in range(inc[0]["test"][0], wf["ventanas"][-1]["test"][1])]
         assert start >= 0 and row["benchmark_sharpe_oos"] == pytest.approx(annual_sharpe([ret[i] for i in idx]))
+        assert row["benchmark_dias_pareados"] == len(idx)  # benchmark diario: todo observado
+        # Todo pareado: la estrategia pareada es el Sharpe del OOS completo.
+        assert row["estrategia_sharpe_oos_pareada"] == pytest.approx(wf["sharpe_oos"])
 
     def test_medir_mas_senales_baja_el_dsr(self):
         alone = self.run(signals=["rebalance"])["senales"][0]["dsr"]
@@ -411,6 +432,217 @@ class TestBattery:
         dear = self.run(signals=["rebalance"], costs=engine.CostAssumptions(100, 100))
         assert free["supuestos"]["comision_bps"] == 0 and dear["supuestos"]["slippage_bps"] == 100
         assert free["senales"][0]["walk_forward"]["sharpe_oos"] > dear["senales"][0]["walk_forward"]["sharpe_oos"]
+
+    @staticmethod
+    def _matriz_ab():
+        rets = {"A": [0.02, 0.01] * 10 + [-0.04, -0.03] * 10 + [0.05, -0.03] * 10 + [0.01] * 5,
+                "B": [-0.02, -0.01] * 10 + [0.04, 0.03] * 10 + [-0.03, 0.05] * 10 + [0.01] * 5}
+        matrix = {}
+        for ticker, rs in rets.items():
+            path = [100.0]
+            for r in rs:
+                path.append(path[-1] * (1 + r))
+            matrix[ticker] = path
+        return days(66), matrix
+
+    def _mide_ab(self, monkeypatch, rate, rets_a=None):
+        cal, matrix = self._matriz_ab()
+        if rets_a is not None:
+            path = [100.0]
+            for r in rets_a:
+                path.append(path[-1] * (1 + r))
+            matrix["A"] = path
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "A"}, {"ticker": "B"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p, *rest: {0: {p["ticker"]: 1.0}})
+        return b._measure_signal("synthetic", cal, matrix, rate, 20, 20, 5)
+
+    def test_transicion_continua_al_proximo_cierre(self, monkeypatch):
+        # A gana el train 1 y B el train 2; con ejecucion al proximo cierre, el primer retorno
+        # del segundo tramo lo devenga A (aun en cartera), no la trayectoria precalentada de B.
+        row = self._mide_ab(monkeypatch, 0.0)
+        assert [f["parametros"]["ticker"] for f in row["walk_forward"]["ventanas"]] == ["A", "B"]
+        assert row["_oos_idx"][20] == 41
+        assert row["_oos"][0] == pytest.approx(0.0)    # arranque: caja hasta la primera ejecucion
+        assert row["_oos"][20] == pytest.approx(0.05)  # el dia del cambio lo devenga A
+        assert row["_oos"][21] == pytest.approx(0.05)  # desde el cierre siguiente, B
+
+    def test_la_transicion_cobra_los_costes_del_cambio(self, monkeypatch):
+        row = self._mide_ab(monkeypatch, 0.001)
+        assert row["_oos"][0] == pytest.approx(-0.001)               # coste de la compra inicial
+        assert row["_oos"][20] == pytest.approx(1.05 * (1 - 0.002) - 1)  # salto de A menos el traspaso
+
+    def test_ganador_repetido_conserva_senal_real_en_el_borde(self, monkeypatch):
+        # Unico miembro (siempre ganador) con salida REAL en el dia del borde (40): la salida se
+        # ejecuta al proximo cierre pagando su coste y el salto posterior queda fuera de la cartera.
+        cal = days(66)
+        rets = [0.01 if k % 2 == 0 else -0.01 for k in range(65)]
+        rets[40] = 0.0  # movimiento 40 -> 41 plano: la salida se cobra ese dia
+        rets[41] = 1.0  # movimiento 41 -> 42: +100 % ya fuera de la cartera
+        rets[42:] = [0.0] * (65 - 42)
+        path = [100.0]
+        for r in rets:
+            path.append(path[-1] * (1 + r))
+        matrix = {"X": path}
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "X"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p, *rest: {0: {"X": 1.0}, 40: {}})
+        row = b._measure_signal("synthetic", cal, matrix, 0.001, 20, 20, 5)
+        assert row["_oos"][20] == pytest.approx(-0.001)  # coste de la salida en el dia del borde
+        assert row["_oos"][21] == pytest.approx(0.0)    # ya en caja: el salto +100 % no se devenga
+
+    def test_ganador_repetido_sin_senal_en_el_borde_no_rebalancea(self, monkeypatch):
+        # Mismo ganador y SIN senal en el dia del borde: no hay rebalanceo artificial, la posicion
+        # derrapa y devenga el movimiento integro sin coste alguno.
+        cal = days(66)
+        path = [100.0]
+        for t in range(1, 66):
+            path.append(path[-1] * (1.05 if t == 41 else 1.0))
+        matrix = {"X": path}
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "X"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p, *rest: {0: {"X": 1.0}})
+        row = b._measure_signal("synthetic", cal, matrix, 0.001, 20, 20, 5)
+        assert row["_oos"][20] == pytest.approx(0.05)  # +5 % integro: cero coste en el borde
+
+    def test_tramo_saltado_con_capital_expuesto_cuenta_en_el_oos(self, monkeypatch):
+        # Unico miembro; el segundo train queda plano (sin Sharpe: tramo sin seleccion valida) y
+        # su test pierde un 5 % diario. Politica explicita: el capital sigue expuesto y esos dias
+        # CUENTAN en el OOS (declarado en avisos); no se esconden las perdidas.
+        cal = days(66)
+        rets = [0.02, 0.01] * 10 + [0.0] * 20 + [-0.05] * 20 + [0.01] * 5
+        path = [100.0]
+        for r in rets:
+            path.append(path[-1] * (1 + r))
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "X"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p, *rest: {0: {"X": 1.0}})
+        row = b._measure_signal("synthetic", cal, {"X": path}, 0.0, 20, 20, 5)
+        ventanas = row["walk_forward"]["ventanas"]
+        assert ventanas[1]["parametros"] is None and ventanas[1]["motivo"] is not None
+        assert row["_oos_idx"] == list(range(21, 61))
+        assert len(row["_oos"]) == 40
+        assert row["_oos"][20] == pytest.approx(-0.05)  # perdida del tramo saltado, no escondida
+        assert any("sin seleccion valida" in a and "SI entran" in a
+                   for a in row["walk_forward"]["avisos"])
+
+    def test_aviso_de_brecha_se_regenera_con_la_cifra_final(self, monkeypatch):
+        # El aviso de brecha IS/OOS debe llevar la cifra de la trayectoria continua final, no la
+        # obsoleta de la concatenacion precalentada interna del walk-forward.
+        cal, matrix = engine.build_matrix({**self.prices, b.BENCH: self.bench})
+        p0 = b.GRIDS["rebalance"][0]
+
+        def fake(grid, evaluate, explore, *, train, test):
+            return {"ventanas": [{"test": [10, 60], "parametros": dict(p0), "sharpe_test": 9.99,
+                                  "motivo": None}],
+                    "n_ventanas": 1, "pruebas": 2, "sharpe_is": 10.0,
+                    "oos_retornos": [0.001] * 50,
+                    "avisos": ["Brecha grande entre Sharpe dentro y fuera de muestra (9.99): "
+                               "posible sobreajuste."]}
+
+        monkeypatch.setattr(b, "walk_forward", fake)
+        row = b._measure_signal("rebalance", cal, matrix, 0.001, 300, 150, 150)
+        avisos = row["walk_forward"]["avisos"]
+        assert not any("9.99" in a for a in avisos)
+        brecha = row["walk_forward"]["brecha"]
+        esperados = ([f"Brecha grande entre Sharpe dentro y fuera de muestra ({brecha:.2f}): "
+                      "posible sobreajuste."] if brecha is not None and brecha > GAP_WARN else [])
+        assert [a for a in avisos if a.startswith("Brecha grande")] == esperados
+
+    def test_benchmark_solo_empareja_fechas_observadas(self, monkeypatch):
+        # Benchmark con huecos (falta 1 de cada 3 dias): su Sharpe OOS solo usa movimientos con
+        # observacion real en ambos extremos; los dias de precio arrastrado no cuentan como dato.
+        cal = days(66)
+        path, p = [100.0], 100.0
+        for i in range(1, 66):
+            p *= 1 + (0.002 if i % 2 == 0 else 0.0005)
+            path.append(p)
+        prices = {"A": list(zip(cal, path, strict=True))}
+        bench = [(d, 100.0 + i) for i, d in enumerate(cal) if i % 3 != 1]
+        monkeypatch.setattr(b, "SIGNALS", ("synthetic",))
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "A"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p_, *rest: {0: {"A": 1.0}})
+        row = b.run_battery(prices, bench, train=20, test=20, holdout=5,
+                            signals=["synthetic"], costs=engine.CostAssumptions(0, 0))["senales"][0]
+        observado = {d for d, _ in bench}
+        pareados = [i for i in range(21, 61) if cal[i - 1] in observado and cal[i] in observado]
+        assert row["benchmark_dias_pareados"] == len(pareados) < 40
+        assert row["benchmark_sharpe_oos"] == pytest.approx(
+            annual_sharpe([(100.0 + i) / (100.0 + i - 1) - 1 for i in pareados]))
+        # La estrategia se mide sobre los MISMOS dias pareados: compra al cierre de 21 y mantiene.
+        ret_estrategia = [0.0 if i == 21 else path[i] / path[i - 1] - 1 for i in pareados]
+        assert row["estrategia_sharpe_oos_pareada"] == pytest.approx(annual_sharpe(ret_estrategia))
+
+    def test_benchmark_que_empieza_tarde_compara_desde_sus_fechas_reales(self, monkeypatch):
+        # El benchmark empieza a mitad del calendario: ya no se exige cotizacion en el primer dia;
+        # se comparan los movimientos con ambos extremos observados a partir de su primer dato.
+        cal = days(66)
+        path, p = [100.0], 100.0
+        for i in range(1, 66):
+            p *= 1 + (0.002 if i % 2 == 0 else 0.0005)
+            path.append(p)
+        prices = {"A": list(zip(cal, path, strict=True))}
+        bench = [(d, 100.0 + 0.3 * i) for i, d in enumerate(cal) if i >= 30]
+        monkeypatch.setattr(b, "SIGNALS", ("synthetic",))
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "A"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p_, *rest: {0: {"A": 1.0}})
+        row = b.run_battery(prices, bench, train=20, test=20, holdout=5,
+                            signals=["synthetic"], costs=engine.CostAssumptions(0, 0))["senales"][0]
+        pareados = list(range(31, 61))  # movimientos con ambos extremos >= dia 30
+        assert row["benchmark_dias_pareados"] == len(pareados)
+        assert row["benchmark_sharpe_oos"] == pytest.approx(
+            annual_sharpe([(100.0 + 0.3 * i) / (100.0 + 0.3 * (i - 1)) - 1 for i in pareados]))
+        assert row["estrategia_sharpe_oos_pareada"] is not None
+        sin_benchmark = b.run_battery(prices, [], train=20, test=20, holdout=5,
+                                      signals=["synthetic"], costs=engine.CostAssumptions(0, 0))["senales"][0]
+        assert sin_benchmark["benchmark_sharpe_oos"] is None
+        assert sin_benchmark["benchmark_dias_pareados"] is None
+        assert sin_benchmark["estrategia_sharpe_oos_pareada"] is None
+
+    def test_comparacion_pareada_es_de_ambos_lados_o_ninguno(self, monkeypatch):
+        # Benchmark plano: su Sharpe no es calculable -> tampoco se muestra el de la estrategia
+        # (nada de comparaciones de un solo lado); la cobertura pareada queda declarada.
+        cal = days(66)
+        path, p = [100.0], 100.0
+        for i in range(1, 66):
+            p *= 1 + (0.002 if i % 2 == 0 else 0.0005)
+            path.append(p)
+        prices = {"A": list(zip(cal, path, strict=True))}
+        bench = [(d, 100.0) for d in cal]  # plano: varianza nula
+        monkeypatch.setattr(b, "SIGNALS", ("synthetic",))
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "A"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p_, *rest: {0: {"A": 1.0}})
+        row = b.run_battery(prices, bench, train=20, test=20, holdout=5,
+                            signals=["synthetic"], costs=engine.CostAssumptions(0, 0))["senales"][0]
+        assert row["benchmark_dias_pareados"] == 40
+        assert row["benchmark_sharpe_oos"] is None
+        assert row["estrategia_sharpe_oos_pareada"] is None
+        assert row["dsr"]["n_obs"] == 40  # el DSR conserva el OOS completo
+
+    def test_estrategia_plana_en_los_dias_pareados_tampoco_compara(self, monkeypatch):
+        # Direccion contraria: la estrategia queda plana en los dias pareados (train con varianza
+        # para seleccionar, tests planos); el benchmark si tiene Sharpe: ninguno se muestra.
+        cal = days(66)
+        rets = [0.01 if k % 2 == 0 else -0.01 for k in range(65)]
+        rets[20:] = [0.0] * 45  # los dos tests (y el train 2) planos
+        path = [100.0]
+        for r in rets:
+            path.append(path[-1] * (1 + r))
+        prices = {"A": list(zip(cal, path, strict=True))}
+        bench = [(d, 100.0 + 0.3 * i) for i, d in enumerate(cal)]
+        monkeypatch.setattr(b, "SIGNALS", ("synthetic",))
+        monkeypatch.setattr(b, "GRIDS", {"synthetic": [{"ticker": "A"}]})
+        monkeypatch.setattr(b, "_targets", lambda signal, p_, *rest: {0: {"A": 1.0}})
+        row = b.run_battery(prices, bench, train=20, test=20, holdout=5,
+                            signals=["synthetic"], costs=engine.CostAssumptions(0, 0))["senales"][0]
+        assert row["benchmark_dias_pareados"] == 40
+        assert row["benchmark_sharpe_oos"] is None
+        assert row["estrategia_sharpe_oos_pareada"] is None
+
+    def test_tramo_plano_conserva_las_fechas_del_oos_y_el_benchmark(self, monkeypatch):
+        # El test de A en la ventana 1 es plano (sharpe_test no definido): el tramo sigue
+        # incluido y las fechas del OOS y del benchmark cubren exactamente los mismos dias.
+        row = self._mide_ab(monkeypatch, 0.0,
+                            rets_a=[0.02, 0.01] * 10 + [0.0] * 20 + [0.05, -0.03] * 10 + [0.01] * 5)
+        assert [f["parametros"]["ticker"] for f in row["walk_forward"]["ventanas"]] == ["A", "B"]
+        assert len(row["_oos"]) == len(row["_oos_idx"]) == 40
+        assert row["_oos_idx"][20] == 41
 
     def test_ruido_no_pasa_el_dsr(self):
         out = self.run()

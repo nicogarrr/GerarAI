@@ -15,6 +15,11 @@ Reglas de lectura:
 * Se reserva el holdout (``HOLDOUT_SESSIONS``) y NO se destapa: el destapado exige registro persistente (PR 5).
 * La serie tecnica se aplica al benchmark, no a cada valor: evita multiplicar pruebas.
 * Umbrales y rejillas son constantes declaradas, no calibradas con datos.
+* La trayectoria OOS es UNA cartera continua (v2): la seleccion de cada ventana usa solo su train,
+  el cambio de variante se ejecuta al proximo cierre pagando los costes del motor y el primer
+  retorno del tramo lo devenga la posicion anterior (o caja al inicio). La v1 concatenaba tramos
+  de simulaciones independientes precalentadas: sus salidas historicas son un diagnostico no
+  desplegable, NO_VERIFICADAS hasta recalculo (alcance aparte).
 """
 from __future__ import annotations
 
@@ -28,6 +33,7 @@ from app.services.strategy_lab_overfitting import deflated_sharpe
 from app.services.strategy_lab_validation import (
     DEFAULT_TEST,
     DEFAULT_TRAIN,
+    GAP_WARN,
     HOLDOUT_SESSIONS,
     annual_sharpe,
     split_holdout,
@@ -59,6 +65,9 @@ BASE_WARNINGS = [
     "Holdout reservado y NO destapado: el destapado exige registro persistente.",
     "El contador de pruebas suma solo las evaluaciones del walk-forward: los miembros de la rejilla descartados "
     "antes (no operan, ruina en exploracion o parametros no validos) no suman, y quedan listados en 'descartados'.",
+    "Trayectoria OOS continua: cada cambio de variante se ejecuta al proximo cierre con sus costes y el primer "
+    "retorno del tramo lo devenga la posicion anterior. Las metricas de la version v1 (ventanas independientes "
+    "precalentadas concatenadas) eran un diagnostico no desplegable y estan NO_VERIFICADAS hasta recalculo.",
 ]
 
 
@@ -166,14 +175,65 @@ def _per_period_sharpe(returns: Sequence[float]) -> float | None:
                             risk_free_per_period=0.0, trials=None)["sharpe_per_period"]
 
 
+def _continuous_oos(calendar, matrix, targets_por_miembro: Mapping[str, engine.Targets],
+                    included: Sequence[dict], start: int, end: int, common: int,
+                    rate: float) -> tuple[list[float], list[int]]:
+    """Trayectoria OOS continua: una sola cartera sobre los tramos incluidos del walk-forward.
+
+    La seleccion de cada ventana se conoce al cierre del ultimo dia de su train y el cambio de
+    variante se ejecuta al proximo cierre (convencion del motor: la senal del dia i opera al
+    cierre de i+1), pagando los costes del traspaso. El primer retorno de cada tramo lo devenga
+    la posicion anterior (o caja en el arranque). Si la variante ganadora se repite, no se
+    inyecta un rebalanceo artificial: la cartera derrapa y sigue las senales de la propia regla;
+    una senal REAL de esa regla exactamente en el dia del borde siempre se respeta, incluida una
+    salida explicita (objetivo vacio), que no es lo mismo que ausencia de senal.
+
+    Politica de huecos explicita: la medicion cubre de forma CONTIGUA desde el primer tramo con
+    seleccion valida hasta el final de la ultima ventana. Los tramos sin seleccion valida dentro
+    de ese rango NO se saltan: el capital sigue expuesto con la cartera anterior y sus dias entran
+    en las metricas (esconderlos maquillaria el resultado); se declaran en ``avisos``.
+
+    Devuelve (retornos diarios, indices de cierre de cada retorno) del rango medido: ambas listas
+    cubren exactamente las mismas fechas por construccion.
+    """
+    combined: engine.Targets = {}
+    prev_key: str | None = None
+    for rec in included:
+        (s0, s1), key = rec["test"], _key(rec["parametros"])
+        cal_ini, cal_fin = common + s0, common + s1  # la senal del dia i ejecuta en i+1
+        if key != prev_key:
+            latest = max((i for i in targets_por_miembro[key] if i <= cal_ini), default=None)
+            if latest is not None:
+                combined[cal_ini] = targets_por_miembro[key][latest]
+        elif cal_ini in targets_por_miembro[key]:
+            # Misma variante: una senal real en el dia del borde manda (tambien una salida
+            # explicita); sin senal ese dia no se inyecta ningun rebalanceo.
+            combined[cal_ini] = targets_por_miembro[key][cal_ini]
+        for i in range(cal_ini + 1, cal_fin):
+            if i in targets_por_miembro[key]:
+                combined[i] = targets_por_miembro[key][i]
+        prev_key = key
+    equity = engine._simulate(calendar, matrix, combined, rate)["equity"]
+    oos: list[float] = []
+    idx: list[int] = []
+    for k in range(start, end):  # rango contiguo: los tramos saltados con capital expuesto cuentan
+        e = common + k  # movimiento e -> e+1, cerrado en el dia e+1
+        oos.append(equity[e + 1] / equity[e] - 1 if equity[e] > 0 else 0.0)
+        idx.append(e + 1)
+    assert len(oos) == len(idx), "OOS y fechas del benchmark deben cubrir exactamente los mismos dias"
+    return oos, idx
+
+
 def _measure_signal(signal: str, calendar, matrix, rate, train: int, test: int, holdout: int) -> dict:
     grid = GRIDS[signal]
     out: dict = {"senal": signal, "rejilla": len(grid), "miembros_validos": 0, "descartados": [],
                  "estado": "ok", "walk_forward": None, "_members": [], "_oos_idx": [], "_oos": []}
     sims: dict[str, tuple[int, list[float]]] = {}
+    targets_validos: dict[str, engine.Targets] = {}
     for params in grid:
         try:
-            sim = _sim_returns(calendar, matrix, _targets(signal, params, calendar, matrix), rate, holdout)
+            targets = _targets(signal, params, calendar, matrix)
+            sim = _sim_returns(calendar, matrix, targets, rate, holdout)
         except (ValueError, KeyError) as exc:
             out["descartados"].append({"parametros": params, "motivo": f"parametros no validos: {exc}"})
             continue
@@ -181,6 +241,7 @@ def _measure_signal(signal: str, calendar, matrix, rate, train: int, test: int, 
             out["descartados"].append({"parametros": params, "motivo": "no llega a operar o ruina"})
         else:
             sims[_key(params)] = sim
+            targets_validos[_key(params)] = targets
     valid = [p for p in grid if _key(p) in sims]
     out["miembros_validos"] = len(valid)
     if not valid:
@@ -195,14 +256,42 @@ def _measure_signal(signal: str, calendar, matrix, rate, train: int, test: int, 
         return out
     explore, _ = split_holdout(length, holdout)
     result = walk_forward(valid, lambda p, lo, hi: series[_key(p)][lo:hi], explore, train=train, test=test)
-    spans = [rec["test"] for rec in result["ventanas"] if rec["sharpe_test"] is not None]
-    idx = [common + 1 + k for lo, hi in spans for k in range(lo, hi)]
+    result.pop("oos_retornos")  # tramos precalentados: solo seleccionan; no son la trayectoria OOS
+    # Mascara de inclusion explicita: entra todo tramo que fue al OOS (motivo None), aunque su
+    # Sharpe de test no este definido (tramo plano). El rango medido es contiguo: desde el primer
+    # tramo incluido hasta el final de la ultima ventana; los tramos saltados dentro de el dejan
+    # el capital expuesto y sus dias CUENTAN (declarado en avisos).
+    ventanas = result["ventanas"]
+    included = [rec for rec in ventanas if rec["motivo"] is None]
+    if included:
+        start, end = included[0]["test"][0], ventanas[-1]["test"][1]
+        saltadas = [rec for rec in ventanas if rec["motivo"] is not None and rec["test"][0] >= start]
+        if saltadas:
+            result["avisos"].append(
+                f"{len(saltadas)} tramo(s) sin seleccion valida dentro del rango OOS: el capital quedo "
+                "expuesto con la cartera anterior y esos dias SI entran en las metricas.")
+    else:
+        start = end = 0
+    oos, idx = _continuous_oos(calendar, matrix, targets_validos, included, start, end, common, rate)
+    for rec in included:  # los Sharpe por tramo y el agregado describen la trayectoria continua
+        lo, hi = rec["test"]
+        rec["sharpe_test"] = annual_sharpe(oos[lo - start: hi - start])
+    result["sesiones_oos"] = len(oos)
+    result["sharpe_oos"] = annual_sharpe(oos)
+    result["brecha"] = (result["sharpe_is"] - result["sharpe_oos"]
+                        if result["sharpe_is"] is not None and result["sharpe_oos"] is not None else None)
+    # El aviso de brecha se regenera con la cifra FINAL (la del walk-forward interno es obsoleta).
+    result["avisos"] = [w for w in result["avisos"] if not w.startswith("Brecha grande")]
+    if result["brecha"] is not None and result["brecha"] > GAP_WARN:
+        result["avisos"].append(
+            f"Brecha grande entre Sharpe dentro y fuera de muestra ({result['brecha']:.2f}): "
+            "posible sobreajuste.")
     members = []
     for params in valid:
-        sharpe = _per_period_sharpe([x for lo, hi in spans for x in series[_key(params)][lo:hi]])
+        sharpe = _per_period_sharpe(series[_key(params)][start:end])
         if sharpe is not None:
             members.append(sharpe)
-    out.update(_members=members, _oos_idx=idx, _oos=result.pop("oos_retornos"), walk_forward=result)
+    out.update(_members=members, _oos_idx=idx, _oos=oos, walk_forward=result)
     if not result["n_ventanas"] or not out["_oos"]:
         out["estado"] = "historia_insuficiente"
     return out
@@ -220,9 +309,10 @@ def run_battery(prices: engine.Prices, benchmark: Sequence[tuple[date, float]], 
     calendar, matrix = engine.build_matrix(merged)
     if len(calendar) < 3 or not matrix:
         raise ValueError("Datos insuficientes para medir")
-    bench_equity = engine._benchmark_equity(calendar, benchmark, 0)
-    bench_ret = ([b / a - 1 for a, b in zip(bench_equity, bench_equity[1:], strict=False)]
-                 if bench_equity else None)
+    # Comparacion con el benchmark SOLO sobre movimientos con observacion real en ambos extremos
+    # (retorno directo entre precios reales, sin curva de equity ni arrastre): el benchmark puede
+    # empezar mas tarde que el calendario y nada se exige en el primer dia del calendario.
+    bench_precio = {d: p for d, p in ((d, engine._price(v)) for d, v in benchmark) if p is not None}
     rows = [_measure_signal(s, calendar, matrix, costs.rate, train, test, holdout) for s in signals]
     pooled = [m for r in rows for m in r["_members"]]
     trials = sum(r["walk_forward"]["pruebas"] for r in rows if r["walk_forward"])
@@ -230,11 +320,23 @@ def run_battery(prices: engine.Prices, benchmark: Sequence[tuple[date, float]], 
     for row in rows:
         row["dsr"] = None
         row["benchmark_sharpe_oos"] = None
+        row["estrategia_sharpe_oos_pareada"] = None
+        row["benchmark_dias_pareados"] = None
         wf = row["walk_forward"]
         if row["estado"] == "ok" and wf is not None:
-            row["dsr"] = deflated_sharpe(row["_oos"], pooled, total)
-            if bench_ret is not None:
-                row["benchmark_sharpe_oos"] = annual_sharpe([bench_ret[i - 1] for i in row["_oos_idx"]])
+            row["dsr"] = deflated_sharpe(row["_oos"], pooled, total)  # el DSR usa el OOS completo
+            if bench_precio:
+                pareados = [(k, bench_precio[calendar[i]] / bench_precio[calendar[i - 1]] - 1)
+                            for k, i in enumerate(row["_oos_idx"])
+                            if calendar[i - 1] in bench_precio and calendar[i] in bench_precio]
+                row["benchmark_dias_pareados"] = len(pareados)
+                # La comparacion es de A DOS lados sobre los mismos dias: si un lado no es
+                # calculable (p. ej. serie plana), ninguno se muestra; la cobertura queda declarada.
+                sharpe_bench = annual_sharpe([r for _, r in pareados])
+                sharpe_estrategia = annual_sharpe([row["_oos"][k] for k, _ in pareados])
+                if sharpe_bench is not None and sharpe_estrategia is not None:
+                    row["benchmark_sharpe_oos"] = sharpe_bench
+                    row["estrategia_sharpe_oos_pareada"] = sharpe_estrategia
             row["veredicto"] = row["dsr"]["veredicto"]
         else:
             row["veredicto"] = "no_calculable"
@@ -242,7 +344,7 @@ def run_battery(prices: engine.Prices, benchmark: Sequence[tuple[date, float]], 
             row.pop(private)
     sessions = sorted(sum(1 for v in series if v is not None) for t, series in matrix.items() if t != BENCH)
     return {
-        "metodo": "bateria_walk_forward_dsr_v1",
+        "metodo": "bateria_walk_forward_dsr_v2",
         "supuestos": {"comision_bps": costs.commission_bps, "slippage_bps": costs.slippage_bps,
                       "version": costs.version, "train": train, "test": test, "holdout": holdout},
         "cobertura": {"sesiones_calendario": len(calendar), "valores": len(sessions),
