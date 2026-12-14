@@ -19,6 +19,7 @@ import {
 } from '@/components/data/RecordViews';
 import { getTaxAdvisorPack, getTaxHoldings, getTaxReport, regenerateTaxReport } from '@/lib/actions/taxes.actions';
 import { FilingSection, Modelo720Section } from '@/components/taxes/FilingSections';
+import { InfoTip } from '@/components/ui/info-tip';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import TaxHarvestTab from '@/components/taxes/TaxHarvestTab';
 import { recordDetailKey } from '@/components/taxes/record-detail-key';
@@ -469,9 +470,13 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
         ti('taxes.labels.totalWithholdingBase'),
         ti('taxes.labels.netTaxableBase'),
     ]);
+    // El aviso fiscal no es una métrica: fuera de la rejilla de detalle y
+    // tras la (i) del título del informe, con el texto íntegro.
+    const fiscalDisclaimer = displayReport?.[ti('taxes.labels.fiscalDisclaimer')];
     const detailEntries = displayReport
         ? Object.entries(displayReport).filter(
-            ([key]) => key.toLowerCase() !== 'trace' && !heroLabelKeys.has(key),
+            ([key]) => key.toLowerCase() !== 'trace' && !heroLabelKeys.has(key)
+                && key !== ti('taxes.labels.fiscalDisclaimer'),
         )
         : [];
     const baseCurrency = typeof summaryRaw.base_currency === 'string' && summaryRaw.base_currency
@@ -580,8 +585,14 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                             <div className="flex items-center gap-3">
                                 <FileText className="h-5 w-5 text-teal-400" />
                                 <div>
-                                    <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
+                                    <CardTitle as="h2" className="flex items-center gap-1 text-lg font-semibold text-gray-100">
                                         {ti('taxes.report.title', { year })}
+                                        {typeof fiscalDisclaimer === 'string' && fiscalDisclaimer ? (
+                                            <InfoTip label={ti('taxes.labels.fiscalDisclaimer')}>
+                                                <p className="font-semibold text-gray-100">{ti('taxes.labels.fiscalDisclaimer')}</p>
+                                                <p>{fiscalDisclaimer}</p>
+                                            </InfoTip>
+                                        ) : null}
                                     </CardTitle>
                                     <CardDescription className="mt-0.5 text-sm text-gray-500">
                                         {ti('taxes.report.description')}
