@@ -2,6 +2,7 @@ import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const localeState = vi.hoisted(() => ({ value: 'es' as 'es' | 'en' }));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'user-test' })) })); // sin mock, la página resuelve la sesión real contra MongoDB
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: localeState.value }) }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => { throw new Error(`redirect:${url}`); },
