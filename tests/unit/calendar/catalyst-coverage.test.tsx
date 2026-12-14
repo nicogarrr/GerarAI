@@ -1,6 +1,7 @@
 import { renderToReadableStream } from 'react-dom/server';
 import CalendarPage from '@/app/(root)/calendar/page';
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 import type { CatalystCalendar } from '@/lib/actions/catalysts.actions';
 import { CalendarEvents } from '@/components/calendar/CalendarEvents';
@@ -8,7 +9,7 @@ import { CalendarEvents } from '@/components/calendar/CalendarEvents';
 const request = vi.hoisted(() => ({ locale: 'es', load: vi.fn() }));
 vi.mock('@/lib/actions/catalysts.actions', () => ({ getCatalystCalendar: request.load }));
 vi.mock('next/headers', () => ({
-    cookies: async () => ({ get: () => undefined }),
+    cookies: async () => ({ get: (key: string) => key === 'gerarai_locale' && request.locale === 'en' ? { value: 'en' } : undefined }),
     headers: async () => new Headers({ 'accept-language': request.locale }),
 }));
 vi.mock('@/components/calendar/CompanyLogo', () => ({ CompanyLogo: () => null }));
@@ -43,6 +44,7 @@ describe('cobertura del calendario por fuente', () => {
     });
     it('un fallo exclusivo de SEC no culpa a NASDAQ ni oculta pagos importados', async () => {
         await show({ incomplete_sources: ['filings'] });
+        openInfoTips();
         const status = screen.getByRole('status');
         expect(status).toHaveTextContent('10-Q/10-K (SEC)');
         expect(status).not.toHaveTextContent('NASDAQ');
@@ -51,6 +53,7 @@ describe('cobertura del calendario por fuente', () => {
     });
     it('una caída total conserva el pago y distingue los días con copia guardada', async () => {
         await show({ status: 'unavailable', incomplete_sources: ['earnings', 'dividends', 'filings'], stale_days: ['2026-11-10'] });
+        openInfoTips();
         const notices = screen.getAllByRole('status');
         expect(notices).toHaveLength(2);
         expect(notices[0]).toHaveTextContent('Resultados (NASDAQ)');
@@ -62,6 +65,7 @@ describe('cobertura del calendario por fuente', () => {
     });
     it('la versión antigua de la API no identifica por error al proveedor', async () => {
         await show({ status: 'unavailable', events: [], count: 0 });
+        openInfoTips();
         const notice = screen.getByRole('status');
         expect(notice).toHaveTextContent('no responde');
         expect(notice).not.toHaveTextContent(/NASDAQ|SEC/);
@@ -69,6 +73,7 @@ describe('cobertura del calendario por fuente', () => {
     });
     it('en inglés solo nombra la cobertura afectada', async () => {
         await show({ incomplete_sources: ['earnings'] }, 'en');
+        openInfoTips();
         const status = screen.getByRole('status');
         expect(status).toHaveTextContent('Earnings (NASDAQ)');
         expect(status).not.toHaveTextContent(/SEC|Ex-dividend/);

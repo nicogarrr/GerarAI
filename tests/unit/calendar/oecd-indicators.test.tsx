@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -52,6 +53,7 @@ describe('OecdSection', () => {
     });
     it('desfasado: muestra la cifra con aviso ámbar', () => {
         view(data(paro('oecd_paro_esp', { estado: 'desfasado', periodo: '2026-05', aviso: 'x' })));
+        openInfoTips();
         expect(screen.getByText('10,3 %')).toBeInTheDocument();
         expect(screen.getByRole('status').textContent).toContain('desfasado');
     });

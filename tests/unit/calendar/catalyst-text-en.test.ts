@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { CatalystType } from '@/lib/actions/catalysts.actions';
-import { catalystActionTitle, catalystDetailText } from '@/lib/calendar/catalyst-text';
+import { catalystActionTitle, catalystDetailParts, catalystDetailText } from '@/lib/calendar/catalyst-text';
 
 // Salida real de catalyst_calendar_service.build_catalysts y
 // filing_deadline_event (generada con esas funciones): título y detalle.
@@ -125,6 +125,23 @@ describe('calendario de catalizadores en inglés', () => {
     }
     const view = readFileSync('components/calendar/CalendarEvents.tsx', 'utf8');
     expect(view).toContain('catalystActionTitle(event.title, f.locale)');
-    expect(view).toContain('catalystDetailText(event, f.locale)');
+    expect(view).toContain('catalystDetailParts(event, f.locale)');
+  });
+
+  it('el detalle se parte sin perder nada: dato corto visible, explicación a la viñeta', () => {
+    for (const event of EVENTS) {
+      for (const locale of ['es', 'en'] as const) {
+        const parts = catalystDetailParts(event, locale);
+        const joined = [parts.visible, parts.info].filter(Boolean).join(event.type === 'filing_deadline' ? '; ' : event.type === 'earnings' ? ', ' : ' · ');
+        // Mismo contenido, solo cambia qué trozo se ve de entrada.
+        expect(joined.split(/; |, | · /).filter(Boolean).sort()).toEqual((catalystDetailText(event, locale) ?? '').split(/; |, | · /).filter(Boolean).sort());
+      }
+    }
+    const filing = EVENTS.find((e) => e.type === 'filing_deadline')!;
+    expect(catalystDetailParts(filing, 'es').visible).toBeNull();
+    expect(catalystDetailParts(filing, 'es').info).toBe(filing.detail);
+    expect(catalystDetailParts({ type: 'earnings', detail: 'tras el cierre, BPA estimado 1,23' }, 'es'))
+      .toEqual({ visible: 'tras el cierre, BPA estimado 1,23', info: null });
+    expect(catalystDetailParts({ type: 'corporate_action', detail: null }, 'es')).toEqual({ visible: null, info: null });
   });
 });

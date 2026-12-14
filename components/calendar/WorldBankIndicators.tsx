@@ -1,5 +1,6 @@
 import type { WorldBankIndicator, WorldBankIndicatorsResult } from '@/lib/actions/macro-calendar.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import { CalendarSectionHeading, indicatorHasValue } from '@/components/calendar/CalendarSectionHeading';
 
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
@@ -31,7 +32,7 @@ export function WorldBankIndicatorRow({ item, ti = esT, valueLabel }: {
 }) {
     const hasValue = item.valor !== null && item.periodo !== null && (item.estado === 'ok' || item.estado === 'desfasado');
     return (
-        <li className="flex flex-col gap-1 px-4 py-3">
+        <li className="flex flex-col gap-1 px-3 py-2.5">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="flex-1 text-sm font-medium text-gray-100">{item.territorio ?? item.nombre}</span>
                 {hasValue ? (
@@ -45,9 +46,6 @@ export function WorldBankIndicatorRow({ item, ti = esT, valueLabel }: {
             {hasValue && item.periodo ? (
                 <p className="text-xs text-gray-400">{ti('calendar.macro.wbPeriod', { period: item.periodo })}</p>
             ) : null}
-            {item.estado === 'desfasado' && item.periodo ? (
-                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.wbStale', { period: item.periodo })}</p>
-            ) : null}
         </li>
     );
 }
@@ -57,15 +55,35 @@ export function WorldBankSection({ data, ti = esT, formatValue }: {
     /** Formatea segun el grupo del indicador (USD, % o habitantes). */
     formatValue: (group: Group, value: number) => string;
 }) {
+    const indicators = data?.indicators ?? [];
+    const visible = indicators.filter(indicatorHasValue);
+    const missing = indicators.filter((item) => !indicatorHasValue(item));
+    const stale = visible.filter((item) => item.estado === 'desfasado');
     return (
         <section aria-labelledby="worldbank-title">
-            <h2 id="worldbank-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.wbTitle')}</h2>
-            <p className="mt-1 text-xs text-gray-400">{ti('calendar.macro.wbNote')}</p>
-            {data === null || data.indicators.length === 0 ? (
-                <p role="status" className="mt-4 text-sm text-gray-400">{ti('calendar.macro.wbUnavailable')}</p>
+            <CalendarSectionHeading
+                id="worldbank-title"
+                title={ti('calendar.macro.wbTitle')}
+                alert={missing.length > 0 || stale.length > 0 || visible.length === 0}
+                alertLabel={ti('calendar.notices.alertLabel')}
+            >
+                <p>{ti('calendar.macro.wbNote')}</p>
+                {missing.length > 0 ? (
+                    <>
+                        <p role="status">{ti('calendar.notices.missingSeries', { names: missing.map((item) => `${ti(NAME[groupOf(item.id)])} · ${item.territorio ?? item.nombre}`).join(', ') })}</p>
+                        {missing.some((item) => item.estado === 'sin_datos') ? <p>{ti('calendar.macro.wbNoValue')}</p> : null}
+                        {missing.some((item) => item.estado !== 'sin_datos') ? <p>{ti('calendar.macro.wbUnavailable')}</p> : null}
+                    </>
+                ) : null}
+                {stale.length > 0 ? (
+                    <p role="status">{ti('calendar.notices.staleSeries', { names: stale.map((item) => `${ti(NAME[groupOf(item.id)])} · ${item.territorio ?? item.nombre}`).join(', ') })}</p>
+                ) : null}
+            </CalendarSectionHeading>
+            {visible.length === 0 ? (
+                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.wbNoValue') : ti('calendar.macro.wbUnavailable')}</p>
             ) : (
                 GROUPS.map((group) => {
-                    const items = data.indicators.filter((i) => groupOf(i.id) === group);
+                    const items = visible.filter((i) => groupOf(i.id) === group);
                     if (items.length === 0) return null;
                     return (
                         <div key={group} className="mt-4">

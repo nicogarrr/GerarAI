@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { ResearchSectionContent } from '@/components/research/DeferredResearchSection';
 import { Skeleton } from '@/components/ui/skeleton';
-import { InfoTip } from '@/components/ui/info-tip';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
@@ -20,6 +19,7 @@ import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
 import { EurostatSection } from '@/components/calendar/EurostatIndicators';
 import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow';
+import { CalendarInfoTip, CalendarSectionHeading } from '@/components/calendar/CalendarSectionHeading';
 import {
     getBeaIndicators,
     getCensusIndicators,
@@ -130,21 +130,30 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const excerptCoverage = eightKExcerptCoverage(digest.items);
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-10">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-8">
             <header className="border-b border-gray-800 pb-5">
                 <p className="text-sm font-semibold uppercase text-teal-300">{ti('calendar.macro.kicker')}</p>
                 <h1 className="mt-1 text-3xl font-bold text-gray-100">{ti('calendar.macro.headerTitle')}</h1>
             </header>
 
             <section aria-labelledby="macro-title">
-                <h2 id="macro-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.macroTitle')}</h2>
-                {down.length > 0 || short.length > 0 ? (
-                    <p role="status" className="mt-3 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
-                        {down.length > 0 ? ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null}
-                        {down.length > 0 && short.length > 0 ? ' ' : null}
-                        {short.length > 0 ? ti('calendar.macro.sourcesPartial', { names: short.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null}
-                    </p>
-                ) : null}
+                <CalendarSectionHeading
+                    id="macro-title"
+                    title={ti('calendar.macro.macroTitle')}
+                    alert={down.length > 0 || short.length > 0}
+                    alertLabel={ti('calendar.notices.alertLabel')}
+                >
+                    {down.length > 0 || short.length > 0 ? (
+                        <>
+                            {down.length > 0 ? (
+                                <p role="status">{ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}</p>
+                            ) : null}
+                            {short.length > 0 ? (
+                                <p role="status">{ti('calendar.macro.sourcesPartial', { names: short.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}</p>
+                            ) : null}
+                        </>
+                    ) : null}
+                </CalendarSectionHeading>
                 {macro.events.length === 0 ? (
                     macro.status === 'unavailable' ? null : (
                         <p className="mt-4 text-sm text-gray-400">{ti('calendar.macro.emptyMacro')}</p>
@@ -160,13 +169,24 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             </section>
 
             <section aria-labelledby="k8-title">
-                <h2 id="k8-title" className="flex items-center gap-1 text-xl font-semibold text-gray-100">{ti('calendar.macro.k8Title')}<InfoTip label={ti('calendar.macro.k8Title')}><p>{ti('calendar.macro.k8Note')}</p></InfoTip></h2>
+                <CalendarSectionHeading id="k8-title" title={ti('calendar.macro.k8Title')}>
+                    <p>{ti('calendar.macro.k8Note')}</p>
+                    {excerptCoverage ? (
+                        <p>
+                            {excerptCoverage === 'all'
+                                ? ti('calendar.macro.excerptsAll')
+                                : excerptCoverage === 'some'
+                                  ? ti('calendar.macro.excerptsSome')
+                                  : ti('calendar.macro.excerptsNone')}
+                        </p>
+                    ) : null}
+                </CalendarSectionHeading>
                 {digest.items.length === 0 ? (
                     <p className="mt-4 text-sm text-gray-400">{eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}</p>
                 ) : (
-                    <ul className="mt-4 flex flex-col gap-4">
+                    <ul className="mt-3 flex flex-col gap-3">
                         {digest.items.map((entry) => (
-                            <li key={entry.document_id} className="rounded-xl border border-gray-800 p-4">
+                            <li key={entry.document_id} className="rounded-xl border border-gray-800 p-3">
                                 <div className="flex flex-wrap items-center gap-3">
                                     <Link href={`/research/${encodeURIComponent(entry.ticker)}`} className="inline-flex min-h-11 min-w-11 items-center text-base font-semibold text-gray-100 hover:text-teal-300">{entry.ticker}</Link>
                                     <span className="text-sm text-gray-400">{entry.company}</span>
@@ -175,11 +195,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                                         <span key={m} className="rounded bg-gray-800 px-1.5 py-0.5 text-xs text-gray-300">{eightKMatchingLabel(m, entry.items, f.locale)}</span>
                                     ))}
                                     <SourceBadge>{ti('calendar.macro.official')}</SourceBadge>
+                                    {entry.status === 'insufficient_data' && entry.reason?.trim() ? (
+                                        <CalendarInfoTip label={`${entry.ticker} · ${ti('calendar.macro.k8Title')}`} alert alertLabel={ti('calendar.notices.alertLabel')}>
+                                            <p>{eightKReason(entry.reason, f.locale)}</p>
+                                        </CalendarInfoTip>
+                                    ) : null}
                                     <a className="ml-auto inline-flex min-h-11 min-w-11 items-center text-xs text-teal-300 hover:underline" href={entry.source_url} target="_blank" rel="noopener noreferrer">{ti('calendar.macro.secDocument')}</a>
                                 </div>
-                                {entry.status === 'insufficient_data' && entry.reason?.trim() ? (
-                                    <p className="mt-3 text-sm text-gray-400">{eightKReason(entry.reason, f.locale)}</p>
-                                ) : null}
                                 {entry.items.length > 0 ? (
                                     <ul className="mt-3 flex flex-col gap-3">
                                         {entry.items.map((item) => (
@@ -195,15 +217,6 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             </li>
                         ))}
                     </ul>
-                )}
-                {excerptCoverage && (
-                    <p className="mt-3 text-xs text-gray-500">
-                        {excerptCoverage === 'all'
-                            ? ti('calendar.macro.excerptsAll')
-                            : excerptCoverage === 'some'
-                              ? ti('calendar.macro.excerptsSome')
-                              : ti('calendar.macro.excerptsNone')}
-                    </p>
                 )}
                 <Pager page={digest.page} size={digest.page_size} total={digest.total} param="k8" other={macroPage} ti={ti} />
             </section>

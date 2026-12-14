@@ -2,6 +2,7 @@ import { safeHttpsUrl } from '@/lib/research/thesis-arguments';
 import { macroIndicatorNumber } from '@/lib/macro-indicator-value';
 import type { SofrIorbResult } from '@/lib/actions/macro-calendar.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import { CalendarSectionHeading } from '@/components/calendar/CalendarSectionHeading';
 
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
@@ -29,15 +30,22 @@ export function SofrIorbSection({ data, ti = esT, formatPct, formatSpread, forma
     ] : [];
     return (
         <section aria-labelledby="sofr-iorb-title">
-            <h2 id="sofr-iorb-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.sofrIorbTitle')}</h2>
-            <p className="mt-1 text-xs text-gray-400">{ti('calendar.macro.sofrIorbNote')}</p>
+            <CalendarSectionHeading
+                id="sofr-iorb-title"
+                title={ti('calendar.macro.sofrIorbTitle')}
+                alert={!hasPair || data?.status === 'desfasado'}
+                alertLabel={ti('calendar.notices.alertLabel')}
+            >
+                <p>{ti('calendar.macro.sofrIorbNote')}</p>
+                {hasPair && data.status === 'desfasado' ? <p role="status">{ti('calendar.macro.sofrIorbStale')}</p> : null}
+            </CalendarSectionHeading>
             {!hasPair ? (
-                <p role="status" className="mt-4 text-sm text-gray-400">{ti('calendar.macro.sofrIorbUnavailable')}</p>
+                <p role="status" className="mt-3 text-sm text-gray-400">{ti('calendar.macro.sofrIorbUnavailable')}</p>
             ) : (
                 <>
-                    <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
+                    <ul className="mt-3 divide-y divide-gray-800 rounded-xl border border-gray-800">
                         {rows.map((row) => (
-                            <li key={row.key} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3">
+                            <li key={row.key} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-2.5">
                                 <span className="flex-1 text-sm font-medium text-gray-100">{ti(row.label)}</span>
                                 <span className="text-lg font-semibold text-gray-100">{row.value}</span>
                             </li>
@@ -48,9 +56,6 @@ export function SofrIorbSection({ data, ti = esT, formatPct, formatSpread, forma
                     ) : null}
                 </>
             )}
-            {hasPair && data.status === 'desfasado' ? (
-                <p role="status" className="mt-2 text-xs text-gray-400">{ti('calendar.macro.sofrIorbStale')}</p>
-            ) : null}
             {data !== null ? (
                 <p className="mt-2 text-xs text-gray-400">
                     {sofrUrl ? <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={sofrUrl} target="_blank" rel="noopener noreferrer">{ti('calendar.macro.sofrIorbSourceSofr')}</a> : null}

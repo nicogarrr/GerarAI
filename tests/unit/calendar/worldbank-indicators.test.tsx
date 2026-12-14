@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -65,6 +66,7 @@ describe('WorldBankSection', () => {
     });
     it('desfasado: muestra la cifra con aviso ámbar', () => {
         view(data(wb('wb_pib_esp', { estado: 'desfasado', periodo: '2023', aviso: 'x' })));
+        openInfoTips();
         expect(screen.getByText('wb_pib:1')).toBeInTheDocument();
         expect(screen.getByRole('status').textContent).toContain('desfasado');
     });

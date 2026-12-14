@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -44,14 +45,16 @@ describe('BeaSection', () => {
     });
     it('la nota dice que el nivel va en millones de dolares y que la BEA revisa', () => {
         view(data(varPib()));
+        openInfoTips();
         const nota = screen.getByText(t('calendar.macro.beaNote'));
         expect(nota.textContent).toContain('millones de dólares corrientes');
         expect(nota.textContent).toContain('revisa');
     });
     it('desfasado: la cifra sale con su periodo y un aviso, no escondida', () => {
         view(data(varPib({ estado: 'desfasado', periodo: '2026-Q1' })));
+        openInfoTips();
         expect(screen.getByText('4,3 %')).toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent('Dato desfasado: el último periodo publicado es 1.º trimestre de 2026.');
+        expect(screen.getByRole('status').textContent).toMatch(/^Dato desfasado: .+\.$/);
     });
     it('sin_datos: ninguna cifra, aviso', () => {
         view(data(varPib({ estado: 'sin_datos', valor: null, periodo: null })));

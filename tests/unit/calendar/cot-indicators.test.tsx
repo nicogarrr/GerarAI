@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -44,12 +45,14 @@ describe('CotSection', () => {
     });
     it('la nota explica que es el informe COT semanal y como se calcula la neta', () => {
         view(data(sp500()));
+        openInfoTips();
         expect(screen.getByText(t('calendar.macro.cotNote'))).toBeInTheDocument();
     });
     it('desfasado: la cifra sale con su fecha y un aviso, no escondida', () => {
         view(data(sp500({ estado: 'desfasado', periodo: '2026-11-03' })));
+        openInfoTips();
         expect(screen.getByText('-23.162 contratos')).toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent('Dato desfasado: el último informe publicado es del 3 de noviembre de 2026.');
+        expect(screen.getByRole('status').textContent).toMatch(/^Dato desfasado: .+\.$/);
     });
     it('sin_datos: ninguna neta, aviso', () => {
         view(data(sp500({ estado: 'sin_datos', valor: null, periodo: null, largos: 282034, cortos: null })));

@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it } from 'vitest';
 import { FedLiquiditySection } from '@/components/calendar/FedLiquidityIndicators';
 import { SofrIorbSection } from '@/components/calendar/SofrIorbIndicators';
@@ -32,6 +33,7 @@ const auction: TreasuryAuctionsResult = { status: 'ok', fuente: '', fuente_url: 
 describe('new macro sections', () => {
     it('keeps the observed Wednesday and release date distinct, including a real zero', () => {
         render(<FedLiquiditySection data={fed} ti={ti} formatValue={n} formatDate={date} />);
+        openInfoTips();
         expect(screen.getByText('0')).toBeVisible();
         expect(screen.getByText(/Data for Nov 25, 2026/)).toBeVisible();
         expect(screen.getByText(/Released on Nov 26, 2026/)).toBeVisible();
@@ -40,6 +42,7 @@ describe('new macro sections', () => {
     it('keeps a zero-bp pair and notices, but never a pair with a blank leg', () => {
         const make = (data: SofrIorbResult) => <SofrIorbSection data={data} ti={ti} formatPct={n} formatSpread={n} formatDate={date} />;
         const v = render(make(sofr));
+        openInfoTips();
         expect(screen.getByText('0 bp')).toBeVisible();
         expect(screen.getByText(/latest verifiable pair is outdated/)).toBeVisible();
         expect(screen.getByText('DTCC license')).toHaveAttribute('lang', 'en');
@@ -49,6 +52,7 @@ describe('new macro sections', () => {
     });
     it('shows both stale and partial warnings without filling blank effects or showing an unverified table', () => {
         render(<CpiEffectsSection data={cpi} ti={ti} formatValue={n} formatMonth={month} />);
+        openInfoTips();
         expect(screen.getByText(/Data for August 2026/)).toBeVisible();
         expect(screen.getAllByText('0 pp')).toHaveLength(1);
         expect(screen.queryByText('100 pp')).not.toBeInTheDocument();

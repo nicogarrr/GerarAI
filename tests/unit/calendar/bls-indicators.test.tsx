@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -33,14 +34,16 @@ describe('BlsSection', () => {
     });
     it('dato preliminar o desfasado: la cifra sale con el aviso del backend', () => {
         view(data(bls('bls_empleo', { valor: 159209, aviso: 'Dato preliminar según el BLS.' })));
+        openInfoTips();
         expect(screen.getByText('bls_empleo:159209')).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent('Dato preliminar según el BLS.');
     });
     it('sin_datos y no_disponible: ninguna cifra y su aviso propio', () => {
         view(data(bls('bls_paro', { estado: 'sin_datos', valor: null, periodo: null }), bls('bls_cpi', { estado: 'no_disponible', valor: null, periodo: null })));
+        openInfoTips();
         expect(screen.queryByText(/^bls_/)).toBeNull();
-        expect(screen.getByText(t('calendar.macro.blsNoValue'))).toBeInTheDocument();
-        expect(screen.getByText(t('calendar.macro.blsUnavailable'))).toBeInTheDocument();
+        expect(screen.getAllByText(t('calendar.macro.blsNoValue')).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(t('calendar.macro.blsUnavailable')).length).toBeGreaterThan(0);
     });
     it('payload incoherente (cifra con estado sin_datos): nunca se pinta la cifra', () => {
         view(data(bls('bls_paro', { estado: 'sin_datos', valor: 9 })));

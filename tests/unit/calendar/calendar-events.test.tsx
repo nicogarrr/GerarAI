@@ -7,6 +7,7 @@ vi.mock('next/headers', () => ({
 // El aviso 429 (ResearchRateLimited) reintenta con router.refresh().
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
@@ -70,11 +71,13 @@ describe('CalendarEvents', () => {
 
     it('estado partial: aviso de lista posiblemente incompleta', async () => {
         await show(calendar({ status: 'partial' }));
+        openInfoTips();
         expect(await screen.findByRole('status')).toHaveTextContent('puede estar incompleta');
     });
 
     it('copia caducada: declara los días servidos desde la copia guardada', async () => {
         await show(calendar({ stale_days: ['2026-11-10'] }));
+        openInfoTips();
         const notices = await screen.findAllByRole('status');
         expect(notices.some((n) => /Copia guardada de .*10.* con más de una hora/.test(n.textContent ?? ''))).toBe(true);
     });
@@ -87,6 +90,7 @@ describe('CalendarEvents', () => {
 
     it('estado unavailable: aviso de NASDAQ caído aunque no haya eventos', async () => {
         await show(calendar({ status: 'unavailable', events: [], count: 0 }));
+        openInfoTips();
         expect(await screen.findByRole('status')).toHaveTextContent('no responde');
         // Degradado no es «sin eventos en el rango»: no debe aparecer ese mensaje.
         expect(screen.queryByText(/Sin eventos en este rango/)).not.toBeInTheDocument();

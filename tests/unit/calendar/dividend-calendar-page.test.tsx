@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/headers', () => ({
@@ -43,10 +44,11 @@ describe('Dividend calendar page', () => {
     getDividendCalendar.mockResolvedValueOnce(calendar);
 
     render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
+    openInfoTips();
 
     expect(getDividendCalendar).toHaveBeenCalledWith({ desde: undefined, hasta: undefined });
     expect(screen.getByRole('heading', { name: 'Dividendos del mercado' })).toBeVisible();
-    expect(screen.getByText(/Del 1 dic 2026 al 7 dic 2026/)).toBeVisible();
+    expect(screen.getAllByText(/Del 1 dic 2026 al 7 dic 2026/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Alcance: todo el mercado de EE. UU./)).toBeVisible();
     expect(screen.getByText('lista de dividendos')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Suscripción ICS' })).toHaveAttribute('href', '/calendar/suscripcion');

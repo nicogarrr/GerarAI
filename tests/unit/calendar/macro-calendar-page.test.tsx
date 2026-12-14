@@ -163,8 +163,10 @@ describe('página de calendario macro y 8-K', () => {
             macroOk({ sources: [{ name: 'FOMC', status: 'unavailable' }, { name: 'BLS', status: 'partial' }] }),
         );
         await renderPage();
-        expect(screen.getByText(/Sin datos de: FOMC/)).toBeInTheDocument();
-        expect(screen.getByText(/El calendario oficial de BLS no cubre todo el rango/)).toBeInTheDocument();
+        // Los avisos de cobertura viven en la viñeta (i) con punto ámbar de
+        // la sección (HTML de servidor sin hidratar: no se puede abrir aquí).
+        expect(screen.getByRole('button', { name: /Próximos eventos macro — hay avisos de cobertura/ })).toBeInTheDocument();
+        expect(screen.queryByText(/Sin datos de: FOMC/)).toBeNull();
     });
 
     it('con la fuente caída no dice «sin eventos» (sería inventar); con fuente sana sí', async () => {
@@ -185,15 +187,18 @@ describe('página de calendario macro y 8-K', () => {
     it('el pie indica si hay extractos y no atribuye causas cuando falta el motivo', async () => {
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem]), entry([excerptItem])], total: 2 }));
         const first = await renderPage();
-        expect(screen.getByText(/Extractos literales del 8-K, en inglés/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /8-K de tus compañías/ })).toBeInTheDocument();
+        expect(screen.queryByText(/Extractos literales del 8-K, en inglés/)).toBeNull();
         first.unmount();
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem]), entry([])], total: 2 }));
         const second = await renderPage();
-        expect(screen.getByText(/cuando el texto completo está disponible/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /8-K de tus compañías/ })).toBeInTheDocument();
+        expect(screen.queryByText(/cuando el texto completo está disponible/)).toBeNull();
         second.unmount();
         getEightKDigest.mockResolvedValue(digestOk({ items: [entry([])], total: 1 }));
         await renderPage();
-        expect(screen.getByText(/Sin extractos en esta página/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /8-K de tus compañías/ })).toBeInTheDocument();
+        expect(screen.queryByText(/Sin extractos en esta página/)).toBeNull();
     });
 
     it.each(['es', 'en'])('cinco 8-K sin texto: cada tarjeta informa, no se repite el aviso al pie (%s)', async (locale) => {
@@ -211,13 +216,15 @@ describe('página de calendario macro y 8-K', () => {
         const rows = within(section).getAllByRole('listitem');
         expect(rows).toHaveLength(5);
         rows.forEach((row, i) => {
-            expect(row).toHaveTextContent(es ? 'Sin texto completo disponible' : 'Full text not available');
+            // El motivo vive en la viñeta (i) con punto de aviso de cada tarjeta.
+            expect(within(row).getByRole('button', { name: es ? /hay avisos de cobertura/ : /there are coverage notices/ })).toBeInTheDocument();
             expect(row).toHaveTextContent(es ? '16 mar 2026' : 'Mar 16, 2026');
             expect(within(row).getByRole('link', { name: es ? 'Documento en SEC' : 'Document on SEC' }))
                 .toHaveAttribute('href', 'https://www.sec.gov/Archives/' + i);
         });
         expect(section).not.toHaveTextContent(/extractos|excerpts/i);
-        expect(screen.getAllByText(es ? /calendario oficial de BLS/ : /official calendar of BLS/)).toHaveLength(1);
+        expect(screen.queryByText(es ? /Sin texto completo disponible/ : /Full text not available/)).toBeNull();
+        expect(screen.getByRole('button', { name: es ? /Próximos eventos macro — hay avisos/ : /Upcoming macro events — there are coverage notices/ })).toBeInTheDocument();
     });
 
     it.each(['es', 'en'])('un apartado declarado sin citas no es un extracto, ni se borra el motivo (%s)', async (locale) => {
@@ -229,13 +236,13 @@ describe('página de calendario macro y 8-K', () => {
         });
         getEightKDigest.mockResolvedValue(digestOk({ items: [declared], total: 1 }));
         const first = await renderPage();
-        expect(screen.getByText(es ? /No se identificaron apartados/ : /No readable items/)).toBeVisible();
+        expect(screen.getByRole('button', { name: es ? /KO · .*hay avisos de cobertura/ : /KO · .*there are coverage notices/ })).toBeInTheDocument();
         expect(screen.queryByText(/extractos|excerpts/i)).toBeNull();
         first.unmount();
         getEightKDigest.mockResolvedValue(digestOk({ items: [declared, entry([excerptItem])], total: 2 }));
         const mixed = await renderPage();
-        expect(screen.getByText(es ? /No se identificaron apartados/ : /No readable items/)).toBeVisible();
-        expect(screen.getByText(es ? /cuando el texto completo/ : /when the full text/)).toBeVisible();
+        expect(screen.getByRole('button', { name: es ? /KO · .*hay avisos de cobertura/ : /KO · .*there are coverage notices/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: es ? /^Más información: 8-K de tus compañías$/ : /^Más información: 8-Ks of your companies$/ })).toBeInTheDocument();
         expect(mixed.container.querySelectorAll('blockquote[lang="en"]')).toHaveLength(1);
     });
 
@@ -347,7 +354,9 @@ describe('página de calendario macro y 8-K', () => {
         });
         const { container } = await renderPage();
         expect(container.textContent).toContain('2,6347 %');
-        expect(container.textContent).toContain('mostrados con hasta 4 decimales');
+        // La nota vive en la viñeta (i) de la sección BCE (cubierta en
+        // ecb-indicators.test.tsx); en la vista por defecto no sale.
+        expect(container.textContent).not.toContain('mostrados con hasta 4 decimales');
         expect(container.textContent).not.toContain('tal como los publica el BCE');
     });
 

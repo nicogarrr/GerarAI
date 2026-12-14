@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CalendarEvents } from '@/components/calendar/CalendarEvents';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
+import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { getCatalystCalendar, type CatalystCalendar } from '@/lib/actions/catalysts.actions';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -26,7 +27,16 @@ async function CalendarDescription({ calendarPromise }: { calendarPromise: Promi
     if (!calendar) return null;
     const ti = await getT();
     const f = await getFormat();
-    return <>{ti('calendar.catalysts.headerDescription', { desde: f.formatMarketDate(calendar.desde), hasta: f.formatMarketDate(calendar.hasta) })}</>;
+    const desde = f.formatMarketDate(calendar.desde);
+    const hasta = f.formatMarketDate(calendar.hasta);
+    return (
+        <>
+            {ti('calendar.catalysts.headerRange', { desde, hasta })}
+            <CalendarInfoTip label={ti('calendar.catalysts.headerTitle')}>
+                <p>{ti('calendar.catalysts.headerDescription', { desde, hasta })}</p>
+            </CalendarInfoTip>
+        </>
+    );
 }
 
 async function CalendarCount({ calendarPromise }: { calendarPromise: Promise<CatalystCalendar> }) {
@@ -93,7 +103,7 @@ export default async function CalendarPage({
     const calendarPromise = getCatalystCalendar();
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-4">
             <PageHeader
                 kicker={ti('calendar.catalysts.kicker')}
                 title={ti('calendar.catalysts.headerTitle')}

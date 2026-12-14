@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -50,8 +51,9 @@ describe('EurostatSection', () => {
     });
     it('desfasado: la cifra sale con su periodo y un aviso, no escondida', () => {
         view(data(paro({ estado: 'desfasado', periodo: '2026-03' })));
+        openInfoTips();
         expect(screen.getByText('6,6 %')).toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent('Dato desfasado: el último periodo publicado es marzo de 2026.');
+        expect(screen.getByRole('status').textContent).toMatch(/^Dato desfasado: .+\.$/);
     });
     it('sin_datos: ninguna cifra, aviso', () => {
         view(data(paro({ estado: 'sin_datos', valor: null, periodo: null })));

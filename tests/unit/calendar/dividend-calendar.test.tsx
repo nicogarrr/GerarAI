@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let pathname = '/calendar/dividendos';
@@ -75,9 +76,10 @@ describe('DividendCalendarEvents', () => {
     expect(screen.getByText('Apple Inc.')).toBeVisible();
     expect(screen.getByText('0,25 por acción')).toBeVisible();
     expect(screen.getByText('Pago: 12 dic 2026')).toBeVisible();
-    expect(screen.getAllByText('NASDAQ (calendario público)')).toHaveLength(2);
+    // La fuente y la ausencia de importe viven en la viñeta (i) de la cabecera, no por fila.
+    expect(screen.queryByText('NASDAQ (calendario público)')).toBeNull();
     expect(screen.getByText('Empresa sin nombre en la fuente')).toBeVisible();
-    expect(screen.getByText('Importe no publicado por la fuente')).toBeVisible();
+    expect(screen.queryByText('Importe no publicado por la fuente')).toBeNull();
   });
 
   it('el enlace a la ficha mide 44px en 375px y se relaja en escritorio (tokens exactos)', async () => {
@@ -91,6 +93,7 @@ describe('DividendCalendarEvents', () => {
     render(await DividendCalendarEvents({
       calendar: { ...calendar, status: 'partial', count: 0, events: [] },
     }));
+    openInfoTips();
 
     expect(screen.getByRole('status')).toHaveTextContent('la lista puede estar incompleta');
     expect(screen.queryByText('Sin dividendos publicados por NASDAQ en este rango.')).toBeNull();
@@ -100,6 +103,7 @@ describe('DividendCalendarEvents', () => {
     const view = render(await DividendCalendarEvents({
       calendar: { ...calendar, status: 'ok', count: 0, events: [], stale_days: ['2026-12-02'] },
     }));
+    openInfoTips();
 
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent(/Copia guardada de 2 dic/);

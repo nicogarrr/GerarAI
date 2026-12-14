@@ -7,7 +7,8 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { randomUUID } from 'node:crypto';
 import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
-import { catalystActionTitle, catalystDetailText } from '@/lib/calendar/catalyst-text';
+import { catalystActionTitle, catalystDetailParts } from '@/lib/calendar/catalyst-text';
+import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { getT, getFormat } from '@/lib/i18n/server';
 
 // Extraido de app/(root)/calendar/page.tsx (31-oct-2026): Next solo admite
@@ -66,22 +67,33 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
         sources.includes('filings') && `${TYPE_LABEL.filing_deadline} (SEC)`,
     ].filter(Boolean);
 
+    const notices = [
+        degraded
+            ? (affected.length > 0
+                ? ti('calendar.catalysts.incompleteSources', { sources: affected.join(' · ') })
+                : ti(calendar.status === 'unavailable'
+                    ? 'calendar.catalysts.degradedUnavailable'
+                    : 'calendar.catalysts.degradedPartial'))
+            : null,
+        calendar.stale_days?.length
+            ? ti('calendar.catalysts.staleCopy', {
+                days: calendar.stale_days.map((day) => f.formatMarketDate(day, { day: 'numeric', month: 'short' })).join(', '),
+            })
+            : null,
+    ].filter((notice): notice is string => notice !== null);
+
     return (
         <>
-            {/* Un solo aviso neutro: fuentes incompletas/copia antigua es
-                estado del dato, no una acción requerida (ámbar reservado). */}
-            {degraded || calendar.stale_days?.length ? (
-                <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
-                    {degraded ? (affected.length > 0
-                        ? ti('calendar.catalysts.incompleteSources', { sources: affected.join(' · ') })
-                        : ti(calendar.status === 'unavailable'
-                            ? 'calendar.catalysts.degradedUnavailable'
-                            : 'calendar.catalysts.degradedPartial')) : null}
-                    {degraded && calendar.stale_days?.length ? ' ' : null}
-                    {calendar.stale_days?.length ? ti('calendar.catalysts.staleCopy', {
-                        days: calendar.stale_days.map((day) => f.formatMarketDate(day, { day: 'numeric', month: 'short' })).join(', '),
-                    }) : null}
-                </p>
+            {notices.length > 0 ? (
+                <div className="flex justify-end">
+                    <CalendarInfoTip
+                        label={ti('calendar.catalysts.headerTitle')}
+                        alert
+                        alertLabel={ti('calendar.notices.alertLabel')}
+                    >
+                        {notices.map((notice) => <p key={notice} role="status">{notice}</p>)}
+                    </CalendarInfoTip>
+                </div>
             ) : null}
 
             {calendar.held_count === 0 && !calendar.watchlist_count ? (
@@ -104,25 +116,31 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                     </p>
                 )
             ) : (
-                <ol className="flex flex-col gap-4">
+                <ol className="flex flex-col gap-3">
                     {groups.map(([day, events]) => (
-                        <li key={day} className="rounded-lg border border-gray-800 bg-surface-1 p-4">
+                        <li key={day} className="rounded-lg border border-gray-800 bg-surface-1 p-3">
                             <h2 className="text-sm font-semibold text-gray-200 first-letter:uppercase">
                                 {f.formatMarketDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}
                             </h2>
-                            <ul className="mt-3 flex flex-col gap-2">
-                                {events.map((event, index) => (
+                            <ul className="mt-2 flex flex-col gap-2">
+                                {events.map((event, index) => {
+                                    const detail = catalystDetailParts(event, f.locale);
+                                    const eventTitle = event.type === 'corporate_action' ? catalystActionTitle(event.title, f.locale) : (TYPE_LABEL[event.type] ?? event.title);
+                                    return (
                                     <li
                                         key={`${event.type}-${event.ticker}-${event.date}-${event.title}-${index}`}
                                         className="flex items-start gap-3"
                                     >
-                                        <CompanyLogo ticker={event.ticker} name={event.ticker} className="size-10 shrink-0 rounded-lg" />
-                                        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                                        <CompanyLogo ticker={event.ticker} name={event.ticker} className="size-9 shrink-0 rounded-lg" />
+                                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                                         <span className="font-mono font-semibold text-teal-300">{event.ticker}</span>
-                                        <span className="text-gray-100">
-                                            {event.type === 'corporate_action' ? catalystActionTitle(event.title, f.locale) : (TYPE_LABEL[event.type] ?? event.title)}
-                                        </span>
-                                        {event.detail ? <span className="text-gray-400">{catalystDetailText(event, f.locale)}</span> : null}
+                                        <span className="text-gray-100">{eventTitle}</span>
+                                        {detail.visible ? <span className="text-gray-400">{detail.visible}</span> : null}
+                                        {detail.info ? (
+                                            <CalendarInfoTip label={`${event.ticker} · ${eventTitle}`}>
+                                                <p>{detail.info}</p>
+                                            </CalendarInfoTip>
+                                        ) : null}
                                         {degraded && event.type === 'dividend_payment' ? (
                                             <span className="text-gray-400">{ti('calendar.catalysts.importedPayment')}</span>
                                         ) : null}
@@ -131,7 +149,8 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                                         ) : null}
                                         </div>
                                     </li>
-                                ))}
+                                    );
+                                })}
                             </ul>
                         </li>
                     ))}
