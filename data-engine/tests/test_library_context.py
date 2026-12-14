@@ -156,24 +156,27 @@ def test_diagnostics_recibe_degradacion_de_la_frontera(db, monkeypatch):
     assert "sin margen" in diagnostics["notes"][0]
 
 
-@pytest.mark.parametrize("library_down", [False, True])
-def test_thesis_document_failure_keeps_available_library(db, monkeypatch, library_down):
+@pytest.mark.parametrize("company_down,library_down", [(True, False), (True, True), (False, True)])
+def test_thesis_document_failure_keeps_available_library(db, monkeypatch, company_down, library_down):
     session, _, chunk, company = db
     chunk.content = "Investment principles and capital allocation: managing business risks."
     session.commit()
 
     def search(self, query, **kwargs):
-        if kwargs.get("ticker") or library_down:
+        is_company = bool(kwargs.get("ticker"))
+        if (is_company and company_down) or (not is_company and library_down):
             raise RuntimeError("private-downstream-detail")
-        return hits(chunk)
+        return [] if is_company else hits(chunk)
 
     monkeypatch.setattr(RAGIndex, "search", search)
     diagnostics = {}
     rows = retrieve_thesis_context(session, company, diagnostics)
     assert [row["id"] for row in rows] == [chunk.id]
     assert rows[0]["evidence_role"] == "investment_doctrine_not_company_fact"
-    assert "company_documents" in diagnostics["degraded"]
+    assert ("company_documents" in diagnostics["degraded"]) is company_down
+    assert ("legacy_vector" in diagnostics["degraded"]) is library_down
     assert "private-downstream-detail" not in repr(diagnostics)
+    assert retrieve_thesis_context(session, company) == rows
     session.info["tenant_id"] = 999
     assert retrieve_thesis_context(session, company) == []
 
@@ -186,3 +189,37 @@ def test_thesis_zero_hits_is_not_an_outage_or_a_lexical_query(db, monkeypatch):
     diagnostics = {}
     assert retrieve_thesis_context(session, company, diagnostics) == []
     assert not diagnostics.get("degraded")
+
+
+@pytest.mark.parametrize("outage", [False, True])
+def test_thesis_fallback_only_for_current_outage_not_abstention(db, monkeypatch, outage):
+    from app.services.unified_retrieval import UnifiedResult
+
+    session, _, chunk, company = db
+    chunk.content = "Investment principles and capital allocation: managing business risks."
+    session.commit()
+    monkeypatch.setattr(RAGIndex, "search", lambda *args, **kwargs: [])
+
+    def retrieve(*args, **kwargs):
+        if outage:
+            raise TimeoutError("private-downstream-detail")
+        return UnifiedResult(passages=[], degraded=["knowledge_rag_v2_abstained"])
+
+    monkeypatch.setattr("app.services.unified_retrieval.retrieve_unified", retrieve)
+    diagnostics = {"degraded": ["legacy_vector"]}  # fallo de una consulta anterior
+    rows = retrieve_thesis_context(session, company, diagnostics)
+    assert [row["id"] for row in rows] == ([chunk.id] if outage else [])
+    assert ("unified_retrieval" in diagnostics["degraded"]) is outage
+    assert "private-downstream-detail" not in repr(diagnostics)
+
+
+def test_thesis_without_ticker_skips_document_and_library_search(db, monkeypatch):
+    session, _, _, company = db
+    company.ticker = "  "
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("No debe lanzarse una búsqueda de tesis sin empresa.")
+
+    monkeypatch.setattr(RAGIndex, "search", unexpected)
+    monkeypatch.setattr("app.services.thesis_context.retrieve_library_context", unexpected)
+    assert retrieve_thesis_context(session, company) == []

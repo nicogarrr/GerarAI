@@ -520,3 +520,47 @@ def test_evidence_degradation_persists_per_version_without_diagnostic_text(db, m
     assert (payload["valuation_basis"].get("evidence_degraded") is True) is partial
     assert ("Evidencia parcial" in payload["thesis_markdown"]) is partial
     assert "private-downstream-detail" not in repr(payload)
+
+
+def test_thesis_version_keeps_company_and_sql_library_when_library_search_fails(db, monkeypatch):
+    from app.api.routes.thesis import thesis_versions
+    from app.models import Document, DocumentChunk, KnowledgeChunk, KnowledgeDocument, Tenant
+    from app.services.rag import RAGIndex
+    from app.services.thesis_context import retrieve_thesis_context
+
+    tenant = Tenant(external_id="thesis-evidence", name="Test")
+    db.add(tenant)
+    db.flush()
+    db.info["tenant_id"] = tenant.id
+    company = _company(db)
+    filing = Document(company_id=company.id, title="10-K", source_type="sec_filing")
+    letter = KnowledgeDocument(title="Carta del fondo", document_type="fund_letter", status="ready")
+    db.add_all([filing, letter])
+    db.flush()
+    chunk = DocumentChunk(document_id=filing.id, chunk_index=0, text="Extracto de empresa")
+    doctrine = KnowledgeChunk(
+        knowledge_document_id=letter.id, chunk_index=0, content="Capital allocation and business risks.",
+    )
+    db.add_all([chunk, doctrine])
+    db.commit()
+
+    def search(self, query, **kwargs):
+        if kwargs.get("ticker") == "POOL":
+            return [{"entity_type": "document_chunk", "entity_id": chunk.id}]
+        raise RuntimeError("private-downstream-detail")
+
+    service = _service(monkeypatch, VALUATION_OK)
+    monkeypatch.setattr(module, "retrieve_thesis_context", retrieve_thesis_context)
+    monkeypatch.setattr(module, "prepare_news_narrative", lambda *a: [])
+    monkeypatch.setattr(service, "_stamp_research_cache", lambda *a: None)
+    monkeypatch.setattr(RAGIndex, "search", search)
+    service.generate(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    db.expire_all()
+    [payload] = thesis_versions("POOL", page=1, page_size=25, db=db)
+    memo = payload["thesis_markdown"]
+    assert "Extracto de empresa" in memo
+    assert "Doctrina de inversión (no es un dato financiero de esta empresa): Carta del fondo" in memo
+    assert "Capital allocation and business risks." in memo
+    assert payload["valuation_basis"]["evidence_degraded"] is True
+    assert "Evidencia parcial" in memo
+    assert "private-downstream-detail" not in repr(payload)
