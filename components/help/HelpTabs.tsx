@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { HELP_JOURNEYS, helpMatches, journeyKeys } from '@/lib/help/journeys';
 import { glossaryEntry, type GlossaryKey } from '@/lib/glossary';
@@ -38,7 +39,10 @@ export default function HelpTabs() {
     { question: t('help.faqs.item3.question'), answer: t('help.faqs.item3.answer') },
     { question: t('help.faqs.item4.question'), answer: t('help.faqs.item4.answer') },
     { question: t('help.faqs.item5.question'), answer: t('help.faqs.item5.answer') },
-    { question: t('help.faqs.item6.question'), answer: t('help.faqs.item6.answer') }
+    { question: t('help.faqs.item6.question'), answer: t('help.faqs.item6.answer') },
+    { question: t('help.faqs.item7.question'), answer: t('help.faqs.item7.answer') },
+    { question: t('help.faqs.item8.question'), answer: t('help.faqs.item8.answer') },
+    { question: t('help.faqs.item9.question'), answer: t('help.faqs.item9.answer') }
   ];
   const journeys = HELP_JOURNEYS.map((journey) => {
     const keys = journeyKeys(journey.id);
@@ -78,6 +82,7 @@ export default function HelpTabs() {
             {t('help.onboardingReplay')}
           </Link>
         </p>
+        <p className="mt-1 text-sm leading-6 text-gray-500">{t('help.tourNote')}</p>
         {/* Esta página es pública, pero casi todos los módulos que documenta
             viven dentro de la app. Se avisa aquí para que nadie pulse un enlace
             y se encuentre de golpe con el formulario de acceso. */}
@@ -240,10 +245,26 @@ export default function HelpTabs() {
               <p className="mb-4 text-lg leading-8 text-gray-200 sm:text-xl sm:leading-9">
                 {t('help.docsSubtitle')}
               </p>
+              <nav aria-label={t('help.docsIndexAria')} className="flex flex-wrap gap-x-4 gap-y-1 text-base">
+                <a href="#docs-primeros-pasos" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">{t('help.docsIndexFirst')}</a>
+                <a href="#docs-modulos" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">{t('help.docsIndexModules')}</a>
+                <a href="#docs-glosario" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">{t('help.docsIndexGlossary')}</a>
+              </nav>
+              <figure className="mt-6 overflow-hidden rounded-2xl border border-gray-700/60 bg-surface-1">
+                <Image
+                  alt={t('help.docsShotAlt')}
+                  className="block h-auto w-full"
+                  height={900}
+                  sizes="(min-width: 1024px) 896px, 100vw"
+                  src="/landing/ficha-pc.png"
+                  width={1440}
+                />
+                <figcaption className="px-5 py-3 text-sm leading-6 text-gray-400">{t('help.docsShotCaption')}</figcaption>
+              </figure>
             </div>
 
             {/* Primeros pasos */}
-            <section className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+            <section id="docs-primeros-pasos" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.firstStepsTitle')}</h2>
               <ol className="space-y-4 text-base leading-7 text-gray-200">
                 <li><strong className="text-teal-400">{t('help.firstSteps.importTitle')}</strong>{' '}
@@ -266,7 +287,7 @@ export default function HelpTabs() {
             </section>
 
             {/* Guía por módulo */}
-            <section className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+            <section id="docs-modulos" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.moduleGuideTitle')}</h2>
               <div className="grid md:grid-cols-2 gap-4">
                 {modules.map((module) => (
@@ -283,7 +304,7 @@ export default function HelpTabs() {
             </section>
 
             {/* Glosario y metodología */}
-            <section className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
+            <section id="docs-glosario" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.glossaryTitle')}</h2>
               <p className="text-gray-200 mb-4">
                 {t('help.glossary.text')}{' '}
@@ -295,13 +316,14 @@ export default function HelpTabs() {
 
         {/* Community Tab */}
         <TabsContent value="community" className="mt-0">
-          <section className="bg-gradient-to-r from-blue-900/50 to-purple-900/50 rounded-lg p-8 text-center">
+          <section id="contacto" className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-8 text-center">
             <h2 className="text-2xl font-bold text-gray-100 mb-4">{t('help.contactTitle')}</h2>
-            <p className="text-gray-300 mb-6">
+            <p className="text-gray-300 mb-3">
               {SUPPORT_EMAIL_DISPLAY
                 ? t('help.contactWithEmail')
                 : t('help.contactNoEmail')}
             </p>
+            <p className="mx-auto mb-6 max-w-xl text-sm leading-6 text-gray-400">{t('help.contactResponse')}</p>
             {!SUPPORT_EMAIL_DISPLAY && (
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Link
