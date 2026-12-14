@@ -185,3 +185,23 @@ def test_components_close_the_identity_when_all_measured(db):
         + components["buybacks"] + components["dilution"] + components["fx"]
     )
     assert decomposed == pytest.approx(row["total_return"])
+
+
+@pytest.mark.parametrize("basis, currency, expected", [
+    ("300", "USD", 0.025),
+    (None, "USD", None),
+    ("300", "EUR", None),
+])
+def test_attribution_uses_company_ledger_once_across_accounts(db, basis, currency, expected):
+    company, position, prices = _setup(db)
+    second = Position(company_id=company.id, currency=currency,
+                      cost_basis_native=Decimal(basis) if basis else None)
+    _tx(db, company, date(2026, 3, 15), "dividend", price="10")
+    _tx(db, company, date(2026, 2, 1), "buy", quantity="10", price="10", fees="10")
+    out = PortfolioIntelligenceService()._attribution(
+        db, [(position, company), (second, company)], {company.id: 1.0}, {company.id: prices}, CUTOFF
+    )
+    row, = out["positions"]
+    assert row["weight"] == 1.0
+    assert row["components"]["dividends"] == expected
+    assert row["components"]["fees"] == (-expected if expected else None)

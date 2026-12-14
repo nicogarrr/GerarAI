@@ -216,3 +216,22 @@ def test_q4_multiple_nd_when_fundamental_growth_unmeasured(db):
     assert components["dividends"] == pytest.approx(0.10)
     assert components["fundamental_growth"] is None
     assert components["multiple"] is None
+
+
+def test_multi_account_ledger_reconciles_company_once(db):
+    _portfolio(db)
+    company = _company(db, "LOTS", currency="EUR")
+    rows = [(_position(db, company, currency="EUR", market_value_base=200), company) for _ in range(2)]
+    db.add(Transaction(
+        company_id=company.id, trade_date=date(2026, 2, 1), action="buy",
+        quantity=Decimal("20"), price=Decimal("10"), fees=Decimal("0"),
+        currency="EUR", raw_payload={},
+    ))
+    db.commit()
+    service = PortfolioIntelligenceService()
+    row, = service._ledger_contribution(db, rows, CUTOFF)["positions"]
+    assert row["end_value"] == 400
+    assert row["contribution_pnl"] == 200
+    accounting = service._accounting_attribution(db, rows, CUTOFF, "EUR")
+    assert accounting["coverage"]["positions"] == 1
+    assert accounting["positions"][0]["reason"] is None

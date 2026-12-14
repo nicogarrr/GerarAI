@@ -119,7 +119,7 @@ def test_intelligence_build_returns_lookthrough_and_xray_rule():
     with Session(engine) as db:
         db.info["tenant_id"] = "t"
         db.add(Portfolio(name="Main", base_currency="USD", is_default=True))
-        values = {"NVDA": "3000", "SMH": "5000", "KO": "2000"}
+        values = {"NVDA": "1000", "SMH": "5000", "KO": "2000"}
         for ticker, value in values.items():
             company = Company(ticker=ticker, name=ticker, exchange="NASDAQ", currency="USD",
                               sector="Technology", industry="T", company_type="holding",
@@ -127,6 +127,11 @@ def test_intelligence_build_returns_lookthrough_and_xray_rule():
                               special_risks=[], factor_tags=[])
             db.add(company)
             db.commit()
+            if ticker == "NVDA":
+                db.add(Position(company_id=company.id, quantity=Decimal("20"),
+                                average_cost=Decimal("100"), market_price=Decimal("100"),
+                                market_value=Decimal("2000"), market_value_base=Decimal("2000"),
+                                currency="USD", base_currency="USD", as_of=date.today(), source="second"))
             db.add(Position(company_id=company.id, quantity=Decimal("10"),
                             average_cost=Decimal("100"), market_price=Decimal("100"),
                             market_value=Decimal(value), unrealized_pnl=Decimal("0"),
@@ -140,6 +145,8 @@ def test_intelligence_build_returns_lookthrough_and_xray_rule():
                           as_of=date.today(), source_url="https://example.invalid/smh"))
         db.commit()
         result = PortfolioIntelligenceService().build(db, years=5)
+    assert result["concentration"]["weights"] == {"NVDA": 0.3, "SMH": 0.5, "KO": 0.2}
+    assert len(result["attribution"]["positions"]) == 3
     lookthrough = result["lookthrough"]
     assert lookthrough["status"] == "ok"
     assert lookthrough["overlaps"][0]["ticker"] == "NVDA"

@@ -65,9 +65,9 @@ def test_missing_benchmark_is_honest(db):
 
 
 def test_insufficient_overlap_is_honest(db):
-    _spy(db)
+    _flat_prices(db, _spy(db), 25, 0.001)
     result = PortfolioIntelligenceService()._benchmark_comparison(
-        db, {date(2026, 1, 1) + timedelta(days=i): 0.001 for i in range(5)}, date(2025, 1, 1)
+        db, {date(2026, 2, 1) + timedelta(days=i): 0.001 for i in range(5)}, date(2025, 1, 1)
     )
     assert result["status"] == "insufficient_overlap"
     assert result["observations"] == 0
