@@ -107,11 +107,16 @@ export default async function CalendarPage({
             <PageHeader
                 kicker={ti('calendar.catalysts.kicker')}
                 title={ti('calendar.catalysts.headerTitle')}
+                // Inline como dividendos/IPOs: el rango es alcance vivo y la
+                // descripción larga ya va tras la viñeta (i) interior. Con el
+                // modo por defecto («info») este <Suspense> quedaba dentro del
+                // popover cerrado de InfoTip (no montado en el DOM) y al
+                // resolver el streaming la página quedaba en blanco tras
+                // cargar/recargar (auditoría 6041149c: 2,5, fallo total).
+                descriptionMode="inline"
                 description={(
-                    // La descripción larga va tras la viñeta (i) del título
-                    // (descriptionMode por defecto): bajo el título era un
-                    // bloque enorme en cada visita. El skeleton sigue siendo
-                    // un <span> de frase por si vuelve a modo inline.
+                    // El skeleton es un <span> de frase: un <div> dentro del
+                    // <p> de PageHeader rompía la hidratación (React #418).
                     <Suspense fallback={<span className="block h-4 w-72 max-w-full animate-pulse rounded-md bg-muted" />}>
                         <CalendarDescription calendarPromise={calendarPromise} />
                     </Suspense>

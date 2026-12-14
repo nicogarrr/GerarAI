@@ -54,5 +54,10 @@
     "noStatus": "No events and no source status right now. Try again in a few seconds.",
     "noImports": "No events: no dividends or splits have been imported yet.",
     "lastImport": "No pending events. Last data import: {day}."
+  },
+  "filter": {
+    "onlyMine": "Only my portfolio",
+    "hiddenForeign": "{n} events from companies with no position hidden",
+    "emptyMine": "No events from your portfolio. Uncheck “Only my portfolio” to see the rest."
   }
 }

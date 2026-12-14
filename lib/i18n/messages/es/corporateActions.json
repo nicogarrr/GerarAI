@@ -54,5 +54,10 @@
     "noStatus": "Sin eventos y sin estado de las fuentes ahora mismo. Reintenta en unos segundos.",
     "noImports": "Sin eventos: todavía no se ha importado ningún dividendo ni split.",
     "lastImport": "Sin eventos pendientes. Última importación de datos: {day}."
+  },
+  "filter": {
+    "onlyMine": "Solo mi cartera",
+    "hiddenForeign": "{n} eventos de empresas sin posición ocultos",
+    "emptyMine": "Sin eventos de tu cartera. Desmarca «Solo mi cartera» para ver el resto."
   }
 }

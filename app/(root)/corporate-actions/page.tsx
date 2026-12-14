@@ -40,6 +40,11 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
     const visibleCount = ticker
         ? actions.filter((action) => String(action.ticker ?? '').toUpperCase() === ticker).length
         : actions.length;
+    // El recuento de cabecera sigue al filtro por defecto de la vista
+    // («solo mi cartera»): contar los ajenos inflaba la cifra con ruido.
+    const headerCount = ticker
+        ? visibleCount
+        : actions.filter((action) => action.no_position !== true).length;
 
     const syncStatus = visibleCount === 0
         ? await getCorporateActionsSyncStatus().catch(() => null)
@@ -69,7 +74,7 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <Building2 className="h-4 w-4 text-teal-300" />
-                    {t(visibleCount === 1 ? 'corporateActions.header.countOne' : 'corporateActions.header.count', { n: f.formatNumber(visibleCount, { maximumFractionDigits: 0 }) })}
+                    {t(headerCount === 1 ? 'corporateActions.header.countOne' : 'corporateActions.header.count', { n: f.formatNumber(headerCount, { maximumFractionDigits: 0 }) })}
                 </div>
             </header>
 

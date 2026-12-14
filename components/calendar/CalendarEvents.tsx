@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { Badge } from '@/components/ui/badge';
 import BackendOffline from '@/components/system/BackendOffline';
+import { DegradedState } from '@/components/ui/degraded-state';
 import type { CatalystCalendar, CatalystEvent } from '@/lib/actions/catalysts.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { randomUUID } from 'node:crypto';
@@ -55,10 +56,20 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.catalysts.offlineFeature')} retryHref="/calendar" />;
         }
-        throw error;
+        // Nunca relanzar: un error inesperado de datos tumbaba la ruta
+        // entera (pantalla en blanco al recargar). La cabecera y las
+        // pestañas quedan vivas y el fallo se declara con reintento.
+        return (
+            <DegradedState
+                description={ti('ui.system.failedDetail')}
+                retryHref="/calendar"
+                retryLabel={ti('common.actions.retry')}
+                title={ti('ui.rootError.title')}
+            />
+        );
     }
 
-    const groups = groupByDate(calendar.events);
+    const groups = groupByDate(Array.isArray(calendar.events) ? calendar.events : []);
     const degraded = calendar.status !== 'ok';
     const sources = calendar.incomplete_sources ?? [];
     const affected = [

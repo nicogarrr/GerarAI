@@ -16,7 +16,11 @@ test('una sola petición compartida por cabecera y lista (promesa sin await en l
 
 test('cabecera y lista van en Suspense con skeleton', () => {
   assert.ok(src.indexOf('<PageHeader') < src.indexOf('<Suspense fallback'), 'PageHeader antes del primer Suspense de datos');
-  assert.match(src, /<Suspense fallback=\{<CalendarListSkeleton \/>\}>/);
+  assert.match(src, /skeleton=\{<CalendarListSkeleton \/>\}/);
+  // La descripción va inline (como dividendos/IPOs): en modo «info» el
+  // <Suspense> quedaba dentro del popover cerrado de InfoTip y /calendar
+  // quedaba en blanco tras cargar/recargar (auditoría 6041149c).
+  assert.match(src, /descriptionMode="inline"/);
   // Dentro del <p> de PageHeader el skeleton es un <span> (un <div> rompía la hidratación, React #418).
   assert.match(src, /<Suspense fallback=\{<span className="block h-4 w-72 max-w-full animate-pulse rounded-md bg-muted" \/>\}>/);
 });
