@@ -29,6 +29,7 @@ def _full_inputs(**overrides):
             "thesis_version": 3,
         },
         "price": 100.0,
+        "price_currency": "EUR",
         "price_as_of": "2026-12-01",
         "price_source": "cached_market_data",
         "thesis_version": 3,
