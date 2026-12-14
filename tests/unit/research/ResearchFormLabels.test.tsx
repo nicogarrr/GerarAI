@@ -2,7 +2,7 @@ import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const localeState = vi.hoisted(() => ({ value: 'es' as 'es' | 'en' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: localeState.value }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: localeState.value }) }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => { throw new Error(`redirect:${url}`); },
   usePathname: () => '/knowledge', // KnowledgeHubTabs (#7304) lee usePathname: sin el, el mock falla
