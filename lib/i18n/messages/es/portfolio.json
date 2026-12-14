@@ -1235,7 +1235,13 @@
     "accountingReason_unclassified_cash": "movimiento de caja sin clasificar",
     "accountingReason_oversell": "ventas por encima de lo comprado",
     "accountingReason_foreign_currency_trade": "operaciones en otra divisa",
-    "accountingReasonFallback": "datos insuficientes"
+    "accountingReasonFallback": "datos insuficientes",
+    "xrayCuentaUnicaAviso": "La cuenta {subject} guarda {value} de la cartera, por encima del {threshold}.",
+    "xrayCuentaUnicaOk": "Ninguna cuenta supera el {threshold} (la mayor, {subject}: {value}).",
+    "xrayPrecioObsoletoAviso": "El precio de {subject} tiene {value} días, por encima de {threshold} días.",
+    "xrayPrecioObsoletoOk": "Ningún precio supera {threshold} días de antigüedad.",
+    "xrayEfectivoOciosoAviso": "El efectivo sin invertir es {value}, por encima del {threshold}.",
+    "xrayEfectivoOciosoOk": "El efectivo sin invertir no supera el {threshold}."
   },
   "ledgerRejection": {
     "deleteInsufficient": "No se puede borrar: una venta posterior se quedaría sin acciones. Borra o corrige antes esa venta.",
@@ -1522,5 +1528,23 @@
     "fxMissing": "Totales sin {n} saldo(s) por tipo de cambio",
     "review": "Revisar →",
     "positions": "Ver posiciones →"
+  },
+  "xray": {
+    "title": "Radiografía de la cartera",
+    "alertsTitle": "Radiografía de la cartera",
+    "openPortfolio": "Ver cartera →",
+    "severityMedium": "Media",
+    "severityHigh": "Alta",
+    "posicion_unica": "{subject} pesa {value} de la cartera (umbral {threshold}).",
+    "divisa_unica": "{value} está en {subject}, distinta de tu divisa base (umbral {threshold}).",
+    "sector_unico": "El sector {subject} concentra {value} (umbral {threshold}).",
+    "pais_unico": "{subject} concentra {value} de la cartera (umbral {threshold}).",
+    "cuenta_unica": "La cuenta {subject} guarda {value} de la cartera (umbral {threshold}).",
+    "precio_obsoleto": "Precio de {subject} de hace {value} días (umbral {threshold} días).",
+    "efectivo_ocioso": "El efectivo sin invertir es {value} de la cartera (umbral {threshold}).",
+    "solapamiento_indirecto": "Exposición conocida a {subject}: {value} (umbral {threshold}).",
+    "detail": "Severidad {severity}. Valor medido {value} frente a un umbral de {threshold}. Umbrales de diversificación orientativos, no una recomendación de compra o venta.",
+    "detailSubjects": "Afecta a: {subjects}.",
+    "detailMethod": "Se calcula en lectura desde tus posiciones, caja y fechas de precio guardadas; no crea alertas ni órdenes."
   }
 }
