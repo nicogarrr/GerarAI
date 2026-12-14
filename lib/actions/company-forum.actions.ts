@@ -11,9 +11,11 @@ import { looksLikeTicker } from '@/lib/research/ticker-shape';
 import { AppError } from '@/lib/types/errors';
 
 export type ForumFeed = components['schemas']['ForumFeed'];
+export type ForumHub = components['schemas']['ForumHub'];
 export type ForumPost = components['schemas']['ForumPost'];
 export type ForumPreview = components['schemas']['ForumPreview'];
 type Review = components['schemas']['ForumReview'];
+type Vote = components['schemas']['ForumVoteResult'];
 type Report = components['schemas']['ForumReportResult'];
 
 const validId = (id: number) => Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647;
@@ -35,6 +37,7 @@ async function run<T>(task: (username: string | null) => Promise<T>): Promise<Co
       : status === 403 ? t('research.forum.denied')
       : status === 404 ? t('research.forum.unavailable')
       : status === 409 ? t('research.forum.duplicate')
+      : status === 423 ? t('research.forum.suspended')
       : status === 422 ? t('research.forum.invalid')
       : status === 429 ? t('research.forum.limit')
       : t('research.forum.failure');
@@ -101,7 +104,14 @@ export async function getForumReview() {
   });
 }
 
-export async function moderateCompanyPost(id: number, action: 'restore' | 'remove') {
+export async function toggleHelpfulCompanyPost(ticker: string, id: number) {
+  return run<Vote>(async () => {
+    if (!validId(id)) throw new AppError('post', 'INPUT', 404);
+    return researchRequest<Vote>(`${url(ticker)}/${id}/helpful`, { method: 'POST' });
+  });
+}
+
+export async function moderateCompanyPost(id: number, action: 'restore' | 'remove' | 'suspend') {
   return run<{ id: number; status: string }>(async () => {
     if (!validId(id)) throw new AppError('post', 'INPUT', 404);
     return researchRequest(`/api/discussion/posts/${id}/moderate`, { method: 'POST', body: jsonBody({ action }) });
@@ -109,19 +119,9 @@ export async function moderateCompanyPost(id: number, action: 'restore' | 'remov
 }
 
 
-export type ForumHubPost = {
-  id: number; ticker: string; author: string; body: string;
-  created_at: string; mine: boolean; is_reply: boolean;
-};
-export type ForumHubActive = {
-  ticker: string; posts_30d: number; authors_30d: number; last_at: string | null;
-};
-export type ForumHubFollowed = {
-  ticker: string; posts_30d: number; posts_total: number; last_at: string | null;
-};
-export type ForumHub = {
-  recent: ForumHubPost[]; active: ForumHubActive[]; followed: ForumHubFollowed[];
-};
+export type ForumHubPost = components['schemas']['ForumHubPost'];
+export type ForumHubActive = components['schemas']['ForumHubActive'];
+export type ForumHubFollowed = components['schemas']['ForumHubFollowed'];
 
 /**
  * Agregado del hub de Comunidad en una sola llamada: actividad de tus
@@ -139,6 +139,7 @@ export async function getCommunityHub(tickers: string[]) {
     });
     // Un motor antiguo o una respuesta sin contrato no son un hub vacío.
     if (!Array.isArray(data?.recent) || !Array.isArray(data?.active) || !Array.isArray(data?.followed) ||
+        !Array.isArray(data?.leaders) || !data.me ||
         data.recent.some((post) => !post.ticker || typeof post.body !== 'string')) {
       throw new Error('forum hub');
     }
