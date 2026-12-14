@@ -450,19 +450,16 @@ function PortfolioCardSkeleton() {
     return (
         <div data-testid="portfolio-skeleton">
             <span className="sr-only" role="status">{t('common.states.loading')}</span>
-            <div aria-hidden="true" className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                    <Skeleton className="h-5 w-36" />
-                    <Skeleton className="h-8 w-32" />
+            <div aria-hidden="true" className="space-y-2">
+                <div className="grid grid-cols-2 gap-3">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
                 </div>
-                <Skeleton className="h-6 w-full" />
-                <Skeleton className="h-4 w-2/3" />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {Array.from({ length: 4 }).map((_, index) => (
-                        <Skeleton className="h-12 w-full" key={index} />
+                        <Skeleton className="h-11 w-full" key={index} />
                     ))}
                 </div>
-                <Skeleton className="h-8 w-40" />
             </div>
         </div>
     );
@@ -1110,16 +1107,43 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 ) : portfolioError && !portfolioSummary ? (
                     <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
                 ) : portfolioSummary && portfolioHasValue ? (
-                    <div className="space-y-3">
+                    <div className="space-y-2" data-testid="home-portfolio-compact">
                         {/* Inicio es resumen: total y G/P. El desglose
                             (posiciones brutas, caja, deuda de margen) vive
                             en Cartera; repetirlo aquí duplicaba la misma
                             pantalla en dos hubs. La fecha de valoración y
                             el aviso de FX parcial sí se quedan: sin ellos
                             el total se leería como completo y actual. */}
-                        <div className="flex items-center justify-between gap-3 text-base">
-                            <span className="text-gray-300">{t('portfolio.summary.totalValue')}{portfolioSummary.status === 'incomplete_fx' ? t('portfolio.breakdown.partialSuffix') : ''}</span>
-                            <span data-private-amount className="text-xl font-bold tabular-nums text-gray-50 sm:text-2xl">{formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)}</span>
+                        <div className="grid grid-cols-2 items-end gap-3">
+                            <span className="min-w-0">
+                                <span className="block text-sm text-gray-400">{t('portfolio.summary.totalValue')}{portfolioSummary.status === 'incomplete_fx' ? t('portfolio.breakdown.partialSuffix') : ''}</span>
+                                <span data-private-amount className="block text-xl font-bold tabular-nums text-gray-50 sm:text-2xl">{formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)}</span>
+                            </span>
+                            {/* G/P comparte fila con el total: dos filas de
+                                cifra grande hacían la tarjeta enorme sin
+                                aportar un dato más (captura Nicolás). El
+                                porqué del guion va tras la (i). */}
+                            <span className="min-w-0 text-right">
+                                <span className="flex items-center justify-end gap-1 text-sm text-gray-400">
+                                    {t('home.portfolio.gainLoss')}
+                                    {insight.kind !== 'movement' || insight.partial ? (
+                                        <InfoTip label={t('home.portfolio.gainLoss')}>
+                                            <p>
+                                                {insight.kind === 'empty'
+                                                    ? t('home.portfolio.empty')
+                                                    : insight.kind === 'no-cost-basis'
+                                                        ? (portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0)
+                                                            ? t('home.portfolio.noQuote')
+                                                            : t('home.portfolio.noCostBasis'))
+                                                        : t('home.portfolio.partial')}
+                                            </p>
+                                        </InfoTip>
+                                    ) : null}
+                                </span>
+                                <span className={`block text-lg font-bold tabular-nums ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
+                                    {insight.kind !== 'movement' ? '—' : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                </span>
+                            </span>
                         </div>
                         {/* Fecha de valoración y foto de caja/posiciones en UNA
                             línea: eran dos párrafos para dos fechas (captura
@@ -1145,35 +1169,6 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         {portfolioSummary.status === 'incomplete_fx' ? (
                             <p className="text-sm text-gray-400">{t(portfolioSummary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: portfolioSummary.missingFx.length })}</p>
                         ) : null}
-                        {/* G/P en una fila: el porqué del guion (sin base de
-                            coste / sin cotización / parcial) va tras la (i),
-                            no en un párrafo que ocupa media tarjeta por un
-                            N/D (captura 2026-12-14). La acción de registrar
-                            el coste comparte fila con «Revisar» abajo. */}
-                        <div className="flex items-center justify-between gap-3 text-base">
-                            <span className="flex min-w-0 items-center gap-1 text-gray-300">
-                                {t('home.portfolio.gainLoss')}
-                                {insight.kind !== 'movement' || insight.partial ? (
-                                    <InfoTip label={t('home.portfolio.gainLoss')}>
-                                        <p>
-                                            {insight.kind === 'empty'
-                                                ? t('home.portfolio.empty')
-                                                : insight.kind === 'no-cost-basis'
-                                                    // Si lo que falta es la cotización (el coste sí
-                                                    // está), decir eso: «no tenemos la base de
-                                                    // coste» era falso para esas posiciones.
-                                                    ? (portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost !== null && h.cost > 0)
-                                                        ? t('home.portfolio.noQuote')
-                                                        : t('home.portfolio.noCostBasis'))
-                                                    : t('home.portfolio.partial')}
-                                        </p>
-                                    </InfoTip>
-                                ) : null}
-                            </span>
-                            <span className={`shrink-0 text-lg font-bold tabular-nums ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
-                                {insight.kind !== 'movement' ? '—' : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                            </span>
-                        </div>
                         {holdingSignals.signals !== null && holdingSignals.dcaFailed && holdingSignals.fairValuesFailed ? (
                             <p className="text-sm text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</p>
                         ) : null}
@@ -1183,15 +1178,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                     <IntentLink
                                         key={h.symbol}
                                         href={`/research/${h.symbol}`}
-                                        className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gray-800 rounded-lg hover:bg-gray-700 transition-colors border border-gray-700/30"
+                                        className="flex min-h-[44px] flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 bg-gray-800 rounded-lg hover:bg-gray-700 transition-colors border border-gray-700/30"
                                     >
-                                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                        <span className="flex min-w-0 flex-1 flex-col">
                                             {/* Simbolo y valor en la MISMA fila que envuelve: antes el
                                                 valor era hermano de una columna flex-1 cuyo minimo lo
                                                 fijaba el chip DCA (~150px); con valores largos la
                                                 columna se encogia y el chip tapaba el importe
                                                 (medido en prod a 390px: ASTS/BN/RKLB). */}
-                                            <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                                            <span className="flex flex-wrap items-center justify-between gap-x-3 leading-5">
                                                 <span className="text-white font-semibold">{h.symbol}</span>
                                                 {holdingDisplayMode(h) === 'gain' ? (
                                                     <span className={`font-mono ${changeToneClass(h.gainPercent)}`}>
@@ -1220,7 +1215,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                             {/* Detalle y señales en la misma línea que envuelve:
                                                 dos líneas fijas por posición hacían la tarjeta
                                                 enorme en móvil sin aportar cifra nueva. */}
-                                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-gray-400 tabular-nums">
+                                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-5 text-gray-400 tabular-nums">
                                                 <span>
                                                     {t('home.portfolio.holdingDetail', {
                                                         quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
