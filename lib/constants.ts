@@ -37,7 +37,9 @@ import {
   PiggyBank,
   Receipt,
   Scale,
+  ScrollText,
   Search,
+  Sunrise,
   Settings,
   Shield,
   Sparkles,
@@ -170,6 +172,13 @@ export const NAV_SECTIONS: NavSection[] = [
         labelKey: 'nav.items.panoramaMercado',
         icon: Globe,
         children: [
+          // Hoy y Resúmenes de sesión: encendidas por defecto
+          // (PULSO_HOY_ENABLED / RESUMENES_SESION_ENABLED, apagado de
+          // emergencia =0); sin entrada aquí solo se llegaba por URL.
+          // Etiqueta = título de la página (markets.*.metaTitle), como
+          // /search usa search.title: sin claves nav.* duplicadas.
+          { href: '/hoy', labelKey: 'markets.hoy.metaTitle', icon: Sunrise },
+          { href: '/resumenes', labelKey: 'markets.resumenes.metaTitle', icon: ScrollText },
           { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock },
           { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin },
         ],
@@ -354,6 +363,8 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank, hub: '/propicks/estrategias' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: Layers, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
+      { href: '/hoy', labelKey: 'markets.hoy.metaTitle', icon: Sunrise, hub: '/mercados', descriptionKey: 'markets.hoy.metaDescription' },
+      { href: '/resumenes', labelKey: 'markets.resumenes.metaTitle', icon: ScrollText, hub: '/mercados', descriptionKey: 'markets.resumenes.metaDescription' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock, hub: '/mercados', descriptionKey: 'nav.descriptions.calendarioMacro' },
       { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin, hub: '/mercados', descriptionKey: 'nav.descriptions.cripto' },
     ],
