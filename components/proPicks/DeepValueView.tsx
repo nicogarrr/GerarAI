@@ -159,6 +159,13 @@ export default function DeepValueView() {
                 ))}
             </div>
 
+            {loading && !data && (
+                <Card aria-busy="true" className="flex items-center gap-3 rounded-lg border border-gray-700 bg-gray-800/50 p-6 text-gray-300" data-testid="deep-value-loading">
+                    <Loader2 aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin text-teal-400" />
+                    <span role="status">{t('propicks.deepValue.loading')}</span>
+                </Card>
+            )}
+
             {error && (
                 <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">
                     <p role="alert">{error.message}</p>
