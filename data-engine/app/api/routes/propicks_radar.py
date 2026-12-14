@@ -83,10 +83,6 @@ def list_radar_opportunities(
         for c in db.scalars(select(Company).where(Company.id.in_(company_ids))).all()
     } if company_ids else {}
 
-    # Overlay de calidad (datos de tenant, solo en lectura; NUNCA entra en
-    # los snapshots públicos): veredicto quality-v1 por fila.
-    verdicts = quality_for_companies(db, [s["company_id"] for s in signals], as_of=as_of)
-
     rows: list[dict] = []
     invalid = 0
     stale = 0
@@ -107,6 +103,7 @@ def list_radar_opportunities(
         confirmed = payload.get("confirmed") or {}
         zone = current.get("zone") or {}
         rows.append({
+            "_company_id": signal["company_id"],
             "ticker": company.ticker,
             "name": company.name,
             "sector": company.sector,
@@ -125,7 +122,7 @@ def list_radar_opportunities(
             "change": signal["change"],
             "formula_version": payload.get("formula_version"),
             "scan_date": signal["scan_date"],
-            "quality": verdicts.get(signal["company_id"]),
+            "quality": None,
         })
 
     # Cobertura GLOBAL del universo: se calcula antes de los filtros y no
@@ -138,9 +135,20 @@ def list_radar_opportunities(
         "stale": stale,
     }
 
+    sectors = sorted({r["sector"] for r in rows if r["sector"]})
     if sector:
         rows = [r for r in rows if r["sector"] == sector]
+    # Overlay de calidad (datos de tenant, solo en lectura; NUNCA entra en
+    # los snapshots públicos). Es la parte cara de la lectura (fundamentales,
+    # liquidez y métricas por empresa): calcularlo para todo el barrido
+    # (~1.000 empresas) dejaba /dca esperando hasta agotar el presupuesto
+    # del cliente. Sin filtro de calidad solo se calcula para la página
+    # visible (20 filas); con ``quality=clear`` hace falta para decidir el
+    # filtro, y se acota a las filas ya filtradas por sector.
     if quality == "clear":
+        verdicts = quality_for_companies(db, [r["_company_id"] for r in rows], as_of=as_of)
+        for row in rows:
+            row["quality"] = verdicts.get(row["_company_id"])
         rows = [r for r in rows if (r["quality"] or {}).get("passed")]
     tracked = _tracked_symbols(db) if outside_tracked else None
     counts_by_level: dict[str, int] = {}
@@ -149,6 +157,13 @@ def list_radar_opportunities(
         key = str(row["level"])
         counts_by_level[key] = counts_by_level.get(key, 0) + 1
     paged = page_candidates(rows, page=page, level=level, outside_tracked=tracked)
+    if quality != "clear":
+        verdicts = quality_for_companies(
+            db, [r["_company_id"] for r in paged["items"]], as_of=as_of)
+        for row in paged["items"]:
+            row["quality"] = verdicts.get(row["_company_id"])
+    for row in rows:
+        row.pop("_company_id", None)
 
     return {
         "as_of": as_of.isoformat(),
@@ -158,6 +173,6 @@ def list_radar_opportunities(
         "has_more": paged["has_more"],
         "items": paged["items"],
         "counts_by_level": counts_by_level,
-        "sectors": sorted({r["sector"] for r in rows if r["sector"]}),
+        "sectors": sectors,
         "coverage": coverage,
     }
