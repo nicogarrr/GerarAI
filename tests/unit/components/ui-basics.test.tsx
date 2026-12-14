@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { Skeleton } from '@/components/ui/skeleton';
 import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
+import { AdvancedDetail, ExperienceModeProvider } from '@/components/ui/experience-mode';
 import { Pagination, PagedList } from '@/components/ui/pagination';
 import { Slider } from '@/components/ui/slider';
 import { NameAvatar } from '@/components/ui/name-avatar';
@@ -18,11 +19,22 @@ describe('Skeleton', () => {
 });
 
 describe('MethodologyDisclosure', () => {
-    it('usa <details> nativo cerrado por defecto con el título estándar', () => {
+    it('en avanzado (defecto) el detalle técnico va abierto (P2.7)', () => {
         render(<MethodologyDisclosure>Contenido metodológico</MethodologyDisclosure>);
         const details = screen.getByText('Metodología y límites').closest('details')!;
-        expect(details).not.toHaveAttribute('open');
+        expect(details).toHaveAttribute('open');
         expect(screen.getByText('Contenido metodológico')).toBeInTheDocument();
+    });
+    it('en principiante el detalle técnico va plegado a un toque (P2.7)', () => {
+        render(
+            <ExperienceModeProvider mode="principiante">
+                <MethodologyDisclosure>Contenido metodológico</MethodologyDisclosure>
+                <AdvancedDetail title="Detalle técnico">Cifras crudas</AdvancedDetail>
+            </ExperienceModeProvider>,
+        );
+        expect(screen.getByText('Metodología y límites').closest('details')).not.toHaveAttribute('open');
+        expect(screen.getByText('Detalle técnico').closest('details')).not.toHaveAttribute('open');
+        expect(screen.getByText('Cifras crudas')).toBeInTheDocument();
     });
     it('acepta un título propio', () => {
         render(<MethodologyDisclosure title="Cómo se calcula">x</MethodologyDisclosure>);
