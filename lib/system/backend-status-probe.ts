@@ -85,6 +85,10 @@ const READINESS_COMPONENTS: ReadonlyArray<readonly [string, ServiceComponent]> =
   ['queues', 'queues'],
   ['embeddings', 'embeddings'],
   ['llm', 'llm'],
+  // Latidos del scheduler (watchdog, noticias, notificaciones): sin esta
+  // fila «Tareas programadas» quedaba «Sin comprobar» y el agregado decia
+  // «Operativo» igual, con ingestas de hacia dias.
+  ['scheduler', 'scheduler'],
 ];
 
 // Techo por consulta efectivo del backend (A15, #8034): se propaga solo si
@@ -224,13 +228,21 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   } else if (backend.database !== 'ok') {
     components.database = 'degraded';
   }
-  components.schema =
-    Array.isArray(backend.schema) && backend.schema.length > 0 ? 'degraded' : 'ok';
-  // Scheduler externo (running: null en producción): `unknown`, no
-  // «operativo»; parado conociéndolo degrada el agregado (abajo).
+  // Sin lista de esquema no se afirma esquema sano: `unknown`, no `ok`.
+  components.schema = Array.isArray(backend.schema)
+    ? backend.schema.length > 0 ? 'degraded' : 'ok'
+    : 'unknown';
+  // Tareas programadas: manda el check de latidos de readiness (arriba).
+  // Solo si readiness no trajo ese check se cae a lo que health observa:
+  // parado conociéndolo es `down`; externo no observable es `unknown`, y
+  // el agregado degrada abajo en vez de decir «Operativo» sin comprobar.
   const scheduler = schedulerOf(backend);
-  components.scheduler =
-    scheduler.running === true ? 'ok' : schedulerStopped(backend) ? 'down' : 'unknown';
+  if (components.scheduler === 'unknown') {
+    components.scheduler =
+      scheduler.running === true ? 'ok' : schedulerStopped(backend) ? 'down' : 'unknown';
+  } else if (schedulerStopped(backend)) {
+    components.scheduler = 'down';
+  }
 
   // Readiness 503 = dependencia dura caída (BD o LLM en el backend):
   // el servicio no está degradado, está caído para el usuario.
@@ -295,6 +307,22 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...versionField,
         ...ceiling,
         reason: ready.failing,
+        components,
+      },
+    };
+  }
+  // «Operativo» exige todos los componentes comprobados en ok: uno
+  // `unknown` (tareas sin latido observable, esquema sin declarar) degrada
+  // el agregado con su nombre, nunca se lee como todo normal.
+  const unchecked = SERVICE_COMPONENTS.find((component) => components[component] !== 'ok');
+  if (unchecked) {
+    return {
+      status: 200,
+      body: {
+        status: 'degraded',
+        ...versionField,
+        ...ceiling,
+        reason: unchecked,
         components,
       },
     };
