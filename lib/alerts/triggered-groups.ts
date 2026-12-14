@@ -4,7 +4,7 @@
  * Contexto = ticker cuando la alerta es de una empresa; si no, su tipo
  * (resumen diario, cartera…). Los grupos se ordenan por la severidad más
  * alta que contienen y, a igualdad, por el disparo más reciente; dentro
- * del grupo se conserva el orden del motor (estado, severidad, fecha).
+ * del grupo manda el triaje (accionables primero, resueltas al final).
  * Nada se descarta ni se fusiona: agrupar solo ordena la lectura.
  */
 export type TriggeredGroupable = {
@@ -178,6 +178,22 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   const latest = (group: TriggeredGroup<T>) => Math.max(
     ...group.items.map((item) => Date.parse(item.triggeredAt ?? item.createdAt) || 0),
   );
+  // Dentro del grupo manda el triaje, no el orden del motor: primero lo que
+  // pide revision (sin reconocer, severidad pintada mas alta, mas reciente);
+  // reconocidas, silenciadas y resueltas bajan en ese orden. Sin esto una
+  // resuelta podia encabezar su empresa y enterrar la critica abierta.
+  const statusRank = (item: T): number =>
+    item.status === 'resolved' ? 3
+      : item.status === 'snoozed' ? 2
+        : item.status === 'acknowledged' ? 1
+          : 0;
+  for (const group of groups.values()) {
+    group.items.sort((a, b) =>
+      statusRank(a) - statusRank(b)
+      || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
+      || (Date.parse(b.triggeredAt ?? b.createdAt) || 0) - (Date.parse(a.triggeredAt ?? a.createdAt) || 0)
+      || a.id - b.id);
+  }
   return [...groups.values()].sort((a, b) =>
     severityRank(a.severity) - severityRank(b.severity)
     || latest(b) - latest(a)
