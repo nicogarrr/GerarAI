@@ -277,6 +277,10 @@ const TAB_TITLE_KEYS = {
 // etiqueta. Los enlaces viejos a ?tab=estrategia siguen aterrizando aquí.
 const TAB_ALIASES: Record<string, PortfolioTab> = { estrategia: 'factores' };
 
+// Etiqueta completa siempre (ver nota sobre TabsList), objetivo táctil de
+// 44 px y foco con anillo interior: el exterior lo recorta el overflow-x.
+const TAB_TRIGGER_CLASS = 'flex min-h-11 shrink-0 flex-none items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm focus-visible:ring-inset sm:px-4 sm:py-2';
+
 function normalizeTab(value: string | null): PortfolioTab {
     if (value && value in TAB_ALIASES) return TAB_ALIASES[value];
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
@@ -380,76 +384,72 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                 {/* Tabs Navigation */}
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-                {/* Con teclado no hay barra de scroll: la region enfocable deja las
-                    pestañas alcanzables con las flechas (WCAG 2.1.1). */}
-                {/* La lista desplaza dentro de su propio ancho (patrón único
-                    de TabsList); con w-max/max-w-none la barra se salía del
-                    hueco y quedaba cortada a ≤900px. Cada pestaña va
-                    flex-none/shrink-0: el flex-1 del trigger base, con
-                    min-w-fit, encogía Resumen/Historial/Posiciones por
-                    debajo de su texto en móvil y se leían solapadas; con
-                    ancho propio la tira desplaza en horizontal y cada
-                    etiqueta se lee entera. */}
-                <div role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="min-w-0 max-w-full overflow-x-clip pb-1">
-                    <TabsList className="mb-4 max-sm:scroll-px-3">
+                {/* Una sola tira desplazable (TabsList): scroll horizontal
+                    táctil, pestaña activa a la vista y flechas de Radix con
+                    teclado. Antes había además un envoltorio region
+                    enfocable que no desplazaba nada: un tab stop extra que
+                    no movía la tira (quien desplaza es la lista). Cada
+                    pestaña va flex-none/shrink-0 con etiqueta entera: el
+                    flex-1 del trigger base encogía Resumen/Historial/
+                    Posiciones por debajo de su texto en móvil. */}
+                <TabsList className="mb-4 overscroll-x-contain scroll-px-3">
                     <TabsTrigger
                         value="resumen"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <LayoutDashboard aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabSummary')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="historial"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <LineChart aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabHistory')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="posiciones"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <Briefcase aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabPositions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="movimientos"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <History aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabTransactions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="dividendos"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <Coins aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabDividends')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="prevision"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <TrendingUp aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabForecast')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="factores"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <Brain aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabFactors')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="patrimonio"
-                        className="flex flex-none shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className={TAB_TRIGGER_CLASS}
                     >
                         <Landmark aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabWealth')}
                     </TabsTrigger>
                 </TabsList>
-                </div>
 
                 {/* Tab: Resumen */}
                 <TabsContent value="resumen" className="mt-0">
