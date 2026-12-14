@@ -10,7 +10,8 @@ import dynamic from 'next/dynamic';
 import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
-import { portfolioGainDisplay } from '@/lib/portfolio-insight';
+import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
+import { InfoTip } from '@/components/ui/info-tip';
 import { windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
@@ -200,7 +201,7 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
         <div className="h-[200px]">
             {chartData.length < 2 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-gray-800 p-4 text-center text-sm text-gray-500">
-                    <p>{ti('portfolio.tabs.noChart')}</p>
+                    <p>{ti('portfolio.tabs.noChartShort')}</p>
                     {/* Acción: la serie se reconstruye con valoraciones; las
                         posiciones dicen cuáles tienen datos y cuáles no. */}
                     <Link prefetch={false} href="/portfolio?tab=posiciones" className="inline-flex min-h-[44px] items-center text-sm font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">
@@ -216,12 +217,12 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
             )}
         </div>
         {chartData.length >= 2 && scores.history?.truncated_before && points[0].date === scores.history.start_date ? (
-            <p className="mt-2 text-xs text-amber-300">
+            <p className="mt-2 text-sm text-gray-400">
                 {ti('portfolio.navChart.truncated', { date: f.formatMarketDate(points[0].date) })}
             </p>
         ) : null}
         {chartData.length >= 2 && scores.history?.rebuild_reset_date ? (
-            <p className="mt-2 text-xs text-amber-300/90" data-testid="twr-rebuild-reset">
+            <p className="mt-2 text-sm text-gray-400" data-testid="twr-rebuild-reset">
                 {ti('portfolio.tabs.rebuildReset', { date: f.formatDate(scores.history.rebuild_reset_date, { day: '2-digit', month: 'short', year: 'numeric' }) })}
             </p>
         ) : null}
@@ -297,8 +298,13 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
     const summaryMetrics = useMemo(() => (
         <div className="mb-6">
             <PortfolioSummary summary={summary} hideTotals />
-            <PortfolioDataNotice quality={summary.quality} mode="warnings" />
         </div>
+    ), [summary]);
+    const dailyDecision = useMemo(() => (
+        <>
+            <PortfolioDailyDecision summary={summary} />
+            <PortfolioDataNotice quality={summary.quality} mode="warnings" />
+        </>
     ), [summary]);
     const allocationPanel = useMemo(() => (
         <PortfolioAllocation
@@ -349,6 +355,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     valor, rentabilidad, mayor peso y riesgo, visible en
                     todas las pestañas. El detalle sigue en Resumen. */}
                 <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} />
+                {dailyDecision}
 
                 {/* Tabs Navigation */}
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
@@ -421,11 +428,11 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     {summaryMetrics}
 
                     {/* Grid: gráfico de rendimiento + distribución */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                         {/* Panel Izquierdo: Gráfico de Rendimiento */}
                         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-6">
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
-                                <h2 className="text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}</h2>
+                                <h2 className="flex items-center gap-1 text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}<InfoTip label={ti('portfolio.tabs.chartTitle')}><p>{ti('portfolio.tabs.noChartShort')}</p></InfoTip></h2>
                                 <Suspense fallback={<TimedTabFallback skeleton={<NavPeriodButtonsFallback />} />}>
                                     <NavPeriodButtons promise={scores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} />
                                 </Suspense>
@@ -436,25 +443,8 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                 Aquí solo quedan los estados que el gráfico no
                                 puede contar (cartera vacía, coste en revisión). */}
                             {summary.holdings.length === 0 ? (
-                                <div className="mb-4 mt-2 space-y-3">
-                                    <p className="text-sm text-gray-400">
-                                        {ti('portfolio.tabs.emptyPortfolio')}
-                                    </p>
-                                    {/* Sin segundo «Añadir inversión» aquí:
-                                        el de la cabecera ya está siempre
-                                        visible. */}
-                                </div>
-                            ) : !portfolioGainDisplay(summary).displayable ? (
-                                <div className="mb-4">
-                                    {summary.holdings.some((holding) => Boolean(holding.costReviewMessage)) ? (
-                                        <p className="text-sm text-amber-300">
-                                            {ti('portfolio.tabs.costReview')}
-                                        </p>
-                                    ) : (
-                                        <p className="text-sm text-gray-500">
-                                            {ti('portfolio.tabs.noCostBasis')}
-                                        </p>
-                                    )}
+                                <div className="mb-4 mt-2">
+                                    <p className="text-sm text-gray-400">{ti('portfolio.tabs.emptyPortfolio')}</p>
                                 </div>
                             ) : null}
 
