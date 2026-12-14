@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { AlertTriangle } from 'lucide-react';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useFormat, useT } from '@/lib/i18n/client';
 import type { TaxRecord } from '@/lib/actions/taxes.actions';
 
@@ -139,19 +139,8 @@ export default function TaxHarvestView({
 
     return (
         <div className="flex flex-col gap-6">
-            <div
-                role="note"
-                className="flex items-start gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200"
-            >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>
-                    <span className="font-semibold">{t('taxes.harvest.disclaimerTitle')}: </span>
-                    {asString(harvest.disclaimer)}
-                </p>
-            </div>
-
             <section aria-label={t('taxes.harvest.realizedTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
-                <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.realizedTitle')}</h2>
+                <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('taxes.harvest.realizedTitle')}{asString(harvest.disclaimer) ? <InfoTip label={t('taxes.harvest.disclaimerTitle')}><p className="font-semibold text-gray-100">{t('taxes.harvest.disclaimerTitle')}</p><p>{asString(harvest.disclaimer)}</p></InfoTip> : null}</h2>
                 <p className="mt-0.5 text-xs text-gray-500">
                     {t('taxes.harvest.asOf', { date: asString(harvest.as_of) ?? String(year) })}
                     {force ? ` · ${t('taxes.harvest.forcedNote')}` : ''}
