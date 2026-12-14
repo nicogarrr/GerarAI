@@ -5,7 +5,9 @@
     "help": "Ayuda",
     "privacy": "Privacidad",
     "terms": "Términos",
-    "ariaLabel": "Páginas de GerarAI"
+    "ariaLabel": "Páginas de GerarAI",
+    "cookies": "Cookies",
+    "status": "Estado"
   },
   "shell": {
     "skipLink": "Saltar al contenido",
@@ -385,6 +387,38 @@
       "ruleBreadth": "La amplitud cuenta: para salir de 'evidencia escasa' hacen falta al menos 2 referencias de evidencia puntuable y confianza media suficiente, y tener pocas referencias penaliza la puntuación hasta llegar a 5.",
       "ruleCeiling": "La confianza tiene techo: por mucha evidencia que haya, nunca se declara certeza total.",
       "ruleNotEvaluable": "Sin evidencia suficiente, la categoría se declara no evaluable y queda fuera del agregado: nunca se muestra como un 0."
+    },
+    "layers": {
+      "title": "Tres capas: evidencia, modelo y tesis",
+      "intro": "Cada número que ves pertenece a una de estas tres capas, y la capa se declara junto a la cifra.",
+      "evidenceTitle": "1. Evidencia",
+      "evidenceText": "Hechos reportados por una fuente primaria o un proveedor identificado, con su fecha: filings, precios con su hora y documentos. Si no hay dato verificable, se muestra como no disponible.",
+      "modelTitle": "2. Modelo",
+      "modelText": "Cálculos sobre la evidencia con supuestos visibles (crecimiento, margen, WACC): escenarios y sensibilidades, no hechos. Cambiar un supuesto cambia el resultado, y la app lo recalcula delante de ti.",
+      "thesisTitle": "3. Tesis",
+      "thesisText": "Tu expectativa escrita con catalizadores, fechas y qué la invalidaría. Cuando llegan hechos nuevos, la tesis se contrasta contra ellos: expectativa frente a realidad."
+    },
+    "example": {
+      "title": "Ejemplo resuelto: DCF con cifras redondas",
+      "intro": "Ejemplo ilustrativo con una compañía ficticia y cifras redondas, para seguir la aritmética de principio a fin. No es una compañía real ni una recomendación.",
+      "step1": "Flujo de caja libre (FCF) inicial: 100. Crece al 10 % anual durante 5 años: 110, 121, 133, 146 y 161.",
+      "step2": "Descontando al WACC del 10 %, cada año vale hoy 100: el valor presente de los 5 años suma 500.",
+      "step3": "Valor terminal: FCF del año 6 (177) con crecimiento perpetuo del 2,5 % y WACC del 10 % → 177 / (0,10 − 0,025) = 2.362; descontado a hoy, 1.467.",
+      "step4": "Valor de la empresa: 500 + 1.467 = 1.967. Menos deuda neta de 200 → 1.767 para los accionistas; entre 100 acciones, 17,67 por acción.",
+      "note": "En la app, cada supuesto (crecimiento, margen FCF, WACC, deuda neta, acciones) sale de la evidencia de la compañía o se declara como supuesto tuyo, y los escenarios Bajista / Base / Alcista mueven esos supuestos a la vista."
+    },
+    "annex": {
+      "title": "Anexo técnico",
+      "dcf": "DCF FCFF: valor = Σ FCF_t/(1+WACC)^t + valor terminal descontado, con valor terminal = FCF_{n+1}/(WACC − g).",
+      "reverse": "DCF inverso: despeja el crecimiento que el precio actual ya descuenta, con el mismo WACC y margen; sirve para preguntar qué tiene que salir bien para justificar el precio.",
+      "provenance": "Procedencia: cada cifra se etiqueta como oficial (fuente primaria o proveedor identificado, con fecha), estimada (cálculo o escenario declarado) o sin datos (no disponible, sin rellenar).",
+      "pit": "Point-in-time: los backtests solo usan información disponible en cada fecha simulada; el detalle y los límites están en la sección de límites de esta página."
+    },
+    "cta": {
+      "title": "Verlo con tus compañías",
+      "text": "Crea tu cuenta o pide acceso para aplicar esta metodología a tu cartera y tus tesis.",
+      "signUp": "Crear cuenta o pedir acceso",
+      "help": "Leer la ayuda"
     }
   },
   "privacidad": {
@@ -462,7 +496,12 @@
       "mid": "y la",
       "methodology": "metodología",
       "cookies": "política de cookies"
-    }
+    },
+    "summaryTitle": "En resumen",
+    "tocAria": "Índice de la política de privacidad",
+    "summary1": "Tratamos los datos de tu cuenta, tu cartera, tus tesis y tus documentos para prestar el servicio que pides.",
+    "summary2": "Parte del contexto puede enviarse a proveedores de modelos de lenguaje y de datos; están listados en la sección 4.",
+    "summary3": "Puedes ejercer tus derechos de acceso, rectificación, supresión, limitación, portabilidad y oposición desde la sección 6."
   },
   "terminos": {
     "metaTitle": "Términos de uso",
@@ -531,7 +570,12 @@
       "title": "11. Planes de pago (preparados, aún no activos)",
       "p1": "Hoy GerarAI es una beta gratuita por invitación y no se cobra nada. Los planes previstos son Gratis, Núcleo (9,99 €/mes o 99 €/año) y Pro (19,99 €/mes o 199 €/año), precios sin IVA. Cuando el cobro se active se avisará con antelación y estas condiciones se actualizarán antes de cobrar a nadie.",
       "p2": "Cuando el cobro esté activo: el pago lo procesará Stripe, la suscripción se renovará automáticamente al final de cada periodo salvo cancelación previa desde tu cuenta, podrás cancelar en cualquier momento y conservarás el plan hasta el fin del periodo pagado, y si eres consumidor tendrás derecho de desistimiento de 14 días en los términos que marque la ley, con las excepciones aplicables a contenido y servicios digitales que se te pedirán aceptar expresamente antes de pagar. Nada de esto convierte a GerarAI en asesoramiento financiero: es una herramienta de investigación y las decisiones son tuyas."
-    }
+    },
+    "summaryTitle": "En resumen",
+    "tocAria": "Índice de los términos de uso",
+    "summary1": "GerarAI es una herramienta educativa de investigación: no es un bróker ni asesoramiento financiero, y las decisiones son tuyas.",
+    "summary2": "El servicio se ofrece según disponibilidad, con datos de proveedores externos que pueden llegar con retraso o huecos.",
+    "summary3": "Hoy es una beta gratuita por invitación; los planes de pago están preparados pero no activos (sección 11)."
   },
   "cookies": {
     "metaTitle": "Cookies",
@@ -572,6 +616,11 @@
       "privacy": "política de privacidad",
       "mid": "y los",
       "terms": "términos de uso"
-    }
+    },
+    "summaryTitle": "En resumen",
+    "tocAria": "Índice de la política de cookies",
+    "summary1": "Solo usamos cookies técnicas necesarias: sesión, idioma, modo de experiencia y estado del menú lateral.",
+    "summary2": "No usamos cookies de publicidad ni de seguimiento entre sitios, y no vendemos datos de navegación.",
+    "summary3": "Puedes borrarlas o bloquearlas en tu navegador; si bloqueas las técnicas, la sesión no se mantendrá."
   }
 }
