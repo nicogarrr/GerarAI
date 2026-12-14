@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
+import { usePathname } from 'next/navigation';
+
 import { useT } from '@/lib/i18n/client';
 import { isStandalone } from '@/lib/pwa/platform';
 
@@ -14,6 +16,21 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 const DISMISS_KEY = 'pwa-install-dismissed-at';
+
+/**
+ * Rutas públicas y de acceso: el aviso de instalación no sale ahí. Quien
+ * entra a iniciar sesión, leer la ayuda o seguir un recorrido no debe
+ * encontrarse un banner de instalación; la oferta vive dentro de la app.
+ */
+const SUPPRESSED_PATHS: ReadonlySet<string> = new Set([
+    '/', '/sign-in', '/sign-up', '/forgot-password', '/reset-password',
+    '/cuenta-pendiente', '/help', '/metodologia', '/privacidad',
+    '/terminos', '/cookies', '/estado', '/precios',
+]);
+
+export function isInstallBannerSuppressedPath(pathname: string | null): boolean {
+    return pathname !== null && SUPPRESSED_PATHS.has(pathname);
+}
 const DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** El «ahora no» se recuerda 14 días: el banner es discreto, no insistente. */
@@ -36,11 +53,13 @@ function dismissedRecently(now: number): boolean {
  */
 export default function InstallPromptBanner() {
     const t = useT();
+    const pathname = usePathname();
+    const suppressed = isInstallBannerSuppressedPath(pathname);
     const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
     const [visible, setVisible] = useState(false);
 
     useEffect(() => {
-        if (isStandalone() || dismissedRecently(Date.now())) return;
+        if (suppressed || isStandalone() || dismissedRecently(Date.now())) return;
         const onPrompt = (event: Event) => {
             event.preventDefault();
             setDeferred(event as BeforeInstallPromptEvent);
@@ -56,7 +75,7 @@ export default function InstallPromptBanner() {
             window.removeEventListener('beforeinstallprompt', onPrompt);
             window.removeEventListener('appinstalled', onInstalled);
         };
-    }, []);
+    }, [suppressed]);
 
     function dismiss() {
         try {
@@ -76,7 +95,7 @@ export default function InstallPromptBanner() {
         setVisible(false);
     }
 
-    if (!visible) return null;
+    if (suppressed || !visible) return null;
 
     return (
         <div

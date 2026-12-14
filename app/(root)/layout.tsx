@@ -114,6 +114,17 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     <ErrorBoundary>
                         <PrivateViewCacheScope key={user.id} userId={user.id}>{children}</PrivateViewCacheScope>
                     </ErrorBoundary>
+                    <footer className="mt-12 border-t border-gray-800 pt-6 pb-2">
+                        <nav aria-label={t('landing.footer.navAria')} className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/metodologia">{t('landing.nav.methodology')}</a>
+                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/help">{t('landing.nav.help')}</a>
+                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/estado">{t('help.status.link')}</a>
+                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/privacidad">{t('landing.nav.privacy')}</a>
+                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/terminos">{t('landing.nav.terms')}</a>
+                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/cookies">{t('landing.privacidad.footer.cookies')}</a>
+                        </nav>
+                        <p className="mt-2 text-sm leading-6 text-gray-500">{t('landing.footer.disclaimer')}</p>
+                    </footer>
                 </div>
             </div>
             <BottomNav />

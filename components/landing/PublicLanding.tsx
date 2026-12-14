@@ -75,7 +75,7 @@ export default async function PublicLanding() {
                 <h1 className="mx-auto mt-4 max-w-3xl text-balance text-[clamp(2.5rem,5.5vw,4.25rem)] font-semibold leading-[1.08] tracking-[-0.02em] text-gray-100 sm:mt-6">
                     {t('landing.hero.titlePre')}<span className="italic text-teal-300" style={{ fontFamily: "var(--font-editorial), Georgia, serif" }}>{t('landing.hero.titleHighlight')}</span>{t('landing.hero.titlePost')}
                 </h1>
-                <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-gray-400 sm:mt-7 sm:text-balance sm:text-xl sm:leading-9">
+                <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-gray-300 sm:mt-7 sm:text-balance sm:text-xl sm:leading-9">
                     {t('landing.hero.subtitle')}
                 </p>
                 <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
@@ -163,12 +163,11 @@ export default async function PublicLanding() {
                         ))}
                     </div>
                 </div>
-            </section>
-
-            <section className="border-t border-gray-800/60 py-16 sm:py-24">
-                <div className="container rounded-3xl border border-teal-400/20 bg-teal-400/5 p-6 text-center sm:p-10">
+                {/* Acceso dentro de la misma sección: la landing se queda en
+                    cuatro secciones (hero, producto, recorrido, transparencia). */}
+                <div className="container mt-16 rounded-3xl border border-teal-400/20 bg-teal-400/5 p-6 text-center sm:p-10">
                     <p className="text-base font-semibold text-teal-300">{t('landing.product.access.kicker')}</p>
-                    <h2 className="mx-auto mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.access.title')}</h2>
+                    <h3 className="mx-auto mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.access.title')}</h3>
                     <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.access.body')}</p>
                     <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                         <LandingGlassButton asChild className="bg-primary text-primary-foreground hover:bg-primary/90" icon={<ArrowRight aria-hidden="true" />} material="tinted" size="lg">

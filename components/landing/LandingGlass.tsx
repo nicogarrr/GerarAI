@@ -49,6 +49,15 @@ function loadGlass(): Promise<GlassModule> {
 function useGlass(): GlassModule | null {
     const [glass, setGlass] = useState<GlassModule | null>(null);
     useEffect(() => {
+        // El motor de cristal es un acento decorativo: en móvil, con ahorro
+        // de datos o con movimiento reducido no se descarga (66 KB gzip) y
+        // la landing se queda en su diseño base CSS, que es el diseño real.
+        const connection = (navigator as { connection?: { saveData?: boolean } }).connection;
+        if (
+            connection?.saveData
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            || !window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches
+        ) return;
         let cancelled = false;
         const start = () => {
             loadGlass()
