@@ -68,7 +68,7 @@ export function PoliticiansSection({ ticker, data, locale = DEFAULT_LOCALE }: { 
               <Badge className={trade.type === 'P' ? 'border-teal-800 text-teal-300' : 'border-red-900 text-red-300'} variant="outline">{t(TYPE_KEYS[trade.type_label] ?? TYPE_KEYS.otra)}</Badge>
             </div>
             <p className="mt-1 text-gray-300">{amountRange(trade.amount_min, trade.amount_max, intl)}</p>
-            <p className={`mt-1 text-xs ${trade.days_late ? 'text-amber-300' : 'text-gray-500'}`}>
+            <p className={`mt-1 text-xs ${trade.days_late ? 'text-gray-400' : 'text-gray-500'}`}>
               {t('research.politicos.tradeDates', { tx: fmtIsoDate(trade.tx_date, locale), filed: fmtIsoDate(trade.filing_date, locale) })}
               {' · '}{trade.days_late ? t('research.politicos.late', { days: trade.days_late }) : t('research.politicos.onTime')}
               {trade.source_url ? <>{' · '}<a className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']" href={trade.source_url} rel="noreferrer" target="_blank">{t('research.politicos.ptr')}</a></> : null}
