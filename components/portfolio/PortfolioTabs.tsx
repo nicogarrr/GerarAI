@@ -20,15 +20,41 @@ import LazyMount from '@/components/ui/lazy-mount';
 import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
+/**
+ * Esqueleto de un panel de cartera con plazo: pasado el plazo sin datos, el
+ * panel declara el error con reintento en vez de quedarse en «Cargando…»
+ * Antes: «Distribución» atascada, paneles en esqueleto sin fin.
+ */
+function TimedTabFallback({ skeleton }: { skeleton: ReactNode }) {
+    const ti = useT();
+    return (
+        <TimedFallback
+            description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+            retryLabel={ti('common.actions.retry')}
+            skeleton={skeleton}
+            title={ti('ui.system.timedOutTitle')}
+        />
+    );
+}
+
+// Esqueleto del gráfico con la etiqueta VISIBLE (antes solo iba en
+// aria-label: en móvil se veía una caja vacía pulsando, sin decir qué
+// cargaba ni si seguía vivo).
 const NavChartLoading = () => {
     const ti = useT();
     return (
-        <div className="h-full w-full animate-pulse rounded-lg border border-gray-800 bg-gray-900/40" aria-label={ti('portfolio.tabs.loadingChart')} role="status" />
+        <div className="flex h-full w-full animate-pulse items-center justify-center rounded-lg border border-gray-800 bg-gray-900/40" role="status">
+            <span className="text-sm text-gray-400">{ti('portfolio.tabs.loadingChart')}</span>
+        </div>
     );
 };
+// La descarga del chunk del gráfico también lleva plazo: si el chunk no
+// llega (red móvil lenta, despliegue nuevo con la pestaña abierta), pasado
+// el plazo se declara el error con reintento en vez de quedarse en
+// «Cargando gráfico» sin fin, que era el estado que veía el usuario.
 const PortfolioNavChart = dynamic(() => import('./PortfolioNavChart'), {
     ssr: false,
-    loading: NavChartLoading,
+    loading: () => <TimedTabFallback skeleton={<NavChartLoading />} />,
 });
 import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
 import RefreshPortfolioButton from '@/components/portfolio/RefreshPortfolioButton';
@@ -48,23 +74,6 @@ const TabFallback = () => {
     </div>
     );
 };
-
-/**
- * Esqueleto de un panel de cartera con plazo: pasado el plazo sin datos, el
- * panel declara el error con reintento en vez de quedarse en «Cargando…»
- * Antes: «Distribución» atascada, paneles en esqueleto sin fin.
- */
-function TimedTabFallback({ skeleton }: { skeleton: ReactNode }) {
-    const ti = useT();
-    return (
-        <TimedFallback
-            description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
-            retryLabel={ti('common.actions.retry')}
-            skeleton={skeleton}
-            title={ti('ui.system.timedOutTitle')}
-        />
-    );
-}
 
 const PortfolioHoldings = dynamic(() => import('@/components/portfolio/PortfolioHoldings'), { loading: TabFallback });
 const PortfolioTransactions = dynamic(() => import('@/components/portfolio/PortfolioTransactions'), { loading: TabFallback });
@@ -221,9 +230,11 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentVa
                     </Link>
                 </div>
             ) : (
-            // Justo bajo el pliegue a 390px (top 864px medido): recharts no
-            // se descarga hasta que el gráfico asoma al viewport.
-            <LazyMount className="h-full" fallback={<NavChartLoading />}>
+            // Justo bajo el pliegue a 390px (top 864px medido): recharts se
+            // descarga al acercarse (600px de margen), no al asomar ya en
+            // pantalla; con margen 0 el usuario llegaba al gráfico y lo
+            // encontraba todavía en «Cargando gráfico».
+            <LazyMount className="h-full" rootMargin="600px" fallback={<NavChartLoading />}>
                 <PortfolioNavChart data={chartData} positive={totalGain !== null && totalGain >= 0} currency={baseCurrency} />
             </LazyMount>
             )}
@@ -370,63 +381,66 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
                 {/* Con teclado no hay barra de scroll: la region enfocable deja las
                     pestañas alcanzables con las flechas (WCAG 2.1.1). */}
-                {/* La lista desplaza dentro de su propio ancho (patrón único
-                    de TabsList); con w-max/max-w-none la barra se salía del
-                    hueco y quedaba cortada a ≤900px. */}
+                {/* En móvil las 8 pestañas van en rejilla de 3 columnas, todas
+                    visibles: la tira con scroll horizontal cortaba la pestaña
+                    del borde bajo el indicio de «queda más» y se leía como
+                    pestañas solapadas e ilegibles (auditoría móvil
+                    2026-12-14). Desde sm se mantiene el patrón único de
+                    TabsList (fila con scroll dentro de su propio ancho). */}
                 <div ref={tabViewportRef} role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="min-w-0 max-w-full pb-1">
-                    <TabsList className="mb-4">
+                    <TabsList className="mb-4 max-sm:grid max-sm:grid-cols-3 max-sm:overflow-visible">
                     <TabsTrigger
                         value="resumen"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <LayoutDashboard aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabSummary')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="historial"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <LineChart aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabHistory')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="posiciones"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <Briefcase aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabPositions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="movimientos"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <History aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabTransactions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="dividendos"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <Coins aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabDividends')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="prevision"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <TrendingUp aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabForecast')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="factores"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <Brain aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabFactors')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="patrimonio"
-                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
+                        className="flex min-w-0 items-center gap-2 px-1 py-2.5 text-center text-[13px] leading-tight max-sm:whitespace-normal sm:whitespace-nowrap sm:px-4 sm:py-2 sm:text-sm"
                     >
                         <Landmark aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabWealth')}
