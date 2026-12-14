@@ -1,0 +1,59 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import Page from '@/app/(root)/propicks/estrategias/page';
+import { createFormatters } from '@/lib/format';
+import { createTranslator } from '@/lib/i18n/translate';
+
+const getStrategyVerdicts = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/actions/strategy-lab.actions', () => ({ getStrategyVerdicts }));
+vi.mock('@/lib/i18n/server', () => ({
+    getT: async () => createTranslator('es'),
+    getFormat: async () => createFormatters('es'),
+}));
+vi.mock('@/components/layout/HubChildren', () => ({ HubChildren: () => null }));
+vi.mock('@/components/research/FinancialGoalsPanel', () => ({ FinancialGoalsPanel: () => null }));
+
+async function emptyState(panel?: unknown) {
+    getStrategyVerdicts.mockResolvedValueOnce({ count: 0, verdicts: [], panel });
+    render(await Page());
+    const card = screen.getByTestId('audit-empty');
+    expect(screen.queryByTestId('strategy-comparison')).toBeNull();
+    expect(screen.queryByTestId('strategy-audit-card')).toBeNull();
+    expect(within(card).getByRole('link')).toHaveAttribute('href', '/propicks?tab=backtest');
+    return card;
+}
+
+describe('Estrategia sin veredictos', () => {
+    it('datos listos: muestra las sesiones y ambas fechas, sin prometer una auditoría', async () => {
+        const card = await emptyState({
+            estado: 'listo', faltan: [], sesiones_comunes: 1753, desde: '2019-12-10', hasta: '2026-12-11',
+        });
+        expect(card).toHaveTextContent(/datos listos.*sin veredicto/i);
+        expect(card).toHaveTextContent(/1\.753 sesiones comunes.*10 dic 2019.*11 dic 2026/);
+        expect(card).not.toHaveTextContent(/comprobaciones|fallos/i);
+    });
+
+    it.each([['DTB3'], ['GLD', 'DTB3'], ['GLD']].map((faltan) => ({ faltan })))(
+        'solo explica que están los ocho ETF cuando falta únicamente DTB3: $faltan', async ({ faltan }) => {
+            const card = await emptyState({ estado: 'datos_pendientes', faltan });
+            expect(card).toHaveTextContent(faltan.join(', '));
+            expect(card.textContent?.includes('DTB3')).toBe(faltan.includes('DTB3'));
+            fireEvent.click(within(card).getByRole('button', { name: /estado de la auditoría/i }));
+            const tip = await screen.findByRole('dialog');
+            expect(tip.textContent?.includes('Los 8 ETF ya están')).toBe(faltan.length === 1 && faltan[0] === 'DTB3');
+        },
+    );
+
+    it('no atribuye un problema de fechas a una respuesta incompleta', async () => {
+        const card = await emptyState({ estado: 'listo', faltan: [] });
+        expect(card).toHaveTextContent(createTranslator('es')('propicks.audit.empty'));
+        expect(card).not.toHaveTextContent(/fechas|sesiones|DTB3/i);
+    });
+
+    it('las sesiones no coinciden: no confunde el marcador con una serie', async () => {
+        const card = await emptyState({ estado: 'datos_pendientes', faltan: ['fechas_comunes'] });
+        expect(card).toHaveTextContent(/sesiones/i);
+        expect(card).not.toHaveTextContent(/fechas_comunes|DTB3/);
+    });
+});
