@@ -1,0 +1,117 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
+import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
+import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
+import type { PortfolioHolding, PortfolioSummary } from '@/lib/actions/portfolio.actions';
+
+function holding(overrides: Partial<PortfolioHolding> = {}): PortfolioHolding {
+    return {
+        symbol: 'ASTS', quantity: 10, avgPrice: 100, currentPrice: 120,
+        valuationHold: null, value: 5860, cost: 1000, gain: 200, gainPercent: 20,
+        nativeCurrency: 'USD', baseCurrency: 'EUR', fxMissing: false,
+        valueMissing: false, firstBuyDate: null, holdingDays: null, fiscalBucket: null,
+        nativeGain: null, nativeCost: null,
+        ...overrides,
+    } as PortfolioHolding;
+}
+
+function summary(overrides: Partial<PortfolioSummary> = {}): PortfolioSummary {
+    return {
+        // Cifra neta verificada 14-dic-2026: 9.392,73 + 200,85 − 3.870,81.
+        totalValue: 5722.77, equityValue: 9392.73, cash: 200.85, marginDebt: 3870.81,
+        totalCost: null, totalGain: null, totalGainPercent: null,
+        holdings: [
+            holding(),
+            holding({ symbol: 'BN', value: 1470 }),
+            holding({ symbol: 'RKLB', value: 1210 }),
+            holding({ symbol: 'UBER', value: 890 }),
+            holding({ symbol: 'ONDS', value: 300 }),
+            holding({ symbol: 'KRKNF', value: 270 }),
+            holding({ symbol: 'BABA', quantity: 0, value: 0 }),
+        ],
+        baseCurrency: 'EUR', status: 'ok', missingFx: [], valuationHold: [],
+        quality: {
+            status: 'incomplete', positions: 7, missing_cost_positions: 0,
+            position_dates: ['2026-12-11'], cash_dates: ['2026-11-27'],
+            position_sources: ['ibkr_flex'], cash_sources: ['ibkr_flex'],
+            cash_native: { EUR: 200.85 }, snapshots: 20, complete_snapshots: 1,
+            return_observations: 0, latest_snapshot_date: '2026-12-11',
+            latest_pricing_coverage: 1, cost_review_positions: 1,
+            cost_unverified_positions: 0,
+            twr_chain: { status: 'broken', unlinked_snapshots: 2, first_unlinked_date: '2026-10-15' },
+            reasons: ['mixed_valuation_dates'],
+        } as PortfolioSummary['quality'],
+        dailyChange: null,
+        ...overrides,
+    } as PortfolioSummary;
+}
+
+describe('PortfolioDailyDecision (decisión diaria sin ruido)', () => {
+    it('prioriza máx. 3 atenciones con acción y sin párrafos amarillos ni N/D', () => {
+        const s = summary();
+        s.holdings[0] = holding({ costReviewMessage: 'Divisa del coste de IBKR sin verificar.' });
+        render(<PortfolioDailyDecision summary={s} />);
+        const section = screen.getByTestId('portfolio-daily-decision');
+        expect(section.textContent).toMatch(/ASTS concentra el 58,6\s?%/);
+        expect(section.textContent).toMatch(/Coste por verificar/);
+        expect(section.textContent).toMatch(/Caja a 27 nov 2026, posiciones a 11 dic 2026/);
+        expect(section.querySelectorAll('li')).toHaveLength(3);
+        expect(section.innerHTML).not.toContain('amber');
+        expect(section.textContent).not.toContain('N/D');
+        expect(section.textContent).not.toContain('Divisa del coste de IBKR sin verificar');
+    });
+
+    it('sin nada accionable dice «Sin acciones hoy» en una línea', () => {
+        const s = summary({
+            quality: null,
+            holdings: [holding({ value: 1000 }), holding({ symbol: 'BN', value: 1000 }), holding({ symbol: 'RKLB', value: 1000 })],
+        });
+        render(<PortfolioDailyDecision summary={s} />);
+        expect(screen.getByText('Sin acciones hoy')).toBeInTheDocument();
+        expect(screen.getByTestId('portfolio-daily-decision').querySelectorAll('li')).toHaveLength(0);
+    });
+
+    it('qué ha cambiado: última foto diaria cuando es comparable', () => {
+        const s = summary({
+            quality: null,
+            holdings: [holding({ value: 1000 }), holding({ symbol: 'BN', value: 1000 }), holding({ symbol: 'RKLB', value: 1000 })],
+            dailyChange: {
+                snapshotDate: '2026-12-11', previousDate: '2026-12-10',
+                dailyReturn: 0.0123, amountBase: 70.5, baseCurrency: 'EUR',
+                pricingCoverage: 1, netExternalFlowBase: 0, isToday: false,
+            },
+        });
+        render(<PortfolioDailyDecision summary={s} />);
+        expect(screen.getByTestId('portfolio-daily-decision').textContent).toMatch(/Última foto \(11 dic 2026\): \+1,23\s?%/);
+    });
+});
+
+describe('PortfolioAllocation compacta (barras, sin donut ni huecos)', () => {
+    it('pesos legibles que suman ~100 % y BABA con 0 acciones fuera', () => {
+        render(<PortfolioAllocation holdings={summary().holdings} cash={200.85} baseCurrency="EUR" />);
+        const legend = document.getElementById('portfolio-allocation-legend');
+        expect(legend).not.toBeNull();
+        expect(legend?.textContent).toMatch(/ASTS/);
+        expect(legend?.textContent).toMatch(/58,6\s?%/);
+        expect(legend?.textContent).toMatch(/BN/);
+        expect(legend?.textContent).toMatch(/14,7\s?%/);
+        expect(legend?.textContent).not.toMatch(/BABA/);
+        const pcts = [...(legend?.textContent?.matchAll(/(\d+,\d)\s?%/g) ?? [])]
+            .map((m) => Number(m[1].replace(',', '.')));
+        expect(pcts.reduce((a, b) => a + b, 0)).toBeGreaterThan(99);
+        expect(pcts.reduce((a, b) => a + b, 0)).toBeLessThan(101);
+        // Sin donut grande: ninguna caja de 200/250 px.
+        expect(document.body.innerHTML).not.toContain('h-[250px]');
+        expect(document.body.innerHTML).not.toContain('amber');
+    });
+});
+
+describe('cifra neta Inicio=Cartera intacta y sin N/D en primer plano', () => {
+    it('AtAGlance pinta 5.722,77 € y hueco discreto en rentabilidad', async () => {
+        render(<PortfolioAtAGlance summary={summary()} tearsheet={Promise.resolve({ value: null, error: null })} />);
+        expect(await screen.findByText(/5\.722,77\s€/)).toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('N/D');
+    });
+});
