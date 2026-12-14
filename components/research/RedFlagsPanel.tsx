@@ -2,6 +2,8 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { formatGeneratedDate } from '@/lib/format';
 import { formatPlain, redFlagStatusKey, type RedFlagsResponse } from '@/lib/research/red-flags';
+import { metricLabel } from '@/lib/research/metric-labels';
+import { sourceDisplay } from '@/lib/research/source-display';
 
 /**
  * Red flags contables de la ficha (GET /api/companies/{ticker}/red-flags).
@@ -51,17 +53,17 @@ export function RedFlagsPanel({ data, locale = DEFAULT_LOCALE }: { data: RedFlag
             {flag.detail ? <p className="mt-1 text-xs leading-5 text-gray-400">{flag.detail}</p> : null}
             {flag.missing_inputs.length > 0 ? (
               <p className="mt-1 text-xs leading-5 text-gray-400/80">
-                {t('research.redFlags.missingInputs')}: {flag.missing_inputs.join(', ')}
+                {t('research.redFlags.missingInputs')}: {flag.missing_inputs.map((m) => metricLabel(m, locale)).join(', ')}
               </p>
             ) : null}
             {Object.keys(flag.inputs).length > 0 ? (
               <ul className="mt-2 space-y-1">
                 {Object.entries(flag.inputs).map(([metric, input]) => (
                   <li key={metric} className="text-xs tabular-nums text-gray-500">
-                    {metric}
+                    {metricLabel(metric, locale)}
                     {input.fiscal_year !== null ? ` · FY${input.fiscal_year}` : ''}
                     {input.value !== null ? ` · ${formatPlain(input.value, locale)}` : ''}
-                    {input.source ? ` · ${input.source}` : ''}
+                    {input.source ? ` · ${sourceDisplay(input.source, t)}` : ''}
                     {input.filed ? ` · ${formatGeneratedDate(input.filed, undefined, locale)}` : ''}
                   </li>
                 ))}
