@@ -243,7 +243,7 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency, currentVa
 // 'resumen' y el parámetro se ignoraba tras la hidratación: un enlace a
 // /portfolio?tab=movimientos aterrizaba siempre en resumen. Un valor
 // desconocido cae a resumen sin romper la página.
-const VALID_TABS = ['resumen', 'historial', 'prevision', 'dividendos', 'posiciones', 'movimientos', 'estrategia', 'patrimonio'] as const;
+const VALID_TABS = ['resumen', 'historial', 'prevision', 'dividendos', 'posiciones', 'movimientos', 'factores', 'patrimonio'] as const;
 type PortfolioTab = (typeof VALID_TABS)[number];
 
 const TAB_TITLE_KEYS = {
@@ -253,13 +253,14 @@ const TAB_TITLE_KEYS = {
     movimientos: 'portfolio.tabs.tabTransactions',
     dividendos: 'portfolio.tabs.tabDividends',
     prevision: 'portfolio.tabs.tabForecast',
-    estrategia: 'portfolio.tabs.tabFactors',
+    factores: 'portfolio.tabs.tabFactors',
     patrimonio: 'portfolio.tabs.tabWealth',
 } as const;
 
-// Alias legibles: la pestaña visible se llama "Factores" pero el valor
-// interno es "estrategia"; un enlace a ?tab=factores no debe caer a resumen.
-const TAB_ALIASES: Record<string, PortfolioTab> = { factores: 'estrategia' };
+// La pestaña se llama «Factores» y la URL dice lo mismo (?tab=factores):
+// antes el valor interno era "estrategia" y la URL no coincidía con la
+// etiqueta. Los enlaces viejos a ?tab=estrategia siguen aterrizando aquí.
+const TAB_ALIASES: Record<string, PortfolioTab> = { estrategia: 'factores' };
 
 function normalizeTab(value: string | null): PortfolioTab {
     if (value && value in TAB_ALIASES) return TAB_ALIASES[value];
@@ -415,7 +416,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         {ti('portfolio.tabs.tabForecast')}
                     </TabsTrigger>
                     <TabsTrigger
-                        value="estrategia"
+                        value="factores"
                         className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
                     >
                         <Brain aria-hidden="true" className="h-4 w-4" />
@@ -559,9 +560,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 </TabsContent>
 
                 {/* Tab: factores calculados */}
-                <TabsContent value="estrategia" className="mt-0">
+                <TabsContent value="factores" className="mt-0">
                     <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
-                        <Stream promise={scores} render={(result) => <PortfolioScores scores={result.value} />} />
+                        <Stream promise={scores} render={(result) => <PortfolioScores scores={result.value} loadError={result.error ?? (result.value.loadError ? ti('portfolio.scoresExtra.loadError') : null)} />} />
                     </Suspense>
                 </TabsContent>
 
