@@ -303,3 +303,24 @@ def test_feed_no_materializa_entidades_orm():
     finally:
         _cleanup(db)
         db.close()
+
+
+def test_dedupe_copia_exacta_entre_accessions_conserva_tramos():
+    """Copia visible idéntica bajo otro accession (sin saldo): una fila.
+    Dos tramos idénticos dentro del mismo accession se conservan (y su
+    copia completa bajo otro accession no los duplica)."""
+    base = {
+        "ticker": "REPX", "insider": "Jane Roe", "insider_cik": "123",
+        "role": "Officer", "officer_title": "CEO", "type": "P",
+        "acquired_disposed": "A", "date": "2026-12-10", "_tx_date": "2026-12-10",
+        "shares": 100.0, "price": 10.0, "_raw_price": 10.0,
+        "value": 1000.0, "_raw_value": 1000.0, "currency": "USD",
+        "form": "4", "is_derivative": False, "rule_10b5_1": False,
+        "filing_date": "2026-12-11",
+    }
+    one = {**base, "accession_number": "acc-1"}
+    copy = {**base, "accession_number": "acc-2", "form": "4/A"}
+    rows, removed = insider_feed.dedupe_insider_txs([one, copy])
+    assert len(rows) == 1 and removed == 1
+    rows, removed = insider_feed.dedupe_insider_txs([one, dict(one), copy, dict(copy)])
+    assert len(rows) == 2 and removed == 2
