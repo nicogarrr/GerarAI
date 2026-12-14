@@ -1,6 +1,6 @@
 """Opt-in de briefings de sesión por usuario.
 
-Revision ID: 0187_session_briefing_preferences
+Revision ID: 0187_session_briefings
 Revises: 0186_tesis_version_fijada
 
 Tabla nueva y vacía. Sin fila, el usuario no recibe briefings aunque el
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0187_session_briefing_preferences"
+revision = "0187_session_briefings"
 down_revision = "0186_tesis_version_fijada"
 branch_labels = None
 depends_on = None
