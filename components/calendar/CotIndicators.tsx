@@ -1,5 +1,6 @@
 import type { CotIndicator, CotIndicatorsResult } from '@/lib/actions/macro-calendar.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import { CalendarSectionHeading, indicatorHasValue } from '@/components/calendar/CalendarSectionHeading';
 import type { Locale } from '@/lib/i18n/locale';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
@@ -30,7 +31,7 @@ export function CotIndicatorRow({ item, ti = esT, locale = 'es', valueLabel, cha
     const period = item.periodo ? cotDateLabel(item.periodo, locale) : null;
     const names = NAME[item.id];
     return (
-        <li className="flex flex-col gap-1 px-4 py-3">
+        <li className="flex flex-col gap-1 px-3 py-2.5">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="flex-1 text-sm font-medium text-gray-100">{ti(names.name)}</span>
                 {hasValue ? (
@@ -53,9 +54,6 @@ export function CotIndicatorRow({ item, ti = esT, locale = 'es', valueLabel, cha
                     {changeLabel !== null ? ` · ${ti('calendar.macro.cotWeeklyChange', { change: changeLabel })}` : null}
                 </p>
             ) : null}
-            {item.estado === 'desfasado' && period ? (
-                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.cotStale', { date: period })}</p>
-            ) : null}
             <p className="text-xs text-gray-400">
                 <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={item.fuente_url} target="_blank" rel="noopener noreferrer">{ti('calendar.macro.cotSource')}</a>
             </p>
@@ -68,15 +66,35 @@ export function CotSection({ data, ti = esT, locale = 'es', formatValue }: {
     formatValue: (value: number) => string;
 }) {
     const signed = (v: number) => (v > 0 ? `+${formatValue(v)}` : formatValue(v));
+    const indicators = data?.indicators ?? [];
+    const visible = indicators.filter(indicatorHasValue);
+    const missing = indicators.filter((item) => !indicatorHasValue(item));
+    const stale = visible.filter((item) => item.estado === 'desfasado');
     return (
         <section aria-labelledby="cot-title">
-            <h2 id="cot-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.cotTitle')}</h2>
-            <p className="mt-1 text-xs text-gray-400">{ti('calendar.macro.cotNote')}</p>
-            {data === null || data.indicators.length === 0 ? (
-                <p role="status" className="mt-4 text-sm text-gray-400">{ti('calendar.macro.cotUnavailable')}</p>
+            <CalendarSectionHeading
+                id="cot-title"
+                title={ti('calendar.macro.cotTitle')}
+                alert={missing.length > 0 || stale.length > 0 || visible.length === 0}
+                alertLabel={ti('calendar.notices.alertLabel')}
+            >
+                <p>{ti('calendar.macro.cotNote')}</p>
+                {missing.length > 0 ? (
+                    <>
+                        <p role="status">{ti('calendar.notices.missingSeries', { names: missing.map((item) => ti(NAME[item.id].name)).join(', ') })}</p>
+                        {missing.some((item) => item.estado === 'sin_datos') ? <p>{ti('calendar.macro.cotNoValue')}</p> : null}
+                        {missing.some((item) => item.estado !== 'sin_datos') ? <p>{ti('calendar.macro.cotUnavailable')}</p> : null}
+                    </>
+                ) : null}
+                {stale.length > 0 ? (
+                    <p role="status">{ti('calendar.notices.staleSeries', { names: stale.map((item) => ti(NAME[item.id].name)).join(', ') })}</p>
+                ) : null}
+            </CalendarSectionHeading>
+            {visible.length === 0 ? (
+                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.cotNoValue') : ti('calendar.macro.cotUnavailable')}</p>
             ) : (
-                <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
-                    {data.indicators.map((item) => (
+                <ul className="mt-3 divide-y divide-gray-800 rounded-xl border border-gray-800">
+                    {visible.map((item) => (
                         <CotIndicatorRow
                             key={item.id}
                             item={item}
