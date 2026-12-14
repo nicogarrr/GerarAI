@@ -180,7 +180,9 @@
     "noChartCurrent": "Valor actual: {value}",
     "tabWealth": "Patrimonio",
     "noChartShort": "Aún no hay dos valoraciones verificables enlazadas para dibujar la evolución.",
-        "chartLoadError": "No se pudo cargar la serie de valoraciones. Reintenta en unos segundos."
+        "chartLoadError": "No se pudo cargar la serie de valoraciones. Reintenta en unos segundos.",
+    "chartRange": "Datos del gráfico: {start} – {end} (última foto verificada).",
+    "chartCutoffMismatch": "La valoración de arriba es del {valuedAt}: las sesiones posteriores sin retorno verificado no se dibujan ni se prolongan."
   },
   "glance": {
     "title": "De un vistazo",
@@ -1199,6 +1201,7 @@
     "rmFactorCol": "Factor",
     "rmFactorShare": "Cuota de varianza de la cartera",
     "rmScenarioCol": "Escenario",
+    "rmStressBelowMinus100": "Un impacto inferior al −100 % significa que la pérdida estimada supera el patrimonio neto: ocurre cuando la exposición bruta es mayor que el neto (margen/apalancamiento). No se recorta al −100 % porque la deuda seguiría existiendo.",
     "rmScenarioImpact": "Impacto en la subcartera incluida",
     "rmVarParametric": "VaR paramétrico 99 % (1 día / 1 mes)",
     "rmExcludedTitle": "Excluidas de la matriz",
@@ -1255,6 +1258,7 @@
     "accountingReasonFallback": "datos insuficientes",
     "xrayCuentaUnicaAviso": "La cuenta {subject} guarda {value} de la cartera, por encima del {threshold}.",
     "xrayCuentaUnicaOk": "Ninguna cuenta supera el {threshold} (la mayor, {subject}: {value}).",
+    "xrayCuentaUnicaSola": "Toda la cartera está en una sola cuenta ({subject}: {value}); el umbral del {threshold} solo avisa cuando hay varias cuentas y una concentra casi todo.",
     "xrayPrecioObsoletoAviso": "El precio de {subject} tiene {value} días, por encima de {threshold} días.",
     "xrayPrecioObsoletoOk": "Ningún precio supera {threshold} días de antigüedad.",
     "xrayEfectivoOciosoAviso": "El efectivo sin invertir es {value}, por encima del {threshold}.",
@@ -1336,6 +1340,8 @@
     "noHoldings": "Aún no tienes posiciones para simular.",
     "failed": "No se pudo simular. Reintenta en unos segundos.",
     "invalidQuantity": "Introduce una cantidad positiva con hasta 6 decimales.",
+    "quantityPlaceholder": "Cantidad a simular",
+    "pricePlaceholder": "Precio actual si lo dejas vacío",
     "tooMany": "La cantidad supera tu posición en {ticker}. Reduce la cantidad para simular la venta.",
     "invalidPrice": "Introduce un precio positivo con hasta 6 decimales o deja el campo vacío.",
     "valuationNoData": "Sin valoración hipotética (sin precio explícito o sin tipo de cambio).",
