@@ -12,6 +12,10 @@ export type DatedChange = {
   changePercent: number | null;
   previousClose: number | null;
   date: string | null;
+  /** Fuente registrada del cierre (p. ej. 'yfinance'); null si el backend no la declara. */
+  source: string | null;
+  /** Hora de registro del cierre en BD (ISO); null si no consta. */
+  registeredAt: string | null;
 };
 
 type ChangesResponse = {
@@ -24,6 +28,8 @@ type ChangesResponse = {
       change_pct: number | null;
       previous_close: number | null;
       date: string | null;
+      source?: string | null;
+      registered_at?: string | null;
     }
   >;
 };
@@ -47,6 +53,8 @@ export async function fetchDatedChanges(symbols: string[]): Promise<Record<strin
         changePercent: item.change_pct,
         previousClose: item.previous_close,
         date: item.date,
+        source: item.source ?? null,
+        registeredAt: item.registered_at ?? null,
       };
     }
     return out;
