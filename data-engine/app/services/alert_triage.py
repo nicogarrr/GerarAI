@@ -34,7 +34,9 @@ usuario):
 - Dedup real: mismo hecho disparado por varias reglas (misma empresa,
   familia de alerta y URL fuente, o mismo titular normalizado) se pliega
   en un representante con ``grouped_count``. El badge y la lista cuentan
-  representantes, así que ambos cuadran.
+  representantes, así que ambos cuadran. En reglas de precio solo se
+  pliegan copias de la misma regla, condición exacta y observación.
+  Un titular redondeado o la URL de la ficha no identifica un cruce.
 """
 
 from __future__ import annotations
@@ -43,7 +45,8 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qsl, urlencode, urlparse
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
@@ -66,6 +69,7 @@ _OPPORTUNITY_PREFIXES = (
 # importa: este módulo es proyección de lectura sin dependencias).
 PLAUSIBILITY_BAND = (0.2, 5.0)
 MAX_ACTIONABLE_PER_COMPANY = 3
+_PRICE_TYPES = frozenset({"price_above", "price_below", "price_change"})
 
 _GENERIC_TITLES = frozenset({
     "alerta", "alert", "revision necesaria", "revisión necesaria",
@@ -106,6 +110,7 @@ class TriageRow:
     news_event_id: int | None = None
     # Valor justo / precio cuando el productor lo declaró (valoración).
     valuation_ratio: float | None = None
+    price_rule_event: tuple | None = None
     # Salida del triaje.
     effective_severity: str = field(default="info")
     grouped_count: int = field(default=0)
@@ -274,11 +279,83 @@ def _family(alert_type: str) -> str:
     return value
 
 
+def _valid_id(value: object) -> bool:
+    return type(value) is int and value > 0  # bool también es int
+
+
+def price_rule_event(alert_type: str, row_id: int, metadata: dict, observation: dict) -> tuple | None:
+    """Identidad de lectura del disparo, sin consultar la regla actual (editable).
+
+    Una fila antigua sin datos de regla conserva su fuente documental.
+    Si hay datos de regla pero no prueban una coincidencia, se conserva la fila.
+    """
+    if alert_type not in _PRICE_TYPES:
+        return None
+    if not any(key in metadata for key in ("alert_rule_id", "condition", "observation")):
+        return None
+    separate = ("row", row_id)
+    rule_id = metadata.get("alert_rule_id")
+    condition = metadata.get("condition")
+    if not _valid_id(rule_id) or not isinstance(condition, dict):
+        return separate
+    operator = condition.get("operator")
+    if operator not in (">", ">=", "<", "<=", "==", "!="):
+        return separate
+    value = condition.get("value")
+    if type(value) not in (int, float, str):
+        return separate
+    try:
+        threshold = Decimal(str(value))
+    except InvalidOperation:
+        return separate
+    if not threshold.is_finite():
+        return separate
+
+    if alert_type == "price_change":
+        price_ids = observation.get("price_ids")
+        basis = observation.get("basis")
+        if (
+            observation.get("kind") != "price_change_percent"
+            or basis not in ("close", "adj_close")
+            or not isinstance(price_ids, list)
+            or len(price_ids) != 2
+            or not all(map(_valid_id, price_ids))
+            or price_ids[0] == price_ids[1]
+        ):
+            return separate
+        source = (basis, *price_ids)
+        day = observation.get("latest_date")
+    else:
+        ids = [key for key in ("market_price_id", "position_id") if key in observation]
+        if (
+            observation.get("kind") != "market_price"
+            or len(ids) != 1
+            or not _valid_id(observation[ids[0]])
+        ):
+            return separate
+        source = (ids[0], observation[ids[0]])
+        day = observation.get("date")
+    if not isinstance(day, str):
+        return separate
+    try:
+        observed_on = date.fromisoformat(day)
+    except ValueError:
+        return separate
+    return (rule_id, operator, threshold, source, observed_on)
+
+
 def dedup_key(row: TriageRow) -> tuple:
     """Identidad del hecho, no de la fila: varias reglas, un aviso."""
     company = row.company_id if row.company_id is not None else (row.ticker or "")
     family = _family(row.alert_type)
     url = _canonical_url(row.source_url)
+    if family in _PRICE_TYPES:
+        if row.price_rule_event is not None:
+            return (company, family, "rule", row.price_rule_event)
+        # Sin identidad, ni el titular (pierde signos y redondea) ni
+        # la ficha genérica de una regla prueban que dos avisos sean uno.
+        if row.user_rule or not url:
+            return (company, family, "id", row.id)
     if url:
         # Solo productores del mismo hecho documental comparten identidad.
         # Dos condiciones de precio o una valoración pueden enlazar la
