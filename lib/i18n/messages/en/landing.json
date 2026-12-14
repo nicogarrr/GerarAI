@@ -39,11 +39,12 @@
     "shotTabletAlt": "GerarAI on tablet: the same company page adapted to a medium screen",
     "shotMobileAlt": "GerarAI on mobile: price and chart from the company page",
     "caption": "Real screenshots of the application with sample data. The interface declares where every figure it shows comes from, or that no source is available.",
+    "demoBadge": "Sample data",
     "deviceAria": "Choose the preview device",
     "devicePc": "View on desktop",
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone",
-    "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources.",
+    "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources; it does not promise returns.",
     "accessNote": "We email you when your account is ready. No card required."
   },
   "product": {
@@ -119,8 +120,7 @@
       }
     },
     "portfolioTitle": "And your portfolio reconciles",
-    "portfolioBody": "Import your broker statement and GerarAI reconciles positions and cash against it. Differences are shown, not hidden, and re-importing the same statement does not duplicate trades.",
-    "note": "Research, not financial advice: GerarAI does not promise returns. It gives you the evidence and the journey; the decision is yours."
+    "portfolioBody": "Import your broker statement and GerarAI reconciles positions and cash against it. Differences are shown, not hidden, and re-importing the same statement does not duplicate trades."
   },
   "help": {
     "metaTitle": "Help center",
