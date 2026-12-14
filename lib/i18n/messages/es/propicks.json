@@ -29,7 +29,16 @@
       "falla": "Falla",
       "nd": "N/D"
     },
-    "notAdvice": "No es consejo de inversión. Umbrales sin calibrar."
+    "notAdvice": "No es consejo de inversión. Umbrales sin calibrar.",
+    "consistency": "Consistencia: {v} de meses positivos (peor mes {worst})",
+    "comparison": "Comparación de estrategias",
+    "comparisonIntro": "Último veredicto por estrategia, ordenado por rentabilidad por riesgo. Sin métricas va al final; no es una recomendación.",
+    "colStrategy": "Estrategia",
+    "colSharpe": "Sharpe",
+    "colReturn": "Rent. anual",
+    "colVol": "Volatilidad",
+    "colDd": "Peor caída",
+    "colConsistency": "Meses positivos"
   },
   "follow": "Seguir",
   "followed": "Siguiendo",
