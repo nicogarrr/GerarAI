@@ -26,7 +26,7 @@ export async function ConsensusWarningNotice({
     return (
         <aside
             aria-label={t('research.consensusWarning.title')}
-            className="rounded-xl border border-amber-800/70 bg-amber-950/20 p-4 text-amber-100"
+            className="rounded-xl border border-gray-700/70 bg-gray-800/20 p-4 text-gray-200"
             data-testid="consensus-warning"
             role="note"
         >
@@ -44,7 +44,7 @@ export async function ConsensusWarningNotice({
                     })}
                 </p>
             ) : null}
-            <p className="mt-2 text-xs text-amber-200/80">{t('research.consensusWarning.caution')}</p>
+            <p className="mt-2 text-xs text-gray-300/80">{t('research.consensusWarning.caution')}</p>
         </aside>
     );
 }
