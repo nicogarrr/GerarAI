@@ -248,9 +248,7 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
           {ti('research.moat.method.evaluatedCount', { evaluated: evaluatedCount, total: totalCount })}
           {coveragePercent ? <>{' · '}{ti('research.moat.method.coverage', { percent: coveragePercent })}</> : null}
           {partialCoverage ? <>{' · '}<span className="font-medium text-gray-300">{ti('research.moat.method.partialCoverage')}</span></> : null}
-          {' · '}
         </> : null}
-        {aggregate.method}
       </p>
       {aggregate.excluded_categories.length ? <details className="mt-2">
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{ti('research.moat.method.unevaluatedTitle')}</summary>
@@ -261,7 +259,7 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
         </ul>
       </details> : null}
       <p className="mt-3 text-sm text-gray-500">
-        {ti('research.moat.method.version', { version: moat.score_version })}
+        {ti('research.moat.method.version', { version: /_V(\d+)$/.exec(moat.score_version)?.[1] ?? '—' })}
         {' · '}<a className="text-teal-300 underline" href="/metodologia#moat-evidencia">{ti('research.moat.method.link')}</a>
       </p>
     </div>
