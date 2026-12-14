@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.models.entities import Base, Company, EtfHolding, Portfolio, Position
 from app.schemas.api import PortfolioIntelligenceOut
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
-from app.services.portfolio_lookthrough import portfolio_lookthrough
+from app.services.portfolio_lookthrough import consolidate_fund_symbols, portfolio_lookthrough
 from app.services.portfolio_xray import portfolio_xray
 
 TODAY = date(2026, 12, 14)
@@ -30,7 +30,7 @@ def test_direct_plus_fund_overlap_sums_both_ways():
         [("SMH", "NVDA", 15.0, TODAY - timedelta(days=3)),
          ("SMH", "AVGO", 8.0, TODAY - timedelta(days=3))],
     )
-    assert result["status"] == "ok"
+    assert result["status"] == "parcial"
     # AVGO solo llega por una vía (el fondo): exposición normal, no solape.
     assert [row["ticker"] for row in result["overlaps"]] == ["NVDA"]
     overlap = result["overlaps"][0]
@@ -148,7 +148,7 @@ def test_intelligence_build_returns_lookthrough_and_xray_rule():
     assert result["concentration"]["weights"] == {"NVDA": 0.3, "SMH": 0.5, "KO": 0.2}
     assert len(result["attribution"]["positions"]) == 3
     lookthrough = result["lookthrough"]
-    assert lookthrough["status"] == "ok"
+    assert lookthrough["status"] == "parcial"
     assert lookthrough["overlaps"][0]["ticker"] == "NVDA"
     assert abs(lookthrough["overlaps"][0]["total"] - 0.375) < 1e-9
     rules = {rule["id"]: rule for rule in result["xray"]}
@@ -178,7 +178,33 @@ def test_xray_partial_coverage_cannot_pass_but_known_breach_still_warns():
 
 def test_xray_complete_coverage_reports_known_below_limit_value():
     weights = {"SMH": 0.4, "KO": 0.6}
-    lookthrough = _look(weights, [("SMH", "NVDA", 20.0, TODAY)])
+    lookthrough = _look(weights, [("SMH", t, 20.0, TODAY) for t in ("NVDA", "Q", "R", "S", "T")])
     rule = portfolio_xray({"weights": weights}, {}, "EUR", lookthrough=lookthrough)[-1]
     assert rule["status"] == "ok" and rule["subject"] == "NVDA"
     assert abs(rule["value"] - 0.08) < 1e-12
+
+
+def test_partial_fresh_composition_cannot_clear_risk():
+    weights = {"SMH": 0.4, "KO": 0.6}
+    result = _look(weights, [("SMH", "NVDA", 20.0, TODAY)])
+    assert result["status"] == "parcial"
+    assert portfolio_xray({"weights": weights}, {}, "EUR", lookthrough=result)[-1]["status"] == "sin_datos"
+
+
+def test_invalid_total_does_not_create_spurious_concentration():
+    result = _look({"SMH": 0.7, "NVDA": 0.3}, [("SMH", "NVDA", 60, TODAY), ("SMH", "Q", 50, TODAY)])
+    assert result["status"] == "sin_datos"
+    assert result["overlaps"] == []
+
+
+def test_future_cut_does_not_hide_valid_disclosure():
+    result = _look({"SMH": 0.7, "NVDA": 0.3}, [
+        ("SMH", "NVDA", 10, TODAY), ("SMH", "Q", 40, TODAY + timedelta(days=1)),
+    ])
+    assert result["overlaps"][0]["ticker"] == "NVDA"
+
+
+def test_only_registered_listing_aliases_are_consolidated():
+    assert consolidate_fund_symbols(
+        {"JEDI.DE": 0.25, "JEDI": 0.25, "JEDI.L": 0.5}, {"JEDI.DE": "JEDI"}
+    ) == {"JEDI": 0.5, "JEDI.L": 0.5}

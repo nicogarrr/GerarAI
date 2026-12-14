@@ -30,6 +30,18 @@ def _clean_ticker(raw: Any) -> str:
     return str(raw or "").strip().upper()
 
 
+def consolidate_fund_symbols(
+    weights: dict[str, float], aliases: dict[str, str]
+) -> dict[str, float]:
+    """Agrupa solo alias declarados por el emisor, sin recortar sufijos a ciegas."""
+    result: dict[str, float] = {}
+    for symbol, weight in weights.items():
+        key = _clean_ticker(symbol)
+        canonical = aliases.get(key, key)
+        result[canonical] = result.get(canonical, 0.0) + weight
+    return result
+
+
 def portfolio_lookthrough(
     weights: dict[str, float] | None,
     holdings: Iterable[tuple[str, str, float, date]] | None,
@@ -61,7 +73,7 @@ def portfolio_lookthrough(
         pct = float(weight_pct)
         if fund not in held_funds or not ticker or ticker == fund:
             continue
-        if not math.isfinite(pct) or pct <= 0 or pct > 100 or not isinstance(as_of, date):
+        if not math.isfinite(pct) or pct <= 0 or pct > 100 or not isinstance(as_of, date) or as_of > today:
             continue
         snapshot = by_fund.setdefault(fund, {}).setdefault(as_of, {})
         # Duplicado en el fichero oficial: no se suma dos veces la misma
@@ -76,7 +88,7 @@ def portfolio_lookthrough(
     for fund in held_funds:
         snapshots = by_fund.get(fund) or {}
         latest = max(snapshots) if snapshots else None
-        if latest is None or latest > today:
+        if latest is None:
             funds.append({
                 "ticker": fund, "weight": clean_weights[fund], "status": "sin_datos",
                 "holdings_as_of": None, "covered_pct": None,
@@ -88,12 +100,19 @@ def portfolio_lookthrough(
                 "holdings_as_of": latest.isoformat(), "covered_pct": None,
             })
             continue
-        fresh_funds += 1
         constituents = snapshots[latest]
+        coverage = math.fsum(constituents.values())
+        if coverage > 100 and not math.isclose(coverage, 100):
+            funds.append({
+                "ticker": fund, "weight": clean_weights[fund], "status": "sin_datos",
+                "holdings_as_of": latest.isoformat(), "covered_pct": None,
+            })
+            continue
+        fresh_funds += 1
         funds.append({
             "ticker": fund, "weight": clean_weights[fund], "status": "fresco",
             "holdings_as_of": latest.isoformat(),
-            "covered_pct": sum(constituents.values()),
+            "covered_pct": coverage,
         })
         for ticker, pct in constituents.items():
             contribution = clean_weights[fund] * pct / 100.0
@@ -124,7 +143,9 @@ def portfolio_lookthrough(
 
     if fresh_funds == 0:
         status = "sin_datos"
-    elif fresh_funds < len(held_funds):
+    elif fresh_funds < len(held_funds) or any(
+        not math.isclose(fund["covered_pct"], 100) for fund in funds
+    ):
         status = "parcial"
     else:
         status = "ok"
