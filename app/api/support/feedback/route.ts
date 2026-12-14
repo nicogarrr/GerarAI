@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { smtpConfig } from '@/lib/access-request';
+import { clientIp, hashIp } from '@/lib/access-request-ip';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { SUPPORT_EMAIL } from '@/lib/config/brand';
 import { createSmtpTransport } from '@/lib/smtp-transport';
@@ -12,13 +13,18 @@ import {
 } from '@/lib/support/feedback';
 
 /**
- * Feedback de soporte de usuarios con sesión (ver lib/support/feedback.ts).
+ * Feedback de soporte público (ver lib/support/feedback.ts): /help es
+ * pública y exigir sesión dejaba fuera justo a quien tiene un problema de
+ * acceso. Con sesión manda su correo; sin sesión se exige un correo de
+ * respuesta válido en el cuerpo.
  *
  * Tras flag `SUPPORT_FEEDBACK_ENABLED=true` y con SMTP configurado: sin
- * alguna de las dos cosas responde 503 `support_unavailable` y la UI
- * ofrece el correo publicado. El mensaje sale por correo al buzón de
- * soporte (replyTo = usuario); no se guarda en base de datos.
- * Freno anti-abuso: FEEDBACK_DAILY_LIMIT mensajes/usuario/día en memoria
+ * alguna de las dos cosas responde 503 `support_unavailable` y la UI lo
+ * dice sin inventar un correo alternativo que quizá no está publicado.
+ * El mensaje sale por correo al buzón de soporte (replyTo = remitente);
+ * no se guarda en base de datos.
+ * Freno anti-abuso: honeypot (202 sin enviar), FEEDBACK_DAILY_LIMIT
+ * mensajes/día por usuario o por IP hasheada (nunca en claro) en memoria
  * del proceso (con varias instancias es por instancia; el objetivo es
  * cortar el spam accidental o abusivo, no una cuota exacta).
  */
@@ -41,14 +47,10 @@ function overDailyLimit(userId: string): boolean {
 }
 
 export async function POST(request: Request) {
-    let user;
-    try {
-        user = await requireAuthenticatedUser();
-    } catch {
-        return NextResponse.json({ code: 'auth_required' }, { status: 401 });
-    }
+    // Sesión opcional: si la hay, su correo manda; si no, el declarado.
+    const user = await requireAuthenticatedUser().catch(() => null);
     const smtp = smtpConfig(process.env);
-    if (!feedbackEnabled(process.env) || !smtp || !user.email) {
+    if (!feedbackEnabled(process.env) || !smtp) {
         return NextResponse.json({ code: 'support_unavailable' }, { status: 503 });
     }
     const raw = await request.text().catch(() => '');
@@ -65,16 +67,27 @@ export async function POST(request: Request) {
     if (!input) {
         return NextResponse.json({ code: 'invalid' }, { status: 400 });
     }
-    if (overDailyLimit(user.id)) {
+    if (input.spam) {
+        // Honeypot: como si hubiera salido, sin enviar nada.
+        return NextResponse.json({ code: 'sent' }, { status: 202 });
+    }
+    const replyTo = user?.email ?? input.email;
+    if (!replyTo) {
+        return NextResponse.json({ code: 'email_required' }, { status: 400 });
+    }
+    const limitKey = user
+        ? `user:${user.id}`
+        : `ip:${hashIp(clientIp(request.headers.get('x-forwarded-for'), request.headers.get('x-real-ip')), process.env.BETTER_AUTH_SECRET ?? '')}`;
+    if (overDailyLimit(limitKey)) {
         return NextResponse.json({ code: 'rate_limited' }, { status: 429 });
     }
     try {
-        const { subject, text } = buildFeedbackEmail({ input, userEmail: user.email });
+        const { subject, text } = buildFeedbackEmail({ input, userEmail: replyTo, authenticated: Boolean(user) });
         const transport = createSmtpTransport(smtp);
         await transport.sendMail({
             from: smtp.from,
             to: SUPPORT_EMAIL,
-            replyTo: user.email,
+            replyTo,
             subject,
             text,
         });
