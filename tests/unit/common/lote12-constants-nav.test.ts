@@ -73,13 +73,13 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
             '/portfolio/stress', '/portfolio/what-if', '/portfolio/laboratorio', '/alerts',
             '/screener', '/propicks', '/insider', '/watchlist',
             '/ownership', '/temas', '/cuellos', '/inversores', '/inversores/cartas', '/inversores/aprender',
-            '/macro-calendar', '/cripto',
+            '/hoy', '/resumenes', '/macro-calendar', '/cripto',
             '/research/news', '/recomendaciones', '/track-record', '/knowledge',
             '/plan', '/dca',
         ]));
-        // 7 hubs + 27 hijos (Biblioteca hija de Investigación y Laboratorio
-        // P13 hijo de Cartera; la demo sale del lateral, duplicaba el avatar).
-        expect(menu.length + hijos.length).toBe(34);
+        // 7 hubs + 29 hijos: Hoy y Resúmenes también cuelgan de Mercados.
+        expect(menu.length + hijos.length).toBe(36);
+        expect(new Set([...menu, ...hijos]).size).toBe(36);
         expect(hijos).not.toContain('/paper-trading');
         expect(sectionForRoute('/knowledge')).toBe('/research');
         expect(hijos).not.toContain('/research/sources');

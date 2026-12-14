@@ -9,7 +9,9 @@ const api = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
-vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
+vi.mock('@/lib/alerts/delivery-channels-fetch', async () => ({
+    fetchDeliveryChannels: vi.fn((await import('./alerts-price-channel')).fetchDeliveryChannels),
+}));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
     fetchAlertsOverview: async () => {
         const alerts = await import('@/lib/actions/alerts.actions');
@@ -32,6 +34,7 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
 }));
 
 import { expandFirst, loadedRows, menuItem } from './alerts-menu';
+import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
 import { LocaleProvider } from '@/lib/i18n/client';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import { showErrorToast } from '@/lib/toast';
@@ -487,7 +490,15 @@ describe('copy de staleness', () => {
     });
 });
 
-describe('canales reales', () => {
+describe('canales reales con lectura parcial', () => {
+    beforeEach(() => {
+        // Solo conocemos el estado del servidor de Telegram, no los permisos
+        // de entrega: la lista enlaza a Ajustes sin prometer una suscripción.
+        vi.mocked(fetchDeliveryChannels).mockResolvedValueOnce({
+            telegramSubs: null, emailStatus: null, pushStatus: null,
+        });
+    });
+
     it('nombra la app como canal y enlaza Ajustes sin prometer Telegram sin configurar', async () => {
         api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
@@ -502,6 +513,7 @@ describe('canales reales', () => {
             enabled: true, has_bot_token: true, has_chat_id: true, configured: true,
         });
         await load();
+        expect(screen.getByText('Canales: En la app')).toBeVisible();
         const link = screen.getByRole('link', { name: 'Telegram configurado en el servidor' });
         expect(link).toHaveAttribute('href', '/settings/conexiones');
     });
