@@ -101,11 +101,11 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
         await waitFor(() => expect(screen.getByText('BASE')).toBeInTheDocument());
         fireEvent.change(screen.getByRole('combobox', { name: 'Sector' }), { target: { value: 'Technology' } });
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: 'Technology', outsideTracked: false, qualityClear: false },
+            { page: 1, level: null, sector: 'Technology', outsideTracked: false, qualityClear: true },
         ));
         fireEvent.click(screen.getByRole('checkbox', { name: 'Fuera de cartera y watchlist' }));
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: 'Technology', outsideTracked: true, qualityClear: false },
+            { page: 1, level: null, sector: 'Technology', outsideTracked: true, qualityClear: true },
         ));
     });
 
@@ -115,11 +115,11 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
         await waitFor(() => expect(screen.getByText('BASE')).toBeInTheDocument());
         fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }));
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 2, level: null, sector: null, outsideTracked: false, qualityClear: false },
+            { page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true },
         ));
         fireEvent.click(screen.getByRole('button', { name: /Anterior/ }));
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: false },
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true },
         ));
     });
 });
