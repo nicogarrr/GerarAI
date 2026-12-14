@@ -1,27 +1,26 @@
-"""Flag CAVAAI_ENABLE_STRATEGY_LAB: la ruta solo se monta con "1".
+"""Flag CAVAAI_ENABLE_STRATEGY_LAB: lecturas siempre, escritura tras flag.
 
-La variable se lee al importar app.api.router, asi que cada caso corre en un
-subproceso con su propio entorno. Mata `if True` (caso "0" y sin variable) y
-la eliminacion del flag (caso "1").
+Regresión /propicks/estrategias: con el flag apagado (el compose de
+producción ni inyecta la variable) la ruta entera no se montaba, el GET
+de veredictos daba 404 y la página solo enseñaba un error de carga. Las
+lecturas se montan siempre; ejecutar el lote y crear prerregistros
+sigue exigiendo el flag y sin él responde 404.
 """
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
 
+import pytest
+from fastapi import HTTPException
+
 CODE = (
-    "from fastapi.testclient import TestClient\n"
     "import main\n"
     "rutas = [p for p in main.app.openapi()[\"paths\"] if \"strategy-lab\" in p]\n"
-    # Sin ruta: el 404 llega sin tocar auth ni DB. Con ruta, el GET necesitaria
-    # DB (dependencias Research OS), asi que solo se comprueba el montaje.
-    "if rutas:\n"
-    "    print(len(rutas), \"MONTADA\")\n"
-    "else:\n"
-    "    c = TestClient(main.app)\n"
-    "    print(0, c.get(\"/api/strategy-lab/data-quality\").status_code)\n"
+    "print(len(rutas), \"/api/strategy-lab/verdicts\" in rutas)\n"
 )
 
 
@@ -32,18 +31,36 @@ def _corre(valor):
         env["CAVAAI_ENABLE_STRATEGY_LAB"] = valor
     r = subprocess.run([sys.executable, "-c", CODE], env=env, capture_output=True, text=True, timeout=180)
     assert r.returncode == 0, r.stderr[-2000:]
-    n_rutas, status = r.stdout.strip().split()
-    return int(n_rutas), status
+    n_rutas, verdicts = r.stdout.strip().split()
+    return int(n_rutas), verdicts == "True"
 
 
-def test_sin_variable_no_hay_ruta():
-    assert _corre(None) == (0, "404")
+def test_sin_variable_las_lecturas_estan_montadas():
+    n_rutas, verdicts = _corre(None)
+    assert n_rutas >= 1 and verdicts
 
 
-def test_cero_no_hay_ruta():
-    assert _corre("0") == (0, "404")
+def test_cero_las_lecturas_estan_montadas():
+    n_rutas, verdicts = _corre("0")
+    assert n_rutas >= 1 and verdicts
 
 
 def test_uno_monta_la_ruta():
-    n_rutas, status = _corre("1")
-    assert n_rutas >= 1 and status == "MONTADA"
+    n_rutas, verdicts = _corre("1")
+    assert n_rutas >= 1 and verdicts
+
+
+def test_escritura_sin_flag_es_404(monkeypatch):
+    from app.api.routes import strategy_lab
+
+    monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(strategy_lab.run_lote_endpoint(db=None))  # type: ignore[arg-type]
+    assert exc.value.status_code == 404
+
+
+def test_escritura_con_flag_pasa_la_puerta(monkeypatch):
+    from app.api.routes import strategy_lab
+
+    monkeypatch.setenv("CAVAAI_ENABLE_STRATEGY_LAB", "1")
+    strategy_lab._require_lab_enabled()  # no levanta
