@@ -85153,6 +85153,25 @@
         "operationId": "ecb_indicators_api_macro_calendar_ecb_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "subset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mro"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subset"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -85380,6 +85399,25 @@
         "description": "Paro y PIB del area euro (Eurostat) con fuente y fecha del dato; N/D con aviso.",
         "operationId": "eurostat_indicators_api_macro_calendar_eurostat_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "subset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unemployment"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subset"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
