@@ -90,7 +90,7 @@ export default async function InvestorsPage({ searchParams }: PageProps) {
                                     <span className="text-right text-xs text-gray-500">
                                         {t('investors.hub.portfolioAt', { date: periodLabel(investor.report_date, locale) })}
                                         {investor.coverage === 'partial' ? (
-                                            <span className="block text-amber-300">{t('investors.hub.partial')}</span>
+                                            <span className="block text-gray-400">{t('investors.hub.partial')}</span>
                                         ) : null}
                                     </span>
                                 </span>
@@ -104,7 +104,7 @@ export default async function InvestorsPage({ searchParams }: PageProps) {
                                 </span>
                             )}
                             {investor.report_date && investor.note ? (
-                                <span className="text-xs text-amber-300">{ownershipNote(investor.note, locale)}</span>
+                                <span className="text-xs text-gray-400">{ownershipNote(investor.note, locale)}</span>
                             ) : null}
                         </Link>
                     </li>
