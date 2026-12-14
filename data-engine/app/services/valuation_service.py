@@ -552,8 +552,7 @@ def _inferred_screen_fallback(
         },
         "notice": (
             f"Valor INFERIDO orientativo por {label} de comparables (confianza baja, "
-            f"supuestos a la vista): el motor sectorial ({sector_engine}) no tiene "
-            f"sus datos ({', '.join(missing) or 'N/D'}). No es un dato oficial."
+            f"supuestos a la vista): {withheld_reason}. No es un dato oficial."
         ),
     })
     result["trace"] = trace
@@ -729,7 +728,46 @@ def _sector_fallback(
 #: pantalla inferida etiquetada (confianza baja, supuestos a la vista),
 #: nunca el titular del contraste ni una cifra pre-revenue inventada:
 #: sin pantalla en 0,2x-3x el precio se sirve el N/D original con su motivo.
-_INFERRED_ONLY_ENGINES = frozenset({"standard_dcf", "pre_revenue"})
+#: ``scenario`` parte del mismo DCF y lleva el mismo contraste de pares.
+_INFERRED_ONLY_ENGINES = frozenset({"standard_dcf", "pre_revenue", "scenario"})
+
+
+def _result_has_positive_value(result: dict) -> bool:
+    """¿El resultado trae una cifra por acción positiva comparable?
+
+    Misma lectura que el valor justo canónico: esperado/base, o su versión
+    por acción cotizada (``listed_share_values``) en un ADR.
+    """
+    listed = result.get("listed_share_values")
+    candidates = [result.get("expected_value"), result.get("base_value")]
+    if isinstance(listed, dict):
+        candidates += [listed.get("expected"), listed.get("base")]
+    return any(
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        and math.isfinite(value) and value > 0
+        for value in candidates
+    )
+
+
+def _needs_inferred_fallback(result: dict, engine: str) -> bool:
+    """Sin cifra del motor: respaldo inferido etiquetado, no N/D mudo.
+
+    Cubre ``insufficient_data``/``quema_de_caja`` y también el ``partial``
+    sin valor positivo (NVDA, auditoría 14-dic-2026: el DCF corría con
+    datos, el esperado salía N/D explicado y la ficha quedaba «no
+    publicable» sin respaldo, porque el respaldo solo saltaba con
+    ``insufficient_data``). Un ``partial`` CON cifra orientativa (p. ej.
+    bloqueos de trazabilidad) no se sustituye: ya se sirve etiquetado.
+    """
+    if engine not in _INFERRED_ONLY_ENGINES:
+        return False
+    if result.get("status") in ("insufficient_data", "quema_de_caja"):
+        return True
+    return (
+        result.get("status") == "partial"
+        and not result.get("publishable")
+        and not _result_has_positive_value(result)
+    )
 
 
 def _inferred_only_fallback(
@@ -767,16 +805,26 @@ def _inferred_only_fallback(
     if not isinstance(cross, dict) or cross.get("status") == "insufficient_data":
         return insufficient
     missing = list(insufficient.get("missing_inputs") or [])
+    # El motivo exacto viaja con el respaldo: en un ``partial`` sin cifra
+    # (NVDA) no faltan inputs, el esperado salió N/D explicado en
+    # ``scenario_notes`` y/o hay bloqueos de publicación registrados.
+    notes = insufficient.get("scenario_notes") or {}
+    detail = notes.get("expected") if isinstance(notes, dict) else None
+    blockers = [str(item) for item in insufficient.get("publication_blockers") or [] if item]
+    reason_parts = [f"el motor {engine} no dio cifra publicable"]
+    if detail:
+        reason_parts.append(str(detail).rstrip("."))
+    if missing:
+        reason_parts.append(f"faltan: {', '.join(missing)}")
+    if blockers:
+        reason_parts.append(f"bloqueos: {', '.join(blockers)}")
     rescued = _inferred_screen_fallback(
         cross,
         insufficient,
         sector_engine=engine,
         allowed=None,
         price=listing_price,
-        withheld_reason=(
-            f"el motor {engine} no dio cifra"
-            + (f" (faltan: {', '.join(missing)})" if missing else "")
-        ),
+        withheld_reason="; ".join(reason_parts),
     )
     return rescued if rescued is not None else insufficient
 
@@ -1256,11 +1304,11 @@ class ValuationService:
             )
         elif (
             currency_gate["status"] != "blocked"
-            and result.get("status") in ("insufficient_data", "quema_de_caja")
-            and _engine_that_ran(result, company) in _INFERRED_ONLY_ENGINES
+            and _needs_inferred_fallback(result, _engine_that_ran(result, company))
             and price_comparable
         ):
-            # Sin cifra del DCF/pre-ingresos: pantalla saneada INFERIDA
+            # Sin cifra del DCF/pre-ingresos (insufficient, quema o partial
+            # con esperado N/D, caso NVDA): pantalla saneada INFERIDA
             # etiquetada antes que un «No evaluable» mudo; sin pantalla en
             # banda, el N/D original con su motivo (nada inventado).
             result = _inferred_only_fallback(
