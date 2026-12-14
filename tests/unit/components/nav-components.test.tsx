@@ -32,7 +32,7 @@ describe('NavItems', () => {
     it('renderiza todos los destinos del menú como enlaces', () => {
         render(<NavItems />);
         // Biblioteca fuera del menú por decisión de Nicolás (2026-12-12).
-        for (const label of ['Inicio', 'Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Watchlist']) {
+        for (const label of ['Inicio', 'Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad', 'Watchlist']) {
             expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
         }
     });
@@ -55,6 +55,7 @@ describe('NavItems', () => {
             ['Inversores', '/inversores'],
             ['13F', '/ownership'],
             ['Aprender', '/inversores/aprender'],
+            ['Cartas de inversores', '/inversores/cartas'],
             ['Estrategia', '/propicks/estrategias'],
             ['Oportunidades DCA', '/dca'],
             ['Temas', '/temas'],

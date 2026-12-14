@@ -21,20 +21,19 @@ describe('Sidebar (navegación de escritorio)', () => {
         render(<Sidebar collapsed={false} />);
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-        // 6 hubs (Inicio, Cartera, Explorar, Mercados, Investigación,
-        // Estrategia); los 31 destinos de antes siguen todos, indentados
-        // bajo su hub. Biblioteca (/knowledge) fuera por decisión de
-        // Nicolás (2026-12-12); Comunidad sin hub real todavía.
+        // 7 hubs P2; ningún destino se pierde. Biblioteca (/knowledge)
+        // fuera del menú por decisión de Nicolás (2026-12-12).
         expect(hrefs).toEqual([
             '/inicio',
             '/portfolio', '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
             '/corporate-actions', '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
             '/alerts',
             '/discover', '/screener', '/propicks', '/insider', '/watchlist',
-            '/inversores', '/ownership', '/inversores/aprender', '/temas', '/cuellos',
+            '/ownership', '/temas', '/cuellos',
             '/mercados', '/macro-calendar', '/cripto',
             '/research', '/research/news', '/recomendaciones', '/track-record',
             '/propicks/estrategias', '/plan', '/dca',
+            '/comunidad', '/inversores', '/inversores/cartas', '/inversores/aprender',
         ]);
     });
 

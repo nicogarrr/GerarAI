@@ -47,12 +47,13 @@ describe('hub de Comunidad', () => {
   });
 
   it('no desplaza ninguna pestaña de la barra inferior móvil', () => {
+    // Orden del recorrido de inversión (P0 #8730), sin desplazar pestañas.
     expect(MOBILE_TAB_ITEMS.map((item) => item.href)).toEqual([
       '/inicio',
       '/discover',
+      '/research',
       '/watchlist',
       '/portfolio',
-      '/research',
     ]);
   });
 

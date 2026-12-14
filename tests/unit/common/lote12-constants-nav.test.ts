@@ -22,7 +22,10 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavItemActive('/portfolio/intelligence', '/portfolio')).toBe(false);
         // La barra inferior movil si enciende el hub en paginas hijas.
         expect(isNavHubActive('/portfolio/intelligence', '/portfolio')).toBe(true);
-        expect(isNavHubActive('/mercados', '/discover')).toBe(true);
+        expect(isNavHubActive('/mercados', '/discover')).toBe(true); // hub sin pestaña: fallback
+        expect(isNavHubActive('/comunidad', '/discover')).toBe(true);
+        expect(isNavHubActive('/inversores/cartas', '/discover')).toBe(true);
+        expect(isNavHubActive('/plan', '/portfolio')).toBe(true); // Estrategia -> Cartera
         expect(isNavHubActive('/propicks', '/discover')).toBe(true); // hijo de Explorar: enciende su pestaña
         expect(isNavHubActive('/screener', '/discover')).toBe(true);
         expect(isNavHubActive('/insider', '/discover')).toBe(true);
@@ -50,13 +53,11 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavItemActive('/calendars', '/calendar')).toBe(false); // sin barra: no prefija
     });
 
-    it('hubs principales sin titulo de seccion, Biblioteca y Comunidad fuera', () => {
+    it('siete hubs principales sin titulo de seccion, Biblioteca fuera', () => {
         expect(NAV_SECTIONS.map((section) => section.titleKey)).toEqual([undefined]);
         const menu = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
-        // Inicio, Cartera, Explorar, Mercados, Investigación, Estrategia.
-        // Comunidad no entra hasta que exista una ruta hub real.
         expect(menu).toEqual([
-            '/inicio', '/portfolio', '/discover', '/mercados', '/research', '/propicks/estrategias',
+            '/inicio', '/portfolio', '/discover', '/mercados', '/research', '/propicks/estrategias', '/comunidad',
         ]);
         expect(menu).not.toContain('/knowledge');
         // Hijos (2026-12-13): los destinos del antiguo menu superior, sin
@@ -66,13 +67,13 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
             '/portfolio/intelligence', '/risk', '/taxes', '/calendar', '/corporate-actions',
             '/portfolio/stress', '/portfolio/what-if', '/paper-trading', '/alerts',
             '/screener', '/propicks', '/insider', '/watchlist',
-            '/inversores', '/ownership', '/inversores/aprender', '/temas', '/cuellos',
+            '/ownership', '/temas', '/cuellos', '/inversores', '/inversores/cartas', '/inversores/aprender',
             '/macro-calendar', '/cripto',
             '/research/news', '/recomendaciones', '/track-record',
             '/plan', '/dca',
         ]));
-        // Ningún destino se pierde al reagrupar: 6 hubs + 25 hijos.
-        expect(menu.length + hijos.length).toBe(31);
+        // Ningún destino se pierde: 7 hubs + 26 hijos (entran Comunidad y Cartas).
+        expect(menu.length + hijos.length).toBe(33);
         expect(hijos).not.toContain('/knowledge');
         expect(hijos).not.toContain('/research/sources');
         // Hijo exacto: solo el se enciende en el menu, no su hub.

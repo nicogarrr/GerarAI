@@ -29,6 +29,7 @@ import {
   Layers,
   Lightbulb,
   LineChart,
+  MailOpen,
   MessagesSquare,
   Newspaper,
   PiggyBank,
@@ -144,13 +145,11 @@ export const NAV_SECTIONS: NavSection[] = [
         labelKey: 'nav.items.discover',
         icon: Filter,
         children: [
-          { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
+          { href: '/screener', labelKey: 'nav.screener', icon: LineChart, subtree: '/screeners' },
           { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
           { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
           { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
-          { href: '/inversores', labelKey: 'nav.items.inversores', icon: UsersRound },
           { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark },
-          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap, subtree: '/inversores/conceptos' },
           { href: '/temas', labelKey: 'nav.items.temas', icon: Layers },
           { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass },
         ],
@@ -188,9 +187,18 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank },
         ],
       },
-      // Comunidad: hub del foro por cotizada. Sin hijos: cada foro vive
-      // en su ficha (/research/[ticker]/foro) y el hub los agrega.
-      { href: '/comunidad', labelKey: 'nav.items.comunidad', icon: MessagesSquare },
+      {
+        // Comunidad: foros por cotizada (cada foro vive en su ficha y el
+        // hub los agrega), inversores, cartas y aprender.
+        href: '/comunidad',
+        labelKey: 'nav.items.comunidad',
+        icon: MessagesSquare,
+        children: [
+          { href: '/inversores', labelKey: 'nav.items.inversores', icon: UsersRound },
+          { href: '/inversores/cartas', labelKey: 'nav.items.cartas', icon: MailOpen },
+          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap, subtree: '/inversores/conceptos' },
+        ],
+      },
     ],
   },
 ];
@@ -250,7 +258,7 @@ export const ROUTE_CATALOG: NavSection[] = [
         href: '/mercados',
         labelKey: 'nav.items.panoramaMercado',
         icon: Globe,
-        hub: '/discover',
+        hub: '/mercados',
         descriptionKey: 'nav.descriptions.panoramaMercado',
       },
       {
@@ -289,13 +297,14 @@ export const ROUTE_CATALOG: NavSection[] = [
         href: '/inversores',
         labelKey: 'nav.items.inversores',
         icon: UsersRound,
-        hub: '/discover',
+        hub: '/comunidad',
         descriptionKey: 'nav.descriptions.inversores',
         children: [
           // Aprender solo vivia en el HubNav superior (eliminado
           // 2026-12-13); entra en el catalogo (migas y buscador) y como
           // hijo de Descubrir en el menu lateral.
-          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap, hub: '/discover' },
+          { href: '/inversores/aprender', labelKey: 'nav.items.aprender', icon: GraduationCap, hub: '/comunidad' },
+          { href: '/inversores/cartas', labelKey: 'nav.items.cartas', icon: MailOpen, hub: '/comunidad' },
         ],
       },
       // La campana de la cabecera es el acceso fijo y Alertas
@@ -305,7 +314,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
       // registrada para migas y buscador, como /portfolio/what-if.
-      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass, hub: '/discover' },
+      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass, hub: '/propicks/estrategias' },
       // Oportunidades DCA (auditoría 7): la DCA no tenía entrada visible en
       // ningún sitio — /dca daba 404 y buscar «DCA» en la paleta solo
       // devolvía acciones. La vista vive dentro de /propicks (subvista
@@ -314,7 +323,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // Sin descriptionKey a propósito: no hay texto de tarjeta
       // para la DCA y la tarjeta de Descubrir queda para cuando exista una
       // clave i18n nueva (con en.compact.json).
-      { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank, hub: '/discover' },
+      { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank, hub: '/propicks/estrategias' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: Layers, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
@@ -335,7 +344,7 @@ export const ROUTE_CATALOG: NavSection[] = [
     // es destino propio y NO enciende «Cartera» en la barra inferior
     // (auditorías 9/10/11); sectionForRoute devuelve null.
     titleKey: 'nav.sections.miPlan',
-    items: [{ href: '/plan', labelKey: 'nav.items.plan', icon: Target, hub: null }],
+    items: [{ href: '/plan', labelKey: 'nav.items.plan', icon: Target, hub: '/propicks/estrategias' }],
   },
   {
     titleKey: 'nav.sections.sistema',
@@ -356,16 +365,17 @@ export const ROUTE_CATALOG: NavSection[] = [
 ];
 
 /**
- * Barra inferior movil: 5 destinos, nada mas. El resto del arbol sigue en el
- * menu lateral (icono de menu de la cabecera). Cada href existe en NAV_SECTIONS
- * o es la ruta del asistente.
+ * Barra inferior movil: 5 destinos, nada mas, en el orden del recorrido de
+ * inversion: Inicio -> Explorar (ideas) -> Investigacion (analizar/decidir)
+ * -> Watchlist (seguir) -> Cartera (lo que tienes). El resto del arbol sigue
+ * en el menu lateral (icono de menu de la cabecera).
  */
 export const MOBILE_TAB_ITEMS: NavItem[] = [
   { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
   { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
+  { href: '/research', labelKey: 'nav.research', icon: FileSearch },
   { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
   { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
-  { href: '/research', labelKey: 'nav.research', icon: FileSearch },
 ];
 
 /** Aplana el arbol a una lista de rutas, para buscar un href puntual. */
@@ -411,13 +421,22 @@ export function isNavItemActive(pathname: string, href: string): boolean {
  * «Explorar», /portfolio/intelligence enciende «Cartera»), porque ahi no
  * se ven los hijos. Otra pestaña inferior exacta no enciende este hub.
  */
+// Hubs sin pestaña inferior propia -> pestaña que encienden en móvil.
+// Sin esto, Mercados/Estrategia/Comunidad dejaban la barra sin activo.
+const MOBILE_TAB_FOR_HUB: Record<string, string> = {
+  '/mercados': '/discover',
+  '/propicks/estrategias': '/portfolio',
+  '/comunidad': '/discover',
+};
+
 export function isNavHubActive(pathname: string, href: string): boolean {
   if (isNavItemActive(pathname, href)) return true;
   // Solo suprime el hub si la ruta es otra pestaña inferior exacta: un hub
   // sin pestaña propia (Mercados, Estrategia) enciende la pestaña de su
   // sección del catálogo en vez de dejar la barra sin ningún activo.
   if (MOBILE_TAB_ITEMS.some((item) => item.href === pathname)) return false;
-  return sectionForRoute(pathname) === href;
+  const hub = sectionForRoute(pathname);
+  return hub === href || (hub !== null && MOBILE_TAB_FOR_HUB[hub] === href);
 }
 
 /**
@@ -440,7 +459,12 @@ export function sectionForRoute(pathname: string): string | null {
   const anchor = flattenNavItems()
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
-  return anchor?.hub ?? null;
+  if (anchor) return anchor.hub ?? null;
+  // Subarbol con URL hermana (detalle de filtro guardado /screeners/[id]):
+  // hereda el hub del destino visible que lo navega, sin lista paralela.
+  const owner = navSubtreeOwner(pathname);
+  if (!owner) return null;
+  return flattenNavItems().find((item) => item.href === owner.href)?.hub ?? null;
 }
 
 /** Encabezado de seccion visible solo si la seccion aporta mas de un destino. */
