@@ -26,7 +26,7 @@
     "searchCandidates": "Buscar candidatos inferidos",
     "candidatesHint": "Solo evidencias guardadas y modelos gratuitos. Las hipótesis no son hechos ni recomendaciones.",
     "noCandidates": "Sin candidatos todavía",
-    "noCandidatesHint": "No hay candidatos guardados. Puedes solicitar un barrido; si no hay evidencias suficientes o el modelo gratuito no está disponible, no se inventan resultados.",
+    "noCandidatesHint": "No hay candidatos guardados. Puedes solicitar un barrido; si no hay evidencias suficientes o el modelo gratuito no está disponible, no se generan resultados.",
     "outOfRange": "Página fuera de rango",
     "outOfRangeHint": "Hay {total} candidatos en {pages} {pagesWord}; esta página no existe.",
     "pageOne": "página",
