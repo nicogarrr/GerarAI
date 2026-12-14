@@ -53,6 +53,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Callable
@@ -68,6 +69,27 @@ _RANGO_RE = re.compile(r"^(3M|12M|30M|36M|60M|MAX|\d{4})$")
 # Paciencia propia: la API no publica límite numérico; 1 req/s como techo.
 MIN_INTERVAL_SECONDS = 1.0
 CACHE_TTL_SECONDS = 6 * 3600
+
+
+# Techo defensivo de descompresion: una respuesta real de listaSeries MAX
+# cabe con muchisima holgura; por encima se rechaza, no se procesa.
+MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024
+
+
+def _gunzip_bounded(raw: bytes) -> bytes:
+    """gzip con techo y stream completo; todo fallo es BdeError (fail-closed)."""
+    decomp = zlib.decompressobj(wbits=31)
+    try:
+        out = decomp.decompress(raw, MAX_DECOMPRESSED_BYTES + 1)
+        if decomp.unconsumed_tail:
+            # Techo alcanzado: NO seguir con flush(), que inflaria sin limite.
+            raise BdeError("respuesta gzip excede el tamano maximo")
+        out += decomp.flush()
+    except zlib.error as exc:
+        raise BdeError("respuesta gzip invalida o truncada") from exc
+    if not decomp.eof or decomp.unused_data:
+        raise BdeError("respuesta gzip truncada o con datos de mas")
+    return out
 
 
 class BdeError(Exception):
@@ -378,6 +400,14 @@ class BdeClient:
                 request = urllib.request.Request(url, headers=_HEADERS)
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - host fijo BdE
                     raw = response.read()
+            # El BdE sirve SIEMPRE gzip (content-encoding: gzip aunque no se
+            # pida; medido en vivo 2026-12-14). Sin descomprimir, toda
+            # respuesta real fallaba al decodificar UTF-8 y el conector se
+            # declaraba "no disponible" en cada llamada. La descompresion
+            # va con techo y exige stream completo: truncada, corrupta o
+            # inflada sin limite es BdeError, nunca excepcion suelta.
+            if raw[:2] == b"\x1f\x8b":
+                raw = _gunzip_bounded(raw)
             return json.loads(raw.decode("utf-8"))
         except BdeError:
             raise
