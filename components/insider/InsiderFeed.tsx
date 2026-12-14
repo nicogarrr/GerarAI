@@ -108,13 +108,24 @@ function trancheNote(t: TFunction, f: Formatters, tranches: number | undefined):
 
 const FEED_PAGE_SIZE = 25;
 
-/** Fila exacta repetida (mismo filing, insider, lado, fecha, acciones e
- *  importe) es el mismo dato dos veces —p. ej. REPX duplicado—, no dos
- *  operaciones: se pinta una. Tramos distintos difieren en acciones/importe. */
+/** Fila exacta repetida es el mismo dato dos veces —p. ej. REPX duplicado—,
+ *  no dos operaciones: se pinta una. La clave es lo VISIBLE (ticker, insider,
+ *  cargo, lado, fecha, acciones, precio, importe, divisa, formulario, tramos
+ *  y plan), SIN accession_number: la misma operación re-presentada bajo otro
+ *  accession se veía dos veces idéntica pese al aviso de deduplicación,
+ *  porque la clave anterior incluía el accession. Tramos distintos ya vienen
+ *  agregados por el backend en una fila; si difieren en algo visible, la
+ *  clave difiere y se conservan. */
 export function dedupeFeedTransactions(transactions: InsiderFeedTransaction[]): InsiderFeedTransaction[] {
     const seen = new Set<string>();
     return transactions.filter((tx) => {
-        const key = [tx.accession_number, tx.ticker, tx.insider ?? '', tx.side ?? '', tx.date ?? '', tx.shares ?? '', tx.price ?? '', tx.value ?? '', tx.form ?? ''].join('|');
+        const key = [
+            tx.ticker?.trim().toUpperCase() ?? '', tx.insider?.trim().toLowerCase() ?? '',
+            tx.role ?? '', tx.officer_title ?? '', tx.side ?? '', tx.date ?? '',
+            tx.shares ?? '', tx.price ?? '', tx.value ?? '',
+            // 4 y 4/A son la misma operación (enmienda); PDMR/CA sí se distinguen.
+            tx.form === 'PDMR' || tx.form === 'CA-INSIDER' ? tx.form : 'SEC', tx.tranches ?? '', tx.rule_10b5_1 ? '10b5-1' : '',
+        ].join('|');
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -124,9 +135,14 @@ export function dedupeFeedTransactions(transactions: InsiderFeedTransaction[]): 
 function dedupeSignals(signals: InsiderFeedSignal[]): InsiderFeedSignal[] {
     const seen = new Set<string>();
     return signals.filter((signal) => {
-        const key = signal.accession_number
-            ? `${signal.accession_number}|${signal.tx_line ?? ''}`
-            : `${signal.ticker}|${signal.window_start ?? signal.date ?? ''}|${signal.insider ?? ''}`;
+        // Misma regla: identidad visible, sin accession (copia re-presentada).
+        const key = [
+            signal.ticker?.trim().toUpperCase() ?? '', signal.insider?.trim().toLowerCase() ?? '',
+            signal.role ?? '', signal.officer_title ?? '', signal.value ?? '',
+            signal.total_value ?? '', signal.known_total_value ?? '',
+            signal.window_value_missing ?? '', signal.date ?? '',
+            signal.window_start ?? '', signal.insider_count ?? '',
+        ].join('|');
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -247,6 +263,9 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
 
             <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
                 <h2 className="text-base font-semibold text-gray-100">{t('insider.feed.operationsTitle')}</h2>
+                {transactions[0]?.date ? (
+                    <p className="mt-1 text-sm text-gray-400">{t('insider.feed.latestOperation', { date: f.formatDate(transactions[0].date) })}</p>
+                ) : null}
                 {transactions.length === 0 ? (
                     <p className="mt-3 text-sm text-gray-500">{t('insider.feed.emptyPeriod')}</p>
                 ) : (
