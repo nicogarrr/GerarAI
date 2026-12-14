@@ -430,8 +430,29 @@ export function navSubtreeOwner(pathname: string): NavItem | undefined {
  * menu que prefije la ruta (p. ej. /screeners, que redirige), manda el
  * hub del catalogo.
  */
-export function isNavItemActive(pathname: string, href: string): boolean {
+/**
+ * Destinos del menú que viven como pestaña de otra ruta: «Oportunidades
+ * DCA» (/dca, hijo de Estrategia) redirige a /propicks?tab=oportunidades.
+ * Sin mirar la query, el lateral encendía «ProPicks» (Explorar) y abría
+ * ese hub: la pestaña activa era la errónea para quien venía de DCA.
+ */
+export function navAliasHref(
+  pathname: string,
+  search?: string | URLSearchParams | null,
+): string | null {
+  if (pathname !== '/propicks' || !search) return null;
+  const params = typeof search === 'string' ? new URLSearchParams(search) : search;
+  return params.get('tab') === 'oportunidades' ? '/dca' : null;
+}
+
+export function isNavItemActive(
+  pathname: string,
+  href: string,
+  search?: string | URLSearchParams | null,
+): boolean {
   if (href === '/') return pathname === '/';
+  const alias = navAliasHref(pathname, search);
+  if (alias) return alias === href;
   if (menuItems.some((item) => item.href === href)) {
     const owner = navSubtreeOwner(pathname);
     if (owner) return owner.href === href;
@@ -477,10 +498,13 @@ export function isNavHubActive(pathname: string, href: string): boolean {
  * menú. Ruta de apoyo (/help, /settings) -> null: acordeón cerrado,
  * solo los siete hubs.
  */
-export function navHubForPathname(pathname: string): string | null {
+export function navHubForPathname(
+  pathname: string,
+  search?: string | URLSearchParams | null,
+): string | null {
   const hubs = NAV_SECTIONS.flatMap((section) => section.items);
   const owner = navSubtreeOwner(pathname);
-  const anchorHref = owner?.href ?? menuItems
+  const anchorHref = navAliasHref(pathname, search) ?? owner?.href ?? menuItems
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
   if (anchorHref) {
@@ -498,8 +522,12 @@ export function navHubForPathname(pathname: string): string | null {
  * (`aria-current="page"`). El menu usa esta funcion para decidir entre `page`
  * (destino exacto) y `true` (hub que contiene la pagina actual).
  */
-export function isNavItemExact(pathname: string, href: string): boolean {
-  return pathname === href;
+export function isNavItemExact(
+  pathname: string,
+  href: string,
+  search?: string | URLSearchParams | null,
+): boolean {
+  return pathname === href || navAliasHref(pathname, search) === href;
 }
 
 /**
