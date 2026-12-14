@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PagedInsiderCompanies } from '@/components/insider/PagedInsiderCompanies';
+import { dedupeInsiderCompanies, PagedInsiderCompanies } from '@/components/insider/PagedInsiderCompanies';
 import type { InsiderOperationsCompany, InsiderOperationsSide } from '@/lib/actions/insider.actions';
 
 // El paginador separa «Página x de y» en su propio span (NBSP/huérfanos 390px):
@@ -38,6 +38,14 @@ describe('PagedInsiderCompanies', () => {
         fireEvent.click(screen.getAllByRole('button', { name: 'Siguiente' })[0]);
         expect(screen.getByText('T11')).toBeInTheDocument();
         expect(screen.queryByText('T10')).not.toBeInTheDocument();
+    });
+    it('REPX duplicado (cartera + watchlist) pinta una sola tarjeta fusionada', () => {
+        const repx = (origin: 'cartera' | 'watchlist', filings: number) => ({ ...company('REPX'), origin, filings });
+        const merged = dedupeInsiderCompanies([repx('watchlist', 2), company('AAPL'), repx('cartera', 3)]);
+        expect(merged.map((c) => c.ticker)).toEqual(['REPX', 'AAPL']);
+        expect(merged[0]).toMatchObject({ origin: 'cartera', filings: 5 });
+        render(<PagedInsiderCompanies companies={[repx('watchlist', 2), repx('cartera', 3)]} />);
+        expect(screen.getAllByText('REPX')).toHaveLength(1);
     });
     it('sin más de una página no pinta paginador', () => {
         render(<PagedInsiderCompanies companies={companies(3)} />);

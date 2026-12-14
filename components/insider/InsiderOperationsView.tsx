@@ -197,11 +197,18 @@ export default function InsiderOperationsView({ result, days }: { result: Inside
             ) : (
                 <PagedInsiderCompanies companies={result.companies} />
             )}
-            {result.companies_without_data.length > 0 ? (
-                <p className="text-xs text-gray-500">
-                    {t('insider.operations.withoutData', { tickers: result.companies_without_data.join(', ') })}
-                </p>
-            ) : null}
+            {(() => {
+                // Sin duplicados y nunca un ticker que si tiene tarjeta (REPX
+                // salia a la vez con datos y en «sin datos»).
+                const withData = new Set(result.companies.map((c) => c.ticker.trim().toUpperCase()));
+                const withoutData = [...new Set(result.companies_without_data.map((x) => x.trim().toUpperCase()))]
+                    .filter((x) => x && !withData.has(x));
+                return withoutData.length > 0 ? (
+                    <p className="text-xs text-gray-500">
+                        {t('insider.operations.withoutData', { tickers: withoutData.join(', ') })}
+                    </p>
+                ) : null;
+            })()}
         </section>
     );
 }

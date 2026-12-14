@@ -11,6 +11,9 @@
   },
   "header": {
     "title": "Insider signals",
+    "tabsLabel": "Insider or politicians",
+    "tabInsider": "Insider",
+    "tabPoliticians": "Politicians",
     "excludedFutureRows": "Activity feed and company totals · Future-dated transactions excluded: at least {count}."
   },
   "backToTicker": "Back to {ticker}",

@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
+import { Pager } from '@/components/research/Pager';
 import { InfoTip } from '@/components/ui/info-tip';
 import { useRouter } from 'next/navigation';
 import { ExternalLink } from 'lucide-react';
@@ -104,10 +106,60 @@ function trancheNote(t: TFunction, f: Formatters, tranches: number | undefined):
     return tranches && tranches > 1 ? t('insider.feed.trancheNote', { n: f.formatNumber(tranches, { maximumFractionDigits: 0 }) }) : null;
 }
 
-export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedResult | null; side: string; days: number }) {
+const FEED_PAGE_SIZE = 25;
+
+/** Fila exacta repetida (mismo filing, insider, lado, fecha, acciones e
+ *  importe) es el mismo dato dos veces —p. ej. REPX duplicado—, no dos
+ *  operaciones: se pinta una. Tramos distintos difieren en acciones/importe. */
+export function dedupeFeedTransactions(transactions: InsiderFeedTransaction[]): InsiderFeedTransaction[] {
+    const seen = new Set<string>();
+    return transactions.filter((tx) => {
+        const key = [tx.accession_number, tx.ticker, tx.insider ?? '', tx.side ?? '', tx.date ?? '', tx.shares ?? '', tx.price ?? '', tx.value ?? '', tx.form ?? ''].join('|');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+function dedupeSignals(signals: InsiderFeedSignal[]): InsiderFeedSignal[] {
+    const seen = new Set<string>();
+    return signals.filter((signal) => {
+        const key = signal.accession_number
+            ? `${signal.accession_number}|${signal.tx_line ?? ''}`
+            : `${signal.ticker}|${signal.window_start ?? signal.date ?? ''}|${signal.insider ?? ''}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+/** Filtros lado/periodo del feed. La pagina los pinta ARRIBA, bajo las
+ *  pestanas Insider/Politicos, no enterrados tras el agregado por empresa. */
+export function InsiderFeedFilters({ side, days }: { side: string; days: number }) {
+    const t = useT();
+    const SIDES = [
+        ['all', t('insider.feed.sideAll')],
+        ['buy', t('insider.feed.sideBuy')],
+        ['sell', t('insider.feed.sideSell')],
+    ] as const;
+    const PERIODS = [
+        [30, t('insider.feed.period30')],
+        [90, t('insider.feed.period90')],
+        [365, t('insider.feed.period365')],
+    ] as const;
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+            <Filter build={(value) => href(value, days)} current={side as 'all' | 'buy' | 'sell'} label={t('insider.feed.filterSide')} options={SIDES} />
+            <Filter build={(value) => href(side, value)} current={days as 30 | 90 | 365} label={t('insider.feed.filterPeriod')} options={PERIODS} />
+        </div>
+    );
+}
+
+export default function InsiderFeed({ feed, side, days, showFilters = true }: { feed: InsiderFeedResult | null; side: string; days: number; showFilters?: boolean }) {
     const t = useT();
     const f = useFormat();
     const router = useRouter();
+    const [txPage, setTxPage] = useState(1);
     if (!feed || feed.status !== 'ok') {
         return (
             <section className="rounded-xl border border-gray-800 bg-surface-1 p-5 text-sm text-gray-400">
@@ -122,32 +174,27 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
         );
     }
     // Cached responses from before quarantine must not flash unverified money.
-    const transactions = feed.transactions.map((tx) => tx.form === "PDMR" ? {...tx, price: null, value: null} : tx);
+    const transactions = dedupeFeedTransactions(feed.transactions.map((tx) => tx.form === "PDMR" ? {...tx, price: null, value: null} : tx));
+    const clusters = dedupeSignals(feed.clusters);
+    const csuiteBuys = dedupeSignals(feed.c_suite_buys);
     const totals = feed.totals;
-    const bigBuys = feed.big_buys ?? [];
-    const SIDES = [
-        ['all', t('insider.feed.sideAll')],
-        ['buy', t('insider.feed.sideBuy')],
-        ['sell', t('insider.feed.sideSell')],
-    ] as const;
-    const PERIODS = [
-        [30, t('insider.feed.period30')],
-        [90, t('insider.feed.period90')],
-        [365, t('insider.feed.period365')],
-    ] as const;
+    const bigBuys = dedupeSignals(feed.big_buys ?? []);
+    const txPages = Math.max(1, Math.ceil(transactions.length / FEED_PAGE_SIZE));
+    const currentTxPage = Math.min(txPage, txPages);
+    const visibleTransactions = transactions.slice((currentTxPage - 1) * FEED_PAGE_SIZE, currentTxPage * FEED_PAGE_SIZE);
+    const txPager = txPages > 1 ? (
+        <Pager label={t('insider.feed.operationsTitle')} onPage={setTxPage} page={currentTxPage} pages={txPages} total={transactions.length} />
+    ) : null;
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <Filter build={(value) => href(value, days)} current={side as 'all' | 'buy' | 'sell'} label={t('insider.feed.filterSide')} options={SIDES} />
-                <Filter build={(value) => href(side, value)} current={days as 30 | 90 | 365} label={t('insider.feed.filterPeriod')} options={PERIODS} />
-            </div>
+            {showFilters ? <InsiderFeedFilters days={days} side={side} /> : null}
 
             <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
                     [t('insider.feed.statBuys'), `${f.formatNumber(totals.buy_count, { maximumFractionDigits: 0 })} · ${typeof totals.buy_value === 'number' ? f.formatMarketCapUsd(totals.buy_value) : '—'}`],
                     [t('insider.feed.statSells'), `${f.formatNumber(totals.sell_count, { maximumFractionDigits: 0 })} · ${typeof totals.sell_value === 'number' ? f.formatMarketCapUsd(totals.sell_value) : '—'}`],
-                    [t('insider.feed.statClusters'), f.formatNumber(feed.clusters.length, { maximumFractionDigits: 0 })],
-                    [t('insider.feed.statCsuite'), f.formatNumber(feed.c_suite_buys.length, { maximumFractionDigits: 0 })],
+                    [t('insider.feed.statClusters'), f.formatNumber(clusters.length, { maximumFractionDigits: 0 })],
+                    [t('insider.feed.statCsuite'), f.formatNumber(csuiteBuys.length, { maximumFractionDigits: 0 })],
                 ].map(([label, value]) => (
                     <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={label}>
                         <dt className="text-xs text-gray-500">{label}</dt>
@@ -160,11 +207,11 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                 bajo la cabecera de /insider (antes salia tambien aqui y en
                 el agregado: el mismo aviso dos veces en la pantalla). */}
 
-            {feed.clusters.length > 0 ? (
+            {clusters.length > 0 ? (
                 <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
                     <h2 className="text-sm font-semibold text-gray-100">{t('insider.feed.clustersTitle')}</h2>
                     <ul className="mt-3 divide-y divide-gray-900 text-sm">
-                        {feed.clusters.map((cluster) => (
+                        {clusters.map((cluster) => (
                             <SignalLine key={`${cluster.ticker}-${cluster.window_start}`} signal={cluster}>
                                 <span className="text-gray-300">{t('insider.feed.insiders', { n: String(cluster.insider_count) })}</span>
                             </SignalLine>
@@ -184,11 +231,11 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                 </section>
             ) : null}
 
-            {feed.c_suite_buys.length > 0 ? (
+            {csuiteBuys.length > 0 ? (
                 <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
                     <h2 className="text-sm font-semibold text-gray-100">{t('insider.feed.csuiteTitle')}</h2>
                     <ul className="mt-3 divide-y divide-gray-900 text-sm">
-                        {feed.c_suite_buys.map((buy) => (
+                        {csuiteBuys.map((buy) => (
                             <SignalLine key={`${buy.accession_number}-${buy.tx_line}`} signal={buy} />
                         ))}
                     </ul>
@@ -201,6 +248,7 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                     <p className="mt-3 text-sm text-gray-500">{t('insider.feed.emptyPeriod')}</p>
                 ) : (
                     <>
+                        {txPager}
                         <Table className="block md:table md:min-w-[720px]" regionLabel={t('insider.feed.operationsTitle')} regionClassName="mt-3">
                                 <TableHeader className="hidden md:table-header-group">
                                     <TableRow className="border-gray-900 hover:bg-transparent">
@@ -215,7 +263,7 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody className="block space-y-3 md:table-row-group md:space-y-0">
-                                    {transactions.map((tx, index) => {
+                                    {visibleTransactions.map((tx, index) => {
                                         const note = trancheNote(t, f, tx.tranches);
                                         return (
                                             <TableRow className="grid grid-cols-2 gap-x-3 gap-y-1 break-words rounded-lg border border-gray-800 bg-gray-900/50 p-3 md:table-row md:gap-0 md:rounded-none md:border-0 md:border-t md:border-gray-900 md:bg-transparent md:p-0" key={`${tx.accession_number}-${index}`}>
@@ -288,6 +336,7 @@ export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedRes
                                     })}
                                 </TableBody>
                         </Table>
+                        {txPager}
                     </>
                 )}
             </section>
