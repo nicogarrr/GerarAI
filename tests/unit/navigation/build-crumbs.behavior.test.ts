@@ -29,6 +29,14 @@ describe('breadcrumb route behaviour', () => {
         expect(labels(path as string)).toEqual(expected);
     });
 
+    it('saved-screen detail (sister URL) crumbs through its hub and destination', () => {
+        expect(buildCrumbs('/screeners/5')).toEqual([
+            home,
+            { href: '/discover', labelKey: 'nav.items.discover' },
+            { href: '/screener', labelKey: 'nav.screener' },
+        ]);
+    });
+
     it('returns to Learn without rewriting the actual concept URLs', () => {
         const list = '/inversores/conceptos';
         const detail = list + '/circulo-de-competencia';
