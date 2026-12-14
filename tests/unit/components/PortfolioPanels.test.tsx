@@ -38,6 +38,13 @@ describe('PortfolioScores', () => {
         expect(document.body.textContent).toMatch(/12,35\s?%|12,34\s?%/);
     });
 
+    it('con varios factores: lectura discriminante más fuerte/débil en una línea', () => {
+        render(<PortfolioScores scores={{ quality: 80, growth: 20, value: 50, dividend: null, cagr3y: null }} />);
+        const line = screen.getByTestId('portfolio-scores-strongest-weakest');
+        expect(line).toHaveTextContent(/Más fuerte: Consistencia \(80\/100\)/);
+        expect(line).toHaveTextContent(/Más débil: Retorno \(20\/100\)/);
+    });
+
     it('historial corto: las tres bandas históricas faltan por una sola causa, con el avance real', () => {
         render(<PortfolioScores scores={{ quality: null, growth: null, value: null, dividend: 40, cagr3y: 2.01, historyObservations: 2, historySnapshots: 3 }} />);
         const note = screen.getByTestId('portfolio-scores-history-progress');
@@ -66,6 +73,13 @@ describe('PortfolioTearsheet', () => {
         expect(screen.queryByText('Sharpe')).not.toBeInTheDocument();
         expect(screen.queryByText('N/D')).not.toBeInTheDocument();
         expect(screen.getByTestId('tearsheet-insufficient-history')).toBeVisible();
+    });
+
+    it('historial corto: progreso hacia las 30 sesiones, sin pasar del mínimo', () => {
+        render(<PortfolioTearsheet tearsheet={base({ n_observations: 12 }, { trace: { n_snapshots: 12, n_returns: 12 } })} />);
+        const progress = screen.getByTestId('tearsheet-history-progress');
+        expect(progress).toHaveTextContent(/12 de 30 sesiones/);
+        expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '12');
     });
 
     it('formatea ratios como porcentaje y Sharpe con 2 decimales', () => {
