@@ -66,6 +66,7 @@ from app.api.routes import (
     sotp,
     sources,
     strategy_lab,
+    strategy_risk,
     taxes,
     telegram_link,
     thesis,
@@ -151,6 +152,7 @@ api_router.include_router(
 )
 api_router.include_router(news.router, prefix="/news", tags=["news"])
 api_router.include_router(risk.router, prefix="/risk", tags=["risk"])
+api_router.include_router(strategy_risk.router, prefix="/strategy-risk", tags=["strategy-risk"])
 api_router.include_router(reviews.router, prefix="/reviews", tags=["reviews"])
 api_router.include_router(research_assistant.router, prefix="/research", tags=["research-assistant"])
 api_router.include_router(chat.router, prefix="/chat", tags=["chat"])
