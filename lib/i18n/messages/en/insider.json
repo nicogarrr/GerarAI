@@ -117,6 +117,7 @@
     "bigBuysNote": "Code P buys over $1M. Those marked \"Institutional\" are funds or shareholders above 10% (e.g. Berkshire), not individual insiders.",
     "csuiteTitle": "CEO and CFO buys",
     "operationsTitle": "Operations",
+    "latestOperation": "Most recent trade: {date}.",
     "emptyPeriod": "No operations in this period.",
     "colDate": "Date",
     "colTicker": "Ticker",
