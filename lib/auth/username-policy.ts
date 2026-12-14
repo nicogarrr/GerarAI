@@ -15,14 +15,10 @@
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 20;
 
-/** Un cambio de nombre cada 30 días (fase 3): el nombre enlaza comentarios
- * entre empresas; cambiarlo a diario rompería los «seguidos» y la lectura de
- * la comunidad. Lo aplica la acción de servidor (lib/actions/username.actions). */
-export const USERNAME_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
-
-/** Código del rechazo duro por cooldown (hook del plugin); lo mapea
- * lib/auth/endpoint.ts a la copia i18n del ajuste. */
-export const USERNAME_CHANGE_COOLDOWN_CODE = 'USERNAME_CHANGE_COOLDOWN';
+/** Sin cooldown: el username se elige al crear la cuenta y se puede cambiar
+ * en Ajustes cuando se quiera, siempre que el nuevo nombre esté libre (la
+ * unicidad la cierra el índice único de Mongo). Es la única identidad
+ * pública: el foro no tiene un alias aparte. */
 
 /** Código de la respuesta «falta nombre de usuario» de las acciones de
  * comunidad (fase 3): comentar exige nombre público y el cliente abre el
