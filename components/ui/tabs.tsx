@@ -93,7 +93,9 @@ function TabsList({
         ref={listRef}
         data-slot="tabs-list"
         className={cn(
-          "scroll-affordance-x flex h-auto w-full max-w-full snap-x flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-xl border border-gray-700/60 bg-surface-1 p-1 text-muted-foreground",
+          "scroll-affordance-x flex h-auto w-full max-w-full snap-x scroll-px-2 flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-xl border border-gray-700/60 bg-surface-1 p-1 text-muted-foreground",
+          // Con gutter visible, el final del scroll no queda bajo él.
+          moreRight && "pr-8",
           className
         )}
         {...props}
@@ -101,9 +103,13 @@ function TabsList({
         {children}
       </TabsPrimitive.List>
       {moreRight ? (
+        // Gutter sólido con borde: el degradado anterior se pintaba ENCIMA
+        // del texto de la pestaña cortada y se leía como pestañas
+        // solapadas (Cartera/Mercados en móvil, auditoría 2026-12-14).
+        // Con fondo opaco la pestaña termina en el borde del gutter.
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-gradient-to-l from-surface-1 via-surface-1/80 to-transparent pl-6 pr-1 text-gray-400"
+          className="pointer-events-none absolute inset-y-0 right-0 flex w-7 items-center justify-center rounded-r-xl border-l border-gray-700/60 bg-surface-1 text-gray-400"
         >
           <ChevronRight className="h-4 w-4" />
         </span>

@@ -39,7 +39,7 @@ export default function BottomNav() {
                                 }`}
                             >
                                 <item.icon aria-hidden="true" className="h-5 w-5" />
-                                <span className="max-w-full truncate px-0.5 text-xs font-medium">{t(item.labelKey)}</span>
+                                <span title={t(item.labelKey)} className="max-w-full truncate px-0.5 text-xs font-medium">{t(item.labelKey)}</span>
                             </IntentLink>
                         </li>
                     );

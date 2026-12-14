@@ -374,61 +374,61 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     de TabsList); con w-max/max-w-none la barra se salía del
                     hueco y quedaba cortada a ≤900px. */}
                 <div ref={tabViewportRef} role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="min-w-0 max-w-full pb-1">
-                    <TabsList className="mb-6">
+                    <TabsList className="mb-4">
                     <TabsTrigger
                         value="resumen"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
+                        <LayoutDashboard aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabSummary')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="historial"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <LineChart aria-hidden="true" className="h-4 w-4" />
+                        <LineChart aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabHistory')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="posiciones"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <Briefcase aria-hidden="true" className="h-4 w-4" />
+                        <Briefcase aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabPositions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="movimientos"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <History aria-hidden="true" className="h-4 w-4" />
+                        <History aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabTransactions')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="dividendos"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <Coins aria-hidden="true" className="h-4 w-4" />
+                        <Coins aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabDividends')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="prevision"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <TrendingUp aria-hidden="true" className="h-4 w-4" />
+                        <TrendingUp aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabForecast')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="factores"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <Brain aria-hidden="true" className="h-4 w-4" />
+                        <Brain aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabFactors')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="patrimonio"
-                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                        className="flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm sm:px-4 sm:py-2"
                     >
-                        <Landmark aria-hidden="true" className="h-4 w-4" />
+                        <Landmark aria-hidden="true" className="hidden h-4 w-4 sm:block" />
                         {ti('portfolio.tabs.tabWealth')}
                     </TabsTrigger>
                 </TabsList>
