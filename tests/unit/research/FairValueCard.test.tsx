@@ -33,7 +33,7 @@ describe('FairValueCard', () => {
         // Ruido fuera: la precedencia vive tras la (i), no bajo la cifra.
         expect(card).not.toHaveTextContent('Precedencia:');
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
-        expect(card).toHaveTextContent('Precedencia: tesis publicada vigente');
+        expect(document.body).toHaveTextContent('Precedencia: tesis publicada vigente');
         expect(card).not.toHaveTextContent('Orientativo');
     });
 
@@ -67,8 +67,13 @@ describe('FairValueCard', () => {
         const card = screen.getByTestId('fair-value-card');
         expect(card).toHaveTextContent('Sin valor justo publicable');
         expect(card).not.toHaveTextContent('SIN_DATOS');
-        expect(card).toHaveTextContent('No hay tesis publicada y el motor no dio cifra.');
-        expect(card).toHaveTextContent('Faltan: WACC, ingresos');
+        // Compacto: ni insignia duplicada ni fecha vacía; el porqué va tras la (i).
+        expect(card).not.toHaveTextContent('Sin dato');
+        expect(card).not.toHaveTextContent('sin fecha registrada');
+        expect(card).not.toHaveTextContent('No hay tesis publicada y el motor no dio cifra.');
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+        expect(document.body).toHaveTextContent('No hay tesis publicada y el motor no dio cifra.');
+        expect(document.body).toHaveTextContent('Faltan: WACC, ingresos');
         expect(card).not.toHaveTextContent('171,22');
     });
 
@@ -84,7 +89,7 @@ describe('FairValueCard', () => {
         expect(card).toHaveTextContent('$171.22');
         expect(card).toHaveTextContent('Publishable');
         fireEvent.click(screen.getByRole('button', { name: /Más información|More information/ }));
-        expect(card).toHaveTextContent('current published thesis');
+        expect(document.body).toHaveTextContent('current published thesis');
     });
 
     it('una tesis antigua se marca como antigua', () => {
@@ -105,7 +110,7 @@ describe('FairValueCard', () => {
         const card = screen.getByTestId('fair-value-card');
         expect(card).toHaveTextContent('sin fecha registrada');
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
-        expect(card).toHaveTextContent('Precedencia: tesis publicada vigente > motor publicable > tesis antigua > motor orientativo');
+        expect(document.body).toHaveTextContent('Precedencia: tesis publicada vigente > motor publicable > tesis antigua > motor orientativo');
     });
 
     it('en inglés ignora la precedencia en español del backend', () => {
@@ -113,7 +118,7 @@ describe('FairValueCard', () => {
         const card = screen.getByTestId('fair-value-card');
         expect(card).not.toHaveTextContent('texto solo en español');
         fireEvent.click(screen.getByRole('button', { name: /Más información|More information/ }));
-        expect(card).toHaveTextContent('current published thesis > publishable engine');
+        expect(document.body).toHaveTextContent('current published thesis > publishable engine');
         expect(card).not.toHaveTextContent('texto solo en español');
     });
 
@@ -180,7 +185,7 @@ describe('FairValueCard', () => {
         expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('Margen frente al precio vivo (128,40 US$): +25 %');
         expect(card).not.toHaveTextContent('Base sólida');
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
-        expect(card).toHaveTextContent('Base sólida');
+        expect(document.body).toHaveTextContent('Base sólida');
     });
 
     it('sin rango de la fuente no se inventa ninguno', () => {
@@ -202,10 +207,17 @@ describe('FairValueCard', () => {
         expect(screen.getByTestId('fair-value-card')).toHaveTextContent('Con inputs estimados:');
         expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent('Base limitada');
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
-        expect(screen.getByTestId('fair-value-card')).toHaveTextContent('Base limitada');
+        expect(document.body).toHaveTextContent('Base limitada');
         unmount();
         render(<FairValueCard reading={{ ...base, value: null, reason: 'Sin tesis ni motor.' }} ticker="TEST" />);
-        expect(screen.getByTestId('fair-value-card')).toHaveTextContent('no se rellena con el objetivo de analistas');
+        expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent('no se rellena con el objetivo de analistas');
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+        expect(document.body).toHaveTextContent('no se rellena con el objetivo de analistas');
+    });
+
+    it('sin cifra, el rango que da el backend se muestra etiquetado como estimado', () => {
+        render(<FairValueCard reading={{ ...base, value: null, publishable: false, scenario_range: { low: 90, high: 140 } }} ticker="TEST" />);
+        expect(screen.getByTestId('fair-value-range')).toHaveTextContent('Escenarios bajista–alcista: 90,00 US$ – 140,00 US$ · estimado');
     });
 
     it('muestra el aviso de banda de plausibilidad junto a la cifra (A22)', () => {
