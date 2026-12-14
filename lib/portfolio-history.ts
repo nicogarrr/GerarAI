@@ -12,6 +12,15 @@ function isRebuildBase(row: PortfolioSnapshotPoint): boolean {
 export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[], currency: string) {
     const sorted = [...rows].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
     let valid: PortfolioSnapshotPoint[] = [];
+    // Último tramo verificado cerrado por una foto incompleta posterior
+    // (p. ej. la foto de hoy sin cobertura total): el gráfico muestra ese
+    // tramo con su fecha de fin real en vez de quedarse vacío, sin puentear
+    // el hueco ni inventar el tramo que falta.
+    let closed: { rows: PortfolioSnapshotPoint[]; rebuildReset: string | null } | null = null;
+    const closeSegment = () => {
+        if (valid.length >= 2 && valid.at(-1)?.daily_return !== null) closed = { rows: valid, rebuildReset };
+        valid = [];
+    };
     // Corte por reconstrucción: fecha de la base nueva cuando la serie visible
     // empieza justo ahí (cualquier otro reinicio posterior la anula).
     let rebuildReset: string | null = null;
@@ -20,7 +29,7 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
         if (seen.has(row.snapshot_date)) return undefined;
         seen.add(row.snapshot_date);
         if (isRebuildBase(row)) {
-            valid = [];
+            closeSegment();
             rebuildReset = row.snapshot_date;
         }
         // La foto base real (la primera de la serie o la primera tras un
@@ -37,12 +46,14 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
             (!isBase && (row.daily_return === null || !Number.isFinite(row.daily_return) ||
             row.cumulative_twr === null || !Number.isFinite(row.cumulative_twr))) ||
             !/^\d{4}-\d{2}-\d{2}$/.test(row.snapshot_date)) {
-            valid = [];
+            closeSegment();
             if (!isRebuildBase(row)) rebuildReset = null;
             continue;
         }
         if (isBase) {
-            // Una base nueva corta lo anterior: lo de antes no se puentea.
+            // Una base nueva corta lo anterior: lo de antes no se puentea,
+            // pero el tramo verificado previo queda como respaldo.
+            closeSegment();
             valid = [row];
             if (!isRebuildBase(row)) rebuildReset = null;
             continue;
@@ -54,7 +65,7 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
             const impliedTwr = (1 + (prior.cumulative_twr ?? 0)) * (1 + (row.daily_return as number)) - 1;
             if (Math.abs(impliedReturn - (row.daily_return as number)) > 1e-7 ||
                 Math.abs(impliedTwr - (row.cumulative_twr as number)) > 1e-7) {
-                valid = [];
+                closeSegment();
                 rebuildReset = null;
             }
         }
@@ -62,8 +73,13 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
     }
     // Dos puntos reales como mínimo y al menos un retorno que los enlace:
     // dos bases seguidas ya se redujeron a la última, así que esto exige
-    // base + foto con retorno cuadrado, o dos fotos con retorno.
-    if (valid.length < 2 || valid.at(-1)?.daily_return === null) return undefined;
+    // base + foto con retorno cuadrado, o dos fotos con retorno. Si el
+    // tramo final no llega, vale el último tramo verificado cerrado.
+    if (valid.length < 2 || valid.at(-1)?.daily_return === null) {
+        if (!closed) return undefined;
+        valid = closed.rows;
+        rebuildReset = closed.rebuildReset;
+    }
     return {
         dates: valid.map((r) => r.snapshot_date), nav: valid.map((r) => r.total_value_base),
         // Solo retornos reales: la foto base (null) no aporta ninguno.
