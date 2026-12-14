@@ -38,12 +38,12 @@ con `--update-baseline`.
 
 Hay **dos totales**, y conviene no confundirlos:
 
-- **81.99 %** — todo lo medido, `percent_covered` de coverage.py
-  (35897/43781 operaciones, con `alembic` incluido). Es contra este numero
+- **82.00 %** — todo lo medido, `percent_covered` de coverage.py
+  (36123/44052 operaciones, con `alembic` incluido). Es contra este numero
   contra el que comprueba `fail_under` en `data-engine/.coveragerc`, porque
   coverage.py no sabe nada de exentos.
 - **84.27 %** — lo que el ratchet gatea de verdad, con `alembic` excluido por
-  estar exento (35875/42570). El gate imprime **los dos** en cada informe, para
+  estar exento (36101/42841). El gate imprime **los dos** en cada informe, para
   que mover un paquete a `exempt` no pueda subir el titular en silencio.
 
 El gate usa el combinado (sentencias + ramas) con la misma definicion de
@@ -66,13 +66,18 @@ El desglose sentencias/ramas no esta en el baseline: sale en el informe de
 | `app` (`seed.py`) | 98.18 % | 55 | 98 |
 | `app/core` | 88.21 % | 780 | 88 |
 | `app/llm` | 81.26 % | 1281 | 81 |
+| `app/providers` | 83.39 % | 271 | 83 |
 | `app/workers` | 53.43 % | 1284 | 53 |
 | `alembic` | 1.82 % | 1211 | **exento** (ver abajo) |
-| **TOTAL gateado** | **84.27 %** | **42570** | **84** |
-| **TOTAL con exentos** | **81.99 %** | **43781** | 81 (`fail_under`) |
+| **TOTAL gateado** | **84.27 %** | **42841** | **84** |
+| **TOTAL con exentos** | **82.00 %** | **44052** | 81 (`fail_under`) |
 
 La tabla es la linea base de `data-engine/coverage_baseline.json` (2026-10-02,
-Los umbrales son
+salvo `app/providers`: el paquete nacio despues, sin prefijo en
+`PACKAGE_PREFIXES` caia en el cubo `app` (`seed.py`) y su fila se midio el
+2026-12-14 con los cinco ficheros de test que lo importan (ningun modulo de
+`app/` lo importa; 164/187 lineas y 62/84 ramas). El resto de filas sigue
+pendiente de regenerar con la suite completa. Los umbrales son
 `floor(linea_base) - 0` y no objetivos. El ruido entre dos corridas es de
 centesimas. Cuando se regenere el baseline con `--update-baseline` hay que subir los
 numeros de aqui a la vez.
@@ -94,7 +99,7 @@ Dos redes, y las dos hacen falta:
 
 1. `fail_under = 81` en `data-engine/.coveragerc` ([report]). Es la red simple:
    `coverage report` y `pytest --cov` fallan por debajo de 81 sin mirar el
-   baseline. Usa el total con exentos (81.99 %) porque es el único que coverage.py
+   baseline. Usa el total con exentos (82.00 %) porque es el único que coverage.py
    sabe calcular.
 2. Ratchet por paquete en `data-engine/scripts/run_coverage_gate.py`, leyendo
    `data-engine/coverage_baseline.json`. Usa el total gateado (84.27 %, mínimo 84)
@@ -157,7 +162,7 @@ de esas carpetas desaparecen en silencio del denominador. Aqui arrastraba a
 vez salia un 86.37 % de solo sentencias **falso**: las 46 migraciones no
 contaban. Peor todavia: anadir codigo nuevo sin tests en una de esas carpetas no
 habria movido el numero, que es justo lo que este gate tiene que cazar. Con la
-opcion, el denominador es el codigo real: 43781 operaciones
+opcion, el denominador es el codigo real: 44052 operaciones
 (sentencias + ramas, con `alembic`) en vez de las que se veian antes.
 
 ## `exclude_lines`
