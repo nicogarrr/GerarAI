@@ -64,7 +64,7 @@ export function SubscribeButtons({ origin, token }: { origin: string; token: str
 
     return (
         <div className="flex flex-col gap-4">
-            <div role="tablist" aria-label={ti('calendar.subscription.providerAria')} className="flex gap-4 border-b border-gray-800 text-sm font-medium">
+            <div role="tablist" aria-label={ti('calendar.subscription.providerAria')} className="flex min-w-0 max-w-full gap-4 overflow-x-auto border-b border-gray-800 text-sm font-medium">
                 {(['apple', 'google', 'outlook'] as const).map((p) => (
                     <button
                         key={p}
