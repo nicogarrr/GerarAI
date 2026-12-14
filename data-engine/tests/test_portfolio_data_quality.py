@@ -42,7 +42,7 @@ def test_real_failure_shape_is_diagnosed_without_writing_or_inventing_cost():
         assert result['cash_native'] == {'USD': -20584.72}
         assert result['snapshots'] == 3 and result['complete_snapshots'] == 1
         assert result['return_observations'] == 0
-        assert set(result['reasons']) == {'missing_cost_basis', 'mixed_valuation_dates', 'latest_snapshot_incomplete', 'insufficient_verified_returns', 'ibkr_cost_currency_unverified', 'twr_chain_broken'}
+        assert set(result['reasons']) == {'missing_cost_basis', 'mixed_valuation_dates', 'latest_snapshot_incomplete', 'insufficient_verified_returns', 'ibkr_cost_currency_unverified', 'twr_chain_broken', 'stale_or_missing_prices'}
         assert result['twr_chain']['status'] == 'broken'
         assert result['twr_chain']['unlinked_snapshots'] == 2
         assert result['twr_chain']['first_unlinked_date'] == '2026-10-16'
