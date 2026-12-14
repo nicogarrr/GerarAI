@@ -31,11 +31,13 @@ from app.services import strategy_lab_engine as engine
 from app.services.sharpe_inference import sharpe_inference
 from app.services.strategy_lab_overfitting import deflated_sharpe
 from app.services.strategy_lab_validation import (
+    DEFAULT_EMBARGO,
     DEFAULT_TEST,
     DEFAULT_TRAIN,
     GAP_WARN,
     HOLDOUT_SESSIONS,
     annual_sharpe,
+    oos_stability,
     split_holdout,
     walk_forward,
 )
@@ -255,7 +257,10 @@ def _measure_signal(signal: str, calendar, matrix, rate, train: int, test: int, 
         out["estado"] = "historia_insuficiente"
         return out
     explore, _ = split_holdout(length, holdout)
-    result = walk_forward(valid, lambda p, lo, hi: series[_key(p)][lo:hi], explore, train=train, test=test)
+    result = walk_forward(valid, lambda p, lo, hi: series[_key(p)][lo:hi], explore, train=train, test=test,
+                          # Embargo solo a escala real: en ventanas sinteticas cortas purgar
+                          # 5 sesiones se come la ventana y cambia la semantica medida.
+                          embargo=DEFAULT_EMBARGO if train >= 252 and test >= 63 else 0)
     result.pop("oos_retornos")  # tramos precalentados: solo seleccionan; no son la trayectoria OOS
     # Mascara de inclusion explicita: entra todo tramo que fue al OOS (motivo None), aunque su
     # Sharpe de test no este definido (tramo plano). El rango medido es contiguo: desde el primer
@@ -277,6 +282,7 @@ def _measure_signal(signal: str, calendar, matrix, rate, train: int, test: int, 
         lo, hi = rec["test"]
         rec["sharpe_test"] = annual_sharpe(oos[lo - start: hi - start])
     result["sesiones_oos"] = len(oos)
+    result["estabilidad_oos"] = oos_stability(oos)
     result["sharpe_oos"] = annual_sharpe(oos)
     result["brecha"] = (result["sharpe_is"] - result["sharpe_oos"]
                         if result["sharpe_is"] is not None and result["sharpe_oos"] is not None else None)
