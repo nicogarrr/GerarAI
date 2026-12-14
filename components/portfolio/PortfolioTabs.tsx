@@ -102,6 +102,9 @@ type Props = {
     wealth?: PortfolioStream<PortfolioWealthType | null>;
     userId: string;
     partialMessage?: Promise<string | null>;
+    /** Índice compacto del hub Cartera (HubChildren): sus hijos del lateral,
+     *  enlazados desde la propia página y no solo desde el menú. */
+    hubIndex?: ReactNode;
 };
 
 // Desenvuelve una lectura tolerante dentro de un <Suspense> (mismo patrón que
@@ -252,7 +255,7 @@ function normalizeTab(value: string | null): PortfolioTab {
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
 }
 
-export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), userId, partialMessage }: Props) {
+export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), userId, partialMessage, hubIndex }: Props) {
     const ti = useT();
     const f = useFormat();
     const searchParams = useSearchParams();
@@ -329,6 +332,8 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         </div>
                     </div>
                 </div>
+
+                {hubIndex ? <div className="mb-6">{hubIndex}</div> : null}
 
                 {partialMessage ? (
                     <Suspense fallback={null}>
