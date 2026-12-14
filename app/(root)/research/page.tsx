@@ -428,9 +428,24 @@ function CompanyGrid({
     pricePending?: boolean;
     priceTimedOut?: boolean;
 }) {
+    // Sesiones mezcladas (p. ej. cierres del 11-dic junto a otros del
+    // 14-dic): cada tarjeta declara su sesión, pero sin aviso global la
+    // rejilla se lee como foto de un mismo día. Se declara el rango una vez.
+    const sessionDates = pricePending || !dated ? [] : [...new Set(
+        rows.map((row) => dated[normalizeTicker(row.company.ticker)]?.date).filter(Boolean) as string[],
+    )].sort();
     // Ancho de escritorio (W17): tercera columna real a partir de xl,
     // en línea con el esqueleto de loading.tsx, que ya usa xl:grid-cols-3.
     return (
+        <>
+        {sessionDates.length > 1 ? (
+            <p className="mb-3 text-sm font-medium text-amber-300" role="status">
+                {t('research.mixedSessions', {
+                    from: fmt.formatMarketDate(sessionDates[0]),
+                    to: fmt.formatMarketDate(sessionDates[sessionDates.length - 1]),
+                })}
+            </p>
+        ) : null}
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((row) => (
                 <CompanyCard
@@ -444,6 +459,7 @@ function CompanyGrid({
                 />
             ))}
         </ul>
+        </>
     );
 }
 
