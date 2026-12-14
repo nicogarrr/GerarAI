@@ -21,6 +21,12 @@ export type SavingsProjection = {
     portfolio_included: boolean;
     status: 'ok' | 'no_plan' | 'currency_missing';
     scenarios: SavingsScenario[];
+    montecarlo?: {
+        paths: number;
+        assumptions: { mu_annual: number; sigma_annual: number };
+        terminal_today_money: { p10: number; p50: number; p90: number };
+        goal_probability: number | null;
+    } | null;
     assumptions: string[];
 };
 export type SavingsPreviewInput = { monthly: number; years: number; currency: string; dividendYield: number; inflation: number };
