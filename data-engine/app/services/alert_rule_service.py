@@ -23,6 +23,13 @@ from app.models import (
     ResearchAlert,
 )
 from app.services.alert_anomaly import daily_changes_pct, score_move
+from app.services.alert_conditions import (
+    describe_condition,
+    evaluate_condition,
+    evidence_lines,
+    normalize_condition,
+    required_sessions,
+)
 from app.services.market_calendar import ticker_market_closed
 from app.services.notification_service import NotificationService
 from app.services.number_format import format_number_es
@@ -40,6 +47,9 @@ logger = logging.getLogger(__name__)
 _OPERATORS = frozenset({">", "<", ">=", "<=", "==", "!="})
 
 _NUMERIC_RULE_TYPES = frozenset({"price_above", "price_below", "price_change"})
+# Reglas compuestas tras ALERTAS_COMBINADAS_ENABLED (apagado por defecto):
+# la condición completa viaja en condition["spec"] (sin migración).
+_COMPOUND_RULE_TYPES = frozenset({"ma_cross", "combined"})
 _PRICE_KINDS = frozenset({"market_price", "price_change_percent"})
 # Noticias recientes que mira una regla de noticias en cada pasada (desde su
 # cursor, de la más nueva a la más vieja) para encontrar una que se pueda citar.
@@ -89,6 +99,10 @@ def _validate_condition(rule_type: str, operator: str, value: Any) -> tuple[str,
     """
     if rule_type in {"news", "earnings"}:
         return ">", 0
+    if rule_type in _COMPOUND_RULE_TYPES:
+        # La comparación real la hace alert_conditions sobre los cierres;
+        # el motor solo ve 1 (se cumple) o 0 (no se cumple).
+        return "==", 1
     if operator not in _OPERATORS:
         # A rule created with an unknown operator can never fire and always
         # reports `matched: false`, which reads as "the threshold was not
@@ -151,10 +165,12 @@ class AlertRuleService:
         operator: str,
         value: float | str,
         cooldown_seconds: int = 3600,
+        spec: dict[str, Any] | None = None,
     ) -> AlertRule:
         operator, value = _validate_condition(rule_type, operator, value)
-        name = _rule_name(company.ticker, rule_type, operator, value)
-        target = self._target(rule_type)
+        condition, name, target = self._condition_payload(
+            company.ticker, rule_type, operator, value, spec
+        )
         rule = db.scalar(
             select(AlertRule).where(
                 AlertRule.company_id == company.id,
@@ -165,7 +181,7 @@ class AlertRuleService:
             rule = AlertRule(company_id=company.id, name=name)
             db.add(rule)
         rule.rule_type = rule_type
-        rule.condition = {"operator": operator, "value": value}
+        rule.condition = condition
         rule.target = target
         rule.severity = "medium"
         rule.channels = ["in_app"]
@@ -190,6 +206,7 @@ class AlertRuleService:
         value: float | str,
         channels: list[str],
         active: bool,
+        spec: dict[str, Any] | None = None,
     ) -> AlertRule:
         """Edita una regla existente sin pasar por el alta.
 
@@ -203,11 +220,14 @@ class AlertRuleService:
         unknown = sorted(set(channels) - _RULE_CHANNELS)
         if unknown:
             raise ValueError(f"Unsupported alert channel: {unknown[0]!r}")
+        condition, name, target = self._condition_payload(
+            company.ticker, rule_type, operator, value, spec
+        )
         rule.company_id = company.id
-        rule.name = _rule_name(company.ticker, rule_type, operator, value)
+        rule.name = name
         rule.rule_type = rule_type
-        rule.condition = {"operator": operator, "value": value}
-        rule.target = self._target(rule_type)
+        rule.condition = condition
+        rule.target = target
         # La app siempre es un canal de la regla: sin el, la regla no tendria
         # donde verse aunque el motor la evaluase.
         rule.channels = ["in_app", *[c for c in dict.fromkeys(channels) if c != "in_app"]]
@@ -216,6 +236,36 @@ class AlertRuleService:
         db.commit()
         db.refresh(rule)
         return rule
+
+    @staticmethod
+    def _condition_payload(
+        ticker: str,
+        rule_type: str,
+        operator: str,
+        value: Any,
+        spec: dict[str, Any] | None,
+    ) -> tuple[dict[str, Any], str, dict[str, Any]]:
+        """(condition, nombre visible, target) del alta y la edición.
+
+        En reglas compuestas el nombre es la descripción normalizada de la
+        condición: crear dos veces la misma alerta cae en la misma fila
+        (UNIQUE tenant+compañía+nombre), sin duplicados.
+        """
+        if rule_type in _COMPOUND_RULE_TYPES:
+            normalized = normalize_condition(spec)
+            if normalized["kind"] != rule_type:
+                raise ValueError(
+                    "La condición no coincide con el tipo de alerta elegido"
+                )
+            description = describe_condition(normalized)
+            name = f"{ticker}: {description[0].upper()}{description[1:]}"[:300]
+            condition = {"operator": "==", "value": 1, "spec": normalized}
+            return condition, name, {"kind": "compound_condition"}
+        return (
+            {"operator": operator, "value": value},
+            _rule_name(ticker, rule_type, operator, value),
+            AlertRuleService._target(rule_type),
+        )
 
     def evaluate_all(
         self,
@@ -311,7 +361,7 @@ class AlertRuleService:
         results: list[dict[str, Any]] = []
         for rule in rules:
             kind = str((rule.target or {}).get("kind") or "")
-            if skip_closed_markets and kind in _PRICE_KINDS and rule.company_id is not None:
+            if skip_closed_markets and kind in (_PRICE_KINDS | {"compound_condition"}) and rule.company_id is not None:
                 if rule.company_id not in companies:
                     companies[rule.company_id] = db.get(Company, rule.company_id)
                 company = companies[rule.company_id]
@@ -375,6 +425,15 @@ class AlertRuleService:
                 "status": "snoozed",
                 "snoozed_until": snoozed_until.isoformat(),
             }
+        if rule.rule_type in _COMPOUND_RULE_TYPES and not getattr(
+            get_settings(), "alertas_combinadas_enabled", False
+        ):
+            # Flag apagado: la regla guardada no se evalúa ni avisa.
+            return {
+                "rule_id": rule.id,
+                "status": "skipped_flag_off",
+                "matched": False,
+            }
         company = db.get(Company, rule.company_id)
         if company is None:
             rule.active = False
@@ -388,7 +447,8 @@ class AlertRuleService:
         event_kind = observation.get("kind") in _EVENT_KINDS
         stale_observation = observation.get("status") == "stale"
         session_gap = observation.get("status") == "session_gap"
-        matched = False if stale_observation or session_gap else self._matches(
+        insufficient_observation = observation.get("status") == "insufficient_history"
+        matched = False if stale_observation or session_gap or insufficient_observation else self._matches(
             observed,
             str((rule.condition or {}).get("operator") or "=="),
             (rule.condition or {}).get("value"),
@@ -420,6 +480,26 @@ class AlertRuleService:
                 else f"{company.ticker}: se cumplió la regla «{alert_title}» "
                 f"(valor observado: {observed}{currency_suffix})."
             )
+            if observation.get("kind") == "compound_condition":
+                spec = (rule.condition or {}).get("spec") or {}
+                description = describe_condition(spec, language)
+                alert_title = (
+                    f"{company.ticker}: {description[0].upper()}{description[1:]}"
+                )
+                lines = evidence_lines(observation.get("result") or {}, language)
+                source = observation.get("source") or ""
+                date_text = observation.get("date") or ""
+                if language == "en":
+                    lines.append(
+                        f"Daily closes to {date_text} · Source: {source}."
+                        if source else f"Daily closes to {date_text}."
+                    )
+                else:
+                    lines.append(
+                        f"Cierres diarios hasta el {date_text} · Fuente: {source}."
+                        if source else f"Cierres diarios hasta el {date_text}."
+                    )
+                alert_message = f"{alert_title}. " + " ".join(lines)
             if observation.get("kind") == "thesis_metric":
                 from app.services.thesis_invalidation_rules import (
                     alert_message as thesis_alert_message,
@@ -521,6 +601,11 @@ class AlertRuleService:
                 str((rule.trigger_count or 0) + 1),
             ]
             thesis_identity = None
+            if observation.get("kind") == "compound_condition" and observation.get("date"):
+                # Misma evidencia (mismo cierre) no avisa dos veces aunque
+                # el cooldown caduque antes del siguiente cierre.
+                thesis_identity = f"compound:{observation['date']}"
+                fingerprint_parts = ["alert_rule", str(rule.id), thesis_identity]
             if observation.get("kind") == "thesis_metric":
                 from app.services.thesis_invalidation_rules import evidence_identity
 
@@ -589,6 +674,8 @@ class AlertRuleService:
                 if stale_observation
                 else "skipped_session_gap"
                 if session_gap
+                else "skipped_insufficient_history"
+                if insufficient_observation
                 else "evaluated"
             ),
             "matched": bool(matched),
@@ -845,6 +932,8 @@ class AlertRuleService:
                 "kind": kind,
                 "earnings_run_id": run.id if run else None,
             }
+        if kind == "compound_condition":
+            return self._observe_compound(db, rule)
         if kind == "thesis_metric":
             from app.services.thesis_invalidation_rules import observe
 
@@ -866,6 +955,73 @@ class AlertRuleService:
                 else (None, {"kind": kind, "status": "missing"})
             )
         return None, {"kind": kind, "status": "unsupported_target"}
+
+    def _observe_compound(
+        self, db: Session, rule: AlertRule
+    ) -> tuple[Any, dict[str, Any]]:
+        """Evalúa la condición compuesta sobre los cierres guardados.
+
+        Serie homogénea: ``adj_close`` solo si TODAS las filas usadas lo
+        traen (un split no es un cruce ni una caída); una sola unidad de
+        cotización o no se juzga. Sin sesiones bastantes o con el último
+        cierre antiguo no hay observación que dispare.
+        """
+        try:
+            spec = normalize_condition((rule.condition or {}).get("spec"))
+        except ValueError:
+            return None, {"kind": "compound_condition", "status": "invalid_spec"}
+        needed = required_sessions(spec)
+        rows = list(
+            db.scalars(
+                select(MarketPrice)
+                .where(MarketPrice.company_id == rule.company_id)
+                .order_by(desc(MarketPrice.date))
+                .limit(needed + 5)
+            ).all()
+        )[::-1]
+        rows = [row for row in rows if row.close is not None and row.close > 0]
+        if not rows:
+            return None, {
+                "kind": "compound_condition",
+                "status": "insufficient_history",
+                "sessions": 0,
+                "required_sessions": needed,
+            }
+        latest = rows[-1]
+        units = {row.quote_currency for row in rows if row.quote_currency}
+        if len(units) > 1:
+            return None, {"kind": "compound_condition", "status": "mixed_units",
+                          "date": latest.date.isoformat()}
+        if all(row.adj_close is not None and row.adj_close > 0 for row in rows):
+            closes = [float(row.adj_close) for row in rows]  # type: ignore[arg-type]
+            basis = "adj_close"
+        else:
+            closes = [float(row.close) for row in rows]
+            basis = "close"
+        result = evaluate_condition(spec, closes)
+        exchange, ticker = self._listing(db, rule)
+        stale = close_is_stale(
+            latest.date, exchange,
+            get_settings().market_price_max_age_days, ticker=ticker,
+        )
+        observation: dict[str, Any] = {
+            "kind": "compound_condition",
+            "date": latest.date.isoformat(),
+            "latest_date": latest.date.isoformat(),
+            "source": latest.source or "",
+            "basis": basis,
+            "sessions": len(closes),
+            "required_sessions": needed,
+            "result": result,
+            "status": (
+                "stale" if stale
+                else "insufficient_history" if result["matched"] is None
+                else "fresh"
+            ),
+        }
+        if result["matched"] is None:
+            return None, observation
+        return (1 if result["matched"] else 0), observation
 
     @staticmethod
     def _price_in_threshold_unit(
