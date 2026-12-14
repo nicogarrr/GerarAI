@@ -45,7 +45,7 @@
     }
   },
   "flow": {
-    "unavailable": "Flujo de dinero N/D: el backend declara este flujo pero no lo ha devuelto (fuente no disponible o error temporal). Sin importes en lugar de inventarlos.",
+    "unavailable": "Flujo de dinero N/D: el backend declara este flujo pero no lo ha devuelto (fuente no disponible o error temporal). No se muestran importes.",
     "ariaLabel": "Flujo de dinero: {name}",
     "title": "Flujo de dinero · {name}",
     "spenders": "Quién gasta · reportado",

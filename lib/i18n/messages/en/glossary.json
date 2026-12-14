@@ -176,7 +176,7 @@
   },
   "peso_cartera": {
     "term": "Portfolio weight",
-    "short": "Position value divided by total portfolio value, in %. It is your real exposure to that company: a thesis alert matters in proportion to this weight. If a quote or currency conversion is missing, weight may be N/A instead of an invented number.",
+    "short": "Position value divided by total portfolio value, in %. It is your real exposure to that company: a thesis alert matters in proportion to this weight. If a quote or currency conversion is missing, weight may be N/A rather than an unsupported estimate.",
     "source": "Computed from the prices and FX rates of the portfolio snapshot you are viewing; reload to refresh its date."
   },
   "ganancia_perdida": {

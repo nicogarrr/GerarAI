@@ -136,7 +136,7 @@
   "savedFallbackName": "Filtro guardado",
   "savedKicker": "Filtro guardado",
   "savedSummaryNote": "Esta ejecución registra el historial de coincidencias y emite las alertas de nueva coincidencia configuradas.",
-  "noMatchMissingData": "Sin coincidencias por falta de dato, no por incumplimiento: {details}. El filtro no inventa el dato que falta.",
+  "noMatchMissingData": "Sin coincidencias por falta de dato, no por incumplimiento: {details}.",
   "missingDataItem": "{field} (sin dato en {count} de {total} empresas)",
   "criterionPass": "CUMPLE",
   "criterionFail": "NO CUMPLE",

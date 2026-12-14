@@ -31,7 +31,7 @@
     "titlePre": "",
     "titleHighlight": "Traceable",
     "titlePost": " theses that get checked against reality",
-    "subtitle": "Every claim keeps its document and its date, and every thesis has a version. If a data point is missing, GerarAI says so instead of inventing it.",
+    "subtitle": "Every claim keeps its document and its date, and every thesis has a version. If a data point is unavailable, GerarAI labels it as such.",
     "ctaStart": "Create my account",
     "ctaAccess": "Request access",
     "ctaMethodology": "See the methodology",
@@ -68,7 +68,7 @@
         "body": "Price, thesis, SEC filings, insiders, shorts, earnings and macro; in the app or by email."
       },
       "discovery": {
-        "title": "Discovery without noise",
+        "title": "Opportunity discovery",
         "body": "Saved screeners, 13F, insiders, ProPicks, themes and bottlenecks with visible data and limits."
       },
       "library": {
@@ -78,7 +78,7 @@
     },
     "transparency": {
       "kicker": "Transparency",
-      "title": "Transparency, not magic",
+      "title": "Provenance for every figure",
       "body": "Every figure declares its origin. If data is missing, the app says \"no data\" instead of filling it with an estimate.",
       "tagOfficial": "Official",
       "tagEstimated": "Estimated",
@@ -86,7 +86,7 @@
       "cta": "See methodology and sources",
       "official": "Data reported by a primary source or an identified provider, with a date.",
       "inferred": "A calculation, scenario or replay declared as such; it is not a reported fact.",
-      "missing": "There is no verifiable data. The app does not replace it with zero or an invented average."
+      "missing": "Without verifiable data, the field is shown as unavailable."
     },
     "access": {
       "kicker": "Access",
@@ -250,7 +250,7 @@
     },
     "engines": {
       "title": "Valuation engines",
-      "intro": "Each company is valued with the engine that matches its type and tags. When a required input is missing, the engine returns \"insufficient data\" instead of inventing a number.",
+      "intro": "Each company is valued with the engine that matches its type and tags. When a required input is missing, the engine returns \"insufficient data\" and does not publish an estimated figure.",
       "dcf": {
         "title": "Standard DCF (default)",
         "textPre": "5-year FCFF DCF on revenue and FCF margin from the latest coherent snapshot: if the margin is missing it is derived as FCF/revenue (bounded to 1%-50%) and growth comes from the facts or a default (bounded to -15%/+45%). The",
@@ -307,7 +307,7 @@
       "consistencyStrong": "Earnings consistency",
       "consistencyRest": "(Graham / Buffett): positive net income in at least 4 of the last 5 fiscal years with data; with fewer than 4 years of data there is not enough evidence.",
       "debtStrong": "Debt:",
-      "debtRest": "ND/EBITDA < 3 when the metric exists (currently US coverage; for EUR it is declared missing and not applied, never invented).",
+      "debtRest": "ND/EBITDA < 3 when the metric exists (currently US coverage; for EUR it is declared missing and not applied).",
       "qualityStrong": "Sector-branch quality filter:",
       "qualityRest": "ROIC/CFROI is not meaningful for banks and insurers (Greenblatt excludes them from the Magic Formula for the same reason). Financials: 5y ROE > cost of equity, with the declared approximation of using the stored WACC as a proxy for the cost of equity. Everything else: ROIC > WACC and CFROI > WACC.",
       "rankingStrong": "Ranking:",
@@ -347,7 +347,7 @@
       },
       "coverage": {
         "title": "Partial coverage",
-        "text": "Not all tickers have the same coverage: when filings or metrics are missing, the company page says so instead of inventing."
+        "text": "Not all tickers have the same coverage: when filings or metrics are missing, the company page labels it as unavailable."
       },
       "pit": {
         "title": "Point-in-time",

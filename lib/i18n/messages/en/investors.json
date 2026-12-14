@@ -173,8 +173,8 @@
     "paperNote": "No real money and no recommendation: the simulator only teaches the mechanics. Winning here does not predict winning with real money, where spread, fees, taxes and emotions exist."
   },
   "strategies": {
-    "title": "Basic strategies, no hype",
-    "intro": "Six ways to combine shares and options, all on the same hypothetical example: shares bought at {share} and made-up, declared premiums, not market quotes. The chart is the result at expiry per share; before expiry the price also moves with time and volatility. Before fees, bid/ask spread and taxes.",
+    "title": "Basic option strategies",
+    "intro": "Six ways to combine shares and options, all on the same hypothetical example: shares bought at {share} and hypothetical premiums, labelled as such rather than market quotes. The chart is the result at expiry per share; before expiry the price also moves with time and volatility. Before fees, bid/ask spread and taxes.",
     "premiumTitle": "The premium, in plain language",
     "premiumBody": "Buying an option is paying for insurance: if the thing you feared does not happen, you lose the premium and nothing more. Selling one is collecting rent for taking on an obligation: you pocket the premium, but if you are exercised, you deliver. Premiums are quoted per share and a standard contract covers 100 shares: a {premium} premium is {total} per contract.",
     "assignmentTitle": "Assignment and dividends: what can happen without warning",
@@ -232,7 +232,7 @@
     "terms": "put strike 10% below the current price with a hypothetical 2% premium; call strike 10% above the current price with a hypothetical 1.5% premium",
     "exampleBanner": "Recorded example, not your portfolio: {reason}",
     "reasonNoPosition": "there is no position with reliable data (quantity, average price and current price) to compute it on yours.",
-    "reasonError": "your portfolio could not be read right now, so no figure of yours is invented.",
+    "reasonError": "your portfolio could not be read right now, so no portfolio figure is shown.",
     "reasonSignedOut": "sign in and record a position to see it on your own numbers.",
     "yourPosition": "Your position in {symbol}",
     "examplePosition": "Example position in {symbol}",

@@ -11,7 +11,7 @@
   "supportTitle": "Support",
   "supportText": "The published contact is in Privacy and Terms: write to us there, saying which page you were on and what you expected to see. Response times are not guaranteed.",
   "sourcedTitle": "Sourced data",
-  "sourcedText": "Research figures show their source and date. When verifiable data is missing, the app marks it as not available instead of making it up.",
+  "sourcedText": "Research figures show their source and date. When verifiable data is missing, the app marks it as not available.",
   "faqTitle": "Frequently asked questions",
   "docsTitle": "Documentation",
   "docsSubtitle": "A practical guide per module: what the app does today and how to use it.",
@@ -185,7 +185,7 @@
       "cta": "View DCA opportunities"
     },
     "alertas": {
-      "title": "Alerts without noise",
+      "title": "Alerts on material changes",
       "goal": "Receive only material changes for your companies and theses, on your chosen channel.",
       "step1": "In Alerts, review which companies you follow and each signal's materiality threshold.",
       "step2": "Set the delivery channel and check a test alert arrives if the app offers one.",
@@ -201,7 +201,7 @@
       "cta": "Open What-If"
     },
     "propicks": {
-      "title": "ProPicks without hype",
+      "title": "ProPicks: scores and track record",
       "goal": "Scores with auditable reasons and accountable performance, no non-comparable headlines.",
       "step1": "Open ProPicks and read each score's reasons: every reason shows its metric and value.",
       "step2": "Review rules, costs and period before the result; if a comparison is not comparable (e.g. currency), the app does not present it as a win.",

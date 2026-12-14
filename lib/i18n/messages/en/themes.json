@@ -45,7 +45,7 @@
     }
   },
   "flow": {
-    "unavailable": "Money flow N/A: the backend lists this flow but has not returned it (source unavailable or a temporary error). Amounts are left out rather than made up.",
+    "unavailable": "Money flow N/A: the backend lists this flow but has not returned it (source unavailable or a temporary error). No amounts are shown.",
     "ariaLabel": "Money flow: {name}",
     "title": "Money flow · {name}",
     "spenders": "Who spends · reported",

@@ -308,7 +308,7 @@ export const CONCEPTS: InvestorConcept[] = [
     slug: "segundas-derivadas",
     title: "Segundas derivadas (efectos de segundo orden)",
     summary: "Las consecuencias de las consecuencias.",
-    body: "Pensar en segundas derivadas es preguntarse qué provocan las primeras consecuencias de un acontecimiento. Una subida de tipos encarece la deuda; de segundo orden, reduce recompras, presiona el sector inmobiliario y cambia el gasto público. El mercado suele descontar la primera derivada con rapidez; la ventaja analítica está en mapear las siguientes sin inventar certezas sobre su magnitud.",
+    body: "Pensar en segundas derivadas es preguntarse qué provocan las primeras consecuencias de un acontecimiento. Una subida de tipos encarece la deuda; de segundo orden, reduce recompras, presiona el sector inmobiliario y cambia el gasto público. El mercado suele descontar la primera derivada con rapidez; la ventaja analítica está en mapear las siguientes sin atribuir certeza a su magnitud.",
     application:
       "Ante una noticia, escribe la cadena: primera derivada, y luego qué cambia eso en los negocios que sigues.",
     risk: "Las cadenas de segundo orden se multiplican en hipótesis; cada eslabón añade incertidumbre, no certeza.",
