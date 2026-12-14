@@ -152,9 +152,9 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
           {t('research.auditDetail.viewThesis')}{audit.thesis_version != null ? ` v${audit.thesis_version}` : ''}
         </Link>
       </p>
-      {audit.required_fixes.length ? <p className="mt-3 text-sm text-amber-300">{audit.required_fixes.map((fix) => auditFixLabel(fix, locale)).join(' · ')}</p> : null}
-      {onlyWeak ? <p className="mt-3 text-sm text-amber-300">{t('research.auditDetail.blockedWeakOnly')}</p> : null}
-      {!audit.passed && !hasReason && !onlyWeak && audit.weak_claims.length === 0 ? <p className="mt-3 text-sm text-amber-300">{t('research.auditDetail.blockedNoReason')}</p> : null}
+      {audit.required_fixes.length ? <p className="mt-3 text-sm text-gray-400">{audit.required_fixes.map((fix) => auditFixLabel(fix, locale)).join(' · ')}</p> : null}
+      {onlyWeak ? <p className="mt-3 text-sm text-gray-400">{t('research.auditDetail.blockedWeakOnly')}</p> : null}
+      {!audit.passed && !hasReason && !onlyWeak && audit.weak_claims.length === 0 ? <p className="mt-3 text-sm text-gray-400">{t('research.auditDetail.blockedNoReason')}</p> : null}
       <ClaimList t={t} title={t('research.auditDetail.unsupportedClaims')} items={audit.unsupported_claims} />
       <ClaimList t={t} title={t('research.auditDetail.dataConflicts')} items={audit.data_conflicts} />
       {netDebtMismatches.map((mismatch) => {
@@ -163,7 +163,7 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
         const canonicalText = formatResearchMetric(mismatch.canonicalValue, mismatch.unit, locale);
         const canonicalDate = formatGeneratedDate(mismatch.canonicalDate, undefined, locale) ?? mismatch.canonicalDate;
         return (
-          <p key={mismatch.claim} role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+          <p key={mismatch.claim} role="status" className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-xs text-gray-300">
             {mismatch.kind === 'other-close'
               ? t('research.auditDetail.netDebtOtherClose', {
                   claim: mismatch.claim,
