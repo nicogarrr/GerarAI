@@ -135,6 +135,15 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
+        "buy_sell_hold_clickbait",
+        re.compile(
+            r"\bbuy,?\s*sell\s+or\s+hold\b|\bcomprar,?\s*vender\s+o\s+mantener\b"
+            r"|\b\d{1,2}\s+(?:reasons?|razones)\s+(?:to|para)\s+(?:buy|sell|comprar|vender)\b"
+            r"|\bshould\s+you\s+buy\b[^.?!]{0,60}\bbefore\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
         "hazte_rico_hype",
         re.compile(
             r"\bhazte\s+(?:millonario|ric[oa])\b|\bte\s+har[aá]n?\s+(?:millonario|ric[oa])\b",
@@ -165,7 +174,18 @@ def _company_terms(ticker: str | None, name: str | None) -> list[str]:
 
 
 def _count_mentions(terms: list[str], text: str) -> int:
-    return sum(len(re.findall(rf"(?<!\w){re.escape(t)}(?!\w)", text, flags=re.IGNORECASE)) for t in terms)
+    """Menciones sin doble conteo: «Banco Santander» no son dos citas
+    (frase + «Santander») de la misma aparición. Sin esto, dos apariciones
+    de la frase sumaban 4 y una noticia ajena que nombraba dos veces a la
+    empresa pasaba como protagonista (auditoría 2026-12-14). Se cuentan
+    primero los términos largos y se borra lo casado antes de seguir."""
+    remaining = text or ""
+    total = 0
+    for term in sorted({t for t in terms if t}, key=len, reverse=True):
+        pattern = re.compile(rf"(?<!\w){re.escape(term)}(?!\w)", flags=re.IGNORECASE)
+        total += len(pattern.findall(remaining))
+        remaining = pattern.sub(" ", remaining)
+    return total
 
 
 def company_is_central(
@@ -298,4 +318,12 @@ def company_is_relevant(
     if tk:
         body = re.sub(rf"^\s*\$?{tk}\s*[:\-–]\s*", "", body, flags=re.IGNORECASE)
         body = re.sub(rf"^\s*{tk}\s+", "", body)
-    return _count_mentions(terms, body) >= MIN_BODY_MENTIONS
+    if _count_mentions(terms, body) < MIN_BODY_MENTIONS:
+        return False
+    # Protagonista, no citada al final: la primera mención distintiva debe
+    # caer en el lead del resumen. Una review de Nintendo que menciona el
+    # chip de Nvidia en el tercer párrafo no es noticia de Nvidia aunque
+    # la nombre tres veces después (auditoría 2026-12-14: Nintendo→NVDA,
+    # Danone→BN heredadas bajo el ticker equivocado).
+    lead = body[:240]
+    return _count_mentions(terms, lead) >= 1
