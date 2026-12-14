@@ -66,6 +66,17 @@ def test_pb_por_encima_del_umbral_excluido():
     assert [r.ticker for r in rows] == ["CARA"]
 
 
+def test_pb_antiguo_bajo_no_resucita_si_el_ultimo_supera_el_umbral():
+    # El filtro SQL va DESPUES de escoger la ganadora (rn=1): si filtrara
+    # el valor antes de la ventana, el P/B de ayer (0.5) entraria aunque
+    # el ultimo (1.5) ya supera el umbral.
+    db = _db()
+    company = _seed(db, "SUBIO", pb="1.5")
+    _metric(db, company, METRIC_PB, "0.5", (TODAY - timedelta(days=1)).isoformat(),
+            trace={"price_date": (TODAY - timedelta(days=1)).isoformat()})
+    assert find_deep_value(db, pb_max=Decimal("1.0"), today=TODAY) == []
+
+
 def test_yield_minimo_filtra_y_ausente_es_nd():
     db = _db()
     _seed(db, "SINY", pb="0.8")  # sin metrica de yield
