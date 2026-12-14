@@ -214,12 +214,12 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     db.flush()
     # Tres lotes con las mismas dos relaciones. Cada documento es distinto.
     db.execute(insert(ResearchAlert), [
-        dict(
-            tenant_id="tenant-test", company_id=company.id, alert_type="tracked_news",
-            severity="high", status="open", title="Ficticia publica su informe", message="m",
-            fingerprint=f"fact-{i}", channels=["in_app"], last_triggered_at=now,
-            metadata_={"news_event_id": news.id, "source_url": f"https://example.test/{i}"},
-        )
+        {
+            "tenant_id": "tenant-test", "company_id": company.id, "alert_type": "tracked_news",
+            "severity": "high", "status": "open", "title": "Ficticia publica su informe", "message": "m",
+            "fingerprint": f"fact-{i}", "channels": ["in_app"], "last_triggered_at": now,
+            "metadata_": {"news_event_id": news.id, "source_url": f"https://example.test/{i}"},
+        }
         for i in range(2100)
     ])
     db.commit()
@@ -253,8 +253,20 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     assert len(statements) == 3  # proyección, empresa y noticia
 
     statements.clear()
-    page = alert_inbox(db=db, offset=15, limit=15)
+    # Tras el tope, la segunda página de prioritarias vuelve a la única disponible.
+    priority = alert_inbox(db=db, offset=15, limit=15)
+    assert priority.open_count == badge
+    assert priority.priority_only and priority.offset == 0
+    assert priority.total == 2100 and len(priority.items) == 3
+    assert all(item.severity == "high" for item in priority.items)
+    assert len(statements) == 5
+
+    statements.clear()
+    # En el historial sí se puede paginar, sin perder los hechos reclasificados.
+    page = alert_inbox(db=db, offset=15, limit=15, priority_only=False)
     assert page.open_count == badge
+    assert not page.priority_only and page.offset == 15
     assert page.total == 2100
     assert len(page.items) == 15
+    assert all(item.severity == "medium" for item in page.items)
     assert len(statements) == 5  # las tres anteriores, hidratación de la página y entregas
