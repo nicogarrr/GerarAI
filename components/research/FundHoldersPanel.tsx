@@ -114,7 +114,7 @@ export function FundHoldersPanel({ data, locale = DEFAULT_LOCALE }: { data: Fund
       {fundHoldersExtraNotices(data.limitations).length > 0 ? (
         <ul className="space-y-1" role="status">
           {fundHoldersExtraNotices(data.limitations).map((notice) => (
-            <li className="text-xs text-amber-300" key={notice}>{fundHoldersNotice(notice, locale)}</li>
+            <li className="text-xs text-gray-400" key={notice}>{fundHoldersNotice(notice, locale)}</li>
           ))}
         </ul>
       ) : null}
