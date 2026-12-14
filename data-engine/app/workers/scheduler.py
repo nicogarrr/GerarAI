@@ -84,6 +84,7 @@ from app.workers.dramatiq_app import (
     scan_form144_watchlist,
     scan_insider_watchlist,
     scan_schedule13dg_watchlist,
+    sweep_tracked_valuations,
     sync_ibkr_flex,
     sync_investor_holdings,
     sync_official_closes,
@@ -701,6 +702,19 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="decision_ledger",
         hour=8,
         minute=0,
+    )
+    # Valoración determinista de cartera/watchlist sin valor justo fresco
+    # (auditoría 14-dic: 1/7 posiciones y 26/55 sin valoración porque solo
+    # persistía la tesis, bloqueada sin cuota LLM). Antes del backfill de
+    # tesis: el lote de las listas lee corridas persistidas.
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, sweep_tracked_valuations),
+        "cron",
+        job_id="tracked_valuation_coverage",
+        hour=6,
+        minute=5,
+        jitter=600,
     )
     # Tesis de la watchlist que faltan o se quedaron sin datos (owner 3-nov):
     # despues del refresco nocturno de fundamentales, antes de abrir mercado.
