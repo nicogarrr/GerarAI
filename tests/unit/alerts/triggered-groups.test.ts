@@ -106,6 +106,15 @@ describe('dedupeTriggeredAlerts', () => {
     expect(result.map((item) => item.alert_type)).toEqual(kinds);
   });
 
+  it('pliega tipos insider distintos sobre el mismo documento', () => {
+    const result = dedupeTriggeredAlerts([
+      full(1, { alert_type: 'insider_csuite_buy', eventForm: null }),
+      full(2, { alert_type: 'insider_big_buy', eventForm: null }),
+      full(3, { alert_type: 'insider_cluster_buy', eventForm: null, sourceUrl: 'https://sec.gov/otro' }),
+    ]);
+    expect(result.map((i) => i.id)).toEqual([1, 3]);
+  });
+
   it('sin URL fuente no fusiona por parecido', () => {
     const result = dedupeTriggeredAlerts([
       full(1, { sourceUrl: null, eventForm: null, eventDate: null }),

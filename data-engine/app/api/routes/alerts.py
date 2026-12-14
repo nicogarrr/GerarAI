@@ -438,6 +438,29 @@ def _source_evidence(alert, event, source_url):
     return title, public, form
 
 
+def _valuation_ratio(metadata):
+    """Valor justo/precio declarado por el productor, si consta.
+
+    Solo cifras del propio aviso (metadata.valuation de
+    valuation_level_service: fair_value/close, o margin=(V-P)/V del que
+    V/P = 1/(1-margin)); sin cifra no se estima ninguna.
+    """
+    nested = metadata.get("valuation") if isinstance(metadata.get("valuation"), dict) else {}
+    fair = nested.get("fair_value", metadata.get("fair_value"))
+    close = nested.get("close", metadata.get("close", metadata.get("price")))
+    try:
+        if fair is not None and close is not None and float(close) > 0:
+            return float(fair) / float(close)
+        margin = nested.get("margin")
+        if margin is not None and float(margin) < 1:
+            return 1.0 / (1.0 - float(margin))
+        if margin is not None:
+            return float("inf")  # margen >=100 %: extremo no plausible
+    except (TypeError, ValueError):
+        return None
+    return None
+
+
 def _triage_row(alert, company, event):
     """Evidencia de una alerta para el triaje (ver services/alert_triage)."""
     from app.services.alert_triage import TriageRow
@@ -487,6 +510,7 @@ def _triage_row(alert, company, event):
         observation_source=str(observation_source) if observation_source else None,
         observation_date=observation_date,
         news_event_id=metadata.get("news_event_id") if isinstance(metadata.get("news_event_id"), int) else None,
+        valuation_ratio=_valuation_ratio(metadata),
     )
 
 
@@ -810,6 +834,10 @@ def _inbox_page(
                 out.metadata["grouped_count"] = triage_row.grouped_count
             if alert.severity != triage_row.effective_severity:
                 out.metadata["severity_original"] = alert.severity
+            if triage_row.implausible:
+                # Extremo fuera de la banda 0,2x-5x: se declara, no se
+                # presenta como oportunidad (ver alert_triage).
+                out.metadata["plausibility"] = "valor_no_plausible"
         channels = list(dict.fromkeys(
             [c for c in (alert.channels or []) if isinstance(c, str) and c]
             + [c for c in merged_deliveries if isinstance(c, str) and c]

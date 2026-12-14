@@ -15,15 +15,22 @@ usuario):
   y fecha del hecho. Sin esa evidencia baja a high/medium según lo que
   conste; nunca se inventa la fuente que falta.
 - Las oportunidades y resúmenes (DCA, valoración, screener, digest…)
-  nunca son «critical»: una oportunidad de compra no invalida una tesis.
-  Solo hechos negativos/de riesgo o la regla explícita del usuario
-  pueden serlo.
-- Decaimiento por edad: abierta sin re-disparo >30 días => como mucho
-  low; >90 días => info. Sigue abierta y agrupada, no se borra ni se
-  resuelve por la cuenta del sistema.
-- Máximo una «critical» por empresa (la más reciente con evidencia);
-  el resto de esa empresa baja a high. 491 críticas no son creíbles;
-  una por empresa sí es una lista de trabajo.
+  nunca son «critical» ni «high»: una oportunidad de compra no invalida
+  una tesis ni alimenta el badge. Como mucho «medium» (salvo regla
+  explícita del usuario). Auditoría posterior: 4.660 abiertas y badge
+  «99+» porque el nivel 4 de DCA/valoración bajaba solo a «high».
+- Plausibilidad de valoración: un valor justo fuera de la banda
+  0,2x-5x el precio (la del motor, ver valuation_level_provider) no es
+  una oportunidad excepcional, es una cifra a revisar: como mucho
+  «low» y marcada ``implausible``. Las alertas antiguas de extremos
+  (+2.606 % y similares) ya no encabezan la lista.
+- «high» también exige titular concreto y fuente declarada; un título
+  plantilla («Revisión necesaria: …») no es titular del hecho.
+- Decaimiento por edad: accionable solo <=14 días; abierta sin
+  re-disparo >30 días => como mucho low; >90 días => info. Sigue
+  abierta y agrupada, no se borra ni se resuelve por el sistema.
+- Máximo una «critical» y tres accionables (critical+high) por
+  empresa; el resto baja a medium. Una lista de trabajo, no un volcado.
 - Dedup real: mismo hecho disparado por varias reglas (misma empresa,
   familia de alerta y URL fuente, o mismo titular normalizado) se pliega
   en un representante con ``grouped_count``. El badge y la lista cuentan
@@ -32,6 +39,7 @@ usuario):
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -45,18 +53,32 @@ CRITICAL_MAX_AGE = timedelta(days=14)
 HIGH_MAX_AGE = timedelta(days=30)
 LOW_MAX_AGE = timedelta(days=90)
 
-# Tipos que son oportunidad/resumen/seguimiento: jamás «critical» aunque
-# su motor los puntúe al máximo (nivel 4 de DCA/valoración = oportunidad).
-_NEVER_CRITICAL_PREFIXES = (
+# Tipos que son oportunidad/resumen/seguimiento: jamás «critical» ni
+# «high» aunque su motor los puntúe al máximo (nivel 4 de
+# DCA/valoración = oportunidad, no riesgo).
+_OPPORTUNITY_PREFIXES = (
     "dca", "valuation", "daily_digest", "session_briefing", "screener",
     "screen_", "savings", "portfolio_data", "earnings_reminder",
     "macro_reminder", "entry_level", "watchlist_digest",
 )
 
+# Misma banda que valuation_level_provider.PLAUSIBILITY_BAND (no se
+# importa: este módulo es proyección de lectura sin dependencias).
+PLAUSIBILITY_BAND = (0.2, 5.0)
+MAX_ACTIONABLE_PER_COMPANY = 3
+
 _GENERIC_TITLES = frozenset({
     "alerta", "alert", "revision necesaria", "revisión necesaria",
     "noticia material", "sin titulo", "sin título",
 })
+# Títulos plantilla del productor: nombran el trámite, no el hecho.
+# «Revisión necesaria: cambio de tesis» con URL seguía contando como
+# crítica con titular; no lo es.
+_GENERIC_PREFIXES = (
+    "revision necesaria", "review needed", "afirmacion clasificada",
+    "claim classified", "noticia material", "material news",
+    "sin titular", "untitled", "alerta de revision",
+)
 
 
 @dataclass
@@ -82,9 +104,12 @@ class TriageRow:
     observation_source: str | None = None
     observation_date: datetime | None = None
     news_event_id: int | None = None
+    # Valor justo / precio cuando el productor lo declaró (valoración).
+    valuation_ratio: float | None = None
     # Salida del triaje.
     effective_severity: str = field(default="info")
     grouped_count: int = field(default=0)
+    implausible: bool = field(default=False)
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -158,9 +183,22 @@ def _headline_ok(row: TriageRow) -> bool:
     if row.event_form:
         return True
     text = _evidence_headline(row)
-    if normalize_headline(text) in _GENERIC_TITLES:
+    normalized = normalize_headline(text)
+    if normalized in _GENERIC_TITLES:
+        return False
+    if normalized.startswith(_GENERIC_PREFIXES):
         return False
     return len(_tokens(text)) >= 3
+
+
+def _implausible(row: TriageRow) -> bool:
+    ratio = row.valuation_ratio
+    if ratio is None:
+        return False
+    if not math.isfinite(ratio) or ratio <= 0:
+        return True
+    low, high = PLAUSIBILITY_BAND
+    return not low * (1 - 1e-9) <= ratio <= high * (1 + 1e-9)
 
 
 def _evidence(row: TriageRow) -> tuple[bool, bool]:
@@ -188,41 +226,37 @@ def _cap(severity: str, cap: str) -> str:
 def effective_severity(row: TriageRow, now: datetime) -> str:
     """Severidad visible de una alerta; nunca sube la guardada."""
     severity = row.severity if row.severity in _RANK else "info"
+    row.implausible = _implausible(row)
     if severity == "info":
         return "info"
+    if row.implausible:
+        # Extremo de valoración: cifra a revisar, no oportunidad.
+        severity = _cap(severity, "low")
+    alert_type = (row.alert_type or "").lower()
+    opportunity = alert_type.startswith(_OPPORTUNITY_PREFIXES) and not row.user_rule
+    if opportunity:
+        severity = _cap(severity, "medium")
     actionable = row.status == "acknowledged" or is_open(row, now)
-    if not actionable:
-        # Resuelta/silenciada: historial, no urgencia. Se conserva salvo
-        # desconocida (ya info); el badge ni la cuenta.
-        return severity
     age = _age(row, now)
-    if age is None or age < timedelta(0):
-        # Sin fecha del hecho (o futura) no hay urgencia afirmable.
-        severity = _cap(severity, "low")
-    elif age > LOW_MAX_AGE:
-        severity = _cap(severity, "info")
-    elif age > HIGH_MAX_AGE:
-        severity = _cap(severity, "low")
-    elif age > CRITICAL_MAX_AGE:
-        severity = _cap(severity, "high")
-
-    if severity == "critical":
-        alert_type = (row.alert_type or "").lower()
-        verifiable, declared = _evidence(row)
-        never = alert_type.startswith(_NEVER_CRITICAL_PREFIXES) and not row.user_rule
-        if never or not _headline_ok(row) or not verifiable:
-            # Sin titular/fuente verificable no es crítica accionable:
-            # high si al menos hay fuente declarada y titular; si no,
-            # medium de seguimiento.
-            severity = "high" if (declared and _headline_ok(row) and not never) else "medium"
-            if never:
-                severity = "high"
-            # La edad ya aplicada arriba no se pierde al bajar de crítica.
-            if age is not None and age > HIGH_MAX_AGE:
-                severity = _cap(severity, "low")
-            if age is not None and age > LOW_MAX_AGE:
-                severity = "info"
-    if severity == "high" and not _headline_ok(row):
+    if actionable:
+        if age is None or age < timedelta(0):
+            # Sin fecha del hecho (o futura) no hay urgencia afirmable.
+            severity = _cap(severity, "low")
+        elif age > LOW_MAX_AGE:
+            severity = _cap(severity, "info")
+        elif age > HIGH_MAX_AGE:
+            severity = _cap(severity, "low")
+        elif age > CRITICAL_MAX_AGE:
+            # Accionable = última quincena; después es seguimiento.
+            severity = _cap(severity, "medium")
+    verifiable, declared = _evidence(row)
+    if severity == "critical" and (not _headline_ok(row) or not verifiable):
+        # Sin titular/fuente verificable no es crítica accionable:
+        # high solo si hay fuente declarada Y titular concreto.
+        severity = "high" if (declared and _headline_ok(row)) else "medium"
+    if severity == "high" and not row.user_rule and (
+        not _headline_ok(row) or not declared
+    ):
         severity = "medium"
     if row.status == "acknowledged":
         severity = _cap(severity, "medium")
@@ -250,8 +284,16 @@ def dedup_key(row: TriageRow) -> tuple:
         # Dos condiciones de precio o una valoración pueden enlazar la
         # misma ficha de cotización y exigir acciones independientes.
         kind = row.alert_type.lower()
-        document = family == "news" or kind == "thesis_invalidation"
-        return (company, "url", "news" if document else kind, url)
+        # Insider y filings: varios tipos (C-suite, compra grande,
+        # cluster; 8-K y su revisión) sobre el mismo documento son el
+        # mismo hecho, no tres avisos.
+        if family in ("news", "insider", "filing"):
+            document_family = family
+        elif kind == "thesis_invalidation":
+            document_family = "news"
+        else:
+            document_family = kind
+        return (company, "url", document_family, url)
     if row.news_event_id is not None:
         return (company, "news", row.news_event_id)
     headline = normalize_headline(_evidence_headline(row))
@@ -292,15 +334,22 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
             existing.grouped_count += 1
 
     result = sorted(representatives.values(), key=sort_key)
-    # Una crítica por empresa: las demás bajan a high (siguen visibles y
-    # agrupadas bajo su empresa, pero no inflan el recuento crítico).
+    # Una crítica y tres accionables por empresa: el resto baja a
+    # medium (sigue visible y agrupado, pero el badge cuenta una lista
+    # de trabajo por empresa, no cada regla que disparó).
     seen_critical: set[object] = set()
+    actionable_seen: dict[object, int] = {}
     for row in result:
-        if row.effective_severity != "critical" or not is_open(row, now):
+        if row.effective_severity not in ("critical", "high") or not is_open(row, now):
             continue
         company = row.company_id if row.company_id is not None else (row.ticker or f"row:{row.id}")
-        if company in seen_critical:
-            row.effective_severity = "high"
+        if row.effective_severity == "critical":
+            if company in seen_critical:
+                row.effective_severity = "high"
+            else:
+                seen_critical.add(company)
+        if actionable_seen.get(company, 0) >= MAX_ACTIONABLE_PER_COMPANY:
+            row.effective_severity = "medium"
         else:
-            seen_critical.add(company)
+            actionable_seen[company] = actionable_seen.get(company, 0) + 1
     return sorted(result, key=sort_key)

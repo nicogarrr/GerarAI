@@ -162,9 +162,13 @@ function documentKey(item: TriggeredDedupable): string | null {
     // compartir ficha. Solo estos productores se refieren al mismo hecho.
     const kind = item.alert_type.toLowerCase();
     const document = ['news', 'news_alert', 'tracked_news', 'news_material_update', 'thesis_invalidation'].includes(kind);
+    // Insider/filing: varios tipos sobre el mismo documento, un hecho.
+    const family = kind.startsWith('insider') ? 'insider'
+      : kind.includes('filing') ? 'filing'
+        : document ? 'news' : kind;
     return JSON.stringify([
       item.companyId ?? item.ticker?.trim().toUpperCase() ?? '', url.host,
-      document ? 'news' : kind, url.pathname.replace(/\/+$/, ''), query.toString(),
+      family, url.pathname.replace(/\/+$/, ''), query.toString(),
       // Un enlace genérico de la SEC puede respaldar formularios distintos.
       item.eventForm ?? '', item.eventDate ?? '',
     ]);
