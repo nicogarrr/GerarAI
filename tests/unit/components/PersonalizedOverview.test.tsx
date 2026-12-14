@@ -119,7 +119,9 @@ function setup(o: {
 }
 
 async function renderHome(props: Partial<React.ComponentProps<typeof PersonalizedOverview>> = {}) {
-    const view = render(<PersonalizedOverview userId="u1" {...props} />);
+    // Vista completa explicita: estos tests prueban los bloques, no el
+    // defecto enfocado (cubierto en HomeCustomize.test).
+    const view = render(<PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" {...props} />);
     await waitFor(() => expect(screen.queryAllByText(/Cargando(?:…|\.\.\.)/u)).toHaveLength(0));
     return view;
 }
@@ -368,7 +370,7 @@ describe('PersonalizedOverview', () => {
 
     it('todo a cero: «Primeros pasos» va antes que la tarjeta de cartera en el DOM', async () => {
         setup();
-        await renderHome();
+        await renderHome({ initialLayout: null });
         const steps = screen.getByText('Primeros pasos');
         const portfolioHeading = screen.getByRole('heading', { name: 'Tu cartera hoy' });
         expect(steps.compareDocumentPosition(portfolioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
