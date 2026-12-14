@@ -10,6 +10,7 @@ vi.mock('next/headers', () => ({
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => null }));
 const getPortfolioIntelligence = vi.fn();
 const getPortfolioRiskMatrix = vi.fn();
 vi.mock('@/lib/actions/research-tools.actions', () => ({
@@ -135,5 +136,51 @@ describe('/portfolio/intelligence: tope de las matrices de correlación', () => 
     expect(names).toContain(sym(5));
     expect(names).not.toContain(sym(1));
     expect(names).not.toContain(sym(2));
+  });
+
+  it.each([
+    ['shrunk_covariance', 'Ledoit-Wolf', /encogida/],
+    ['pearson_pairwise_min_20', 'Pearson por pares', /Pearson por pares/],
+    ['metodo_futuro', 'N/D', /Matriz de riesgo/],
+    [undefined, 'N/D', /Matriz de riesgo/],
+  ] as const)('la región y la tabla anuncian el método recibido: %s', async (source, badge, method) => {
+    const { data, riskMatrix } = build(3);
+    getPortfolioIntelligence.mockResolvedValue(data);
+    getPortfolioRiskMatrix.mockResolvedValue({
+      ...riskMatrix, as_of: '2026-12-10', correlation: { ...riskMatrix.correlation, source },
+    });
+    render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) }));
+    const heading = screen.getByRole('heading', { name: 'Matriz de riesgo' });
+    const section = within(heading.closest('section')!);
+    expect(section.getByText(badge)).toBeInTheDocument();
+    const region = section.getByRole('region', { name: method });
+    expect(region).toHaveAttribute('tabindex', '0');
+    const risk = within(region).getByRole('table', { name: method });
+    expect(rowHeaders(risk)).toEqual(colHeaders(risk));
+    if (source !== 'shrunk_covariance') {
+      expect(region).not.toHaveAccessibleName(/encogida/);
+      expect(risk).not.toHaveAccessibleName(/encogida/);
+    }
+    const daily = screen.getByRole('heading', { name: 'Correlaciones de retornos' }).closest('section')!;
+    expect(daily.querySelector('time')).toHaveAttribute('datetime', '2026-12-03');
+    expect(heading.closest('section')?.querySelector('time')).toHaveAttribute('datetime', '2026-12-10');
+  });
+
+  it('no sustituye la falta de histórico por un cero ni cruza celdas entre las dos matrices', async () => {
+    const { data, riskMatrix } = build(3);
+    data.risk.correlations.T003.T002 = null;
+    data.risk.correlation_observations.T003.T002 = 7;
+    data.risk.correlations.T003.T001 = 0;
+    riskMatrix.correlation.matrix[2][1] = -0.54;
+    getPortfolioIntelligence.mockResolvedValue(data);
+    getPortfolioRiskMatrix.mockResolvedValue(riskMatrix);
+    render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) }));
+    const [daily, risk] = matrixTables();
+    const cells = (table: HTMLElement) => within(within(table).getByRole('rowheader', { name: 'T003' }).closest('tr')!).getAllByRole('cell');
+    expect(cells(daily)[0]).toHaveTextContent('0,00');
+    expect(cells(daily)[1]).toHaveTextContent('N/D');
+    expect(cells(daily)[1]).toHaveAttribute('title', 'Histórico insuficiente: 7 sesiones compartidas (mínimo 30)');
+    expect(cells(risk)[1]).toHaveTextContent('-0,54');
+    expect(cells(risk)[1]).not.toHaveAttribute('title');
   });
 });
