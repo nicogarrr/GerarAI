@@ -211,7 +211,7 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
         <section data-testid="push-notifications" id="alertas-push" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.push.title')}</h2>
             {support === 'checking' || (support === 'ready' && statusLoading) ? (
-                <p aria-hidden="true" className="h-5" data-testid="push-loading-space" />
+                <p role="status" className="h-5 text-sm text-gray-400" data-testid="push-loading-space">{ti('alerts.form.channelsLoading')}</p>
             ) : support === 'ios-install' ? (
                 <p className="text-sm text-gray-400" data-testid="push-ios">
                     {ti('alerts.push.iosPre')}
