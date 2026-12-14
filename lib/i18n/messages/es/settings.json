@@ -331,16 +331,14 @@
   },
   "username": {
     "title": "Nombre de usuario",
-    "description": "Público en tus comentarios de la comunidad. Un cambio cada 30 días.",
+    "description": "Público en tus comentarios de la comunidad. Puedes cambiarlo cuando quieras si el nuevo está libre.",
     "current": "Tu nombre actual: {username}",
     "missing": "Aún no tienes nombre de usuario: elígelo para comentar con él.",
     "placeholder": "Elige tu nombre de usuario",
     "emptyHint": "Escribe un nombre de usuario para poder guardar.",
     "unchangedHint": "Es el mismo nombre que ya tienes: escribe uno distinto para guardar.",
     "save": "Guardar",
-    "saved": "Nombre guardado.",
-    "cooldown": "Solo puedes cambiarlo una vez cada 30 días. Próximo cambio: {date}.",
-    "cooldownShort": "Solo puedes cambiar tu nombre de usuario una vez cada 30 días."
+    "saved": "Nombre guardado."
   },
   "horizon": {
     "title": "Tu horizonte",
