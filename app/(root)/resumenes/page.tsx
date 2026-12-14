@@ -1,0 +1,100 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { getFormat, getT } from '@/lib/i18n/server';
+import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { isResumenesSesionEnabled } from '@/lib/config/hoy-resumenes';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
+import { pulsoHoy } from '@/lib/market/pulso-hoy';
+import { RESUMENES_HORARIO, resumenMomento } from '@/lib/market/resumenes-sesion';
+import { changeToneClass } from '@/lib/format';
+import { PageHeader } from '@/components/ui/page-header';
+import { ResumenIA } from '@/components/markets/ResumenIA';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function generateMetadata(): Promise<Metadata> {
+    return i18nPageMetadata('markets.resumenes.metaTitle', 'markets.resumenes.metaDescription');
+}
+
+/**
+ * Resúmenes de sesión (antes de la apertura, mediodía, cierre y
+ * semanal): horario en hora de Madrid, resumen de datos determinista
+ * desde el pulso de índices y redacción IA opcional a petición.
+ * Tras `RESUMENES_SESION_ENABLED=1`, apagada por defecto: sin el flag
+ * la ruta no existe para el usuario.
+ */
+export default async function ResumenesPage() {
+    if (!isResumenesSesionEnabled()) notFound();
+    const [t, fmt, snapshot] = await Promise.all([
+        getT(),
+        getFormat(),
+        getLiveMarketGroup('indice').catch(() => null),
+    ]);
+    const pulso = pulsoHoy(snapshot?.groups[0]?.quotes ?? []);
+    const momento = resumenMomento(new Date());
+    const vigente = momento.vigente ?? 'preapertura';
+
+    return (
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
+            <PageHeader
+                title={t('markets.resumenes.metaTitle')}
+                description={t('markets.resumenes.description')}
+            />
+            <p className="mt-4 text-sm text-gray-400">
+                {t(momento.siguienteEnDias === 1 ? 'markets.resumenes.siguienteManana' : 'markets.resumenes.siguiente', {
+                    slot: t(`markets.resumenes.slots.${momento.siguiente}.nombre`),
+                    hora: momento.siguienteHora,
+                })}
+            </p>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                {RESUMENES_HORARIO.map((horario) => (
+                    <li
+                        key={horario.slot}
+                        className={`rounded-xl border bg-surface-1 p-4 ${horario.slot === vigente ? 'border-teal-400/50' : 'border-gray-800'}`}
+                    >
+                        <div className="flex items-baseline justify-between gap-3">
+                            <h2 className="text-sm font-semibold text-gray-100">
+                                {t(`markets.resumenes.slots.${horario.slot}.nombre`)}
+                            </h2>
+                            <span className="shrink-0 text-sm tabular-nums text-gray-300">{horario.hora}</span>
+                        </div>
+                        <p className="mt-1 text-sm text-gray-400">
+                            {t(horario.slot === 'semanal' ? 'markets.resumenes.domingo' : 'markets.resumenes.diasLaborables')}
+                        </p>
+                        <p className="mt-2 text-sm leading-relaxed text-gray-300">
+                            {t(`markets.resumenes.slots.${horario.slot}.detalle`)}
+                        </p>
+                        {horario.slot === vigente ? (
+                            <p className="mt-2 text-sm font-medium text-teal-300">{t('markets.resumenes.vigente')}</p>
+                        ) : null}
+                    </li>
+                ))}
+            </ul>
+            <section aria-label={t('markets.resumenes.datosTitulo')} className="mt-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                <h2 className="text-sm font-semibold text-gray-200">{t('markets.resumenes.datosTitulo')}</h2>
+                {pulso.tono === 'sin_datos' ? (
+                    <p className="mt-3 text-sm leading-relaxed text-gray-400">{t('markets.hoy.sinDatos')}</p>
+                ) : (
+                    <p className="mt-3 text-sm leading-relaxed text-gray-200">
+                        {t(`markets.hoy.tono.${pulso.tono}`)}
+                        {' · '}
+                        {t('markets.hoy.amplitudDetalle', { suben: pulso.suben, medidos: pulso.medidos })}
+                        {' · '}
+                        {t('markets.hoy.mediana')}{' '}
+                        <span className={`font-medium tabular-nums ${changeToneClass(pulso.medianaPct)}`}>
+                            {fmt.formatPercent(pulso.medianaPct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                        </span>
+                    </p>
+                )}
+            </section>
+            <ResumenIA slot={vigente} />
+            <p className="mt-6">
+                <Link href="/hoy" className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                    {t('markets.resumenes.verHoy')}
+                </Link>
+            </p>
+        </main>
+    );
+}
