@@ -17,7 +17,8 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
             rated('infravalorada'),
             // No publicable: segmento orientativo propio, no sobre/infravalorado.
             { fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' },
-            // Sin lado o sin monitor: sin valoración, nunca repartido.
+            // Publicable sin lado comparable: hay cifra (cobertura), pero
+            // no entra en sobre/infravalorados ni como «sin valoración».
             { fair_value: 90, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: null },
             null,
             undefined,
@@ -27,7 +28,9 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
             overvalued: 1,
             undervalued: 2,
             indicative: 1,
-            unrated: 3,
+            valuedNoSide: 1,
+            unrated: 2,
+            covered: 5,
             byThesis: 1,
             byEngine: 2,
             labels: ['OFICIAL', 'INFERIDO'],
@@ -36,7 +39,7 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
 
     it('lista vacía: todo a cero, sin etiquetas inventadas', () => {
         expect(valuationBreakdown([])).toEqual({
-            total: 0, overvalued: 0, undervalued: 0, indicative: 0, unrated: 0, byThesis: 0, byEngine: 0, labels: [],
+            total: 0, overvalued: 0, undervalued: 0, indicative: 0, valuedNoSide: 0, unrated: 0, covered: 0, byThesis: 0, byEngine: 0, labels: [],
         });
     });
 
@@ -46,7 +49,23 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
             { fair_value: 0, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: 'sobrevalorada' },
         ]);
         expect(breakdown.unrated).toBe(2);
+        expect(breakdown.covered).toBe(0);
         expect(breakdown.overvalued + breakdown.undervalued).toBe(0);
+    });
+});
+
+describe('valuationBreakdown cobertura', () => {
+    it('segmentos y cobertura suman el total (26 sin valoración de 55)', () => {
+        const monitors = [
+            ...Array.from({ length: 20 }, () => rated('infravalorada')),
+            ...Array.from({ length: 9 }, () => ({ fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo' as const, fair_value_label: 'INFERIDO', valuation_side: null })),
+            ...Array.from({ length: 26 }, () => null),
+        ];
+        const breakdown = valuationBreakdown(monitors);
+        expect(breakdown.total).toBe(55);
+        expect(breakdown.covered).toBe(29);
+        expect(breakdown.unrated).toBe(26);
+        expect(breakdown.covered + breakdown.unrated).toBe(breakdown.total);
     });
 });
 

@@ -91,8 +91,14 @@ export type ValuationBreakdown = {
     undervalued: number;
     /** Valor orientativo del motor (inferido, no publicable): segmento propio. */
     indicative: number;
-    /** Sin valor justo (o publicable sin lado comparable): se declara, no se reparte. */
+    /** Valor justo publicable sin lado comparable (p. ej. sin precio): hay
+        cifra en la fila, pero no entra en sobre/infravalorados. */
+    valuedNoSide: number;
+    /** Sin valor justo: se declara, no se reparte. */
     unrated: number;
+    /** Con cifra de valor justo en la fila (publicable u orientativa):
+        numerador de la cobertura que la página declara una sola vez. */
+    covered: number;
     /** Procedencia de los valorados: tesis publicada frente a motor. */
     byThesis: number;
     byEngine: number;
@@ -112,7 +118,9 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         overvalued: 0,
         undervalued: 0,
         indicative: 0,
+        valuedNoSide: 0,
         unrated: 0,
+        covered: 0,
         byThesis: 0,
         byEngine: 0,
         labels: [],
@@ -127,13 +135,16 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         if (!rated) {
             // Orientativo con cifra real del motor: no es «sin valoración»,
             // es valoración inferida y la barra lo declara como tal. Solo
-            // entra en sobre/infravalorados el publicable con lado.
-            const indicative = !!monitor
-                && !monitor.fair_value_publishable
+            // entra en sobre/infravalorados el publicable con lado. El
+            // publicable sin lado comparable también tiene cifra en la fila:
+            // cuenta en la cobertura y en su segmento, nunca como
+            // «sin valoración» (la suma de segmentos debe dar el total).
+            const hasFigure = !!monitor
                 && typeof monitor.fair_value === 'number'
                 && Number.isFinite(monitor.fair_value)
                 && monitor.fair_value > 0;
-            if (indicative) breakdown.indicative += 1;
+            if (hasFigure && monitor && !monitor.fair_value_publishable) breakdown.indicative += 1;
+            else if (hasFigure) breakdown.valuedNoSide += 1;
             else breakdown.unrated += 1;
             continue;
         }
@@ -144,6 +155,8 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         const label = monitor.fair_value_label?.trim();
         if (label && !breakdown.labels.includes(label)) breakdown.labels.push(label);
     }
+    breakdown.covered = breakdown.overvalued + breakdown.undervalued
+        + breakdown.indicative + breakdown.valuedNoSide;
     return breakdown;
 }
 

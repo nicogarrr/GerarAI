@@ -79,7 +79,9 @@ interface WatchlistStock extends WatchlistEntryData {
 
 type DatedMap = Record<string, DatedChange>;
 
-/** Mismo cierre datado y mismo % que Movers y Mercado; un precio en vivo manda. */
+/** Mismo cierre datado y mismo % que Movers y Mercado; un precio en vivo manda.
+    La divisa es la del cierre datado (PR #8906): sin ella un cierre en otra
+    divisa se pintaba con la de la fila. */
 function applyDated<T extends WatchlistEntryData>(entry: T, dated: DatedMap): T {
     if (entry.priceKind === 'live') return entry;
     const d = dated[entry.symbol.trim().toUpperCase()];
@@ -156,8 +158,12 @@ async function AnalystTargetStream({ promise, stock }: {
     promise: ReturnType<typeof getPortfolioFxContext>;
     stock: WatchlistStock;
 }) {
-    const { fxRates, baseCurrency } = await promise;
-    return <AnalystTargetLine discreetEmpty symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fxRates} baseCurrency={baseCurrency} />;
+    // El FX es solo para convertir el objetivo a la divisa de la fila: si
+    // tarda, la línea sale sin conversión (objetivo en su divisa, etiquetado)
+    // en vez de quedarse en «…» sin fin tras esta promesa (móvil 14-dic).
+    // El propio objetivo ya tiene su timeout de UI con reintento.
+    const fx = await withinBudget(promise.catch(() => null), 4000).then((r) => r.value);
+    return <AnalystTargetLine discreetEmpty symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fx?.fxRates} baseCurrency={fx?.baseCurrency} />;
 }
 
 async function ThesisCoverageStream({ promise, t }: {
@@ -257,9 +263,8 @@ export default async function WatchlistPage({
         : sort === 'added'
             ? partitionWatchlistByData(watchlistItems, itemHasValuation)
             : watchlistItems;
-    const withoutValuationCount = sort === 'added' ? orderedItems.filter((item) => !itemHasValuation(item)).length : 0;
-    const dataFirstMoved = sort === 'added' && withoutValuationCount > 0
-        && orderedItems.some((item, index) => item.symbol !== watchlistItems[index]?.symbol);
+    // La cobertura (con/sin valoración) se declara UNA vez, en el resumen
+    // de valoración; aquí no se repite el conteo bajo la paginación.
     const fetchItems = metricSort ? orderedItems : orderedItems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     const pageItems = fetchItems;
     const pageSymbols = fetchItems.map((item) => item.symbol);
@@ -518,28 +523,37 @@ export default async function WatchlistPage({
             <span aria-hidden="true" className={`block h-full ${className}`} style={{ width: `${(count / breakdown.total) * 100}%` }} />
         ) : null;
         return (
-            <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-[180px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-4 sm:p-5">
-                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}{breakdown.overvalued + breakdown.undervalued + breakdown.indicative > 0 ? <InfoTip label={t('watchlist.page.overview.riskTitle')}><p>{t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote })}</p></InfoTip> : null}</h2>
-                <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-base">
+            <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
+                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}{breakdown.covered > 0 ? <InfoTip label={t('watchlist.page.overview.riskTitle')}><p>{t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote })}</p></InfoTip> : null}</h2>
+                {/* Cobertura del valor justo, declarada una sola vez y con
+                    denominador: cuántas filas tienen cifra y cuántas no.
+                    En el orden por defecto las sin valoración van al final. */}
+                <p className="mt-2 text-base font-medium text-gray-200">
+                    {t('watchlist.page.overview.coverage', { covered: breakdown.covered, total: breakdown.total, pct: formatPercent(breakdown.total > 0 ? breakdown.covered / breakdown.total : 0, { digits: 0 }) })}
+                    {sort === 'added' && breakdown.unrated > 0 ? <span className="font-normal text-gray-400"> · {t('watchlist.page.overview.unratedLast')}</span> : null}
+                </p>
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-base">
                     <span className="font-semibold text-red-300">{t('watchlist.page.overview.overvalued', { count: breakdown.overvalued })}</span>
                     <span className="font-semibold text-emerald-300">{t('watchlist.page.overview.undervalued', { count: breakdown.undervalued })}</span>
                     {breakdown.indicative > 0 ? <span className="font-semibold text-amber-200">{t('watchlist.page.overview.indicative', { count: breakdown.indicative })}</span> : null}
+                    {breakdown.valuedNoSide > 0 ? <span className="font-medium text-sky-200">{t('watchlist.page.overview.valuedNoSide', { count: breakdown.valuedNoSide })}</span> : null}
                     {breakdown.unrated > 0 ? <span className="font-medium text-gray-300">{t('watchlist.page.overview.unrated', { count: breakdown.unrated })}</span> : null}
                 </div>
                 <div
                     role="img"
-                    aria-label={t('watchlist.page.overview.barLabel', { over: breakdown.overvalued, under: breakdown.undervalued, indicative: breakdown.indicative, unrated: breakdown.unrated })}
+                    aria-label={t('watchlist.page.overview.barLabel', { over: breakdown.overvalued, under: breakdown.undervalued, indicative: breakdown.indicative, valuedNoSide: breakdown.valuedNoSide, unrated: breakdown.unrated })}
                     className="mt-3 flex h-3.5 w-full overflow-hidden rounded-full bg-gray-700/70"
                 >
                     {segment(breakdown.overvalued, 'bg-red-400')}
                     {segment(breakdown.undervalued, 'bg-emerald-400')}
                     {segment(breakdown.indicative, 'bg-amber-400')}
+                    {segment(breakdown.valuedNoSide, 'bg-sky-400')}
                     {segment(breakdown.unrated, 'bg-gray-500')}
                 </div>
             </section>
         );
     };
-    const overviewSlot = <div aria-hidden="true" className="min-h-[180px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1" />;
+    const overviewSlot = <div aria-hidden="true" className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1" />;
     const overviewStreamEl = metricSort
         ? overviewEl(monitorData)
         : <Suspense fallback={overviewSlot}><MonitorStockStream promise={overviewMonitorPromise} render={overviewEl} /></Suspense>;
@@ -547,7 +561,7 @@ export default async function WatchlistPage({
     // Accesos de la lista: Noticias de tus valores (carril «para ti», que ya
     // filtra por cartera + seguimiento), Detalles (la tabla) y Análisis (el
     // grid de valoraciones). Anclas a superficies existentes, sin duplicarlas.
-    const chipClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-full border border-gray-700/70 bg-surface-1 px-4 text-base text-gray-200 transition-colors hover:border-teal-400/40 hover:text-teal-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300';
+    const chipClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-full border border-gray-700/70 bg-surface-1 px-3 text-sm sm:px-4 sm:text-base text-gray-200 transition-colors hover:border-teal-400/40 hover:text-teal-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300';
     const sectionsNavEl = (
         <nav aria-label={t('watchlist.page.overview.sectionsNav')} className="flex flex-wrap gap-2 print:hidden">
             <Link prefetch={false} href="/research/news?lane=para-ti" className={chipClass}>
@@ -658,7 +672,7 @@ export default async function WatchlistPage({
     // La fila mantiene el enlace y la reserva para las nueve métricas.
     // WatchlistEntry conserva el foco del enlace al sustituirla.
     const pendingRow = (symbol: string) => (
-        <WatchlistEntry as="tr" symbol={symbol} className="grid grid-cols-2 gap-x-4 gap-y-3 max-xl:[&>td]:p-0 rounded-xl border border-gray-700/60 bg-gray-900/60 p-4 xl:table-row xl:h-30 xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0">
+        <WatchlistEntry as="tr" symbol={symbol} className="grid grid-cols-2 gap-x-3 gap-y-2 max-xl:[&>td]:p-0 rounded-xl border border-gray-700/60 bg-gray-900/60 p-3 sm:p-4 xl:table-row xl:h-30 xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0">
             <TableCell className="col-span-2 block min-w-0 max-xl:min-h-28 xl:col-span-1 xl:table-cell">
                 <div className="flex min-w-0 items-center gap-3">
                     <span aria-hidden="true" className="size-11 shrink-0 rounded-lg bg-gray-800 xl:size-10" />
@@ -825,11 +839,6 @@ export default async function WatchlistPage({
                             {page < totalPages ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
                         </div>
                     </nav>
-                    {dataFirstMoved ? (
-                        <p className="text-sm text-gray-400">
-                            {t('watchlist.page.sortBy')}: {SORT_LABELS.added} · {t('watchlist.page.overview.unrated', { count: withoutValuationCount })}
-                        </p>
-                    ) : null}
                     {/* Móvil y tablet (<xl): cards apiladas con acciones táctiles ≥44px.
                         A 820-1280px la tabla de 6 columnas (~805px de mínimo) no cabe
                         en el contenido con el menú lateral y salía cortada con un
@@ -901,10 +910,10 @@ export default async function WatchlistPage({
                                 id="watchlist-fichas"
                                 tabIndex={-1}
                                 aria-label={t('watchlist.page.overview.listTitle')}
-                                className="block scroll-mt-24 space-y-4 rounded-xl focus-visible:-outline-offset-2 xl:table-row-group xl:space-y-0 xl:rounded-none"
+                                className="block scroll-mt-24 space-y-3 rounded-xl focus-visible:-outline-offset-2 xl:table-row-group xl:space-y-0 xl:rounded-none"
                             >
                                 {displayStocks.map((baseStock, index) => streamEntry(baseStock, index, (stock) => (
-                                    <WatchlistEntry as="tr" symbol={stock.symbol} key={stock.symbol} className="grid grid-cols-2 gap-x-4 gap-y-3 max-xl:[&>td]:p-0 rounded-xl border border-gray-700/60 bg-gray-900/60 p-4 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0 xl:transition-colors xl:hover:bg-gray-800/30">
+                                    <WatchlistEntry as="tr" symbol={stock.symbol} key={stock.symbol} className="grid grid-cols-2 gap-x-3 gap-y-2 max-xl:[&>td]:p-0 rounded-xl border border-gray-700/60 bg-gray-900/60 p-3 sm:p-4 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:p-0 xl:transition-colors xl:hover:bg-gray-800/30">
                                         <TableCell className="col-span-2 block min-w-0 xl:col-span-1 xl:table-cell">
                                             <div className="flex min-w-0 items-center gap-3">
                                                 <CompanyLogo ticker={stock.quoteSymbol ?? stock.symbol} loading="lazy" name={stock.name} className="size-11 shrink-0 rounded-lg xl:size-10" />
@@ -918,9 +927,12 @@ export default async function WatchlistPage({
                                                             {stock.name.trim() ? stock.name : stock.symbol}
                                                         </Link>
                                                     </div>
-                                                    {(stock.priceKind === 'close' && stock.priceAsOf) || (stock.name.trim() && stock.name.trim() !== stock.symbol) || stock.exchange ? (
+                                                    {/* La fecha del cierre va una vez, junto al
+                                                        precio («Cierre <fecha> · fuente»); aquí
+                                                        solo símbolo y bolsa. */}
+                                                    {(stock.name.trim() && stock.name.trim() !== stock.symbol) || stock.exchange ? (
                                                     <p className="text-sm text-gray-400">
-                                                        {stock.priceKind === 'close' && stock.priceAsOf ? `${formatMarketDate(stock.priceAsOf)} | ` : null}{stock.name.trim() && stock.name.trim() !== stock.symbol ? stock.symbol : null}{stock.exchange ? `${stock.name.trim() && stock.name.trim() !== stock.symbol ? ' · ' : ''}${stock.exchange}` : null}
+                                                        {stock.name.trim() && stock.name.trim() !== stock.symbol ? stock.symbol : null}{stock.exchange ? `${stock.name.trim() && stock.name.trim() !== stock.symbol ? ' · ' : ''}${stock.exchange}` : null}
                                                     </p>
                                                     ) : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense><Suspense fallback={null}><PortfolioWeightBadge userId={userId} symbol={stock.symbol} /></Suspense>{notFoundBadge(stock)}
                                                     {monitorEl(data => {
@@ -974,7 +986,7 @@ export default async function WatchlistPage({
                                                 </details>
                                             </div>
                                         </TableCell>
-                                        <TableCell className="block font-mono text-xl font-semibold text-gray-100 xl:table-cell xl:text-right xl:text-lg">
+                                        <TableCell className="block min-w-0 font-mono text-lg font-semibold text-gray-100 xl:table-cell xl:text-right">
                                             <span className="block font-sans text-sm font-normal text-gray-400 xl:hidden">{t('watchlist.page.sort.price')}</span>
                                             {stock.price === null ? emptyCell(noQuoteReason(stock)) : (
                                                 <span title={[stock.priceSource, stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
@@ -993,7 +1005,7 @@ export default async function WatchlistPage({
                                                     provenance,
                                                     stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? `${t('research.headerQuote.previousClose')}: ${formatPriceCell(stock.previousClose, stock.currency)}` : null,
                                                 ].filter(Boolean);
-                                                return parts.length ? <div className="font-sans text-sm font-normal text-gray-400">{parts.join(' · ')}</div> : null;
+                                                return parts.length ? <div className="font-sans text-sm font-normal wrap-anywhere text-gray-400" title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
                                             })()}
                                             <ExtendedHoursLine symbol={stock.symbol} currency={stock.currency} />
                                         </TableCell>
