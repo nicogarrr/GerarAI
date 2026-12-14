@@ -8,6 +8,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import type { BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import type {
     BackendStatus,
+    ComponentFreshness,
     ComponentStatus,
     ServiceComponent,
     ServiceComponents,
@@ -26,6 +27,9 @@ const COMPONENT_ORDER: readonly ServiceComponent[] = [
     'storage',
     'pool',
     'queues',
+    'news',
+    'notifications',
+    'providers',
     'embeddings',
     'llm',
 ];
@@ -47,6 +51,9 @@ function componentLabel(
         storage: t('help.status.components.storage'),
         pool: t('help.status.components.pool'),
         queues: t('help.status.components.queues'),
+        news: t('help.status.components.news'),
+        notifications: t('help.status.components.notifications'),
+        providers: t('help.status.components.providers'),
         embeddings: t('help.status.components.embeddings'),
         llm: t('help.status.components.llm'),
     }[component];
@@ -82,6 +89,26 @@ function parseComponents(value: unknown): ServiceComponents | null {
     return components;
 }
 
+
+function parseFreshness(value: unknown): ComponentFreshness {
+    if (typeof value !== 'object' || value === null) return {};
+    const raw = value as Record<string, unknown>;
+    const freshness: ComponentFreshness = {};
+    for (const component of ['scheduler', 'news', 'notifications'] as const) {
+        const entry = raw[component];
+        if (typeof entry === 'object' && entry !== null) {
+            const lastRunAt = (entry as Record<string, unknown>).lastRunAt;
+            freshness[component] = {
+                lastRunAt:
+                    typeof lastRunAt === 'string' && !Number.isNaN(Date.parse(lastRunAt))
+                        ? lastRunAt
+                        : null,
+            };
+        }
+    }
+    return freshness;
+}
+
 /**
  * Estado público del servicio por componente: traduce la sonda a
  * lenguaje llano. Sin datos internos: solo operativo/degradado/caído/
@@ -99,10 +126,12 @@ function parseComponents(value: unknown): ServiceComponents | null {
 export default function ServiceStatus({
     initialStatus,
     initialComponents,
+    initialFreshness,
     initialHistory,
 }: {
     initialStatus?: BackendStatus;
     initialComponents?: ServiceComponents;
+    initialFreshness?: ComponentFreshness;
     initialHistory?: BackendStatusHistorySnapshot;
 }) {
     const t = useT();
@@ -120,6 +149,7 @@ export default function ServiceStatus({
     const [components, setComponents] = useState<ServiceComponents | null>(
         initialComponents ?? null,
     );
+    const [freshness, setFreshness] = useState<ComponentFreshness>(initialFreshness ?? {});
 
     useEffect(() => {
         let cancelled = false;
@@ -128,26 +158,31 @@ export default function ServiceStatus({
                 const body = await res.json().catch(() => null) as {
                     status?: unknown;
                     components?: unknown;
+                    freshness?: unknown;
                 } | null;
                 if (cancelled) return;
                 if (body?.status === 'ok' || body?.status === 'degraded' || body?.status === 'down') {
                     setStatus(body.status);
                     setComponents(parseComponents(body.components));
+                    setFreshness(parseFreshness(body.freshness));
                 } else if (res.status >= 500) {
                     // La propia sonda responde 5xx sin contrato: el
                     // servicio no está operativo, digan lo que digan
                     // los datos anteriores.
                     setStatus('down');
                     setComponents(null);
+                    setFreshness({});
                 } else {
                     setStatus('unknown');
                     setComponents(null);
+                    setFreshness({});
                 }
             })
             .catch(() => {
                 if (!cancelled) {
                     setStatus('unknown');
                     setComponents(null);
+                    setFreshness({});
                 }
             });
         return () => { cancelled = true; };
@@ -184,12 +219,24 @@ export default function ServiceStatus({
                         {t('help.status.componentsTitle')}
                     </h2>
                     <ul className="mt-3 divide-y divide-gray-700/50">
-                        {COMPONENT_ORDER.map((component) => (
+                        {COMPONENT_ORDER.map((component) => {
+                            const lastRunAt =
+                                component === 'scheduler' || component === 'news' || component === 'notifications'
+                                    ? freshness[component]?.lastRunAt
+                                    : null;
+                            return (
                             <li
                                 key={component}
                                 className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
                             >
-                                <span className="text-gray-200">{componentLabel(t, component)}</span>
+                                <span className="text-gray-200">
+                                    {componentLabel(t, component)}
+                                    {lastRunAt ? (
+                                        <span className="block text-xs text-gray-500">
+                                            {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
+                                        </span>
+                                    ) : null}
+                                </span>
                                 <span className="flex items-center gap-2 text-gray-400">
                                     <span
                                         aria-hidden="true"
@@ -198,7 +245,8 @@ export default function ServiceStatus({
                                     {componentStateLabel(t, components[component])}
                                 </span>
                             </li>
-                        ))}
+                            );
+                        })}
                     </ul>
                 </>
             ) : null}
@@ -220,7 +268,8 @@ export default function ServiceStatus({
                                 <span className="text-gray-200">{componentStateLabel(t, transition.status)}</span>
                                 <span>{t('help.status.transitionSince', { when: formatWhen(transition.at) })}</span>
                             </li>
-                        ))}
+                            );
+                        })}
                     </ul>
                 </div>
             ) : null}

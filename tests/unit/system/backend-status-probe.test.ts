@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { resetBackendStatusHistoryForTests } from '@/lib/system/backend-status-history';
+import { getBackendStatusProbe } from '@/lib/system/backend-status-probe';
+import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
+
+/**
+ * /estado fiel a fallos (14-dic-2026): la pagina decia «Operativo: todo
+ * responde» con tareas programadas «Sin comprobar», IA operativa con la
+ * cuota del Cerebro agotada, noticias paradas desde el 12-dic,
+ * notificaciones desde el 11-dic y proveedores con limites. El agregado
+ * solo puede decir ok si TODOS los componentes constan ok.
+ */
+
+const FRESH = '2026-12-14T19:00:00+00:00';
+
+function health(overrides: Record<string, unknown> = {}) {
+    return {
+        status: 'ok',
+        database: 'ok',
+        schema: [],
+        scheduler: { enabled: false, running: true, external: true, last_run_at: FRESH },
+        freshness: {
+            scheduler: { state: 'ok', last_run_at: FRESH },
+            news: { state: 'ok', last_run_at: FRESH },
+            notifications: { state: 'ok', last_run_at: FRESH },
+        },
+        providers: { state: 'ok' },
+        version: 'main-abc1234',
+        ...overrides,
+    };
+}
+
+function readiness(overrides: Record<string, string> = {}) {
+    return {
+        status: 'ready',
+        checks: {
+            database: 'ok',
+            redis: 'ok',
+            qdrant: 'ok',
+            object_storage: 'ok',
+            pool: 'ok',
+            queues: 'ok',
+            embeddings: 'ok',
+            scheduler: 'ok',
+            llm: 'ok',
+            ...overrides,
+        },
+    };
+}
+
+function mockBackend(healthBody: unknown, readinessBody: unknown, readinessStatus = 200) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+        status: String(url).endsWith('/health/ready') ? readinessStatus : 200,
+        json: async () => (String(url).endsWith('/health/ready') ? readinessBody : healthBody),
+    })));
+}
+
+beforeEach(() => {
+    resetPublicProbeCacheForTests();
+    resetBackendStatusHistoryForTests();
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+describe('sonda de estado publico', () => {
+    it('ok solo cuando todo consta ok, con frescura propagada', async () => {
+        mockBackend(health(), readiness());
+        const { status, body } = await getBackendStatusProbe();
+        expect(status).toBe(200);
+        expect(body.status).toBe('ok');
+        expect(body.freshness).toEqual({
+            scheduler: { lastRunAt: FRESH },
+            news: { lastRunAt: FRESH },
+            notifications: { lastRunAt: FRESH },
+        });
+    });
+
+    it('tareas sin comprobar degradan el agregado (no «todo responde»)', async () => {
+        mockBackend(
+            health({
+                scheduler: { enabled: false, running: null, external: true },
+                freshness: {
+                    scheduler: { state: 'unknown', last_run_at: null },
+                    news: { state: 'ok', last_run_at: FRESH },
+                    notifications: { state: 'ok', last_run_at: FRESH },
+                },
+            }),
+            readiness({ scheduler: 'error:heartbeat_missing_queue_watchdog' }),
+        );
+        const { body } = await getBackendStatusProbe();
+        expect(body.status).toBe('degraded');
+        expect((body.components as Record<string, string>).scheduler).toBe('degraded');
+    });
+
+    it('cuota IA agotada degrada la IA aunque la config sea perfecta', async () => {
+        mockBackend(health(), readiness({ llm: 'degraded:quota' }));
+        const { status, body } = await getBackendStatusProbe();
+        expect(status).toBe(200);
+        expect(body.status).toBe('degraded');
+        expect((body.components as Record<string, string>).llm).toBe('degraded');
+    });
+
+    it('noticias viejas y notificaciones sin latido degradan con su fecha', async () => {
+        mockBackend(
+            health({
+                freshness: {
+                    scheduler: { state: 'ok', last_run_at: FRESH },
+                    news: { state: 'stale', last_run_at: '2026-12-12T10:00:00+00:00' },
+                    notifications: { state: 'unknown', last_run_at: null },
+                },
+            }),
+            readiness(),
+        );
+        const { body } = await getBackendStatusProbe();
+        expect(body.status).toBe('degraded');
+        const components = body.components as Record<string, string>;
+        expect(components.news).toBe('degraded');
+        expect(components.notifications).toBe('unknown');
+        expect((body.freshness as Record<string, { lastRunAt: string | null }>).news.lastRunAt)
+            .toBe('2026-12-12T10:00:00+00:00');
+    });
+
+    it('proveedores con limites degradan; sin senal tambien', async () => {
+        mockBackend(health({ providers: { state: 'degraded' } }), readiness());
+        let { body } = await getBackendStatusProbe();
+        expect(body.status).toBe('degraded');
+        expect((body.components as Record<string, string>).providers).toBe('degraded');
+
+        resetPublicProbeCacheForTests();
+        mockBackend(health({ providers: { state: 'unknown' } }), readiness());
+        ({ body } = await getBackendStatusProbe());
+        expect(body.status).toBe('degraded');
+        expect((body.components as Record<string, string>).providers).toBe('unknown');
+    });
+
+    it('backend anterior sin frescura no sale operativo por omision', async () => {
+        const legacy = health();
+        delete (legacy as Record<string, unknown>).freshness;
+        delete (legacy as Record<string, unknown>).providers;
+        mockBackend(legacy, readiness());
+        const { body } = await getBackendStatusProbe();
+        expect(body.status).toBe('degraded');
+    });
+});

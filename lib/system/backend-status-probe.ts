@@ -24,9 +24,14 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  * Contrato público (sin sesión y sin datos internos: solo estados):
  * - `status`: ok | degraded | down (down = HTTP 503 para monitores).
  * - `components`: web, engine, database, schema, scheduler, redis, search, storage, pool,
- *   queues, embeddings, llm -> ok | degraded | down | unknown.
+ *   queues, news, notifications, providers, embeddings, llm -> ok | degraded | down | unknown.
  *   `unknown` es honesto: si el motor no responde no se afirma que
- *   Redis esté caído ni que esté sano, no se sabe.
+ *   Redis esté caído ni que esté sano, no se sabe. Noticias, notificaciones
+ *   y proveedores salen de /api/health (latidos del planificador y frenos
+ *   de proveedor): ingesta parada o proveedor con limites degrada, y sin
+ *   latido consta `unknown`, nunca operativo.
+ * - `freshness`: ultima ejecucion (ISO) de scheduler/noticias/notificaciones
+ *   cuando consta; la pagina la pinta en hora de Madrid.
  * - `version` (`main-<sha>`, lista blanca) y `reason` cuando no es ok.
  * - `statement_timeout_ms` efectivo si es plausible (ver A15 abajo).
  *
@@ -49,6 +54,9 @@ export const SERVICE_COMPONENTS = [
   'storage',
   'pool',
   'queues',
+  'news',
+  'notifications',
+  'providers',
   'embeddings',
   'llm',
 ] as const;
@@ -58,7 +66,13 @@ export type ServiceComponents = Record<ServiceComponent, ComponentStatus>;
 export type ServiceStatus = {
   status: BackendStatus;
   components: ServiceComponents;
+  freshness: ComponentFreshness;
 };
+
+/** Ultima ejecucion constatada por componente con cadencia (ISO o null). */
+export type ComponentFreshness = Partial<
+  Record<'scheduler' | 'news' | 'notifications', { lastRunAt: string | null }>
+>;
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 const PROBE_TIMEOUT_MS = 3_000;
@@ -68,6 +82,8 @@ type BackendHealth = {
   database?: unknown;
   schema?: unknown;
   scheduler?: unknown;
+  freshness?: unknown;
+  providers?: unknown;
   version?: unknown;
   statement_timeout_ms?: unknown;
 };
@@ -146,6 +162,9 @@ function baseComponents(engine: ComponentStatus): ServiceComponents {
     storage: 'unknown',
     pool: 'unknown',
     queues: 'unknown',
+    news: 'unknown',
+    notifications: 'unknown',
+    providers: 'unknown',
     embeddings: 'unknown',
     llm: 'unknown',
   };
@@ -191,6 +210,50 @@ function readinessComponents(
   return { components, failing };
 }
 
+
+const FRESHNESS_COMPONENTS = ['scheduler', 'news', 'notifications'] as const;
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * Frescura declarada por /api/health: estado por componente con cadencia y
+ * su ultima ejecucion. Solo se propaga una fecha ISO valida; cualquier otra
+ * cosa del backend no sale por la sonda publica.
+ */
+function freshnessOf(data: BackendHealth): {
+  states: Partial<Record<(typeof FRESHNESS_COMPONENTS)[number], ComponentStatus>>;
+  freshness: ComponentFreshness;
+} {
+  const raw =
+    typeof data.freshness === 'object' && data.freshness !== null
+      ? (data.freshness as Record<string, unknown>)
+      : {};
+  const states: Partial<Record<(typeof FRESHNESS_COMPONENTS)[number], ComponentStatus>> = {};
+  const freshness: ComponentFreshness = {};
+  for (const component of FRESHNESS_COMPONENTS) {
+    const entry =
+      typeof raw[component] === 'object' && raw[component] !== null
+        ? (raw[component] as Record<string, unknown>)
+        : {};
+    states[component] =
+      entry.state === 'ok' ? 'ok' : entry.state === 'stale' ? 'degraded' : 'unknown';
+    freshness[component] = {
+      lastRunAt: isIsoDate(entry.last_run_at) ? entry.last_run_at : null,
+    };
+  }
+  return { states, freshness };
+}
+
+function providersOf(data: BackendHealth): ComponentStatus {
+  const raw =
+    typeof data.providers === 'object' && data.providers !== null
+      ? (data.providers as Record<string, unknown>)
+      : {};
+  return raw.state === 'ok' ? 'ok' : raw.state === 'degraded' ? 'degraded' : 'unknown';
+}
+
 async function probeBackendOnce(): Promise<PublicProbeResult> {
   const [health, readiness] = await Promise.all([
     fetchJson('/api/health'),
@@ -218,10 +281,15 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
     };
   }
 
+  const { states: freshnessStates, freshness } = freshnessOf(backend);
+  const freshnessField = { freshness };
   const components: ServiceComponents = {
     ...baseComponents(backend.status === 'ok' ? 'ok' : 'degraded'),
     ...(ready?.components ?? {}),
   };
+  components.news = freshnessStates.news ?? 'unknown';
+  components.notifications = freshnessStates.notifications ?? 'unknown';
+  components.providers = providersOf(backend);
   // Health sí observa la BD (SELECT 1) y el esquema aunque readiness falle.
   if (backend.database === 'ok' && components.database === 'unknown') {
     components.database = 'ok';
@@ -239,7 +307,11 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   const scheduler = schedulerOf(backend);
   if (components.scheduler === 'unknown') {
     components.scheduler =
-      scheduler.running === true ? 'ok' : schedulerStopped(backend) ? 'down' : 'unknown';
+      scheduler.running === true || freshnessStates.scheduler === 'ok'
+        ? 'ok'
+        : schedulerStopped(backend) || freshnessStates.scheduler === 'degraded'
+          ? 'down'
+          : 'unknown';
   } else if (schedulerStopped(backend)) {
     components.scheduler = 'down';
   }
@@ -255,6 +327,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...ceiling,
         reason: ready.failing ?? 'readiness',
         components,
+        ...freshnessField,
       },
     };
   }
@@ -268,6 +341,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...ceiling,
         reason: degradedReason(backend),
         components,
+        ...freshnessField,
       },
     };
   }
@@ -281,6 +355,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...ceiling,
         reason: 'scheduler',
         components,
+        ...freshnessField,
       },
     };
   }
@@ -296,6 +371,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...ceiling,
         reason: 'readiness',
         components,
+        ...freshnessField,
       },
     };
   }
@@ -308,6 +384,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...ceiling,
         reason: ready.failing,
         components,
+        ...freshnessField,
       },
     };
   }
@@ -324,13 +401,14 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...ceiling,
         reason: unchecked,
         components,
+        ...freshnessField,
       },
     };
   }
 
   return {
     status: 200,
-    body: { status: 'ok', ...versionField, ...ceiling, components },
+    body: { status: 'ok', ...versionField, ...ceiling, components, ...freshnessField },
   };
 }
 
@@ -367,7 +445,23 @@ function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
       components[component] = value;
     }
   }
-  return { status, components };
+  const rawFreshness =
+    typeof body.freshness === 'object' && body.freshness !== null
+      ? (body.freshness as Record<string, unknown>)
+      : {};
+  const freshness: ComponentFreshness = {};
+  for (const component of FRESHNESS_COMPONENTS) {
+    const entry =
+      typeof rawFreshness[component] === 'object' && rawFreshness[component] !== null
+        ? (rawFreshness[component] as Record<string, unknown>)
+        : null;
+    if (entry) {
+      freshness[component] = {
+        lastRunAt: isIsoDate(entry.lastRunAt) ? entry.lastRunAt : null,
+      };
+    }
+  }
+  return { status, components, freshness };
 }
 
 /**
