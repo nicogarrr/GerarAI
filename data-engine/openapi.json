@@ -25017,6 +25017,16 @@
             "title": "Initial Capital",
             "type": "integer"
           },
+          "montecarlo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WealthMontecarloOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "monthly_contribution": {
             "anyOf": [
               {
@@ -31935,6 +31945,115 @@
           "pts"
         ],
         "title": "WatchlistValuationRankSpreadOut",
+        "type": "object"
+      },
+      "WealthMontecarloOut": {
+        "properties": {
+          "assumptions": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Assumptions",
+            "type": "object"
+          },
+          "contributed": {
+            "title": "Contributed",
+            "type": "number"
+          },
+          "expected_shortfall_today_money": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Shortfall Today Money"
+          },
+          "goal_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Probability"
+          },
+          "goal_today_money": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Today Money"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "paths": {
+            "title": "Paths",
+            "type": "integer"
+          },
+          "required_monthly_for_goal_p50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Monthly For Goal P50"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "terminal_nominal": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Terminal Nominal",
+            "type": "object"
+          },
+          "terminal_today_money": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Terminal Today Money",
+            "type": "object"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "years": {
+            "title": "Years",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method",
+          "paths",
+          "seed",
+          "years",
+          "assumptions",
+          "contributed",
+          "terminal_nominal",
+          "terminal_today_money",
+          "warnings"
+        ],
+        "title": "WealthMontecarloOut",
         "type": "object"
       },
       "WhatIfDividendOut": {
@@ -105279,6 +105398,36 @@
               "minimum": -0.99,
               "title": "Inflation",
               "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "volatility",
+            "required": false,
+            "schema": {
+              "default": 0.15,
+              "maximum": 2,
+              "minimum": 0,
+              "title": "Volatility",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "goal",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Goal"
             }
           },
           {
