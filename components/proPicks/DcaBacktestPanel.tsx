@@ -192,7 +192,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                 </div>
                 {/* Una indicación donde se decide: experimental visible;
                     la fórmula, tras la (i) del título. */}
-                <p role="note" className="mb-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                <p role="note" className="mb-2 rounded border border-gray-600/30 bg-gray-500/10 px-3 py-2 text-xs text-gray-200">
                     {t('propicks.dcaBacktest.experimental')}
                 </p>
             </div>
