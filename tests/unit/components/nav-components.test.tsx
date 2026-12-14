@@ -32,7 +32,7 @@ describe('NavItems', () => {
     it('renderiza todos los destinos del menú como enlaces', () => {
         render(<NavItems />);
         // Biblioteca fuera del menú por decisión de Nicolás (2026-12-12).
-        for (const label of ['Inicio', 'Cartera', 'Research', 'Descubrir', 'Watchlist']) {
+        for (const label of ['Inicio', 'Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Watchlist']) {
             expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
         }
     });
@@ -51,11 +51,11 @@ describe('NavItems', () => {
             ['Mi cuenta demo', '/paper-trading'],
             ['Noticias', '/research/news'],
             ['Cómo acertamos', '/track-record'],
-            ['Panorama de mercado', '/mercados'],
+            ['Mercados', '/mercados'],
             ['Inversores', '/inversores'],
             ['13F', '/ownership'],
             ['Aprender', '/inversores/aprender'],
-            ['Estrategias', '/propicks/estrategias'],
+            ['Estrategia', '/propicks/estrategias'],
             ['Oportunidades DCA', '/dca'],
             ['Temas', '/temas'],
             ['Cuellos de botella', '/cuellos'],
@@ -70,8 +70,8 @@ describe('NavItems', () => {
     it('en una página hija solo se marca el hijo; el hub queda como rama sin aria-current', () => {
         mocks.pathname.mockReturnValue('/mercados');
         render(<NavItems />);
-        expect(screen.getByRole('link', { name: 'Panorama de mercado' })).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByRole('link', { name: 'Descubrir' })).not.toHaveAttribute('aria-current');
+        expect(screen.getByRole('link', { name: 'Mercados' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', { name: 'Explorar' })).not.toHaveAttribute('aria-current');
     });
     it('la página actual lleva aria-current="page"; las demás no llevan aria-current', () => {
         mocks.pathname.mockReturnValue('/portfolio');
@@ -82,7 +82,7 @@ describe('NavItems', () => {
     it('una sección hija activa marca la rama sin aria-current de página en el padre', () => {
         mocks.pathname.mockReturnValue('/research/MSFT');
         render(<NavItems />);
-        const research = screen.getByRole('link', { name: 'Research' });
+        const research = screen.getByRole('link', { name: 'Investigación' });
         // /research/MSFT cuelga de /research: activo pero no exacto → aria-current="true"
         expect(research.getAttribute('aria-current')).toMatch(/^(page|true)$/);
     });
@@ -147,13 +147,13 @@ describe('BottomNav', () => {
     it('en una página hija del menú se enciende su hub inferior', () => {
         mocks.pathname.mockReturnValue('/mercados');
         render(<BottomNav />);
-        expect(screen.getByRole('link', { name: 'Descubrir' })).toHaveAttribute('aria-current', 'true');
+        expect(screen.getByRole('link', { name: 'Explorar' })).toHaveAttribute('aria-current', 'true');
         expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current');
     });
     it('la pestaña activa lleva aria-current', () => {
         mocks.pathname.mockReturnValue('/discover');
         render(<BottomNav />);
-        expect(screen.getByRole('link', { name: 'Descubrir' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', { name: 'Explorar' })).toHaveAttribute('aria-current', 'page');
         expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current');
     });
 });
