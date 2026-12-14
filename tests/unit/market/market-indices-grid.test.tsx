@@ -103,7 +103,7 @@ describe('MarketIndicesGrid', () => {
         expect(fechas[0]).toHaveTextContent('24 nov');
         expect(fechas[0].className).toContain('text-gray-500');
         expect(fechas[1]).toHaveTextContent('23 nov');
-        expect(fechas[1].className).toContain('text-amber-200');
+        expect(fechas[1].className).toContain('text-gray-300');
         expect(screen.queryByText(/Sesión de referencia/)).not.toBeInTheDocument();
     });
 
@@ -154,7 +154,7 @@ describe('MarketIndicesGrid', () => {
         // Cada dato con su fecha: NDX 11 dic en ámbar (otra sesión), BTC 12 dic en gris.
         const fechas = screen.getAllByTestId('market-row-freshness');
         expect(fechas[0]).toHaveTextContent('11 dic');
-        expect(fechas[0].className).toContain('text-amber-200');
+        expect(fechas[0].className).toContain('text-gray-300');
         expect(fechas[1]).toHaveTextContent('12 dic');
         expect(fechas[1].className).toContain('text-gray-500');
         expect(screen.queryByText(/Actualizado|Sesión|vela diaria/)).not.toBeInTheDocument();
