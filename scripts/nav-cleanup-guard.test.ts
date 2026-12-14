@@ -189,6 +189,8 @@ test('lateral y cajón comparten el árbol completo, sin segunda barra ni destin
 
 test('/discover se deriva del catálogo: sin lista de tarjetas paralela', () => {
     const page = readFileSync('app/(root)/discover/page.tsx', 'utf8');
-    assert.match(page, /flattenNavItems/);
+    assert.match(page, /HubChildren/);
     assert.ok(!page.includes("href:'/"), 'sin tools hardcodeados en /discover');
+    const hubChildren = readFileSync('components/layout/HubChildren.tsx', 'utf8');
+    assert.match(hubChildren, /NAV_SECTIONS/, 'las tarjetas salen del árbol del menú, sin lista paralela');
 });
