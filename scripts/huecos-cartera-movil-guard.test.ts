@@ -38,9 +38,14 @@ describe('downsampleNav: serie acotada sin inventar puntos', () => {
 describe('pestañas móviles: el scroll no recentra la activa', () => {
     const tabs = readFileSync('components/ui/tabs.tsx', 'utf8');
 
-    it('el listener de scroll solo actualiza el indicio de más contenido', () => {
-        assert.ok(tabs.includes('el.addEventListener("scroll", updateMoreRight'));
-        assert.ok(!tabs.includes('el.addEventListener("scroll", scrollActiveIntoView'));
+    it('sin listener de scroll que recentre ni gutter que tape texto', () => {
+        assert.ok(!tabs.includes('addEventListener("scroll"'));
+        assert.ok(!tabs.includes('ChevronRight'));
+        assert.ok(!tabs.includes('snap-x'));
+        assert.ok(!tabs.includes('snap-start'));
+        // En móvil cada pestaña conserva su ancho de etiqueta (flex-none);
+        // flex-1 con base 0 las comprimía hasta solapar el texto.
+        assert.ok(tabs.includes('flex-none shrink-0'));
     });
 
     it('la activa se trae a la vista al montar/cambiar, no al desplazar', () => {
@@ -65,5 +70,18 @@ describe('gráfico NAV de Cartera usa la serie acotada', () => {
         assert.ok(tabs.includes('downsampleNav(points).map'));
         const chart = readFileSync('components/portfolio/PortfolioNavChart.tsx', 'utf8');
         assert.ok(chart.includes('key={`${point.date}-${index}`}'));
+    });
+
+    it('la carga del gráfico tiene plazo y reintento, no esqueleto eterno', () => {
+        const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
+        assert.ok(tabs.includes('fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavChartLoading />} />}'));
+        // Sin el hook duplicado que desplazaba un contenedor no desplazable.
+        assert.ok(!tabs.includes('useActiveTabVisible'));
+    });
+
+    it('Inicio declara el denominador del recorte de posiciones', () => {
+        const home = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
+        assert.ok(home.includes("t('home.portfolio.shownScope'"));
+        assert.ok(home.includes('total: portfolioSummary.holdings.length'));
     });
 });
