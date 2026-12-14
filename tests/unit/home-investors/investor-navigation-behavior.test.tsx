@@ -1,7 +1,7 @@
 import {fireEvent,render,screen} from '@testing-library/react';
 import {expect,it,vi} from 'vitest';
 const m=vi.hoisted(()=>({path:'/inversores',push:vi.fn()}));
-vi.mock('next/navigation',()=>({useRouter:()=>({push:m.push}),usePathname:()=>m.path}));
+vi.mock('next/navigation',()=>({useRouter:()=>({push:m.push}),usePathname:()=>m.path,useSearchParams:()=>new URLSearchParams()}));
 import {InvestorSelector} from '@/app/(root)/inversores/_components/InvestorSelector';
 import {InvestorViewSelector} from '@/app/(root)/inversores/_components/InvestorViewSelector';
 import NavItems from '@/components/NavItems';
