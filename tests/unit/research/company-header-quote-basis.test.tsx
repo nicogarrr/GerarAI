@@ -89,6 +89,7 @@ it('keeps the dated daily DB change only for the corresponding regular close', a
 });
 
 it.each([
+    { timestamp: Date.parse('2026-12-15T16:00:00Z') / 1000, fetched_at: Date.parse('2026-12-15T16:00:03Z') / 1000 },
     { listing_symbol: 'MSFT.L' }, { currency: 'EUR' }, { close_change_percent: NaN }, { close_change: 11.72 },
     { close_change_date: '2026-12-11' }, { close_change_previous_date: '2026-12-14' }, { close_change_previous_date: '2026-02-31' },
 ])('suppresses unrelated or contradictory daily closes: %j', async fields => {
