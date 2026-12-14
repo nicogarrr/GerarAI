@@ -87,9 +87,10 @@ export default async function AlertsPage() {
                 )}
                 defaultAlertType={horizonDefaults(horizon).alertType}
             />
-            {/* Alertas combinadas y por cruce de medias: solo con el flag
-                del servidor activado (apagado por defecto, sin panel). */}
-            {process.env.ALERTAS_COMBINADAS_ENABLED === 'true' ? <CombinedAlertPanel /> : null}
+            {/* Alertas combinadas y por cruce de medias: encendidas por
+                defecto como el motor (compose ALERTAS_COMBINADAS_ENABLED);
+                apagado de emergencia con =false/0/off en el servidor. */}
+            {['false', '0', 'off'].includes((process.env.ALERTAS_COMBINADAS_ENABLED ?? '').trim().toLowerCase()) ? null : <CombinedAlertPanel />}
         </main>
     );
 }
