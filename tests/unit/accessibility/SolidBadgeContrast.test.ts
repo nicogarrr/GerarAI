@@ -17,6 +17,9 @@ const ROOTS = ['components', 'app'];
 const TSX: string[] = [];
 function walk(dir: string) {
     for (const entry of readdirSync(dir)) {
+        // liquid-glass es código verbatim del registro (MIT): sus ejemplos
+        // en comentarios no se renderizan (mismo criterio que a16).
+        if (entry === 'liquid-glass') continue;
         const p = join(dir, entry);
         if (statSync(p).isDirectory()) walk(p);
         else if (p.endsWith('.tsx')) TSX.push(p);
@@ -29,7 +32,7 @@ for (const root of ROOTS) walk(root);
 // Chequeos simples (includes + regex acotada): una sola regex con
 // cuantificadores perezosos anidados sufría backtracking catastrófico.
 const BRIGHT_SOLID =
-    /(?:^|\s)(?:bg|from|via|to)-(?:green|teal|yellow|amber|orange|emerald|lime|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|red)-(?:300|400|500)(?![\d/])/;
+    /(?:^|\s)(?:hover:)?(?:bg|from|via|to)-(?:green|teal|yellow|amber|orange|emerald|lime|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|red)-(?:300|400|500)(?![\d/])/;
 
 describe('insignias sólidas: tinta con contraste AA', () => {
     it('ningún texto blanco sobre fondo sólido claro (300-500) en componentes ni páginas', () => {
@@ -53,7 +56,9 @@ describe('insignias sólidas: tinta con contraste AA', () => {
         const grade = src.match(/const getGradeColor[\s\S]*?\};/);
         expect(grade).not.toBeNull();
         expect(grade![0]).not.toContain('text-white');
-        for (const bg of ['bg-green-500', 'bg-teal-500', 'bg-yellow-500']) {
+        // A/B sobre verde/teal y el resto sobre gray-500 del tema (#a1a1aa,
+        // no el de Tailwind): tinta gray-900 en los tres, AA en todos.
+        for (const bg of ['bg-green-500', 'bg-teal-500', 'bg-gray-500']) {
             expect(grade![0]).toContain(`${bg} text-gray-900`);
         }
     });
