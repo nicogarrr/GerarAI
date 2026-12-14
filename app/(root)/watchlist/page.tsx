@@ -606,7 +606,7 @@ export default async function WatchlistPage({
     // sola vez por celda para el lector de pantalla; nunca se rellena con
     // una cifra inferida sin etiquetar (la cap derivada sí se etiqueta).
     const emptyCell = (reason?: string | null): ReactNode => (
-        <span className="text-gray-600" title={reason ?? undefined}>
+        <span className="text-gray-500" title={reason ?? undefined}>
             <span aria-hidden="true">—</span>
             <span className="sr-only">{reason ? `${NA}: ${reason}` : NA}</span>
         </span>
@@ -906,7 +906,7 @@ export default async function WatchlistPage({
                                                             {t('watchlist.page.overview.high52')}
                                                         </Badge>
                                                     ) : tag.kind === 'earnings-soon' ? (
-                                                        <Badge key={tag.kind} variant="outline" className="ml-1 border-purple-400/60 px-2.5 py-1 text-sm font-normal text-purple-200" title={monitor?.next_earnings_date ? formatMarketDate(monitor.next_earnings_date) : undefined}>
+                                                        <Badge key={tag.kind} variant="outline" className="ml-1 border-purple-800/60 px-2.5 py-1 text-sm font-normal text-purple-300/90" title={monitor?.next_earnings_date ? formatMarketDate(monitor.next_earnings_date) : undefined}>
                                                             {tag.days === 0 ? t('watchlist.page.overview.earningsToday') : tag.days === 1 ? t('watchlist.page.overview.earningsTomorrow') : t('watchlist.page.overview.earningsInDays', { days: tag.days })}
                                                         </Badge>
                                                     ) : null)}</>;
