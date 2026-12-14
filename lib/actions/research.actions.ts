@@ -514,6 +514,18 @@ export type ResearchMoatCategory = {
 };
 
 export type ResearchMoat = {
+  inferred_context?: {
+    provenance: string;
+    note_es: string;
+    fiscal_year: number | null;
+    revenue: { value: number; unit: string; fiscal_year: number } | null;
+    is_megacap_by_revenue: boolean;
+    operating_margin: number | null;
+    net_margin: number | null;
+    roe: number | null;
+    signals: Array<{ key: string; label_es: string; provenance: string }>;
+    tam: { status: string; value: number | null; lower_bound: number | null; lower_bound_basis_es: string; provenance: string };
+  } | null;
   qualitative_checklist?: Array<{ id: string; question: string; status: string; excerpts: Array<{ quote: string; source_url: string; source_title: string; relation: string; published_at: string | null }> }>; 
   ticker: string;
   status: string;
