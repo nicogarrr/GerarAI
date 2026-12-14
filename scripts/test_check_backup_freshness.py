@@ -24,7 +24,8 @@ class FreshnessTests(unittest.TestCase):
         self.mongo = self.root / 'mongo'
         self.garage = self.root / 'garage'
         self.qdrant = self.root / 'qdrant'
-        for d in (self.pg, self.mongo, self.garage, self.qdrant):
+        self.drills = self.root / 'drills'
+        for d in (self.pg, self.mongo, self.garage, self.qdrant, self.drills):
             d.mkdir()
 
     def _touch(self, path: Path, age_hours: float):
@@ -37,7 +38,8 @@ class FreshnessTests(unittest.TestCase):
     def run_case(self, **env_over):
         env = dict(os.environ,
                    PG_DIR=str(self.pg), MONGO_DIR=str(self.mongo),
-                   GARAGE_DIR=str(self.garage), QDRANT_DIR=str(self.qdrant))
+                   GARAGE_DIR=str(self.garage), QDRANT_DIR=str(self.qdrant),
+                   RESTORE_DRILL_DIR=str(self.drills))
         env.update(env_over)
         return subprocess.run(['bash', str(SCRIPT)], env=env,
                               capture_output=True, text=True)
@@ -47,6 +49,8 @@ class FreshnessTests(unittest.TestCase):
         self._touch(self.mongo / 'mongo-20261118-040000.archive.gz.age', 4)
         self._touch(self.garage / 'garage-20261118.tar.gz', 3)
         self._touch(self.qdrant / 'knowledge_rag_v2-20261118.snapshot', 2)
+        for pilar in ('mongo', 'garage', 'qdrant'):
+            self._touch(self.drills / f'{pilar}-restore-20261118.verified', 24)
 
     def test_todo_fresco_es_ok(self):
         self._fresh_set()
@@ -154,12 +158,34 @@ class FreshnessTests(unittest.TestCase):
         # El chequeo no crea, borra ni modifica nada.
         self._fresh_set()
         antes = {p: (p.stat().st_mtime_ns, p.read_bytes()) for d in
-                 (self.pg, self.mongo, self.garage, self.qdrant) for p in d.iterdir()}
+                 (self.pg, self.mongo, self.garage, self.qdrant, self.drills) for p in d.iterdir()}
         r = self.run_case()
         self.assertEqual(r.returncode, 0)
         despues = {p: (p.stat().st_mtime_ns, p.read_bytes()) for d in
-                   (self.pg, self.mongo, self.garage, self.qdrant) for p in d.iterdir()}
+                   (self.pg, self.mongo, self.garage, self.qdrant, self.drills) for p in d.iterdir()}
         self.assertEqual(antes, despues)
+
+    def test_drill_de_restauracion_viejo_alerta(self):
+        # Artefacto fresco no basta: sin drill trimestral verificado de
+        # mongo, la restauracion es una esperanza, no una prueba.
+        self._fresh_set()
+        self._touch(self.drills / 'mongo-restore-20261118.verified', 24 * 100)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('ALERTA restore-mongo', r.stdout)
+        self.assertIn('OK mongo:', r.stdout)
+
+    def test_drill_sin_configurar_alerta_y_off_explicito_no(self):
+        self._fresh_set()
+        env = dict(os.environ, PG_DIR=str(self.pg), MONGO_DIR=str(self.mongo),
+                   GARAGE_DIR=str(self.garage), QDRANT_DIR=str(self.qdrant))
+        env.pop('RESTORE_DRILL_DIR', None)
+        r = subprocess.run(['bash', str(SCRIPT)], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('ALERTA restore-drill', r.stdout)
+        r = self.run_case(RESTORE_DRILL_CHECK='off')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('RESTORE_DRILL_CHECK=off', r.stdout)
 
 
 if __name__ == '__main__':
