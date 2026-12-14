@@ -20,7 +20,8 @@
     "macro": "Macro & 8-K",
     "resultados": "Earnings",
     "dividendos": "Dividends",
-    "ipos": "IPOs"
+    "ipos": "IPOs",
+    "accionesCorporativas": "Corporate actions"
   },
   "catalysts": {
     "offlineFeature": "Catalyst calendar",
