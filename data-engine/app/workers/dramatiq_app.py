@@ -6592,6 +6592,7 @@ def sync_paper_dividends(tenant_id: int | None = None, user_id: str | None = Non
 
 # Actores en módulos propios (cola «knowledge», foto diaria de la señal y
 # «Nuestro acierto»): se registran al importarlos aquí.
+import app.workers.decision_ledger_actors  # noqa: E402,F401
 import app.workers.knowledge_rag_actors  # noqa: E402,F401
 import app.workers.recommendation_history_actors  # noqa: E402,F401
 import app.workers.strategy_lab_actors  # noqa: E402,F401
