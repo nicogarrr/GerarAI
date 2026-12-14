@@ -919,7 +919,7 @@ export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
 function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar, initialLayout, news }: PersonalizedOverviewProps) {
     const t = useT();
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
-    const { formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice } = useFormat();
+    const { formatDate, formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice } = useFormat();
     // Primera página sin N/D: hueco discreto, detalle en Cartera.
     const NA = '—';
     const locale = useLocale();
@@ -1056,7 +1056,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
      *  mismo hecho entregado por dos reglas se pinta una sola vez. */
     const publishableTriggered = dedupeTriggeredAlerts(triggeredAlerts.filter(alertCardIsPublishable));
 
-    const portfolioIsEmpty = !portfolioLoading && !portfolioError && !(portfolioSummary && portfolioSummary.holdings.length > 0);
+    // Sin posiciones pero con caja/deuda el total existe y Cartera lo
+    // muestra: Inicio no puede decir «vacía» y esconder esa cifra.
+    const portfolioHasValue = Boolean(portfolioSummary
+        && (portfolioSummary.holdings.length > 0
+            || portfolioSummary.totalValue !== 0
+            || portfolioSummary.cash !== 0));
+    const portfolioIsEmpty = !portfolioLoading && !portfolioError && !portfolioHasValue;
 
     // Usuario nuevo con todo a cero (sin posiciones, ni watchlist, ni
     // alertas, y con las tres lecturas ya resueltas sin error): «Primeros
@@ -1100,7 +1106,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                     <PortfolioCardSkeleton />
                 ) : portfolioError && !portfolioSummary ? (
                     <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
-                ) : portfolioSummary && portfolioSummary.holdings.length > 0 ? (
+                ) : portfolioSummary && portfolioHasValue ? (
                     <div className="space-y-5">
                         {/* Inicio es resumen: total y G/P. El desglose
                             (posiciones brutas, caja, deuda de margen) vive
@@ -1114,6 +1120,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         </div>
                         {portfolioSummary.valuedAt ? (
                             <p className="text-sm text-gray-500" data-testid="portfolio-valued-at">{t('portfolio.summary.valuedAt', { time: formatUserDateTime(portfolioSummary.valuedAt) })}</p>
+                        ) : null}
+                        {portfolioSummary.cashAsOf && portfolioSummary.positionsAsOf
+                            && portfolioSummary.cashAsOf !== portfolioSummary.positionsAsOf ? (
+                            <p className="text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
+                                {t('portfolio.summary.cashPositionsAsOf', {
+                                    cash: formatDate(portfolioSummary.cashAsOf),
+                                    positions: formatDate(portfolioSummary.positionsAsOf),
+                                })}
+                            </p>
                         ) : null}
                         {portfolioSummary.status === 'incomplete_fx' ? (
                             <p className="text-sm text-gray-400">{t(portfolioSummary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: portfolioSummary.missingFx.length })}</p>
