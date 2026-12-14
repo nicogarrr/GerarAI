@@ -37,7 +37,7 @@ def test_poll_refreshes_own_queue_lease_and_close_revokes_it(redis_client, tmp_p
 
     from app.workers import kpi_consumer_health as health
 
-    monkeypatch.setattr(health, 'TOKEN_PATH', tmp_path / 'token')
+    monkeypatch.setattr('app.workers.consumer_health.TOKEN_PATH', tmp_path / 'token')
     raw = MagicMock()
     raw.__next__.side_effect = [None, 'message', RuntimeError('broken poll')]
     consumer = health.KPIConsumer(raw, redis_client, 'isolated', 'own-worker')
@@ -45,7 +45,7 @@ def test_poll_refreshes_own_queue_lease_and_close_revokes_it(redis_client, tmp_p
     assert next(consumer) is None  # idle consumer is healthy too
     assert health.healthy(redis_client, 'isolated', 'own-worker')
     assert not health.healthy(redis_client, 'isolated', 'other-worker')
-    assert health.TOKEN_PATH.read_text() == 'own-worker'
+    assert (tmp_path / 'token').read_text() == 'own-worker'
     assert next(consumer) == 'message'
     redis_client.zadd('isolated:kpis:consumers', {'own-worker': 1})
     with pytest.raises(RuntimeError, match='broken poll'):
@@ -61,7 +61,7 @@ def test_healthcheck_fails_closed_and_uses_local_worker_token(redis_client, tmp_
     from app.workers import kpi_consumer_health as health
 
     path = tmp_path / 'token'
-    monkeypatch.setattr(health, 'TOKEN_PATH', path)
+    monkeypatch.setattr('app.workers.consumer_health.TOKEN_PATH', path)
     monkeypatch.setenv('REDIS_URL', 'redis://unused')
     monkeypatch.setattr('redis.Redis.from_url', lambda *a, **kw: redis_client)
     assert health.main() == 1  # missing local identity
@@ -88,7 +88,7 @@ def test_kpi_consumer_can_boot_with_empty_queue_and_then_admit(redis_client, tmp
     from app.workers.bounded_broker import BoundedRedisBroker
     from tests.test_bounded_broker import message
 
-    monkeypatch.setattr(health, 'TOKEN_PATH', tmp_path / 'token')
+    monkeypatch.setattr('app.workers.consumer_health.TOKEN_PATH', tmp_path / 'token')
     redis_client.delete('dramatiq:kpis:consumers')
     broker = BoundedRedisBroker(client=redis_client, middleware=[])
     consumer = broker.consume('kpis', prefetch=1, timeout=10)
@@ -101,13 +101,19 @@ def test_kpi_consumer_can_boot_with_empty_queue_and_then_admit(redis_client, tmp
     consumer.close()
 
 
-def test_non_kpi_consumer_remains_native(redis_client):
+def test_non_kpi_consumer_also_publishes_its_lease(redis_client, tmp_path, monkeypatch):
+    # P5: el lease ya no es solo de kpis; toda cola prueba polling.
     from app.workers.bounded_broker import BoundedRedisBroker
-    from app.workers.kpi_consumer_health import KPIConsumer
+    from app.workers.consumer_health import LeaseConsumer, healthy
 
-    consumer = BoundedRedisBroker(client=redis_client, middleware=[]).consume('default', timeout=10)
-    assert not isinstance(consumer, KPIConsumer)
+    monkeypatch.setattr('app.workers.consumer_health.TOKEN_PATH', tmp_path / 'token')
+    broker = BoundedRedisBroker(client=redis_client, middleware=[])
+    consumer = broker.consume('default', timeout=10)
+    assert isinstance(consumer, LeaseConsumer)
+    assert next(consumer) is None
+    assert healthy(redis_client, 'dramatiq', broker.broker_id, 'default')
     consumer.close()
+    assert not healthy(redis_client, 'dramatiq', broker.broker_id, 'default')
 
 
 def test_existing_backlog_over_cap_is_preserved_and_consumable(redis_client, tmp_path, monkeypatch):
@@ -115,7 +121,7 @@ def test_existing_backlog_over_cap_is_preserved_and_consumable(redis_client, tmp
     from app.workers.bounded_broker import BoundedRedisBroker, QueueCapacityError
     from tests.test_bounded_broker import message
 
-    monkeypatch.setattr(health, 'TOKEN_PATH', tmp_path / 'token')
+    monkeypatch.setattr('app.workers.consumer_health.TOKEN_PATH', tmp_path / 'token')
     monkeypatch.setenv('KPI_QUEUE_MAX_PENDING', '100')
     broker = BoundedRedisBroker(client=redis_client, middleware=[])
     # Native path simulates already accepted legacy work, not new admission.
@@ -155,7 +161,7 @@ def test_healthcheck_uses_authenticated_settings_url_without_retries(tmp_path, m
     monkeypatch.setenv('REDIS_URL', 'redis://wrong-host:6379/0')
     path = tmp_path / 'identity'
     path.write_text('own')
-    monkeypatch.setattr(health, 'TOKEN_PATH', path)
+    monkeypatch.setattr('app.workers.consumer_health.TOKEN_PATH', path)
     client = MagicMock()
     client.zscore.return_value = 1000
     client.time.return_value = (1000, 0)

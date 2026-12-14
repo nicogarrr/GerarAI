@@ -98,3 +98,30 @@ def test_doc_workers_colas_menciona_toda_cola_declarada():
     doc = DOC_PATH.read_text()
     faltan = [q for q in broker.get_declared_queues() if f"`{q}`" not in doc]
     assert not faltan, f"docs/workers-colas.md no documenta: {sorted(faltan)}"
+
+
+def test_healthcheck_de_cada_worker_exige_el_lease_de_sus_colas():
+    """Ningun worker pasa su healthcheck solo por PID vivo + Redis.
+
+    El healthcheck debe ser consumer_health con EXACTAMENTE las colas que
+    el servicio consume (segun el parser real de Dramatiq): si un servicio
+    anade una cola sin actualizar su healthcheck, o al reves, rompe aqui.
+    Incluye el compose de desarrollo y el overlay opt-in de IBKR.
+    """
+    from dramatiq.cli import make_argument_parser
+
+    for path in [*COMPOSE_PATHS, REPO_ROOT / "docker-compose.yml"]:
+        compose = yaml.load(path.read_text(), Loader=_ComposeLoader)
+        for nombre, svc in (compose.get("services") or {}).items():
+            comando = svc.get("command")
+            if not comando or "dramatiq" not in comando:
+                continue
+            resuelto = [
+                re.sub(r"\$\{[^}]*:-([^}]*)\}", r"\1", str(parte))
+                for parte in comando
+            ]
+            args = make_argument_parser().parse_args(resuelto[1:])
+            assert args.queues, f"{path.name}:{nombre} consume todas las colas; healthcheck no derivable"
+            esperado = "python -m app.workers.consumer_health " + " ".join(args.queues)
+            assert svc["healthcheck"]["test"] == ["CMD-SHELL", esperado], (
+                f"{path.name}:{nombre} healthcheck no exige el lease de {args.queues}")

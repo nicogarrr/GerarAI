@@ -36,12 +36,14 @@ return 1
 
 class BoundedRedisBroker(RedisBroker):
     def consume(self, queue_name, **kwargs):
-        consumer = super().consume(queue_name, **kwargs)
-        if queue_name == "kpis":
-            from app.workers.kpi_consumer_health import KPIConsumer
+        # Todo consumidor renueva el lease de su cola (consumer_health):
+        # healthcheck por servicio y "sin consumidor" medible en el
+        # watchdog para cualquier cola, no solo kpis. El refresco es
+        # acotado y fail-open: nunca rompe ni frena el consumo.
+        from app.workers.consumer_health import LeaseConsumer
 
-            return KPIConsumer(consumer, self.client, self.namespace, self.broker_id)
-        return consumer
+        consumer = super().consume(queue_name, **kwargs)
+        return LeaseConsumer(consumer, self.client, self.namespace, self.broker_id, queue_name)
 
     def enqueue(self, message, *, delay=None):
         # DQ promotions carry eta; retry messages carry retries. Neither is

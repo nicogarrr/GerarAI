@@ -161,8 +161,10 @@ class QueueSample:
     ready_age_seconds: float | None  # None: cola vacia; 0: cabeza vista por primera vez
     in_flight: int = 0  # mensajes fetched-sin-ack en los sets __acks__.<worker>.<queue>
     deadletter: int = 0  # cardinalidad de <cola>.XQ (mensajes que agotaron reintentos)
-    # True SOLO si hay evidencia de cola sin consumidor (hoy solo kpis publica
-    # un lease de consumidor por cola). False = no medido o con consumidor.
+    # True SOLO si hay evidencia de cola sin consumidor: ningun lease de
+    # consumidor fresco (consumer_health) con mensajes pendientes. False =
+    # con consumidor, cola vacia, sin medida (Redis fallo) o cola cuyo
+    # consumidor es opt-in (ibkr-sync sin overlay: espera por diseno).
     no_consumer: bool = False
     delayed: int = 0  # DQ.msgs ya está incluido en depth
 
@@ -206,17 +208,30 @@ def _in_flight_count(client: Any, *, namespace: str, queue: str, now_ms: float,
     return sum(int(count) for count in pipe.execute())
 
 
-def _kpi_consumer_absent(client: Any, *, namespace: str, now_ms: float) -> bool:
-    """kpis con mensajes y ningun consumidor con lease fresco.
+# Colas cuyo consumidor es opt-in: sin el overlay de despliegue los
+# mensajes esperan en Redis por diseno (docs/workers-colas.md), asi que la
+# ausencia de lease no es evidencia de averia y no se afirma.
+_OPT_IN_CONSUMER_QUEUES = frozenset({"ibkr-sync"})
+
+
+def _consumer_absent(client: Any, *, namespace: str, queue: str, now_ms: float) -> bool:
+    """Cola con mensajes y ningun consumidor con lease fresco.
 
     Los heartbeats del broker son por worker, no por cola: un worker vivo de
-    otra cola no prueba consumidor. kpis publica su propio lease
-    (kpi_consumer_health.consumer_key), asi que es la unica cola donde
-    "sin consumidor" es medible. Redis fallando = no afirmar (False)."""
-    from app.workers.kpi_consumer_health import LEASE_SECONDS, consumer_key
+    otra cola no prueba consumidor. Cada consumidor publica su lease por
+    cola (consumer_health.consumer_key), asi que "sin consumidor" es
+    medible en cualquier cola desplegada. Redis fallando = no afirmar
+    (False). Durante un despliegue con versiones mezcladas, un worker aun
+    sin recrear no publica lease: el atasco se sigue detectando igual y
+    solo la etiqueta "sin consumidor" puede ser prematura hasta recrear
+    todos los workers con la misma imagen."""
+    if queue in _OPT_IN_CONSUMER_QUEUES:
+        return False
+    from app.workers.consumer_health import LEASE_SECONDS, consumer_key
 
     try:
-        fresh = client.zcount(consumer_key(namespace), now_ms / 1000 - LEASE_SECONDS, "+inf")
+        fresh = client.zcount(
+            consumer_key(namespace, queue), now_ms / 1000 - LEASE_SECONDS, "+inf")
         return int(fresh) == 0
     except Exception:  # noqa: BLE001 - sin medida no se afirma
         return False
@@ -314,8 +329,9 @@ def sample_queues(client: Any, *, namespace: str = "dramatiq", queues: tuple[str
         delayed = int(client.hlen(f"{base}.DQ.msgs"))
         depth = active + delayed
         deadletter = int(client.zcard(f"{base}.XQ"))
-        no_consumer = (queue == "kpis" and depth > 0
-                       and _kpi_consumer_absent(client, namespace=namespace, now_ms=now_ms))
+        no_consumer = (depth > 0
+                       and _consumer_absent(client, namespace=namespace,
+                                            queue=queue, now_ms=now_ms))
         ready_age = _ready_head_age(client, base, queue, now_ms)
         samples.append(QueueSample(queue=queue, depth=depth, delayed=delayed, deadletter=deadletter,
                                    no_consumer=no_consumer,
@@ -470,7 +486,8 @@ def _queue_metrics(samples: list[QueueSample]) -> dict[str, Any]:
     """
     return {
         s.queue: {"depth": s.depth, "delayed": s.delayed, "in_flight": s.in_flight,
-                  "deadletter": s.deadletter, "ready_age_seconds": s.ready_age_seconds}
+                  "deadletter": s.deadletter, "ready_age_seconds": s.ready_age_seconds,
+                  "no_consumer": s.no_consumer}
         for s in samples
     }
 

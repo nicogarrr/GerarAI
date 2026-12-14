@@ -56,11 +56,29 @@ Notas:
 - Watchdog de colas: `app/services/queue_watchdog.py` alerta en la app
   cuando una cola declarada supera su umbral de pendientes.
 
+## Lease de consumidor y healthchecks
+
+Cada consumidor renueva un lease por cola en Redis
+(`dramatiq:<cola>:consumers`, token del proceso -> ultimo poll con exito;
+`app/workers/consumer_health.py`, refresco acotado a 1/15 s y fail-open:
+renovar nunca rompe ni frena el consumo). El healthcheck de cada servicio
+worker exige el lease fresco de su token local para cada cola que consume
+(`python -m app.workers.consumer_health <cola>...`): un PID vivo con el
+hilo consumidor colgado ya no pasa en verde, y el lease de otro worker no
+lo pasa. Mide polling, no progreso: con prefetch lleno el consumidor sigue
+iterando, asi que un job largo no caduca el lease.
+
+El watchdog usa el mismo lease para afirmar "sin consumidor" en cualquier
+cola con mensajes pendientes (antes solo `kpis` era medible), salvo
+`ibkr-sync`, cuyo consumidor es opt-in y sin overlay espera por diseno.
+Durante un despliegue hay que recrear todos los workers con la misma
+imagen: uno aun sin recrear no publica lease y la etiqueta "sin
+consumidor" puede ser prematura (la deteccion de atasco no cambia).
+
 ## SEC: lotes y aislamiento del worker default
 
-`refresh_sec_filings` se enruta a `sec`, consumida por el worker externa
-existente. Comparte sus 2 hilos por defecto: no es un worker SEC dedicado,
-no aumenta RAM/CPU ni garantiza aislamiento de otros jobs externa.
+`refresh_sec_filings` se enruta a `sec`, consumida por `worker-sec`
+dedicado (2 hilos por defecto, prefetch = hilos, 768M).
 `review_theses` y el resto de tesis/cerebro/DCA no cambian.
 
 Cada mensaje trata hasta 3 empresas con CIK ordenadas por ticker. Tras 60s
