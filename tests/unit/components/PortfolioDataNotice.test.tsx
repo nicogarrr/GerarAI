@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import type { PortfolioDataQuality } from '@/lib/actions/portfolio.actions';
 const quality: PortfolioDataQuality = {
@@ -27,8 +27,11 @@ describe('PortfolioDataNotice', () => {
   expect(screen.queryByText(/Yahoo|FX|foto conciliada del mismo día/)).not.toBeInTheDocument();
   expect(screen.getByText(/La cobertura de precios no acredita/)).toBeInTheDocument();
  });
- it('preserves actionable missing-cost warning without inventing returns', () => {
-  render(<PortfolioDataNotice quality={{...quality,missing_cost_positions:1}} />);
+ it('preserves actionable missing-cost warning behind the (i), one discreet line up front', () => {
+  render(<PortfolioDataNotice quality={{...quality,missing_cost_positions:1}} mode="warnings" />);
+  expect(screen.getByTestId('portfolio-freshness-line')).toHaveTextContent(/Datos a 29 oct 2026 · caja a 28 oct 2026/);
+  expect(screen.queryByText(/Falta una base de coste válida/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   expect(screen.getByText(/Falta una base de coste válida/)).toHaveTextContent('1 posición');
  });
 });
@@ -39,12 +42,15 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
   // Caso de vivo 11-dic: posiciones a 11 dic 2026, caja a 27 nov 2026.
   position_dates: ['2026-12-11'], cash_dates: ['2026-11-27'],
  };
- it('con la caja 14 días por detrás avisa con el desfase y las dos fechas', () => {
-  render(<PortfolioDataNotice quality={staleQuality} />);
+ it('con la caja 14 días por detrás: una línea discreta y el desfase tras la (i)', () => {
+  render(<PortfolioDataNotice quality={staleQuality} mode="warnings" />);
+  expect(screen.getByTestId('portfolio-freshness-line')).toHaveTextContent(/Datos a 11 dic 2026 · caja a 27 nov 2026/);
+  expect(screen.queryByText(/La caja va 14 días por detrás/)).not.toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain('amber');
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   const warning = screen.getByText(/La caja va 14 días por detrás/);
   expect(warning).toHaveTextContent('11 dic 2026');
   expect(warning).toHaveTextContent('27 nov 2026');
-  // Una sola vez: el aviso vive en warnings, no duplicado en el detalle.
   expect(screen.getAllByText(/La caja va 14 días por detrás/)).toHaveLength(1);
  });
  it('en modo detalle el aviso va junto a las fechas', () => {
@@ -54,18 +60,25 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
  });
  it('no deja que una fecha de caja reciente oculte otra antigua, y usa la última fecha de posiciones', () => {
   render(<PortfolioDataNotice quality={{ ...staleQuality, position_dates: ['2026-12-03', '2026-12-11'], cash_dates: ['2026-12-11', '2026-11-27'] }} mode="warnings" />);
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   const warning = screen.getByText(/Parte de la caja va hasta 14 días/);
   expect(warning).toHaveTextContent('última fecha de posiciones');
   expect(warning).toHaveTextContent('27 nov 2026');
  });
  it.each([[], ['2026-02-30'], ['2026-12-11', 'fecha inválida']])('no da por verificadas fechas no disponibles', (...dates) => {
   render(<PortfolioDataNotice quality={{ ...staleQuality, cash_dates: dates }} mode="warnings" />);
+  expect(screen.queryByText(/No se puede comprobar si toda la caja/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   expect(screen.getByText(/No se puede comprobar si toda la caja/)).toBeInTheDocument();
  });
  it('no confunde cartera sin caja con caja de fecha desconocida y avisa desde 7 días', () => {
   const { rerender } = render(<PortfolioDataNotice quality={{ ...staleQuality, cash_dates: [], cash_native: {} }} mode="warnings" />);
-  expect(screen.queryByRole('note')).toBeNull();
+  // Sin caja: solo la fecha de posiciones; la (i) es por el coste en
+  // revisión del fixture, no por frescura de caja desconocida.
+  expect(screen.getByTestId('portfolio-freshness-line')).toHaveTextContent(/Datos a 11 dic 2026/);
+  expect(screen.getByTestId('portfolio-freshness-line')).not.toHaveTextContent(/caja a/);
   rerender(<PortfolioDataNotice quality={{ ...staleQuality, cash_dates: ['2026-12-04'] }} mode="warnings" />);
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   expect(screen.getByText(/La caja va 7 días/)).toBeInTheDocument();
  });
  it('con un día de desfase no hay aviso (es el desfase habitual del bróker)', () => {
