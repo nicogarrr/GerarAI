@@ -35,11 +35,12 @@ const symbol = (value: unknown): value is string => text(value) && value.trim().
 // Valida los campos que lee Inicio; los campos extra no se descartan para
 // mantener el contrato del caché y de los componentes hijos.
 export const isPortfolioSection = (value: unknown): value is PortfolioSummary => record(value)
-    && [value.totalValue, value.totalCost, value.totalGain, value.totalGainPercent, value.equityValue, value.cash].every(finite)
+    && [value.totalValue, value.equityValue, value.cash].every(finite)
+    && [value.totalCost, value.totalGain, value.totalGainPercent].every(nullableNumber)
     && (value.baseCurrency === undefined || text(value.baseCurrency)) && optionalNumber(value.cashAssets) && optionalNumber(value.marginDebt)
     && optionalText(value.valuedAt) && (value.status === undefined || (text(value.status) && ['ok', 'incomplete_fx', 'incomplete_valuation'].includes(value.status)))
     && Array.isArray(value.holdings) && value.holdings.every((h: unknown) => record(h) && symbol(h.symbol)
-        && [h.quantity, h.avgPrice, h.value, h.cost, h.gain, h.gainPercent].every(finite) && nullableNumber(h.currentPrice)
+        && finite(h.quantity) && [h.avgPrice, h.value, h.cost, h.gain, h.gainPercent].every(nullableNumber) && nullableNumber(h.currentPrice)
         && text(h.nativeCurrency) && text(h.baseCurrency) && typeof h.fxMissing === 'boolean' && typeof h.valueMissing === 'boolean'
         && (h.quoteMissing === undefined || typeof h.quoteMissing === 'boolean') && optionalText(h.costReviewMessage)
         && (h.pnlBasis === undefined || h.pnlBasis === null || h.pnlBasis === 'last_sell') && optionalText(h.markDate)
