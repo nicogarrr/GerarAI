@@ -3,7 +3,7 @@ import {writeFileSync} from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 const settings=vi.hoisted(()=>({locale:'en'}));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (name === 'gerarai_locale' ? { value: settings.locale } : undefined) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (name === 'gerarai_locale' ? { value: settings.locale } : undefined) }), headers: async () => new Headers() }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'u1' })) }));
 const side = (value: string) => ({ value, period: '2024', unit: 'USD', source: { url: 'https://www.sec.gov/x', published_at: null } });
 vi.mock('@/lib/research/client', () => ({
