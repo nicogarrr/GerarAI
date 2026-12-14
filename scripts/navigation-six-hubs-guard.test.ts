@@ -82,18 +82,18 @@ test('navHubForPathname abre el hub que contiene la ruta',()=>{
  }
 });
 
-test('barra inferior: exactamente una pestaña activa por ruta del recorrido',()=>{
+test('barra inferior: su pestaña o ninguna, nunca una falsa (hubs sin pestaña)',()=>{
  const activeTabs = (path: string) =>
   MOBILE_TAB_ITEMS.filter((item) => isNavHubActive(path, item.href)).map((item) => item.href);
  const cases: Record<string, string[]> = {
   '/inicio': ['/inicio'],
   '/discover': ['/discover'],
   '/screener': ['/discover'],
-  '/mercados': ['/discover'],
-  '/macro-calendar': ['/discover'],
-  '/cripto': ['/discover'],
-  '/comunidad': ['/discover'],
-  '/inversores/aprender': ['/discover'],
+  '/mercados': [],
+  '/macro-calendar': [],
+  '/cripto': [],
+  '/comunidad': [],
+  '/inversores/aprender': [],
   '/research': ['/research'],
   '/research/MSFT': ['/research'],
   '/research/news': ['/research'],
@@ -103,9 +103,9 @@ test('barra inferior: exactamente una pestaña activa por ruta del recorrido',()
   '/portfolio/intelligence': ['/portfolio'],
   '/alerts': ['/portfolio'],
   '/paper-trading': ['/portfolio'],
-  '/propicks/estrategias': ['/portfolio'],
-  '/plan': ['/portfolio'],
-  '/dca': ['/portfolio'],
+  '/propicks/estrategias': [],
+  '/plan': [],
+  '/dca': [],
   // Apoyo/sistema: ninguna pestaña, a propósito.
   '/help': [],
   '/settings': [],

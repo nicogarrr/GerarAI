@@ -22,10 +22,12 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavItemActive('/portfolio/intelligence', '/portfolio')).toBe(false);
         // La barra inferior movil si enciende el hub en paginas hijas.
         expect(isNavHubActive('/portfolio/intelligence', '/portfolio')).toBe(true);
-        expect(isNavHubActive('/mercados', '/discover')).toBe(true); // hub sin pestaña: fallback
-        expect(isNavHubActive('/comunidad', '/discover')).toBe(true);
-        expect(isNavHubActive('/inversores/cartas', '/discover')).toBe(true);
-        expect(isNavHubActive('/plan', '/portfolio')).toBe(true); // Estrategia -> Cartera
+        // Hubs sin pestaña propia (Mercados, Comunidad, Estrategia): ninguna
+        // pestaña activa, nunca una falsa (Comunidad no es Explorar ni
+        // Estrategia es Cartera).
+        for (const path of ['/mercados', '/macro-calendar', '/comunidad', '/inversores/cartas', '/propicks/estrategias', '/plan', '/dca']) {
+            expect(MOBILE_TAB_ITEMS.filter((tab) => isNavHubActive(path, tab.href)), path).toEqual([]);
+        }
         expect(isNavHubActive('/propicks', '/discover')).toBe(true); // hijo de Explorar: enciende su pestaña
         expect(isNavHubActive('/screener', '/discover')).toBe(true);
         expect(isNavHubActive('/insider', '/discover')).toBe(true);

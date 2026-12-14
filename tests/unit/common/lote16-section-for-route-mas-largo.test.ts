@@ -7,10 +7,10 @@ describe('lote 16: sectionForRoute elige el hub del prefijo MAS largo', () => {
         '/inversores/conceptos',
         '/inversores/conceptos/',
         '/inversores/conceptos/circulo-de-competencia',
-    ])('en %s solo se destaca Aprender; Descubrir sigue activo abajo', (pathname) => {
+    ])('en %s solo se destaca Aprender; abajo ninguna pestaña (Comunidad no es Explorar)', (pathname) => {
         const active = flattenNavItems(NAV_SECTIONS).filter((item) => isNavItemActive(pathname, item.href));
         expect(active.map((item) => item.href)).toEqual(['/inversores/aprender']);
-        expect(isNavHubActive(pathname, '/discover')).toBe(true);
+        expect(isNavHubActive(pathname, '/discover')).toBe(false);
     });
 
     it.each(['/inversores/conceptos-extra', '/inversores/buffett'])(

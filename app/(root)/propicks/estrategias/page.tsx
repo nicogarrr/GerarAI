@@ -40,12 +40,12 @@ export default async function EstrategiasPage() {
             || (b.metrics.sharpe ?? 0) - (a.metrics.sharpe ?? 0),
     );
     return (
-        <main className="mx-auto w-full max-w-4xl space-y-4">
+        <main className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
             <h1 className="flex items-center gap-1 text-xl font-semibold">{t('propicks.audit.title')}<InfoTip label={t('propicks.audit.title')}><p>{t('propicks.audit.intro')}</p></InfoTip></h1>
             {/* Índice del hub: Plan y Oportunidades DCA, los hijos de
                 Estrategia del lateral. Sin nota interna de cobertura:
                 lo que no está verificado no se le cuenta al usuario. */}
-            <HubChildren hubHref="/propicks/estrategias" />
+            <HubChildren hubHref="/propicks/estrategias" compact />
             {/* El error de carga va ANTES de objetivos: debajo del panel
                 quedaba bajo el pliegue y la página parecía solo vacía. */}
             {failed ? (
@@ -57,8 +57,8 @@ export default async function EstrategiasPage() {
                     />
                 </div>
             ) : null}
-            {/* Objetivos financieros: tu plan antes que las estrategias
-                auditadas. Vivían en Comunidad, donde no pintaban nada;
+            {/* Objetivos financieros: tu plan antes que los veredictos
+                de auditoria. Vivían en Comunidad, donde no pintaban nada;
                 el buscador los encuentra como «Objetivos financieros»
                 (searchAliasKey en el catálogo). */}
             <FinancialGoalsPanel />
@@ -67,7 +67,7 @@ export default async function EstrategiasPage() {
                     <h2 className="text-lg font-semibold">{t('propicks.audit.comparison')}</h2>
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
                     <div className="mt-3 overflow-x-auto">
-                        <table className="w-full text-left text-sm">
+                        <table className="w-full min-w-[640px] text-left text-sm">
                             <thead>
                                 <tr className="text-zinc-400">
                                     <th className="py-1 pr-3 font-medium">{t('propicks.audit.colStrategy')}</th>
@@ -103,7 +103,7 @@ export default async function EstrategiasPage() {
                 // no hay sesiones comunes, o los datos están listos y la
                 // auditoría aún no ha corrido. Sin veredicto fingido y con
                 // la siguiente acción útil al lado.
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-zinc-800 px-4 py-2" data-testid="audit-empty">
+                <div className="flex flex-col items-start gap-1 rounded-xl border border-zinc-800 px-4 py-2 sm:flex-row sm:items-center sm:gap-x-4" data-testid="audit-empty">
                     <p className="min-w-0 flex-1 text-sm text-zinc-300">
                         {panel?.ready && panel.commonSessions !== null && panel.from && panel.to
                             ? t('propicks.audit.emptyReady', {
@@ -117,12 +117,9 @@ export default async function EstrategiasPage() {
                                     ? t('propicks.audit.emptyCommonDates')
                                     : t('propicks.audit.empty')}
                     </p>
-                    <Link className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks?tab=oportunidades" prefetch={false}>
-                        {t('nav.items.oportunidadesDca')}
-                    </Link>
-                    <Link className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/plan" prefetch={false}>
-                        {t('nav.items.plan')}
-                    </Link>
+                    {/* Una sola siguiente accion: Plan y DCA ya estan en
+                        los accesos del hub, arriba; repetirlos aqui dejaba
+                        tres enlaces flotantes junto al texto en movil. */}
                     <Link className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks?tab=backtest" prefetch={false}>
                         {t('propicks.audit.emptyBacktest')}
                     </Link>

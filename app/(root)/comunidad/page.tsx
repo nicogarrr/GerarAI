@@ -161,7 +161,7 @@ export default async function CommunityHubPage() {
 
       {/* Índice del hub: Inversores, Cartas y Aprender, los hijos de
           Comunidad del lateral (antes solo se llegaba por el menú). */}
-      <HubChildren hubHref="/comunidad" />
+      <HubChildren hubHref="/comunidad" compact />
 
       <section aria-labelledby="community-jump-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">

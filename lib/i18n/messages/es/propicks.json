@@ -1,9 +1,9 @@
 {
   "audit": {
-    "title": "Estrategias auditadas",
-    "intro": "Estrategias puestas a prueba, con sus comprobaciones y sus fallos a la vista. No es consejo de inversión.",
-    "empty": "Todavía no hay estrategias auditadas para mostrar.",
-    "loadError": "No se pudieron leer las estrategias auditadas.",
+    "title": "Estrategia",
+    "intro": "Estrategias puestas a prueba con pre-registro; cuando la auditoría exista, cada veredicto irá con sus comprobaciones y sus fallos a la vista. No es consejo de inversión.",
+    "empty": "Todavía no hay ningún veredicto de auditoría para mostrar.",
+    "loadError": "No se pudieron leer los veredictos de las estrategias.",
     "loadErrorHint": "Tus objetivos y el resto de la página siguen disponibles. Reintenta la lectura cuando quieras.",
     "nd": "N/D",
     "verdict": "Veredicto: {verdict}",
@@ -48,7 +48,7 @@
     "emptyPlan": "Tu plan de inversión",
     "emptyBacktest": "Probar una estrategia (backtest)",
     "emptyReady": "Los datos están listos ({sessions} sesiones comunes, {from}–{to}), pero la auditoría todavía no se ha ejecutado. Cuando corra, aquí verás cada veredicto con sus comprobaciones y sus fallos.",
-    "emptyMissing": "Todavía no hay auditoría: faltan las series {series} del panel (8 ETF y tipo a corto plazo). Sin el panel completo no se calcula ningún veredicto.",
+    "emptyMissing": "Todavía no hay auditoría: falta {series} en el panel (8 ETF y el tipo a corto plazo DTB3, la letra del Tesoro a 3 meses). Sin el panel completo no se calcula ningún veredicto; cuando la serie esté ingerida, la auditoría podrá ejecutarse.",
     "emptyCommonDates": "Todavía no hay auditoría: las series no comparten sesiones suficientes para comparar estrategias."
   },
   "follow": "Seguir",

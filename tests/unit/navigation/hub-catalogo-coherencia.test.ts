@@ -48,16 +48,19 @@ describe('coherencia hub del menú ↔ hub del catálogo', () => {
         }
     });
 
-    it('la barra inferior enciende exactamente una pestaña en cada destino con hub', () => {
+    it('la barra inferior enciende su pestaña o ninguna, nunca una falsa', () => {
+        const tabHrefs = new Set(MOBILE_TAB_ITEMS.map((tab) => tab.href));
         for (const item of catalog) {
             if (item.href.includes('?')) continue; // pestaña interna de Cartera
             const active = MOBILE_TAB_ITEMS.filter((tab) => isNavHubActive(item.href, tab.href));
-            if (item.hub === null || item.hub === undefined) {
-                // Apoyo (Ayuda, Ajustes…): ninguna pestaña, a propósito.
-                expect(active, item.href).toEqual([]);
-            } else {
-                expect(active.map((tab) => tab.href), item.href).toHaveLength(1);
-            }
+            // La pestaña exacta manda (Watchlist); si no, el hub solo si tiene
+            // pestaña propia. Mercados/Estrategia/Comunidad y apoyo: ninguna.
+            const expected = tabHrefs.has(item.href)
+                ? [item.href]
+                : item.hub != null && tabHrefs.has(item.hub)
+                    ? [item.hub]
+                    : [];
+            expect(active.map((tab) => tab.href), item.href).toEqual(expected);
         }
     });
 

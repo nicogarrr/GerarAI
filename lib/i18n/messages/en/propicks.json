@@ -1,9 +1,9 @@
 {
   "audit": {
-    "title": "Audited strategies",
-    "intro": "Strategies put to the test, with their checks and failures in plain view. Not investment advice.",
-    "empty": "There are no audited strategies to show yet.",
-    "loadError": "Could not read the audited strategies.",
+    "title": "Strategies",
+    "intro": "Strategies put to the test with pre-registration; once an audit exists, each verdict will show its checks and failures in plain view. Not investment advice.",
+    "empty": "There is no audit verdict to show yet.",
+    "loadError": "Could not read the strategy verdicts.",
     "loadErrorHint": "Your goals and the rest of this page are still available. Retry the read whenever you like.",
     "nd": "N/A",
     "verdict": "Verdict: {verdict}",
@@ -48,7 +48,7 @@
     "emptyPlan": "Your investment plan",
     "emptyBacktest": "Test a strategy (backtest)",
     "emptyReady": "The data is ready ({sessions} shared sessions, {from}–{to}), but the audit has not run yet. When it does, each verdict will appear here with its checks and failures.",
-    "emptyMissing": "No audit yet: the panel is missing the {series} series (8 ETFs plus the short-term rate). Without the full panel no verdict is computed.",
+    "emptyMissing": "No audit yet: the panel is missing {series} (8 ETFs plus the DTB3 short-term rate, the 3-month Treasury bill). Without the full panel no verdict is computed; once the series is ingested, the audit can run.",
     "emptyCommonDates": "No audit yet: the series do not share enough sessions to compare strategies."
   },
   "follow": "Follow",
