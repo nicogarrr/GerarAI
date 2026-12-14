@@ -2592,6 +2592,29 @@ class CsvPreviewRequest(BaseModel):
     column_mapping: dict[str, str] | None = None
 
 
+@router.get("/activities/export")
+def export_activities(db: Session = Depends(get_db)) -> dict:
+    """Libro de operaciones portable (esquema gerarai.activities v1)."""
+    from app.services.portable_activities import export_document
+
+    return export_document(db)
+
+
+@router.post("/activities/import/preview")
+def preview_activities_import(
+    payload: dict, db: Session = Depends(get_db)
+) -> dict:
+    """Vista previa de un documento portable: valida esquema/version y
+    marca duplicados contra el libro actual sin guardar nada. La
+    confirmacion reutiliza POST /import/commit con preview_items."""
+    from app.services.portable_activities import preview_document
+
+    try:
+        return preview_document(db, payload.get("document", payload))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/import/preview", response_model=TransactionImportPreviewResponse)
 def preview_transaction_import(
     payload: CsvPreviewRequest,

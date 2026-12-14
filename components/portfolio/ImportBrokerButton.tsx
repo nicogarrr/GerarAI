@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { FileSpreadsheet, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { commitBrokerImport, previewBrokerImport } from '@/lib/actions/broker-import.actions';
+import { commitBrokerImport, previewBrokerImport, previewPortableImport } from '@/lib/actions/broker-import.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { useOpenFromQuery } from '@/hooks/useOpenFromQuery';
 import { OPEN_IMPORT_DIALOG_PARAM } from '@/lib/portfolio/add-dialog-link';
@@ -85,7 +85,7 @@ export default function ImportBrokerButton() {
         await run('preview', async () => {
             const formData = new FormData();
             formData.set('file', file);
-            setPreview(await previewBrokerImport(formData));
+            setPreview(await (/\.json$/i.test(file.name) ? previewPortableImport(formData) : previewBrokerImport(formData)));
             setFilename(file.name);
         });
     }

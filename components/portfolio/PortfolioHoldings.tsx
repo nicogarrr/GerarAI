@@ -28,6 +28,7 @@ import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/component
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
+import ExportActivitiesButton from '@/components/portfolio/ExportActivitiesButton';
 import { cn } from '@/lib/utils';
 import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import { lazyToast as toast } from '@/lib/lazy-toast';
@@ -254,16 +255,16 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
       {/* El aviso de coste ya no va por fila (~120 px por
           fila con el mismo texto): vive una sola vez arriba de la tabla. */}
       <dl className="mt-3 space-y-1.5 text-sm">
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd data-private-amount className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
         {hideAverage ? null : <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>}
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="text-right font-medium text-gray-200">{holding.currentPrice === null ? ABSENCE_TOKEN : format(holding.currentPrice, holding.nativeCurrency)}<PriceAsOfLine holding={holding} ti={ti} f={f} /></dd></div>
         <div className="-mt-1 flex justify-end"><ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} /></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ABSENCE_TOKEN : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd data-private-amount className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ABSENCE_TOKEN : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></dt><dd className="font-semibold text-gray-100">{weightLabel}</dd></div>
         {hideGain ? null : <div className="flex items-center justify-between gap-2">
           <dt className="text-gray-500"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></dt>
           <dd className="flex items-center gap-2">
-            <span className={`font-semibold ${!gainKnown ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`}>
+            <span data-private-amount className={`font-semibold ${!gainKnown ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`}>
               {gainKnown ? format(holding.gain, holding.baseCurrency) : ABSENCE_TOKEN}
             </span>
             <Badge
@@ -360,10 +361,10 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
           </details>
         </div>
       </TableCell>
-      <TableCell className="text-right text-gray-300">
+      <TableCell data-private-amount className="text-right text-gray-300">
         {formatQuantity(holding.quantity)}
       </TableCell>
-      {hideAverage ? null : <TableCell className="text-right text-gray-300">
+      {hideAverage ? null : <TableCell data-private-amount className="text-right text-gray-300">
         <AvgCostValue holding={holding} format={format} ti={ti} />
       </TableCell>}
       <TableCell className="text-right text-gray-300 font-medium">
@@ -371,13 +372,13 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
         <PriceAsOfLine holding={holding} ti={ti} f={f} />
         <ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} />
       </TableCell>
-      <TableCell className="text-right font-semibold text-gray-100">
+      <TableCell data-private-amount className="text-right font-semibold text-gray-100">
         {holding.valuationHold ? <Badge variant="outline">{valuationHoldLabel(holding.valuationHold, locale)}</Badge> : holding.costReviewMessage ? (holding.valueMissing ? ABSENCE_TOKEN : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? <Badge variant="outline">{ti('portfolio.holdings.valueNoConversion')}</Badge> : format(holding.value, holding.baseCurrency)}
       </TableCell>
       <TableCell className="text-right font-semibold text-gray-100">{weightLabel}</TableCell>
       {hideGain ? null : <TableCell className="text-right">
         <div className="flex flex-col items-end gap-1">
-          <span className={`font-semibold ${!gainKnown ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`}>
+          <span data-private-amount className={`font-semibold ${!gainKnown ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`}>
             {gainKnown ? format(holding.gain, holding.baseCurrency) : ABSENCE_TOKEN}
           </span>
           <Badge
@@ -599,6 +600,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
         <div className="flex flex-wrap items-center gap-2">
         <ImportIBKRButton userId={userId} />
         <ImportBrokerButton />
+        <ExportActivitiesButton />
         <ImportImageButton />
         <Button
           variant="outline"

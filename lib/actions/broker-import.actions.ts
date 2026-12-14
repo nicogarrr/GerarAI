@@ -107,3 +107,36 @@ export async function commitBrokerImport(
         message: '',
     };
 }
+
+/**
+ * Vista previa de un documento portable de actividades
+ * (gerarai.activities v1, el que descarga «Exportar actividades»): el
+ * backend valida esquema/versión y marca duplicados sin guardar nada.
+ * La confirmación reutiliza commitBrokerImport con preview_items.
+ */
+export async function previewPortableImport(formData: FormData): Promise<BrokerPreview> {
+    await requireAuthenticatedUser();
+    const file = formData.get('file');
+    if (!(file instanceof File) || file.size === 0) {
+        throw new Error('Selecciona un documento no vacío');
+    }
+    if (file.size > BROKER_MAX_BYTES) {
+        throw new Error('El fichero supera los 3,5 MB. Exporta un periodo más corto o divídelo en varios ficheros.');
+    }
+    let document: unknown;
+    try {
+        document = JSON.parse(await file.text());
+    } catch {
+        throw new Error('El fichero no es JSON válido');
+    }
+    return researchRequest<BrokerPreview>('/api/portfolio/activities/import/preview', {
+        method: 'POST',
+        body: jsonBody({ document }),
+    });
+}
+
+/** Libro de operaciones portable (gerarai.activities v1) para descargar. */
+export async function exportActivities(): Promise<Record<string, unknown>> {
+    await requireAuthenticatedUser();
+    return researchRequest<Record<string, unknown>>('/api/portfolio/activities/export');
+}
