@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ locale: 'en' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/investors.actions', () => ({
     getMostBought: async () => ({ status: 'sin_datos', items: [], report_dates: [], managers_compared: 3, managers_without_history: 1, managers_partial: 0 }),
     getPortfolioOverlap: async () => ({ positions: [], not_owned: [], unresolved_positions: 0, report_dates: ['2026-09-30'], managers_with_data: 2, managers_without_data: 1, managers_partial: 0, message: null }),
