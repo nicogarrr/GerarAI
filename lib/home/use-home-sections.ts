@@ -104,7 +104,41 @@ export interface HomeSections {
     retrying: Record<SectionKey, boolean>;
 }
 
-export function useHomeSections(userId: string): HomeSections {
+/**
+ * Qué lecturas consume algún bloque visible. Una sección que ningún bloque
+ * visible pinta no se pide: antes Inicio lanzaba las cinco lecturas siempre,
+ * también con vistas guardadas sin esos bloques (tesis u oportunidades
+ * ocultas), y ese trabajo competía con cartera/alertas en el primer pintado.
+ * Al mostrar el bloque en Personalizar, `enabled` cambia y la lectura arranca.
+ */
+export interface HomeSectionEnabled {
+    portfolio: boolean;
+    alerts: boolean;
+    watchlist: boolean;
+    opportunities: boolean;
+    thesis: boolean;
+}
+
+const ALL_SECTIONS_ENABLED: HomeSectionEnabled = {
+    portfolio: true,
+    alerts: true,
+    watchlist: true,
+    opportunities: true,
+    thesis: true,
+};
+
+/**
+ * Tope de espera del sondeo de oportunidades: arranca en cuanto cartera,
+ * alertas y watchlist han pintado (o a los 1,5 s si alguna se atasca, para
+ * no encadenar la sección a una lectura lenta). El sondeo DCF es la lectura
+ * más pesada de Inicio (screener + cotizaciones + valor justo por candidata,
+ * ~7 s medidos en prod el 31-oct-2026) y lanzarlo a la vez que las secciones
+ * del primer pantallazo les robaba backend y proveedores; su bloque va bajo
+ * el pliegue y su fila de «Qué ha cambiado» aparece al llegar, como antes.
+ */
+const OPPORTUNITIES_GATE_CAP_MS = 1_500;
+
+export function useHomeSections(userId: string, enabled: HomeSectionEnabled = ALL_SECTIONS_ENABLED): HomeSections {
     const [retryTokens, setRetryTokens] = useState<Record<SectionKey, number>>(EMPTY_RETRY_TOKENS);
     const [portfolioSummary, setPortfolioSummary] = useState<PortfolioSummary | null>(null);
     const lastGoodPortfolio = useRef<{ summary: PortfolioSummary; fetchedAt: string } | null>(null);
@@ -145,6 +179,9 @@ export function useHomeSections(userId: string): HomeSections {
     /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
     const [thesisTickers, setThesisTickers] = useState<string[] | null | undefined>(undefined);
     const [visited, setVisited] = useState<VisitState>({ status: 'pending', tickers: [] });
+    /** Puerta del sondeo de oportunidades (ver OPPORTUNITIES_GATE_CAP_MS):
+     *  se abre una sola vez y no se cierra si una primaria reintenta. */
+    const [opportunitiesGateOpen, setOpportunitiesGateOpen] = useState(false);
 
     const retrySection = (section: SectionKey) => {
         setRetrying((flags) => ({ ...flags, [section]: true }));
@@ -158,6 +195,7 @@ export function useHomeSections(userId: string): HomeSections {
     // desmontar el componente relanza las tres lecturas y el flag `active`
     // descarta la respuesta tardía de la cuenta anterior.
     useEffect(() => {
+        if (!enabled.portfolio) return;
         let active = true;
         const controller = new AbortController();
 
@@ -214,9 +252,10 @@ export function useHomeSections(userId: string): HomeSections {
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.portfolio]);
+    }, [userId, retryTokens.portfolio, enabled.portfolio]);
 
     useEffect(() => {
+        if (!enabled.alerts) return;
         let active = true;
         const controller = new AbortController();
 
@@ -279,12 +318,13 @@ export function useHomeSections(userId: string): HomeSections {
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.alerts]);
+    }, [userId, retryTokens.alerts, enabled.alerts]);
 
     // Tesis guardadas para marcar el paso 3: una sola query DISTINCT del
     // backend, con presupuesto en el route handler. Si falla o no llega a
     // tiempo, el estado queda en null (N/D) y el paso NO se marca.
     useEffect(() => {
+        if (!enabled.thesis) return;
         let active = true;
         const controller = new AbortController();
         const load = async () => {
@@ -303,7 +343,7 @@ export function useHomeSections(userId: string): HomeSections {
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.thesis]);
+    }, [userId, retryTokens.thesis, enabled.thesis]);
 
     // El brief se verifica con las fichas abiertas en ESTE navegador
     // (visit-baseline guarda `cavaai:last-visit:<ticker>`). No hay lectura de
@@ -321,6 +361,7 @@ export function useHomeSections(userId: string): HomeSections {
     // Solo se cotizan las primeras WATCHLIST_PREVIEW_LIMIT entradas: el resto
     // son un contador y un enlace a /watchlist, no filas anónimas.
     useEffect(() => {
+        if (!enabled.watchlist) return;
         let active = true;
         const controller = new AbortController();
 
@@ -385,9 +426,29 @@ export function useHomeSections(userId: string): HomeSections {
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.watchlist]);
+    }, [userId, retryTokens.watchlist, enabled.watchlist]);
+
+    // La puerta se abre cuando cartera, alertas y watchlist han pintado
+    // (loading en falso, también con dato guardado visible) o al tope si
+    // alguna se atasca. Latch de un solo sentido: un reintento posterior de
+    // una primaria no aborta ni repite el sondeo ya lanzado.
+    /* eslint-disable react-hooks/set-state-in-effect -- latch de la puerta: el estado solo pasa a abierto una vez. */
+    useEffect(() => {
+        const primaryPainted = (!enabled.portfolio || !portfolioLoading)
+            && (!enabled.alerts || !alertsLoading)
+            && (!enabled.watchlist || !watchlistLoading);
+        if (primaryPainted) setOpportunitiesGateOpen(true);
+    }, [portfolioLoading, alertsLoading, watchlistLoading, enabled.portfolio, enabled.alerts, enabled.watchlist]);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    useEffect(() => {
+        const timer = setTimeout(() => setOpportunitiesGateOpen(true), OPPORTUNITIES_GATE_CAP_MS);
+        return () => clearTimeout(timer);
+    }, [userId]);
 
     useEffect(() => {
+        if (!enabled.opportunities) return;
+        // Primera carga tras la puerta; un reintento manual arranca ya.
+        if (retryTokens.opportunities === 0 && !opportunitiesGateOpen) return;
         let active = true;
         const controller = new AbortController();
 
@@ -436,13 +497,13 @@ export function useHomeSections(userId: string): HomeSections {
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.opportunities]);
+    }, [userId, retryTokens.opportunities, enabled.opportunities, opportunitiesGateOpen]);
 
     return {
-        portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
-        watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
-        opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
+        portfolio: { summary: portfolioSummary, loading: portfolioLoading && enabled.portfolio, error: portfolioError, staleAt: portfolioStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading && enabled.alerts, error: alertsError, staleAt: alertsStaleAt },
+        watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading && enabled.watchlist, error: watchlistError, staleAt: watchlistStaleAt },
+        opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading && enabled.opportunities, error: opportunitiesError },
         thesisTickers,
         visited,
         retrySection,
