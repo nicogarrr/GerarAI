@@ -89,8 +89,9 @@ describe('GlobalBrainPanel: no tapa sin salida', () => {
         expect(shell).toContain("aria-label={t('brain.panel.closeAria')}");
         expect(shell).toContain('gerarai:end-brain-preview');
         expect(shell).toContain('left-[calc(0.5rem+env(safe-area-inset-left))]');
-        // El flotante queda bajo cabecera/diálogos (z-50): no tapa un diálogo.
-        expect(shell).toContain('z-40 hidden items-center');
-        expect(shell).not.toContain('z-50 hidden items-center');
+        // Ya no hay flotante que tape contenido ni diálogos: el acceso al
+        // Cerebro vive en la cabecera (HeaderBrainButton).
+        expect(shell).not.toContain('brain-fab');
+        expect(shell).not.toContain('hidden items-center');
     });
 });
