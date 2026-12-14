@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from './info-tips';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
@@ -61,6 +62,7 @@ describe('SofrSection', () => {
     });
     it('desfasado: muestra la cifra con aviso ámbar', () => {
         view(data(sofr({ estado: 'desfasado', aviso: 'x' })));
+        openInfoTips();
         expect(screen.getByText('3,91 %')).toBeInTheDocument();
         expect(screen.getByRole('status').textContent).toContain('desfasado');
     });
