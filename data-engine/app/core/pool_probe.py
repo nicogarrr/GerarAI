@@ -22,6 +22,8 @@ from urllib.parse import parse_qsl
 
 from sqlalchemy import event
 
+from app.core.latency_budgets import budget_for_route, evaluate_latency
+
 logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
@@ -200,10 +202,23 @@ class SlowRequestMiddleware:
                 self._stats = {}
                 self._window_requests = 0
                 self._window_started = now
+            # P5: cada ruta se clasifica contra su presupuesto p95
+            # declarado (latency_budgets); breach en el resumen es la
+            # alerta, no se corta ninguna peticion por presupuesto.
+            def _budget_part(name: str, samples) -> str:
+                verdict = evaluate_latency(
+                    (s * 1000 for s in samples), budget_for_route(name)
+                )
+                return (
+                    f"budget_ms={verdict['budget_ms']:.0f} "
+                    f"budget={verdict['status']}"
+                )
+
             summary = " | ".join(
                 f"{name} n={int(n)} avg_ms={total / n * 1000:.0f} "
                 f"p95_ms={self._p95_ms(samples)} "
-                f"max_ms={peak * 1000:.0f} slow={int(slow)}"
+                f"max_ms={peak * 1000:.0f} slow={int(slow)} "
+                f"{_budget_part(name, samples)}"
                 for name, (n, total, peak, slow, samples) in rows
             )
             logger.warning("latency summary window_s=%.0f %s", window_s, summary)
