@@ -1188,7 +1188,9 @@ def test_peer_comparison_404_metricas_y_delega(monkeypatch):
     assert compare.call_args.kwargs["metrics"] == ["pe", "pb"]
     assert compare.call_args.kwargs["refresh"] is False
     c.peer_comparison("ASTS", metrics=None, limit=8, db=MagicMock())
-    assert compare.call_args.kwargs["metrics"] == c.DEFAULT_PEER_METRICS
+    # Sin métricas explícitas manda el modelo sectorial del servicio
+    # (banco != industrial), no la lista industrial por defecto.
+    assert compare.call_args.kwargs["metrics"] is None
 
 
 def test_refresh_peer_comparison_404_y_delega(monkeypatch):
