@@ -32,6 +32,7 @@ type PanelPosition = {
 function isReliable(holding: PortfolioHolding): boolean {
     return (
         holding.quantity > 0 &&
+        holding.avgPrice !== null &&
         holding.avgPrice > 0 &&
         holding.currentPrice !== null &&
         holding.currentPrice > 0 &&
@@ -56,7 +57,7 @@ export async function PortfolioOptionsPanel({ selectedSymbol }: { selectedSymbol
         reliableSymbols = reliable.slice(0, 8).map((holding) => holding.symbol);
         const wanted = selectedSymbol?.trim().toUpperCase();
         const holding = reliable.find((item) => item.symbol.toUpperCase() === wanted) ?? reliable[0];
-        if (holding && holding.currentPrice !== null) {
+        if (holding && holding.currentPrice !== null && holding.avgPrice !== null) {
             // Misma regla de peso que Cartera/ficha: solo posiciones con valor conocido.
             const known = summary.holdings.filter((item) => !item.valueMissing && !item.valuationHold);
             const slice = known.includes(holding)
