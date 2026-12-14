@@ -93,6 +93,11 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
       /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
     && find /app -type d -path '*/next/dist/compiled/tar' -prune -exec rm -rf {} +
 
+# Historial de /estado en volumen (docker-compose.frontend.yml): el
+# directorio nace con dueno nextjs para que el volumen nuevo herede ese
+# dueno y el proceso pueda escribir sin correr como root.
+RUN mkdir -p /data/status && chown nextjs:nodejs /data/status
+
 USER nextjs
 
 EXPOSE 3000
