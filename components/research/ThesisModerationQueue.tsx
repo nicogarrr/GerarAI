@@ -27,6 +27,7 @@ export function ThesisModerationQueue({ items, forum = false }: {
   items: (ThesisModerationItem & {
     ticker?: string; author?: string; author_points?: number;
     author_removed?: number; suspended_until?: string | null;
+    created_at?: string; reports_total?: number;
   })[]; forum?: boolean;
 }) {
   const t = useT();
@@ -63,17 +64,25 @@ export function ThesisModerationQueue({ items, forum = false }: {
       {queue.length === 0 ? (
         <p className="text-sm text-gray-400" data-testid={`${scope}-empty`}>{t(forum ? 'research.forum.reviewEmpty' : 'ui.thesisModeration.empty')}</p>
       ) : (
+        <>
+        {forum ? (
+          <p className="mb-3 text-sm text-gray-400">{t('research.forum.reviewPriority')}</p>
+        ) : null}
         <ul className="space-y-3" data-testid={`${scope}-list`}>
           {queue.map((item) => (
             <li key={item.id} className="rounded-lg border border-gray-800 p-3" data-testid={`${scope}-${item.id}`}>
               <p className="whitespace-pre-line text-sm text-gray-200 [overflow-wrap:anywhere]">{item.body}</p>
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-sm text-gray-400">
                 {item.ticker ?? t('ui.thesisModeration.company', { id: item.company_id })}
+                {forum && item.reports_total
+                  ? ` · ${t('research.forum.reviewReportsTotal', { count: item.reports_total })}`
+                  : ''}
                 {Object.keys(item.reports).length > 0
                   ? ` · ${Object.entries(item.reports)
                       .map(([reason, count]) => `${t(`ui.thesisCommunity.${REASON_KEYS[reason] ?? 'reasonOther'}`)} ${count}`)
                       .join(', ')}`
                   : ''}
+                {forum && item.created_at ? ` · ${item.created_at.slice(0, 10)}` : ''}
               </p>
               {forum && item.author ? (
                 <p className="mt-1 text-sm text-gray-400">
@@ -163,6 +172,7 @@ export function ThesisModerationQueue({ items, forum = false }: {
             </li>
           ))}
         </ul>
+        </>
       )}
       {error ? (
         <p role="alert" className="mt-3 text-sm text-red-300" data-testid={`${scope}-error`}>{error}</p>
