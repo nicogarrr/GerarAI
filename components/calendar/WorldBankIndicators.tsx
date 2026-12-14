@@ -46,7 +46,7 @@ export function WorldBankIndicatorRow({ item, ti = esT, valueLabel }: {
                 <p className="text-xs text-gray-400">{ti('calendar.macro.wbPeriod', { period: item.periodo })}</p>
             ) : null}
             {item.estado === 'desfasado' && item.periodo ? (
-                <p role="status" className="text-xs text-amber-300">{ti('calendar.macro.wbStale', { period: item.periodo })}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('calendar.macro.wbStale', { period: item.periodo })}</p>
             ) : null}
         </li>
     );
