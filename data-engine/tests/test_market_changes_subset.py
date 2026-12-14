@@ -97,3 +97,11 @@ def test_changes_endpoint_matches_full_computation(seeded):
         assert items[ticker]["change_pct"] == row["change_pct"]
         assert items[ticker]["price"] == row["price"]
         assert items[ticker]["previous_close"] == row["previous_close"]
+
+
+def test_rows_carry_price_source_and_registration_time(seeded):
+    """La procedencia viaja con la cifra: misma fuente y hora en cada pantalla."""
+    db, tickers = seeded
+    rows, _, _ = market_change.compute_session_changes(db, tickers={tickers[0]})
+    assert rows and rows[0]["source"] == "yfinance"
+    assert rows[0]["registered_at"] is not None
