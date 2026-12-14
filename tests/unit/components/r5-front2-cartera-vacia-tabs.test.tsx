@@ -76,11 +76,11 @@ describe('cartera vacía: un solo estado vacío', () => {
     it('sin posiciones pero con caja, el valor (la caja) sí es un dato', async () => {
         await renderTabs({ summary: summary({ ...blank, totalValue: 500, cash: 500 }) });
         await act(async () => {});
-        expect(screen.getByText(/500,00\s€/)).toBeInTheDocument();
+        expect(screen.getAllByText(/500,00\s€/).length).toBeGreaterThan(0);
     });
     it('con posiciones, el valor sigue ahí', async () => {
         await renderTabs();
         await act(async () => {});
-        expect(screen.getByText(/10\.000,00\s€/)).toBeInTheDocument();
+        expect(screen.getAllByText(/10\.000,00\s€/).length).toBeGreaterThan(0);
     });
 });

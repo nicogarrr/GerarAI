@@ -205,19 +205,19 @@ describe('PortfolioTabs contenido', () => {
         expect(screen.queryByText(/\+25,00/)).not.toBeInTheDocument();
     });
 
-    it('con base de coste: rentabilidad con signo y ganancia en euros', async () => {
+    it('con base de coste: rentabilidad y ganancia una sola vez, en el resumen fijo', async () => {
         await renderTabs();
-        // El resumen fijo de encima de las pestañas repite la cifra: se
-        // aserta la del panel Resumen, no la del vistazo.
-        const line = within(screen.getByRole('tabpanel')).getByText(/\+25,00\s?%/).closest('p')!;
-        expect(line.textContent).toMatch(/2\.?000/);
-        expect(line.className).toContain('text-green');
+        // Sin duplicados: el panel Resumen ya no repite valor total ni
+        // G/P; viven solo en el resumen fijo de encima de las pestañas.
+        expect(screen.getAllByText(/\+25,00\s?%/)).toHaveLength(1);
+        expect(within(screen.getByRole('tabpanel')).queryByText(/\+25,00\s?%/)).not.toBeInTheDocument();
+        expect(within(screen.getByRole('tabpanel')).queryByText(/G\/P desde compra/)).not.toBeInTheDocument();
     });
 
-    it('perdida: en rojo y sin mas', async () => {
+    it('perdida: una sola vez y sin repetir en el panel', async () => {
         await renderTabs({ summary: summary({ totalGain: -500, totalGainPercent: -5 }) });
-        const line = within(screen.getByRole('tabpanel')).getByText(/-5,00\s?%|−5,00\s?%/).closest('p')!;
-        expect(line.className).toContain('text-red');
+        expect(screen.getAllByText(/-5,00\s?%|−5,00\s?%/)).toHaveLength(1);
+        expect(within(screen.getByRole('tabpanel')).queryByText(/-5,00\s?%|−5,00\s?%/)).not.toBeInTheDocument();
     });
 
     it('sin serie historica: no dibuja grafico y lo explica', async () => {
@@ -255,13 +255,13 @@ describe('PortfolioTabs contenido', () => {
 describe('Cartera: jerarquía y periodos honestos', () => {
     it('ordena las pestañas por uso, sin perder ninguna', async () => {
         await renderTabs();
-        expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Resumen', 'Historial', 'Posiciones', 'Movimientos', 'Dividendos', 'Previsión', 'Factores']);
+        expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Resumen', 'Historial', 'Posiciones', 'Movimientos', 'Dividendos', 'Previsión', 'Factores', 'Patrimonio']);
     });
     it.each([undefined, { dates: ['2026-01-01'], nav: [100] }, { dates: ['2026-01-01', '2026-01-02'], nav: [null, null] }])('sin dos valoraciones no ofrece rangos ni gráfico', async history => {
         await renderTabs({ scores: { history } });
         expect(screen.queryByRole('group', { name: 'Periodo del gráfico de valor' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('nav-chart')).not.toBeInTheDocument();
-        expect(screen.getByText('G/P desde compra:')).toBeInTheDocument();
+        expect(screen.queryByText('G/P desde compra:')).not.toBeInTheDocument();
     });
     it('distingue el mismo día de dos años y declara el corte de una serie incompleta', async () => {
         await renderTabs({ scores: { history: {
@@ -283,7 +283,7 @@ describe('Cartera: jerarquía y periodos honestos', () => {
         expect(screen.getByRole('button', { name: 'Todo' })).toBeEnabled();
         fireEvent.click(screen.getByRole('button', { name: 'Todo' }));
         expect(await screen.findByTestId('nav-chart')).toHaveAttribute('data-points', '2');
-        expect(screen.getByText('G/P desde compra:').closest('p')).toHaveTextContent(/25,00/);
+        expect(screen.getAllByText(/\+25,00\s?%/)).toHaveLength(1);
     });
 });
 
@@ -311,7 +311,7 @@ describe('PortfolioTabs: cabecera con coste pendiente de revisión', () => {
             { symbol: 'A', cost: 8000, value: 10000, gain: 2000, gainPercent: 25 },
             { symbol: 'B', cost: 0, value: 5000, gain: 0, gainPercent: 0, fxMissing: true, costReviewMessage: 'Divisa del coste sin verificar' },
         ] }) });
-        expect(screen.getByText(/G\/P desde compra/)).toBeInTheDocument();
+        expect(screen.queryByText(/G\/P desde compra/)).not.toBeInTheDocument();
         expect(screen.getAllByText(/no incluye las demás/).length).toBeGreaterThan(0);
     });
 });

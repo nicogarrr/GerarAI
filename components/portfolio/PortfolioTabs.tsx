@@ -10,7 +10,6 @@ import dynamic from 'next/dynamic';
 import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
-import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
@@ -75,7 +74,7 @@ const PortfolioMoves = dynamic(() => import('@/components/portfolio/PortfolioMov
 const PortfolioWealth = dynamic(() => import('@/components/portfolio/PortfolioWealth'), { loading: TabFallback });
 const ManualNetWorthPanel = dynamic(() => import('@/components/portfolio/ManualNetWorthPanel'), { loading: TabFallback });
 
-import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
+import { Wallet, LayoutDashboard, Briefcase, TrendingUp, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
@@ -294,7 +293,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
     // volver a pintar todo «Resumen» en cada clic de 1S/1M/3M/…
     const summaryMetrics = useMemo(() => (
         <div className="mb-6">
-            <PortfolioSummary summary={summary} />
+            <PortfolioSummary summary={summary} hideTotals />
             <PortfolioDataNotice quality={summary.quality} mode="warnings" />
         </div>
     ), [summary]);
@@ -427,28 +426,22 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                 </Suspense>
                             </div>
 
-                            <div className="mb-4">
-                                {/* Cartera en blanco: sin «0,00 €» (las tarjetas de arriba dicen N/D); solo el estado vacío. */}
-                                {isBlankPortfolio(summary) ? null : (
-                                    <p className="text-3xl font-bold text-white">
-                                        {f.formatMoney(summary.totalValue, summary.baseCurrency)}
+                            {/* Sin repetir valor total ni ganancia: ya van en el
+                                resumen fijo y en las tarjetas de coste/ganancia.
+                                Aquí solo quedan los estados que el gráfico no
+                                puede contar (cartera vacía, coste en revisión). */}
+                            {summary.holdings.length === 0 ? (
+                                <div className="mb-4 mt-2 space-y-3">
+                                    <p className="text-sm text-gray-400">
+                                        {ti('portfolio.tabs.emptyPortfolio')}
                                     </p>
-                                )}
-                                {summary.holdings.length === 0 ? (
-                                    <div className="mt-2 space-y-3">
-                                        <p className="text-sm text-gray-400">
-                                            {ti('portfolio.tabs.emptyPortfolio')}
-                                        </p>
-                                        {/* Sin segundo «Añadir inversión» aquí:
-                                            el de la cabecera ya está siempre
-                                            visible. */}
-                                    </div>
-                                ) : !portfolioGainDisplay(summary).displayable ? (
-                                    // Sin ninguna posición valorada: N/D con el motivo
-                                    // (revisión si la hay). Con posiciones valoradas se
-                                    // muestra la G/P parcial, igual que en Inicio (A21:
-                                    // portfolioGainDisplay, una sola regla).
-                                    summary.holdings.some((holding) => Boolean(holding.costReviewMessage)) ? (
+                                    {/* Sin segundo «Añadir inversión» aquí:
+                                        el de la cabecera ya está siempre
+                                        visible. */}
+                                </div>
+                            ) : !portfolioGainDisplay(summary).displayable ? (
+                                <div className="mb-4">
+                                    {summary.holdings.some((holding) => Boolean(holding.costReviewMessage)) ? (
                                         <p className="text-sm text-amber-300">
                                             {ti('portfolio.tabs.costReview')}
                                         </p>
@@ -456,21 +449,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                         <p className="text-sm text-gray-500">
                                             {ti('portfolio.tabs.noCostBasis')}
                                         </p>
-                                    )
-                                ) : (
-                                <p className={`text-sm flex flex-wrap items-center gap-1 ${summary.totalGain !== null && summary.totalGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                                    {summary.totalGain !== null && summary.totalGain >= 0 ? <TrendingUp aria-hidden="true" className="h-4 w-4" /> : <TrendingDown aria-hidden="true" className="h-4 w-4" />}
-                                    <span className="whitespace-nowrap">{ti('portfolio.tabs.gainSinceBuy')}</span>
-                                    {f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                    <span className="text-gray-500">
-                                        ({f.formatMoney(summary.totalGain, summary.baseCurrency, { signDisplay: 'auto' })})
-                                    </span>
-                                    {portfolioGainDisplay(summary).partial ? (
-                                        <span className="text-xs text-gray-400">{ti('home.portfolio.partial')}</span>
-                                    ) : null}
-                                </p>
-                                )}
-                            </div>
+                                    )}
+                                </div>
+                            ) : null}
 
                             {/* Gráfico de área + aviso de reconstrucción */}
                             <Suspense fallback={<TimedTabFallback skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>

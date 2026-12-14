@@ -40,3 +40,52 @@ describe('groupTriggeredAlerts', () => {
     expect(groupTriggeredAlerts([])).toEqual([]);
   });
 });
+
+import { dedupeTriggeredAlerts, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
+
+describe('dedupeTriggeredAlerts', () => {
+  const full = (id: number, over: Record<string, unknown> = {}) => ({
+    ...alert(id, 'high', 'ASTS', 'filing'),
+    title: 'ASTS 8-K', sourceUrl: 'https://sec.gov/doc', eventForm: '8-K',
+    eventDate: '2026-12-14', ...over,
+  });
+
+  it('pliega el mismo id y el mismo documento disparado por dos reglas', () => {
+    const result = dedupeTriggeredAlerts([
+      full(1), full(1), full(2),
+      full(3, { sourceUrl: 'https://sec.gov/otro' }),
+      full(4, { ticker: 'META', sourceUrl: 'https://sec.gov/doc' }),
+    ]);
+    expect(result.map((i) => i.id)).toEqual([1, 3, 4]);
+  });
+
+  it('sin URL fuente no fusiona por parecido', () => {
+    const result = dedupeTriggeredAlerts([
+      full(1, { sourceUrl: null, eventForm: null, eventDate: null }),
+      full(2, { sourceUrl: null, eventForm: null, eventDate: null }),
+    ]);
+    expect(result.map((i) => i.id)).toEqual([1, 2]);
+  });
+});
+
+describe('pickTodayTriggeredAlert', () => {
+  const now = Date.parse('2026-12-14T12:00:00Z');
+  it('elige la más reciente de 24 h y cuenta ids únicos', () => {
+    const picked = pickTodayTriggeredAlert([
+      alert(1, 'high', 'AAA', 'price', '2026-12-14T11:00:00Z'),
+      alert(1, 'high', 'AAA', 'price', '2026-12-14T11:00:00Z'),
+      alert(2, 'high', 'BBB', 'price', '2026-12-10T11:00:00Z'),
+    ], now);
+    expect(picked.item?.id).toBe(1);
+    expect(picked.recentCount).toBe(1);
+  });
+
+  it('sin recientes cae a la última conocida; las futuras no cuentan', () => {
+    const picked = pickTodayTriggeredAlert([
+      alert(1, 'high', 'AAA', 'price', '2026-12-15T11:00:00Z'),
+      alert(2, 'high', 'BBB', 'price', '2026-12-10T11:00:00Z'),
+    ], now);
+    expect(picked.item?.id).toBe(2);
+    expect(picked.recentCount).toBe(0);
+  });
+});
