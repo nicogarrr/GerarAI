@@ -78,9 +78,20 @@ function Indices({ t, fmt, reading }: MarketLabels & { reading: Promise<Awaited<
 function Movers({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof getMarketMoversResult> }) {
     const moversResult = use(reading);
     const movers = moversResult.data;
+    const sessionDate = movers?.session_date ?? movers?.as_of ?? null;
+    // «Hoy» solo si la sesión es hoy en Madrid; una sesión del 11-dic junto a
+    // índices del 14-dic no puede leerse como movimiento de hoy (auditoría).
+    const madridToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+    const staleSession = Boolean(sessionDate && sessionDate.slice(0, 10) < madridToday);
     return (
         <>
-            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {!moversResult.error && sessionDate ? (
+                <p className={`mt-4 text-sm font-medium ${staleSession ? 'text-amber-300' : 'text-gray-300'}`} role={staleSession ? 'status' : undefined}>
+                    {t('discover.market.moversAsOf', { date: fmt.formatMarketDate(sessionDate) })}
+                    {staleSession ? ` ${t('discover.market.moversStale')}` : ''}
+                </p>
+            ) : null}
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/40 p-3.5">
                     <h3 className="text-base font-semibold text-gray-200">{t('discover.market.gainers')}</h3>
                     {moversResult.error ? (
@@ -98,11 +109,6 @@ function Movers({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof
                     )}
                 </div>
             </div>
-            {!moversResult.error && (movers?.session_date ?? movers?.as_of) ? (
-                <p className="mt-3 text-sm text-gray-400">
-                    {t('discover.market.moversAsOf', { date: fmt.formatMarketDate((movers?.session_date ?? movers?.as_of) as string) })}
-                </p>
-            ) : null}
             {moversResult.error ? <MarketRetry t={t} /> : null}
         </>
     );
