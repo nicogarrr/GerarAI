@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Route handlers GET de las lecturas de montaje de /alerts. Eran SEIS server
 // actions de cliente EN SERIE (medido en prod, 7-dic-2026: 6 POSTs seguidos,
 // ~3,4 s en total — cada uno arrancaba justo al acabar el anterior):
-// getUserAlertsResult + getTelegramStatus + getAlertInbox
+// getUserAlertsResult + getTelegramStatus + getRecentTriggeredAlerts
 // (AlertsManager) y getTelegramSubscriptions + getEmailAlertStatus +
 // getPushStatus (panel de canales). Mismo contrato que app/api/home/*: 401
 // antes de leer, {data, error} con clave genérica, no-store y Server-Timing,
@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(),
     getUserAlertsResult: vi.fn(),
     getAlertInbox: vi.fn(),
+    getRecentTriggeredAlerts: vi.fn(),
     getTelegramStatus: vi.fn(),
     getTelegramSubscriptions: vi.fn(),
     getEmailAlertStatus: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireA
 vi.mock('@/lib/actions/alerts.actions', () => ({
     getUserAlertsResult: h.getUserAlertsResult,
     getAlertInbox: h.getAlertInbox,
+    getRecentTriggeredAlerts: h.getRecentTriggeredAlerts,
 }));
 vi.mock('@/lib/actions/telegram.actions', () => ({
     getTelegramStatus: h.getTelegramStatus,
@@ -51,6 +53,7 @@ beforeEach(() => {
     h.requireAuthenticatedUser.mockResolvedValue({ id: 'u1' });
     h.getUserAlertsResult.mockResolvedValue(result);
     h.getAlertInbox.mockResolvedValue({ recent, page });
+    h.getRecentTriggeredAlerts.mockResolvedValue(recent);
     h.getTelegramStatus.mockResolvedValue(telegramStatus);
     h.getTelegramSubscriptions.mockResolvedValue(subs);
     h.getEmailAlertStatus.mockResolvedValue(emailStatus);
@@ -66,16 +69,18 @@ describe('GET /api/alerts/overview', () => {
         expect(h.getUserAlertsResult).not.toHaveBeenCalled();
         expect(h.getTelegramStatus).not.toHaveBeenCalled();
         expect(h.getAlertInbox).not.toHaveBeenCalled();
+        expect(h.getRecentTriggeredAlerts).not.toHaveBeenCalled();
     });
 
     it('devuelve alertas, Telegram y disparadas recientes en una respuesta', async () => {
         const res = await overviewGET();
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({
-            data: { result, telegramStatus, recent, page },
+            data: { result, telegramStatus, recent },
             error: null,
         });
-        expect(h.getAlertInbox).toHaveBeenCalledWith(0, true);
+        expect(h.getRecentTriggeredAlerts).toHaveBeenCalledWith(3);
+        expect(h.getAlertInbox).not.toHaveBeenCalled();
         expect(res.headers.get('Cache-Control')).toBe('no-store');
         const timing = res.headers.get('Server-Timing') ?? '';
         expect(timing).toContain('auth;dur=');
@@ -92,9 +97,9 @@ describe('GET /api/alerts/overview', () => {
             order.push('telegram-start');
             return new Promise((resolve) => setTimeout(() => resolve(telegramStatus), 20));
         });
-        h.getAlertInbox.mockImplementation(() => {
+        h.getRecentTriggeredAlerts.mockImplementation(() => {
             order.push('recent-start');
-            return Promise.resolve({ recent, page });
+            return Promise.resolve(recent);
         });
         await overviewGET();
         expect(order).toEqual(['alerts-start', 'telegram-start', 'recent-start']);
@@ -102,10 +107,10 @@ describe('GET /api/alerts/overview', () => {
 
     it('Telegram caído degrada a null y disparadas caídas a [] sin tumbar las alertas', async () => {
         h.getTelegramStatus.mockRejectedValue(new Error('backend 502'));
-        h.getAlertInbox.mockRejectedValue(new Error('backend 502'));
+        h.getRecentTriggeredAlerts.mockRejectedValue(new Error('backend 502'));
         const res = await overviewGET();
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ data: { result, telegramStatus: null, recent: [], page: null, inboxError: true }, error: null });
+        expect(await res.json()).toEqual({ data: { result, telegramStatus: null, recent: [] }, error: null });
     });
 
     it('alertas caídas (throw): sección degradada con clave genérica, nunca el error crudo', async () => {
@@ -121,7 +126,7 @@ describe('GET /api/alerts/overview', () => {
         const denied = { ok: false, cause: 'forbidden' };
         h.getUserAlertsResult.mockResolvedValue(denied);
         const res = await overviewGET();
-        expect(await res.json()).toEqual({ data: { result: denied, telegramStatus, recent, page }, error: null });
+        expect(await res.json()).toEqual({ data: { result: denied, telegramStatus, recent }, error: null });
     });
 });
 

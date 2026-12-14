@@ -12,7 +12,9 @@ const api = vi.hoisted(() => ({
     getAlertAnalysis: vi.fn(),
     getAlertTickerQuote: vi.fn(),
 }));
-const state = vi.hoisted(() => ({ query: '', page: null as AlertInboxMeta | null }));
+const state = vi.hoisted(() => ({
+    query: '', page: null as AlertInboxMeta | null, pending: null as Promise<void> | null,
+}));
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query), usePathname: () => '/alerts' }));
 vi.mock('@/lib/alerts/alerts-inbox-fetch', () => ({ fetchAlertInbox: api.fetchAlertInbox }));
@@ -20,7 +22,7 @@ vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
 vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
-    fetchAlertsOverview: async () => {
+    fetchAlertsOverview: async (onPreview?: (preview: unknown) => void) => {
         const alerts = await import('@/lib/actions/alerts.actions');
         const telegram = await import('@/lib/actions/telegram.actions');
         const [result, telegramStatus, recent] = await Promise.all([
@@ -28,6 +30,10 @@ vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
             telegram.getTelegramStatus().catch(() => null),
             alerts.getRecentTriggeredAlerts(10).catch(() => []),
         ]);
+        if (state.pending) {
+            onPreview?.({ result, telegramStatus, recent: recent.slice(0, 1) });
+            await state.pending;
+        }
         return { result, telegramStatus, recent, page: state.page };
     },
 }));
@@ -95,6 +101,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     state.query = '';
     state.page = null;
+    state.pending = null;
     api.fetchAlertInbox.mockReset();
     api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [] });
     api.getTelegramStatus.mockResolvedValue(null);
@@ -142,6 +149,31 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     const batch = (start: number, length: number) => Array.from({ length }, (_, i) => ({
         ...triggeredItem, id: start + i, ticker: `FIX${start + i}`,
     }));
+
+    it('ofrece una muestra rotulada mientras calcula el total, sin publicarla en la campana', async () => {
+        let finish!: () => void;
+        state.pending = new Promise<void>((resolve) => { finish = resolve; });
+        state.page = metadata(2);
+        api.getRecentTriggeredAlerts.mockResolvedValue(batch(10, 2));
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+
+        expect(await screen.findByText('Muestra de avisos recientes. Calculando el total de la bandeja…')).toBeVisible();
+        expect(screen.getByRole('heading', { name: 'FIX10 Alta ×1' })).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Reconocer' })).toBeDisabled();
+        expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('triggered-severity-summary')).not.toBeInTheDocument();
+        expect(screen.queryByText(/1 por revisar/)).not.toBeInTheDocument();
+        fireEvent(window, new Event('focus'));
+        expect(api.fetchAlertInbox).not.toHaveBeenCalled();
+
+        finish();
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('2');
+        expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Abiertas: 3');
+        expect(screen.getAllByRole('button', { name: 'Reconocer' })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: 'Reconocer' })[0]).toBeEnabled();
+        expect(screen.queryByText(/Calculando el total/)).not.toBeInTheDocument();
+        expect(api.getTelegramStatus).toHaveBeenCalledTimes(1);
+    });
 
     it('al volver a la pestaña combina focus y visibilitychange sin ocultar la siguiente visita', async () => {
         state.page = metadata(1);

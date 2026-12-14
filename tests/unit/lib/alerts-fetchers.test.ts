@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Fetchers cliente de las lecturas de montaje de /alerts migradas de seis
-// server actions EN SERIE a dos route handlers GET en paralelo: URL exacta,
+// server actions EN SERIE a route handlers GET en paralelo: URL exacta,
 // contrato {data, error} y degradación por lanzo (cada componente conserva
 // su error visible, como cuando la action rechazaba). fetchDeliveryChannels
 // comparte la petición en vuelo: los tres consumidores (panel de canales,
@@ -30,10 +30,60 @@ const channels = {
 beforeEach(() => fetchMock.mockReset());
 
 describe('fetchAlertsOverview', () => {
-    it('pide GET /api/alerts/overview y devuelve los datos', async () => {
-        fetchMock.mockResolvedValue(jsonResponse({ data: overview, error: null }));
-        expect(await fetchAlertsOverview()).toEqual(overview);
-        expect(fetchMock.mock.calls[0][0]).toBe('/api/alerts/overview');
+    const sample = { ...overview, recent: [{ id: 1 }] };
+    const exact = {
+        recent: [{ id: 2 }],
+        page: {
+            total: 34, offset: 0, limit: 15, priorityOnly: true,
+            openCount: { open: 33, critical: 0, high: 1, medium: 32, low: 0, info: 0 },
+        },
+    };
+
+    it('lanza ambas lecturas en paralelo y muestra reglas sin usar la muestra como total', async () => {
+        let finish!: (response: Response) => void;
+        const delayed = new Promise<Response>((resolve) => { finish = resolve; });
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
+            .mockReturnValueOnce(delayed);
+        const preview = vi.fn();
+        const final = fetchAlertsOverview(preview);
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+            '/api/alerts/overview',
+            '/api/alerts/inbox?offset=0&priority_only=true',
+        ]);
+        await vi.waitFor(() => expect(preview).toHaveBeenCalledWith(sample));
+        expect(preview).toHaveBeenCalledTimes(1);
+        finish(jsonResponse({ data: exact, error: null }));
+        expect(await final).toEqual({ ...overview, ...exact });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('si termina antes el total, no intercala la muestra', async () => {
+        const preview = vi.fn();
+        fetchMock.mockImplementationOnce(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            return jsonResponse({ data: sample, error: null });
+        }).mockResolvedValueOnce(jsonResponse({ data: exact, error: null }));
+        expect(await fetchAlertsOverview(preview)).toEqual({ ...overview, ...exact });
+        expect(preview).not.toHaveBeenCalled();
+    });
+
+    it('si falla el recuento conserva la muestra, nunca inventa un total y no repite lecturas', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
+            .mockResolvedValueOnce(jsonResponse({}, 503));
+        expect(await fetchAlertsOverview()).toEqual({ ...sample, page: null, inboxError: true });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('si se retira el acceso, la lectura de la cuenta tampoco conserva la muestra', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
+            .mockResolvedValueOnce(jsonResponse({}, 403));
+        await expect(fetchAlertsOverview()).rejects.toThrow('alerts overview http 403');
+    });
+
+    it('el motor anterior puede etiquetar explícitamente una muestra sin totales', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: overview, error: null }))
+            .mockResolvedValueOnce(jsonResponse({ data: { recent: sample.recent, page: null }, error: null }));
+        expect(await fetchAlertsOverview()).toEqual({ ...sample, page: null });
     });
 
     it('error de sección, HTTP o resultado ausente lanza (error inline con reintento)', async () => {

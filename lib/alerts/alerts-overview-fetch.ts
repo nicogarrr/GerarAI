@@ -1,5 +1,6 @@
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import type { AlertInboxMeta } from '@/lib/alerts/inbox';
+import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import type { TriggeredAlertDelivery, UserAlertsResult } from '@/lib/actions/alerts.actions';
 
 export type AlertsOverviewData = {
@@ -19,26 +20,45 @@ export type AlertsOverviewData = {
  *  reintento, como ante un HTTP 5xx. */
 export const ALERTS_OVERVIEW_TIMEOUT_MS = 15_000;
 
-/** Lectura de montaje de AlertsManager en /alerts: UNA GET propia (alertas,
- *  Telegram y disparadas en paralelo en el servidor) en vez de las tres
- *  server actions de cliente, que se ejecutan EN SERIE (medido en prod,
- *  7-dic-2026: la página encadenaba 6 POSTs, ~3,4 s). Lanza ante error de
- *  sección, HTTP, timeout o resultado ausente: la vista pinta su error
- *  inline con reintento, igual que cuando la action rechazaba. */
-export async function fetchAlertsOverview(): Promise<AlertsOverviewData & { result: UserAlertsResult }> {
+type AlertPreview = Pick<AlertsOverviewData, 'telegramStatus' | 'recent'> & {
+    result: Extract<UserAlertsResult, { ok: true }>;
+};
+
+/** Dos GET paralelas: mostrar pronto las reglas y una muestra, sin que
+ *  su tamaño pueda convertirse en el recuento de la campana. No se guarda
+ *  el avance en caché ni se publica si el total ya está listo. */
+export async function fetchAlertsOverview(
+    onPreview?: (preview: AlertPreview) => void,
+): Promise<AlertsOverviewData & { result: UserAlertsResult }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), ALERTS_OVERVIEW_TIMEOUT_MS);
     try {
-        const res = await fetch('/api/alerts/overview', { cache: 'no-store', signal: controller.signal });
+        const overview = fetch('/api/alerts/overview', { cache: 'no-store', signal: controller.signal });
+        let pending = true;
+        const inbox = fetchAlertInbox(0, true, controller.signal)
+            .then((value) => ({ value }), (error: unknown) => ({ error }))
+            .finally(() => { pending = false; });
+        const res = await overview;
         if (!res.ok) throw new Error(`alerts overview http ${res.status}`);
         const body = (await res.json()) as { data?: AlertsOverviewData; error?: string | null };
         const { data } = body;
-        if (body.error || !data || !data.result) {
+        if (body.error || !data?.result) {
             throw new Error(body.error ?? 'alerts overview: resultado ausente');
         }
-        // `result` ya no es null: el tipo de retorno lo declara para la vista.
-        return { ...data, result: data.result };
+        const { result, recent, telegramStatus } = data;
+        if (!result.ok) return { result, telegramStatus, recent: [] };
+        if (pending) onPreview?.({ result, telegramStatus, recent });
+        const read = await inbox;
+        if ('error' in read) {
+            // Si el servidor retiró el acceso, descartar también la muestra.
+            const status = read.error instanceof Error
+                ? /^alert inbox http (401|403|429)$/.exec(read.error.message)?.[1] : undefined;
+            if (status) throw new Error(`alerts overview http ${status}`);
+            return { result, telegramStatus, recent, page: null, inboxError: true };
+        }
+        return { result, telegramStatus, ...read.value };
     } finally {
         clearTimeout(timeout);
+        controller.abort();
     }
 }
