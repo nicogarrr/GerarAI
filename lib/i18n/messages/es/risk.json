@@ -63,6 +63,8 @@
   },
   "alerts": {
     "title": "Alertas de concentración y liquidez",
+    "totalOne": "alerta en total",
+    "totalMany": "alertas en total",
     "highOne": "alerta alta",
     "highMany": "alertas altas",
     "emptyOk": "Sin alertas de concentración o liquidez en los datos calculados.",
