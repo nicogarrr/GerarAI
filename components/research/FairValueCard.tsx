@@ -9,6 +9,7 @@ import type { CanonicalFairValue } from '@/lib/research/fair-value';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
+import { boundedSafetyMargin, safetyMargin } from '@/lib/research/valuation-summary';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 
@@ -81,9 +82,16 @@ export function FairValueCard({
   // Margen con la MISMA definición que la tarjeta de decisión
   // ((valor − precio) / valor), redondeado a entero: un decimal aquí
   // fingiría una precisión que la estimación no tiene.
-  const margin = hasValue && reading.value !== null && reading.value !== 0 && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
-    && sameTargetUnit(reading.currency, liveCurrency)
-    ? (reading.value - livePrice) / reading.value
+  // Misma banda 0,2x-5x que la tarjeta compacta (safetyMargin): fuera de
+  // ella el margen no se publica (AMD -779,5 % en la ficha, PRM +96 %);
+  // dentro, por debajo de -100 % se acota a «≤ -100 %» (CRM -128 %).
+  const marginComparable = hasValue && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
+    && sameTargetUnit(reading.currency, liveCurrency);
+  const margin = marginComparable
+    ? safetyMargin(livePrice, liveCurrency, {
+        value: reading.value, currency: reading.currency, label: reading.label,
+        as_of: reading.as_of, publishable: reading.publishable, stale: reading.stale,
+      })
     : null;
   // Frescura en días junto a la fecha: «20 nov» no dice si es de ayer o de
   // hace medio año sin hacer la cuenta.
@@ -128,11 +136,16 @@ export function FairValueCard({
           {!hasValue ? <>{' · '}<span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span></> : null}
         </p>
       ) : null}
+      {marginComparable && margin === null ? (
+        <p className="mt-1 text-sm leading-6 text-gray-400" data-testid="fair-value-margin-out-of-band">
+          {t('researchShared.valuationSummary.marginOutOfBand')}
+        </p>
+      ) : null}
       {margin !== null && livePrice !== null ? (
         <p className="mt-1 text-base font-semibold tabular-nums text-gray-100" data-testid="fair-value-margin">
           {t('research.fairValueCard.marginVsPrice', {
             price: money(livePrice),
-            pct: formatPercent(margin, { digits: 0, signDisplay: 'always' }),
+            pct: `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value, { digits: 0, signDisplay: 'always' })}`,
           })}
         </p>
       ) : null}
