@@ -210,8 +210,8 @@
     "openDocument": "Abrir documento",
     "rulesActiveOne": "1 regla activa",
     "rulesActiveOther": "{n} reglas activas",
-    "evaluated": "el motor las evalúa cada 5 min.",
-    "noneTriggered": "ninguna se ha disparado todavía.",
+    "evaluated": "muestra de avisos recientes.",
+    "noneTriggered": "sin avisos visibles en la muestra.",
     "createFirst": "Crear la primera alerta",
     "cachedAt": "Guardado de {time}",
     "noHeadline": "Sin titular ni fuente verificados: no se presenta como alerta crítica accionable"

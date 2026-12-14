@@ -143,6 +143,35 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         ...triggeredItem, id: start + i, ticker: `FIX${start + i}`,
     }));
 
+    it('al volver a la pestaña combina focus y visibilitychange sin ocultar la siguiente visita', async () => {
+        state.page = metadata(1);
+        api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 1));
+        api.fetchAlertInbox
+            .mockResolvedValueOnce({ recent: batch(1, 2), page: metadata(2) })
+            .mockResolvedValueOnce({ recent: batch(1, 3), page: metadata(3) });
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('1');
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            fireEvent(window, new Event('focus'));
+            fireEvent(document, new Event('visibilitychange'));
+            await waitFor(() => expect(screen.getByTestId('alerts-badge')).toHaveTextContent('2'));
+            // Si la respuesta es rápida, el segundo evento incluso puede llegar después.
+            clock.mockReturnValue(now + 100);
+            fireEvent(document, new Event('visibilitychange'));
+            expect(api.fetchAlertInbox).toHaveBeenCalledTimes(1);
+            clock.mockReturnValue(now + 2_000);
+            fireEvent(document, new Event('visibilitychange'));
+            fireEvent(window, new Event('focus'));
+            await waitFor(() => expect(screen.getByTestId('alerts-badge')).toHaveTextContent('3'));
+            expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+            expect(api.getTelegramStatus).toHaveBeenCalledTimes(1);
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
     it('mantiene campana y resumen global al paginar y cambiar el filtro sin releer canales', async () => {
         state.page = metadata(33);
         api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 15));

@@ -210,8 +210,8 @@
     "openDocument": "Open document",
     "rulesActiveOne": "1 active rule",
     "rulesActiveOther": "{n} active rules",
-    "evaluated": "the engine evaluates them every 5 min.",
-    "noneTriggered": "none has triggered yet.",
+    "evaluated": "sample of recent alerts.",
+    "noneTriggered": "no visible alerts in this sample.",
     "createFirst": "Create your first alert",
     "cachedAt": "Saved at {time}",
     "noHeadline": "No verified headline or source: not shown as an actionable critical alert"

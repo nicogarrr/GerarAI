@@ -3,11 +3,11 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event, insert
 from sqlalchemy.orm import Session
 
 from app.api.routes.alerts import alert_inbox, list_alerts, open_alerts_count
-from app.models.entities import Base, ResearchAlert
+from app.models.entities import Base, Company, NewsEvent, ResearchAlert
 
 
 @pytest.fixture
@@ -194,3 +194,64 @@ def test_overshoot_after_acknowledgement_returns_a_real_page_without_hiding_hist
     assert not history.priority_only
     assert history.open_count.open == 0
     assert len(history.items) == history.total == 3
+
+
+def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenants(db, monkeypatch):
+    from app.api.routes import alerts as routes
+
+    now = datetime.now(UTC)
+    company = Company(
+        ticker="FIX", name="Ficticia", exchange="NASDAQ", currency="USD",
+        company_type="holding", valuation_model="unassigned",
+    )
+    db.add(company)
+    db.flush()
+    news = NewsEvent(
+        company_id=company.id, title="Ficticia publica su informe", source="SEC",
+        url="https://example.test/filing", date=now, metadata_={},
+    )
+    db.add(news)
+    db.flush()
+    # Tres lotes con las mismas dos relaciones. Cada documento es distinto.
+    db.execute(insert(ResearchAlert), [
+        dict(
+            tenant_id="tenant-test", company_id=company.id, alert_type="tracked_news",
+            severity="high", status="open", title="Ficticia publica su informe", message="m",
+            fingerprint=f"fact-{i}", channels=["in_app"], last_triggered_at=now,
+            metadata_={"news_event_id": news.id, "source_url": f"https://example.test/{i}"},
+        )
+        for i in range(2100)
+    ])
+    db.commit()
+
+    db.info["tenant_id"] = "tenant-other"
+    _alert(db, "another-account", severity="critical")
+    db.commit()
+    db.info["tenant_id"] = "tenant-test"
+
+    statements, sizes = [], []
+    original = routes._triage_rows
+
+    def record(batch, *args):
+        sizes.append(len(batch))
+        return original(batch, *args)
+
+    monkeypatch.setattr(routes, "_triage_rows", record)
+    event.listen(db.bind, "before_cursor_execute", lambda *args: statements.append(args[2]))
+
+    sample = list_alerts(db=db, limit=3)
+    assert len(sample) == 3
+    assert sizes == [200]
+    assert len(statements) == 4  # muestra, empresa, noticia y entregas
+
+    statements.clear()
+    badge = open_alerts_count(db=db)
+    assert badge.open == badge.high == 2100
+    assert len(statements) == 3  # proyección, empresa y noticia
+
+    statements.clear()
+    page = alert_inbox(db=db, offset=15, limit=15)
+    assert page.open_count == badge
+    assert page.total == 2100
+    assert len(page.items) == 15
+    assert len(statements) == 5  # las tres anteriores, hidratación de la página y entregas
