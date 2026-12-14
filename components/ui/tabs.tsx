@@ -100,7 +100,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "data-[state=active]:bg-surface-2 data-[state=active]:text-teal-300 data-[state=active]:ring-1 data-[state=active]:ring-teal-500/30 data-[state=active]:shadow-xs focus-visible:border-ring focus-visible:ring-ring focus-visible:outline-ring text-muted-foreground inline-flex h-[calc(100%-1px)] min-w-fit flex-none shrink-0 items-center sm:flex-1 justify-center gap-1.5 rounded-lg border border-transparent px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] hover:text-gray-200 focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 max-sm:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "focus-visible:ring-inset data-[state=active]:bg-surface-2 data-[state=active]:text-teal-300 data-[state=active]:ring-1 data-[state=active]:ring-teal-500/30 data-[state=active]:shadow-xs focus-visible:border-ring focus-visible:ring-ring focus-visible:outline-ring text-muted-foreground inline-flex h-[calc(100%-1px)] min-w-fit flex-none shrink-0 items-center sm:flex-1 justify-center gap-1.5 rounded-lg border border-transparent px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] hover:text-gray-200 focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 max-sm:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
