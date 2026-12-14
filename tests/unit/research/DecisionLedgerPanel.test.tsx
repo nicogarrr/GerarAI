@@ -1,3 +1,4 @@
+import { fireEvent, render, screen } from '@testing-library/react';
 import { prerender } from 'react-dom/static';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +7,7 @@ vi.mock('next/headers', () => ({
   headers: async () => ({ get: () => null }),
 }));
 
+import { TrackRecordMain } from '@/app/(root)/track-record/TrackRecordMain';
 import { DecisionLedgerPanel } from '@/components/research/DecisionLedgerPanel';
 import type { DecisionLedger } from '@/lib/actions/decision-ledger.actions';
 
@@ -57,6 +59,28 @@ const html = async (ledger: DecisionLedger | null) => {
 };
 
 describe('libro de decisiones', () => {
+  it('al volver recupera la decisión exacta y sus desplegables, incluso si cambia el orden del mismo ticker', async () => {
+    const mount = async (ids: number[]) => {
+      const panel = await DecisionLedgerPanel({
+        data: { ...data, entries_total: ids.length, entries: ids.map(id => ({ ...data.entries[0], id })) },
+      });
+      return render(<TrackRecordMain>{panel}</TrackRecordMain>);
+    };
+    const links = () => screen.getAllByRole('link', { name: 'ASTS' });
+    const first = await mount([1, 2, 3]);
+    const details = first.container.querySelectorAll('details');
+    fireEvent.click(details[0].querySelector('summary')!);
+    fireEvent.click(details[2].querySelector('summary')!);
+    expect(Array.from(details, d => d.open)).toEqual([true, false, true]);
+    links()[2].addEventListener('click', event => event.preventDefault(), { once: true });
+    fireEvent.click(links()[2]);
+    expect(JSON.stringify(window.history.state)).not.toContain('Foso y caja');
+    first.unmount();
+    const back = await mount([3, 1, 2]);
+    expect(links()[0]).toHaveFocus();
+    expect(Array.from(back.container.querySelectorAll('details'), d => d.open)).toEqual([true, true, false]);
+  });
+
   it('fila compacta con exceso a 30 d y detalle tras desplegable', async () => {
     const markup = await html(data);
     expect(markup).toContain('Libro de decisiones: qué dijimos y qué pasó');
