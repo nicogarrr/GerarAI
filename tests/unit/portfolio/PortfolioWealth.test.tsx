@@ -21,6 +21,8 @@ const data = {
         margin_debt_base: 4000,
         net_worth_base: 5700,
         liquidity_pct: 3.51,
+        cash_as_of_oldest: '2026-11-30',
+        positions_as_of_oldest: '2026-12-14',
         positions_count: 7,
         brokers_count: 1,
         multi_broker_tickers: [],
@@ -50,5 +52,9 @@ describe('PortfolioWealth: porcentajes en tanto por ciento, sin ×100', () => {
         expect(screen.getByText('91,6 %')).toBeInTheDocument();
         expect(screen.getByText(/100,0 %/)).toBeInTheDocument();
         expect(screen.queryByText(/351|9614|10000/)).not.toBeInTheDocument();
+        // Denominadores rotulados y caja desactualizada declarada.
+        expect(screen.getByText(/Liquidez \(sobre activos brutos\)/)).toBeInTheDocument();
+        expect(screen.getByText(/Mayor peso entre posiciones/)).toBeInTheDocument();
+        expect(screen.getByTestId('wealth-cash-positions-as-of')).toBeInTheDocument();
     });
 });

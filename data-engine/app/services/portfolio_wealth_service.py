@@ -165,7 +165,7 @@ class PortfolioWealthService:
         net_worth = equity + cash["net_base"]
         complete = not excluded and not cash["missing_fx"]
 
-        wealth = self._wealth(consolidated, cash, equity, net_worth, complete, base, manual)
+        wealth = self._wealth(consolidated, cash, equity, net_worth, complete, base, manual, today)
         rebalance = self._rebalance(
             db, consolidated, cash, net_worth, base, params, today
         )
@@ -378,7 +378,7 @@ class PortfolioWealthService:
             "oldest_as_of": min(r.as_of for r in rows),
         }
 
-    def _wealth(self, consolidated, cash, equity, net_worth, complete, base, manual):
+    def _wealth(self, consolidated, cash, equity, net_worth, complete, base, manual, today):
         # Concentración sobre el valor bruto de las posiciones largas, no
         # sobre el patrimonio neto: con deuda de margen los pesos sobre el
         # neto suman más del 100 % (top5 161 % en producción), el HHI pasa
@@ -433,9 +433,35 @@ class PortfolioWealthService:
             "margin_debt_base": _money(cash["debt_base"]),
             "net_worth_base": _money(net_worth),
             "gross_assets_base": _money(equity + cash["assets_base"]),
-            "liquidity_pct": _f(cash["assets_base"] / net_worth * 100)
-            if net_worth > 0
+            # Liquidez = caja positiva / activos brutos (posiciones largas
+            # + caja positiva), siempre en [0, 100]. Sobre el neto, con
+            # deuda de margen, salía >100 % («liquidez 351 %» no era solo
+            # el x100 de formato: el denominador también era el neto).
+            "liquidity_pct": _f(
+                cash["assets_base"] / (gross_long + cash["assets_base"]) * 100
+            )
+            if gross_long + cash["assets_base"] > 0
             else None,
+            "cash_as_of_oldest": min(
+                (d["as_of"] for d in cash["detail"] if d["as_of"]), default=None
+            ),
+            "cash_as_of_newest": max(
+                (d["as_of"] for d in cash["detail"] if d["as_of"]), default=None
+            ),
+            "positions_as_of_oldest": min(
+                (c["as_of_min"].isoformat() for c in consolidated if c["as_of_min"]),
+                default=None,
+            ),
+            # Denominador de cada porcentaje, declarado en el payload para
+            # que ninguna vista tenga que adivinarlo.
+            "weight_basis": {
+                "liquidity_pct": "activos_brutos",
+                "concentration": "posiciones_largas",
+                "by_broker": "patrimonio_neto",
+                "by_currency": "patrimonio_neto",
+                "by_sector": "patrimonio_neto",
+                "position_weight_pct": "patrimonio_neto",
+            },
             "leverage_pct": _f(cash["debt_base"] / net_worth * 100)
             if net_worth > 0
             else None,
@@ -492,6 +518,20 @@ class PortfolioWealthService:
                     " Hay partidas manuales sin tipo de cambio: el neto "
                     "personal es N/D, no parcial."
                     if manual["missing_fx"]
+                    else ""
+                )
+                + " Liquidez sobre activos brutos; mayor peso y top 5 entre "
+                "posiciones; pesos por bróker, divisa, sector y posición "
+                "sobre patrimonio neto (con deuda de margen pueden superar "
+                "el 100 % o ser negativos)."
+                + (
+                    f" La caja es una foto de {min(d['as_of'] for d in cash['detail'] if d['as_of'])}"
+                    " (la más antigua) y el total la mezcla con posiciones "
+                    "de otra fecha: no es una foto de hoy."
+                    if any(
+                        d["as_of"] and d["as_of"] < today.isoformat()
+                        for d in cash["detail"]
+                    )
                     else ""
                 )
             ),
