@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/better-auth/auth', () => ({ getAuth: mocks.getAuth }));
 vi.mock('@/lib/auth/endpoint', () => ({ callAuthEndpoint: mocks.callAuthEndpoint }));
-vi.mock('next/headers', () => ({ headers: mocks.headers }));
+vi.mock('next/headers', () => ({ headers: mocks.headers, cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/auth/endpoint-messages', () => ({ authEndpointErrorMessage: mocks.authEndpointErrorMessage }));
 vi.mock('@/lib/i18n/server', () => ({ getT: mocks.getT }));
 
