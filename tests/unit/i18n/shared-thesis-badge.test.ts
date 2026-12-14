@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { translateMessage } from '@/lib/i18n/translate';
 import en from '@/lib/i18n/messages/en/research.json';
 import es from '@/lib/i18n/messages/es/research.json';
 
@@ -13,13 +14,13 @@ describe('insignia de tesis compartida', () => {
     });
 
     it('el inglés compacto la incluye', () => {
-        const compact = JSON.parse(readFileSync('lib/i18n/messages/en.compact.json', 'utf8')) as Record<string, (string | null)[]>;
-        expect(compact.research).toContain('Shared');
+        // «Shared» en otra posición no basta: comprobar la clave expandida.
+        expect(translateMessage('en', 'research.fichaSharedThesis')).toBe('Shared');
     });
 
     it('la ficha solo la pinta con shared=true y oculta aprobar/rechazar', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-        expect(page).toContain("snapshot.latest_thesis.shared ? <Badge variant=\"outline\">{t('research.fichaSharedThesis')}</Badge> : null");
-        expect(page).toContain('data.thesis?.shared ? null : (');
+        expect(page).toContain("overviewThesis.thesis.shared ? <Badge variant=\"outline\">{t('research.fichaSharedThesis')}</Badge> : null");
+        expect(page).toMatch(/data\.thesis\?\.shared \? null : \(\s*<ThesisApproveButton\b/);
     });
 });
