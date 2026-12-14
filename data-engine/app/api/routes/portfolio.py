@@ -1367,6 +1367,18 @@ def positions(
 
     cost_checks = reconcile_ibkr_costs(db, [position for position, _ in rows])
     fallback_marks = _trade_price_fallback_marks(db, [position for position, _ in rows])
+    # Procedencia del precio por posicion: el cierre registrado en la fecha
+    # as_of de cada fila (una sola consulta por lote). Sin fila, null: la
+    # fuente no se deduce ni se hereda de otra pantalla.
+    price_provenance = {
+        (row.company_id, row.date): row
+        for row in db.scalars(
+            select(MarketPrice).where(
+                MarketPrice.company_id.in_([company.id for _, company in rows]),
+                MarketPrice.date.in_([position.as_of for position, _ in rows]),
+            )
+        ).all()
+    } if rows else {}
     payloads = []
     for position, company in rows:
         fiscal_info = fiscal.get(company.id) or _fiscal_info(db, company.id, local_today())
@@ -1455,6 +1467,19 @@ def positions(
             # valor se conserva (es la mejor estimación), pero la plusvalía es
             # desconocida: null, nunca un 0 que parece medido.
             "quote_missing": company.id in fallback_marks,
+            "price_source": (
+                None if company.id in fallback_marks
+                else getattr(price_provenance.get((company.id, position.as_of)), "source", None)
+            ),
+            "price_registered_at": (
+                None if company.id in fallback_marks
+                else (
+                    price_provenance[(company.id, position.as_of)].updated_at.isoformat()
+                    if (company.id, position.as_of) in price_provenance
+                    and price_provenance[(company.id, position.as_of)].updated_at
+                    else None
+                )
+            ),
             # Si el precio usado es el de una VENTA ejecutada, la G/P es una
             # estimación observable (INFERIDO), no un cero inventado. Si es el
             # de una compra, sigue siendo desconocida y se oculta.
