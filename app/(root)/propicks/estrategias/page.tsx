@@ -12,6 +12,12 @@ import { HubChildren } from '@/components/layout/HubChildren';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+// Se desplazan columnas completas, sin que la clave tape el signo de las cifras.
+// Con texto muy ampliado se libera la primera columna si solo cabe una cifra.
+const strategyColumn = '@min-[10rem]:sticky left-0 z-10 min-w-(--key-width) max-w-(--key-width) bg-surface-1 text-left wrap-anywhere';
+const metricColumn = '@min-[10rem]:snap-start min-w-[calc((100cqw-var(--key-width))/var(--columns))]';
+const metricCell = 'whitespace-nowrap py-1.5 px-1';
+
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getT();
     return { title: t('propicks.audit.title'), description: t('propicks.audit.intro') };
@@ -119,33 +125,46 @@ export default async function EstrategiasPage() {
             <FinancialGoalsPanel />
             {latest.length > 0 ? (
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
-                    <h2 className="text-lg font-semibold">{t('propicks.audit.comparison')}</h2>
+                    <h2 className="text-lg font-semibold wrap-anywhere" id="strategy-comparison-title">{t('propicks.audit.comparison')}</h2>
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
-                    <div className="mt-3 overflow-x-auto">
-                        <table className="w-full min-w-[640px] text-left text-sm tabular-nums">
+                    <div
+                        className="@container scroll-affordance-x -mx-3 mt-3 snap-x snap-mandatory scroll-pl-(--key-width) overflow-x-auto [--key-width:min(clamp(6rem,33vw,13rem),41vw)] sm:mx-0"
+                        role="region"
+                        aria-labelledby="strategy-comparison-title"
+                        tabIndex={0}
+                    >
+                        <table
+                            aria-labelledby="strategy-comparison-title"
+                            className="w-full min-w-[640px] border-separate border-spacing-0 text-right text-sm tabular-nums
+                                [--columns:1] @min-[17rem]:[--columns:2] @min-[25rem]:[--columns:3] @min-[34rem]:[--columns:4]
+                                @min-[40rem]:[--columns:5] @min-[45rem]:[--columns:6] @min-[50rem]:[--columns:7]
+                                [&_th]:px-1 [&_th]:py-1.5 [&_th]:font-medium"
+                        >
                             <thead>
                                 <tr className="text-zinc-400">
-                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colStrategy')}</th>
-                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colSharpe')}</th>
-                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colReturn')}</th>
-                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colVol')}</th>
-                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colDd')}</th>
-                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colConsistency')}</th>
-                                    <th className="whitespace-nowrap py-1 pr-3 font-medium">{t('propicks.audit.colDeltaBenchmark')}</th>
-                                    <th className="whitespace-nowrap py-1 font-medium">{t('propicks.audit.colTurnover')}</th>
+                                    <th scope="col" className={strategyColumn}>{t('propicks.audit.colStrategy')}</th>
+                                    <th scope="col" className={metricColumn}>{t('propicks.audit.colSharpe')}</th>
+                                    <th scope="col" className={metricColumn}>{t('propicks.audit.colReturn')}</th>
+                                    <th scope="col" className={metricColumn}>{t('propicks.audit.colVol')}</th>
+                                    <th scope="col" className={metricColumn}>{t('propicks.audit.colDd')}</th>
+                                    <th scope="col" className={metricColumn}>{t('propicks.audit.colConsistency')}</th>
+                                    <th scope="col" className={metricColumn}>{t('propicks.audit.colDeltaBenchmark')}</th>
+                                    <th scope="col" className={metricColumn}>{t('propicks.audit.colTurnover')}</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody className="[&_tr>*]:border-t [&_tr>*]:border-zinc-800">
                                 {latest.map((a) => (
-                                    <tr key={a.key} className="border-t border-zinc-800">
-                                        <td className="whitespace-nowrap py-1.5 pr-3 font-medium">{a.key}</td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3">{num(a.metrics.sharpe)}</td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.annualReturn)}</td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.vol)}</td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.maxDrawdown)}</td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3">{pct(a.metrics.positiveMonths)}</td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3">{num(a.sharpeDeltaBenchmark)}</td>
-                                        <td className="whitespace-nowrap py-1.5">{a.annualTurnover === null ? nd : t('propicks.audit.turnoverValue', { v: num(a.annualTurnover) })}</td>
+                                    <tr key={a.key}>
+                                        <th scope="row" className={strategyColumn}>
+                                            {a.key.split(/(?<=_)/).map((part, i) => <span key={i}>{part}<wbr /></span>)}
+                                        </th>
+                                        <td className={metricCell}>{num(a.metrics.sharpe)}</td>
+                                        <td className={metricCell}>{pct(a.metrics.annualReturn)}</td>
+                                        <td className={metricCell}>{pct(a.metrics.vol)}</td>
+                                        <td className={metricCell}>{pct(a.metrics.maxDrawdown)}</td>
+                                        <td className={metricCell}>{pct(a.metrics.positiveMonths)}</td>
+                                        <td className={metricCell}>{num(a.sharpeDeltaBenchmark)}</td>
+                                        <td className={metricCell}>{a.annualTurnover === null ? nd : t('propicks.audit.turnoverValue', { v: num(a.annualTurnover) })}</td>
                                     </tr>
                                 ))}
                             </tbody>

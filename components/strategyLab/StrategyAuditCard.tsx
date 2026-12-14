@@ -19,7 +19,7 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
         s === 'pasa' ? t('propicks.audit.state.pasa') : s === 'falla' ? t('propicks.audit.state.falla') : t('propicks.audit.state.nd');
     return (
         <article className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-audit-card">
-            <h2 className="text-lg font-semibold">{audit.key}</h2>
+            <h2 className="text-lg font-semibold wrap-anywhere">{audit.key}</h2>
             <p className="mt-1 text-base font-medium text-zinc-200">
                 {t('propicks.audit.verdict', { verdict: audit.verdict })} · {t('propicks.audit.asOf', { date: audit.asOf ?? nd })}
             </p>
