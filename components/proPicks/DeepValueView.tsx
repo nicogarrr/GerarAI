@@ -46,13 +46,13 @@ function YieldCell({ item }: { item: DeepValueItem }) {
                 {formatPercent(item.dividend_yield)}
             </span>
             {item.desacuerdo_fuentes && item.finnhub_yield_indicated !== null && (
-                <span className="inline-flex w-fit items-center gap-1 rounded border border-amber-600/60 bg-amber-900/20 px-1.5 py-0.5 text-xs text-amber-300">
+                <span className="inline-flex w-fit items-center gap-1 rounded border border-gray-600/60 bg-gray-700/20 px-1.5 py-0.5 text-xs text-gray-400">
                     <AlertTriangle aria-hidden="true" className="h-3 w-3" />
                     {t('propicks.deepValue.sourcesDisagree', { value: formatPercent(item.finnhub_yield_indicated) })}
                 </span>
             )}
             {item.yield_extremo_revisar && (
-                <span className="inline-flex w-fit items-center gap-1 rounded border border-amber-600/60 bg-amber-900/20 px-1.5 py-0.5 text-xs text-amber-300">
+                <span className="inline-flex w-fit items-center gap-1 rounded border border-gray-600/60 bg-gray-700/20 px-1.5 py-0.5 text-xs text-gray-400">
                     <AlertTriangle aria-hidden="true" className="h-3 w-3" />
                     {t('propicks.deepValue.yieldExtreme')}
                 </span>
@@ -223,10 +223,10 @@ function DeepValueCards({ items, pending = false }: { items: DeepValueItem[]; pe
                             </div>
                             {!pending && item.score !== null && <span className="flex-none text-sm font-semibold text-gray-100">{t('propicks.deepValue.points', { value: formatNumber(item.score) })}</span>}
                         </div>
-                        {pending && <p className="text-sm font-medium text-amber-300">{t('propicks.deepValue.reviewPending')}</p>}
-                        {item.review_reasons?.includes('pb_split_basis_unverified') && <p className="text-xs text-amber-300">{t('propicks.deepValue.reviewSplitBasis')}</p>}
-                        {item.review_reasons?.some((r) => r === 'pb_status_unverified' || r === 'pb_split_factor_invalid' || r === 'pb_inputs_inconsistent' || r === 'pb_price_stale_or_invalid') && <p className="text-xs text-amber-300">{t('propicks.deepValue.reviewPbStatus')}</p>}
-                        {item.review_reasons?.includes('dividend_non_recurring') && <p className="text-xs text-amber-300">{t('propicks.deepValue.reviewNonRecurring')}</p>}
+                        {pending && <p className="text-sm font-medium text-gray-400">{t('propicks.deepValue.reviewPending')}</p>}
+                        {item.review_reasons?.includes('pb_split_basis_unverified') && <p className="text-xs text-gray-400">{t('propicks.deepValue.reviewSplitBasis')}</p>}
+                        {item.review_reasons?.some((r) => r === 'pb_status_unverified' || r === 'pb_split_factor_invalid' || r === 'pb_inputs_inconsistent' || r === 'pb_price_stale_or_invalid') && <p className="text-xs text-gray-400">{t('propicks.deepValue.reviewPbStatus')}</p>}
+                        {item.review_reasons?.includes('dividend_non_recurring') && <p className="text-xs text-gray-400">{t('propicks.deepValue.reviewNonRecurring')}</p>}
                         {item.sector && <p className="text-xs text-gray-500">{item.sector} · {item.exchange}</p>}
                         <div className="grid grid-cols-2 gap-2">
                             <div>
@@ -264,7 +264,7 @@ export function DeepValueResultSections({ data }: { data: DeepValueResult }) {
             <DeepValueCards items={ranked} />
         </section>
         {pending.length > 0 && <section data-testid="deep-value-review" aria-label={t('propicks.deepValue.reviewTitle')} className="space-y-3">
-            <h4 className="flex items-center gap-1 font-semibold text-amber-300">{t('propicks.deepValue.reviewTitle')}<InfoTip label={t('propicks.deepValue.reviewTitle')}><p>{t('propicks.deepValue.reviewNote')}</p></InfoTip></h4>
+            <h4 className="flex items-center gap-1 font-semibold text-gray-400">{t('propicks.deepValue.reviewTitle')}<InfoTip label={t('propicks.deepValue.reviewTitle')}><p>{t('propicks.deepValue.reviewNote')}</p></InfoTip></h4>
             <DeepValueCards items={pending} pending />
         </section>}
     </div>;

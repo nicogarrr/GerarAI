@@ -286,7 +286,7 @@ export default function PlanSetupDialog({
                                 ))}
                             </select>
                             {legacyWithoutCurrency ? (
-                                <p className="text-xs text-amber-300">{t('plan.setup.currencyLegacyNote')}</p>
+                                <p className="text-xs text-gray-400">{t('plan.setup.currencyLegacyNote')}</p>
                             ) : null}
                         </div>
                     ) : null}

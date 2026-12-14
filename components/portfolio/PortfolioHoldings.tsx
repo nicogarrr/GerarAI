@@ -111,7 +111,7 @@ function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; form
         return (
             <>
                 {format(unverified, holding.nativeCurrency)}{' '}
-                <span className="text-sm text-amber-300" title={holding.costReviewMessage ?? undefined}>
+                <span className="text-sm text-gray-400" title={holding.costReviewMessage ?? undefined}>
                     ({ti('portfolio.holdings.unverifiedShort')})
                 </span>
             </>
@@ -132,7 +132,7 @@ function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: Por
     const pct = ` (${f.formatPercent((gain / cost) * 100, { fromRatio: false, digits: 2, signDisplay: 'always' }, ABSENCE_TOKEN)})`;
     return (
         <span
-            className="block text-right text-sm text-amber-300"
+            className="block text-right text-sm text-gray-400"
             title={holding.costReviewMessage ?? undefined}
         >
             {ti('portfolio.holdings.unverifiedPnlText', { currency: holding.nativeCurrency, amount: format(gain, holding.nativeCurrency), pct })}
@@ -276,7 +276,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         </div>}
         <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
-        {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
+        {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-gray-400/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
         {/* Efecto FX, DCA, valor justo y analistas viven en el «Detalle»
             plegado de abajo: la tarjeta muestra 8 datos, no 13. */}
         {/* Dato decisional fiscal reubicado: accesible por fila, nulo honesto. */}
@@ -289,7 +289,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
                 className={
                   holding.fiscalBucket === 'largo_plazo'
                     ? 'border-blue-700 text-blue-300'
-                    : 'border-amber-700 text-amber-300'
+                    : 'border-gray-700 text-gray-400'
                 }
               >
                 {holding.fiscalBucket === 'largo_plazo' ? ti('portfolio.holdings.fiscalLong') : ti('portfolio.holdings.fiscalShort')}
@@ -341,7 +341,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
               {/* Dato decisional fiscal reubicado: sin columna propia, accesible aquí. */}
               <div className="border-b border-gray-800 px-2 py-1.5 text-sm">
                 {holding.fiscalBucket ? (
-                  <span className={holding.fiscalBucket === 'largo_plazo' ? 'text-blue-300' : 'text-amber-300'}>
+                  <span className={holding.fiscalBucket === 'largo_plazo' ? 'text-blue-300' : 'text-gray-400'}>
                     {holding.fiscalBucket === 'largo_plazo' ? ti('portfolio.holdings.fiscalLong') : ti('portfolio.holdings.fiscalShort')}
                     {holding.holdingDays !== null ? ` · ${holding.holdingDays}d` : ''}
                   </span>
@@ -388,7 +388,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
           </Badge>
           <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
           <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
-          {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
+          {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-gray-400/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
       {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         </div>
       </TableCell>}
@@ -615,7 +615,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
       </CardHeader>
       <CardContent>
         {reviewGroups.length > 0 ? (
-          <div role="status" className="mb-3 rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
+          <div role="status" className="mb-3 rounded-lg border border-gray-700/70 bg-gray-800/30 p-3 text-sm text-gray-300">
             {reviewGroups.map(({ message, count }) => (
               <p key={message} className="mt-1 first:mt-0">
                 {ti('portfolio.holdings.costReviewGlobal', { count: count === 1 ? ti('portfolio.dataNotice.positionOne') : ti('portfolio.dataNotice.positionMany', { n: count }), message })}

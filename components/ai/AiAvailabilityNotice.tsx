@@ -241,7 +241,7 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { ava
             ? aiWaitCopy(t, status.retry_after_seconds)
             : null;
     if (!noticeVisible) return null;
-    return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2.5 text-sm leading-6 text-amber-100">
+    return <div className="w-full rounded-md border border-gray-700/50 bg-gray-800/20 px-3 py-2.5 text-sm leading-6 text-gray-200">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
             <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}{renewalCopy ? ` ${renewalCopy}` : null}</p>
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}

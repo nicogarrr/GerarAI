@@ -26,7 +26,7 @@ function SourceLink({ source }: { source: FlowSource }) {
     );
   }
   return (
-    <span className={source.kind === 'estimacion_terceros' ? 'text-amber-300' : 'text-gray-400'}>
+    <span className={source.kind === 'estimacion_terceros' ? 'text-gray-400' : 'text-gray-400'}>
       {source.label}
     </span>
   );
@@ -79,7 +79,7 @@ export async function ThemeFlow({ flow: rawFlow, holdings }: ThemeFlowProps) {
       </h3>
       <p className="mt-0.5 text-xs text-gray-500">{flow.tagline}</p>
       {flow.notes.map((note) => (
-        <p key={note} className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+        <p key={note} className="mt-2 rounded-lg border border-gray-600/40 bg-gray-500/10 px-3 py-2 text-xs text-gray-300">
           {note}
         </p>
       ))}
@@ -160,7 +160,7 @@ export async function ThemeFlow({ flow: rawFlow, holdings }: ThemeFlowProps) {
                   <div
                     className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
                       thirdParty
-                        ? 'border-amber-500/40 bg-amber-500/10'
+                        ? 'border-gray-600/40 bg-gray-500/10'
                         : 'border-teal-400/25 bg-teal-400/10'
                     }`}
                     style={{ width: `${width}%`, minWidth: 'fit-content' }}
@@ -168,7 +168,7 @@ export async function ThemeFlow({ flow: rawFlow, holdings }: ThemeFlowProps) {
                     <span className="text-xs font-semibold text-gray-100">{destination.label}</span>
                     <span
                       className={`text-xs font-bold tabular-nums ${
-                        thirdParty ? 'text-amber-300' : 'text-teal-300'
+                        thirdParty ? 'text-gray-400' : 'text-teal-300'
                       }`}
                     >
                       {formatFlowAmount(destination.amount, destination.unit, NA, locale)}

@@ -137,14 +137,14 @@ export function PoliticiansListSection({ view, locale = DEFAULT_LOCALE }: { view
         </form>
       </div>
       {unavailable ? (
-        <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+        <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
           {t('insider.politicians.unavailable', {
             chamber: t(CHAMBER_KEYS[camara]),
             reason: t(camara === 'senate' ? 'insider.politicians.senateReason' : 'insider.politicians.executiveReason'),
           })}
         </p>
       ) : offline ? (
-        <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">{t('insider.politicians.offline')}</p>
+        <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">{t('insider.politicians.offline')}</p>
       ) : data && data.politicians.length ? (
         <>
           <p className="text-xs text-gray-500">

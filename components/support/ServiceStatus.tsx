@@ -47,7 +47,7 @@ export default function ServiceStatus({ initialStatus }: { initialStatus?: Backe
         unknown: t('help.status.unknown'),
     }[status];
     const dot = status === 'ok' ? 'bg-teal-400'
-        : status === 'degraded' ? 'bg-amber-400'
+        : status === 'degraded' ? 'bg-gray-500'
         : status === 'down' ? 'bg-red-400' : 'bg-gray-500';
 
     return (

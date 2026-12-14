@@ -31,7 +31,7 @@ function FilingRow({ filing, locale }: { filing: ParticipationFiling; locale: Lo
       <p className="font-medium text-gray-200">{filing.holder_name || t('research.participation.holderUnknown')} · {formLabel(filing.form, t)}</p>
       <p className="mt-1 text-gray-300">{t('research.participation.shares', { shares: participationNumber(filing.aggregate_shares, false, locale), percent: participationNumber(filing.percent_of_class, true, locale) })}</p>
       <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400"><span>{t('research.participation.positionAt', { date: filing.snapshot_date || na })}</span><span>{t('research.participation.filedOn', { date: filing.filing_date || na })}</span></p>
-      {filing.status !== 'parsed' ? <p className="mt-1 text-xs text-amber-300">{t('research.participation.pending')}</p> : null}
+      {filing.status !== 'parsed' ? <p className="mt-1 text-xs text-gray-400">{t('research.participation.pending')}</p> : null}
       <p className="mt-1 text-xs text-gray-500">{filing.accession_number}{source ? <> · <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={source} rel="noopener noreferrer" target="_blank">{t('research.participation.secDocument')}</a></> : ` · ${t('research.participation.sourceUnknown')}`}</p>
     </li>
   );

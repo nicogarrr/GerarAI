@@ -65,7 +65,7 @@ export function DocumentsList({ documents }: { documents: DocumentRow[] }) {
   };
   return (
     <div>
-      <p className="mb-3 text-sm text-gray-300">{t('research.documentsList.summary', { count: documents.length })} · {t('research.documentsList.withSourceLink', { count: withSourceLink })}{withoutSourceLink > 0 ? <> · <span className="text-amber-300">{t('research.documentsList.withoutSourceLink', { count: withoutSourceLink })}</span></> : null}</p>
+      <p className="mb-3 text-sm text-gray-300">{t('research.documentsList.summary', { count: documents.length })} · {t('research.documentsList.withSourceLink', { count: withSourceLink })}{withoutSourceLink > 0 ? <> · <span className="text-gray-400">{t('research.documentsList.withoutSourceLink', { count: withoutSourceLink })}</span></> : null}</p>
       {expanded ? (
         <input
           aria-label={t('research.documentsList.searchAria')}

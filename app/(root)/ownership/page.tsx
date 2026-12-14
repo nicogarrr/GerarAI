@@ -249,7 +249,7 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                             </Badge>
                         </div>
                         {holdingsVerificationNote(holdings.status, fmt.locale) ? (
-                            <p className="mt-2 text-sm text-amber-300">{holdingsVerificationNote(holdings.status, fmt.locale)}</p>
+                            <p className="mt-2 text-sm text-gray-400">{holdingsVerificationNote(holdings.status, fmt.locale)}</p>
                         ) : null}
                         {/* Una sola tabla responsiva (decisión de diseño, 2026-11-14): fila
                             tarjeta debajo de md, fila de tabla desde md; mismo contenido en
@@ -373,7 +373,7 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                                             <td className="block md:table-cell md:py-3">
                                                 <span className="block text-xs text-gray-400 md:hidden">{t('ownership.page.col.change')}</span>
                                                 <Badge variant="outline">{isChangeKey(row.change) ? t(CHANGE_LABELS[row.change]) : row.change}</Badge>
-                                                {row.notice ? <p className="mt-1 text-xs text-amber-400/90">{ownershipNote(row.notice, fmt.locale)}</p> : null}
+                                                {row.notice ? <p className="mt-1 text-xs text-gray-500/90">{ownershipNote(row.notice, fmt.locale)}</p> : null}
                                             </td>
                                             <td className="block whitespace-nowrap tabular-nums text-gray-400 md:table-cell md:py-3 md:text-right"><span className="block text-xs font-normal text-gray-400 tabular-nums md:hidden">{t('ownership.page.col.sharesBefore')}</span>{formatShares(row.shares_previous, fmt)}</td>
                                             <td className="block whitespace-nowrap tabular-nums text-gray-200 md:table-cell md:py-3 md:text-right"><span className="block text-xs font-normal text-gray-400 tabular-nums md:hidden">{t('ownership.page.col.sharesNow')}</span>{formatShares(row.shares_latest, fmt)}</td>

@@ -94,7 +94,7 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: S
       {data.warnings && data.warnings.length > 0 ? (
         <div>
           <p className="text-sm font-medium text-gray-200">{t('research.shareholderIrr.warnings')}</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-gray-400/80">
             {data.warnings.map((warning, index) => (
               <li key={index}>{warning}</li>
             ))}

@@ -45,7 +45,7 @@ export function AnalystReportThesis({ thesis, t }: { thesis: ThesisV2 | null; t:
         ) : thesis.probability_status !== 'absent' && thesis.probability_reason ? (
           <p className="mt-2 text-xs text-gray-400">{t('research.informe.tesis.probabilities', { reason: thesis.probability_reason })}</p>
         ) : null}
-        {thesis.stale ? <p className="mt-2 text-xs text-amber-300">{t('research.informe.tesis.stale')}</p> : null}
+        {thesis.stale ? <p className="mt-2 text-xs text-gray-400">{t('research.informe.tesis.stale')}</p> : null}
       </header>
       {thesis.sections.map((section) => (
         <section className="mt-5" key={section.key} aria-labelledby={`tesis-${section.key}`}>

@@ -31,7 +31,7 @@ export default function DcaLevelBadge({ item, signalMonths, compact = false }: D
             missing.tone === 'error'
                 ? 'border-red-800 text-red-300'
                 : missing.tone === 'warn'
-                  ? 'border-amber-800 text-amber-300'
+                  ? 'border-gray-700 text-gray-400'
                   : 'border-gray-700 text-gray-500';
         return (
             <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-sm ${tone}`} title={missing.title} data-testid="dca-missing-badge">
@@ -101,7 +101,7 @@ export default function DcaLevelBadge({ item, signalMonths, compact = false }: D
                 ) : null}
                 {forming ? <p className="text-gray-400">{t('watchlist.dca.badge.forming')}</p> : null}
                 {stale ? (
-                    <p className="text-amber-300">
+                    <p className="text-gray-400">
                         {age ? t('watchlist.dca.badge.staleAge', { age }) : t('watchlist.dca.badge.stale')}
                     </p>
                 ) : null}
@@ -113,7 +113,7 @@ export default function DcaLevelBadge({ item, signalMonths, compact = false }: D
     return (
         <span className="inline-flex max-w-full flex-wrap items-center gap-1">
             {badge}
-            <span data-testid="dca-stale" className="text-sm leading-tight text-amber-400 whitespace-nowrap">
+            <span data-testid="dca-stale" className="text-sm leading-tight text-gray-500 whitespace-nowrap">
                 {staleText}
             </span>
         </span>

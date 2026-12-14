@@ -38,7 +38,7 @@ function FollowControl({ symbol, company, membership }: Props) {
 
     return (
         <button type="button" disabled={busy} aria-busy={busy} onClick={checkAgain}
-            className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm text-amber-200 sm:text-xs">
+            className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm text-gray-300 sm:text-xs">
             <RefreshCw aria-hidden="true" className="h-4 w-4" />
             <span className="sr-only">{t('screener.follow.unavailable')}: </span>
             <span aria-live="polite">{busy ? t('common.states.loading') : t('common.actions.retry')}</span>

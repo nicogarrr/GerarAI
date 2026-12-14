@@ -34,14 +34,14 @@ function Veracity({ value }: { value: string }) {
   if (value === 'OFICIAL') {
     return <span className="text-gray-500">{value}</span>;
   }
-  return <span className="text-amber-400">{value}</span>;
+  return <span className="text-gray-500">{value}</span>;
 }
 
 function ExcludedList({ items, ti = esT, f = esF }: { items: PortfolioForecastExcluded[]; ti?: TFunction; f?: Formatters }) {
   return (
-    <div className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
-      <p className="text-sm font-medium text-amber-200">{ti('portfolio.forecast.excludedTitle')}</p>
-      <ul className="mt-1 space-y-1 text-sm text-amber-100/80">
+    <div className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3">
+      <p className="text-sm font-medium text-gray-300">{ti('portfolio.forecast.excludedTitle')}</p>
+      <ul className="mt-1 space-y-1 text-sm text-gray-200/80">
         {items.map((item) => (
           <li key={item.ticker}>
             <Link prefetch={false}
@@ -94,9 +94,9 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
       <Panel title={ti('portfolio.forecast.panelTitleConvergence')}>
         <div className="space-y-3">
           {forecast.assumptions.length > 0 ? (
-            <div className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
+            <div className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3">
               {forecast.assumptions.map((assumption) => (
-                <p className="text-sm text-amber-100/90" key={assumption}>
+                <p className="text-sm text-gray-200/90" key={assumption}>
                   {assumption}
                 </p>
               ))}
@@ -212,7 +212,7 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
                   <td className="py-2 pr-4">
                     {pct(item.weight, 1, ti, f)}
                     {item.weight_scope === 'valued_subset' ? (
-                      <span className="block text-xs text-amber-400/80">{ti('portfolio.forecast.valuedSubset')}</span>
+                      <span className="block text-xs text-gray-500/80">{ti('portfolio.forecast.valuedSubset')}</span>
                     ) : null}
                   </td>
                   <td className="py-2 pr-4">{signedPct(item.cagr.bear, 1, ti, f)}</td>

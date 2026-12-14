@@ -45,12 +45,12 @@ export default async function SettingsConnectionsPage() {
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.connections.title')}</h1>
       <SettingsNav />
       {sync.kind === 'stale' && lastSyncDate ? (
-        <p role="alert" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
           {t('settings.pages.connections.stale', { days: sync.days, date: lastSyncDate })}
         </p>
       ) : null}
       {sync.kind === 'never' ? (
-        <p role="alert" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
           {t('settings.pages.connections.neverSynced')}
         </p>
       ) : null}

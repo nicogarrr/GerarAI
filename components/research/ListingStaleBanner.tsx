@@ -23,7 +23,7 @@ export async function ListingStaleBanner({
   const formatDate = locale === 'en' ? (iso: string) => f.formatMarketDate(iso) : undefined;
   const listing = listingStatus(exchange, asOf, now, hasCurrentQuote(live, now), ti, formatDate);
   return listing.stale ? (
-    <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200" role="status">
+    <p className="rounded-lg border border-gray-600/30 bg-gray-500/10 px-3 py-2 text-sm text-gray-300" role="status">
       {listing.message}
     </p>
   ) : null;

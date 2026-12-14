@@ -35,7 +35,7 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                         {p.newData === null ? ` ${t('propicks.audit.newDataNd')}` : p.newData ? ` ${t('propicks.audit.newDataYes')}` : ` ${t('propicks.audit.newDataNo')}`}
                     </p>
                 ) : (
-                    <p className="text-amber-300" data-testid="audit-exploratory">{t('propicks.audit.exploratory')}</p>
+                    <p className="text-gray-400" data-testid="audit-exploratory">{t('propicks.audit.exploratory')}</p>
                 )}
             </section>
             <section className="mt-4 text-sm leading-6">
@@ -76,7 +76,7 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                 </ul>
             </section>
             {audit.warnings.length > 0 ? (
-                <ul className="mt-3 space-y-1 text-sm text-amber-200">
+                <ul className="mt-3 space-y-1 text-sm text-gray-300">
                     {audit.warnings.map((w) => (
                         <li key={w}>{w}</li>
                     ))}

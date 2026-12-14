@@ -99,7 +99,7 @@ export function VersionProofHeading({ group, ticker, t }: { group: Review; ticke
 
 function AgainstCount({ evidence, t }: { evidence: ResearchClaimEvidence[]; t: TranslateFn }) {
   const count = evidence.filter(row => row.evidence_type === 'contradicts').length;
-  return count ? <span className="ml-2 text-amber-300">{t('research.claimProof.against', { count })}</span> : null;
+  return count ? <span className="ml-2 text-gray-400">{t('research.claimProof.against', { count })}</span> : null;
 }
 
 type Props = { evidence: ResearchClaimEvidence[]; locale: Locale; t: TranslateFn };
@@ -112,7 +112,7 @@ function Source({ item, locale, t }: Omit<Props, 'evidence'> & { item: ResearchC
   return (
     <div className="min-w-0 space-y-1 break-words border-t border-gray-800 py-3 text-sm text-gray-300 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <strong className={item.evidence_type === 'contradicts' ? 'text-amber-300' : 'text-gray-100'}>{t(relation)}</strong>
+        <strong className={item.evidence_type === 'contradicts' ? 'text-gray-400' : 'text-gray-100'}>{t(relation)}</strong>
         <span>{etiquetaTierFuente(item.source_tier, locale)}</span>
         <span>{t('common.labels.confidence')}: {item.confidence}</span>
         <span>{t('research.claimProof.recorded', { date: formatDate(item.created_at, undefined, undefined, locale) })}</span>
@@ -153,7 +153,7 @@ function TraceMissing({ item, t }: { item: ResearchClaimEvidence; t: TranslateFn
   const { missing } = traceEvidence(item);
   if (!missing.length) return null;
   const fields = missing.map((field) => t(TRACE_LABELS[field])).join(', ');
-  return <p className="text-xs text-amber-300/80">{t('research.claimProof.traceMissing', { fields })}</p>;
+  return <p className="text-xs text-gray-400/80">{t('research.claimProof.traceMissing', { fields })}</p>;
 }
 
 export function ClaimEvidenceList({ evidence, locale, t }: Props) {
@@ -166,7 +166,7 @@ export function ClaimEvidenceList({ evidence, locale, t }: Props) {
         <span>{evidence.length === 1 ? t('research.claimProof.one') : t('research.fichaEvidenceCount', { count: evidence.length })}</span>
         <AgainstCount evidence={evidence} t={t} />
         {audit.verdict === 'contradicha' || audit.verdict === 'contestada' ? (
-          <span className="ml-2 text-amber-300">
+          <span className="ml-2 text-gray-400">
             {t(audit.verdict === 'contradicha' ? 'research.claimProof.verdictContradicha' : 'research.claimProof.verdictContestada')}
           </span>
         ) : null}

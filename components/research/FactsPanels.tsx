@@ -47,8 +47,8 @@ export function FactCard({ fact, ticker, staleness, locale = 'es' }: { fact: Res
         <span className="font-medium text-gray-200">{metricLabel(fact.metric, locale)}</span>
         <span className={`text-sm font-semibold ${audit ? 'text-gray-400' : 'text-teal-300'}`}>{audit ? naFor(locale) : <><FactValueLink fact={fact} locale={locale}>{metricValue(fact.value, fact.unit, locale)}</FactValueLink><FactCalculatedLabel fact={fact} locale={locale} /></>}</span>
       </div>
-      {audit ? <p className="mt-2 text-xs text-amber-300">{audit}</p> : null}
-      {!audit && staleness ? <p className="mt-2 text-xs text-amber-300">{staleness}</p> : null}
+      {audit ? <p className="mt-2 text-xs text-gray-400">{audit}</p> : null}
+      {!audit && staleness ? <p className="mt-2 text-xs text-gray-400">{staleness}</p> : null}
       <div className="mt-1.5 flex flex-wrap gap-2 text-xs text-gray-500">
         <span>{financialPeriod(fact.period, locale)}</span>
       </div>
@@ -80,7 +80,7 @@ export function FactTable({ facts, ticker, locale = 'es' }: { facts: ResearchFac
   return (
     <>
       {hasUnofficial ? (
-        <p className="mb-3 text-xs text-amber-300" role="note">
+        <p className="mb-3 text-xs text-gray-400" role="note">
           {t('research.facts.unofficial')}
         </p>
       ) : null}
@@ -108,7 +108,7 @@ export function FactTable({ facts, ticker, locale = 'es' }: { facts: ResearchFac
             <tr key={fact.id} className="text-gray-300">
               <th className="border-b border-gray-900 py-2 text-left text-sm font-medium" scope="row">{metricLabel(fact.metric, locale)}<FactSource fact={fact} locale={locale} /></th>
               <td className="border-b border-gray-900 py-2">{financialPeriod(fact.period, locale)}</td>
-              <td className="border-b border-gray-900 py-2 text-right">{factDisplayAudit(ticker, fact, locale) ? <span className="text-gray-400">{naFor(locale)}<span className="mt-1 block text-xs text-amber-300">{factDisplayAudit(ticker, fact, locale)}</span></span> : <><FactValueLink fact={fact} locale={locale}>{metricValue(fact.value, fact.unit, locale)}</FactValueLink><FactCalculatedLabel fact={fact} locale={locale} />{stalenessOf(fact) ? <span className="mt-1 block text-xs text-amber-300">{stalenessOf(fact)}</span> : null}</>}</td>
+              <td className="border-b border-gray-900 py-2 text-right">{factDisplayAudit(ticker, fact, locale) ? <span className="text-gray-400">{naFor(locale)}<span className="mt-1 block text-xs text-gray-400">{factDisplayAudit(ticker, fact, locale)}</span></span> : <><FactValueLink fact={fact} locale={locale}>{metricValue(fact.value, fact.unit, locale)}</FactValueLink><FactCalculatedLabel fact={fact} locale={locale} />{stalenessOf(fact) ? <span className="mt-1 block text-xs text-gray-400">{stalenessOf(fact)}</span> : null}</>}</td>
             </tr>
           ))}
         </tbody>

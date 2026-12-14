@@ -99,7 +99,7 @@ describe('GemsView: estados de carga, error y revision', () => {
         await waitFor(() => expect(screen.getByText('ABC')).toBeInTheDocument());
         fireEvent.click(reviewButton());
         await waitFor(() => expect(screen.getByRole('status').textContent?.trim().length).toBeGreaterThan(0));
-        expect(screen.getByRole('status')).toHaveClass('text-amber-300');
+        expect(screen.getByRole('status')).toHaveClass('text-gray-400');
         expect(screen.getByRole('status')).toHaveTextContent(/La revisión IA no está disponible ahora mismo/);
         expect(screen.getByRole('status')).not.toHaveTextContent(/completada/);
     });

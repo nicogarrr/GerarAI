@@ -38,7 +38,7 @@ const SEVERITY_KEY: Record<string, TranslationKey> = {
 const DIRECTION_CLASS: Record<ChangeDirection, string> = {
   improves: 'bg-emerald-500/10 text-emerald-300',
   worsens: 'bg-red-500/10 text-red-300',
-  mixed: 'bg-amber-500/10 text-amber-200',
+  mixed: 'bg-gray-500/10 text-gray-300',
   none: 'bg-gray-800 text-gray-300',
 };
 
@@ -114,7 +114,7 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
         {event.alerts.length ? <Badge variant="outline">{event.alerts.length === 1 ? t('research.changesFeed.alertsOne') : t('research.changesFeed.alertsMany', { count: event.alerts.length })}</Badge> : null}
       </div>
       <p className="mt-3 break-words text-sm text-gray-300">{title.text}</p>
-      {title.note ? <p className="mt-2 text-xs text-amber-300">{title.note}</p> : null}
+      {title.note ? <p className="mt-2 text-xs text-gray-400">{title.note}</p> : null}
       <p className="mt-2 text-xs text-gray-500">{event.latest ? t('research.changesFeed.dateMadrid', { date: dateTime(event.latest) }) : t('research.changesFeed.unknownDate')}</p>
       {touches.length ? <p className="mt-1 text-xs text-gray-500">{t('research.changesFeed.affectedAssumption', { items: touches.join(' · ') })}</p> : null}
       {holding?.status === 'held' ? (
@@ -140,7 +140,7 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
       ) : holding?.status === 'not_held' ? (
         <p className="mt-1 text-xs text-gray-500">{t('research.changesFeed.notInPortfolio')}</p>
       ) : holding?.status === 'error' ? (
-        <p className="mt-1 text-xs text-amber-300">{t('research.changesFeed.positionError')}</p>
+        <p className="mt-1 text-xs text-gray-400">{t('research.changesFeed.positionError')}</p>
       ) : null}
       {[...new Map(event.changes.flatMap((c) => c.evidence ?? []).map((e) => [`${e.claim_id}:${e.quote ?? ''}`, e])).values()].map((e) => (
         <figure className="mt-2 rounded border border-gray-800 p-2 text-xs" key={`${e.claim_id}-${e.created_at}`}>
@@ -148,7 +148,7 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
           {e.quote ? <blockquote className="mt-1 break-words text-gray-300">«{e.quote}»</blockquote> : null}
           {e.source_url && /^https?:\/\//i.test(e.source_url) ? (
             <a className="mt-1 inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href={e.source_url} rel="noreferrer" target="_blank">{t('research.changesFeed.openExactSource')}</a>
-          ) : <span className="mt-1 block text-amber-300">{t('research.changesFeed.noSourceLink')}</span>}
+          ) : <span className="mt-1 block text-gray-400">{t('research.changesFeed.noSourceLink')}</span>}
         </figure>
       ))}
       {event.sourceUrls.length ? (
@@ -184,7 +184,7 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
         ) : null}
       </div>
       {decided.size && !openAlerts.length && !decisionError ? <p className="mt-2 text-xs text-teal-300" role="status">{t('research.changesFeed.decisionSaved')}</p> : null}
-      {decisionError ? <p className="mt-2 text-xs text-amber-300" role="alert">{t('research.changesFeed.decisionError')}</p> : null}
+      {decisionError ? <p className="mt-2 text-xs text-gray-400" role="alert">{t('research.changesFeed.decisionError')}</p> : null}
       {records > 1 || event.reviews.length || event.alerts.length ? (
         <details className="mt-3 text-sm text-gray-400" onToggle={onToggle ? (e) => onToggle(e.currentTarget.open) : undefined} open={open ?? false}>
           <summary className="min-h-11 cursor-pointer text-xs text-gray-400 sm:min-h-0">{t('research.changesFeed.viewRecords', { count: records })}</summary>

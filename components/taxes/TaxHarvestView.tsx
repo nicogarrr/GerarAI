@@ -164,12 +164,12 @@ export default function TaxHarvestView({
                     </div>
                 </dl>
                 {yearEnd && typeof yearEnd.days_left === 'number' && typeof yearEnd.sell_by === 'string' ? (
-                    <p role="status" className="mt-2 text-sm text-amber-200">
+                    <p role="status" className="mt-2 text-sm text-gray-300">
                         {t('taxes.harvest.yearEnd', { days: yearEnd.days_left, date: yearEnd.sell_by })}
                     </p>
                 ) : null}
                 {typeof realized?.expiring_carryforward_base === 'number' && realized.expiring_carryforward_base > 0 ? (
-                    <p role="status" className="mt-2 text-sm text-amber-200">
+                    <p role="status" className="mt-2 text-sm text-gray-300">
                         {t('taxes.harvest.expiringCarry', { amount: eur(realized.expiring_carryforward_base) })}
                     </p>
                 ) : null}
@@ -177,7 +177,7 @@ export default function TaxHarvestView({
                     <p className="mt-2 text-xs text-gray-500">{t('taxes.harvest.lossEstimative')}</p>
                 ) : null}
                 {harvest.fiscal_available === false && typeof harvest.fiscal_unavailable_reason === 'string' ? (
-                    <p role="status" className="mt-2 text-sm text-amber-200">
+                    <p role="status" className="mt-2 text-sm text-gray-300">
                         {t('taxes.harvest.fiscalUnavailable')}: {harvest.fiscal_unavailable_reason}
                     </p>
                 ) : null}
@@ -228,7 +228,7 @@ export default function TaxHarvestView({
                             <p className="mt-1 text-sm text-gray-300">{t('taxes.harvest.optimizerExcess', { amount: eur(asNumber(optimizer.excess_carryforward_eur)) })}</p>
                         ) : null}
                         {asNumber(optimizer.uncovered_gains_eur) !== null && (optimizer.uncovered_gains_eur as number) > 0 ? (
-                            <p className="mt-1 text-sm text-amber-200">{t('taxes.harvest.optimizerUncovered', { amount: eur(asNumber(optimizer.uncovered_gains_eur)) })}</p>
+                            <p className="mt-1 text-sm text-gray-300">{t('taxes.harvest.optimizerUncovered', { amount: eur(asNumber(optimizer.uncovered_gains_eur)) })}</p>
                         ) : null}
                         {optimizerNotNeeded.length > 0 ? (
                             <p className="mt-1 text-sm text-gray-400">{t('taxes.harvest.optimizerNotNeeded', { tickers: optimizerNotNeeded.join(', ') })}</p>

@@ -51,7 +51,7 @@ function RowCard({ row, locale }: { row: InsiderRow; locale: Locale }) {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium text-gray-100">{displayInsiderName(row.insider)}</span>
         <Badge className={NATURE_TONE[row.nature] ?? 'border-gray-700 text-gray-300'} variant="outline">{t(NATURE_KEYS[row.nature] ?? NATURE_KEYS.otra)}</Badge>
-        {row.rule_10b5_1 ? <Badge className="border-amber-900 text-amber-300" variant="outline">{t('research.insidersV2.plan')}</Badge> : null}
+        {row.rule_10b5_1 ? <Badge className="border-gray-700 text-gray-400" variant="outline">{t('research.insidersV2.plan')}</Badge> : null}
         {row.is_derivative ? <Badge className="border-gray-700 text-gray-400" variant="outline">{t('research.insidersV2.derivative')}</Badge> : null}
         {row.ownership === 'I' ? <Badge className="border-gray-700 text-gray-400" variant="outline">{t('research.insidersV2.indirect')}</Badge> : null}
       </div>
@@ -62,9 +62,9 @@ function RowCard({ row, locale }: { row: InsiderRow; locale: Locale }) {
           : row.shares !== null ? fmtNumber(row.shares, locale) : '—'}
         {value ? ` = ${compactUsd(value, locale)}` : ''}
       </p>
-      {row.form === 'PDMR' ? <p className="mt-1 text-xs text-amber-300">{t(row.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</p> : null}
+      {row.form === 'PDMR' ? <p className="mt-1 text-xs text-gray-400">{t(row.monetary_verification === 'inconsistent' ? 'insider.feed.monetaryInconsistent' : 'insider.feed.monetaryUnverified')}</p> : null}
       {row.pct_of_holdings !== null ? <p className="text-xs text-teal-300">{t('research.insidersV2.pctHoldings', { pct: fmtNumber(row.pct_of_holdings, locale, 1) })}</p> : null}
-      <p className={`mt-1 text-xs ${row.late ? 'text-amber-300' : 'text-gray-500'}`}>
+      <p className={`mt-1 text-xs ${row.late ? 'text-gray-400' : 'text-gray-500'}`}>
         {row.late
           ? t('research.insidersV2.filedLate', { date: fmtDate(row.filing_date, locale), days: row.days_late ?? 0 })
           : t('research.insidersV2.filedOnTime', { date: fmtDate(row.filing_date, locale) })}

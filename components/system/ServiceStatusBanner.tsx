@@ -79,7 +79,7 @@ export function ServiceStatusBanner() {
 
   return (
     <div
-      className="w-full bg-amber-100 py-2 text-center text-sm text-amber-900"
+      className="w-full bg-gray-300 py-2 text-center text-sm text-gray-500"
       role="status"
     >
       {t('ui.system.maintenanceBanner')}

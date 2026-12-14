@@ -463,7 +463,7 @@ export default async function CommunityHubPage() {
               {hub.data.me.posts === 1 ? t('research.community.myPostsOne') : t('research.community.myPosts', { count: hub.data.me.posts })}
             </p>
             {hub.data.me.suspended_until && (
-              <p role="alert" className="mt-2 text-sm text-amber-300">
+              <p role="alert" className="mt-2 text-sm text-gray-400">
                 {t('research.community.suspended', {
                   date: fmt.formatUserDateTime(hub.data.me.suspended_until),
                 })}

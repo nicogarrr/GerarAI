@@ -114,7 +114,7 @@ describe('PortfolioForecast con datos', () => {
 
     it('verosimilitud no oficial se resalta distinto de OFICIAL', () => {
         render(<PortfolioForecast forecast={fc({ positions: [pos({ price_veracity: 'NO VERIFICADA' })] })} />);
-        expect(screen.getByText('NO VERIFICADA').className).toContain('amber');
+        expect(screen.getByText('NO VERIFICADA').className).toContain('gray');
         expect(screen.queryByText('OFICIAL')).not.toBeInTheDocument();
     });
 

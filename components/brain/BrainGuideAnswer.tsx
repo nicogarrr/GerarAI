@@ -88,7 +88,7 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
         <div className="space-y-3">
             <p className="text-xs text-slate-400">{t('brain.guide.header', { kind: result.mode === 'guide' ? t('brain.guide.kindCompany') : t('brain.guide.kindExploration') })}</p>
             {result.status === 'insufficient_data' ? (
-                <div role="status" className="rounded-lg border border-amber-800 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <div role="status" className="rounded-lg border border-gray-700 bg-gray-800/20 p-3 text-sm text-gray-300">
                     <strong>{t('brain.guide.insufficientTitle')}</strong>
                     <p className="mt-1">{t('brain.guide.insufficientBody')}</p>
                 </div>
@@ -122,7 +122,7 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
                                                             }}>
                                                             {t('brain.guide.sourceRef', { n: sourceIndex + 1, name: result.citations[sourceIndex].source || t('brain.guide.unnamedSource') })}
                                                         </a>
-                                                    ) : <span className="text-amber-200">{t('brain.guide.missingRef')}</span>}
+                                                    ) : <span className="text-gray-300">{t('brain.guide.missingRef')}</span>}
                                                 </li>
                                             );
                                         })}
@@ -134,8 +134,8 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
                 </div>
             ) : null}
             {result.missing_data.length || result.status === 'insufficient_data' ? (
-                <div className="rounded-lg border border-amber-800/60 p-3">
-                    <h4 className="text-sm font-semibold text-amber-200">{t('brain.guide.missingTitle')}</h4>
+                <div className="rounded-lg border border-gray-700/60 p-3">
+                    <h4 className="text-sm font-semibold text-gray-300">{t('brain.guide.missingTitle')}</h4>
                     {result.missing_data.length
                         ? <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-300">{result.missing_data.map((item, index) => <li key={index}>{item}</li>)}</ul>
                         : <p className="mt-1 text-sm text-slate-400">{t('brain.guide.missingEmpty')}</p>}

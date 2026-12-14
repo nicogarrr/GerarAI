@@ -46,7 +46,7 @@ export function FearGreedRow({ item, ti = esT, dateLabel }: {
                 <p className="text-sm text-gray-200">{ti('markets.cripto.fngUnit')} · {ti('markets.cripto.fngPeriod', { date: dateLabel })}</p>
             ) : null}
             {item.estado === 'desfasado' && dateLabel ? (
-                <p role="status" className="text-xs text-amber-300">{ti('markets.cripto.fngStale', { date: dateLabel })}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('markets.cripto.fngStale', { date: dateLabel })}</p>
             ) : null}
             <p className="text-sm text-gray-200">
                 <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={item.fuente_url} target="_blank" rel="noopener noreferrer">{ti('markets.cripto.fngSource')}</a>

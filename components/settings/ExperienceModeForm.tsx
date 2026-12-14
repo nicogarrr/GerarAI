@@ -65,7 +65,7 @@ export default function ExperienceModeForm({ initial }: { initial: string | null
         {t(`settings.experience.hints.${current}`)}
       </p>
       <p className="mt-2 text-sm leading-6 text-gray-500">{t('settings.experience.note')}</p>
-      {saved === false ? <p role="alert" className="mt-2 text-sm text-amber-300">{t('settings.experience.failed')}</p> : null}
+      {saved === false ? <p role="alert" className="mt-2 text-sm text-gray-400">{t('settings.experience.failed')}</p> : null}
       {saved ? (
         <p className="mt-2 text-sm text-teal-300" role="status">
           {pending ? t('settings.experience.applying') : t('settings.experience.saved')}

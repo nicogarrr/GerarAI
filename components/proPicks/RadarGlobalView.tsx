@@ -111,8 +111,8 @@ export default function RadarGlobalView() {
                 </p>
             )}
             {error && (
-                <Card className="border-amber-800 bg-amber-950/40 p-4">
-                    <p className="text-sm text-amber-200" role="alert">{error}</p>
+                <Card className="border-gray-700 bg-gray-800/40 p-4">
+                    <p className="text-sm text-gray-300" role="alert">{error}</p>
                     <Button onClick={buscar} disabled={loading} className="mt-3 min-h-[44px]" variant="outline">
                         {t('common.actions.retry')}
                     </Button>
@@ -165,7 +165,7 @@ export default function RadarGlobalView() {
                                         </div>
                                     </div>
                                     {c.yield_extremo_revisar && (
-                                        <p className="mt-2 flex items-center gap-1 text-xs text-amber-400">
+                                        <p className="mt-2 flex items-center gap-1 text-xs text-gray-500">
                                             <AlertTriangle className="h-3 w-3" /> {t('propicks.radar.yieldExtreme')}
                                         </p>
                                     )}

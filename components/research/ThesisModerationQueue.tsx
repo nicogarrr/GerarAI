@@ -144,7 +144,7 @@ export function ThesisModerationQueue({ items, forum = false }: {
                       type="button"
                       disabled={pendingId !== null}
                       onClick={() => act(item.id, 'suspend')}
-                      className="flex min-h-11 items-center rounded-lg border border-amber-800 px-3 text-sm text-amber-300 disabled:opacity-50"
+                      className="flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm text-gray-400 disabled:opacity-50"
                       data-testid={`${scope}-suspend-yes-${item.id}`}
                     >
                       {t('research.forum.suspend')}

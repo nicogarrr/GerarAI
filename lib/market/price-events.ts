@@ -33,11 +33,11 @@ export interface EventBar {
 
 export const EVENT_KINDS: Record<PriceEventKind, { label: string; short: string; color: string }> = {
     thesis: { label: 'Tesis', short: 'T', color: '#2dd4bf' },
-    decision: { label: 'Decision', short: '✓', color: '#facc15' },
+    decision: { label: 'Decision', short: '✓', color: '#e879f9' },
     results: { label: 'Resultados', short: 'R', color: '#60a5fa' },
     ex_dividend: { label: 'Ex-dividendo', short: 'D', color: '#34d399' },
     filing: { label: 'Filings', short: 'F', color: '#a78bfa' },
-    insider: { label: 'Insiders', short: 'I', color: '#f59e0b' },
+    insider: { label: 'Insiders', short: 'I', color: '#fb923c' },
     news: { label: 'Noticias', short: 'N', color: '#f472b6' },
     movement: { label: 'Movimiento', short: 'M', color: '#f87171' },
 };

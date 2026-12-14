@@ -107,7 +107,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     return (
         <div className="space-y-6">
             {!wealth.complete ? (
-                <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+                <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
                     {ti('portfolio.wealth.partial')}
                 </p>
             ) : null}
@@ -169,7 +169,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     </table>
                 </div>
                 {data.excluded_positions.length ? (
-                    <p className="mt-2 text-xs text-amber-300">
+                    <p className="mt-2 text-xs text-gray-400">
                         {ti('portfolio.wealth.excluded')}:{' '}
                         {data.excluded_positions.map((e) => `${e.ticker} (${e.source}, ${e.reason})`).join(', ')}
                     </p>
@@ -263,7 +263,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     </table>
                 </div>
                 {data.income_forecast.cash_without_known_rate.length ? (
-                    <p className="mt-2 text-xs text-amber-300">
+                    <p className="mt-2 text-xs text-gray-400">
                         {ti('portfolio.wealth.cashNoRate')}:{' '}
                         {data.income_forecast.cash_without_known_rate
                             .map((c) => `${c.source} ${money(c.balance_base)}`)

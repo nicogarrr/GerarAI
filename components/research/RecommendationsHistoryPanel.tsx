@@ -103,7 +103,7 @@ export async function RecommendationsHistoryPanel({
                   companies: summary.distinct_companies,
                 })}
                 {summary.few_samples ? (
-                  <span className="ml-2 text-amber-200">
+                  <span className="ml-2 text-gray-300">
                     {t('recommendations.history.fewSamples', {
                       min: history?.min_samples ?? 0,
                     })}
@@ -152,7 +152,7 @@ export async function RecommendationsHistoryPanel({
         {t('recommendations.history.title')}
       </h2>
       {unavailable || !history ? (
-        <p role="status" className="mt-2 text-sm text-amber-200">
+        <p role="status" className="mt-2 text-sm text-gray-300">
           {t('recommendations.history.unavailable')}
         </p>
       ) : history.status === 'no_data' ? (

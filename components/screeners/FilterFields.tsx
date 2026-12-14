@@ -186,7 +186,7 @@ export function CriterionFields({ suffix = '', initialLeft = '', initialRight = 
           {unit.suffix ? <span className="w-9 shrink-0 text-sm text-gray-400">{unit.suffix}</span> : null}
           <input name={`right${suffix}`} readOnly type="hidden" value={rightValue} />
         </div> : <MetricPicker id={`${id}-right`} name={`right${suffix}`} onChange={setRightMetric} options={options} placeholder={t('screener.chooseMetric')} required={required} value={rightMetric} />}
-        {valueError ? <p className="mt-1.5 text-xs text-amber-300" role="alert">{valueError === 'ambiguous'
+        {valueError ? <p className="mt-1.5 text-xs text-gray-400" role="alert">{valueError === 'ambiguous'
           ? t('screener.ambiguousNumber')
           : t('screener.invalidNumber')}</p> : null}
       </div>

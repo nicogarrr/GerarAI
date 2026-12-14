@@ -477,7 +477,7 @@ export function OrderTicket({ submitFill, onConfirmation, disabled, account = nu
                                 {chainLoading ? ti('paperTrading.ticket.chainLoading') : ti('paperTrading.ticket.chainLoad')}
                             </Button>
                         </div>
-                        {chainError ? <p className="text-xs text-amber-400">{chainError}</p> : null}
+                        {chainError ? <p className="text-xs text-gray-500">{chainError}</p> : null}
                         {chain && chainCoversSymbol ? (
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1.5">
@@ -519,7 +519,7 @@ export function OrderTicket({ submitFill, onConfirmation, disabled, account = nu
                                     {ti('paperTrading.ticket.chainFetchedAt', { time: new Date(chain.fetchedAt).toLocaleTimeString(locale) })}
                                 </p>
                                 {chainListed === false ? (
-                                    <p className="col-span-2 text-xs text-amber-400">{ti('paperTrading.ticket.chainNotListed')}</p>
+                                    <p className="col-span-2 text-xs text-gray-500">{ti('paperTrading.ticket.chainNotListed')}</p>
                                 ) : null}
                                 {chainRef !== undefined ? (
                                     <p className="col-span-2 text-xs text-gray-500">

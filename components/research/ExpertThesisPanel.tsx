@@ -98,7 +98,7 @@ export function ExpertThesisPanel({
                 <p className="mt-1 text-xs text-gray-500">{t('brain.expertTeam.thesis.generatedAt', { date: formatDate(thesis.finished_at) })}</p>
             ) : null}
             {thesis.is_latest === false ? (
-                <p data-testid="expert-thesis-older" className="mt-2 text-sm leading-6 text-amber-300">
+                <p data-testid="expert-thesis-older" className="mt-2 text-sm leading-6 text-gray-400">
                     {t('brain.expertTeam.thesis.olderRun', { date: thesis.finished_at ? dateOf(thesis.finished_at) : '—' })}
                     {basePath ? (
                         <>

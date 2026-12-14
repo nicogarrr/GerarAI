@@ -49,7 +49,7 @@ export default function LanguageForm() {
                 </SelectContent>
             </Select>
             {pending ? <span className="text-xs text-gray-500">{t('settings.language.applying')}</span> : null}
-            {persistFailed ? <span className="text-xs text-amber-400">{t('settings.language.persistError')}</span> : null}
+            {persistFailed ? <span className="text-xs text-gray-500">{t('settings.language.persistError')}</span> : null}
         </label>
     );
 }

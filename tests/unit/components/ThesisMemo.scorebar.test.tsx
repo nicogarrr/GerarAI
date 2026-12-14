@@ -47,7 +47,7 @@ describe('ThesisMemo barra de riesgo de valoración', () => {
         const label = screen.getByText('Confianza en datos');
         const bar = label.closest('.min-w-0')!.querySelector('.h-1\\.5.rounded-full:not(.bg-gray-800)') as HTMLElement;
         expect(bar.className).toContain('bg-teal-400');
-        expect(riskBar().className).toContain('bg-amber-400');
+        expect(riskBar().className).toContain('bg-gray-500');
     });
 });
 

@@ -35,7 +35,7 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
             {health.problems.length > 0 ? (
                 <ul className="mt-3 space-y-1.5 text-sm">
                     {health.problems.map((source) => (
-                        <li key={source.name} className={source.status === 'failing' ? 'text-red-300' : 'text-amber-200'}>
+                        <li key={source.name} className={source.status === 'failing' ? 'text-red-300' : 'text-gray-300'}>
                             {source.name}: {source.status === 'failing'
                                 ? t('settings.sourcesHealth.failing', { failures: source.consecutiveFailures })
                                 : t('settings.sourcesHealth.degraded')}
@@ -47,7 +47,7 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
                 </ul>
             ) : null}
             {health.brakes.length > 0 ? (
-                <ul className="mt-3 space-y-1.5 text-sm text-amber-200">
+                <ul className="mt-3 space-y-1.5 text-sm text-gray-300">
                     {health.brakes.map((brake) => (
                         <li key={brake.provider}>
                             {brake.minutesLeft === null

@@ -32,7 +32,7 @@ const EMPTY = {
 
 const STATUS_TONE: Record<ArgumentStatus, string> = {
   holding: 'border-teal-700 text-teal-300',
-  weakening: 'border-amber-700 text-amber-300',
+  weakening: 'border-gray-700 text-gray-400',
   faded: 'border-red-800 text-red-300',
   no_evaluable: 'border-gray-700 text-gray-400',
 };

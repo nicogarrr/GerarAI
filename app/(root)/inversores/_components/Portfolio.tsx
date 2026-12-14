@@ -144,12 +144,12 @@ export async function Portfolio({
         </span>
       </div>
       {portfolio.coverage === "partial" ? (
-        <p role="status" className="text-sm text-amber-300">
+        <p role="status" className="text-sm text-gray-400">
           {t('investors.hub.partial')}
         </p>
       ) : null}
       {portfolio.note ? (
-        <p role="status" className="text-sm text-amber-300">
+        <p role="status" className="text-sm text-gray-400">
           {ownershipNote(portfolio.note, locale)}
         </p>
       ) : null}

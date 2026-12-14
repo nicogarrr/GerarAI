@@ -53,7 +53,7 @@ export function ThesisProjectionPanel({ data, locale = DEFAULT_LOCALE }: { data:
             ) : null}
             {target.base ? <p className="mt-1 text-xs leading-5 text-gray-400">{target.base}</p> : null}
             {target.bloqueos.length > 0 ? (
-              <p className="mt-1 text-xs leading-5 text-amber-300/80">
+              <p className="mt-1 text-xs leading-5 text-gray-400/80">
                 {target.bloqueos.map((blocker) => String(blocker)).join(' · ')}
               </p>
             ) : null}
@@ -89,7 +89,7 @@ export function ThesisProjectionPanel({ data, locale = DEFAULT_LOCALE }: { data:
         );
       })}
       {data.aviso_coherencia ? (
-        <p className="text-xs leading-5 text-amber-300/80">{t('research.thesis5y.warning')}: {data.aviso_coherencia}</p>
+        <p className="text-xs leading-5 text-gray-400/80">{t('research.thesis5y.warning')}: {data.aviso_coherencia}</p>
       ) : null}
       {data.persistido ? (
         <p className="text-xs text-gray-400">

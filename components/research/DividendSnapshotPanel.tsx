@@ -174,7 +174,7 @@ export async function DividendSnapshotPanel({
         </div>
 
         {dividends === null ? (
-          <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200">
+          <p role="status" className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm text-gray-300">
             {ti('research.dividends.loadError')}
           </p>
         ) : dividends.count === 0 ? (
@@ -215,7 +215,7 @@ export async function DividendSnapshotPanel({
         )}
 
         {dividends?.uncertain.length ? (
-          <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+          <p role="status" className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-xs text-gray-300">
             {ti('research.dividends.uncertain', {
               dates: dividends.uncertain.map((event) => f.formatMarketDate(event.ex_date)).join(', '),
             })}
@@ -229,7 +229,7 @@ export async function DividendSnapshotPanel({
           const jump = dividends ? dividendJumpNotice(dividends.records) : null;
           if (!jump) return null;
           return (
-            <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+            <p role="status" className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-xs text-gray-300">
               {ti('research.dividends.jumpNotice', {
                 from: f.formatPrice(jump.from.amount, jump.from.currency),
                 fromDate: f.formatMarketDate(jump.from.ex_date),

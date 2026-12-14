@@ -13,8 +13,8 @@ describe('reparto de la aportación: forma y color del nivel', () => {
 
     it('colorea el nivel DCA: recorte en ámbar, compra fuerte en teal', () => {
         expect(levelTone(null)).toBe('text-gray-500');
-        expect(levelTone(-2)).toBe('text-amber-300');
-        expect(levelTone(0)).toBe('text-amber-300');
+        expect(levelTone(-2)).toBe('text-gray-400');
+        expect(levelTone(0)).toBe('text-gray-400');
         expect(levelTone(3)).toBe('text-teal-300');
         expect(levelTone(4)).toBe('text-teal-300');
         expect(levelTone(1)).toBe('text-gray-200');

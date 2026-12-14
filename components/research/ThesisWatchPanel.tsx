@@ -80,7 +80,7 @@ const STATE_CLASS: Record<string, string> = {
   confirmado: 'bg-emerald-500/10 text-emerald-300',
   cumplido: 'bg-emerald-500/10 text-emerald-300',
   en_plazo: 'bg-sky-500/10 text-sky-300',
-  retrasado: 'bg-amber-500/10 text-amber-200',
+  retrasado: 'bg-gray-500/10 text-gray-300',
   contradicho: 'bg-red-500/10 text-red-300',
   sin_datos: 'bg-gray-800 text-gray-300',
 };
@@ -146,7 +146,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
       <p className="text-sm text-gray-400">
         {t('research.thesisWatch.sincePublished', { version: data.thesis_version })}
         {data.pending_change ? (
-          <Badge className="ml-2 bg-amber-500/10 text-amber-200">
+          <Badge className="ml-2 bg-gray-500/10 text-gray-300">
             {t('research.thesisWatch.pending')}
           </Badge>
         ) : null}

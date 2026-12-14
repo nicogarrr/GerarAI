@@ -32,7 +32,7 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
     const NA = fmt.na;
     if (context.status === 'error') {
         return <Panel density="compact" title={t('research.positionPanel.title')}>
-            <p className="text-sm text-amber-200" role="status">{t('research.positionPanel.loadFailed')} {t('research.positionPanel.errorHint')}</p>
+            <p className="text-sm text-gray-300" role="status">{t('research.positionPanel.loadFailed')} {t('research.positionPanel.errorHint')}</p>
             <Link className="mt-2 inline-flex min-h-11 items-center text-sm text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href="/portfolio">{t('research.positionPanel.goToPortfolio')}</Link>
         </Panel>;
     }
@@ -84,13 +84,13 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
             </div>
         </dl>
         {boughtVsToday ? <p className="mt-1 text-sm text-gray-300">{boughtVsToday}</p> : null}
-        {holding.valuationHold ? <p className="mt-3 text-sm text-amber-200" role="status">{t('research.positionPanel.valuationHold', { reason: valuationHoldReason(holding.valuationHold.reason, locale) })}</p> : null}
-        {estimatedFromSale && !holding.valuationHold ? <p className="mt-3 text-sm text-amber-200" role="status">{t('research.positionPanel.estimatedGain', { date: holding.markDate ? formatDate(holding.markDate) : NA })}</p> : null}
-        {holding.quoteMissing && !estimatedFromSale && !holding.valuationHold ? <p className="mt-3 text-sm text-amber-200" role="status">{t('research.positionPanel.noQuote')}</p> : null}
-        {!holding.valuationHold && holding.valueMissing ? <p className="mt-3 text-sm text-amber-200" role="status">{t('research.positionPanel.noValue', { currency: base })}</p> : null}
-        {!nativeCostKnown && !holding.costReviewMessage ? <p className="mt-3 text-sm text-amber-200" role="status">{t('research.positionPanel.costUnknown')}</p> : null}
-        {nativeCostKnown && !costKnown ? <p className="mt-3 text-sm text-amber-200" role="status">{t('research.positionPanel.noBaseCost', { currency: base })}</p> : null}
-        {holding.costReviewMessage ? <p className="mt-3 text-sm text-amber-200" role="status">{holding.costReviewMessage}</p> : null}
+        {holding.valuationHold ? <p className="mt-3 text-sm text-gray-300" role="status">{t('research.positionPanel.valuationHold', { reason: valuationHoldReason(holding.valuationHold.reason, locale) })}</p> : null}
+        {estimatedFromSale && !holding.valuationHold ? <p className="mt-3 text-sm text-gray-300" role="status">{t('research.positionPanel.estimatedGain', { date: holding.markDate ? formatDate(holding.markDate) : NA })}</p> : null}
+        {holding.quoteMissing && !estimatedFromSale && !holding.valuationHold ? <p className="mt-3 text-sm text-gray-300" role="status">{t('research.positionPanel.noQuote')}</p> : null}
+        {!holding.valuationHold && holding.valueMissing ? <p className="mt-3 text-sm text-gray-300" role="status">{t('research.positionPanel.noValue', { currency: base })}</p> : null}
+        {!nativeCostKnown && !holding.costReviewMessage ? <p className="mt-3 text-sm text-gray-300" role="status">{t('research.positionPanel.costUnknown')}</p> : null}
+        {nativeCostKnown && !costKnown ? <p className="mt-3 text-sm text-gray-300" role="status">{t('research.positionPanel.noBaseCost', { currency: base })}</p> : null}
+        {holding.costReviewMessage ? <p className="mt-3 text-sm text-gray-300" role="status">{holding.costReviewMessage}</p> : null}
         {/* Detalle secundario en fila discreta: no compite con la cifra. El
             coste medio solo aparece aquí cuando la frase llana no puede
             decirlo (en revisión, desconocido o sin cotización de hoy). */}

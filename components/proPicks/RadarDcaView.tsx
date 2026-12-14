@@ -20,7 +20,7 @@ import {
 const LEVEL_STYLES: Record<number, string> = {
     4: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
     3: 'border-teal-500/40 bg-teal-500/15 text-teal-300',
-    2: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+    2: 'border-gray-600/40 bg-gray-500/15 text-gray-400',
     1: 'border-gray-500/40 bg-gray-600/30 text-gray-300',
     [-1]: 'border-orange-500/40 bg-orange-500/15 text-orange-300',
     [-2]: 'border-red-500/40 bg-red-500/15 text-red-300',
@@ -326,7 +326,7 @@ export default function RadarDcaView() {
             )}
 
             {!loading && error && (
-                <Card className="flex flex-col items-start gap-3 rounded-lg border border-amber-700/50 bg-amber-900/20 p-4 text-amber-200">
+                <Card className="flex flex-col items-start gap-3 rounded-lg border border-gray-700/50 bg-gray-700/20 p-4 text-gray-300">
                     <span className="flex items-center gap-3 text-sm" role="alert">
                         <AlertTriangle aria-hidden="true" className="h-5 w-5 flex-none" />
                         {error}

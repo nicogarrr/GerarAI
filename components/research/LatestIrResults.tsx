@@ -45,7 +45,7 @@ export function LatestIrResults({ ticker, today, locale = 'es' }: { ticker: stri
         ))}
       </div>
       {noPost ? (
-        <p className="mt-2 text-xs text-amber-300" data-testid="latest-ir-no-post">{t('research.companyEvents.latestNoPost')}</p>
+        <p className="mt-2 text-xs text-gray-400" data-testid="latest-ir-no-post">{t('research.companyEvents.latestNoPost')}</p>
       ) : null}
       <p className="mt-2 text-xs text-gray-500">{t('research.companyEvents.latestNote', { date: formatMarketDate(verifiedOn, undefined, undefined, locale) })}</p>
     </section>

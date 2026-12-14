@@ -106,9 +106,9 @@ export function eventDateText(value: string, locale: Locale = 'es'): string {
 function MaterialityIndicator({ score, t }: { score: number; t: TranslateFn }) {
   const clamped = Math.min(10, Math.max(0, score));
   const color =
-    clamped >= 7 ? 'bg-red-400' : clamped >= 4 ? 'bg-amber-400' : 'bg-gray-600';
+    clamped >= 7 ? 'bg-red-400' : clamped >= 4 ? 'bg-gray-500' : 'bg-gray-600';
   const text =
-    clamped >= 7 ? 'text-red-400' : clamped >= 4 ? 'text-amber-400' : 'text-gray-500';
+    clamped >= 7 ? 'text-red-400' : clamped >= 4 ? 'text-gray-500' : 'text-gray-500';
   const level = clamped >= 7 ? t('research.flow.levelHigh') : clamped >= 4 ? t('research.flow.levelMedium') : t('research.flow.levelLow');
   const description = t('research.flow.materiality', { score, level });
   return (
@@ -132,7 +132,7 @@ const IMPACTO_ESTILO: Record<string, string> = {
   positive: 'bg-teal-950/60 text-teal-300',
   negative: 'bg-red-950/60 text-red-300',
   neutral: 'bg-gray-800/60 text-gray-400',
-  mixed: 'bg-amber-950/60 text-amber-300',
+  mixed: 'bg-gray-800/60 text-gray-400',
 };
 
 export function ImpactBadge({
@@ -383,7 +383,7 @@ export async function NewsEventsFlow({
         </nav>
         )}
         {macroArchive ? (
-          <p className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/40 p-3 text-sm text-amber-200">
+          <p className="mb-4 rounded-lg border border-gray-700/60 bg-gray-800/40 p-3 text-sm text-gray-300">
             {t('research.flow.macroArchive', { date: macroArchiveDate ?? '' })}
           </p>
         ) : null}
@@ -468,13 +468,13 @@ export async function NewsEventsFlow({
                           // vecinos interactivos (mismo criterio que la lista de
                           // eventos del gráfico, 18-nov-2026). md:@2xl:min-h-0 devuelve
                           // el ritmo denso de escritorio.
-                          className="inline-flex min-h-11 items-center rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300 hover:text-amber-200 md:@2xl:min-h-0"
+                          className="inline-flex min-h-11 items-center rounded-full bg-gray-800/60 px-2 py-0.5 text-xs text-gray-400 hover:text-gray-300 md:@2xl:min-h-0"
                           href={reviewHref(event.ticker)}
                         >
                           {t('research.flow.review')}
                         </Link>
                       ) : (
-                        <span className="rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300">{t('research.flow.review')}</span>
+                        <span className="rounded-full bg-gray-800/60 px-2 py-0.5 text-xs text-gray-400">{t('research.flow.review')}</span>
                       )
                     ) : null}
                     <NewsSecondOrder eventId={event.id} subjectTicker={event.ticker} summary={t('research.flow.viewContext')}>

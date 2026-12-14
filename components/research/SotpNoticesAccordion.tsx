@@ -24,7 +24,7 @@ export function SotpNoticesAccordion({
   return (
     <div
       className={`surface-card rounded-lg border px-3 py-2 ${
-        hasAlert ? 'border-amber-800/60 bg-surface-1' : 'border-gray-700/60 bg-surface-1'
+        hasAlert ? 'border-gray-700/60 bg-surface-1' : 'border-gray-700/60 bg-surface-1'
       }`}
       data-testid="sotp-notices-accordion"
     >
@@ -37,7 +37,7 @@ export function SotpNoticesAccordion({
       >
         <span className="flex min-w-0 items-center gap-2">
           {hasAlert ? (
-            <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-300" />
+            <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-400" />
           ) : (
             <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-400" />
           )}

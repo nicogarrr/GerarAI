@@ -251,7 +251,7 @@ export default async function MetodologiaPage() {
             </article>
           ))}
         </div>
-        <p className="mt-4 rounded-xl border border-amber-900/60 bg-amber-950/20 p-4 text-sm leading-6 text-amber-200">
+        <p className="mt-4 rounded-xl border border-gray-700/60 bg-gray-800/20 p-4 text-sm leading-6 text-gray-300">
           <strong>{t('landing.metodologia.fmpNotice.lead')}</strong> {t('landing.metodologia.fmpNotice.body')}
         </p>
       </section>
@@ -398,7 +398,7 @@ export default async function MetodologiaPage() {
 
       <section className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-amber-300" />
+          <ShieldAlert className="h-5 w-5 text-gray-400" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.limits.title')}</h2>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
@@ -408,7 +408,7 @@ export default async function MetodologiaPage() {
               key={limit.title}
             >
               <div className="flex items-center gap-2">
-                <limit.icon className="h-5 w-5 shrink-0 text-amber-300" />
+                <limit.icon className="h-5 w-5 shrink-0 text-gray-400" />
                 <h3 className="font-semibold text-gray-100">{limit.title}</h3>
               </div>
               <p className="mt-2 text-sm leading-6 text-gray-400">{limit.text}</p>

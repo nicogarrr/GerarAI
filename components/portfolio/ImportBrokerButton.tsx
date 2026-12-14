@@ -325,7 +325,7 @@ export default function ImportBrokerButton() {
                             {issueList(
                                 ti('portfolio.importBroker.warningsTitle', { count: preview.warnings.length }),
                                 preview.warnings,
-                                'text-amber-200',
+                                'text-gray-300',
                             )}
                         </>
                     )}

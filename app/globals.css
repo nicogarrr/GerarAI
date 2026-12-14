@@ -156,17 +156,35 @@
     --color-surface-overlay: rgb(24 24 27 / 0.5);
 
     /* Estados semanticos. El acento teal se reserva a acciones y datos
-     * positivos; el rojo/ambar nunca son decoracion. */
+     * positivos; el rojo nunca es decoracion. El amarillo salio de la app
+     * (orden 2026-12-14): un aviso no accionable es una linea discreta en
+     * gris con el detalle tras la (i), no un banner amarillo protagonista.
+     * warn es tinta secundaria neutra y la escala amber/yellow queda
+     * neutralizada como red de seguridad: ninguna clase amber-* o yellow-*
+     * puede volver a pintar amarillo (guard amber-guard.test.ts). */
     --color-good: #5eead4; /* teal-300 */
     --color-good-strong: #14b8a6; /* teal-400 */
-    --color-warn: #fcd34d; /* amber-300 */
+    --color-warn: #a1a1aa; /* gris secundario, sin amarillo */
+    --color-amber-50: #fafafa;
+    --color-amber-100: #f4f4f5;
+    --color-amber-200: #e4e4e7;
+    --color-amber-300: #d4d4d8;
+    --color-amber-400: #a1a1aa;
+    --color-amber-500: #71717a;
+    --color-amber-600: #52525b;
+    --color-amber-700: #3f3f46;
+    --color-amber-800: #27272a;
+    --color-amber-900: #18181b;
+    --color-amber-950: #101010;
     --color-bad: #fca5a5; /* red-300 */
     --color-info: #93c5fd; /* blue-300 */
 
     /* Acento de marca */
     --color-blue-600: #6366f1;
-    --color-yellow-400: #fbbf24;
-    --color-yellow-500: #f59e0b;
+    --color-yellow-300: #d4d4d8; /* neutralizado: amarillo fuera */
+    --color-yellow-400: #a1a1aa;
+    --color-yellow-500: #71717a;
+    --color-yellow-950: #101010;
     --color-teal-400: #14b8a6;
     --color-teal-500: #0d9488;
     --color-red-500: #ef4444;

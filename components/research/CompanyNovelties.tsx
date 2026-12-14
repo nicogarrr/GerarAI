@@ -60,7 +60,7 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
         <section aria-label={t('research.companyNovelties.title')} className="rounded-lg border border-gray-700 bg-gray-900/40 px-3 py-3 text-sm text-gray-300">
             <h2 className="font-medium text-gray-100">{t('research.companyNovelties.title')}</h2>
             {data === 'error' ? (
-                <p className="mt-1 text-xs text-amber-300">{t('research.companyNovelties.unavailable')}</p>
+                <p className="mt-1 text-xs text-gray-400">{t('research.companyNovelties.unavailable')}</p>
             ) : data.items.length === 0 ? (
                 <p className="mt-1 text-xs text-gray-400">{t('research.companyNovelties.none', { days: data.dias })}</p>
             ) : (
@@ -103,7 +103,7 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
                     {data.total_historias > data.items.length ? (
                         <p className="mt-2 text-xs text-gray-500">{t('research.companyNovelties.moreStories', { count: data.total_historias - data.items.length })}</p>
                     ) : null}
-                    {data.parcial ? <p className="mt-1 text-xs text-amber-300">{t('research.companyNovelties.partial')}</p> : null}
+                    {data.parcial ? <p className="mt-1 text-xs text-gray-400">{t('research.companyNovelties.partial')}</p> : null}
                 </>
             )}
             <p className="mt-2 text-xs text-gray-500">{t('research.companyNovelties.footer')}</p>

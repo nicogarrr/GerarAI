@@ -71,11 +71,11 @@ export default function SotpAgentsButton({ ticker, hasProposal }: { ticker: stri
       {active ? <p className="text-xs text-teal-200" role="status">{t('research.sotp.agents.running')}</p> : null}
       {job?.status === 'succeeded' ? <p className="text-xs text-teal-200" role="status">{t('research.sotp.agents.done')}</p> : null}
       {job?.status === 'failed' ? (
-        <p className="text-xs text-amber-200" role="status">
+        <p className="text-xs text-gray-300" role="status">
           {t('research.sotp.agents.failed')}{problems.length ? ` ${problems.slice(0, 3).join(' · ')}` : ''}
         </p>
       ) : null}
-      {error ? <p className="text-xs text-amber-200" role="alert">{t('research.sotp.agents.error')}</p> : null}
+      {error ? <p className="text-xs text-gray-300" role="alert">{t('research.sotp.agents.error')}</p> : null}
     </div>
   );
 }

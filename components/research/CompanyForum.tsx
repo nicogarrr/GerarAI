@@ -315,7 +315,7 @@ function PostList({ ticker, posts, inThread, busy, prompt, setPrompt, reply, loa
                 )}
               </p>
             )}
-            {post.hidden && <p className="mt-1 text-sm text-amber-300">{t('ui.thesisCommunity.hiddenMine')}</p>}
+            {post.hidden && <p className="mt-1 text-sm text-gray-400">{t('ui.thesisCommunity.hiddenMine')}</p>}
             <div className="-mx-2 mt-1 flex flex-wrap items-center gap-x-2">
               {!post.hidden && !inThread && <button type="button" className={action} disabled={busy}
                 onClick={() => reply(post)}>

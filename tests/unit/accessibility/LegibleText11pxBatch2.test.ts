@@ -70,7 +70,7 @@ describe('texto legible lote 11 px (2): nada de lectura bajo 12 px', () => {
     });
 
     it('los badges de estado de tracking y oportunidades suben a text-xs', () => {
-        expect(src('components/proPicks/unified/TrackingView.tsx')).toContain('px-2 py-0.5 text-xs text-amber-300');
+        expect(src('components/proPicks/unified/TrackingView.tsx')).toContain('px-2 py-0.5 text-xs text-gray-400');
         expect(src('components/proPicks/unified/OpportunitiesView.tsx')).toContain('px-2 py-0.5 text-xs ${');
     });
 });

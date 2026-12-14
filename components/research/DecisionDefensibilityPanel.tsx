@@ -99,7 +99,7 @@ export async function DecisionDefensibilityPanel({
         verdict === 'strong'
             ? 'border-teal-700/70 bg-teal-950/20 text-teal-200'
             : verdict === 'partial'
-              ? 'border-amber-800/70 bg-amber-950/20 text-amber-200'
+              ? 'border-gray-700/70 bg-gray-800/20 text-gray-300'
               : 'border-red-900/70 bg-red-950/20 text-red-200';
 
     const catalystRow = (item: Catalyst, index: number) => {

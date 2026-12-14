@@ -212,7 +212,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                     </button>
                     {favorites.length > 0 ? (
                         <p className="mt-4 flex flex-wrap items-center gap-1.5 text-sm text-gray-400">
-                            <Star aria-hidden="true" className="h-4 w-4 text-amber-300" />
+                            <Star aria-hidden="true" className="h-4 w-4 text-gray-400" />
                             {favorites.map((fav) => (
                                 <Link
                                     key={fav.symbol}
@@ -279,9 +279,9 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                                                         aria-pressed={isFavorite}
                                                         aria-label={t(isFavorite ? "ui.compare.removeFavorite" : "ui.compare.addFavorite", { symbol: stock.symbol })}
                                                         onClick={() => setFavorites(toggleFavoriteStock(stock))}
-                                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-amber-300"
+                                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-400"
                                                     >
-                                                        <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? "fill-amber-300 text-amber-300" : ""}`} />
+                                                        <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? "fill-gray-400 text-gray-400" : ""}`} />
                                                     </button>
                                                     <button
                                                         type="button"

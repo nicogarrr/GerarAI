@@ -138,7 +138,7 @@ function CasillaGroup({ title, children }: { title: string; children: React.Reac
 }
 
 const CHIP_CLASS: Record<string, string> = {
-    supera: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+    supera: 'border-gray-600/40 bg-gray-500/10 text-gray-400',
     por_debajo: 'border-teal-500/40 bg-teal-500/10 text-teal-300',
     desconocido: 'border-gray-600/70 bg-surface-2 text-gray-300',
     no_evaluable: 'border-gray-700/60 bg-surface-2/60 text-gray-500',
@@ -223,7 +223,7 @@ function WarningList({ items }: { items: string[] }) {
     const locale = useLocale();
     if (items.length === 0) return null;
     return (
-        <ul className="mt-3 space-y-1 text-xs leading-5 text-amber-200/80">
+        <ul className="mt-3 space-y-1 text-xs leading-5 text-gray-300/80">
             {items.map((item) => (
                 <li key={item} className="flex gap-2">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -421,7 +421,7 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
                 </CasillaGroup>
             </div>
             <DoubleTaxationByCountry countries={Array.isArray(dt.countries) ? dt.countries as DataRecord[] : []} />
-            {dt.partial === true && <p className="mt-2 text-xs text-amber-300">{t('taxes.filing.partialNote')}</p>}
+            {dt.partial === true && <p className="mt-2 text-xs text-gray-400">{t('taxes.filing.partialNote')}</p>}
             {typeof filing.tme_percent_manual === 'number' && <Row label={t('taxes.filing.tmeManual')} value={String(filing.tme_percent_manual)} />}
             <TmePreviewForm key={filingSectionKey('tme-preview', year)} year={year} onPreview={onPreview} onReset={onReset} />
             <CollapsibleBreakdownTables
@@ -430,7 +430,7 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
                 realized={realized}
             />
             <SaleCasillas key={filingSectionKey('sale-casillas', year)} rows={Array.isArray(acciones.rows) ? acciones.rows as DataRecord[] : []} />
-            {kindUnknown.length > 0 && <p className="mt-2 text-xs text-amber-300">{t('taxes.filing.kindUnknown', { tickers: kindUnknown.join(', ') })}</p>}
+            {kindUnknown.length > 0 && <p className="mt-2 text-xs text-gray-400">{t('taxes.filing.kindUnknown', { tickers: kindUnknown.join(', ') })}</p>}
             <WarningList items={warnings} />
         </Section>
     );
@@ -490,7 +490,7 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                                                 <td className="py-2 pr-3 text-right tabular-nums text-gray-200">{formatNativeMoney(row.dividends_native, row.currency, f, t)}</td>
                                                 <td className="py-2 pr-3 text-right tabular-nums text-gray-100">{money(row.dividends_base, f, t)}</td>
                                                 <td className="py-2 pr-3 text-right tabular-nums text-gray-200">{money(row.withholding_base, f, t)}</td>
-                                                <td className={`py-2 text-right font-medium ${incomplete ? 'text-amber-300' : 'text-teal-300'}`}>
+                                                <td className={`py-2 text-right font-medium ${incomplete ? 'text-gray-400' : 'text-teal-300'}`}>
                                                     {incomplete ? t('taxes.filing.statusIncomplete') : t('taxes.filing.statusComplete')}
                                                 </td>
                                             </tr>
@@ -598,7 +598,7 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                 description={t('taxes.modelo720.descCheck')}
                 icon={<Landmark className="h-5 w-5 text-teal-400" />}
             >
-                <p className="text-sm text-amber-200/80">
+                <p className="text-sm text-gray-300/80">
                     {t('taxes.modelo720.unavailable')}
                 </p>
             </Section>
@@ -678,7 +678,7 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                                     {t('taxes.modelo720.download')}
                                 </Button>
                             ) : (
-                                <p className="text-sm text-amber-200/80">
+                                <p className="text-sm text-gray-300/80">
                                     {t('taxes.modelo720.noContent', { count: String(file720.detail_records) })}
                                 </p>
                             )}
@@ -695,7 +695,7 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                             {Array.isArray(file720.excluded) && (file720.excluded as DataRecord[]).length > 0 && (
                                 <div>
                                     <p className="text-xs font-semibold uppercase text-gray-500">{t('taxes.modelo720.excludedTitle')}</p>
-                                    <ul className="mt-1 space-y-1 text-xs leading-5 text-amber-200/80">
+                                    <ul className="mt-1 space-y-1 text-xs leading-5 text-gray-300/80">
                                         {(file720.excluded as DataRecord[]).map((item, i) => (
                                             <li key={`${String(item.ticker ?? 'item')}-${i}`}>
                                                 {taxText(String(item.ticker ?? ''), locale)}: {taxText(String(item.reason ?? ''), locale)}
@@ -707,7 +707,7 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                             {Array.isArray(file720.manual_review) && (file720.manual_review as DataRecord[]).length > 0 && (
                                 <div>
                                     <p className="text-xs font-semibold uppercase text-gray-500">{t('taxes.modelo720.manualReviewTitle')}</p>
-                                    <ul className="mt-1 space-y-1 text-xs leading-5 text-amber-200/80">
+                                    <ul className="mt-1 space-y-1 text-xs leading-5 text-gray-300/80">
                                         {(file720.manual_review as DataRecord[]).map((item, i) => (
                                             <li key={`${String(item.ticker ?? 'item')}-${i}`}>
                                                 {taxText(String(item.ticker ?? ''), locale)}: {taxText(String(item.reason ?? ''), locale)}

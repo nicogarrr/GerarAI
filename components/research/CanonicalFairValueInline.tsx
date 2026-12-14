@@ -180,7 +180,7 @@ export function CanonicalFairValueInline({
           </>
         ) : null}
         {warningItems.length > 0 ? (
-          <span className="inline-flex items-center gap-1 text-amber-300">
+          <span className="inline-flex items-center gap-1 text-gray-400">
             <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
             <span>
               {t('researchShared.canonicalFairValue.warningsCount', {

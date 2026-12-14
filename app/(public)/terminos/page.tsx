@@ -24,7 +24,7 @@ export default async function TermsPage() {
             <h1 className="text-3xl font-bold text-gray-100">{t('landing.terminos.h1')}</h1>
             <p className="mt-2 text-sm text-gray-500">{t('landing.terminos.lastReview')}</p>
 
-            <div className="mt-6 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-100" role="note">
+            <div className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-200" role="note">
                 <p>{t('landing.terminos.legalNote')}</p>
             </div>
 
@@ -45,7 +45,7 @@ export default async function TermsPage() {
                     <p>
                         {t('landing.terminos.s2.p1')}
                     </p>
-                    <p className="font-medium text-amber-200">
+                    <p className="font-medium text-gray-300">
                         {t('landing.terminos.s2.p2')}
                     </p>
                 </section>

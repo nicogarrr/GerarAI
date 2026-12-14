@@ -1034,7 +1034,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             ? ti('alerts.list.lastTriggered', { date: f.formatUserDateTime(alert.lastTriggered) })
                                             : cardT('common.states.neverTriggered')}
                                     </p>
-                                        {skipNote ? <span className="text-sm text-amber-300">{skipNote}</span> : null}
+                                        {skipNote ? <span className="text-sm text-gray-400">{skipNote}</span> : null}
                                     </summary>
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">
                                         <p className="text-sm text-gray-400">
@@ -1115,7 +1115,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     ref={createErrorRef}
                                     role="alert"
                                     tabIndex={-1}
-                                    className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200 outline-none"
+                                    className="rounded-md border border-gray-600/40 bg-gray-500/10 p-3 text-sm text-gray-300 outline-none"
                                 >
                                     <p>{createError}</p>
                                     <Button
@@ -1124,7 +1124,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                         variant="outline"
                                         onClick={handleCreateAlert}
                                         disabled={creating || createBlocked}
-                                        className="mt-2 gap-2 border-amber-500/50 text-amber-200 hover:text-amber-100"
+                                        className="mt-2 gap-2 border-gray-600/50 text-gray-300 hover:text-gray-200"
                                     >
                                         <RefreshCcw aria-hidden="true" className="h-4 w-4" />
                                         {cardT('common.actions.retry')}
@@ -1175,7 +1175,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                         ref={editErrorRef}
                                         role="alert"
                                         tabIndex={-1}
-                                        className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200 outline-none"
+                                        className="rounded-md border border-gray-600/40 bg-gray-500/10 p-3 text-sm text-gray-300 outline-none"
                                     >
                                         {editError}
                                     </div>
@@ -1277,7 +1277,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             {telegram && (!telegram.configured || alerts.length === 0) ? (
                 <p role="note" className={`mb-4 flex items-center gap-2 rounded-lg border p-3 text-sm ${telegram.configured
                     ? 'border-gray-700/60 text-gray-300'
-                    : 'border-amber-900/60 bg-amber-950/20 text-amber-200'}`}>
+                    : 'border-gray-700/60 bg-gray-800/20 text-gray-300'}`}>
                     <Send aria-hidden="true" className="size-4 shrink-0" />
                     {telegram.configured ? ti('alerts.telegram.configured') : ti('alerts.telegram.notConfigured')}
                 </p>
@@ -1520,7 +1520,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         {analysisLoading ? (
                             <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisLoading')}</p>
                         ) : analysisError ? (
-                            <p role="alert" className="text-sm text-amber-300">{analysisError}</p>
+                            <p role="alert" className="text-sm text-gray-400">{analysisError}</p>
                         ) : !analysisData || analysisData.versions.length === 0 ? (
                             <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisEmpty')}</p>
                         ) : (

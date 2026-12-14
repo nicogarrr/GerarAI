@@ -8,7 +8,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 
 const RISK_TONE: Record<string, string> = {
     low: 'border-teal-700 text-teal-300',
-    medium: 'border-amber-700 text-amber-300',
+    medium: 'border-gray-700 text-gray-400',
     high: 'border-red-700 text-red-300',
 };
 
@@ -118,7 +118,7 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
                     {liveLine} <span className="text-gray-500">· {ti('watchlist.dcaCard.liveNote')}</span>
                 </p>
             ) : null}
-            {liveWarning ? <p className="text-xs text-amber-300" role="status" data-testid="dca-card-live-missing">{liveWarning}</p> : null}
+            {liveWarning ? <p className="text-xs text-gray-400" role="status" data-testid="dca-card-live-missing">{liveWarning}</p> : null}
             {change ? (
                 <p className="text-xs text-gray-300" data-testid="dca-card-change">
                     {ti('watchlist.dcaCard.sinceChange', {

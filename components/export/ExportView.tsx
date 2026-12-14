@@ -189,7 +189,7 @@ export default function ExportView() {
                 </Button>
 
                 {emptyYear !== null && (
-                    <p role="status" className="mt-4 max-w-md text-sm text-amber-300">
+                    <p role="status" className="mt-4 max-w-md text-sm text-gray-400">
                         {t('export.journal.emptyYear', { year: emptyYear })}
                     </p>
                 )}

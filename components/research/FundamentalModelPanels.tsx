@@ -265,7 +265,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
       </p>
 
       {model.missing_inputs.length ? (
-        <div className="mb-4 rounded-md border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
+        <div className="mb-4 rounded-md border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
           {ti(model.publishable ? 'research.model.pendingInputs' : 'research.model.notPublishable', { items: model.missing_inputs.map(term).join(', ') })}
         </div>
       ) : null}
@@ -430,8 +430,8 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           <ul className="space-y-2 text-sm">
             {model.what_must_be_true.map((item) => (
               <li key={item.id} className="flex gap-2 text-gray-300">
-                <CircleHelp aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                <span><span className="block text-xs text-amber-300">{modelConditionState(item, waccHasSource(model.assumptions.wacc), ti)}</span>{conditionInSpanish(item, model.market_opportunity?.constraints?.binding_constraint, waccHasSource(model.assumptions.wacc), ti, fmt, locale)}</span>
+                <CircleHelp aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                <span><span className="block text-xs text-gray-400">{modelConditionState(item, waccHasSource(model.assumptions.wacc), ti)}</span>{conditionInSpanish(item, model.market_opportunity?.constraints?.binding_constraint, waccHasSource(model.assumptions.wacc), ti, fmt, locale)}</span>
               </li>
             ))}
           </ul>
@@ -614,7 +614,7 @@ export function DecisionAndRealityPanel({
                 <div className="mt-2 rounded border border-teal-900/50 bg-teal-950/10 p-2 text-xs leading-5 text-gray-300">
                   <p><span className="text-teal-300">{ti('research.journal.tradeLabel')}</span> {trade(entry.transaction)}</p>
                   {isAutoLinked(entry.metadata) ? (
-                    <div className="text-amber-200" data-testid="journal-auto-link-badge">
+                    <div className="text-gray-300" data-testid="journal-auto-link-badge">
                       <Badge variant="outline">{ti('research.journal.autoLinked')}</Badge>{' '}
                       {ti('research.journal.autoLinkedHelp')}
                     </div>
@@ -628,15 +628,15 @@ export function DecisionAndRealityPanel({
               ) : trades.length > 0 ? (
                 <MutationForm aria-label={ti('research.journal.linkFormAria', { date: entry.decision_date, decision: (DECISION_LABELS[entry.decision] ? ti(DECISION_LABELS[entry.decision]) : entry.decision) })} action={linkResearchDecisionTrade.bind(null, ticker, entry.id)} className="mt-2 flex flex-wrap items-center gap-2" successMessage={ti('research.journal.linked')}>
                   {ambiguousCandidateIds(entry.metadata) && tradesForEntry(trades, entry.metadata).length === 0 ? (
-                    <p className="w-full text-xs leading-5 text-amber-200" data-testid="journal-unavailable-link" role="status">
+                    <p className="w-full text-xs leading-5 text-gray-300" data-testid="journal-unavailable-link" role="status">
                       {ti('research.journal.unavailable')}
                     </p>
                   ) : isSuggested(entry.metadata) ? (
-                    <p className="w-full text-xs leading-5 text-amber-200" data-testid="journal-suggested-link" role="status">
+                    <p className="w-full text-xs leading-5 text-gray-300" data-testid="journal-suggested-link" role="status">
                       {ti('research.journal.suggested')}
                     </p>
                   ) : ambiguousCandidateIds(entry.metadata) ? (
-                    <p className="w-full text-xs leading-5 text-amber-200" data-testid="journal-ambiguous-link" role="status">
+                    <p className="w-full text-xs leading-5 text-gray-300" data-testid="journal-ambiguous-link" role="status">
                       {ti('research.journal.ambiguous')}
                     </p>
                   ) : null}

@@ -36,7 +36,7 @@ export async function InvestorLetters({
         </h2>
       </div>
       {unavailable ? (
-        <p role="status" className="text-sm text-amber-300">
+        <p role="status" className="text-sm text-gray-400">
           {t('investors.investorLetters.unavailable')}
         </p>
       ) : letters.length === 0 ? (

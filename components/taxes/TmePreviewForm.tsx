@@ -58,7 +58,7 @@ export default function TmePreviewForm({ year, onPreview, onReset }: {
             <p id="tax-tme-note" className="text-xs text-gray-500">
                 {t('taxes.tme.note', { year })}
             </p>
-            {error && <p id="tax-tme-error" role="alert" className="text-xs text-amber-300">{error}</p>}
+            {error && <p id="tax-tme-error" role="alert" className="text-xs text-gray-400">{error}</p>}
         </form>
     );
 }

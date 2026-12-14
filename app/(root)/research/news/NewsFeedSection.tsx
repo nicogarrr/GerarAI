@@ -103,7 +103,7 @@ export async function NewsFeedSection({ lane, ticker, page, tickerContextPromise
   return (
     <>
       {contextWarning === 'partial' && failedSource !== null ? (
-        <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-900/60 bg-amber-950/40 px-3 py-2 text-sm text-amber-200">
+        <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-gray-700/60 bg-gray-800/40 px-3 py-2 text-sm text-gray-300">
           <span className="min-w-0 flex-1">
             {t('research.newsContextPartial', { source: t(failedSource === 'portfolio' ? 'research.newsContextSourcePortfolio' : 'research.newsContextSourceWatchlist') })}
           </span>

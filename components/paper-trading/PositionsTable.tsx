@@ -62,13 +62,13 @@ export function PositionsTable({ positions, valuation }: { positions: DemoPositi
                                 </span>
                                 {position.optionBadge === 'vencida' && position.optionExpiry ? (
                                     <div className="mt-1">
-                                        <span className="inline-block rounded border border-amber-800 bg-amber-950/40 px-1.5 py-0.5 text-xs text-amber-300">
+                                        <span className="inline-block rounded border border-gray-700 bg-gray-800/40 px-1.5 py-0.5 text-xs text-gray-400">
                                             {ti('paperTrading.positions.expiredBadge', { date: formatContractDate(position.optionExpiry, locale) })}
                                         </span>
                                         {/* Detalle expandible nativo (details/summary: funciona con teclado
                                             y en móvil sin JS): el límite queda accesible sin ruido visual. */}
                                         <details className="mt-1 text-xs text-gray-400">
-                                            <summary className="min-h-11 cursor-pointer select-none py-2 text-amber-300/80 underline decoration-dotted underline-offset-2 sm:min-h-10">{ti('paperTrading.positions.whatMeans')}</summary>
+                                            <summary className="min-h-11 cursor-pointer select-none py-2 text-gray-400/80 underline decoration-dotted underline-offset-2 sm:min-h-10">{ti('paperTrading.positions.whatMeans')}</summary>
                                             <p className="mt-1 max-w-prose">
                                                 {ti('paperTrading.positions.expiredDetail')}
                                             </p>
@@ -76,7 +76,7 @@ export function PositionsTable({ positions, valuation }: { positions: DemoPositi
                                     </div>
                                 ) : null}
                                 {position.optionBadge === 'vence-hoy' && position.optionExpiry ? (
-                                    <span className="mt-1 block rounded border border-amber-800 bg-amber-950/40 px-1.5 py-0.5 text-xs text-amber-300">
+                                    <span className="mt-1 block rounded border border-gray-700 bg-gray-800/40 px-1.5 py-0.5 text-xs text-gray-400">
                                         {ti('paperTrading.positions.expiresToday', { date: formatContractDate(position.optionExpiry, locale) })}
                                     </span>
                                 ) : null}
@@ -130,7 +130,7 @@ function ValuationCells({ row, currency, ti, f }: { row: ValuedPosition | null; 
                 {/* Aviso de dato envejecido en una fila VALORADA (p.ej. prima de
                     opción con más de 1 día hábil): visible, nunca solo en un
                     tooltip; el tono ámbar es el de los avisos del panel. */}
-                {row.note ? <span className="block max-w-56 text-xs whitespace-normal text-amber-300">{row.note}</span> : null}
+                {row.note ? <span className="block max-w-56 text-xs whitespace-normal text-gray-400">{row.note}</span> : null}
             </TableCell>
             <TableCell className={`hidden text-right md:table-cell ${pnlTone(row.unrealizedPnl)}`}>
                 <span className="block">{f.formatMoney(row.unrealizedPnl, currency)}</span>
@@ -159,7 +159,7 @@ function MobileValuation({ row, currency, ti, f }: { row: ValuedPosition | null;
                 pnl: `${f.formatMoney(row.unrealizedPnl, currency)}${row.unrealizedPct !== null ? ` (${f.formatNumber(row.unrealizedPct, { maximumFractionDigits: 1 })} %)` : ''}`,
                 quoteLabel: row.quoteLabel ?? '',
             })}
-            {row.note ? <span className="block text-amber-300">{row.note}</span> : null}
+            {row.note ? <span className="block text-gray-400">{row.note}</span> : null}
         </span>
     );
 }

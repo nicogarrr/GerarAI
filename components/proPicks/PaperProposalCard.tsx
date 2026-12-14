@@ -53,7 +53,7 @@ export function PaperThesisLine({ trade, locale = DEFAULT_LOCALE }: { trade: Pap
     return <p className="text-xs text-gray-400">
         {t('propicks.paper.evaluatedThesis', { version: anchor.version })}{anchor.created_at ? t('propicks.paper.evaluatedOn', { date: new Date(anchor.created_at).toLocaleDateString(tag(locale), { timeZone: 'Europe/Madrid' }) }) : ''}.{' '}
         {anchor.superseded
-            ? <span className="text-amber-200">{t('propicks.paper.superseded', { latest: anchor.latest_version })}</span>
+            ? <span className="text-gray-300">{t('propicks.paper.superseded', { latest: anchor.latest_version })}</span>
             : t('propicks.paper.stillCurrent')}{' '}
         <a className="text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={thesisHref}>{t('propicks.paper.viewThesis')}</a>
     </p>;
@@ -111,7 +111,7 @@ export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE, onClose, clo
                 {trade.dividends_wrong_currency ? t('propicks.paper.wrongCurrency', { count: trade.dividends_wrong_currency }) : ''}
             </p> : null}
             {trade.split_adjustments ? <p className="text-xs text-gray-400">{t('propicks.paper.splitAdjusted', { value: trade.last_corporate_action || t('propicks.paper.adjustmentRecorded') })}</p> : null}
-            {trade.corporate_action_warning ? <p role="status" className="text-amber-200">{warningLabel[trade.corporate_action_warning] ? t(warningLabel[trade.corporate_action_warning]) : t('propicks.paper.corporateAction', { value: trade.corporate_action_warning })}</p> : null}
+            {trade.corporate_action_warning ? <p role="status" className="text-gray-300">{warningLabel[trade.corporate_action_warning] ? t(warningLabel[trade.corporate_action_warning]) : t('propicks.paper.corporateAction', { value: trade.corporate_action_warning })}</p> : null}
             {trade.status === 'closed' && <p>{t('propicks.paper.closeReason', { value: trade.close_reason ? (closeLabel[trade.close_reason] ? t(closeLabel[trade.close_reason]) : t('propicks.paper.otherReason')) : t('propicks.paper.noData') })}</p>}
             {trade.status === 'open' && onClose ? (
                 <div className="flex flex-wrap items-center gap-2 border-t border-gray-700 pt-3">

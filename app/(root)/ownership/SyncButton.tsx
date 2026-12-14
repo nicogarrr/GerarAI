@@ -31,7 +31,7 @@ export default function SyncButton() {
                 <RefreshCw className={`h-4 w-4 ${pending ? 'animate-spin' : ''}`} />
                 {pending ? t('ownership.sync.syncing') : t('ownership.page.sync')}
             </Button>
-            {feedback ? <p className="text-xs text-amber-300">{feedback}</p> : null}
+            {feedback ? <p className="text-xs text-gray-400">{feedback}</p> : null}
         </div>
     );
 }

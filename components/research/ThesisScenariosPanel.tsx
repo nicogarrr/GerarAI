@@ -55,7 +55,7 @@ export function ThesisScenariosPanel({
                               {text ?? (cell?.etiqueta && cell.etiqueta !== 'INFERIDO' && cell.etiqueta !== 'N/D' ? cell.etiqueta : NA)}
                             </dd>
                           </div>
-                          {reason ? <p className="mt-1 text-xs leading-5 text-amber-300 [overflow-wrap:anywhere]">{reason}</p> : null}
+                          {reason ? <p className="mt-1 text-xs leading-5 text-gray-400 [overflow-wrap:anywhere]">{reason}</p> : null}
                         </div>
                       );
                     })}
@@ -97,7 +97,7 @@ export function ThesisScenariosPanel({
           </div>
         ))}
       </div>
-      {data.aviso_coherencia ? <p className="mt-3 text-xs text-amber-300">{scenarioCoherenceText(data.aviso_coherencia, locale)}</p> : null}
+      {data.aviso_coherencia ? <p className="mt-3 text-xs text-gray-400">{scenarioCoherenceText(data.aviso_coherencia, locale)}</p> : null}
       <p className="mt-3 text-xs text-gray-500">
         {t('research.scenarios.source', { model: data.fuente.modelo ?? NA, version: data.fuente.version ?? NA, date: data.fuente.fecha ?? NA })}
       </p>

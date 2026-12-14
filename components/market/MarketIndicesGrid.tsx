@@ -100,7 +100,7 @@ export function MarketIndicesGrid({
                                 {marketIndexName(index, locale)}
                             </span>
                             {ownSession ? (
-                                <span className={`shrink-0 ${otherSession ? 'text-amber-200' : 'text-gray-500'}`} data-testid="market-row-freshness">
+                                <span className={`shrink-0 ${otherSession ? 'text-gray-300' : 'text-gray-500'}`} data-testid="market-row-freshness">
                                     {ownSession}
                                 </span>
                             ) : null}

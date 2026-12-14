@@ -144,7 +144,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                             value={values[field.key]}
                         />
                         {field.key === 'nif' && nifWarning ? (
-                            <p className="text-xs text-amber-400/90" id="tax-declarant-nif-warning" role="status">
+                            <p className="text-xs text-gray-500/90" id="tax-declarant-nif-warning" role="status">
                                 {nifWarning}
                             </p>
                         ) : null}
@@ -234,7 +234,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                     </fieldset>
                 </details>
             ) : null}
-            {error ? <p id="tax-declarant-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
+            {error ? <p id="tax-declarant-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-gray-400">{error}</p> : null}
             <Button disabled={busy} type="submit">{busy ? t('settings.common.saving') : t('settings.common.save')}</Button>
         </form>
     );

@@ -155,9 +155,9 @@ export default function GemsView() {
                 ) : null}
             </div>
 
-            {reviewInFlight && !reviewing ? <p className="text-xs text-amber-300">{t('propicks.gems.reviewStillPending')}</p> : null}
+            {reviewInFlight && !reviewing ? <p className="text-xs text-gray-400">{t('propicks.gems.reviewStillPending')}</p> : null}
 
-            <p aria-live="polite" role="status" className={reviewStatus ? 'text-sm text-amber-300' : 'sr-only'}>
+            <p aria-live="polite" role="status" className={reviewStatus ? 'text-sm text-gray-400' : 'sr-only'}>
                 {reviewStatus}
             </p>
 
@@ -239,7 +239,7 @@ export default function GemsView() {
                             </div>
                         )}
                         {gem.review_status === 'sin_revision_ia' && (
-                            <div className="mt-4 border-t border-gray-700 pt-3 text-xs text-amber-400">{t('propicks.gems.notReviewed')}</div>
+                            <div className="mt-4 border-t border-gray-700 pt-3 text-xs text-gray-500">{t('propicks.gems.notReviewed')}</div>
                         )}
                     </Card>
                 ))}

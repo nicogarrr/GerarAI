@@ -102,7 +102,7 @@ function ScoreBar({ label, value, scale = 'quality', legend }: { label: string; 
   // más alto, peor; sin invertir, una especulativa (75/100) salía en verde.
   const good = scale === 'risk' ? clamped < 40 : clamped >= 70;
   const mid = scale === 'risk' ? clamped < 70 : clamped >= 40;
-  const tone = numeric === null ? 'bg-gray-800' : good ? 'bg-teal-400' : mid ? 'bg-amber-400' : 'bg-red-400';
+  const tone = numeric === null ? 'bg-gray-800' : good ? 'bg-teal-400' : mid ? 'bg-gray-500' : 'bg-red-400';
   return (
     <div className="min-w-0">
       <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -262,7 +262,7 @@ export default function ThesisMemo({
   return (
     <div className="min-w-0 max-w-full space-y-5 [overflow-wrap:anywhere]">
       {!hideFigures && unknownMargin ? (
-        <aside role="note" className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
+        <aside role="note" className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm leading-6 text-gray-300">
           {t('research.memo.archivedMarginNote')}
         </aside>
       ) : null}
@@ -276,7 +276,7 @@ export default function ThesisMemo({
           <span className="text-xs text-gray-500">{t('research.memo.generatedOn', { date: generatedLabel })}</span>
         ) : null}
         {thesis.stale ? (
-          <span className="rounded-full border border-amber-800/60 bg-amber-950/40 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+          <span className="rounded-full border border-gray-700/60 bg-gray-800/40 px-2.5 py-0.5 text-xs font-medium text-gray-400">
             {t('research.memo.staleData')}
           </span>
         ) : null}
@@ -284,17 +284,17 @@ export default function ThesisMemo({
 
 
       {thesis.valuation_basis?.evidence_degraded === true ? (
-        <p role="status" className="rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
+        <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 px-3 py-2 text-sm text-gray-300">
           {t('research.memo.evidenceDegraded')}
         </p>
       ) : null}
 
       {thesis.status === 'final' ? (
-        <p role="status" className="rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
+        <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 px-3 py-2 text-sm text-gray-300">
           {t('research.memo.finalPending')}
         </p>
       ) : thesis.status !== 'published' && thesis.status !== 'approved' && thesis.status !== 'insufficient_data' && !cashBurn ? (
-        <p role="status" className="rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-sm text-amber-200">
+        <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 px-3 py-2 text-sm text-gray-300">
           {t('research.memo.draftReview')}
         </p>
       ) : null}
@@ -302,7 +302,7 @@ export default function ThesisMemo({
       {thesis.status === 'insufficient_data' ? (
         <div
           role="status"
-          className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3 text-sm text-amber-200"
+          className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm text-gray-300"
         >
           <strong>{t('research.memo.provisionalTitle')}</strong>
           <p className="mt-1">
@@ -312,8 +312,8 @@ export default function ThesisMemo({
       ) : null}
 
       {!cashBurn && thesis.missing_inputs && thesis.missing_inputs.length > 0 ? (
-        <section className="rounded-lg border border-amber-800/60 p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-200">
+        <section className="rounded-lg border border-gray-700/60 p-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-300">
             {t('research.memo.missingTitle')}
           </h3>
           <p className="mt-1 text-xs text-gray-400">
@@ -348,7 +348,7 @@ export default function ThesisMemo({
       {cashBurn ? (
         <CashBurnVerdict evidence={cashBurnEvidenceFromThesis(thesis)} headingAs="h3" locale={locale} ticker={ticker ?? ''} />
       ) : hideFigures ? (
-        <aside role="note" className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
+        <aside role="note" className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm leading-6 text-gray-300">
           {generatedLabel ? t('research.memo.withheldArchivedDated', { version: thesis.version, date: generatedLabel, reason: withheldReason }) : t('research.memo.withheldArchivedUndated', { version: thesis.version, reason: withheldReason })}
           {' '}{t('research.memo.withheldArchivedNote')}
         </aside>

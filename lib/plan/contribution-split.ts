@@ -48,7 +48,7 @@ export function isContributionSplit(value: unknown): value is ContributionSplit 
 /** Clase de color del nivel: compra fuerte resaltada, recorte en ámbar, sin nivel en gris. */
 export function levelTone(level: number | null): string {
   if (level == null) return 'text-gray-500';
-  if (level <= 0) return 'text-amber-300';
+  if (level <= 0) return 'text-gray-400';
   if (level >= 3) return 'text-teal-300';
   return 'text-gray-200';
 }

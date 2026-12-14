@@ -178,12 +178,12 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
         <PeriodTable t={t} fmt={fmt} big={big} title={t('research.informe.quarterly')} rows={report?.estimates.quarterly ?? []} kind="Q" />
         <p className="mt-2 text-xs text-gray-500">{t('research.informe.actualsNote')}</p>
         <ConsensusTable t={t} fmt={fmt} big={big} rows={consensusRows(data.consensus)} unit={report?.estimates.annual.at(-1)?.revenue?.unit ?? market?.currency ?? null} />
-        <div className="mt-3 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3 text-sm" data-testid="informe-user-estimates">
-          <p className="text-xs font-semibold text-amber-200">{mine?.author ? t('research.informe.userEstimatesBy', { author: mine.author }) : t('research.informe.userEstimates')}</p>
+        <div className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/30 p-3 text-sm" data-testid="informe-user-estimates">
+          <p className="text-xs font-semibold text-gray-300">{mine?.author ? t('research.informe.userEstimatesBy', { author: mine.author }) : t('research.informe.userEstimates')}</p>
           {mine ? (
             <p className="mt-1 text-gray-200">{t('research.informe.userEstimatesLine', { year: String(mine.year), revenue: mine.revenue === null ? na : `${fmt.formatNumber(mine.revenue, { maximumFractionDigits: 0 })} M`, ebitda: mine.ebitda === null ? na : `${fmt.formatNumber(mine.ebitda, { maximumFractionDigits: 0 })} M` })}</p>
           ) : <p className="mt-1 text-gray-400">{t('research.informe.userEstimatesNone')}</p>}
-          {mine ? <p className="mt-1 text-xs text-amber-200/80">{t('research.informe.userEstimatesLabel')}</p> : null}
+          {mine ? <p className="mt-1 text-xs text-gray-300/80">{t('research.informe.userEstimatesLabel')}</p> : null}
         </div>
       </section>
 
@@ -310,7 +310,7 @@ function ConsensusCellView({ cell, t, fmt, big, unit, eps, mobile = false, share
     if (cell?.reason && cell.reason === shared) return <Cell className={mobile ? 'text-gray-400' : 'py-1 pl-2 text-gray-500'} title={cell.reason}>{t('research.informe.na')}<sup aria-hidden="true">*</sup></Cell>;
     // El motivo del N/D se lee en pantalla también en la tabla de PC (antes solo
     // en el «title», invisible en táctil y sin descubrir con ratón).
-    return <Cell className={mobile ? 'text-gray-400' : 'py-1 pl-2 text-gray-500'} title={cell?.reason ?? undefined}>{t('research.informe.na')}{cell?.reason ? <span className={mobile ? 'mt-1 block text-xs leading-5 text-amber-300' : 'block max-w-[16rem] text-xs leading-4 text-amber-300/90'}>{cell.reason}</span> : null}</Cell>;
+    return <Cell className={mobile ? 'text-gray-400' : 'py-1 pl-2 text-gray-500'} title={cell?.reason ?? undefined}>{t('research.informe.na')}{cell?.reason ? <span className={mobile ? 'mt-1 block text-xs leading-5 text-gray-400' : 'block max-w-[16rem] text-xs leading-4 text-gray-400/90'}>{cell.reason}</span> : null}</Cell>;
   }
   // BPA con su divisa (la del ejercicio): «68,82» a secas junto a un precio en
   // US$ invitaba a un PER absurdo cuando la empresa presenta en otra moneda.
@@ -387,7 +387,7 @@ function ConsensusTable({ t, fmt, big, rows, unit }: { t: T; fmt: Formatters; bi
         </tbody>
       </table>
       </div>
-      {shared ? <p className="mt-1 text-xs text-amber-300/90" data-testid="consensus-common-reason">{t('research.informe.consensusSharedReason', { reason: shared })}</p> : null}
+      {shared ? <p className="mt-1 text-xs text-gray-400/90" data-testid="consensus-common-reason">{t('research.informe.consensusSharedReason', { reason: shared })}</p> : null}
       <p className="mt-1 text-xs text-gray-500">{t('research.informe.consensusNote')}</p>
     </div>
   );

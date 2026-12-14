@@ -45,7 +45,7 @@ function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: F
                 </dl>
             ) : null}
             {item.aviso && hasData ? (
-                <p role="status" className="text-xs text-amber-300">{ti('markets.cripto.marketDivergence')}</p>
+                <p role="status" className="text-xs text-gray-400">{ti('markets.cripto.marketDivergence')}</p>
             ) : null}
         </li>
     );
@@ -82,12 +82,12 @@ export function MarketSection({ data, ti = esT, fmt }: {
                         </p>
                     ) : null}
                     {data.fuente_caida && data.leido ? (
-                        <p role="status" className="mt-1 text-xs text-amber-300">
+                        <p role="status" className="mt-1 text-xs text-gray-400">
                             {ti('markets.cripto.marketSourceDown', { date: fmt.dateTime(data.leido) })}
                         </p>
                     ) : null}
                     {data.aviso && !data.fuente_caida ? (
-                        <p role="status" className="mt-1 text-xs text-amber-300">{ti('markets.cripto.marketNoContrastNote')}</p>
+                        <p role="status" className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNoContrastNote')}</p>
                     ) : null}
                     <p className="mt-2 text-sm text-gray-200">
                         <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={data.fuente_url} target="_blank" rel="noopener noreferrer">{ti('markets.cripto.marketSource')}</a>

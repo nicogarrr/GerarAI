@@ -171,7 +171,7 @@ export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: st
       {isPriceThreshold ? <p id={thresholdNoteId} className="text-xs text-gray-400">{t('alerts.form.thresholdNote')}</p> : null}
       {type === 'price_change' ? <p id={changeNoteId} className="text-xs text-gray-400">{t('alerts.quick.changeNote')}</p> : null}
       {error ? (
-        <p id={errorId} role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p>
+        <p id={errorId} role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-gray-400">{error}</p>
       ) : null}
       <div role="status" aria-atomic="true" className={confirmation ? 'text-xs text-teal-300' : 'sr-only'}>
         {confirmation}

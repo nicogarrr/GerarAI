@@ -13,7 +13,7 @@ const STEP_IDS = [
 
 const TONE: Record<(typeof STATUSES)[number], string> = {
     ok: 'border-emerald-500/40 text-emerald-300',
-    atencion: 'border-amber-500/40 text-amber-300',
+    atencion: 'border-gray-600/40 text-gray-400',
     bloqueado: 'border-red-500/40 text-red-300',
     desconocido: 'border-gray-600 text-gray-300',
     pendiente: 'border-sky-500/40 text-sky-300',
@@ -239,7 +239,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                     <ul className="mt-2 flex flex-col gap-2">
                         {calendar.milestones.map((m) => (
                             <li key={m.id} data-milestone={m.id} data-status={m.status}
-                                className={`rounded-md border px-3 py-2 text-xs ${calendarAlerts.has(m.id) ? 'border-amber-500/50 text-amber-100' : 'border-gray-800 text-gray-300'}`}>
+                                className={`rounded-md border px-3 py-2 text-xs ${calendarAlerts.has(m.id) ? 'border-gray-600/50 text-gray-200' : 'border-gray-800 text-gray-300'}`}>
                                 <span className="font-semibold text-gray-100">{L.calendarMilestones[m.id] ?? m.id}</span>
                                 {' · '}{L.calendarStatus[m.status] ?? m.status}
                                 {m.starts_on && m.ends_on ? (

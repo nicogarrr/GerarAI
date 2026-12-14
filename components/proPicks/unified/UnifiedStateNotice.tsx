@@ -68,7 +68,7 @@ export interface UnifiedStateNoticeProps {
 export function UnifiedStateNotice({ t, state, errorKind, reasonCodes = [], affectedBlocks = [], asOf, retryAfterSeconds }: UnifiedStateNoticeProps) {
     if (state === 'ok') return null;
     const seconds = typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 ? Math.ceil(retryAfterSeconds) : null;
-    return <aside role={state === 'error' ? 'alert' : 'status'} className="space-y-2 rounded-lg border border-amber-700/60 bg-amber-950/20 p-4 text-sm leading-6 text-amber-100">
+    return <aside role={state === 'error' ? 'alert' : 'status'} className="space-y-2 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm leading-6 text-gray-200">
         <p>{t(Object.hasOwn(STATE_KEYS, state) ? STATE_KEYS[state] : 'propicks.unifiedStates.states.error')}</p>
         {state === 'error' && errorKind && <p>{t(Object.hasOwn(ERROR_KEYS, errorKind) ? ERROR_KEYS[errorKind] : 'propicks.unifiedStates.errors.unavailable')}</p>}
         {errorKind === 'rate_limited' && seconds !== null && <p>{t('propicks.unifiedStates.retryAfter', { seconds })}</p>}

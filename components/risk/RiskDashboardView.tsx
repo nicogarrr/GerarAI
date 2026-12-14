@@ -339,7 +339,7 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
                             <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
                                 {t('risk.alerts.title')}
                             </CardTitle>
-                            {highAlerts > 0 ? <p className="mt-1 text-sm text-amber-300">{f.formatCount(highAlerts, t('risk.alerts.highOne'), t('risk.alerts.highMany'))}</p> : null}
+                            {highAlerts > 0 ? <p className="mt-1 text-sm text-gray-400">{f.formatCount(highAlerts, t('risk.alerts.highOne'), t('risk.alerts.highMany'))}</p> : null}
                         </div>
                     </div>
                 </CardHeader>

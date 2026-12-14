@@ -451,9 +451,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     aria-label={t(isFavorite ? 'ui.command.removeFavorite' : 'ui.command.addFavorite', { symbol: stock.symbol })}
                     onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
                     onClick={(event) => { event.stopPropagation(); toggleFavorite(stock); }}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-amber-300"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-gray-400"
                 >
-                    <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? 'fill-amber-300 text-amber-300' : ''}`} />
+                    <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? 'fill-gray-400 text-gray-400' : ''}`} />
                 </button>
                 <button
                     type="button"

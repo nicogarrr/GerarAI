@@ -89,9 +89,9 @@ export default function ExpertTeamRunButton({ ticker, hasRun }: { ticker: string
                 <p className="text-xs text-teal-200" role="status">{t('brain.expertTeam.thesis.done')}</p>
             ) : null}
             {job?.status === 'failed' ? (
-                <p className="text-xs text-amber-200" role="status">{t('brain.expertTeam.thesis.failed')}</p>
+                <p className="text-xs text-gray-300" role="status">{t('brain.expertTeam.thesis.failed')}</p>
             ) : null}
-            {error ? <p className="text-xs text-amber-200" role="alert">{t('brain.expertTeam.thesis.runError')}</p> : null}
+            {error ? <p className="text-xs text-gray-300" role="alert">{t('brain.expertTeam.thesis.runError')}</p> : null}
         </div>
     );
 }

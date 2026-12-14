@@ -31,7 +31,7 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
     const stateKey = leg.active ? leg.state : 'off';
     const stateClass =
         stateKey === 'ok' ? 'bg-emerald-900/50 text-emerald-300' :
-        stateKey === 'limited' ? 'bg-amber-900/50 text-amber-300' :
+        stateKey === 'limited' ? 'bg-gray-700/50 text-gray-400' :
         'bg-gray-800 text-gray-400';
     // SIEMPRE formatUserDateTime (zona fija Europe/Madrid): formatDate sin
     // timeZone formatea en la zona del PROCESO (UTC en el servidor, Madrid en

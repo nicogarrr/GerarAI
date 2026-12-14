@@ -29,7 +29,7 @@ export function ClaimFreshnessPanel({ data, locale = DEFAULT_LOCALE }: { data: C
           className={
             claim.state === 'al_dia'
               ? 'shrink-0 rounded-full bg-teal-950/60 px-2 py-0.5 text-xs text-teal-300'
-              : 'shrink-0 rounded-full bg-amber-950/60 px-2 py-0.5 text-xs text-amber-300'
+              : 'shrink-0 rounded-full bg-gray-800/60 px-2 py-0.5 text-xs text-gray-400'
           }
         >
           {t(claimFreshnessStateKey(claim.state))}
@@ -50,7 +50,7 @@ export function ClaimFreshnessPanel({ data, locale = DEFAULT_LOCALE }: { data: C
         {t('research.claimFreshness.summary', { fresh: data.counts.al_dia, stale: data.counts.caducada, never: data.counts.nunca_revisada })}
       </p>
       {data.needs_review > 0 ? (
-        <p className="mt-1 text-sm text-amber-300/90">{t('research.claimFreshness.needsReview', { count: data.needs_review })}</p>
+        <p className="mt-1 text-sm text-gray-400/90">{t('research.claimFreshness.needsReview', { count: data.needs_review })}</p>
       ) : null}
       {needsReview.length > 0 ? <ul className="mt-3 space-y-3">{needsReview.map(renderClaim)}</ul> : null}
       {fresh.length > 0 ? <ul className="mt-3 space-y-3">{fresh.map(renderClaim)}</ul> : null}

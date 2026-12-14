@@ -139,7 +139,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
             <Panel title={ti('portfolio.whatIf.openSimulator')}>
                 <p className="text-sm text-gray-300">{ti('portfolio.whatIf.subtitle')}</p>
                 <p className="mt-2 text-sm text-gray-400">{ti('portfolio.whatIf.disclaimer')}</p>
-                <p className="mt-2 text-sm font-medium text-amber-300">{ti('portfolio.whatIf.notPersisted')}</p>
+                <p className="mt-2 text-sm font-medium text-gray-400">{ti('portfolio.whatIf.notPersisted')}</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="block text-sm">
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>
@@ -211,7 +211,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
             {result && (
                 <Panel title={ti('portfolio.whatIf.results')}>
                     {resultStale && (
-                        <p role="status" className="mb-3 rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
+                        <p role="status" className="mb-3 rounded-lg border border-gray-700/70 bg-gray-800/30 p-3 text-sm text-gray-300">
                             {ti('portfolio.whatIf.staleResult')}
                         </p>
                     )}
@@ -246,12 +246,12 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         </tbody>
                     </table>
                     {result.hypothetical.valuation_sin_datos.length > 0 && (
-                        <p className="mt-3 text-sm text-amber-300">
+                        <p className="mt-3 text-sm text-gray-400">
                             {ti('portfolio.whatIf.valuationNoData')} ({result.hypothetical.valuation_sin_datos.join(', ')})
                         </p>
                     )}
                     {result.hypothetical.dividend.sin_datos.length > 0 && (
-                        <p className="mt-2 text-sm text-amber-300">
+                        <p className="mt-2 text-sm text-gray-400">
                             {ti('portfolio.whatIf.dividendNoData')} ({result.hypothetical.dividend.sin_datos.join(', ')})
                         </p>
                     )}

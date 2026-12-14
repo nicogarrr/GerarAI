@@ -72,7 +72,7 @@ export function DocumentFreshness({
       {stale ? (
         <>
           <Badge
-            className="border-amber-900 text-amber-300"
+            className="border-gray-700 text-gray-400"
             title={t('knowledge.freshnessStaleTitle', { date: formatDate(staleReferenceDate, undefined, undefined, locale) })}
             variant="outline"
           >

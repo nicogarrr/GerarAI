@@ -157,14 +157,14 @@ export default function ThesisApproveButton({
                 <span className="text-xs text-gray-500">{blockNote}</span>
             ) : null}
             {confirming === 'approved' ? (
-                <div role="alert" className="w-full rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <div role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
                     <p className="font-medium">{t('research.thesisApprove.notFinal')}</p>
                     <ul className="mt-1 list-disc pl-5">
                         {riskNotes.map((note) => (
                             <li key={note}>{note}</li>
                         ))}
                     </ul>
-                    <p className="mt-2 text-xs text-amber-300/80">
+                    <p className="mt-2 text-xs text-gray-400/80">
                         {t('research.thesisApprove.publishEffect')}
                     </p>
                     <div className="mt-2 flex gap-2">
@@ -178,10 +178,10 @@ export default function ThesisApproveButton({
                 </div>
             ) : null}
             {confirming === 'rejected' ? (
-                <div role="alert" className="w-full rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <div role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
                     <p className="font-medium">{t('research.thesisApprove.rejectEffect', { version: latestVersion ?? '?' })}</p>
                     {olderPublishedVersion !== null ? (
-                        <p className="mt-1 text-xs text-amber-300/80">
+                        <p className="mt-1 text-xs text-gray-400/80">
                             {t('research.thesisApprove.olderStillPublished', { version: olderPublishedVersion })}
                         </p>
                     ) : null}

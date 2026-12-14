@@ -29,7 +29,7 @@ export default function SectionLoadError({ message, onRetry, retryLabel, extra }
   const label = retryLabel ?? t('common.actions.retry');
   return (
     <div
-      className="rounded-lg border border-amber-900/60 bg-amber-950/40 p-5 text-sm text-amber-200"
+      className="rounded-lg border border-gray-700/60 bg-gray-800/40 p-5 text-sm text-gray-300"
       role="alert"
     >
       <p>{message}</p>

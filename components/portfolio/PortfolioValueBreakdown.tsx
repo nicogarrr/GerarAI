@@ -40,7 +40,7 @@ export function PortfolioValueBreakdown({ summary }: { summary: PortfolioSummary
                     </div>
                     <div className="min-w-0">
                         <dt className="text-sm text-gray-400">{ti('portfolio.breakdown.marginDebt')}</dt>
-                        <dd className={`mt-1 break-words text-lg font-semibold ${marginDebt > 0 ? 'text-amber-300' : 'text-gray-100'}`}>{f.formatMoney(marginDebt, baseCurrency)}</dd>
+                        <dd className={`mt-1 break-words text-lg font-semibold ${marginDebt > 0 ? 'text-gray-400' : 'text-gray-100'}`}>{f.formatMoney(marginDebt, baseCurrency)}</dd>
                     </div>
                 </> : <div className="min-w-0">
                     <dt className="text-sm text-gray-400">{ti('portfolio.breakdown.cashNet')}</dt>
@@ -54,7 +54,7 @@ export function PortfolioValueBreakdown({ summary }: { summary: PortfolioSummary
             {summary.valuedAt ? (
                 <p className="mt-3 text-xs text-gray-500" data-testid="portfolio-valued-at">{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}</p>
             ) : null}
-            {status === 'incomplete_fx' && <p className="mt-3 text-xs text-amber-300">{ti('portfolio.breakdown.incompleteFx')}</p>}
+            {status === 'incomplete_fx' && <p className="mt-3 text-xs text-gray-400">{ti('portfolio.breakdown.incompleteFx')}</p>}
         </div>
     );
 }

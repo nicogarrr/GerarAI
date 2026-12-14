@@ -62,7 +62,7 @@ export default async function PublicLanding() {
     const ctaLabel = signUpOpen ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess');
     const transparency = [
         { tag: t('landing.product.transparency.tagOfficial'), badgeClass: 'text-teal-300', body: t('landing.product.transparency.official') },
-        { tag: t('landing.product.transparency.tagEstimated'), badgeClass: 'text-amber-300', body: t('landing.product.transparency.inferred') },
+        { tag: t('landing.product.transparency.tagEstimated'), badgeClass: 'text-gray-400', body: t('landing.product.transparency.inferred') },
         { tag: t('landing.product.transparency.tagMissing'), badgeClass: 'text-gray-400', body: t('landing.product.transparency.missing') },
     ];
 

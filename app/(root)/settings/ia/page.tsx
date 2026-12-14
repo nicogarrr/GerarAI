@@ -45,14 +45,14 @@ export default async function SettingsAiPage() {
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.ai.title')}</h1>
       <SettingsNav />
       {alert?.kind === 'exhausted' ? (
-        <p role="alert" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
           {alert.until
             ? t('settings.pages.ai.quotaExhausted', { label: alert.label, date: fmt.formatUserDateTime(alert.until, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
             : t('settings.pages.ai.quotaExhaustedNoDate', { label: alert.label })}
         </p>
       ) : null}
       {alert?.kind === 'almost' ? (
-        <p role="status" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+        <p role="status" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
           {t('settings.pages.ai.quotaAlmostOut', { label: alert.label, percent: alert.percent })}
         </p>
       ) : null}

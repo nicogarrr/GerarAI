@@ -24,7 +24,7 @@ export function GuideContextPanel({ ticker, context, hideReviews = false, hideNe
     if (!context) {
         return (
             <Panel title={t('research.guideContext.title')}>
-                <p role="status" className="text-sm text-amber-200">{t('research.guideContext.loadError')}</p>
+                <p role="status" className="text-sm text-gray-300">{t('research.guideContext.loadError')}</p>
             </Panel>
         );
     }

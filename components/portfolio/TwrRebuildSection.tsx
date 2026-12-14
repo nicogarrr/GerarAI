@@ -75,7 +75,7 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
             {phase.kind === 'plan' &&
                 (phase.plan.status !== 'ok' ? (
                     <div className="mt-2 space-y-2">
-                        <p className="text-xs text-amber-300">
+                        <p className="text-xs text-gray-400">
                             {ti('portfolio.tearsheetExtra.rebuildNotVerified', { reason: phase.plan.reason ?? phase.plan.status })}
                         </p>
                         <button className={buttonClass} onClick={loadPlan} type="button">
@@ -116,7 +116,7 @@ export default function TwrRebuildSection({ userId }: { userId: string }) {
                     </div>
                 ) : (
                     <div className="mt-2 space-y-2">
-                        <p className="text-xs text-amber-300">
+                        <p className="text-xs text-gray-400">
                             {ti('portfolio.tearsheetExtra.rebuildNotVerified', { reason: phase.reason ?? '' })}
                         </p>
                         <button className={buttonClass} onClick={loadPlan} type="button">

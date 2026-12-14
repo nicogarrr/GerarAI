@@ -51,7 +51,7 @@ describe('AutoSyncDividends: estados y concurrencia', () => {
     it('fallo muestra autoSyncFailed, retira la marca y no refresca', async () => {
         syncPortfolioDividends.mockImplementation(() => Promise.reject(new Error('down')));
         render(<AutoSyncDividends userId="u-1" />);
-        await waitFor(() => expect(screen.getByRole('status')).toHaveClass('text-amber-300'));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveClass('text-gray-400'));
         expect(screen.getByRole('status')).toHaveTextContent('No se pudo sincronizar automáticamente; usa «Sincronizar dividendos».');
         expect(sessionStorage.getItem('gerarai:dividends-auto-sync:u-1')).toBeNull();
         expect(refresh).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe('AutoSyncDividends: estados y concurrencia', () => {
         const view = render(<AutoSyncDividends userId="private" />);
         await waitFor(() => expect(syncPortfolioDividends).toHaveBeenCalledWith('private'));
         if (fails) {
-            await waitFor(() => expect(screen.getByRole('status')).toHaveClass('text-amber-300'));
+            await waitFor(() => expect(screen.getByRole('status')).toHaveClass('text-gray-400'));
             expect(refresh).not.toHaveBeenCalled();
         } else {
             await waitFor(() => expect(view.container).toBeEmptyDOMElement());
@@ -111,7 +111,7 @@ describe('AutoSyncDividends: cobertura cero no es «hecho» (A15)', () => {
     it('200 con 0 empresas sincronizadas muestra fallo y no marca done', async () => {
         syncPortfolioDividends.mockResolvedValue({ companies: 3, synced: 0, unavailable: 3 });
         render(<AutoSyncDividends userId="u-zero" />);
-        await waitFor(() => expect(screen.getByRole('status')).toHaveClass('text-amber-300'));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveClass('text-gray-400'));
         expect(sessionStorage.getItem('gerarai:dividends-auto-sync:u-zero')).toBeNull();
         expect(refresh).not.toHaveBeenCalled();
     });

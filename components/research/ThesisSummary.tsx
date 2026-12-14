@@ -41,7 +41,7 @@ export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: {
     : model?.publishable === false
       ? t('research.thesisWithheld.reasonNotPublishable')
       : t('research.thesisWithheld.reasonUnverified');
-  return <p role="note" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
+  return <p role="note" className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm leading-6 text-gray-300">
     {generated
       ? t('research.thesisWithheld.dated', { version: thesis.version, date: generated, reason })
       : t('research.thesisWithheld.undated', { version: thesis.version, reason })}

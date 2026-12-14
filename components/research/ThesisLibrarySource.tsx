@@ -17,7 +17,7 @@ export async function ThesisLibrarySource({ read, ticker, thesis, publishable, l
   if (!publishable || thesis.status !== 'published' || thesis.shared || !Number.isSafeInteger(thesis.id) || thesis.id <= 0) return null;
   const docs = await read(ticker);
   const t = createTranslator(locale);
-  if (!docs) return <p role="status" className="text-sm text-amber-200">{t('research.fichaLibraryLoadError')}</p>;
+  if (!docs) return <p role="status" className="text-sm text-gray-300">{t('research.fichaLibraryLoadError')}</p>;
   const doc = docs.find(row => row.ticker === ticker && syncedThesisId(row) === thesis.id
     && row.metadata.thesis_version === thesis.version);
   // No fallback to a similarly titled document, an older version or the public catalogue.

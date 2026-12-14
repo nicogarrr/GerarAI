@@ -160,7 +160,7 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
             ) : (
                 <>
                     {s.evidence_status === 'insufficient_sample' && (
-                        <p className="mt-1 font-medium text-amber-200">{t('propicks.trackRecord.proofInsufficient', {
+                        <p className="mt-1 font-medium text-gray-300">{t('propicks.trackRecord.proofInsufficient', {
                             cohorts: num(s.cohorts_measured_90d ?? 0),
                             min: num(s.min_cohorts_for_claim ?? 12),
                         })}</p>
