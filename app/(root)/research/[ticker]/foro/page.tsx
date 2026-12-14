@@ -32,10 +32,18 @@ export default async function ForumPage({ params }: Props) {
       <PageHeader
         title={t('research.forum.title', { ticker: symbol })}
         description={t('ui.thesisCommunity.commentsLabel')}
-        back={<Link href={`/research/${encodeURIComponent(symbol)}`} prefetch={false}
-          className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
-          <ArrowLeft aria-hidden className="size-4" />{t('research.forum.back', { ticker: symbol })}
-        </Link>}
+        back={(
+          <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <Link href={`/research/${encodeURIComponent(symbol)}`} prefetch={false}
+              className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
+              <ArrowLeft aria-hidden className="size-4" />{t('research.forum.back', { ticker: symbol })}
+            </Link>
+            <Link href="/comunidad" prefetch={false}
+              className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
+              {t('nav.items.comunidad')}
+            </Link>
+          </span>
+        )}
       />
       <CompanyForum key={symbol} ticker={symbol} initial={feed}
         username={username && validateUsername(username).ok ? username : null} />
