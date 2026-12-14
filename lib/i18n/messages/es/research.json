@@ -478,7 +478,7 @@
   "sessionDate": "Sesión {date}",
   "margin": "Margen {pct}",
   "marginMissing": "Margen N/D",
-  "marginTitle": "Margen de valoración con convención conocida: (valor justo − precio) / valor justo. Solo se muestra si la fórmula está verificada.",
+  "marginTitle": "Margen de valoración con convención conocida: (valor justo − precio) / valor justo. Solo se muestra si la fórmula está verificada y el valor está entre 0,2 y 5 veces el precio; por debajo de −100 % se acota a «≤ −100 %».",
   "marginIndicative": "orientativo",
   "kicker": "Research OS",
   "indexTitle": "Índice de research",
