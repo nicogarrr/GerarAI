@@ -57,26 +57,39 @@ describe('getHomeWatchlistPreview', () => {
         expect(await getHomeWatchlistPreview(5)).toEqual({ unavailable: true, total: 0, items: [] });
     });
 
-    it('cotización viva manda; un cierre usa el cierre datado común (misma fecha que watchlist)', async () => {
-        getWatchlistState.mockResolvedValue({
-            items: [{ symbol: 'AAPL' }, { symbol: 'CGEO.L' }],
-            unavailable: false,
-        });
+    it('conserva la cotización viva y el cierre de sesión más reciente, aunque la BD se haya actualizado después', async () => {
+        getWatchlistState.mockResolvedValue({ items: [{ symbol: 'AAPL' }, { symbol: 'MSFT' }], unavailable: false });
+        const close = { symbol: 'MSFT', name: 'Microsoft', price: 428.19, currency: 'USD', changePercent: -2.66,
+            priceKind: 'close', priceAsOf: '2026-12-14', priceSource: 'Yahoo Finance', priceTimestamp: null };
         getWatchlistEntryData.mockImplementation(async (sym: string) => sym === 'AAPL'
             ? { symbol: 'AAPL', name: 'Apple', price: 150, currency: 'USD', changePercent: 1.2, priceKind: 'live', priceAsOf: null }
-            : { symbol: 'CGEO.L', name: 'CGeo', price: 3.25, currency: 'GBp', changePercent: 0, priceKind: 'close', priceAsOf: '2026-10-19' });
-        fetchDatedChanges.mockResolvedValue({ 'CGEO.L': { price: 3.18, changePercent: -0.82, currency: 'GBp', date: '2026-10-16' } });
+            : close);
+        fetchDatedChanges.mockResolvedValue({
+            AAPL: { price: 149, currency: 'USD', date: '2026-12-14' },
+            MSFT: { price: 480, changePercent: 1.05, currency: 'USD', date: '2026-11-20', registeredAt: '2026-12-15T00:55:00Z' },
+        });
         const preview = await getHomeWatchlistPreview(5);
         expect(preview.total).toBe(2);
-        expect(preview.items[0]).toMatchObject({ symbol: 'AAPL', price: 150, priceKind: 'live' }); // viva: dated ignorado
-        expect(preview.items[1]).toMatchObject({ symbol: 'CGEO.L', price: 3.18, changePercent: -0.82, priceKind: 'close', priceAsOf: '2026-10-16' });
+        expect(preview.items[0]).toMatchObject({ symbol: 'AAPL', price: 150, priceKind: 'live' });
+        expect(preview.items[1]).toMatchObject({ ...close, priceRegisteredAt: null });
+    });
+
+    it('a igualdad de sesión conserva el oficial completo, sin tomar el cambio de otro cierre tras un split', async () => {
+        getWatchlistState.mockResolvedValue({ items: [{ symbol: 'CGEO.L' }], unavailable: false });
+        getWatchlistEntryData.mockResolvedValue({ symbol: 'CGEO.L', price: 3.25, currency: 'GBP', changePercent: -50,
+            priceKind: 'close', priceAsOf: '2026-10-19', priceSource: 'Yahoo Finance' });
+        fetchDatedChanges.mockResolvedValue({ 'CGEO.L': { price: 3.18, changePercent: null, currency: 'GBP',
+            date: '2026-10-19', source: 'yfinance', registeredAt: '2026-10-19T20:00:00Z' } });
+        const { items } = await getHomeWatchlistPreview(5);
+        expect(items[0]).toMatchObject({ price: 3.18, currency: 'GBP', changePercent: null, priceAsOf: '2026-10-19',
+            priceKind: 'close', priceSource: 'yfinance', priceTimestamp: null, priceRegisteredAt: '2026-10-19T20:00:00Z' });
     });
 
     it('un símbolo que falla queda en N/D; nunca se fabrica un 0', async () => {
         getWatchlistState.mockResolvedValue({ items: [{ symbol: 'ROTO' }], unavailable: false });
         getWatchlistEntryData.mockRejectedValue(new Error('proveedor caído'));
         const preview = await getHomeWatchlistPreview(5);
-        expect(preview.items[0]).toEqual({ symbol: 'ROTO', name: 'ROTO', nameUnavailable: false, price: null, currency: null, changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: 'error' });
+        expect(preview.items[0]).toEqual({ symbol: 'ROTO', name: 'ROTO', nameUnavailable: false, price: null, currency: null, changePercent: null, priceKind: null, priceAsOf: null, priceSource: null, priceTimestamp: null, priceRegisteredAt: null, noQuoteReason: 'error' });
     });
 
     it.each([[false, 'missing'], [true, 'quoteTimedOut']] as const)('distingue ausencia de precio de corte del proveedor (%s)', async (quoteTimedOut, noQuoteReason) => {
@@ -126,12 +139,13 @@ describe('getHomeWatchlistPreview', () => {
             getWatchlistState.mockResolvedValue({ items: [{ symbol: 'CGEO.L' }], unavailable: false });
             getResearchCompaniesBasics.mockResolvedValue({ 'CGEO.L': { ticker: 'CGEO.L', name: 'CGeo', currency: 'GBP' } });
             getWatchlistEntryData.mockReturnValue(new Promise(() => {}));
-            fetchDatedChanges.mockResolvedValue({ 'CGEO.L': { price: 3.18, changePercent: -0.82, currency: 'GBp', date: '2026-10-16' } });
+            fetchDatedChanges.mockResolvedValue({ 'CGEO.L': { price: 3.18, changePercent: -0.82, currency: 'GBp', date: '2026-10-16', source: 'yfinance', registeredAt: null } });
             const promise = getHomeWatchlistPreview(5);
             await vi.advanceTimersByTimeAsync(3000);
             const preview = await promise;
             expect(preview.items[0]).toEqual({
                 symbol: 'CGEO.L', name: 'CGeo', nameUnavailable: false, price: 3.18, currency: 'GBp', changePercent: -0.82, priceKind: 'close', priceAsOf: '2026-10-16', noQuoteReason: null,
+                priceSource: 'yfinance', priceTimestamp: null, priceRegisteredAt: null,
             });
         } finally {
             vi.useRealTimers();
@@ -148,7 +162,7 @@ describe('getHomeWatchlistPreview', () => {
             await vi.advanceTimersByTimeAsync(3000);
             const preview = await promise;
             expect(preview.items[0]).toEqual({
-                symbol: 'AENA', name: 'Aena S.M.E. SA', nameUnavailable: false, price: null, currency: 'EUR', changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: 'timedOut',
+                symbol: 'AENA', name: 'Aena S.M.E. SA', nameUnavailable: false, price: null, currency: 'EUR', changePercent: null, priceKind: null, priceAsOf: null, priceSource: null, priceTimestamp: null, priceRegisteredAt: null, noQuoteReason: 'timedOut',
             });
         } finally {
             vi.useRealTimers();

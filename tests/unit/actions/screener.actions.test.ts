@@ -86,6 +86,35 @@ describe('getScreenerStocksRealWithStatus', () => {
         expect(result.universeSize).toBe(1200);
     });
 
+    it.each([
+        ['2026-11-20', 'GBP'], ['2026-12-14', 'GBp'], ['2026-12-14', 'USD'], [null, 'GBP'],
+    ])('no sustituye la fila por una sesión anterior, sin fecha o de otra unidad (%s, %s)', async (date, currency) => {
+        const row = { ...baseRow, symbol: 'CGEO.L', price: 3.25, currency: 'GBP', priceDate: '2026-12-14', changePercent: -2 };
+        researchRequest.mockResolvedValue({ screener: [row] });
+        fetchDatedChanges.mockResolvedValue({ 'CGEO.L': { price: 334, currency, date, changePercent: 2 } });
+        expect((await getScreenerStocksReal())[0]).toEqual(row);
+    });
+
+    it('respeta la sesión viva y al cerrar no mezcla el instante del proveedor con el oficial', async () => {
+        vi.useFakeTimers();
+        try {
+            const priceAsOf = Date.parse('2026-12-14T16:00:00Z') / 1000;
+            const row = { ...baseRow, symbol: 'MSFT', currency: 'USD', priceAsOf, priceTimestampKind: 'quote', priceDate: null };
+            const close = { price: 428.19, change: -11.72, changePercent: -2.66, previousClose: 439.91, currency: 'USD', date: '2026-12-14' };
+            researchRequest.mockResolvedValue({ screener: [row] });
+            fetchDatedChanges.mockResolvedValue({ MSFT: close });
+            vi.setSystemTime(new Date('2026-12-14T16:04:00Z'));
+            expect((await getScreenerStocksReal())[0]).toEqual(row);
+            vi.setSystemTime(new Date('2026-12-14T22:00:00Z'));
+            expect((await getScreenerStocksReal())[0]).toMatchObject({ price: 428.19, priceDate: close.date,
+                changePercent: -2.66, prevClose: 439.91, priceAsOf: null });
+            fetchDatedChanges.mockResolvedValue({ MSFT: { ...close, date: '2026-12-11' } });
+            expect((await getScreenerStocksReal())[0]).toEqual(row);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('sin cierre datado conserva la fila original', async () => {
         researchRequest.mockResolvedValue({ screener: [baseRow] });
         fetchDatedChanges.mockResolvedValue({});

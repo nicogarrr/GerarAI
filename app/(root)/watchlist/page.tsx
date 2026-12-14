@@ -14,11 +14,11 @@ import { getResearchCompaniesBasics, getResearchCompanyBasics, type ResearchComp
 import { getProfile } from '@/lib/actions/finnhub.actions';
 import { isTickerNotFound } from '@/lib/watchlist/lookup-status';
 import { type ValueRank, valueRankEvidenceParams, valueRankKey, valueRankSummary } from '@/lib/watchlist/value-rank';
-import { fetchDatedChanges } from '@/lib/market/dated-change';
+import { selectDatedClose } from '@/lib/market/quote-freshness';
+import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import { BarChart3, Eye, LayoutList, Newspaper, TrendingUp, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
-import type { DatedChange } from '@/lib/market/dated-change';
 import { WatchlistMembership, WatchlistEntry, WatchlistCount } from '@/components/watchlist/WatchlistMembership';
 import WatchlistRemoveButton from '@/components/watchlist/WatchlistRemoveButton';
 import WatchlistBuyAction from '@/components/watchlist/WatchlistBuyAction';
@@ -79,13 +79,15 @@ interface WatchlistStock extends WatchlistEntryData {
 
 type DatedMap = Record<string, DatedChange>;
 
-/** Mismo cierre datado y mismo % que Movers y Mercado; un precio en vivo manda.
-    La divisa es la del cierre datado (PR #8906): sin ella un cierre en otra
-    divisa se pintaba con la de la fila. */
+/** La fila, su orden y la valoración usan una misma sesión y una sola fuente. */
 function applyDated<T extends WatchlistEntryData>(entry: T, dated: DatedMap): T {
     if (entry.priceKind === 'live') return entry;
-    const d = dated[entry.symbol.trim().toUpperCase()];
-    return d ? { ...entry, price: d.price, currency: d.currency || entry.currency, change: d.change, changePercent: d.changePercent, previousClose: d.previousClose, priceKind: 'close' as const, priceAsOf: d.date, priceSource: d.source, priceTimestamp: null } : entry;
+    const d = selectDatedClose(dated[entry.symbol.trim().toUpperCase()], entry);
+    if (!d) return entry;
+    return {
+        ...entry, price: d.price, currency: d.currency || null, change: d.change, changePercent: d.changePercent,
+        previousClose: d.previousClose, priceKind: 'close', priceAsOf: d.date, priceSource: d.source, priceTimestamp: null,
+    };
 }
 
 /** Repinta la fila entera con el cierre datado cuando llega la promesa compartida. */
