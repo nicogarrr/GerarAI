@@ -81,6 +81,16 @@ describe('home section HTTP boundary', () => {
         expect(isAlertsSection({ rules: [], triggered: [{ ...triggered, sourceUrl: 'https://example.com' }] })).toBe(true);
         expect(isAlertsSection({ rules: [], triggered: [{ ...triggered, companyName: 42 }] })).toBe(false);
         expect(isAlertsSection({ rules: [], triggered: [{ ...triggered, sourceUrl: 'file:///local' }] })).toBe(false);
+        const channels = {
+            inApp: { state: 'on', reason: 'on' },
+            telegram: { state: 'off', reason: 'server' },
+            email: { state: 'off', reason: 'server' },
+            push: { state: 'off', reason: 'devices' },
+            hasActiveOutbound: false, allKnown: true, typeOnlyApp: false,
+        };
+        expect(isAlertsSection({ rules: [], triggered: [], channels })).toBe(true);
+        expect(isAlertsSection({ rules: [], triggered: [], channels: null })).toBe(true);
+        expect(isAlertsSection({ rules: [], triggered: [], channels: { ...channels, telegram: { state: 'quizá', reason: 'server' } } })).toBe(false);
         expect(isWatchlistSection({ unavailable: false, total: 1, items: [{ symbol: 'AAPL', name: 'Apple', price: null, currency: null, changePercent: null, priceKind: null, priceAsOf: null }] })).toBe(true);
         expect(isWatchlistSection({ unavailable: true, total: 0, items: [] })).toBe(false);
         expect(isWatchlistSection({ unavailable: false, total: 1, items: [{ symbol: 'AAPL', price: '123' }] })).toBe(false);
