@@ -60,7 +60,9 @@ export default async function EstrategiasPage() {
                                     <th className="py-1 pr-3 font-medium">{t('propicks.audit.colReturn')}</th>
                                     <th className="py-1 pr-3 font-medium">{t('propicks.audit.colVol')}</th>
                                     <th className="py-1 pr-3 font-medium">{t('propicks.audit.colDd')}</th>
-                                    <th className="py-1 font-medium">{t('propicks.audit.colConsistency')}</th>
+                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colConsistency')}</th>
+                                    <th className="py-1 pr-3 font-medium">{t('propicks.audit.colDeltaBenchmark')}</th>
+                                    <th className="py-1 font-medium">{t('propicks.audit.colTurnover')}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -71,7 +73,9 @@ export default async function EstrategiasPage() {
                                         <td className="py-1.5 pr-3">{pct(a.metrics.annualReturn)}</td>
                                         <td className="py-1.5 pr-3">{pct(a.metrics.vol)}</td>
                                         <td className="py-1.5 pr-3">{pct(a.metrics.maxDrawdown)}</td>
-                                        <td className="py-1.5">{pct(a.metrics.positiveMonths)}</td>
+                                        <td className="py-1.5 pr-3">{pct(a.metrics.positiveMonths)}</td>
+                                        <td className="py-1.5 pr-3">{num(a.sharpeDeltaBenchmark)}</td>
+                                        <td className="py-1.5">{a.annualTurnover === null ? nd : t('propicks.audit.turnoverValue', { v: num(a.annualTurnover) })}</td>
                                     </tr>
                                 ))}
                             </tbody>
