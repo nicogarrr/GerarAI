@@ -98,14 +98,16 @@ export default async function CommunityHubPage() {
         <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
           {t('research.forum.hubJumpTitle')}
         </h2>
-        <div className="mt-3">
-          <CommunityHubJump />
-        </div>
-        <p className="mt-3 text-sm text-gray-400">
+        {/* La identidad/ayuda del alias va ANTES del buscador: debajo, el
+            desplegable de sugerencias la tapaba al escribir. */}
+        <p className="mt-2 text-sm text-gray-400">
           {alias
             ? t('research.forum.identity', { name: alias })
             : t('research.forum.aliasHint')}
         </p>
+        <div className="mt-3">
+          <CommunityHubJump />
+        </div>
       </section>
 
       <section aria-labelledby="community-watchlist-title">
@@ -423,10 +425,10 @@ export default async function CommunityHubPage() {
         )}
       </section>
 
-      <section aria-labelledby="community-reputation-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-        <h2 className="text-base font-semibold text-gray-100" id="community-reputation-title">
+      <details className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+        <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100" id="community-reputation-title">
           {t('research.community.me')}
-        </h2>
+        </summary>
         {hub.ok ? (
           <>
             <p className="mt-2 text-base text-gray-200">
@@ -480,19 +482,19 @@ export default async function CommunityHubPage() {
             {t('research.forum.hubActivityUnavailable')}
           </p>
         )}
-      </section>
+      </details>
 
       <SharedListsPanel />
 
       {/* Los objetivos financieros viven en Estrategia
           (/propicks/estrategias), no en Comunidad: son tu plan, no debate. */}
 
-      <section aria-labelledby="community-rules-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-        <h2 className="text-base font-semibold text-gray-100" id="community-rules-title">
+      <details className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+        <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100" id="community-rules-title">
           {t('research.forum.hubRulesTitle')}
-        </h2>
+        </summary>
         <p className="mt-2 text-sm leading-6 text-gray-300">{t('research.forum.hubRules')}</p>
-      </section>
+      </details>
     </main>
   );
 }
