@@ -5,7 +5,6 @@ import { useMemo } from 'react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { duplicateHoldingSymbols } from '@/lib/portfolio-scope';
-import { cashFreshness } from './PortfolioDataNotice';
 import type { PortfolioSummary as PortfolioSummaryType } from '@/lib/actions/portfolio.actions';
 
 type Attention = { id: string; text: string; href: string; action: string };
@@ -70,20 +69,10 @@ export default function PortfolioDailyDecision({ summary }: { summary: Portfolio
                 action: ti('portfolio.decision.review'),
             });
         }
-        if (summary.quality) {
-            const { stale } = cashFreshness(summary.quality);
-            if (stale) {
-                items.push({
-                    id: 'cash-stale',
-                    text: ti('portfolio.decision.cashStale', {
-                        cash: f.formatDate(stale.cashDate),
-                        positions: f.formatDate(stale.positionsDate),
-                    }),
-                    href: '/settings',
-                    action: ti('portfolio.decision.review'),
-                });
-            }
-        }
+        // La caja desfasada NO se repite aquí: sus fechas ya van junto al
+        // total (PortfolioAtAGlance) y el detalle con días de desfase tras
+        // la (i) de frescura (PortfolioDataNotice). Repetirla en «Hoy»
+        // era la tercera copia del mismo aviso en Resumen.
         return items.slice(0, 3);
     }, [summary, ti, f]);
 
