@@ -78,6 +78,21 @@ describe('GlobalBrainPanel: errores del chat general', () => {
         expect(screen.getByText('¿Qué riesgos tiene mi cartera?')).toBeInTheDocument();
     });
 
+    it('el error ofrece «Reintentar» y reenvía la misma pregunta sin duplicarla', async () => {
+        chatWithPortfolio.mockRejectedValueOnce(new Error('red caída'))
+            .mockResolvedValueOnce({ success: true, message: 'Respuesta al reintentar', citations: [] });
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        await send('¿Qué riesgos tiene mi cartera?');
+        const retry = await screen.findByRole('button', { name: 'Reintentar' });
+        await act(async () => { fireEvent.click(retry); });
+        expect(await screen.findByText('Respuesta al reintentar')).toBeInTheDocument();
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(2);
+        expect(chatWithPortfolio.mock.calls[1][0]).toBe('¿Qué riesgos tiene mi cartera?');
+        expect(screen.getAllByText('¿Qué riesgos tiene mi cartera?')).toHaveLength(1);
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    });
+
     it('mientras responde muestra el indicador de escritura y bloquea el envío', async () => {
         let release: (v: { success: boolean; message: string }) => void = () => undefined;
         chatWithPortfolio.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
