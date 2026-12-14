@@ -22,7 +22,7 @@ export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult |
             ) : (
                 <>
                 {data.aviso ? (
-                    <p role="status" className="mt-2 text-xs text-amber-400">
+                    <p role="status" className="mt-2 text-xs text-gray-500">
                         {data.aviso}
                     </p>
                 ) : null}
