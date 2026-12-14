@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 
 import { ManualDemoPanel } from '@/components/paper-trading/ManualDemoPanel';
+import { BehaviorSimPanel } from '@/components/paper-trading/BehaviorSimPanel';
 import { PageHeader } from '@/components/ui/page-header';
 import {
     convertManualDemoCurrency,
@@ -279,6 +280,7 @@ export default async function PaperTradingPage() {
                 refreshValuation={refreshValuation}
                 refreshSeconds={horizonDefaults(horizon).paperRefreshSeconds}
             />
+            <BehaviorSimPanel demoRows={usingFixtures ? [] : ledger} />
         </main>
     );
 }
