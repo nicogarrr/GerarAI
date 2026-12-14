@@ -131,7 +131,7 @@ function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: Trans
           </Badge>
         ) : null}
         {item.recent_insider_activity ? (
-          <Badge className="border-violet-500/50 text-violet-300" variant="outline">
+          <Badge className="border-violet-400/60 text-violet-200" variant="outline">
             {t('bottlenecks.page.insiderActivity')}
           </Badge>
         ) : null}
