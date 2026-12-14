@@ -23,7 +23,7 @@ export default async function CookiesPage() {
             <h1 className="text-3xl font-bold text-gray-100">{t('landing.cookies.h1')}</h1>
             <p className="mt-2 text-sm text-gray-500">{t('landing.cookies.lastReview')}</p>
 
-            <div className="mt-6 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-100" role="note">
+            <div className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-200" role="note">
                 <p>{t('landing.cookies.legalNote')}</p>
             </div>
 
