@@ -35,9 +35,10 @@ import { analystUpsidePct } from '@/lib/watchlist/performance';
  * por símbolo y ventana aunque se pagine o se remonte la lista.
  */
 const ANALYST_TARGETS_TTL_S = 300;
-// El transporte aborta a los 15 s. El margen permite al lote terminar dentro
-// de su presupuesto antes de que la UI declare N/D.
-const ANALYST_TARGETS_UI_TIMEOUT_MS = 16_000;
+// El transporte aborta a los 8 s (móvil 14-dic: 15-16 s se leía como
+// «cargando eterno»). El margen permite al lote terminar dentro de su
+// presupuesto antes de que la UI declare N/D con reintento.
+const ANALYST_TARGETS_UI_TIMEOUT_MS = 9_000;
 type AnalystTargetLineProps = {
     symbol: string;
     /** Listado real ya resuelto por la página; omitir para resolverlo aquí. */

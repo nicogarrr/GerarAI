@@ -724,6 +724,10 @@ export function marginOfSafetyDisplay(
     if (baseNum !== null && baseNum !== undefined && !Number.isNaN(baseNum) && baseNum <= 0) return naFor(locale);
     const m = typeof margin === 'string' ? Number(margin) : margin;
     if (m === null || m === undefined || Number.isNaN(m) || !Number.isFinite(m)) return naFor(locale);
+    // Banda de plausibilidad 0,2x-5x (margen -400 %..+80 %, la de
+    // plausibleSafetyMargin): fuera, el porcentaje no se publica como
+    // cifra normal en ninguna superficie (tesis, memo, pública, PDF).
+    if (m < -4 * (1 + 1e-9) || m > 0.8 * (1 + 1e-9)) return naFor(locale);
     if (m < -1) return `≤ ${formatPercent(-1, {}, naFor(locale), locale)}`;
     return formatPercent(m, {}, naFor(locale), locale);
 }

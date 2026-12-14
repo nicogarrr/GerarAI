@@ -18,11 +18,23 @@ export type ResearchIndexSnapshot = ResearchValuabilitySnapshot & {
 };
 
 export type ResearchMargin = {
-  /** (V - P) / V, ratio 0..1 (puede ser negativo si el precio supera el valor). */
+  /** (V - P) / V dentro de la banda plausible 0,2x-5x (margen -400 %..+80 %);
+   *  es el valor para ORDENAR, no el que se pinta si pasa de -100 %. */
   value: number;
+  /** Valor a pintar: acotado a -100 % («≤ -100 %») como en ficha y watchlist. */
+  displayValue: number;
+  /** true si displayValue está acotado (margen real < -100 %). */
+  capped: boolean;
   /** true = convención conocida pero tesis aún no publicada como final. */
   indicative: boolean;
 };
+
+/** Misma banda que plausibleSafetyMargin (lib/research/valuation-summary),
+ *  duplicada aquí para no arrastrar i18n a este módulo puro: fuera de
+ *  0,2x-5x el margen (CRWV/AMD -776 %) no es señal legible y no se publica. */
+const MARGIN_MIN = -4;
+const MARGIN_MAX = 0.8;
+const MARGIN_DISPLAY_FLOOR = -1;
 
 const KNOWN_MARGIN_STATUSES = new Set(['verified', 'indicative']);
 
@@ -46,7 +58,16 @@ export function researchIndexMargin(snapshot: ResearchIndexSnapshot): ResearchMa
     const value = finiteNumber(source?.margin_of_safety);
     const status = source?.margin_of_safety_status;
     if (value === null || !status || !KNOWN_MARGIN_STATUSES.has(status)) continue;
-    return { value, indicative: status === 'indicative' };
+    // Validación de rango ANTES de publicar: un extremo fuera de banda en
+    // una fuente no invalida la otra (tesis vs resumen), se prueba la
+    // siguiente y, si ninguna es plausible, la tarjeta declara N/D/motivo.
+    if (value < MARGIN_MIN * (1 + 1e-9) || value > MARGIN_MAX * (1 + 1e-9)) continue;
+    return {
+      value,
+      displayValue: Math.max(value, MARGIN_DISPLAY_FLOOR),
+      capped: value < MARGIN_DISPLAY_FLOOR,
+      indicative: status === 'indicative',
+    };
   }
   return null;
 }

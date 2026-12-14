@@ -6,7 +6,7 @@
     "refreshHint": "Requests the data again from the server; it repeats every minute while the tab is visible. Prices dated with the daily close only change once per session.",
     "lastUpdated": "Last updated: {time}",
     "sort": {
-      "added": "Recent",
+      "added": "Valued first",
       "symbol": "Symbol",
       "price": "Price",
       "fairValue": "Fair value",

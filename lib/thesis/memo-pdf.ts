@@ -690,6 +690,16 @@ const fmtMoney = (value: number | null, currency: string | null, locale: 'es' | 
         maximumFractionDigits: 2,
       }).format(value);
 
+/** Margen (V-P)/V para el PDF: misma banda 0,2x-5x y suelo «≤ -100 %» que
+ *  la web (marginOfSafetyDisplay); fuera de banda, pendiente/N/D, nunca
+ *  un -776 % impreso como cifra normal. */
+const fmtMargin = (value: number | null, locale: 'es' | 'en') => {
+  if (value === null || !Number.isFinite(value) || value < -4 * (1 + 1e-9) || value > 0.8 * (1 + 1e-9)) {
+    return locale === 'en' ? 'pending' : 'pendiente';
+  }
+  return value < -1 ? `≤ ${fmtPct(-1, locale)}` : fmtPct(value, locale);
+};
+
 const fmtPct = (value: number | null, locale: 'es' | 'en', digits = 1) =>
   value === null
     ? locale === 'en' ? 'pending' : 'pendiente'
@@ -819,8 +829,8 @@ function renderCover(
       const verdictLines = [
         `${en ? 'Expected' : 'Esperado'} ${fmtMoney(meta.expected, meta.currency, locale)}` +
           ` ${en ? 'vs price' : 'frente a precio'} ${fmtMoney(meta.price, meta.currency, locale)}` +
-          (vsPrice !== null ? ` (${fmtPct(vsPrice, locale)})` : ''),
-        `${en ? 'Margin of safety' : 'Margen de seguridad'} ${fmtPct(meta.margin_of_safety, locale)} (V − P) / V`,
+          (vsPrice !== null && vsPrice >= -0.8 * (1 + 1e-9) && vsPrice <= 4 * (1 + 1e-9) ? ` (${fmtPct(vsPrice, locale)})` : ''),
+        `${en ? 'Margin of safety' : 'Margen de seguridad'} ${fmtMargin(meta.margin_of_safety, locale)} (V − P) / V`,
       ];
       verdictLines.forEach((line, i) => {
         doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor('#ffffff')
@@ -846,7 +856,7 @@ function renderCover(
         ],
         [
           en ? 'Margin of safety' : 'Margen de seguridad',
-          fmtPct(meta.margin_of_safety, locale),
+          fmtMargin(meta.margin_of_safety, locale),
           '(V − P) / V',
         ],
         [en ? 'Bear' : 'Bajista', fmtMoney(meta.bear, meta.currency, locale), probNote(meta.probabilities.bear)],

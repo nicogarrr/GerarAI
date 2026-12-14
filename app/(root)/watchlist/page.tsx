@@ -29,7 +29,7 @@ import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
 import { contextualTags, fairValueReading, valuationBreakdown } from '@/lib/watchlist/list-overview';
 import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { formatPriceProvenance, priceSourceLabel } from '@/lib/market/price-provenance';
-import { sortWatchlistRows } from '@/lib/watchlist/sort-rows';
+import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
 import { WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
 import { marketCapGapReason, type MarketCapGapReason } from '@/lib/watchlist/market-cap-gap';
@@ -233,9 +233,33 @@ export default async function WatchlistPage({
     // Ordenar por métrica exige cotizar TODA la lista, no solo la página
     // visible: es una acción explícita del usuario y el coste se asume aquí.
     const metricSort = sort !== 'added' && sort !== 'symbol';
+    // Monitor de la lista entera lanzado ya: sirve al resumen y, en el orden
+    // por defecto, a agrupar ANTES del primer pintado las filas sin
+    // valoración al final (móvil 14-dic: primeras filas «sin datos» con
+    // 29/55 valoradas detrás). Presupuesto corto: si el monitor no llega en
+    // 800 ms se particiona por el estado de análisis ya conocido y la
+    // lectura sigue en vuelo para el resumen; nunca se reordena tras pintar.
+    const wholeListMonitorPromise = getWatchlistMonitor(watchlistItems.map((item) => item.symbol));
+    const earlyMonitor = sort === 'added' && watchlistItems.length > 1
+        ? await withinBudget(wholeListMonitorPromise.catch((): MonitorData => ({ items: {}, earningsStatus: 'unavailable' })), 800).then((r) => r.value)
+        : null;
+    const itemHasValuation = (item: (typeof watchlistItems)[number]): boolean => {
+        const monitor = earlyMonitor?.items[item.symbol.trim().toUpperCase()];
+        if (earlyMonitor && Object.keys(earlyMonitor.items).length > 0) {
+            return fairValueReading(monitor ?? null, null, null).kind !== 'none';
+        }
+        // Sin monitor a tiempo: tesis/análisis completado cuenta como dato;
+        // sin análisis o con datos insuficientes, al grupo final.
+        return item.analysis?.status === 'succeeded' && item.analysis?.thesis_status !== 'insufficient_data';
+    };
     const orderedItems = sort === 'symbol'
         ? [...watchlistItems].sort((a, b) => (dir === 'asc' ? a.symbol.localeCompare(b.symbol) : b.symbol.localeCompare(a.symbol)))
-        : watchlistItems;
+        : sort === 'added'
+            ? partitionWatchlistByData(watchlistItems, itemHasValuation)
+            : watchlistItems;
+    const withoutValuationCount = sort === 'added' ? orderedItems.filter((item) => !itemHasValuation(item)).length : 0;
+    const dataFirstMoved = sort === 'added' && withoutValuationCount > 0
+        && orderedItems.some((item, index) => item.symbol !== watchlistItems[index]?.symbol);
     const fetchItems = metricSort ? orderedItems : orderedItems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     const pageItems = fetchItems;
     const pageSymbols = fetchItems.map((item) => item.symbol);
@@ -255,10 +279,8 @@ export default async function WatchlistPage({
     // entera para el resumen, ambas por streaming. Con orden por métrica
     // la página ya es la lista entera.
     const singleMonitorRead = metricSort || watchlistItems.length <= PAGE_SIZE * 2;
-    const monitorPromise = getWatchlistMonitor(singleMonitorRead ? watchlistItems.map((item) => item.symbol) : pageSymbols);
-    const overviewMonitorPromise = !singleMonitorRead
-        ? getWatchlistMonitor(watchlistItems.map((item) => item.symbol))
-        : monitorPromise;
+    const monitorPromise = singleMonitorRead ? wholeListMonitorPromise : getWatchlistMonitor(pageSymbols);
+    const overviewMonitorPromise = wholeListMonitorPromise;
     // La línea pre/post-mercado (decorativa) NO se espera en el render:
     // la pide el cliente tras el primer pintado (components/watchlist/
     // ExtendedHoursLine). Antes cada carga en frío pagaba el tope de 700 ms
@@ -803,6 +825,11 @@ export default async function WatchlistPage({
                             {page < totalPages ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
                         </div>
                     </nav>
+                    {dataFirstMoved ? (
+                        <p className="text-sm text-gray-400">
+                            {t('watchlist.page.sortBy')}: {SORT_LABELS.added} · {t('watchlist.page.overview.unrated', { count: withoutValuationCount })}
+                        </p>
+                    ) : null}
                     {/* Móvil y tablet (<xl): cards apiladas con acciones táctiles ≥44px.
                         A 820-1280px la tabla de 6 columnas (~805px de mínimo) no cabe
                         en el contenido con el menú lateral y salía cortada con un
