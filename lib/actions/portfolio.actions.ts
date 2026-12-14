@@ -7,6 +7,7 @@ import type { components } from '@/lib/research/openapi.generated';
 import { BACKEND_PAGE_SIZE, fetchAllBackendPages, type PaginatedBackendResponse } from '@/lib/paginated-backend';
 
 import { qualifiedHistoricalMetrics, verifiedPortfolioHistory, type PortfolioSnapshotPoint } from '@/lib/portfolio-history';
+import { hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { jsonBody, researchRequest } from '@/lib/research/client';
@@ -686,6 +687,11 @@ export type PortfolioScores = {
      *  que también devuelve los cinco factores a null. Sin esta marca la
      *  pestaña Factores pintaba cinco «sin datos» ante un error de carga. */
     loadError?: boolean;
+    /** Observaciones de rentabilidad y valoraciones verificadas tras las
+     *  bandas históricas; null cuando no se conocen. La interfaz las usa
+     *  para decir cuánto historial falta, sin inventar el avance. */
+    historyObservations?: number | null;
+    historySnapshots?: number | null;
 };
 
 const NO_PORTFOLIO_SCORES = {
@@ -757,9 +763,21 @@ export async function getPortfolioScores(userId: string): Promise<PortfolioScore
         const winRate = m?.win_rate ?? null;
         const maxDD = m?.max_drawdown ?? null;
         const cumulative = m?.cumulative_return ?? null;
-        const quality = sharpe == null ? null : clamp100(50 + sharpe * 25);
-        const growth = cumulative == null ? null : clamp100(50 + cumulative * 200);
-        const value = maxDD == null ? null : clamp100(100 + maxDD * 200);
+        // Misma puerta que Historial: con 2 observaciones el Sharpe, la
+        // caída máxima y el acumulado existen como aritmética, pero una
+        // banda 0-100 derivada de ellos no significa nada y se leía como
+        // una puntuación firme de la cartera. Hasta 30 observaciones y 30
+        // valoraciones verificadas las tres bandas históricas son null
+        // (ausencia declarada, no un 0). El retorno acumulado sí se
+        // conserva: es el hecho del historial disponible, rotulado como
+        // tal, y la banda de dividendos no depende de este historial.
+        const enoughHistory = hasEnoughRiskHistoryForTearsheet(
+            m?.n_observations,
+            sheet?.trace?.n_snapshots,
+        );
+        const quality = !enoughHistory || sharpe == null ? null : clamp100(50 + sharpe * 25);
+        const growth = !enoughHistory || cumulative == null ? null : clamp100(50 + cumulative * 200);
+        const value = !enoughHistory || maxDD == null ? null : clamp100(100 + maxDD * 200);
         const consistency =
             quality == null
                 ? null
@@ -794,6 +812,8 @@ export async function getPortfolioScores(userId: string): Promise<PortfolioScore
             cagr3y: cumulative != null ? Math.round(cumulative * 10000) / 100 : null,
             analytics: data,
             history,
+            historyObservations: verifiedRiskCount(m?.n_observations),
+            historySnapshots: verifiedRiskCount(sheet?.trace?.n_snapshots),
         };
     } catch (error) {
         console.error('Error getting portfolio scores:', error);
