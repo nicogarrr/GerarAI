@@ -220,7 +220,8 @@ def trampa_en(t0):
 class TestMetricasInternas:
     def test_metricas_vacia_y_corta(self):
         assert l._metricas([]) == {"n": 0, "sharpe": None, "retorno_anual_aritmetico": None,
-                                   "vol_anual": None, "dd_max": None}
+                                   "vol_anual": None, "dd_max": None,
+                                   "meses_positivos_pct": None, "peor_mes": None, "meses": 0}
         m1 = l._metricas([0.01])
         assert m1["n"] == 1 and m1["vol_anual"] is None
         assert m1["retorno_anual_aritmetico"] == pytest.approx(0.01 * TR) and m1["dd_max"] == 0.0
