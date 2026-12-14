@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
 from app.models import InvestmentPlan
+from app.services.wealth_montecarlo import wealth_montecarlo
 
 DEFAULT_RETURNS = (0.0, 0.03, 0.05, 0.07)
 
@@ -49,7 +50,8 @@ def project_savings(*, monthly: float, years: int, annual_return: float,
 def savings_contract(db: Session, *, annual_return: float | None = None,
                      dividend_yield: float = 0.03, inflation: float = 0.02,
                      monthly: float | None = None, years: int | None = None,
-                     currency: str | None = None) -> dict[str, Any]:
+                     currency: str | None = None, volatility: float = 0.15,
+                     goal: float | None = None) -> dict[str, Any]:
     plan = db.scalar(select(InvestmentPlan).where(
         *tenant_filters(db, InvestmentPlan)
     ).order_by(InvestmentPlan.created_at.asc(), InvestmentPlan.id.asc()).limit(1))
@@ -71,7 +73,7 @@ def savings_contract(db: Session, *, annual_return: float | None = None,
             'Sin costes ni impuestos; neto no disponible. Inflación es una hipótesis editable.',
             'Los niveles DCA reparten la cuota; no alteran las rentabilidades supuestas.',
         ],
-        'scenarios': [], 'status': 'no_plan' if amount is None or horizon is None else 'currency_missing' if not unit else 'ok',
+        'scenarios': [], 'montecarlo': None, 'status': 'no_plan' if amount is None or horizon is None else 'currency_missing' if not unit else 'ok',
         'source': '/plan', 'projection_url': '/portfolio?tab=prevision',
     }
     if result['status'] != 'ok':
@@ -79,4 +81,12 @@ def savings_contract(db: Session, *, annual_return: float | None = None,
     returns = (annual_return,) if annual_return is not None else DEFAULT_RETURNS
     result['scenarios'] = [project_savings(monthly=float(amount), years=horizon,
         annual_return=rate, dividend_yield=dividend_yield, inflation=inflation) for rate in returns]
+    # P9 patrimonial: Monte Carlo por objetivo junto a los escenarios
+    # deterministas (mu = rentabilidad supuesta o 5 % declarado, sigma
+    # editable). Hipotesis, no probabilidades de mercado.
+    result['montecarlo'] = wealth_montecarlo(
+        monthly=float(amount), years=horizon,
+        mu=annual_return if annual_return is not None else 0.05,
+        sigma=volatility, inflation=inflation, goal=goal,
+    )
     return result
