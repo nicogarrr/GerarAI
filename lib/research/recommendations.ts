@@ -90,3 +90,38 @@ export function rankingItem(rec: Recommendation) {
 }
 
 export type RankingItem = ReturnType<typeof rankingItem>;
+
+/** Resumen de un horizonte vencido (GET /api/recommendations/history). */
+export interface RecommendationHorizonSummary {
+  samples: number;
+  distinct_companies: number;
+  few_samples: boolean;
+  median_realized_return: number | null;
+  excess_samples: number;
+  excess_distinct_companies: number;
+  median_excess_return: number | null;
+  beat_benchmark_rate: number | null;
+  beat_benchmark_rate_ci95: [number, number] | null;
+  negative_rate: number | null;
+  negative_rate_ci95: [number, number] | null;
+}
+
+/**
+ * Validación histórica del motor: qué pasó después de cada veredicto a
+ * 3M/6M/12M frente a SPY (solo muestras vencidas, mismas fechas y base de
+ * precios). `pending` = hay fotos diarias pero ningún horizonte vencido;
+ * `no_data` = aún no hay fotos. Nunca se rellena una cifra que no existe.
+ */
+export interface RecommendationHistory {
+  status: 'ready' | 'pending' | 'no_data';
+  snapshots: number;
+  first_snapshot_date: string | null;
+  last_snapshot_date: string | null;
+  first_maturity_date: string | null;
+  benchmark_ticker: string;
+  engine_versions: string[];
+  min_samples: number;
+  by_verdict: Record<string, Record<string, RecommendationHorizonSummary>>;
+  by_score_bucket: Record<string, Record<string, RecommendationHorizonSummary>>;
+  note: string;
+}
