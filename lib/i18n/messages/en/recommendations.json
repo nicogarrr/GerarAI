@@ -53,7 +53,8 @@
     "viewCompany": "View company",
     "viewThesis": "View thesis",
     "vsFairValue": "upside vs fair value",
-    "scoreLabel": "Score {score}/{max}"
+    "scoreLabel": "Score {score}/{max}",
+    "valuationNotPublishable": "not publishable"
   },
   "scoreBlocks": {
     "analistas": "Analysts",
