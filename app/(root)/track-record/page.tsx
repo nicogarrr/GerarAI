@@ -78,7 +78,7 @@ export default async function TrackRecordPage() {
           )}
         </>
       ) : (
-        <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 text-sm text-amber-200">
+        <p role="alert" className="rounded-xl border border-gray-600/40 bg-gray-800/20 p-4 text-sm text-gray-300">
           {t('research.trackRecordPage.unavailable')}
         </p>
       )}
