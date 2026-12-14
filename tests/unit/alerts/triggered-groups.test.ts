@@ -98,6 +98,14 @@ describe('dedupeTriggeredAlerts', () => {
     expect(result.map((item) => item.id)).toEqual([2]);
   });
 
+  it('una fuente genérica común no pliega acciones de distinta familia', () => {
+    const kinds = ['price_above', 'price_below', 'valuation', 'tracked_news'];
+    const result = dedupeTriggeredAlerts(kinds.map((kind, index) => full(index, {
+      alert_type: kind, eventForm: null, sourceUrl: 'https://example.com/quote/ASTS',
+    })));
+    expect(result.map((item) => item.alert_type)).toEqual(kinds);
+  });
+
   it('sin URL fuente no fusiona por parecido', () => {
     const result = dedupeTriggeredAlerts([
       full(1, { sourceUrl: null, eventForm: null, eventDate: null }),

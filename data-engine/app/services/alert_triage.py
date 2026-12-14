@@ -246,9 +246,12 @@ def dedup_key(row: TriageRow) -> tuple:
     family = _family(row.alert_type)
     url = _canonical_url(row.source_url)
     if url:
-        # Mismo documento fuente para la misma empresa = mismo hecho,
-        # aunque lo disparen una regla de noticia y una revisión de tesis.
-        return (company, "url", url)
+        # Solo productores del mismo hecho documental comparten identidad.
+        # Dos condiciones de precio o una valoración pueden enlazar la
+        # misma ficha de cotización y exigir acciones independientes.
+        kind = row.alert_type.lower()
+        document = family == "news" or kind == "thesis_invalidation"
+        return (company, "url", "news" if document else kind, url)
     if row.news_event_id is not None:
         return (company, "news", row.news_event_id)
     headline = normalize_headline(_evidence_headline(row))

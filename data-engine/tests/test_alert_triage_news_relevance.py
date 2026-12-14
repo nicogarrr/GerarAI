@@ -73,6 +73,15 @@ def test_una_critica_por_empresa_y_dedup_mismo_hecho():
     assert [r.effective_severity for r in rows].count("critical") == 1
 
 
+def test_same_quote_url_does_not_erase_different_actions():
+    url = "https://example.com/quote/NVDA"
+    rows = triage([
+        _row(i, alert_type=kind, source_url=url)
+        for i, kind in enumerate(("price_above", "price_below", "valuation", "tracked_news"), 1)
+    ], NOW)
+    assert {row.id for row in rows} == {1, 2, 3, 4}
+
+
 def test_history_does_not_spend_the_company_critical_slot():
     rows = triage([
         _row(1, status="resolved", source_url="https://example.com/closed", triggered_at=NOW),

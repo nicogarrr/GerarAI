@@ -158,9 +158,13 @@ function documentKey(item: TriggeredDedupable): string | null {
       if (/^(?:utm_|(?:gclid|fbclid|msclkid)$)/i.test(key)) query.delete(key);
     }
     query.sort();
+    // Nunca plegar dos condiciones de precio o una valoración por
+    // compartir ficha. Solo estos productores se refieren al mismo hecho.
+    const kind = item.alert_type.toLowerCase();
+    const document = ['news', 'news_alert', 'tracked_news', 'news_material_update', 'thesis_invalidation'].includes(kind);
     return JSON.stringify([
       item.companyId ?? item.ticker?.trim().toUpperCase() ?? '', url.host,
-      url.pathname.replace(/\/+$/, ''), query.toString(),
+      document ? 'news' : kind, url.pathname.replace(/\/+$/, ''), query.toString(),
       // Un enlace genérico de la SEC puede respaldar formularios distintos.
       item.eventForm ?? '', item.eventDate ?? '',
     ]);
