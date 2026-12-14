@@ -156,7 +156,13 @@
     "analysisError": "Could not load the analysis for this alert.",
     "analysisEmpty": "No analysis has been generated for this alert yet.",
     "analysisCitations": "Verified sources",
-    "analysisMissingData": "Unverified data"
+    "analysisMissingData": "Unverified data",
+    "groupCount": "{count} alerts",
+    "groupSeverityCritical": "Critical",
+    "groupSeverityHigh": "High",
+    "groupSeverityMedium": "Medium",
+    "groupSeverityLow": "Low",
+    "groupGeneral": "General"
   },
   "confirm": {
     "title": "Delete alert",
