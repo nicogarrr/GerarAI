@@ -19,10 +19,11 @@ import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
+import { dedupeTriggeredAlerts, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
-import { clearOnboardingComplete, isOnboardingComplete, markOnboardingComplete, ONBOARDING_RESHOW_PARAM } from '@/lib/home/onboarding-completion';
+import { clearOnboardingComplete, isOnboardingComplete, markOnboardingComplete, ONBOARDING_RESHOW_PARAM, serverOnboardingComplete } from '@/lib/home/onboarding-completion';
 import { importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
@@ -177,14 +178,18 @@ function OnboardingSteps({
             })
             : t('home.steps.followTodo', { missing: watchlistMissing ?? 0, unit: watchlistUnit });
 
-    // 2 · Brief con fuentes (ficha abierta en este navegador).
-    const briefDone = visited.status === 'ok' && visited.tickers.length > 0;
-    const briefBody = visited.status === 'pending'
-        ? t('home.steps.briefChecking')
-        : visited.status === 'unavailable'
-            ? t('home.steps.briefUnknown')
-            : briefDone
-                ? t('home.steps.briefDone', { symbol: briefTicker ?? '' })
+    // 2 · Brief con fuentes (ficha abierta en este navegador). Una tesis
+    // guardada también lo prueba: nadie guarda una tesis sin pasar por la
+    // ficha, y exigir además la visita en ESTE navegador dejaba a un
+    // usuario ya dado de alta con «Primeros pasos» en 3 de 4 en cada
+    // navegador o dispositivo nuevo (falso onboarding).
+    const briefDone = (visited.status === 'ok' && visited.tickers.length > 0) || thesisList.length > 0;
+    const briefBody = briefDone
+        ? t('home.steps.briefDone', { symbol: briefTicker ?? '' })
+        : visited.status === 'pending'
+            ? t('home.steps.briefChecking')
+            : visited.status === 'unavailable'
+                ? t('home.steps.briefUnknown')
                 : t('home.steps.briefTodo');
 
     // 3 · Tesis guardada (lectura batch con presupuesto; null = N/D).
@@ -234,7 +239,7 @@ function OnboardingSteps({
             key: 'brief',
             title: t('home.steps.briefTitle'),
             body: briefBody,
-            status: visited.status === 'pending' || visited.status === 'unavailable' ? 'unknown' : briefDone ? 'done' : 'pending',
+            status: briefDone ? 'done' : visited.status === 'pending' || visited.status === 'unavailable' ? 'unknown' : 'pending',
             href: briefTicker ? `/research/${encodeURIComponent(briefTicker)}` : '/research',
             cta: briefTicker ? t('home.steps.briefCtaSymbol', { symbol: briefTicker }) : t('home.steps.searchCompany'),
         },
@@ -264,6 +269,15 @@ function OnboardingSteps({
 
     const completed = steps.filter((step) => step.status === 'done').length;
     const next = steps.find((step) => step.status !== 'done') ?? null;
+    // Alta ya hecha según la cuenta (sin depender de este navegador): con
+    // watchlist, tesis y posición/alerta en el servidor, la tarjeta es un
+    // falso onboarding aunque aquí no conste ninguna ficha abierta.
+    const serverComplete = serverOnboardingComplete({
+        watchlistCount,
+        holdingCount,
+        alertCount,
+        thesisCount: thesisTickers === undefined || thesisTickers === null ? null : thesisList.length,
+    });
 
     // Al completar los cuatro pasos la tarjeta se retira sola y no vuelve:
     // el alta ya está hecha. Persistido en ESTE navegador Y POR USUARIO
@@ -304,7 +318,7 @@ function OnboardingSteps({
         } catch {
             // Sin acceso a storage: se decide con el estado de la sesión.
         }
-        if (completed === 4) {
+        if (completed === 4 || serverComplete) {
             try {
                 markOnboardingComplete(window.localStorage, userId);
             } catch {
@@ -312,7 +326,7 @@ function OnboardingSteps({
             }
             setDismissed(true);
         }
-    }, [completed, reshown, userId]);
+    }, [completed, reshown, serverComplete, userId]);
      
 
     if (dismissed) return null;
@@ -478,6 +492,8 @@ interface TodayPriorityProps {
     portfolioDailyChange: PortfolioSummary['dailyChange'];
     portfolioStaleAt: string | null;
     earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
+    /** «Ahora» del padre: la tarjeta de Alertas elige con el mismo reloj. */
+    nowMs: number;
 }
 
 /**
@@ -512,12 +528,11 @@ function TodayPriority({
     portfolioLoading,
     portfolioStaleAt,
     earningsCalendar,
+    nowMs: mountedAt,
 }: TodayPriorityProps) {
     const t = useT();
     const locale = useLocale();
     const { formatMarketDate, formatMoney, formatPercent, formatUserDateTime } = useFormat();
-    // «Ahora» fijado al montar: el conteo de 24 h no debe cambiar entre renders.
-    const [mountedAt] = useState(() => Date.now());
 
     // Igual para las alertas: con el motor caído la fila muestra la última
     // alerta guardada, con su fecha, en vez de desaparecer (A12).
@@ -527,18 +542,13 @@ function TodayPriority({
     if (!alertsLoading && !(alertsError && alerts.length === 0 && triggeredAlerts.length === 0)) {
         // Un aviso con reloj adelantado no fue disparado «en las últimas
         // 24 h». Para avisos antiguos sin triggeredAt, la fecha de alta solo
-        // sirve para fechar el aviso, nunca el suceso ni el recuento.
-        const eligible = triggeredAlerts.filter(({ triggeredAt }) => {
-            const at = Date.parse(triggeredAt ?? '');
-            return !Number.isFinite(at) || at <= mountedAt;
-        });
-        const recent = eligible.filter(({ triggeredAt }) =>
-            Date.parse(triggeredAt ?? '') >= mountedAt - 24 * 60 * 60 * 1000);
-        const item = recent[0] ?? eligible[0];
+        // sirve para fechar el aviso, nunca el suceso ni el recuento. La
+        // elección vive en pickTodayTriggeredAlert: la tarjeta de Alertas
+        // usa la misma para no repetir esta alerta debajo.
+        const { item, recentCount: inDay } = pickTodayTriggeredAlert(triggeredAlerts, mountedAt);
         if (item) {
             const destination = alertCardDestination(item);
             const copy = alertCardCopy(item, t, locale);
-            const inDay = new Set(recent.map(entry => entry.id)).size;
             const noticeAt = [item.triggeredAt, item.createdAt].find(value => value && Date.parse(value) <= mountedAt);
             const dateNote = copy.dateSuffix ? null : noticeAt
                 ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
@@ -546,7 +556,9 @@ function TodayPriority({
             alertRow = {
                 icon: BellRing,
                 label: t('home.alerts.title'),
-                text: copy.heading,
+                // Misma cabecera que la tarjeta: sin repetir la fecha del
+                // hecho cuando la nota ya lleva la de entrega.
+                text: alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale),
                 // Resumen diario: la fila enseña los movimientos reales
                 // (digest_items), no solo el título con la fecha. Sin
                 // digest_items no se rellena con la frase genérica.
@@ -994,8 +1006,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     const visibleOpportunities = opportunities.slice(0, 3);
     /** Alertas disparadas que se pueden publicar: una alerta de noticias sin
      *  titular verificable ni enlace no se pinta. Si ninguna disparada es
-     *  publicable, la tarjeta cae al listado de reglas. */
-    const publishableTriggered = triggeredAlerts.filter(alertCardIsPublishable);
+     *  publicable, la tarjeta cae al listado de reglas. Sin duplicados: el
+     *  mismo hecho entregado por dos reglas se pinta una sola vez. */
+    const publishableTriggered = dedupeTriggeredAlerts(triggeredAlerts.filter(alertCardIsPublishable));
 
     const portfolioIsEmpty = !portfolioLoading && !portfolioError && !(portfolioSummary && portfolioSummary.holdings.length > 0);
 
@@ -1230,6 +1243,26 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         ? { ...layout, order: ['today', 'market', 'onboarding', 'portfolio', 'attention', 'alerts', 'calendar', 'watchlist', 'opportunities', 'news'] }
         : layout;
 
+    // «Ahora» fijado al montar, compartido por «Qué ha cambiado» y la
+    // tarjeta de Alertas: la alerta que encabeza el resumen no se repite
+    // en la tarjeta de abajo (duplicado verbatim en la misma pantalla).
+    // Si el usuario ocultó el bloque de hoy, la tarjeta lo muestra todo.
+    const [homeMountedAt] = useState(() => Date.now());
+    const todayAlertShown = visibleHomeBlocks(effectiveLayout).includes('today')
+        && !alertsLoading
+        && !(alertsError && alerts.length === 0 && publishableTriggered.length === 0)
+        ? pickTodayTriggeredAlert(publishableTriggered, homeMountedAt).item
+        : null;
+    const cardTriggered = todayAlertShown
+        ? publishableTriggered.filter((item) => item.id !== todayAlertShown.id)
+        : publishableTriggered;
+    // Reglas idénticas heredadas (misma identidad que pliega /alerts): en
+    // la mirada de Inicio ocupaban dos de las tres filas con el mismo texto.
+    const cardRules = [...new Map(alerts.map((alert) => [
+        [alert.symbol, alert.type, alert.name ?? '', String(alert.condition.operator ?? ''), String(alert.condition.value ?? '')].join('|'),
+        alert,
+    ])).values()].slice(0, 3);
+
     // Hoy: haz esto — una sola columna de prioridad arriba: 1 alerta
     // accionable + 1 recomendación. El resto de las tarjetas queda
     // debajo, sin tocar su contenido.
@@ -1252,6 +1285,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         portfolioLoading={portfolioLoading}
         portfolioStaleAt={portfolioStaleAt}
         earningsCalendar={earningsCalendar}
+        nowMs={homeMountedAt}
     />
     );
 
@@ -1279,9 +1313,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 <SectionSkeleton rows={2} />
             ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
                 <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
-            ) : publishableTriggered.length > 0 ? (
+            ) : cardTriggered.length > 0 ? (
                 <div className="space-y-3">
-                    {publishableTriggered.map((item) => {
+                    {cardTriggered.map((item) => {
                         // F300-extensión: la tarjeta entera navega con el patrón
                         // de enlace estirado (el CTA principal lleva
                         // after:absolute after:inset-0 sobre la tarjeta
@@ -1337,7 +1371,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 </div>
             ) : alertsTotal > 0 ? (
                 <div className="space-y-2">
-                    {alerts.slice(0, 3).map((alert) => (
+                    {cardRules.map((alert) => (
                         <IntentLink
                             href="/alerts"
                             className="flex min-h-11 min-w-0 items-center break-words rounded px-1 -mx-1 py-0.5 text-sm text-gray-300 transition-colors hover:text-amber-300"
@@ -1347,9 +1381,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         </IntentLink>
                     ))}
                     <p className="text-sm text-gray-500">
-                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.noneTriggered')}`}
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t(publishableTriggered.length > 0 ? 'home.alerts.evaluated' : 'home.alerts.noneTriggered')}`}
                     </p>
                 </div>
+            ) : publishableTriggered.length > 0 ? (
+                // La única disparada ya encabeza «Qué ha cambiado»: aquí no
+                // se repite ni se invita a crear la primera alerta.
+                <p className="text-sm text-gray-500">
+                    {`${t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.evaluated')}`}
+                </p>
             ) : (
                 <div className="text-center py-6">
                     <p className="text-gray-400 text-sm">{t('common.states.noAlerts')}</p>
