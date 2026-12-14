@@ -36,6 +36,8 @@ declare global {
         disabled?: boolean;
         value?: string;
         autoComplete?: string;
+        hint?: string;
+        autoFocus?: boolean;
     };
 
     type Option = {

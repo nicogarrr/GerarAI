@@ -106,8 +106,7 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
             </div>
             {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-                <label htmlFor="ar-website">{t('auth.accessRequest.honeypotLabel')}</label>
-                <input id="ar-website" name="website" tabIndex={-1} autoComplete="off" />
+                <input id="ar-website" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
             </div>
             {error ? <p id="ar-error" role="alert" className="text-sm text-red-400">{error.message}</p> : null}
             <label className="flex items-start gap-2 text-sm leading-6 text-gray-300" htmlFor="ar-accept-terms">

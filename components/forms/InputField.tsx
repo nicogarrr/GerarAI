@@ -7,7 +7,7 @@ import {Input} from "@/components/ui/input";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n/client";
 
-const InputField = ({name, label, placeholder, type ="text", register, error, validation, disabled, value, autoComplete}: FormInputProps) => {
+const InputField = ({name, label, placeholder, type ="text", register, error, validation, disabled, value, autoComplete, hint, autoFocus}: FormInputProps) => {
     const t = useT();
     const [showPassword, setShowPassword] = useState(false);
     const isPassword = type === 'password';
@@ -25,6 +25,7 @@ const InputField = ({name, label, placeholder, type ="text", register, error, va
     const inputMode = name === 'totpCode' ? 'numeric' as const : (type === 'email' || name.toLowerCase() === 'email') ? 'email' as const : undefined;
 
     const errorId = `${name}-error`;
+    const hintId = `${name}-hint`;
 
     return (
         <div className="space-y-2">
@@ -43,7 +44,8 @@ const InputField = ({name, label, placeholder, type ="text", register, error, va
                 autoCapitalize={name.toLowerCase() === 'email' ? 'none' : undefined}
                 spellCheck={name.toLowerCase() === 'email' || isPassword ? false : undefined}
                 aria-invalid={!!error}
-                aria-describedby={error ? errorId : undefined}
+                aria-describedby={[hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined}
+                autoFocus={autoFocus}
                 className={cn('form-input', {'opacity-50 cursor-not-allowed': disabled, 'pr-14': isPassword})}
                 {...register(name, validation)}
             />
@@ -61,6 +63,7 @@ const InputField = ({name, label, placeholder, type ="text", register, error, va
                 </button>
             )}
             </div>
+            {hint && <p id={hintId} className="text-sm leading-6 text-gray-400">{hint}</p>}
             {error && <p id={errorId} role="alert" className="text-sm text-red-500">{error.message}</p>}
         </div>
     )
