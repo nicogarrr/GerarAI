@@ -1,0 +1,35 @@
+import { describe, it, expect } from 'vitest';
+import { render } from '@testing-library/react';
+
+import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
+
+const base: any = {
+    status: 'ok', exposure: null, qualification: null, trace: { n_snapshots: 40 },
+    metrics: { sharpe: 1, max_drawdown: -0.01, win_rate: 0.5, n_observations: 40, cumulative_return: 0.3, best_day: 0.01, worst_day: -0.01 },
+};
+
+describe('PortfolioTearsheet TWRR frente a MWRR/XIRR', () => {
+    it('pinta TWRR, MWRR y efecto timing con signo', () => {
+        const tearsheet = {
+            ...base,
+            performance: {
+                status: 'ok', reason: null, start_date: '2025-01-01', end_date: '2026-01-01',
+                days: 365, base_currency: 'EUR', twrr_cumulative: 0.3, twrr_annualized: 0.3,
+                mwrr_xirr: 0.42, timing_effect: 0.12, net_external_flow_base: 1000,
+                method: 'twrr_chain_vs_xirr_snapshot_flows_v1',
+            },
+        };
+        const { getByTestId } = render(<PortfolioTearsheet tearsheet={tearsheet} />);
+        const row = getByTestId('tearsheet-performance');
+        expect(row.textContent).toContain('TWRR');
+        expect(row.textContent).toContain('MWRR/XIRR');
+        expect(row.textContent).toContain('30,00');
+        expect(row.textContent).toContain('42,00');
+        expect(row.textContent).toContain('12,00');
+    });
+
+    it('sin bloque performance no pinta la fila (cliente viejo)', () => {
+        const { queryByTestId } = render(<PortfolioTearsheet tearsheet={base} />);
+        expect(queryByTestId('tearsheet-performance')).toBeNull();
+    });
+});
