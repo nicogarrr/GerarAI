@@ -170,7 +170,8 @@ class TestSalidaExacta:
         assert rec["sharpe_test"] == pytest.approx(v.annual_sharpe(data[100:200]))
         assert rec["motivo"] is None
         assert set(out) == {"ventanas", "n_ventanas", "pruebas", "sharpe_is", "sharpe_oos", "brecha",
-                            "sesiones_oos", "oos_retornos", "avisos"}
+                            "sesiones_oos", "oos_retornos", "embargo", "estabilidad_oos", "avisos"}
+        assert out["embargo"] == 0
 
     def test_registro_sin_parametro_calculable(self):
         out = v.walk_forward([{"k": 1}], lambda p, lo, hi: [0.0] * (hi - lo), 75, train=50, test=25)
