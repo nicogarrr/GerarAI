@@ -2299,7 +2299,7 @@ def affordability_answer(db: Session, company, question: str) -> ChatResponse | 
     price_cur = major or (company.currency or "USD")
     price = Decimal(price_row.close) / Decimal(divisor)
     day = _date_en(price_row.date) if english else fecha_es(price_row.date)
-    sources.append(_source("market_price", price_row.id, f"{company.ticker} {day}", f"/companies/{company.ticker}"))
+    sources.append(_source("market_price", price_row.id, f"{company.ticker} {day}", f"/research/{quote(company.ticker, safe='')}"))
     qty_match = _AFFORD_QTY.search(_fold(question))
     qty_raw = qty_match.group(1) if qty_match else None
     qty = Decimal(qty_raw.replace(",", ".")) if qty_raw else None
