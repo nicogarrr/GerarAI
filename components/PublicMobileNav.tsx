@@ -65,7 +65,7 @@ export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkIt
                         ref={dialogRef}
                         id="public-mobile-nav-drawer"
                         aria-labelledby="public-mobile-nav-title"
-                        className="fixed left-auto right-[var(--safe-right)] top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-l border-gray-700/50 bg-gray-900 p-0 pt-[var(--safe-top)] text-gray-300 shadow-2xl lg:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
+                        className="fixed left-auto right-[var(--safe-right)] top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-l border-gray-700/50 bg-gray-900 p-0 pt-[var(--safe-top)] pb-[env(safe-area-inset-bottom)] text-gray-300 shadow-2xl lg:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
                     >
                         <h2 id="public-mobile-nav-title" className="sr-only">{t('shell.publicNav.menuTitle')}</h2>
                         <div className="flex min-h-16 items-center justify-between gap-2 border-b border-gray-700/50 px-4 py-3">
