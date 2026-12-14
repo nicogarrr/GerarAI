@@ -11,6 +11,9 @@
   },
   "header": {
     "title": "Señales insider",
+    "tabsLabel": "Insider o políticos",
+    "tabInsider": "Insider",
+    "tabPoliticians": "Políticos",
     "excludedFutureRows": "Histórico y agregado · Operaciones excluidas por fecha futura: al menos {count}."
   },
   "backToTicker": "Volver a {ticker}",
