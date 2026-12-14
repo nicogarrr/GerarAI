@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { library } = vi.hoisted(() => ({ library: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/knowledge' })); // KnowledgeHubTabs (#7307) lee usePathname: sin mock, null.startsWith
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'user-test' })) })); // sin mock, la página resuelve la sesión real contra MongoDB
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/components/forms/MutationForm', () => ({
   MutationForm: ({ children, className }: { children: React.ReactNode; className?: string }) => (

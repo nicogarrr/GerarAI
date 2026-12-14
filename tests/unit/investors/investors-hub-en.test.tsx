@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/inversores/cartas' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/inversores/cartas', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/investors.actions', () => ({ syncInvestorPortfoliosNow: vi.fn().mockResolvedValue({ success: false }) }));
 
 import NavItems from '@/components/NavItems';

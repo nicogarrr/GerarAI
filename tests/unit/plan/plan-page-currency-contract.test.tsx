@@ -7,6 +7,7 @@ vi.mock('@/lib/actions/plan.actions', () => ({
     getPlan: m.plan, getPlanContributions: m.contributions, getPlanDrift: m.drift,
     getPlanContributionSplit: m.split, getPlanCurrencyContractEnabled: m.capability,
 }));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'user-test' })) })); // sin mock, la página resuelve la sesión real contra MongoDB
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: m.offline }));
 vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }));
 vi.mock('@/components/plan/PlanView', () => ({ default: () => null }));

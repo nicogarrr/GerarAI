@@ -14,7 +14,7 @@ import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { EARLY_OPEN_CAPTURE_JS, EARLY_OPEN_NAV_KEY, consumeEarlyNavOpen } from '@/lib/early-open';
 import { BRAIN_OWNER_ATTR, OPEN_BRAIN_PENDING_KEY, markBrainReady } from '@/lib/brain/open-brain';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({ searchStocksWithStatus: vi.fn(async () => []) }));
 vi.mock('@/lib/search/popular-stocks-fetch', () => ({ fetchPopularStocks: vi.fn(async () => ({ status: 'ok' as const, stocks: [] })) }));
 vi.mock('@/lib/popular-stocks-loader', () => ({ loadPopularStocks: vi.fn(async () => []) }));

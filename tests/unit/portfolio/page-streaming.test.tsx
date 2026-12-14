@@ -19,6 +19,8 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioForecast: m.forecast,
     getPortfolioDividendProjection: m.dividends,
     getPortfolioMoves: m.moves,
+    getPortfolioXray: vi.fn(async () => null),
+    getPortfolioWealth: vi.fn(async () => null),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: m.requireUser }));
 vi.mock('@/lib/i18n/server', () => ({
