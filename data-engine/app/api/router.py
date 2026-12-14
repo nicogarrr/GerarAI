@@ -21,6 +21,7 @@ from app.api.routes import (
     data_health,
     db_metrics,
     debt_leases,
+    decision_ledger,
     earnings,
     estimates,
     export,
@@ -192,3 +193,5 @@ api_router.include_router(
 )
 # «Nuestro acierto»: /companies/{ticker}/track-record y /thesis-track-record.
 api_router.include_router(thesis_track_record.router, tags=["thesis"])
+# Libro de decisiones: /decision-ledger (tesis/recomendación/experto, 30/90/365 d).
+api_router.include_router(decision_ledger.router, tags=["thesis"])
