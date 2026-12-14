@@ -16,7 +16,7 @@ export function MarkdownTableRegion({ children }: { children: ReactNode }) {
         <div
             className="scroll-affordance-x mb-2 min-w-0 max-w-full overflow-x-auto"
             role="region"
-            aria-label={t('research.chart.documentTableRegion')}
+            aria-label={t('researchShared.documentTableRegion')}
             tabIndex={0}
         >
             {children}
