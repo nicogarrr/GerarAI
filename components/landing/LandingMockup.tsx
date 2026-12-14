@@ -62,6 +62,11 @@ export default function LandingMockup() {
                     </button>
                 ))}
             </div>
+            <p className="mb-4">
+                <span className="inline-flex items-center rounded-full border border-gray-600 bg-surface-1 px-3 py-1 text-sm font-semibold text-gray-200">
+                    {t('landing.hero.demoBadge')}
+                </span>
+            </p>
 
             {device === 'pc' ? (
                 <figure className="overflow-hidden rounded-xl border border-gray-700/60 bg-surface-1 shadow-2xl shadow-black/50">
