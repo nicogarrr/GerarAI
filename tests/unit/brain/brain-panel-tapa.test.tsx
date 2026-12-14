@@ -79,7 +79,7 @@ describe('GlobalBrainPanel: no tapa sin salida', () => {
         renderPanel();
         const send = screen.getByRole('button', { name: /^Enviar pregunta/ });
         expect(send).toBeDisabled();
-        expect(send.getAttribute('aria-label')).toMatch(/Cuota agotada/);
+        expect(send.getAttribute('aria-label')).toMatch(/Cuota del proveedor de IA agotada/);
         expect(send.getAttribute('aria-label')).not.toMatch(/Comprobando/);
     });
 
