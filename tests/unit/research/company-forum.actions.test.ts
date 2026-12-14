@@ -44,7 +44,7 @@ describe('foro por empresa · acciones', () => {
     expect(await getCompanyForum('BRK-B', null, 4)).toMatchObject({ ok: true, data: page });
   });
 
-  it('no publica con otro alias ni manda datos de perfil, ni reintenta escrituras', async () => {
+  it('no publica con otro username ni manda datos de perfil, ni reintenta escrituras', async () => {
     auth.mockResolvedValueOnce({ username: null });
     expect(await publishCompanyPost('NVDA', 'Texto', null, 'norte')).toMatchObject({ ok: false, status: 403 });
     expect(await publishCompanyPost('NVDA', 'Texto', null, 'sur')).toMatchObject({ ok: false, status: 403 });
@@ -53,7 +53,7 @@ describe('foro por empresa · acciones', () => {
     request.mockResolvedValueOnce({ id: 2 });
     await publishCompanyPost('nvda', 'Texto', 1, 'norte');
     expect(request).toHaveBeenCalledWith('/api/discussion/NVDA/posts',
-      { method: 'POST', body: JSON.stringify({ body: 'Texto', reply_to: 1 }), retryOnRateLimit: false });
+      { method: 'POST', body: JSON.stringify({ body: 'Texto', reply_to: 1, attach_thesis: false, evidence_url: null }), retryOnRateLimit: false });
   });
 
   it('separa borrar, reportar y moderar del circuito de las tesis; no expone errores internos', async () => {
