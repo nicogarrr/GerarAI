@@ -5,8 +5,11 @@ import { useState, type ComponentProps } from 'react';
 
 /**
  * Enlace de navegacion que precarga la pagina COMPLETA solo cuando el usuario
- * muestra intencion (raton encima, foco de teclado o primer toque), no al
- * montar el menu.
+ * muestra intencion (raton encima o foco de teclado), no al montar el menu.
+ * En tactil no se precarga al tocar: el touchstart llega un instante antes
+ * del clic, asi que la precarga no adelanta nada y compite con la propia
+ * navegacion del toque (doble render RSC del destino en el movil, p. ej.
+ * la barra inferior, que parecia no navegar).
  *
  * Antes cada carga de pagina disparaba `prefetch` forzado de todos los
  * destinos del menu (Sidebar + NavItems repiten los mismos ~16 destinos):
@@ -16,7 +19,7 @@ import { useState, type ComponentProps } from 'react';
  */
 export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'prefetch'>) {
     const [intent, setIntent] = useState(false);
-    const { onMouseEnter, onFocus, onTouchStart, ...rest } = props;
+    const { onMouseEnter, onFocus, ...rest } = props;
     return (
         <Link
             {...rest}
@@ -28,10 +31,6 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
             onFocus={(event) => {
                 setIntent(true);
                 onFocus?.(event);
-            }}
-            onTouchStart={(event) => {
-                setIntent(true);
-                onTouchStart?.(event);
             }}
         />
     );
