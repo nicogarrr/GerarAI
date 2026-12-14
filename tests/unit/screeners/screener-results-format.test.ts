@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatScreenCriterionRight, formatScreenCriterionValue, formatScreenOperator } from '@/lib/screener-results';
+import { formatScreenCriterionRight, formatScreenCriterionValue, formatScreenOperator, formatScreenRank } from '@/lib/screener-results';
 
 describe('formato de resultados del screener', () => {
     it('escribe los ratios como porcentajes es-ES, no como decimales crudos', () => {
         expect(formatScreenCriterionValue('0.8573', 'roic')).toMatch(/^85,73\s%$/);
         expect(formatScreenCriterionRight('0.1', 'roic')).toMatch(/^10,00\s%$/);
         expect(formatScreenCriterionValue('0.15', 'net_margin')).toMatch(/^15,00\s%$/);
+    });
+
+    it('acota el margen de seguridad fuera de banda en criterio y ranking', () => {
+        // AMD/CRWV -776 % y PRM +96 % (27x) no se publican como cifra exacta.
+        expect(formatScreenCriterionValue('-7.766', 'margen_seguridad')).toMatch(/^≤ -100,00\s%$/);
+        expect(formatScreenCriterionValue('0.96', 'margen_seguridad')).toMatch(/^≥ 80,00\s%$/);
+        expect(formatScreenCriterionValue('0.5', 'margen_seguridad')).toMatch(/^50,00\s%$/);
+        expect(formatScreenRank('-7.766', 'margen_seguridad')).toMatch(/^≤ -100,00\s%$/);
+        expect(formatScreenRank('0.25', 'net_margin')).toMatch(/^25,00\s%$/);
+        expect(formatScreenRank('3.951', 'net_margin')).toMatch(/^≥ 100,00\s%$/);
     });
 
     it('añade el múltiplo y no inventa divisa en importes', () => {
