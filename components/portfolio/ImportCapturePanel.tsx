@@ -181,7 +181,7 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
         const value = fieldConfidence(draft.confidence, field);
         if (value === null) return null;
         const pct = f.formatPercent(value, { digits: 0 });
-        return <span className={`text-xs ${value < 0.7 ? 'text-amber-200' : 'text-gray-400'}`}>
+        return <span className={`text-xs ${value < 0.7 ? 'text-gray-300' : 'text-gray-400'}`}>
             {ti('portfolio.importCapture.confidence', { pct })}{value < 0.7 ? ` · ${ti('portfolio.importCapture.confidenceLow')}` : ''}
         </span>;
     }
@@ -211,8 +211,8 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
             onChange={e => { const selected = e.target.files?.[0]; e.target.value = ''; if (selected) void readCapture(selected); }} />
         {!preview && <>
             {!settings && !settingsFailed && <p role="status" className="text-sm text-gray-300">{ti('portfolio.importCapture.providerLoading')}</p>}
-            {settingsFailed && <p role="alert" className="rounded-lg border border-amber-700 bg-amber-950/30 p-3 text-sm text-amber-100">{ti('portfolio.importCapture.providerUnknown')}</p>}
-            {settings && !hasOwnKey && <div role="alert" className="rounded-lg border border-amber-700 bg-amber-950/30 p-3 text-sm text-amber-100">
+            {settingsFailed && <p role="alert" className="rounded-lg border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-200">{ti('portfolio.importCapture.providerUnknown')}</p>}
+            {settings && !hasOwnKey && <div role="alert" className="rounded-lg border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-200">
                 <p>{ti('portfolio.importCapture.errorNoByok')}</p>
                 <Link href="/settings/ia" className="mt-1 inline-flex min-h-11 items-center font-semibold text-emerald-300 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-emerald-400">
                     {ti('portfolio.importCapture.errorNoByokCta')}</Link>
@@ -254,7 +254,7 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
                         : ti('portfolio.importCapture.brokerUnknown')}
                         {preview.brokerInferred ? ` · ${ti('portfolio.importCapture.tagInferred')}` : ''}
                         {preview.capturedAt ? ` · ${ti('portfolio.importCapture.capturedAt', { date: preview.capturedAt })}` : ''}</p>
-                    {preview.brokerInferred && <p className="mt-1 text-xs text-amber-200">{ti('portfolio.importCapture.brokerInferred')}</p>}
+                    {preview.brokerInferred && <p className="mt-1 text-xs text-gray-300">{ti('portfolio.importCapture.brokerInferred')}</p>}
                     <p className="mt-1 text-xs text-gray-400">{preview.baseCurrency
                         ? ti('portfolio.importCapture.baseCurrency', { currency: preview.baseCurrency })
                         : ti('portfolio.importCapture.baseCurrencyUnknown')}</p>
@@ -262,7 +262,7 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
                 <Button type="button" variant="ghost" size="sm" disabled={busy} className="min-h-11 text-gray-200"
                     onClick={() => galleryInput.current?.click()}>{ti('portfolio.importImage.changeImage')}</Button>
             </div>
-            {preview.warnings.length > 0 && <div className="mt-3 rounded-lg border border-amber-700 bg-amber-950/30 p-3 text-sm text-amber-100">
+            {preview.warnings.length > 0 && <div className="mt-3 rounded-lg border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-200">
                 <p className="font-semibold">{ti('portfolio.importCapture.warningsTitle')}</p>
                 <ul className="mt-1 list-disc pl-5">{preview.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
             </div>}
@@ -288,7 +288,7 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
                         {field(index, draft, ti('portfolio.importCapture.weightLabel'), 'weightPctNetliq', 'weight_pct_netliq')}
                         {field(index, draft, ti('portfolio.importCapture.pnlLabel'), 'pnlPct', 'pnl_pct')}
                     </div>
-                    {!draft.currency && <p className="text-xs text-amber-200">{ti('portfolio.importCapture.currencyNoData')}</p>}
+                    {!draft.currency && <p className="text-xs text-gray-300">{ti('portfolio.importCapture.currencyNoData')}</p>}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="flex min-h-11 items-center gap-3 text-sm text-gray-200">
                             <input className="h-5 w-5 accent-emerald-400" type="checkbox" checked={draft.include} disabled={busy}
@@ -316,7 +316,7 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
                                 <Input id={`capture-cash-${index}-amount`} aria-label={ti('portfolio.importCapture.cashAmountLabel')} className="h-11 text-base" inputMode="decimal" value={cash.amount} disabled={busy}
                                     onChange={e => setCashDrafts(old => old.map((row, i) => i === index ? { ...row, amount: e.target.value, edited: true } : row))} /></label>
                         </div>
-                        <p className={`text-xs ${cash.exact ? 'text-gray-400' : 'text-amber-200'}`}>
+                        <p className={`text-xs ${cash.exact ? 'text-gray-400' : 'text-gray-300'}`}>
                             {cash.rawText ? `${ti('portfolio.importCapture.rawRead', { raw: cash.rawText })} · ` : ''}
                             {cash.exact ? ti('portfolio.importCapture.cashExact') : ti('portfolio.importCapture.cashAbbreviated')}
                             {cash.edited ? ` · ${ti('portfolio.importCapture.editedByUser')}` : ''}</p>
@@ -349,7 +349,7 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
                             : ti('portfolio.importCapture.checkOk');
                         return <li key={check.id} className={`flex gap-2 rounded-lg border p-3 text-sm ${isBlocking
                             ? 'border-red-700 bg-red-950/40 text-red-100'
-                            : isWarning ? 'border-amber-700 bg-amber-950/30 text-amber-100'
+                            : isWarning ? 'border-gray-700 bg-gray-800/30 text-gray-200'
                             : 'border-gray-700 bg-gray-800/30 text-gray-200'}`}>
                             {isBlocking || isWarning
                                 ? <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -378,8 +378,8 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
             </fieldset>
             {blockedForPortfolio && <p role="alert" className="mt-4 rounded-lg border border-red-700 bg-red-950/40 p-3 text-sm text-red-100">
                 {ti('portfolio.importCapture.blockedNote')}</p>}
-            {checkWarnings.length > 0 && <label className="mt-4 flex min-h-11 items-start gap-3 text-sm text-amber-100">
-                <input className="mt-0.5 h-5 w-5 shrink-0 accent-amber-400" type="checkbox" checked={warningAck} disabled={busy}
+            {checkWarnings.length > 0 && <label className="mt-4 flex min-h-11 items-start gap-3 text-sm text-gray-200">
+                <input className="mt-0.5 h-5 w-5 shrink-0 accent-gray-500" type="checkbox" checked={warningAck} disabled={busy}
                     onChange={e => setWarningAck(e.target.checked)} />{ti('portfolio.importCapture.warningAck')}</label>}
             <label className="mt-3 flex min-h-11 items-start gap-3 text-sm text-gray-100">
                 <input className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-400" type="checkbox" checked={confirmAck} disabled={busy}
