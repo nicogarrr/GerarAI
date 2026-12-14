@@ -322,7 +322,7 @@
     "horizon": {
         "title": "Shortcuts for your horizon",
         "freeTitle": "Free official sources",
-    "freeNone": "No free sources wired for your horizon right now; nothing is filled in with data from another horizon.",
+        "freeNone": "No free sources wired for your horizon right now; nothing is filled in with data from another horizon.",
         "officialMacroTitle": "Official macro indicators",
         "policyRateMro": "ECB main refinancing rate",
         "unemploymentEuroArea": "Unemployment, euro area (EA21)",
@@ -376,6 +376,11 @@
                 "name": "BIS Data Portal",
                 "cadence": "Daily or monthly, depending on the series",
                 "license": "Free use with BIS attribution and no extra charge"
+            },
+            "esef": {
+                "name": "ESEF (ESMA/OAM)",
+                "cadence": "when the annual report is filed",
+                "license": "ESEF filings; reuse by channel/dataset not yet validated, not served"
             },
             "gdelt": {
                 "name": "GDELT (news metadata)",
