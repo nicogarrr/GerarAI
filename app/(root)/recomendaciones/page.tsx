@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { InfoTip } from '@/components/ui/info-tip';
 
+import { RecommendationsHistoryPanel } from '@/components/research/RecommendationsHistoryPanel';
 import { RecommendationsRanking, type RecommendationOrigin } from '@/components/research/RecommendationsRanking';
-import { getRecommendations } from '@/lib/actions/recommendations.actions';
+import { getRecommendations, getRecommendationsHistory } from '@/lib/actions/recommendations.actions';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
@@ -37,7 +38,12 @@ export default async function RecomendacionesPage() {
   const universe = [...new Set([...ctx.portfolioTickers, ...ctx.watchlistTickers])];
   const tickers = universe.slice(0, 60);
   const truncatedOut = universe.length - tickers.length;
-  const batch = await getRecommendations(tickers);
+  // La validación histórica no depende del universo de hoy: se lee en
+  // paralelo con el lote para no sumar su latencia a la del ranking.
+  const [batch, historyResult] = await Promise.all([
+    getRecommendations(tickers),
+    getRecommendationsHistory(),
+  ]);
   const items = Object.values(batch.items);
   const origins: Record<string, RecommendationOrigin> = {};
   for (const ticker of tickers) {
@@ -107,6 +113,10 @@ export default async function RecomendacionesPage() {
           ) : null}
         </>
       )}
+      <RecommendationsHistoryPanel
+        history={historyResult.history}
+        unavailable={historyResult.unavailable}
+      />
     </main>
   );
 }
