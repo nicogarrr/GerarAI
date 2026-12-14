@@ -16,6 +16,7 @@ recuperacion declarada; un pilar sin drill de restauracion medido es
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -112,22 +113,43 @@ def provider_discrepancies(
         groups[key].append(obs)
     out: list[dict] = []
     for (metric, period, unit), rows in sorted(groups.items(), key=lambda kv: str(kv[0])):
-        values = [float(r["value"]) for r in rows]
+        # Un valor no finito (NaN/inf) no es un cero ni un acuerdo: con él
+        # la dispersión salía NaN, la comparación con la tolerancia era
+        # False y el grupo se declaraba «agree». Se excluye del cálculo y
+        # se declara; un grupo con inválidos nunca puede ser «agree».
+        values: list[float] = []
+        invalid = 0
+        for r in rows:
+            try:
+                value = float(r["value"])
+            except (TypeError, ValueError):
+                invalid += 1
+                continue
+            if math.isfinite(value):
+                values.append(value)
+            else:
+                invalid += 1
         providers = sorted({str(r.get("provider")) for r in rows})
-        if len(providers) < 2:
+        if len(providers) < 2 or len(values) < 2:
             status, spread_pct = "unverified", None
         else:
             mean = sum(values) / len(values)
-            spread_pct = (
-                round(100.0 * (max(values) - min(values)) / abs(mean), 4)
-                if mean
-                else None
-            )
+            if max(values) == min(values):
+                spread_pct = 0.0
+            elif mean:
+                spread_pct = round(100.0 * (max(values) - min(values)) / abs(mean), 4)
+            else:
+                # Media cero con valores distintos (p. ej. -100 frente a
+                # +100): la dispersión relativa no está definida, pero el
+                # desacuerdo es total; antes salía «agree».
+                spread_pct = None
             status = (
                 "discrepancy"
-                if spread_pct is not None and spread_pct > tolerance_pct
+                if spread_pct is None or spread_pct > tolerance_pct
                 else "agree"
             )
+        if invalid and status == "agree":
+            status = "discrepancy"
         out.append(
             {
                 "metric": metric,
@@ -135,6 +157,7 @@ def provider_discrepancies(
                 "unit": unit,
                 "providers": providers,
                 "values": values,
+                "invalid_values": invalid,
                 "spread_pct": spread_pct,
                 "tolerance_pct": tolerance_pct,
                 "status": status,
@@ -228,7 +251,12 @@ def ingestion_supervision(
         success = _parse_ts(state.get("last_success"))
         errors = state.get("errors") or 0
         recovery = None
-        if attempt and (success is None or attempt > success) and now - attempt > incomplete_after:
+        if (attempt and attempt > now) or (success and success > now):
+            # Una marca en el futuro no prueba ninguna ingesta: reloj o
+            # dato corrupto. Antes un éxito futuro salía «ok».
+            status = "degraded"
+            recovery = "retry_with_backoff"
+        elif attempt and (success is None or attempt > success) and now - attempt > incomplete_after:
             status = "incomplete"
             recovery = "resume_from_cursor" if state.get("cursor") else "full_reload"
         elif errors:
@@ -285,6 +313,19 @@ def restore_drill_status(
             )
             continue
         age = now - last
+        if age.total_seconds() < 0:
+            # Drill fechado en el futuro: no ha ocurrido; edad negativa
+            # salía «ok» con vencimiento aún más lejano.
+            rows.append(
+                {
+                    "pillar": pillar.get("pillar"),
+                    "status": "unknown",
+                    "last_verified_restore": last.isoformat(),
+                    "age_days": round(age.total_seconds() / 86400, 2),
+                    "due_at": None,
+                }
+            )
+            continue
         rows.append(
             {
                 "pillar": pillar.get("pillar"),
