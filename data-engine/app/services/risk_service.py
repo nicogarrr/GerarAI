@@ -95,6 +95,8 @@ class RiskService:
                 "ticker": company.ticker,
                 "name": company.name,
                 "sector": company.sector,
+                "currency": pos_currency,
+                "source": position.source or "manual",
                 "factor_tags": company.factor_tags,
                 "market_value": value_base,
                 "market_price": position.market_price,
