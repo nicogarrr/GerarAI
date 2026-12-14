@@ -14,7 +14,7 @@ import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
 import { useT, useLocale } from '@/lib/i18n/client';
 import { chatWithPortfolio } from '@/lib/actions/brain.actions';
-import { aiAvailabilityReasonKey } from '@/lib/ai/availability-reason';
+import { aiAvailabilityReasonKey, knownQuotaResetAt } from '@/lib/ai/availability-reason';
 import { askResearchAssistantAction } from '@/lib/research/assistant-actions';
 import type { AssistantResponse } from '@/lib/research/assistant-contract';
 import { brainHandoffContext, type OpenBrainDetail, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
@@ -405,10 +405,18 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // permitía enviar (degradado), revalidar no lo bloquea — el preflight de
     // handleSend vuelve a leer antes de gastar cuota. «Comprobando» solo
     // bloquea cuando aún no se conoce ningún estado.
-    const availabilityBlocksSend = !isKnowledgeMode && (availability.status
+    // Fail-fast de cuota conocida (móvil 2026-12-14): degradado con fecha
+    // de renovación = cuota del proveedor agotada; enviar tardaba >20 s
+    // en la cadena de respaldos y devolvía un error genérico (y avisos
+    // RAG parciales sin fuentes). Se bloquea como una pausa, con la fecha
+    // en el aviso del pie; la Biblioteca (fragmentos con citas) no se
+    // bloquea. El modelo gratuito de Ajustes no depende de esa cuota.
+    const quotaResetAt = chatModel ? null : knownQuotaResetAt(availability.status);
+    const availabilityBlocksSend = !isKnowledgeMode && (quotaResetAt !== null || (availability.status
         ? !availability.status.can_start
-        : availability.checking || (!availability.canStart && !availability.failed));
+        : availability.checking || (!availability.canStart && !availability.failed)));
     const blockedCopy = (status: NonNullable<typeof availability.status>) => {
+        if (quotaResetAt) return `${t('brain.aiAvailability.paused')} ${t('brain.aiAvailability.reasonQuota')}`;
         const reasonKey = aiAvailabilityReasonKey(status);
         return reasonKey ? t(reasonKey) : status.state === 'off'
             ? t('brain.aiAvailability.off') : t('brain.aiAvailability.paused');
@@ -482,7 +490,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 if (typeof availability.refreshStatus === 'function') {
                     const check = await availability.refreshStatus();
                     if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
-                    const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
+                    const block = check.kind === 'known' ? (!check.status.can_start || (!chatModel && knownQuotaResetAt(check.status)) ? check.status : null) : check.lastBlock;
                     if (block) {
                         // El aviso del pie ya dice el motivo; no se añade burbuja.
                         return;
@@ -668,8 +676,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
               // Con el tour en marcha la tarjeta vive abajo (móvil) o a la
               // izquierda (escritorio): el panel deja ese sitio libre en
               // vez de quedar tapado por ella (solape onboarding/Cerebro).
-              ? 'left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(17.5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:left-auto md:top-0 md:bottom-0 md:right-0 md:w-[min(380px,calc(100vw-2rem))] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)]'
-              : 'left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:left-auto md:top-0 md:bottom-0 md:right-0 md:w-[min(480px,calc(100vw-2rem))] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)] lg:w-[min(560px,calc(100vw-2rem))]'
+              ? 'left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(17.5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1 md:left-auto md:top-0 md:bottom-0 md:right-0 md:w-[min(380px,calc(100vw-2rem))] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)]'
+              : 'left-[calc(0.5rem+env(safe-area-inset-left))] right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1 md:left-auto md:top-0 md:bottom-0 md:right-0 md:w-[min(480px,calc(100vw-2rem))] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 md:pr-[env(safe-area-inset-right)] lg:w-[min(560px,calc(100vw-2rem))]'
             }`}
         >
             <DialogPortalContainerProvider value={portalContainer}>
@@ -684,7 +692,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 (44 px cada una) superaba los 390 px y el botón de cerrar
                 salía recortado fuera del panel. Ahora la pastilla baja a su
                 propia línea antes de empujar las acciones fuera. */}
-            <CardHeader className="shrink-0 gap-x-1 gap-y-1 space-y-0 px-2 py-2 sm:gap-y-1.5 sm:p-4 border-b border-indigo-500/20 flex flex-row flex-wrap items-center justify-between bg-indigo-900/20">
+            <CardHeader className="shrink-0 gap-x-1 gap-y-1 space-y-0 px-2 py-2 sm:gap-y-1.5 sm:p-4 border-b border-indigo-500/20 flex flex-row flex-wrap items-center justify-between bg-surface-1">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:flex-initial sm:gap-2">
                     <BrainGlassesIcon className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9" />
                     <CardTitle as="h2" id="global-brain-title" className="shrink-0 text-base font-semibold sm:text-lg">
@@ -878,7 +886,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 </div>
             </CardContent>
 
-            <CardFooter className="shrink-0 flex-col gap-2 p-3 border-t border-gray-700/60 bg-surface-2/60">
+            <CardFooter className="shrink-0 flex-col gap-2 p-3 border-t border-gray-700/60 bg-surface-1">
                 {/* Sin disponibilidad el panel lo dice aquí, en el pie: el
                     botón de envío queda deshabilitado Y con el motivo visible
                     (auditoría 6, hallazgo 2: antes parecía activo y estaba
@@ -892,7 +900,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
                 {!loading && (!availability.canStart || availability.status?.state === 'degraded') && (
                     <>
-                        <AiAvailabilityNotice availability={availability} dedupePriority={1} />
+                        <AiAvailabilityNotice availability={availability} dedupePriority={1} failFastQuota={!chatModel} />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
                     </>
                 )}

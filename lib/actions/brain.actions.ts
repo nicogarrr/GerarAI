@@ -1,6 +1,7 @@
 'use server';
 
 import { getAiAvailability } from '@/lib/actions/ai-availability.actions';
+import { knownQuotaResetAt } from '@/lib/ai/availability-reason';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { trimBrainHistory, type BrainHistoryTurn } from '@/lib/brain/history';
 import type { BrainPageContext } from '@/lib/brain/page-context';
@@ -67,6 +68,39 @@ export async function chatWithPortfolio(
     }
     if (model !== undefined && model !== 'hy4-flash-free') {
         throw new ValidationError('Modelo no válido', 'model');
+    }
+    // Fail-fast honesto (móvil, 2026-12-14): con la cuota del proveedor
+    // agotada y fecha de renovación conocida, no se llama al proveedor ni
+    // se espera a que la cadena de respaldos agote su plazo (>20 s y error
+    // genérico). El panel ya bloquea el envío con ese estado; esta puerta
+    // cubre la prelectura fallida del cliente y cualquier otro llamante.
+    // El modelo gratuito elegido en Ajustes no depende de esa cuota.
+    // Si la disponibilidad no se puede leer, decide el endpoint de chat
+    // como hasta ahora: no se inventa un bloqueo.
+    if (!model) {
+        const availability = await getAiAvailability('chat').catch(() => null);
+        const quotaResetAt = knownQuotaResetAt(availability);
+        if (availability && (quotaResetAt || !availability.can_start)) {
+            return {
+                success: false,
+                message: quotaResetAt
+                    ? 'Cuota del proveedor de IA agotada.'
+                    : availability.state === 'off'
+                        ? 'IA desactivada para esta función. Puedes seguir viendo los datos guardados.'
+                        : 'IA en pausa.',
+                transportFailed: false,
+                rateLimited: Boolean(quotaResetAt),
+                quotaExhausted: Boolean(quotaResetAt),
+                quotaResetsAt: quotaResetAt,
+                retryAfterSeconds: availability.retry_after_seconds,
+                proposedActions: [],
+                proposedActionTargets: [],
+                confidence: null,
+                risks: [],
+                citations: [],
+                context: null,
+            };
+        }
     }
     let response: ResearchChatResponse;
     try {

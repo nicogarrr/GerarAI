@@ -41,4 +41,13 @@ describe('HelpTabs: aviso de inicio de sesión', () => {
       expect(paragraph.textContent).not.toContain(glued);
     }
   });
+  it('con sesión iniciada no trata la visita como anónima: sin aviso de login', () => {
+    render(
+      <LocaleProvider locale="es">
+        <HelpTabs signedIn />
+      </LocaleProvider>,
+    );
+    expect(screen.queryByText(/requieren iniciar sesión/)).toBeNull();
+    expect(screen.queryByText(/Los enlaces a/)).toBeNull();
+  });
 });

@@ -30,9 +30,10 @@ logger = logging.getLogger(__name__)
 #: 24 h equivale a "no vuelvas hoy"; se respeta como mucho 24 h.
 MAX_RETRY_AFTER_SECONDS = 24 * 3600.0
 
-#: Caché en proceso del estado de cuota semanal de Go: ``resets_at`` solo
-#: cuando la cuota está AGOTADA de verdad (``weekly.status`` rate-limited o
-#: ``percent`` >= 100); ``checked`` marca que hubo una lectura válida, para
+#: Caché en proceso del estado de cuota de Go: ``resets_at`` solo
+#: cuando alguna ventana (rolling/weekly/monthly) está AGOTADA de verdad
+#: (``status`` rate-limited o ``percent`` >= 100); ``checked`` marca que
+#: hubo una lectura válida, para
 #: no reconsultar /usage en cada apertura del panel cuando NO está agotada.
 #: La escribe ``GET /llm/usage`` (que ya consulta /usage) y la lee
 #: ``GET /llm/availability``. Solo es una lectura de uso del proveedor
@@ -64,29 +65,51 @@ def _parse_resets_at(value: object) -> str | None:
     return value
 
 
-def go_weekly_exhausted_resets_at(raw: dict | None) -> str | None:
-    """``weekly.resetsAt`` SOLO si la cuota semanal está agotada de verdad.
+#: Ventanas de cuota que expone ``/usage`` de Go. Cualquiera agotada bloquea
+#: igual: mirar solo ``weekly`` dejaba la disponibilidad en «unverified»
+#: con la cuota MENSUAL al 100 % (vuelta ~11 días), el Cerebro llamaba al
+#: proveedor, la cadena tardaba >20 s y devolvía un error genérico en
+#: móvil (2026-12-14) en vez de la pausa honesta con fecha.
+GO_QUOTA_WINDOWS = ("rolling", "weekly", "monthly")
 
-    ``resetsAt`` existe siempre (es el fin de la ventana semanal, también al
+
+def _window_exhausted(window: object) -> bool:
+    if not isinstance(window, dict):
+        return False
+    percent = window.get("percent")
+    return window.get("status") == "rate-limited" or (
+        isinstance(percent, (int, float))
+        and not isinstance(percent, bool)
+        and percent >= 100
+    )
+
+
+def go_weekly_exhausted_resets_at(raw: dict | None) -> str | None:
+    """``resetsAt`` SOLO si alguna ventana de cuota está agotada de verdad.
+
+    ``resetsAt`` existe siempre (es el fin de cada ventana, también al
     30 % de uso): devolverlo sin mirar ``status``/``percent`` hacía que una
     pausa por OTRO proveedor se anunciara como «Cuota agotada. Se renueva
-    el domingo» con la fecha normal de Go (A14). None si no está agotada,
-    si el payload no es el esperado o si la fecha ya pasó.
+    el domingo» con la fecha normal de Go (A14). Con varias ventanas
+    agotadas manda la renovación MÁS TARDE: hasta que no vuelvan todas la
+    cuota sigue bloqueada. None si ninguna está agotada, si el payload no
+    es el esperado o si las fechas ya pasaron. (Nombre histórico: nació
+    mirando solo la ventana semanal.)
     """
     try:
         usage = raw.get("usage") if isinstance(raw, dict) else None
-        weekly = usage.get("weekly") if isinstance(usage, dict) else None
-        if not isinstance(weekly, dict):
+        if not isinstance(usage, dict):
             return None
-        percent = weekly.get("percent")
-        exhausted = weekly.get("status") == "rate-limited" or (
-            isinstance(percent, (int, float))
-            and not isinstance(percent, bool)
-            and percent >= 100
-        )
-        if not exhausted:
+        dates = [
+            parsed
+            for name in GO_QUOTA_WINDOWS
+            if _window_exhausted(usage.get(name))
+            for parsed in [_parse_resets_at(usage[name].get("resetsAt"))]
+            if parsed is not None
+        ]
+        if not dates:
             return None
-        return _parse_resets_at(weekly.get("resetsAt"))
+        return max(dates, key=lambda value: datetime.fromisoformat(value.replace("Z", "+00:00")))
     except Exception:  # noqa: BLE001 - el panel de uso no puede romperse por esto
         return None
 
@@ -101,8 +124,9 @@ def remember_go_quota(raw: dict | None) -> str | None:
     anunciando la renovación vieja. Nunca lanza.
     """
     usage = raw.get("usage") if isinstance(raw, dict) else None
-    weekly = usage.get("weekly") if isinstance(usage, dict) else None
-    if not isinstance(weekly, dict):
+    if not isinstance(usage, dict) or not any(
+        isinstance(usage.get(name), dict) for name in GO_QUOTA_WINDOWS
+    ):
         return None
     resets_at = go_weekly_exhausted_resets_at(raw)
     _go_resets_cache["resets_at"] = resets_at
@@ -172,7 +196,9 @@ def fetch_cached_go_weekly_resets_at(
         logger.warning("opencode usage: no se pudo leer resetsAt (%s)", type(exc).__name__)
         raw = None
     usage = raw.get("usage") if isinstance(raw, dict) else None
-    if not isinstance(usage, dict) or not isinstance(usage.get("weekly"), dict):
+    if not isinstance(usage, dict) or not any(
+        isinstance(usage.get(name), dict) for name in GO_QUOTA_WINDOWS
+    ):
         # Fallo de lectura: margen corto sin reconsultar (A15) y se
         # conserva la ultima fecha futura conocida, si la habia.
         _go_resets_cache["failed_at"] = time.monotonic()

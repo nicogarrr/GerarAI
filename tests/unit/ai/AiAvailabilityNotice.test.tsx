@@ -6,9 +6,9 @@ vi.mock('@/lib/ai/ai-availability-fetch', () => ({ fetchAiAvailability: m.get })
 vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es'), useLocale: () => 'es' }));
 import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
-function Demo({ blocks }: { blocks?: AiAvailabilityBlocks }) {
+function Demo({ blocks, failFastQuota }: { blocks?: AiAvailabilityBlocks; failFastQuota?: boolean }) {
     const availability = useAiAvailability('chat', blocks);
-    return <><AiAvailabilityNotice availability={availability} /><button disabled={!availability.canStart} onClick={async () => { if (await availability.refresh()) m.generate(); }}>Generate</button></>;
+    return <><AiAvailabilityNotice availability={availability} failFastQuota={failFastQuota} /><button disabled={!availability.canStart} onClick={async () => { if (await availability.refresh()) m.generate(); }}>Generate</button></>;
 }
 const ready = { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null };
 beforeEach(() => { vi.resetAllMocks(); m.get.mockResolvedValue(ready); });
@@ -45,6 +45,17 @@ describe('AI readiness before the user sends anything', () => {
         expect(state).toHaveTextContent(/13 dic/);
         expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
         expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled();
+    });
+    it('Cerebro fail-fast: degradado con cuota agotada conocida dice pausa y fecha, sin respaldo ni reintento inútil', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'fallback', resets_at: '2999-12-25T00:00:00Z' });
+        render(<Demo failFastQuota />);
+        const state = await screen.findByTestId('ai-availability-state');
+        await waitFor(() => expect(state).toHaveTextContent(/IA en pausa/));
+        expect(state).toHaveTextContent(/Cuota del proveedor de IA agotada/);
+        expect(state).toHaveTextContent(/La cuota se renueva el/);
+        expect(state).toHaveTextContent(/25 dic/);
+        expect(state.textContent).not.toMatch(/respaldo|incompleta/);
+        expect(screen.queryByRole('button', { name: 'Volver a comprobar' })).toBeNull();
     });
     it('sin fecha de renovación conocida cae al fallback de espera del breaker', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null });

@@ -240,6 +240,33 @@ def test_remember_and_cached_go_resets_at():
     assert remember_go_quota({"usage": {"weekly": {"resetsAt": "no-es-fecha"}}}) is None
 
 
+def test_go_quota_monthly_exhausted_is_detected():
+    """2026-12-14: mensual al 100 % con la semanal sana dejaba la
+    disponibilidad en «unverified» y el Cerebro tardaba >20 s hasta el
+    error genérico. Cualquier ventana agotada manda, con la renovación
+    más tarde de las agotadas."""
+    from app.llm.opencode_usage import go_weekly_exhausted_resets_at, remember_go_quota
+
+    raw = {"usage": {
+        "rolling": {"status": "ok", "percent": 10, "resetsAt": "2999-12-15T00:00:00Z"},
+        "weekly": {"status": "ok", "percent": 40, "resetsAt": "2999-12-20T00:00:00Z"},
+        "monthly": {"status": "rate-limited", "percent": 100,
+                    "resetsAt": "2999-12-25T00:00:00Z"},
+    }}
+    assert go_weekly_exhausted_resets_at(raw) == "2999-12-25T00:00:00Z"
+    assert remember_go_quota(raw) == "2999-12-25T00:00:00Z"
+    # Semanal y mensual agotadas: manda la renovación más tarde.
+    raw["usage"]["weekly"] = {"status": "rate-limited", "percent": 100,
+                              "resetsAt": "2999-12-20T00:00:00Z"}
+    assert go_weekly_exhausted_resets_at(raw) == "2999-12-25T00:00:00Z"
+    # Ninguna agotada: sin fecha, aunque resetsAt exista en todas.
+    raw["usage"]["monthly"] = {"status": "ok", "percent": 99,
+                               "resetsAt": "2999-12-25T00:00:00Z"}
+    raw["usage"]["weekly"] = {"status": "ok", "percent": 40,
+                              "resetsAt": "2999-12-20T00:00:00Z"}
+    assert go_weekly_exhausted_resets_at(raw) is None
+
+
 def _go_settings_namespace():
     from types import SimpleNamespace
 
