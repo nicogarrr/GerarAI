@@ -279,7 +279,7 @@ class TestBattery:
         calls = {}
         p0 = b.GRIDS["rebalance"][0]
 
-        def fake(grid, evaluate, explore, *, train, test):
+        def fake(grid, evaluate, explore, *, train, test, embargo=0):
             calls["explore"] = explore
             return {"ventanas": [{"test": [10, 60], "parametros": dict(p0), "sharpe_test": 1.0, "motivo": None},
                                  {"test": [60, 100], "parametros": dict(p0), "sharpe_test": None, "motivo": None},
@@ -528,7 +528,7 @@ class TestBattery:
         cal, matrix = engine.build_matrix({**self.prices, b.BENCH: self.bench})
         p0 = b.GRIDS["rebalance"][0]
 
-        def fake(grid, evaluate, explore, *, train, test):
+        def fake(grid, evaluate, explore, *, train, test, embargo=0):
             return {"ventanas": [{"test": [10, 60], "parametros": dict(p0), "sharpe_test": 9.99,
                                   "motivo": None}],
                     "n_ventanas": 1, "pruebas": 2, "sharpe_is": 10.0,
