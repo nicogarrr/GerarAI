@@ -39,9 +39,6 @@ vi.mock('@/lib/actions/research.actions', () => ({
 }));
 vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({ fetchHoldingSignals: (...a: unknown[]) => getHoldingSignals(...a) }));
 // Bloques con sus propios tests: aquí solo se comprueba que el inicio los recibe.
-vi.mock('@/components/portfolio/PortfolioValueBreakdown', () => ({
-    PortfolioValueBreakdown: ({ summary }: { summary: { totalValue: number } }) => <div>desglose {summary.totalValue}</div>,
-}));
 vi.mock('@/components/research/ExternalNewsHeadline', () => ({
     ExternalNewsHeadline: ({ headline, url }: { headline: string; url?: string | null }) => <a href={url ?? undefined}>{headline}</a>,
 }));
@@ -85,7 +82,7 @@ const holding = (symbol: string, over: Record<string, unknown> = {}) => ({
 });
 
 const summary = (holdings: unknown[]) => ({
-    totalValue: 5000, totalCost: 4000, totalGain: 1000, totalGainPercent: 25, holdings, equityValue: 4000, cash: 1000,
+    totalValue: 5000, totalCost: 4000, totalGain: 1000, totalGainPercent: 25, holdings, equityValue: 4000, cash: 1000, baseCurrency: 'EUR', status: 'ok', missingFx: [], valuationHold: [],
 });
 
 const triggered = (over: Record<string, unknown> = {}) => ({
@@ -174,6 +171,9 @@ describe('PersonalizedOverview', () => {
         getPortfolioSummary.mockReturnValue(new Promise(() => {}));
         render(<PersonalizedOverview userId="u1" />);
         expect(screen.getAllByText(/Cargando(?:…|\.\.\.)/u).length).toBeGreaterThanOrEqual(3);
+        // Sin parpadeo de falso onboarding: hasta que las lecturas de los
+        // pasos resuelven no se sabe si la tarjeta toca, y no se pinta.
+        expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument();
         expect(screen.queryByText(/Oportunidades por valor intrínseco/)).not.toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 1, name: 'Qué ha cambiado' })).toBeInTheDocument();
     });
@@ -183,9 +183,9 @@ describe('PersonalizedOverview', () => {
         getPortfolioSummary.mockReturnValue(new Promise(() => {}));
         render(<PersonalizedOverview userId="u1" />);
         const skeleton = screen.getByTestId('portfolio-skeleton');
-        // Desglose con la misma rejilla que PortfolioValueBreakdown (4 cifras).
-        const breakdown = skeleton.querySelector('.min-\\[420px\\]\\:grid-cols-2');
-        expect(breakdown?.children).toHaveLength(4);
+        // Resumen compacto (total + G/P): sin la rejilla de desglose
+        // de Cartera, que Inicio ya no repite.
+        expect(skeleton.querySelector('.min-\\[420px\\]\\:grid-cols-2')).toBeNull();
         // Rejilla de hasta 4 posiciones, 1 columna en móvil y 2 desde sm.
         const tiles = skeleton.querySelector('.grid-cols-1.sm\\:grid-cols-2');
         expect(tiles?.children).toHaveLength(4);
@@ -271,17 +271,18 @@ describe('PersonalizedOverview', () => {
         }
     });
 
-    it('sin el alta completada, la tarjeta aparece aunque falte un solo paso', async () => {
-        // 3 de 4: watchlist, brief y posición hechos; falta la tesis.
+    it('sin el alta completada, la tarjeta aparece', async () => {
+        // Posición y brief hechos, pero watchlist corta y sin tesis: aún
+        // no hay otra señal de uso y la escalera sigue aportando.
         window.localStorage.setItem('cavaai:last-visit:AAPL', new Date().toISOString());
         setup({
             portfolio: summary([holding('AAA')]),
-            watch: { unavailable: false, total: 2, items: [watch('AAPL')] },
+            watch: { unavailable: false, total: 1, items: [watch('AAPL')] },
             thesis: [],
         });
         await renderHome();
         expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
-        expect(screen.getByText('3 de 4 pasos completados.')).toBeInTheDocument();
+        expect(screen.getByText('2 de 4 pasos completados.')).toBeInTheDocument();
         expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBeNull();
     });
 
@@ -402,7 +403,7 @@ describe('PersonalizedOverview', () => {
             portfolio: summary([holding('AAA')]),
             watch: { unavailable: false, total: 1, items: [watch('AAPL')] },
             alerts: [rule('1')],
-            thesis: ['AAA'],
+            thesis: [],
         });
         await renderHome();
         expect(await screen.findByText('Hecho: tienes 1 posición y 1 alerta.')).toBeInTheDocument();
@@ -417,7 +418,7 @@ describe('PersonalizedOverview', () => {
             portfolio: summary([holding('AAA')]),
             watch: { unavailable: false, total: 1, items: [watch('AAPL')] },
             alerts: [rule('1')],
-            thesis: ['AAA'],
+            thesis: [],
         });
         await renderHome();
         const next = screen.getByText('Siguiente mejor acción').closest('div')!;
@@ -441,7 +442,7 @@ describe('PersonalizedOverview', () => {
         expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBe('1');
     });
 
-    it('cartera con coste: G/P, desglose, posiciones y enlace a lo que más se mueve', async () => {
+    it('cartera con coste: resumen sin desglose, posiciones y enlace a lo que más se mueve', async () => {
         setup({
             portfolio: summary([holding('ASTS', { gainPercent: -35 }), holding('META', { gainPercent: 10 })]),
             signals: {
@@ -450,7 +451,9 @@ describe('PersonalizedOverview', () => {
             },
         });
         await renderHome();
-        expect(screen.getByText('desglose 5000')).toBeInTheDocument();
+        expect(screen.getByText(/5\.000,00\s*€/)).toBeInTheDocument();
+        // Inicio es resumen: el desglose de Cartera no se repite aquí.
+        expect(screen.queryByText(/Posiciones \(bruto\)|Caja \(saldos positivos\)|Deuda de margen/)).not.toBeInTheDocument();
         // #8419 retiró la nota de pesos de Inicio; no reintroducir la microcopia.
         expect(screen.queryByText(/Pesos sobre el valor bruto/)).not.toBeInTheDocument();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
@@ -593,7 +596,7 @@ describe('PersonalizedOverview', () => {
         expect(portfolioRetry).toHaveClass('min-h-11', 'min-w-11', 'inline-flex');
         getPortfolioSummary.mockResolvedValue(summary([holding('ASTS')]));
         fireEvent.click(portfolioRetry);
-        await waitFor(() => expect(screen.getByText('desglose 5000')).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/5\.000,00\s*€/)).toBeInTheDocument());
         expect(getPortfolioSummary).toHaveBeenCalledTimes(2);
         expect(getUserAlerts).toHaveBeenCalledTimes(1);
         expect(getHomeWatchlistPreview).toHaveBeenCalledTimes(1);
@@ -605,7 +608,7 @@ describe('PersonalizedOverview', () => {
         unmount();
         setup({ portfolio: new Error('caída') });
         await renderHome();
-        expect(screen.getByText('desglose 5000')).toBeInTheDocument();
+        expect(screen.getByText(/5\.000,00\s*€/)).toBeInTheDocument();
         // La marca de caché vive en la tarjeta de cartera (la columna de
         // prioridad puede pintar la suya propia): se busca DENTRO de la tarjeta.
         expect(within(cardWithHeading('Tu cartera hoy')).getByText(/Guardado de/)).toBeInTheDocument();
@@ -614,7 +617,7 @@ describe('PersonalizedOverview', () => {
         const retrying = screen.getByRole('button', { name: 'Reintentando…' });
         expect(retrying).toBeDisabled();
         await waitFor(() => expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument());
-        expect(screen.getByText('desglose 5000')).toBeInTheDocument();
+        expect(screen.getByText(/5\.000,00\s*€/)).toBeInTheDocument();
         expect(getPortfolioSummary).toHaveBeenCalledTimes(3);
     });
 
@@ -695,6 +698,19 @@ describe('PersonalizedOverview', () => {
             watch: { unavailable: false, total: 2, items: [watch('AAPL'), watch('MSFT')] },
             alerts: [rule('1')],
             thesis: ['AAA'],
+        });
+        await renderHome();
+        await waitFor(() => expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument());
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBe('1');
+    });
+
+    it('falso onboarding: cartera y watchlist sin tesis guardada retiran la tarjeta', async () => {
+        // Usuario dado de alta que nunca guardó una tesis: exigirle ese
+        // paso dejaba «Primeros pasos» fijo en su Inicio.
+        setup({
+            portfolio: summary([holding('AAA')]),
+            watch: { unavailable: false, total: 2, items: [watch('AAPL'), watch('MSFT')] },
+            thesis: [],
         });
         await renderHome();
         await waitFor(() => expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument());
