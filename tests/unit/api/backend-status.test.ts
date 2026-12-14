@@ -8,7 +8,7 @@ vi.hoisted(() => {
 });
 
 import { GET } from '@/app/api/backend-status/route';
-import { getBackendStatus } from '@/lib/system/backend-status-probe';
+import { getBackendStatus, getServiceStatus } from '@/lib/system/backend-status-probe';
 import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
 
 const fetchMock = vi.fn();
@@ -22,137 +22,235 @@ beforeEach(() => {
 const upstream = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// A13 H2: /api/backend-status solo decía ok/down, sin versión ni motivo: desde
-// fuera no se podía confirmar qué despliegue estaba vivo ni distinguir caído
-// de degradado. Ahora propaga la version del /api/health del backend y el
-// motivo cuando el estado no es ok.
-describe('/api/backend-status: version y motivo', () => {
-    it('backend ok: {status: ok, version} y llama a /api/health del backend', async () => {
-        fetchMock.mockResolvedValueOnce(
-            upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [] }),
-        );
+const ALL_CHECKS_OK = {
+    database: 'ok',
+    redis: 'ok',
+    qdrant: 'ok',
+    object_storage: 'ok',
+    pool: 'ok',
+    queues: 'ok',
+    embeddings: 'ok',
+    llm: 'ok',
+};
+
+const ALL_COMPONENTS_OK = {
+    web: 'ok',
+    engine: 'ok',
+    database: 'ok',
+    schema: 'ok',
+    scheduler: 'unknown',
+    redis: 'ok',
+    search: 'ok',
+    storage: 'ok',
+    pool: 'ok',
+    queues: 'ok',
+    embeddings: 'ok',
+    llm: 'ok',
+};
+
+/** La sonda cruza health + readiness en paralelo: dos fetch por ventana. */
+function mockProbe(health: Response | Error, readiness: Response | Error) {
+    for (const result of [health, readiness]) {
+        if (result instanceof Error) fetchMock.mockRejectedValueOnce(result);
+        else fetchMock.mockResolvedValueOnce(result);
+    }
+}
+
+const healthOk = (extra: Record<string, unknown> = {}) =>
+    upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [], ...extra });
+const readinessOk = (checks: Record<string, string> = ALL_CHECKS_OK, status = 200) =>
+    upstream(status, { status: status === 200 && Object.values(checks).every((v) => v === 'ok') ? 'ready' : 'degraded', checks });
+
+// Estado por componente (2026-12-14): /estado decía «Operativo» con el
+// backend devolviendo 502 en rutas reales porque solo miraba health
+// (SELECT 1 + esquema). Ahora health + readiness deciden juntos y el
+// cuerpo lleva el estado de cada componente.
+describe('/api/backend-status: estado por componente', () => {
+    it('todo ok: {status: ok, version, components todos ok} y sondea health+readiness', async () => {
+        mockProbe(healthOk(), readinessOk());
         const res = await GET();
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ status: 'ok', components: { web: 'ok', engine: 'ok', database: 'ok', schema: 'ok', scheduler: 'unknown' }, version: 'main-22db97ba' });
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(await res.json()).toEqual({
+            status: 'ok',
+            version: 'main-22db97ba',
+            components: ALL_COMPONENTS_OK,
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(String(fetchMock.mock.calls[0][0])).toBe('http://backend:8000/api/health');
+        expect(String(fetchMock.mock.calls[1][0])).toBe('http://backend:8000/health/ready');
         expect(res.headers.get('Cache-Control')).toBe('no-store');
     });
 
-    it('propaga el techo por consulta efectivo si es un entero plausible (A15)', async () => {
-        fetchMock.mockResolvedValueOnce(
-            upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [], statement_timeout_ms: 60000 }),
-        );
+    it('health ok pero Redis caído en readiness: degraded, no operativo', async () => {
+        mockProbe(healthOk(), readinessOk({ ...ALL_CHECKS_OK, redis: 'error:ConnectionError' }));
         const res = await GET();
-        expect(await res.json()).toEqual({ status: 'ok', components: { web: 'ok', engine: 'ok', database: 'ok', schema: 'ok', scheduler: 'unknown' }, version: 'main-22db97ba', statement_timeout_ms: 60000 });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('redis');
+        expect(body.components).toEqual({ ...ALL_COMPONENTS_OK, redis: 'degraded' });
+    });
+
+    it('health ok pero readiness inalcanzable: degraded (no saber no es operativo)', async () => {
+        mockProbe(healthOk(), new Error('ECONNREFUSED'));
+        const res = await GET();
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('readiness');
+        expect(body.components.engine).toBe('ok');
+        expect(body.components.database).toBe('ok');
+        expect(body.components.redis).toBe('unknown');
+    });
+
+    it('readiness 503 (dependencia dura, LLM): down con HTTP 503', async () => {
+        mockProbe(healthOk(), readinessOk({ ...ALL_CHECKS_OK, llm: 'error:ConfigError' }, 503));
+        const res = await GET();
+        expect(res.status).toBe(503);
+        const body = await res.json();
+        expect(body.status).toBe('down');
+        expect(body.reason).toBe('llm');
+        expect(body.components.llm).toBe('degraded');
+    });
+
+    it('un check que falta en readiness cuenta como no-ok', async () => {
+        const { queues: _omitido, ...sinQueues } = ALL_CHECKS_OK;
+        mockProbe(healthOk(), readinessOk(sinQueues));
+        const body = await (await GET()).json();
+        expect(body.status).toBe('degraded');
+        expect(body.components.queues).toBe('degraded');
+    });
+
+    it('backend 502 (proxy sin contenedor): down y componentes internos unknown, no fingidos', async () => {
+        mockProbe(upstream(502, { detail: 'Bad Gateway' }), upstream(502, {}));
+        const res = await GET();
+        expect(res.status).toBe(503);
+        expect(await res.json()).toEqual({
+            status: 'down',
+            reason: 'unreachable',
+            components: {
+                web: 'ok',
+                engine: 'down',
+                database: 'unknown',
+                schema: 'unknown',
+                scheduler: 'unknown',
+                redis: 'unknown',
+                search: 'unknown',
+                storage: 'unknown',
+                pool: 'unknown',
+                queues: 'unknown',
+                embeddings: 'unknown',
+                llm: 'unknown',
+            },
+        });
+    });
+
+    it('propaga el techo por consulta efectivo si es un entero plausible (A15)', async () => {
+        mockProbe(healthOk({ statement_timeout_ms: 60000 }), readinessOk());
+        const body = await (await GET()).json();
+        expect(body.statement_timeout_ms).toBe(60000);
     });
 
     it('techo por consulta no entero o fuera de rango: no se propaga', async () => {
-        fetchMock.mockResolvedValueOnce(
-            upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [], statement_timeout_ms: '60000; DROP' }),
-        );
-        const res = await GET();
-        expect(await res.json()).toEqual({ status: 'ok', components: { web: 'ok', engine: 'ok', database: 'ok', schema: 'ok', scheduler: 'unknown' }, version: 'main-22db97ba' });
+        mockProbe(healthOk({ statement_timeout_ms: '60000; DROP' }), readinessOk());
+        const body = await (await GET()).json();
+        expect(body).not.toHaveProperty('statement_timeout_ms');
     });
 
-    it('backend ok sin version: {status: ok} sin campo version', async () => {
-        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ok', database: 'ok', schema: [] }));
-        const res = await GET();
-        expect(await res.json()).toEqual({ status: 'ok', components: { web: 'ok', engine: 'ok', database: 'ok', schema: 'ok', scheduler: 'unknown' } });
+    it('backend ok sin version: sin campo version', async () => {
+        mockProbe(upstream(200, { status: 'ok', database: 'ok', schema: [] }), readinessOk());
+        const body = await (await GET()).json();
+        expect(body.status).toBe('ok');
+        expect(body).not.toHaveProperty('version');
     });
 
-    it('backend degradado por BD: {status: degraded, version, reason: database}', async () => {
-        fetchMock.mockResolvedValueOnce(
+    it('backend degradado por BD: degraded, reason database, componente database degradado', async () => {
+        mockProbe(
             upstream(200, { status: 'degraded', database: 'error:OperationalError', version: 'main-22db97ba', schema: [] }),
+            readinessOk({ ...ALL_CHECKS_OK, database: 'error:OperationalError' }),
         );
-        const res = await GET();
-        expect(await res.json()).toEqual({ status: 'degraded', components: { web: 'ok', engine: 'ok', database: 'down', schema: 'ok', scheduler: 'unknown' }, version: 'main-22db97ba', reason: 'database' });
+        const body = await (await GET()).json();
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('database');
+        expect(body.components.database).toBe('degraded');
+        expect(body.components.engine).toBe('degraded');
     });
 
     it('backend degradado por esquema: reason schema', async () => {
-        fetchMock.mockResolvedValueOnce(
+        mockProbe(
             upstream(200, { status: 'degraded', database: 'ok', version: 'main-22db97ba', schema: [{ error: 'MigrationError' }] }),
+            readinessOk(),
         );
-        const res = await GET();
-        expect(await res.json()).toEqual({ status: 'degraded', components: { web: 'ok', engine: 'ok', database: 'ok', schema: 'degraded', scheduler: 'unknown' }, version: 'main-22db97ba', reason: 'schema' });
-    });
-
-    it('backend degradado sin detalle: reason degraded', async () => {
-        fetchMock.mockResolvedValueOnce(
-            upstream(200, { status: 'degraded', database: 'ok', version: 'main-22db97ba', schema: [] }),
-        );
-        const res = await GET();
-        expect(await res.json()).toEqual({ status: 'degraded', components: { web: 'ok', engine: 'ok', database: 'ok', schema: 'ok', scheduler: 'unknown' }, version: 'main-22db97ba', reason: 'degraded' });
-    });
-
-    it('backend sin red: {status: down, reason: unreachable}', async () => {
-        fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-        const res = await GET();
-        expect(res.status).toBe(503);
-        expect(await res.json()).toEqual({ status: 'down', components: { web: 'ok', engine: 'down', database: 'unknown', schema: 'unknown', scheduler: 'unknown' }, reason: 'unreachable' });
-    });
-
-    it('backend con HTTP 500: 503 {status: down, reason: unreachable}', async () => {
-        fetchMock.mockResolvedValueOnce(upstream(500, { detail: 'boom' }));
-        const res = await GET();
-        expect(res.status).toBe(503);
-        expect(await res.json()).toEqual({ status: 'down', components: { web: 'ok', engine: 'down', database: 'unknown', schema: 'unknown', scheduler: 'unknown' }, reason: 'unreachable' });
+        const body = await (await GET()).json();
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('schema');
     });
 
     it('tareas programadas paradas conocidas: degradado, nunca operativo', async () => {
-        fetchMock.mockResolvedValueOnce(
-            upstream(200, { status: 'ok', database: 'ok', schema: [], scheduler: { enabled: true, running: false } }),
+        mockProbe(
+            healthOk({ scheduler: { enabled: true, running: false } }),
+            readinessOk(),
         );
-        const res = await GET();
-        const body = await res.json();
+        const body = await (await GET()).json();
         expect(body.status).toBe('degraded');
         expect(body.reason).toBe('scheduler');
         expect(body.components.scheduler).toBe('down');
     });
 
-    it('scheduler externo no observable (running null): unknown, no operativo inventado', async () => {
-        fetchMock.mockResolvedValueOnce(
-            upstream(200, { status: 'ok', database: 'ok', schema: [], scheduler: { enabled: false, running: null, external: true } }),
+    it('scheduler externo no observable: unknown en la lista, sin degradar el agregado', async () => {
+        mockProbe(
+            healthOk({ scheduler: { enabled: false, running: null, external: true } }),
+            readinessOk(),
         );
-        const res = await GET();
-        const body = await res.json();
+        const body = await (await GET()).json();
         expect(body.status).toBe('ok');
         expect(body.components.scheduler).toBe('unknown');
     });
 
-    it('lista blanca de version: una cadena ajena al formato no se propaga', async () => {
-        fetchMock.mockResolvedValueOnce(
-            upstream(200, { status: 'ok', database: 'ok', version: 'http://backend:8000/interno', schema: [] }),
-        );
+    it('backend sin red: down, reason unreachable', async () => {
+        mockProbe(new Error('ECONNREFUSED'), new Error('ECONNREFUSED'));
         const res = await GET();
-        expect(await res.json()).toEqual({ status: 'ok', components: { web: 'ok', engine: 'ok', database: 'ok', schema: 'ok', scheduler: 'unknown' } });
+        expect(res.status).toBe(503);
+        expect((await res.json()).status).toBe('down');
+    });
+
+    it('lista blanca de version: una cadena ajena al formato no se propaga', async () => {
+        mockProbe(
+            upstream(200, { status: 'ok', database: 'ok', version: 'http://backend:8000/interno', schema: [] }),
+            readinessOk(),
+        );
+        const body = await (await GET()).json();
+        expect(body).not.toHaveProperty('version');
     });
 });
 
-// r33: /estado espera la misma sonda en el servidor para pintar el estado
-// real en el HTML inicial (antes solo «Comprobando…» hasta montar el
-// cliente). getBackendStatus nunca rechaza: caído es 'down', no excepción.
-describe('getBackendStatus: estado en lenguaje llano para SSR de /estado', () => {
-    it('backend ok -> ok', async () => {
-        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ok', database: 'ok', schema: [] }));
-        await expect(getBackendStatus()).resolves.toBe('ok');
+// r33 + componentes: /estado espera la misma sonda en el servidor para
+// pintar agregado y componentes en el HTML inicial.
+describe('getServiceStatus/getBackendStatus: SSR de /estado', () => {
+    it('todo ok -> ok con componentes', async () => {
+        mockProbe(healthOk(), readinessOk());
+        await expect(getServiceStatus()).resolves.toEqual({
+            status: 'ok',
+            components: ALL_COMPONENTS_OK,
+        });
     });
 
-    it('backend degradado -> degraded', async () => {
-        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'degraded', database: 'error:X', schema: [] }));
-        await expect(getBackendStatus()).resolves.toBe('degraded');
+    it('health ok con un componente caído -> degraded, nunca ok', async () => {
+        mockProbe(healthOk(), readinessOk({ ...ALL_CHECKS_OK, qdrant: 'error:Timeout' }));
+        const result = await getServiceStatus();
+        expect(result.status).toBe('degraded');
+        expect(result.components.search).toBe('degraded');
     });
 
     it('backend sin red -> down, sin rechazar', async () => {
-        fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+        mockProbe(new Error('ECONNREFUSED'), new Error('ECONNREFUSED'));
         await expect(getBackendStatus()).resolves.toBe('down');
     });
 
-    it('comparte la caché de 5 s con /api/backend-status: una sola sonda', async () => {
-        fetchMock.mockResolvedValue(upstream(200, { status: 'ok', database: 'ok', schema: [] }));
+    it('comparte la caché de 5 s con /api/backend-status: una sola sonda (2 fetch)', async () => {
+        mockProbe(healthOk(), readinessOk());
         await expect(getBackendStatus()).resolves.toBe('ok');
         const res = await GET();
         expect(res.status).toBe(200);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });
