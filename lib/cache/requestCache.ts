@@ -1,7 +1,19 @@
 /**
  * Request deduplication and in-memory caching layer
  * Prevents duplicate API calls and improves app fluidity
+ *
+ * P5 (seguridad/rendimiento): la caché está ACOTADA (LRU). Las claves
+ * incluyen usuario y símbolo (`portfolio:<userId>:positions`,
+ * `finnhub:profile:<symbol>`), así que sin tope el Map crecía con cada
+ * usuario/ticker nuevo hasta que `clearExpired` pasaba — y una entrada
+ * con ventana stale se retiene hasta su `retainUntil` aunque caduque.
+ * Es el mismo patrón que ya acotan la caché negativa, la de logos y la
+ * de quotes (500); aquí 1.000 porque es la caché general (paneles,
+ * clasificación, posiciones) y expulsar de más reintroduciría las
+ * cargas que el SWR/precálculo evitan. El tope convierte un crecimiento
+ * sin límite en memoria del proceso en expulsión del menos reciente.
  */
+export const REQUEST_CACHE_MAX_ENTRIES = 1000;
 
 interface CacheEntry<T> {
     data: T;
@@ -40,6 +52,38 @@ export interface RequestCacheOptions<T> {
 export class RequestCache {
     private cache = new Map<string, CacheEntry<unknown>>();
     private pendingRequests = new Map<string, Promise<unknown>>();
+    private readonly maxEntries: number;
+
+    constructor(maxEntries: number = REQUEST_CACHE_MAX_ENTRIES) {
+        // Un tope inválido (0, negativo, NaN) no debe desactivar la
+        // caché ni dejarla sin límite: se cae al defecto acotado.
+        this.maxEntries = Number.isFinite(maxEntries) && maxEntries > 0
+            ? Math.floor(maxEntries)
+            : REQUEST_CACHE_MAX_ENTRIES;
+    }
+
+    /** Entradas retenidas ahora mismo (observabilidad y tests del tope). */
+    get size(): number {
+        return this.cache.size;
+    }
+
+    /** Marca la clave como la más reciente (orden LRU del Map). */
+    private touch(key: string, entry: CacheEntry<unknown>): void {
+        this.cache.delete(key);
+        this.cache.set(key, entry);
+    }
+
+    private store(key: string, entry: CacheEntry<unknown>): void {
+        this.touch(key, entry);
+        while (this.cache.size > this.maxEntries) {
+            const oldest = this.cache.keys().next().value;
+            if (oldest === undefined) break;
+            // Expulsar una entrada con refresco en vuelo es seguro: al
+            // llegar, `launch` la reinsertará (y volverá a acotar) solo
+            // si su promesa sigue vigente en pendingRequests.
+            this.cache.delete(oldest);
+        }
+    }
 
     private launch<T>(
         key: string,
@@ -61,7 +105,7 @@ export class RequestCache {
                         // se pidió: una carga de 10 s no debe nacer con el
                         // TTL ya comido en 10 s.
                         const arrivedAt = Date.now();
-                        this.cache.set(key, {
+                        this.store(key, {
                             data,
                             timestamp: arrivedAt,
                             retainUntil: arrivedAt + (ttlSeconds + (opts.staleSeconds ?? 0)) * 1000,
@@ -107,6 +151,7 @@ export class RequestCache {
                     // rompe nada: queda la entrada vigente hasta caducar.
                     void this.launch(key, fetcher, ttlSeconds, opts).catch(() => undefined);
                 }
+                this.touch(key, cached as CacheEntry<unknown>);
                 return cached.data;
             }
             if (opts.staleSeconds && now < cached.retainUntil) {
@@ -117,6 +162,7 @@ export class RequestCache {
                 if (!this.pendingRequests.has(key)) {
                     void this.launch(key, fetcher, ttlSeconds, opts).catch(() => undefined);
                 }
+                this.touch(key, cached as CacheEntry<unknown>);
                 return cached.data;
             }
         }
