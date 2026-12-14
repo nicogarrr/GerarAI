@@ -34,6 +34,10 @@ const MAX_FOLLOWED = 50;
 // pantalla; el aviso queda visible en una linea.
 const COLLAPSED_ROW = 'mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2';
 
+// Siguiente accion de un estado vacio: chip con borde, a todo el ancho en
+// movil cuando va en rejilla; nunca un enlace de texto flotando junto al aviso.
+const ACTION_CHIP = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200';
+
 const levelKey = (level: string) => level === 'referente'
   ? 'research.community.levelReferente' as const
   : level === 'activo'
@@ -152,11 +156,12 @@ export default async function CommunityHubPage() {
   };
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 sm:gap-6">
+      {/* Descripcion tras la (i) del titulo: en linea era un parrafo que
+          empujaba el buscador de foros fuera de la primera pantalla movil. */}
       <PageHeader
         title={t('nav.items.comunidad')}
         description={t('research.forum.hubDescription')}
-        descriptionMode="inline"
       />
 
       {/* Índice del hub: Inversores, Cartas y Aprender, los hijos de
@@ -302,6 +307,28 @@ export default async function CommunityHubPage() {
           <p className="mt-1 text-sm leading-6 text-gray-400">
             {t('research.forum.hubQuietHint')}
           </p>
+          {/* Siguiente accion concreta, no solo el aviso de pueblo vacio:
+              sin username no se puede publicar; con el, abrir el primer
+              debate desde una seguida o descubrir una empresa. */}
+          <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
+            {!publicUsername && (
+              <Link className={ACTION_CHIP} href="/settings/perfil" prefetch={false}>
+                {t('research.forum.chooseUsername')}
+              </Link>
+            )}
+            {tickers.length > 0 ? (
+              <Link className={ACTION_CHIP} href="/watchlist" prefetch={false}>
+                {t('research.forum.hubWatchlistLink')}
+              </Link>
+            ) : (
+              <Link className={ACTION_CHIP} href="/screener" prefetch={false}>
+                {t('nav.screener')}
+              </Link>
+            )}
+            <Link className={ACTION_CHIP} href="/discover" prefetch={false}>
+              {t('nav.items.discover')}
+            </Link>
+          </div>
         </section>
       )}
 
@@ -337,11 +364,7 @@ export default async function CommunityHubPage() {
             <p className="min-w-0 flex-1 text-sm text-gray-400">
               {t('research.forum.hubWatchlistEmpty')}
             </p>
-            <Link
-              className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-              href="/screener"
-              prefetch={false}
-            >
+            <Link className={`${ACTION_CHIP} shrink-0`} href="/screener" prefetch={false}>
               {t('nav.screener')}
             </Link>
           </div>
@@ -437,11 +460,7 @@ export default async function CommunityHubPage() {
           <p className="min-w-0 flex-1 text-sm text-gray-400">
             {t('research.forum.hubAlertsSummary', { count: activeAlerts })}
           </p>
-          <Link
-            className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-            href="/alerts"
-            prefetch={false}
-          >
+          <Link className={`${ACTION_CHIP} shrink-0`} href="/alerts" prefetch={false}>
             {t('research.forum.hubAlertsLink')}
           </Link>
         </section>
