@@ -107,7 +107,8 @@ def test_consolidates_same_ticker_across_brokers_and_net_worth(db):
     # (2000): AAA pesa 1000/1500.
     assert wealth["concentration"]["top_1_weight_pct"] == pytest.approx(1000 / 1500 * 100)
     assert wealth["concentration"]["top_5_weight_pct"] == pytest.approx(100.0)
-    assert wealth["liquidity_pct"] == pytest.approx(25.0)
+    # Liquidez sobre activos brutos (1500 + 500), no sobre el neto.
+    assert wealth["liquidity_pct"] == pytest.approx(500 / 2000 * 100)
 
 
 def test_concentration_with_margin_debt_stays_in_range(db):
@@ -120,7 +121,8 @@ def test_concentration_with_margin_debt_stays_in_range(db):
         _position(db, main, company, qty="10", value=str(value), cost="10", source="ibkr")
     db.add_all([
         CashBalance(currency="EUR", balance=Decimal("60"),
-                    settled_cash=Decimal("60"), source="ibkr", as_of=date.today()),
+                    settled_cash=Decimal("60"), source="ibkr",
+                    as_of=date.today() - timedelta(days=14)),
         CashBalance(currency="EUR", balance=Decimal("-1100"),
                     settled_cash=Decimal("-1100"), source="ibkr", as_of=date.today()),
     ])
@@ -132,7 +134,18 @@ def test_concentration_with_margin_debt_stays_in_range(db):
     assert concentration["top_5_weight_pct"] == pytest.approx(1530 / 1670 * 100)
     assert concentration["top_5_weight_pct"] <= 100
     assert 1 <= concentration["effective_positions"] <= 7
-    assert wealth["liquidity_pct"] == pytest.approx(60 / 630 * 100)
+    # Liquidez sobre activos brutos (1670 + 60): sobre el neto (630)
+    # inflaba el porcentaje y con más deuda pasaba del 100 %.
+    assert wealth["liquidity_pct"] == pytest.approx(60 / 1730 * 100)
+    assert 0 <= wealth["liquidity_pct"] <= 100
+    assert wealth["weight_basis"]["liquidity_pct"] == "activos_brutos"
+    assert wealth["weight_basis"]["by_sector"] == "patrimonio_neto"
+    # Caja de hace 14 días mezclada con posiciones de hoy: se declara.
+    assert wealth["cash_as_of_oldest"] == (
+        date.today() - timedelta(days=14)
+    ).isoformat()
+    assert wealth["positions_as_of_oldest"] == date.today().isoformat()
+    assert "no es una foto de hoy" in wealth["note"]
 
 
 def test_excluded_position_makes_total_partial_not_zero(db):
