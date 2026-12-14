@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services import portfolio_intelligence_service as module
+from app.services.benchmark_catalog import parse_benchmark_spec
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 
 
@@ -89,7 +90,7 @@ def test_correlaciones_identicas_a_la_formula_y_simetricas():
             assert observations[a][b] == len(returns[i].keys() & returns[j].keys())
 
 
-def test_beta_calcula_la_media_de_la_cartera_una_vez(monkeypatch, contador_de_medias):
+def test_beta_calcula_la_media_de_la_cartera_una_vez(contador_de_medias):
     cartera = _serie(1, 1250)
     mercado = _serie(2, 1250)
     prices = []
@@ -99,12 +100,13 @@ def test_beta_calcula_la_media_de_la_cartera_una_vez(monkeypatch, contador_de_me
     for d in dias:
         nivel *= 1 + mercado[d]
         prices.append(SimpleNamespace(date=d, adj_close=nivel))
-    monkeypatch.setattr(module, "_benchmark_prices", lambda db, cutoff: prices)
-    beta, meta = PortfolioIntelligenceService._beta(None, cartera, date(2020, 1, 1))  # type: ignore[arg-type]
+    market_returns = PortfolioIntelligenceService._returns(prices)
+    spec = parse_benchmark_spec(None)
+    beta, meta = PortfolioIntelligenceService._beta(cartera, spec, market_returns)
+    assert meta["benchmark"] == spec.display_symbol
     assert meta["status"] == "calculated"
     assert contador_de_medias["n"] == 2
     # Valor exacto con la formula de covarianza/varianza de siempre.
-    market_returns = PortfolioIntelligenceService._returns(prices)
     fechas = sorted(cartera.keys() & market_returns.keys())
     p = [cartera[d] for d in fechas]
     m = [market_returns[d] for d in fechas]

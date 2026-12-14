@@ -396,6 +396,22 @@ def _centre(values: np.ndarray) -> float:
     return math.fsum(values.tolist()) / len(values)
 
 
+def _company_lots(rows: list[tuple[Position, Company]]) -> dict[int, tuple[Company, list[Position]]]:
+    groups: dict[int, tuple[Company, list[Position]]] = {}
+    for position, company in rows:
+        groups.setdefault(company.id, (company, []))[1].append(position)
+    return groups
+
+
+def _complete_total(values: Iterable[Decimal | None]) -> float | None:
+    total = Decimal(0)
+    for value in values:
+        if value is None:
+            return None
+        total += value
+    return float(total)
+
+
 class PortfolioIntelligenceService:
     def build(self, db: Session, *, years: int = 5, benchmark: str | None = None) -> dict[str, Any]:
         # Referencia elegida por el usuario (preset o combinación a medida);
@@ -433,13 +449,18 @@ class PortfolioIntelligenceService:
                 continue
             base_values[position.id] = float(value_base)
         total_value = sum(base_values.values())
+        # Una empresa puede estar en varias cuentas. El riesgo se mide por
+        # empresa, aunque la cobertura y las exposiciones conservan cada lote.
+        company_values: dict[int, float] = defaultdict(float)
+        for position, company in rows:
+            if position.id in base_values:
+                company_values[company.id] += base_values[position.id]
         weights = {
-            company.id: (base_values[position.id] / total_value if total_value > 0 else 0)
-            for position, company in rows
-            if position.id in base_values
+            company_id: value / total_value if total_value > 0 else 0
+            for company_id, value in company_values.items()
         }
         price_series: dict[int, list[Any]] = {company.id: [] for _, company in rows}
-        held_ids = [company.id for _, company in rows]
+        held_ids = list(price_series)
         # Cierres leidos UNA vez por peticion: la reconstruccion diaria pide
         # sus cierres (empresas con operaciones desde la primera operacion)
         # y se leen de una vez junto con los de la ventana de las series;
@@ -592,22 +613,22 @@ class PortfolioIntelligenceService:
         correlations, correlation_observations = self._correlations(returns, rows)
         benchmark_returns, missing_components = _benchmark_returns(db, cutoff, benchmark_spec)
         beta, beta_trace = self._beta(portfolio_returns, benchmark_spec, benchmark_returns)
-        benchmark = self._benchmark_comparison(
+        comparison = self._benchmark_comparison(
             portfolio_returns, benchmark_spec, benchmark_returns, missing_components
         )
         exposures = self._exposures(rows, total_value, base_values)
         attribution = self._attribution(db, rows, weights, price_series, cutoff)
         ledger_contribution = self._ledger_contribution(db, rows, cutoff)
         accounting = self._accounting_attribution(db, rows, cutoff, base_currency)
-        complete_price_series = sum(len(series) >= 2 for series in price_series.values())
+        complete_price_series = sum(len(price_series[company.id]) >= 2 for _, company in rows)
         today_ = local_today()
-        horizon_coverages = {
-            company.id: self._horizon_coverage(price_series.get(company.id, []), cutoff, today_)
+        horizon_coverages = [
+            self._horizon_coverage(price_series.get(company.id, []), cutoff, today_)
             for _, company in rows
-        }
-        positions_with_full_horizon = sum(1 for _, full in horizon_coverages.values() if full)
+        ]
+        positions_with_full_horizon = sum(1 for _, full in horizon_coverages if full)
         mean_horizon_coverage = (
-            round(100 * fmean(share for share, _ in horizon_coverages.values()), 1) if rows else 100.0
+            round(100 * fmean(share for share, _ in horizon_coverages), 1) if rows else 100.0
         )
         weights_by_ticker = {
             company.ticker: weights[company.id] for _, company in rows if company.id in weights
@@ -700,7 +721,7 @@ class PortfolioIntelligenceService:
             "attribution": attribution,
             "ledger_contribution": ledger_contribution,
             "accounting_attribution": accounting,
-            "benchmark": benchmark,
+            "benchmark": comparison,
             "coverage": {
                 "positions": len(rows),
                 "positions_with_price_history": complete_price_series,
@@ -751,10 +772,10 @@ class PortfolioIntelligenceService:
                 )
                 + (
                     [
-                        f"Benchmark annualized return and alpha not shown: only {benchmark['observations']} overlapping daily observation(s) (minimum {MIN_ANNUALIZATION_SESSIONS}); benchmark TWR and tracking error are unaffected."
+                        f"Benchmark annualized return and alpha not shown: only {comparison['observations']} overlapping daily observation(s) (minimum {MIN_ANNUALIZATION_SESSIONS}); benchmark TWR and tracking error are unaffected."
                     ]
-                    if benchmark.get("status") == "calculated"
-                    and benchmark["observations"] < MIN_ANNUALIZATION_SESSIONS
+                    if comparison.get("status") == "calculated"
+                    and comparison["observations"] < MIN_ANNUALIZATION_SESSIONS
                     else []
                 )
                 + (
@@ -1410,11 +1431,12 @@ class PortfolioIntelligenceService:
         """
         fx = PortfolioFXService()
         base = fx.base_currency(db)
-        company_ids = [company.id for _, company in rows]
+        groups = _company_lots(rows)
+        company_ids = list(groups)
         empty = {
             "positions": [],
             "total_pnl": None,
-            "coverage": {"positions": len(rows), "with_contribution": 0, "reasons": {}},
+            "coverage": {"positions": len(groups), "with_contribution": 0, "reasons": {}},
             "methodology": "ledger_reconstruction_v1",
         }
         if not company_ids:
@@ -1445,7 +1467,9 @@ class PortfolioIntelligenceService:
         reasons: dict[str, int] = defaultdict(int)
         total_pnl = 0.0
         with_contribution = 0
-        for position, company in rows:
+        for company, group in groups.values():
+            position = group[0]
+            end_value = _complete_total(position_base_value(lot, base) for lot in group)
             ledger = by_company.get(company.id, [])
             # Reconciliación: los legs buy/sell deben reconstruir la cantidad
             # actual. Sin legs (solo dividendos) o con ledger parcial (compra
@@ -1454,9 +1478,11 @@ class PortfolioIntelligenceService:
             # de la posición como ganancia inventada. Nulo honesto.
             buy_legs = sum(float(t.quantity) for t in ledger if t.action == "buy")
             sell_legs = sum(float(t.quantity) for t in ledger if t.action == "sell")
-            current_qty = float(position.quantity)
+            current_qty = sum(float(lot.quantity) for lot in group)
             reconciliation: str | None = None
-            if buy_legs == 0 and sell_legs == 0:
+            if any(lot.currency != position.currency for lot in group):
+                reconciliation = "missing_fx"
+            elif buy_legs == 0 and sell_legs == 0:
                 reconciliation = "missing_ledger"
             elif abs((buy_legs - sell_legs) - current_qty) > max(1e-6, abs(current_qty) * 1e-6):
                 reconciliation = "incomplete_ledger"
@@ -1466,12 +1492,7 @@ class PortfolioIntelligenceService:
                     {
                         "ticker": company.ticker,
                         "contribution_pnl": None,
-                        "end_value": (
-                            float(canonical_end)
-                            if (canonical_end := position_base_value(position, base))
-                            is not None
-                            else None
-                        ),
+                        "end_value": end_value,
                         "start_value": None,
                         "net_invested": None,
                         "income": None,
@@ -1536,8 +1557,6 @@ class PortfolioIntelligenceService:
                 if start_price_row is not None
                 else None
             )
-            canonical_end = position_base_value(position, base)
-            end_value = float(canonical_end) if canonical_end is not None else None
             reason = None
             contribution = None
             if end_value is None:
@@ -1583,7 +1602,7 @@ class PortfolioIntelligenceService:
             "positions": positions_out,
             "total_pnl": total_pnl if with_contribution else None,
             "coverage": {
-                "positions": len(rows),
+                "positions": len(groups),
                 "with_contribution": with_contribution,
                 "reasons": dict(reasons),
             },
@@ -1613,10 +1632,11 @@ class PortfolioIntelligenceService:
         if not isinstance(portfolio_returns, dict):
             # Firma histórica (db, retornos, cutoff) de los tests existentes:
             # se traduce a la nueva sin cambiar su semántica (S&P 500).
-            legacy_db, legacy_returns, legacy_cutoff = portfolio_returns, spec, benchmark_returns
-            portfolio_returns = legacy_returns  # type: ignore[assignment]
+            if not isinstance(spec, dict) or not isinstance(benchmark_returns, date):
+                raise TypeError("Se requieren los retornos de cartera y la fecha de corte")
+            db, cutoff = portfolio_returns, benchmark_returns
+            portfolio_returns = spec
             spec, benchmark_returns, missing_components = None, None, None
-            db, cutoff = legacy_db, legacy_cutoff  # type: ignore[assignment]
         resolved_spec = spec if isinstance(spec, BenchmarkSpec) else parse_benchmark_spec(None)
         resolved_returns = benchmark_returns if isinstance(benchmark_returns, dict) else None
         if resolved_returns is None and missing_components is None and db is not None and cutoff is not None:
@@ -1703,7 +1723,7 @@ class PortfolioIntelligenceService:
         transactions = list(
             db.scalars(select(Transaction).order_by(Transaction.trade_date, Transaction.id)).all()
         )
-        positions_by_company = {company.id: (position, company) for position, company in rows}
+        positions_by_company = _company_lots(rows)
         company_ids = {t.company_id for t in transactions if t.company_id is not None} | set(
             positions_by_company
         )
@@ -1795,7 +1815,8 @@ class PortfolioIntelligenceService:
             if company is None:
                 continue
             position_row = positions_by_company.get(company_id)
-            position = position_row[0] if position_row else None
+            group = position_row[1] if position_row else []
+            position = group[0] if group else None
             ledger = by_company.get(company_id, [])
             currency = (
                 position.currency
@@ -1809,13 +1830,15 @@ class PortfolioIntelligenceService:
                 float(t.quantity) for t in ledger if (t.action or "").lower() in SELL_ACTIONS
             )
             ledger_qty = buy_qty - sell_qty
-            current_qty = float(position.quantity) if position is not None else 0.0
+            current_qty = sum(float(lot.quantity) for lot in group)
             # Reconciliación como en _ledger_contribution: sin legs o con
             # ledger parcial, el P&L de precio sería el valor entero de la
             # posición disfrazado de ganancia. Nulo honesto.
             complete = True
             reason: str | None = None
-            if not ledger and current_qty != 0:
+            if any(lot.currency != currency for lot in group):
+                complete, reason = False, "missing_fx"
+            elif not ledger and current_qty != 0:
                 complete, reason = False, "missing_ledger"
             elif abs(ledger_qty - current_qty) > max(1e-6, abs(current_qty) * 1e-6):
                 complete, reason = False, "incomplete_ledger"
@@ -1867,24 +1890,18 @@ class PortfolioIntelligenceService:
                     )
                 )
             prior = prior_close.get(company_id)
-            end_native = (
-                float(position.market_value_native)
-                if position is not None and position.market_value_native is not None
-                else (
-                    float(position.market_value)
-                    if position is not None and position.market_value is not None
-                    else None
-                )
-            )
-            canonical_end = (
-                position_base_value(position, base_currency)
-                if position is not None
-                else None
-            )
-            end_base = float(canonical_end) if canonical_end is not None else None
+            end_native = _complete_total(
+                lot.market_value_native if lot.market_value_native is not None else lot.market_value
+                for lot in group
+            ) if group and all(lot.currency == currency for lot in group) else None
+            end_base = _complete_total(
+                position_base_value(lot, base_currency) for lot in group
+            ) if group else None
             fx_end = rate(currency, today)
-            if fx_end is None and position is not None and position.fx_rate is not None:
-                fx_end = float(position.fx_rate)
+            if fx_end is None and group:
+                rates = {lot.fx_rate for lot in group}
+                if len(rates) == 1 and group[0].fx_rate is not None:
+                    fx_end = float(group[0].fx_rate)
             ledgers.append(
                 PositionLedger(
                     ticker=company.ticker,
@@ -2140,7 +2157,16 @@ class PortfolioIntelligenceService:
                     else:
                         # withholding_cost lleva signo: una devolucion resta.
                         all_taxes[entry.company_id] += float(withholding_cost(entry))
-        for position, company in rows:
+        # El ledger se suma por empresa. Aplicarlo una vez por lote duplicaba
+        # dividendos, gastos y el peso de la misma empresa.
+        for company, group in _company_lots(rows).values():
+            same_unit = len({(lot.currency or "").strip().upper() for lot in group}) == 1
+            bases = [lot.cost_basis_native for lot in group]
+            cost_basis = (
+                sum(float(base) for base in bases if base is not None)
+                if same_unit and all(base is not None and base > 0 for base in bases)
+                else None
+            )
             prices = price_series.get(company.id, [])
             # El ratio exige AMBOS extremos ajustados: con historica ajustada
             # al inicio y una fila spot (adj_close NULL) al final, dividir
@@ -2175,8 +2201,8 @@ class PortfolioIntelligenceService:
             )
             dividends = all_dividends.get(company.id, 0.0)
             dividend_return = (
-                dividends / float(position.cost_basis_native)
-                if dividends_known and position.cost_basis_native and position.cost_basis_native > 0
+                dividends / cost_basis
+                if dividends_known and cost_basis is not None
                 else None
             )
             # Comisiones conocidas solo con ledger de operaciones registrado;
@@ -2187,11 +2213,6 @@ class PortfolioIntelligenceService:
             )
             taxes_known = (
                 company.id not in ambiguous_taxes and company.id in companies_with_income_rows
-            )
-            cost_basis = (
-                float(position.cost_basis_native)
-                if position.cost_basis_native and position.cost_basis_native > 0
-                else None
             )
             fee_return = (
                 -all_fees.get(company.id, 0.0) / cost_basis
@@ -2205,7 +2226,11 @@ class PortfolioIntelligenceService:
             )
             period_start = prices[0].date if prices else cutoff
             period_end = prices[-1].date if prices else cutoff
-            fx_component = self._period_fx_return(fx_table, position, base_currency, period_start, period_end)
+            fx_returns = {
+                self._period_fx_return(fx_table, lot, base_currency, period_start, period_end)
+                for lot in group
+            }
+            fx_component = fx_returns.pop() if same_unit and len(fx_returns) == 1 else None
             # El residuo se queda en None cuando cualquier componente no esta
             # medido: restar un desconocido como 0 (crecimiento fundamental,
             # recompras) daba una cifra con apariencia de cierre que absorbia
