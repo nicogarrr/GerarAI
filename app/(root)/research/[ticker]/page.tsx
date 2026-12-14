@@ -2445,10 +2445,13 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       // a aviso inline con reintento (optionalSection), nunca a una
       // pestaña entera caída ni a un vacío fingido.
       await optionalSection('financieros', t('research.fichaSecFinancieros'), buildFinancialsContent),
-      await optionalSection('terminal', t('research.fichaSecTerminal'), buildTerminalSection),
-      await optionalSection('dilucion', t('research.fichaSecDilucion'), buildCapitalSection),
+      // Jerarquía de decisión: el modelo y sus supuestos (de donde sale el
+      // valor justo) van antes que la exploración del terminal y el detalle
+      // de dilución, que son consulta a un toque, no la decisión.
       await optionalSection('modelo', t('research.fichaSecModelo'), buildModelSection),
       await optionalSection('supuestos', t('research.fichaSecSupuestos'), buildSupuestosSection),
+      await optionalSection('dilucion', t('research.fichaSecDilucion'), buildCapitalSection),
+      await optionalSection('terminal', t('research.fichaSecTerminal'), buildTerminalSection),
     ];
   } else {
     sections = [
@@ -2458,10 +2461,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         today={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())}
         locale={locale}
       />),
-      { id: 'documentos', title: t('research.fichaSecDocumentos'), node: <ResearchDocumentsSection locale={locale} title={t('research.fichaSecDocumentos')} build={buildDocumentsContent} /> },
-      await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
-      await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
+      // Jerarquía de decisión: qué ha cambiado y las noticias van antes que
+      // el archivo de documentos y el detalle de fuentes.
       await optionalSection('cambios', t('research.fichaSecCambios'), buildChangesContent),
+      await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
+      { id: 'documentos', title: t('research.fichaSecDocumentos'), node: <ResearchDocumentsSection locale={locale} title={t('research.fichaSecDocumentos')} build={buildDocumentsContent} /> },
+      await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
       await optionalSection('superinversores', t('research.fichaSecSuperinversores'), buildHoldersSection),
       await optionalSection('insiders', t('research.insidersV2.title'), buildInsidersSection),
       await optionalSection('politicos', t('research.politicos.title'), buildPoliticosSection),
