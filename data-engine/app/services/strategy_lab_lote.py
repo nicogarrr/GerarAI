@@ -20,7 +20,13 @@ from app.services import strategy_lab_audit as audit
 from app.services.strategy_lab_engine import TRADING_DAYS
 from app.services.strategy_lab_overfitting import TrialCounter, deflated_sharpe
 from app.services.strategy_lab_pbo import pbo_cscv
-from app.services.strategy_lab_validation import HOLDOUT_SESSIONS, MIN_SESSIONS, annual_sharpe, split_holdout
+from app.services.strategy_lab_validation import (
+    HOLDOUT_SESSIONS,
+    MIN_SESSIONS,
+    annual_sharpe,
+    oos_stability,
+    split_holdout,
+)
 
 BASE_WARNINGS = [
     "Resultado historico: no es una prediccion ni un consejo de inversion.",
@@ -177,6 +183,7 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
                                "warmup": c.warmup, "estado": "ok", "metricas": None, "dsr": None,
                                "delta_sharpe_vs_benchmark": None, "bate_benchmark": None,
                                "avisos": list(c.avisos), "rotacion_anual": None,
+                               "estabilidad_tramos": None,
                                "coste_equilibrio_bp_lado": None, "auditoria": None}
         out["candidatas"].append(row)
         a = c.warmup
@@ -197,6 +204,11 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
             row["estado"] = "retornos_no_validos"
             continue
         row["metricas"] = _metricas(rets, fechas[a:fin])
+        # Estabilidad por tramos contiguos de la EXPLORACIÓN (descriptiva):
+        # reutiliza el segmentador del OOS de la batería, pero estos
+        # retornos son de exploración, así que no se etiqueta como fuera
+        # de muestra. El holdout sigue intacto.
+        row["estabilidad_tramos"] = oos_stability(rets)
         row["_rets"] = rets
         row["auditoria"] = _auditoria(c, rets, fechas, precios, tipos, a, fin)
         if c.turnover_fn is not None:
