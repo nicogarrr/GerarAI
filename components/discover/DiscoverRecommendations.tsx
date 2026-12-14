@@ -61,7 +61,7 @@ export default async function DiscoverRecommendations() {
             </div>
 
             {shared ? (
-                <p role="status" className="mb-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <p role="status" className="mb-3 rounded-lg border border-gray-700/50 bg-gray-800/20 p-3 text-sm text-gray-300">
                     {t('propicks.page.sharedSelection')}
                 </p>
             ) : null}
