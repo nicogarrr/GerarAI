@@ -13,10 +13,23 @@ los motores (``apply_publication_blockers``):
    el escenario adverso descuenta pérdida frente al precio actual.
 3. Valor justo con potencial > +100 % (NVDA 366 $ frente a 125 $,
    +193 %) publicado como cifra firme sin evidencia fuerte que lo
-   sostenga. Con evidencia fuerte (confianza alta, WACC trazable, sin
-   bloqueos previos) queda como aviso de revisión; sin ella bloquea la
-   publicación (``publishable=False``, las cifras siguen visibles como
-   orientación, igual que el resto de bloqueos).
+   sostenga. Con evidencia fuerte (confianza alta, ancla trazable del
+   motor y sin bloqueos previos) queda como aviso de revisión; sin ella
+   bloquea la publicación (``publishable=False``, las cifras siguen
+   visibles como orientación, igual que el resto de bloqueos).
+   «Ancla trazable» es la entrada que decide el valor en cada motor:
+   WACC con fuente calculada (DCF), coste de capital con fuente
+   (DDM/FCFE), múltiplo titular con pares declarados (relativos),
+   suma de partes con hechos por segmento o NAV publicado (SOTP),
+   precio y múltiplo commodity con hecho (commodities). Antes,
+   ``wacc_source=None`` sumaba como fuerte: los motores sin WACC
+   (DDM, relativos, SOTP, commodities) pasaban sin ninguna tasa ni
+   múltiplo verificable en la traza (re-auditoría 2026-12-14, P0-2).
+4. Probabilidades de escenario que no suman ~1 renormalizadas en
+   silencio (0,1/0,1/0,1 pasaba a tercios y cambiaba el valor justo
+   sin aviso; P0-3). Solo se renormaliza dentro de la tolerancia de
+   redondeo; fuera, o con alguna probabilidad fuera de [0, 1], hay
+   bloqueo de publicación y aviso con la suma declarada.
 
 Nada de esto cambia el valor calculado: cambia la etiqueta y la
 declaración, que es lo que los consumidores (tesis, ficha, snapshot)
@@ -36,6 +49,15 @@ EXTREME_UPSIDE_THRESHOLD = 1.0
 #: bloquear. La confianza la calcula cada motor desde sus fuentes
 #: (``trace.evidence_confidence``); sin ese dato no hay evidencia fuerte.
 STRONG_EVIDENCE_CONFIDENCE = 0.75
+#: Tolerancia de renormalización de probabilidades: la suma declarada
+#: debe estar en [1 - tol, 1 + tol]. 0,05 cubre el redondeo a dos
+#: decimales o a porcentajes enteros (error máximo ~0,015) con margen,
+#: y aun así rechaza repartos que no son un reparto (0,3 o 1,4): esos
+#: no se «arreglan» renormalizando, se bloquean. Es más laxa que el
+#: ±0,01 de los escenarios declarados en datos
+#: (``scenario_engine.PROBABILITY_TOLERANCE``) porque aquí también
+#: llegan pesos derivados y redondeados por otros motores.
+PROBABILITY_SUM_TOLERANCE = 0.05
 
 SCENARIO_KEYS = ("bear", "base", "bull")
 
@@ -46,20 +68,57 @@ def _finite(value: Any) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
+def scenario_probabilities_issue(
+    probabilities: Mapping[str, Any] | None,
+) -> str | None:
+    """Motivo por el que un reparto declarado no es utilizable, o ``None``.
+
+    ``None`` también si no hay reparto declarado (``probabilities`` no es
+    un mapping o no trae ninguna clave): no declarar probabilidades no es
+    declararlas mal. Si trae alguna, deben estar las tres, cada una en
+    [0, 1] y sumando 1 dentro de ``PROBABILITY_SUM_TOLERANCE``.
+    """
+    if not isinstance(probabilities, Mapping):
+        return None
+    if not any(key in probabilities for key in SCENARIO_KEYS):
+        return None
+    raw = {key: _finite(probabilities.get(key)) for key in SCENARIO_KEYS}
+    missing = [key for key in SCENARIO_KEYS if raw[key] is None]
+    if missing:
+        return f"faltan probabilidades de escenario: {', '.join(missing)}"
+    out_of_range = [
+        key for key in SCENARIO_KEYS if not 0.0 <= (raw[key] or 0.0) <= 1.0
+    ]
+    if out_of_range:
+        detail = ", ".join(f"{key}={raw[key]:.4g}" for key in out_of_range)
+        return f"probabilidades fuera de [0, 1]: {detail}"
+    total = sum(raw[key] or 0.0 for key in SCENARIO_KEYS)
+    if abs(total - 1.0) > PROBABILITY_SUM_TOLERANCE:
+        return (
+            f"las probabilidades suman {total:.4g}, no 1 "
+            f"(±{PROBABILITY_SUM_TOLERANCE:g} de tolerancia de redondeo)"
+        )
+    return None
+
+
 def normalize_probabilities(
     probabilities: Mapping[str, Any] | None,
 ) -> dict[str, float] | None:
     """Probabilidades bear/base/bull que suman exactamente 1.
 
-    Devuelve ``None`` si falta alguna o alguna es negativa/no finita: un
-    reparto incompleto no se «arregla» inventando el hueco. El ajuste de
-    redondeo va a la probabilidad mayor, así la suma en coma flotante es
-    1.0 y no 0.9999999999.
+    Devuelve ``None`` si el reparto no es utilizable (ver
+    ``scenario_probabilities_issue``): incompleto, con alguna fuera de
+    [0, 1] o sumando lejos de 1. Renormalizar un 0,1/0,1/0,1 a tercios
+    cambiaba el valor justo en silencio; solo se renormaliza el
+    redondeo. El ajuste va a la probabilidad mayor, así la suma en coma
+    flotante es 1.0 y no 0.9999999999.
     """
+    if scenario_probabilities_issue(probabilities) is not None:
+        return None
     if not isinstance(probabilities, Mapping):
         return None
     raw = {key: _finite(probabilities.get(key)) for key in SCENARIO_KEYS}
-    if any(value is None or value < 0 for value in raw.values()):
+    if any(value is None for value in raw.values()):
         return None
     total = sum(value for value in raw.values() if value is not None)
     if total <= 0:
@@ -118,6 +177,11 @@ def _scenario_probabilities(result: Mapping[str, Any]) -> dict[str, Any] | None:
             probs = reconciliation.get("scenario_probabilities")
             if isinstance(probs, Mapping):
                 return dict(probs)
+        declared = trace.get("probabilities")
+        if isinstance(declared, Mapping) and any(
+            _finite(declared.get(key)) is not None for key in SCENARIO_KEYS
+        ):
+            return dict(declared)
         scenarios = trace.get("scenarios")
         if isinstance(scenarios, Mapping):
             probs: dict[str, Any] = {}
@@ -163,10 +227,167 @@ def _price_and_values(
     return None, dict.fromkeys((*SCENARIO_KEYS, "expected"))
 
 
+#: Motores cuyo valor lo decide una tasa de descuento WACC.
+_WACC_ENGINES = frozenset(
+    {"standard_dcf", "pre_revenue", "scenario", "dcf", "fcff", "nd_capital_markets"}
+)
+#: Motores cuyo valor lo decide el coste de capital (Ke).
+_COST_OF_EQUITY_ENGINES = frozenset({"ddm", "fcfe"})
+#: Fuentes de Ke que el propio motor DDM/FCFE declara trazables
+#: (``ddm_fcfe.SOURCED_COST_OF_EQUITY``).
+_SOURCED_COST_OF_EQUITY = frozenset({"financial_facts", "capm_traceable"})
+
+
+def _wacc_anchor(trace: Mapping[str, Any]) -> str | None:
+    wacc = _finite(trace.get("wacc"))
+    if (
+        wacc is not None
+        and wacc > 0
+        and trace.get("wacc_source") == "calculated_metric"
+    ):
+        return "wacc_calculated_metric"
+    return None
+
+
+def _cost_of_equity_anchor(trace: Mapping[str, Any]) -> str | None:
+    assumptions = trace.get("assumptions")
+    assumptions = assumptions if isinstance(assumptions, Mapping) else {}
+    ke = _finite(assumptions.get("cost_of_equity"))
+    if ke is None:
+        ke = _finite(trace.get("cost_of_equity"))
+    source = assumptions.get("cost_of_equity_source") or trace.get(
+        "cost_of_equity_source"
+    )
+    if ke is not None and ke > 0 and source in _SOURCED_COST_OF_EQUITY:
+        return "cost_of_equity_sourced"
+    return None
+
+
+def _relative_anchor(result: Mapping[str, Any], trace: Mapping[str, Any]) -> str | None:
+    """Múltiplo titular + pares con fuente declarada, en la traza."""
+    if not str(trace.get("headline_multiple") or "").strip():
+        return None
+    peer_set = trace.get("peer_set")
+    if not isinstance(peer_set, Mapping) or not (
+        peer_set.get("basis") or peer_set.get("method")
+    ):
+        return None
+    if trace.get("peers_without_declared_source") != []:
+        return None
+    minimum = _finite(trace.get("peer_set_minimum")) or 5.0
+    size = _finite(trace.get("peer_set_size"))
+    if size is None or size < minimum:
+        return None
+    relative = result.get("relative")
+    median = (
+        _finite(relative.get("peer_median")) if isinstance(relative, Mapping) else None
+    )
+    if median is None:
+        for block in trace.get("peer_multiples") or []:
+            if isinstance(block, Mapping) and block.get("multiple") == trace.get(
+                "headline_multiple"
+            ):
+                stats = block.get("peer_stats")
+                if isinstance(stats, Mapping):
+                    median = _finite(stats.get("median"))
+    if median is None or median <= 0:
+        return None
+    return "peer_multiple_declared"
+
+
+def _sotp_anchor(trace: Mapping[str, Any]) -> str | None:
+    """Suma de partes con hecho por segmento, o NAV publicado con hecho."""
+    discount_source = trace.get("holding_discount_source")
+    fact_ids = trace.get("fact_ids")
+    fact_ids = fact_ids if isinstance(fact_ids, Mapping) else {}
+    segments = trace.get("segments_valued")
+    if isinstance(segments, list) and segments:
+        if trace.get("missing_optional_segments"):
+            return None
+        if discount_source not in ("financial_facts", "methodology"):
+            return None
+        for name in segments:
+            if fact_ids.get(f"segment_{name}_operating_metric") is None:
+                return None
+            if fact_ids.get(f"segment_{name}_valuation_multiple") is None:
+                return None
+        return "sotp_segments_sourced"
+    nav = trace.get("reported_nav")
+    if isinstance(nav, Mapping):
+        nav_per_share = _finite(nav.get("nav_per_share"))
+        if (
+            nav_per_share is not None
+            and nav_per_share > 0
+            and fact_ids.get("total_equity") is not None
+            and fact_ids.get("shares_diluted") is not None
+            and discount_source
+            in ("financial_facts", "methodology", "none_reported_nav_at_par")
+        ):
+            return "reported_nav_sourced"
+    return None
+
+
+def _commodity_anchor(trace: Mapping[str, Any]) -> str | None:
+    """Precio commodity y múltiplo con hecho y periodo en la traza."""
+    metrics = trace.get("commodity_input_metrics")
+    if not isinstance(metrics, Mapping):
+        return None
+    fact_ids = trace.get("fact_ids")
+    fact_ids = fact_ids if isinstance(fact_ids, Mapping) else {}
+    periods = trace.get("periods")
+    periods = periods if isinstance(periods, Mapping) else {}
+    for role in ("price", "earnings_multiple"):
+        metric = metrics.get(role)
+        if not metric or fact_ids.get(metric) is None or not periods.get(metric):
+            return None
+    return "commodity_price_multiple_sourced"
+
+
+def _sector_anchor(engine: str, trace: Mapping[str, Any]) -> str | None:
+    """Bancos/aseguradoras/REIT: la tasa (Ke o cap rate) con hecho."""
+    fact_ids = trace.get("fact_ids")
+    fact_ids = fact_ids if isinstance(fact_ids, Mapping) else {}
+    if engine in ("bank", "insurer") and fact_ids.get("cost_of_equity") is not None:
+        return "cost_of_equity_fact"
+    if engine == "reit" and (
+        fact_ids.get("cap_rate") is not None
+        or fact_ids.get("capitalization_rate") is not None
+    ):
+        return "cap_rate_fact"
+    return None
+
+
+def _traceable_anchor(
+    result: Mapping[str, Any], trace: Mapping[str, Any]
+) -> tuple[str, str | None]:
+    """(motor, ancla trazable o ``None``) según el motor que valoró.
+
+    Sin ancla no hay evidencia fuerte, sea cual sea la confianza: un
+    ``wacc_source=None`` (motor sin WACC, o DCF sin fuente) nunca suma
+    como fuerte. Motor desconocido: solo valen las anclas genéricas de
+    tasa con fuente (WACC calculado o Ke con fuente).
+    """
+    engine = str(trace.get("engine") or result.get("engine") or "").strip().lower()
+    if engine in _WACC_ENGINES:
+        return engine, _wacc_anchor(trace)
+    if engine in _COST_OF_EQUITY_ENGINES:
+        return engine, _cost_of_equity_anchor(trace)
+    if engine == "relative":
+        return engine, _relative_anchor(result, trace)
+    if engine in ("sotp", "holding_company"):
+        return engine, _sotp_anchor(trace)
+    if engine == "commodity":
+        return engine, _commodity_anchor(trace)
+    if engine in ("bank", "insurer", "reit"):
+        return engine, _sector_anchor(engine, trace)
+    return engine, _wacc_anchor(trace) or _cost_of_equity_anchor(trace)
+
+
 def _strong_evidence(result: Mapping[str, Any]) -> tuple[bool, dict[str, Any]]:
     trace = result.get("trace") if isinstance(result.get("trace"), Mapping) else {}
-    confidence = _finite((trace or {}).get("evidence_confidence"))
-    wacc_source = (trace or {}).get("wacc_source")
+    trace = trace or {}
+    confidence = _finite(trace.get("evidence_confidence"))
+    engine, anchor = _traceable_anchor(result, trace)
     blockers = [
         str(item)
         for item in (result.get("publication_blockers") or [])
@@ -176,11 +397,13 @@ def _strong_evidence(result: Mapping[str, Any]) -> tuple[bool, dict[str, Any]]:
         confidence is not None
         and confidence >= STRONG_EVIDENCE_CONFIDENCE
         and not blockers
-        and wacc_source in (None, "calculated_metric")
+        and anchor is not None
     )
     return strong, {
         "evidence_confidence": confidence,
-        "wacc_source": wacc_source,
+        "engine": engine or None,
+        "traceable_anchor": anchor,
+        "wacc_source": trace.get("wacc_source"),
         "prior_blockers": blockers,
     }
 
@@ -198,19 +421,49 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
     bear_vs_price = (
         bear / price - 1.0 if price is not None and bear is not None and bear > 0 else None
     )
-    probabilities = normalize_probabilities(_scenario_probabilities(result))
+    raw_probabilities = _scenario_probabilities(result)
+    probabilities = normalize_probabilities(raw_probabilities)
+    probabilities_issue = scenario_probabilities_issue(raw_probabilities)
     strong, evidence = _strong_evidence(result)
+    if probabilities_issue:
+        # Un reparto inválido contamina el ponderado: tampoco sostiene
+        # un potencial extremo (y así la segunda pasada es idempotente).
+        strong = False
+        evidence = {**evidence, "scenario_probabilities_issue": probabilities_issue}
     extreme = upside is not None and upside > EXTREME_UPSIDE_THRESHOLD
+    base = values.get("base")
+    bull = values.get("bull")
+    base_vs_price = (
+        base / price - 1.0
+        if price is not None and base is not None and base > 0
+        else None
+    )
+    bull_vs_price = (
+        bull / price - 1.0
+        if price is not None and bull is not None and bull > 0
+        else None
+    )
     return {
         "price_basis_value": price,
         "upside": upside,
         "bear_vs_price": bear_vs_price,
         "bear_above_price": bear_vs_price is not None and bear_vs_price > 0,
+        "base_vs_price": base_vs_price,
+        "bull_vs_price": bull_vs_price,
+        # Base extremo diluido por las probabilidades: el ponderado no
+        # dispara el guardarraíl de potencial extremo, pero el escenario
+        # central ya implica más del doble del precio.
+        "base_extreme_upside_diluted": bool(
+            base_vs_price is not None
+            and base_vs_price > EXTREME_UPSIDE_THRESHOLD
+            and not extreme
+        ),
         "extreme_upside": extreme,
         "extreme_upside_threshold": EXTREME_UPSIDE_THRESHOLD,
         "strong_evidence": strong,
         "evidence": evidence,
         "scenario_probabilities": probabilities,
+        "scenario_probabilities_issue": probabilities_issue,
         "scenario_probabilities_display_percent": display_probabilities_percent(
             probabilities
         ),
@@ -221,19 +474,22 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
     """Aplica los guardarraíles sobre el resultado (idempotente).
 
     Deja el diagnóstico en ``result["guardrails"]`` y en la traza, añade
-    los avisos declarados a ``warnings`` sin duplicar por código y, si el
-    potencial extremo no tiene evidencia fuerte, el bloqueo
-    ``extreme_upside_without_strong_evidence`` a ``publication_blockers``
-    (quien lo convierte en ``publishable=False`` es
-    ``apply_publication_blockers``, el llamador).
+    los avisos declarados a ``warnings`` sin duplicar por código y los
+    bloqueos que toquen a ``publication_blockers`` (quien los convierte
+    en ``publishable=False`` es ``apply_publication_blockers``, el
+    llamador): potencial extremo sin evidencia fuerte
+    (``extreme_upside_without_strong_evidence``) y probabilidades de
+    escenario no utilizables (``scenario_probabilities_invalid``).
     """
     if not isinstance(result, dict):
         return result
-    # Sin valor esperado no hay valoración que guardar: el diagnóstico
-    # solo ensuciaría resultados insufficient_data.
-    if _finite(result.get("expected_value")) is None:
-        return result
     guard = valuation_guardrails(result)
+    # Sin valor esperado no hay valoración que guardar, salvo que el
+    # bajista quede por encima del precio: eso se declara aunque el
+    # esperado sea N/D, porque el rango sigue sin acotar la pérdida.
+    # El resto de resultados insufficient_data no se ensucia.
+    if _finite(result.get("expected_value")) is None and not guard["bear_above_price"]:
+        return result
     result["guardrails"] = guard
     trace = result.get("trace")
     if isinstance(trace, dict):
@@ -267,6 +523,25 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
             warnings.append({"code": code, "detail": detail})
             codes.add(code)
 
+    def block(code: str) -> None:
+        blockers = result.get("publication_blockers")
+        if not isinstance(blockers, list):
+            blockers = []
+            result["publication_blockers"] = blockers
+        if code not in blockers:
+            blockers.append(code)
+
+    if guard["scenario_probabilities_issue"]:
+        warn(
+            "scenario_probabilities_invalid",
+            "Las probabilidades de escenario declaradas no son un reparto "
+            f"válido ({guard['scenario_probabilities_issue']}): no se "
+            "renormalizan en silencio porque eso cambiaría el valor justo "
+            "sin declararlo; la valoración se muestra como orientación en "
+            "revisión, no como valoración firme.",
+        )
+        block("scenario_probabilities_invalid")
+
     if guard["bear_above_price"]:
         warn(
             "bear_scenario_above_price",
@@ -289,16 +564,21 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
                 "extreme_upside_without_strong_evidence",
                 "El valor justo implica un potencial de "
                 f"{_pct_es(guard['upside'])} frente al precio sin evidencia "
-                "fuerte que lo sostenga (confianza de evidencia, WACC "
-                "trazable y ausencia de bloqueos): se muestra como "
-                "orientación en revisión, no como valoración firme.",
+                "fuerte que lo sostenga (confianza de evidencia, tasa o "
+                "múltiplo trazable del motor y ausencia de bloqueos): se "
+                "muestra como orientación en revisión, no como valoración "
+                "firme.",
             )
-            blockers = result.get("publication_blockers")
-            if not isinstance(blockers, list):
-                blockers = []
-                result["publication_blockers"] = blockers
-            if "extreme_upside_without_strong_evidence" not in blockers:
-                blockers.append("extreme_upside_without_strong_evidence")
+            block("extreme_upside_without_strong_evidence")
+    if guard["base_extreme_upside_diluted"]:
+        warn(
+            "base_scenario_extreme_upside",
+            "El escenario base implica un potencial de "
+            f"{_pct_es(guard['base_vs_price'])} frente al precio (más del "
+            "doble); el valor ponderado no llega a ese nivel porque las "
+            "probabilidades lo diluyen, pero el escenario central ya exige "
+            "revisar los supuestos antes de decidir.",
+        )
     if not warnings:
         result.pop("warnings", None)
     return result
