@@ -21,6 +21,7 @@ import {
   FlaskConical,
   TestTubes,
   Filter,
+  CalendarClock,
   CalendarDays,
   Gauge,
   Globe,
@@ -42,6 +43,7 @@ import {
   Shield,
   Sparkles,
   Star,
+  Sunrise,
   Target,
   Landmark,
   Wallet,
@@ -170,6 +172,11 @@ export const NAV_SECTIONS: NavSection[] = [
         labelKey: 'nav.items.panoramaMercado',
         icon: Globe,
         children: [
+          // Hoy y Resúmenes: encendidas por defecto en código (kill-switch
+          // PULSO_HOY_ENABLED=0 / RESUMENES_SESION_ENABLED=0); sin entrada
+          // aquí solo se llegaba por URL directa.
+          { href: '/hoy', labelKey: 'nav.items.hoy', icon: Sunrise },
+          { href: '/resumenes', labelKey: 'nav.items.resumenes', icon: CalendarClock },
           { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock },
           { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin },
         ],
@@ -281,6 +288,20 @@ export const ROUTE_CATALOG: NavSection[] = [
         icon: Globe,
         hub: '/mercados',
         descriptionKey: 'nav.descriptions.panoramaMercado',
+      },
+      {
+        href: '/hoy',
+        labelKey: 'nav.items.hoy',
+        icon: Sunrise,
+        hub: '/mercados',
+        descriptionKey: 'nav.descriptions.hoy',
+      },
+      {
+        href: '/resumenes',
+        labelKey: 'nav.items.resumenes',
+        icon: CalendarClock,
+        hub: '/mercados',
+        descriptionKey: 'nav.descriptions.resumenes',
       },
       {
         href: '/knowledge',
