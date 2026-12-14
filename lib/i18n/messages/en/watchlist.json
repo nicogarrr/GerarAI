@@ -412,5 +412,21 @@
     "countQuarterOne": "1 new position this quarter ({period})",
     "scope": "{count} companies on your watchlist",
     "allNoData": "No verified 13F comparison data is available for the {count} companies returned from your watchlist."
+  },
+  "tabs": {
+    "title": "Tabs and lists",
+    "info": "Every stock page you open stays as a tab so you can return without searching again. You can create named lists (for example, “Dividends” or “To review”) and keep the symbols you want at hand in them. They are stored in this browser, under your account.",
+    "openTabs": "Open stocks",
+    "closeTab": "Close the {title} tab",
+    "deleteList": "Delete the {title} list",
+    "newList": "New list",
+    "listName": "List name",
+    "listNamePlaceholder": "For example, Dividends",
+    "listTickers": "Symbols separated by commas",
+    "createList": "Create list",
+    "addCurrent": "Add {ticker} to this list",
+    "empty": "Open a stock page or create a list to get started.",
+    "invalid": "Check the name and symbols: names cannot repeat and at least one valid symbol is required.",
+    "listCount": "{count} symbols"
   }
 }
