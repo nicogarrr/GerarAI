@@ -6,7 +6,7 @@ import { ManualDemoPanel, type ManualDemoPanelProps, type RefreshResult } from '
 import type { DemoPositionView, DemoStateView, HistoryPageResult, HistoryRow } from '@/components/paper-trading/submit';
 import type { DemoValuation } from '@/lib/market/demo-valuation';
 const refreshPage = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refreshPage }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh: refreshPage }) }));
 vi.mock('@/components/search/TickerSearchInput', () => ({
     TickerSearchInput: ({ onSelect }: { onSelect: (stock: { symbol: string; name: string }) => void }) =>
         <button type="button" onClick={() => onSelect({ symbol: 'MSFT', name: 'Microsoft' })}>MSFT</button>,
@@ -25,6 +25,7 @@ function setup(overrides: Partial<ManualDemoPanelProps> = {}, locale: 'en' | 'es
     return { ...view, tab, rerender };
 }
 beforeEach(() => {
+    window.history.replaceState(null, '', '/paper-trading');
     refreshPage.mockClear();
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-15T12:00:00Z'));

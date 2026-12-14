@@ -6,7 +6,7 @@ import type { DemoPositionView, DemoStateView } from '@/components/paper-trading
 import type { DemoValuation } from '@/lib/market/demo-valuation';
 import { createFormatters } from '@/lib/format';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Search" /> }));
 
 const position: DemoPositionView = { instrumentKey: 'A:MSFT', name: 'Microsoft', kind: 'accion', currency: 'USD', quantity: 2, avgCost: 100, realizedPnl: 0, optionExpiry: null, optionBadge: null };
@@ -21,6 +21,7 @@ function setup(overrides: Partial<ManualDemoPanelProps> = {}) {
 }
 
 beforeEach(() => {
+    window.history.replaceState(null, '', '/paper-trading');
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -44,6 +45,7 @@ describe('ManualDemoPanel: la degradación sin cuenta no finge que el ticket fun
     it('con cuenta no hay aviso y el resumen pinta los saldos reales', () => {
         setup();
         expect(screen.queryByText(NOT_WIRED)).toBeNull();
+        expect(screen.getByRole('tablist', { name: 'My demo account' })).toBeVisible();
         const region = screen.getByRole('region', { name: 'Demo account balance' });
         // Las cifras reales, no solo la región: 1000 EUR y 500 USD de la cuenta.
         const fmt = createFormatters('en');

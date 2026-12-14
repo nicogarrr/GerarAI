@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
     refresh: vi.fn(),
     searchStocksWithStatus: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
     searchStocksWithStatus: (q: string) => mocks.searchStocksWithStatus(q),
 }));
@@ -103,11 +103,41 @@ function byTextContent(tag: string, fragment: string | RegExp) {
 
 describe('ManualDemoPanel (cuenta demo manual)', () => {
     beforeEach(() => {
+        window.history.replaceState(null, '', '/paper-trading');
         mocks.refresh.mockClear();
         mocks.searchStocksWithStatus.mockReset();
     });
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    it('conserva la vista demo al recargar sin crear entradas ni descartar otros parámetros o el ancla', async () => {
+        window.history.replaceState(null, '', '/paper-trading?via=menu#content');
+        const entries = window.history.length;
+        const { unmount, submitFill, submitFx } = setup();
+        const list = screen.getByRole('tablist', { name: 'Mi cuenta demo' });
+        expect(list.querySelectorAll('[role="tab"]')).toHaveLength(4);
+        await openTab('Historial');
+        expect(window.location.search).toBe('?via=menu&tab=historial');
+        expect(window.location.hash).toBe('#content');
+        expect(window.history.length).toBe(entries);
+        expect(submitFill).not.toHaveBeenCalled();
+        expect(submitFx).not.toHaveBeenCalled();
+        unmount();
+        setup();
+        expect(screen.getByRole('tab', { name: 'Historial', selected: true })).toBeVisible();
+        await openTab('Operar');
+        expect(window.location.search).toBe('?via=menu');
+        expect(window.location.hash).toBe('#content');
+    });
+
+    it.each([
+        ['divisas', 'Divisas'], ['posiciones', 'Posiciones'], ['desconocida', 'Operar'],
+    ])('el enlace demo ?tab=%s abre %s', async (tab, label) => {
+        window.history.replaceState(null, '', '/paper-trading?tab=' + tab);
+        setup();
+        expect(screen.getByRole('tab', { name: label, selected: true })).toBeVisible();
+        await act(async () => { await vi.dynamicImportSettled(); });
     });
 
     it('se etiqueta como cuenta de práctica con saldo ficticio, sin conexión con un broker', async () => {
