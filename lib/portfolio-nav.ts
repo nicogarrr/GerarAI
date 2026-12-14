@@ -33,3 +33,33 @@ export function windowNav(dates: string[], nav: (number | null)[], period: strin
         return value == null ? [] : [{ date, value }];
     });
 }
+
+/**
+ * Serie acotada para pintar: como mucho `maxPoints` puntos conservando el
+ * primero, el último y el mínimo/máximo de cada tramo (la forma y los
+ * extremos no cambian; solo se deja de pintar cada foto intermedia).
+ * Sin acotar, «Todo» con años de fotos diarias mandaba miles de puntos a
+ * recharts y miles de filas a la tabla accesible del gráfico: en móvil el
+ * panel tardaba segundos en pintarse aunque los datos ya hubieran llegado.
+ * No inventa puntos: cada punto devuelto es una foto real de la serie.
+ */
+export function downsampleNav(points: NavPoint[], maxPoints = 240): NavPoint[] {
+    if (maxPoints < 4 || points.length <= maxPoints) return points;
+    const buckets = Math.floor((maxPoints - 2) / 2);
+    const picked = new Map<number, NavPoint>();
+    picked.set(0, points[0]);
+    picked.set(points.length - 1, points[points.length - 1]);
+    for (let bucket = 0; bucket < buckets; bucket += 1) {
+        const start = Math.floor((bucket * points.length) / buckets);
+        const end = Math.floor(((bucket + 1) * points.length) / buckets);
+        let minIndex = start;
+        let maxIndex = start;
+        for (let i = start + 1; i < end; i += 1) {
+            if (points[i].value < points[minIndex].value) minIndex = i;
+            if (points[i].value > points[maxIndex].value) maxIndex = i;
+        }
+        picked.set(minIndex, points[minIndex]);
+        picked.set(maxIndex, points[maxIndex]);
+    }
+    return [...picked.entries()].sort((a, b) => a[0] - b[0]).map(([, point]) => point);
+}
