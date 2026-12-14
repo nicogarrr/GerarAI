@@ -1237,7 +1237,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     return (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
-          <Suspense fallback={<div className="h-80 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
+          <Suspense fallback={<div aria-busy="true" className="h-80 space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4" role="status"><p className="text-sm text-gray-400">{t('common.states.loading')}</p>{[0, 1, 2, 3, 4].map((i) => <div aria-hidden="true" className="h-4 animate-pulse rounded bg-gray-800" key={i} style={{ width: `${92 - i * 11}%` }} />)}</div>}>
             <QuickGlanceWithKeyStats
               analysts={glanceAnalysts}
               credibility={glanceCredibility}
@@ -1393,7 +1393,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             ))}
           </div>
         </Panel>
-        <Suspense fallback={<div className={`${DIVIDEND_SKELETON_CLASS} animate-pulse rounded-xl border border-gray-800 bg-surface-1`} style={{ '--dividend-skeleton-h': `${dividendSkeletonHeightPx(glanceDividends)}px` } as CSSProperties} />}>
+        <Suspense fallback={<div aria-busy="true" className={`${DIVIDEND_SKELETON_CLASS} space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4`} role="status" style={{ '--dividend-skeleton-h': `${dividendSkeletonHeightPx(glanceDividends)}px` } as CSSProperties}><p className="text-sm text-gray-400">{t('common.states.loading')}</p>{[0, 1, 2].map((i) => <div aria-hidden="true" className="h-4 animate-pulse rounded bg-gray-800" key={i} style={{ width: `${88 - i * 16}%` }} />)}</div>}>
           <DividendSnapshotWithKeyStats
             currency={company.currency}
             dividends={glanceDividends}
@@ -1965,7 +1965,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             onError={() => <SectionLoadError locale={locale} title={t('research.marginTrend.title')} />}
           />
         </Panel>
-        <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
+        <Suspense fallback={<div aria-busy="true" className="h-28 space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4" role="status"><p className="text-sm text-gray-400">{t('common.states.loading')}</p><div aria-hidden="true" className="h-4 w-3/4 animate-pulse rounded bg-gray-800" /><div aria-hidden="true" className="h-4 w-1/2 animate-pulse rounded bg-gray-800" /></div>}>
           <FinancialsDividendPanel currency={company.currency} ticker={ticker} quotePromise={headerQuotePromise} />
         </Suspense>
         <Panel collapsible="mobile" title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
