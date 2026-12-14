@@ -66,19 +66,33 @@ describe('RadarDcaView', () => {
         mockGet.mockResolvedValue({
             ...RESULT,
             items: [
-                { ...RESULT.items[0], margin_of_safety: 0.5, suggested_amount: 120, suggested_currency: 'EUR' },
+                { ...RESULT.items[0], margin_of_safety: 0.5, margin_as_of: '2026-10-29', suggested_amount: 120, suggested_currency: 'EUR' },
                 { ...RESULT.items[1], margin_of_safety: null, suggested_amount: null, suggested_currency: null },
             ],
         });
         render(<RadarDcaView />);
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
         expect(screen.getByText(/Margen de seguridad: 50/)).toBeInTheDocument();
+        expect(screen.getByText(/Margen de seguridad: 50/)).not.toHaveTextContent(/valoración del/);
         expect(screen.getByText(/Sugerido este mes: 120,00/)).toBeInTheDocument();
         // «0,00» también está dentro de «120,00» y «50,00». Comprueba la
         // fila sin asignación en vez de buscar una subcadena en todo el radar.
         const other = screen.getByText('T01').closest('li')!;
         expect(other).not.toHaveTextContent(/Sugerido este mes|Margen de seguridad/);
         expect(other).toHaveTextContent('50,00 US$');
+    });
+
+    it('no inventa la fecha del margen y conserva un margen real de cero', async () => {
+        mockGet.mockResolvedValue({
+            ...RESULT,
+            items: [
+                { ...RESULT.items[0], margin_of_safety: 0.5, margin_as_of: null },
+                { ...RESULT.items[1], margin_of_safety: 0, margin_as_of: '2026-10-27' },
+            ],
+        });
+        render(<RadarDcaView />);
+        expect((await screen.findByText('T04')).closest('li')).not.toHaveTextContent(/Margen de seguridad/);
+        expect(screen.getByText('T01').closest('li')).toHaveTextContent(/Margen de seguridad: 0.*valoración del 27 oct 2026/);
     });
 
     it('badge con etiqueta única: nada de "4X · 4X DCA" duplicado', async () => {

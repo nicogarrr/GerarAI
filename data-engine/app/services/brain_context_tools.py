@@ -895,32 +895,16 @@ def radar_answer(db: Session) -> ChatResponse:
             "El radar no tiene snapshots guardados todavía (el escaneo no ha corrido "
             "o no cubre ningún valor). No lo simulo en directo.",
         ], [], "radar")
-    # Misma vigencia que GET /radar/opportunities: solo lecturas ok con
-    # escaneo de como mucho STALE_SCAN_DAYS dias; lo viejo o invalido se
-    # cuenta y se dice, nunca se anuncia como señal de hoy.
-    from app.api.routes.propicks_radar import STALE_SCAN_DAYS
+    # La misma validación de cierre y barrido que en GET /radar/opportunities.
+    from app.services.propicks_dca_radar import MAX_PRICE_AGE_DAYS
 
-    valid: list[dict] = []
-    stale_count = 0
-    invalid_count = 0
-    for sig in signals:
-        payload = sig["payload"] or {}
-        if payload.get("status") != "ok":
-            invalid_count += 1
-            continue
-        try:
-            scan_date = date.fromisoformat(sig["scan_date"])
-        except ValueError:
-            invalid_count += 1
-            continue
-        if (today - scan_date).days > STALE_SCAN_DAYS:
-            stale_count += 1
-            continue
-        valid.append(sig)
+    valid = [s for s in signals if s["payload"]["status"] == "ok"]
+    stale_count = sum(s["payload"]["status"] == "stale" for s in signals)
+    invalid_count = len(signals) - len(valid) - stale_count
     exclusions = []
     if stale_count:
         exclusions.append(
-            f"{stale_count} con escaneo de más de {STALE_SCAN_DAYS} días (sin corrida nueva, no vigentes)"
+            f"{stale_count} con cierre o escaneo de más de {MAX_PRICE_AGE_DAYS} días (no vigentes)"
         )
     if invalid_count:
         exclusions.append(f"{invalid_count} con lectura inválida")
@@ -942,14 +926,14 @@ def radar_answer(db: Session) -> ChatResponse:
     sources = [_source("radar_snapshot", "latest", f"Radar {scan_day}", "/propicks")]
     if not clear:
         lines = [
-            f"Radar de precio (escaneo guardado del {_day(scan_day)}, {len(valid)} valores vigentes): "
+            f"Radar de precio (último escaneo del {_day(scan_day)}, {len(valid)} valores vigentes): "
             "ninguno tiene señal clara (nivel 4 confirmado y verificado) ahora mismo.",
         ]
         if exclusion_line:
             lines.append(exclusion_line)
         return _response(lines, sources, "radar")
     lines = [
-        f"Radar de precio (escaneo guardado del {_day(scan_day)}): "
+        f"Radar de precio (último escaneo del {_day(scan_day)}): "
         f"{len(clear)} valores con señal clara (nivel 4 confirmado):",
     ]
     if exclusion_line:
@@ -959,7 +943,7 @@ def radar_answer(db: Session) -> ChatResponse:
         ticker = tickers.get(sig["company_id"], str(sig["company_id"]))
         dd = payload.get("daily_close_drawdown")
         dd_txt = f", caída {float(dd) * 100:.1f} % desde el máximo".replace(".", ",") if dd is not None else ""
-        lines.append(f"- {ticker}{dd_txt}.")
+        lines.append(f"- {ticker}: cierre ajustado del {_day(payload['price_date'])}{dd_txt}.")
         sources.append(_source("radar_snapshot", sig["company_id"], f"Radar {ticker}", "/propicks"))
     lines.append("Es la lectura guardada del radar, no una orden de compra.")
     return _response(lines, sources, "radar")

@@ -9,10 +9,11 @@ import math
 from dataclasses import dataclass
 from datetime import date
 
-from app.services.dca_signal_engine import DailyBar, evaluate_series
+from app.services.dca_signal_engine import ZONES, DailyBar, evaluate_series
 
 UNIVERSE_TARGET = 1000
 PAGE_SIZE = 20
+MAX_PRICE_AGE_DAYS = 3
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,7 @@ def evaluate_candidate(
     usable = sorted((r for r in rows if r.day <= settled_through), key=lambda r: r.day)
     if not usable:
         return {"status": "invalid", "reason": "no_settled_prices"}
-    if (as_of - usable[-1].day).days > 3:
+    if (as_of - usable[-1].day).days > MAX_PRICE_AGE_DAYS:
         return {"status": "invalid", "reason": "stale"}
     if len({r.day for r in usable}) != len(usable):
         return {"status": "invalid", "reason": "duplicate_session"}
@@ -166,6 +167,60 @@ def explain_candidate(price: dict, quality: dict) -> dict:
     return {'clear_opportunity': not reasons, 'reasons': reasons,
             'formula': 'nico-v2', 'confirmed': confirmed, 'current': current,
             'notice': 'Decision support, not an automatic purchase or investment advice.'}
+
+
+def radar_day(value: object, *, through: date) -> date | None:
+    """A market day is a canonical YYYY-MM-DD, never a timestamp or a future date."""
+    if not isinstance(value, str):
+        return None
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return day if day.isoformat() == value and day <= through else None
+
+
+def snapshot_at(payload: object, *, scan_day: date, as_of: date) -> dict:
+    """Revalidate a stored signal without refreshing its market date or mutating it.
+
+    A scan can be three days old and itself have used a three-day-old
+    close. Only the original price day can establish freshness at read time.
+    """
+    if not isinstance(payload, dict) or payload.get("status") not in ("ok", "invalid"):
+        return {"status": "invalid"}
+    if payload["status"] == "invalid":
+        return payload
+    if (as_of - scan_day).days > MAX_PRICE_AGE_DAYS:
+        return {"status": "stale", "reason": "stale_scan"}
+    price_day = radar_day(payload.get("price_date"), through=scan_day)
+    current = payload.get("current")
+    if (scan_day > as_of or price_day is None or not isinstance(current, dict)
+            or current.get("signal_date") != payload["price_date"]
+            or current.get("status") not in (None, "confirmed", "forming")
+            or current.get("close_kind", "close") != "close"):
+        return {"status": "invalid", "reason": "inconsistent_session"}
+    close = current.get("close")
+    level = current.get("level")
+    if (not isinstance(close, (float, int)) or isinstance(close, bool)
+            or not math.isfinite(close) or close <= 0
+            or type(level) is not int or level not in ZONES):
+        return {"status": "invalid", "reason": "invalid_price_signal"}
+    if (as_of - price_day).days > MAX_PRICE_AGE_DAYS:
+        return {"status": "stale", "reason": "stale_price"}
+    # A bad historical month cannot invalidate today's close or promote
+    # a forming signal to a verified 4X. Never rewrite the stored snapshot.
+    confirmed = payload.get("confirmed")
+    if confirmed is not None:
+        day = radar_day(confirmed.get("signal_date"), through=price_day) if isinstance(confirmed, dict) else None
+        if (day is None or confirmed.get("period", day.isoformat()[:7]) != day.isoformat()[:7]
+                or confirmed.get("status", "confirmed") != "confirmed"
+                or type(confirmed.get("level")) is not int or confirmed["level"] not in ZONES):
+            return {**payload, "confirmed": None, "clear_price_signal": False}
+    if payload.get("clear_price_signal") and not (
+        payload.get("price_verified") is True and level == 4 and confirmed and confirmed["level"] == 4
+    ):
+        return {**payload, "clear_price_signal": False}
+    return payload
 
 
 def signal_change(current: dict, previous_snapshot: dict | None) -> dict:

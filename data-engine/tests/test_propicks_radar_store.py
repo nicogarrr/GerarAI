@@ -23,7 +23,8 @@ def db():
 
 def payload(level=1, price_date='2026-10-28'):
     return dict(status='ok', formula_version='nico-v2', price_date=price_date,
-                current={'level': level}, confirmed={'level': 1}, price_verified=False)
+                current={'level': level, 'close': 80, 'signal_date': price_date},
+                confirmed={'level': 1}, price_verified=False)
 
 
 def test_atomic_idempotent_cursor_and_public_change(db):

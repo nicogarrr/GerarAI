@@ -35,7 +35,8 @@ def _payload(level: int, *, status: str = "ok") -> dict:
                "close": 91.5, "zone": {"label": f"{level}X DCA"}}
     return {"status": "ok", "formula_version": FORMULA_VERSION, "price_verified": True,
             "price_date": "2026-10-29", "source": "yfinance",
-            "current": current, "confirmed": {"level": 1, "period": "2026-09"},
+            "current": current, "confirmed": {"level": 4 if level == 4 else 1,
+                                             "period": "2026-09", "signal_date": "2026-09-30"},
             "clear_price_signal": level == 4}
 
 
@@ -106,7 +107,7 @@ def test_pagination_20_per_page_and_counts(client):
     row = page1["items"][0]
     assert row["formula_version"] == FORMULA_VERSION
     assert row["status"] == "forming"
-    assert row["confirmed_level"] == 1
+    assert row["confirmed_level"] == 4
     assert row["signal_date"] == "2026-10-29"
     assert row["source"] == "yfinance"
     assert row["clear_price_signal"] is True
@@ -188,11 +189,75 @@ def test_stale_scan_is_not_an_opportunity(client, db_session):
 
 def test_snapshot_at_three_days_is_still_fresh(client, db_session):
     # Frontera de la regla (>3 días): a los 3 días exactos sigue vigente.
-    save_snapshot(db_session, 99, _payload(2), now=datetime(2026, 10, 28, 22, 0, tzinfo=UTC))
+    payload = _payload(2)
+    payload["price_date"] = payload["current"]["signal_date"] = "2026-10-28"
+    save_snapshot(db_session, 99, payload, now=datetime(2026, 10, 28, 22, 0, tzinfo=UTC))
     db_session.commit()
     res = client.get("/api/propicks/radar/opportunities").json()
     assert "NOSNAP" in {i["ticker"] for i in res["items"]}
     assert res["coverage"]["stale"] == 0
+
+
+def test_recent_scan_does_not_refresh_a_six_day_old_close(client, db_session):
+    # Consulta del 31, corrida del 28 y cierre del 25: cada salto satisface
+    # la ventana de tres días, pero el cierre ya tiene seis días.
+    payload = _payload(4)
+    payload["price_date"] = payload["current"]["signal_date"] = "2026-10-25"
+    save_snapshot(db_session, 99, payload, now=NOW - timedelta(days=2))
+    res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
+    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1, "stale": 1}
+    assert res["total"] == res["counts_by_level"]["4"] == 3
+    assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
+
+
+def test_incoherent_snapshots_do_not_count_as_opportunities(client, db_session):
+    for close, price_day, signal_day in [
+        (0, "2026-10-29", "2026-10-29"), ("0", "2026-10-29", "2026-10-29"),
+        (None, "2026-10-29", "2026-10-29"), (True, "2026-10-29", "2026-10-29"),
+        (-1, "2026-10-29", "2026-10-29"), (45, None, "2026-10-29"),
+        (45, "2026-10-29", "2026-10-28"), (45, "2026-02-31", "2026-02-31"),
+        (45, "2026-10-31", "2026-10-31"),  # posterior al barrido del 30
+    ]:
+        payload = _payload(4)
+        payload["price_date"] = price_day
+        payload["current"].update(close=close, signal_date=signal_day)
+        save_snapshot(db_session, 99, payload, now=NOW)
+        res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
+        assert res["coverage"]["invalid"] == 2, (close, price_day, signal_day)
+        assert res["total"] == res["counts_by_level"]["4"] == 3
+        assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
+
+
+def test_subcent_close_and_unpriced_prior_scan(client, db_session):
+    prior = _payload(1)
+    prior.pop("price_date")
+    save_snapshot(db_session, 99, prior, now=NOW - timedelta(days=1))
+    payload = _payload(4)
+    payload["current"]["close"] = 0.0011
+    save_snapshot(db_session, 99, payload, now=NOW)
+    res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
+    row = next(item for item in res["items"] if item["ticker"] == "NOSNAP")
+    assert row["close"] == 0.0011
+    assert row["change"] == {"status": "not_comparable", "changed": None}
+    assert row["price_date"] == row["signal_date"] == "2026-10-29"
+    assert row["scan_date"] == "2026-10-30"
+    assert res["as_of"] == "2026-10-31"
+
+
+def test_bad_confirmation_keeps_the_close_but_never_promotes_a_clear_signal(client, db_session):
+    for confirmation in [
+        [{"level": 4}],
+        {"level": 4, "signal_date": "2026-10-30"},  # posterior al cierre
+        {"level": 4, "signal_date": "2026-09-30", "period": "2026-08"},
+        {"level": 1, "signal_date": "2026-09-30"},
+    ]:
+        payload = _payload(4)
+        payload["confirmed"] = confirmation
+        save_snapshot(db_session, 99, payload, now=NOW)
+        res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
+        row = next(item for item in res["items"] if item["ticker"] == "NOSNAP")
+        assert row["close"] == 91.5 and row["clear_price_signal"] is False
+        assert row["confirmed_level"] in (None, 1)
 
 
 def test_quality_clear_filter(client, db_session):
@@ -287,3 +352,13 @@ def test_margen_y_sugerido_solo_cuando_hay_dato(client, monkeypatch):
     assert by_ticker["T02"]["suggested_amount"] is None
     assert by_ticker["T02"]["margin_of_safety"] is None
     assert by_ticker["T03"]["suggested_amount"] is None
+
+def test_margin_never_borrows_a_price_date_or_a_future_valuation(client, monkeypatch):
+    monkeypatch.setattr(radar_module, "_resolve_fair_values", lambda db, companies: {
+        1: {"value": 183.0, "currency": "USD"},
+        2: {"value": 183.0, "currency": "USD", "as_of": "2026-11-01"},
+        3: {"value": 183.0, "currency": "USD", "as_of": "2026-02-31"},
+    })
+    rows = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()["items"]
+    assert len(rows) == 3
+    assert all(r["margin_as_of"] is None and r["margin_of_safety"] is None for r in rows)

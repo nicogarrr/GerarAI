@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Company, ProPicksRadarSnapshot
-from app.services.propicks_dca_radar import signal_change
+from app.services.propicks_dca_radar import signal_change, snapshot_at
 
 FORMULA_VERSION = 'nico-v2'
 _PUBLIC_KEYS = frozenset({'status', 'reason', 'formula_version', 'price_verified', 'price_date',
@@ -111,7 +111,11 @@ def latest_public_signals(
     result = []
     for company_id, rows in grouped.items():
         current = rows[0]
-        previous = rows[1].payload if len(rows) > 1 else None
+        payload = snapshot_at(current.payload, scan_day=current.scan_date, as_of=as_of)
+        # Una comparación histórica se valida contra su propio barrido, no
+        # contra hoy. Un registro roto no tumba la página ni inventa un cambio.
+        previous = (snapshot_at(rows[1].payload, scan_day=rows[1].scan_date, as_of=rows[1].scan_date)
+                    if len(rows) > 1 else None)
         result.append({'company_id': company_id, 'scan_date': current.scan_date.isoformat(),
-                       'payload': current.payload, 'change': signal_change(current.payload, previous)})
+                       'payload': payload, 'change': signal_change(payload, previous)})
     return result
