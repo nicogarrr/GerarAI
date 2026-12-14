@@ -8,6 +8,7 @@ import { useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { reportClientError } from '@/lib/report-client-error';
 import { reloadPage } from '@/lib/reload-page';
+import { reloadOnceForStaleDeployment } from '@/lib/errors/stale-deployment';
 
 const BACKEND_UNAVAILABLE_RE =
   /fetch failed|econnrefused|backend_unavailable|external_api_error|networkerror|failed to fetch|etimedout/;
@@ -39,6 +40,8 @@ export function RouteErrorView({
   useEffect(() => {
     console.error(error);
     reportClientError(error, 'boundary');
+    // Versión anterior tras despliegue: recarga única automática.
+    reloadOnceForStaleDeployment(error);
   }, [error]);
 
   // Auditoría 7 (escritorio): reset() solo no re-disparaba la carga — la
