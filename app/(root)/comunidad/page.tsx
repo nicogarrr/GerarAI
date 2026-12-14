@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { Bell, BellOff, Compass, MessageCircle, MessagesSquare, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
+import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
+import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
@@ -239,6 +241,10 @@ export default async function CommunityHubPage() {
                       {post.helpful > 0 && (
                         <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
                       )}
+                      {post.thesis_version != null && (
+                        <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
+                      )}
+                      {post.evidence_url && <> · {t('research.forum.evidence')}</>}
                     </span>
                     <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
                       {post.body}
@@ -360,6 +366,10 @@ export default async function CommunityHubPage() {
                           {post.helpful > 0 && (
                             <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
                           )}
+                          {post.thesis_version != null && (
+                            <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
+                          )}
+                          {post.evidence_url && <> · {t('research.forum.evidence')}</>}
                         </span>
                         <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
                           {post.body}
@@ -432,6 +442,10 @@ export default async function CommunityHubPage() {
           </p>
         )}
       </section>
+
+      <SharedListsPanel />
+
+      <FinancialGoalsPanel />
 
       <section aria-labelledby="community-rules-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-rules-title">
