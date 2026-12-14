@@ -96,7 +96,10 @@ from app.services.portfolio_ledger_service import (
 from app.services.portfolio_ledger_service import (  # noqa: F401 - export.py lo importa de aquí
     trade_price_fallbacks as _trade_price_fallbacks,
 )
-from app.services.portfolio_snapshot_service import PortfolioSnapshotService
+from app.services.portfolio_snapshot_service import (
+    PortfolioSnapshotService,
+    ranked_daily_snapshots,
+)
 from app.services.portfolio_wealth_service import PortfolioWealthService, RebalanceParams
 from app.services.portfolio_whatif_service import (
     PortfolioWhatIfService,
@@ -697,19 +700,17 @@ def _daily_change_payload(db: Session) -> dict | None:
     coverage_weighted = Decimal("0")
     latest_total = Decimal("0")
     flow = Decimal("0")
+    # Foto anterior de TODAS las carteras en una consulta (P12): antes era
+    # una consulta por cartera dentro del bucle (N+1 en el resumen de
+    # Inicio, que se pide en cada carga).
+    previous_by_portfolio = ranked_daily_snapshots(
+        db, portfolio_ids, before=latest_date
+    )
     for snap in latest:
         if snap.daily_return is None:
             return None
-        previous = db.scalar(
-            select(PortfolioDailySnapshot)
-            .where(
-                *tenant_filters(db, PortfolioDailySnapshot),
-                PortfolioDailySnapshot.portfolio_id == snap.portfolio_id,
-                PortfolioDailySnapshot.snapshot_date < snap.snapshot_date,
-            )
-            .order_by(PortfolioDailySnapshot.snapshot_date.desc())
-            .limit(1)
-        )
+        previous_rows = previous_by_portfolio.get(int(snap.portfolio_id)) or []
+        previous = previous_rows[0] if previous_rows else None
         if previous is None or not previous.total_value_base:
             return None
         amount += Decimal(snap.daily_return) * previous.total_value_base

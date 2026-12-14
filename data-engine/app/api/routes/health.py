@@ -267,6 +267,10 @@ async def data_sources_health(request: Request) -> dict:
     de ops: vendors, cuota y frenos le dirian a un atacante que proveedor
     agotar y cuando.
     """
+    # Todo el trabajo síncrono (registro, cuota, Redis) fuera del event
+    # loop (P12): el handler es async y antes _data_sources_detail() y la
+    # lectura de frenos corrían en el loop, serializando el proceso ante
+    # un barrido de sondas igual que el /health que ya se corrigió.
     if not await _full_detail_access(request):
         # Sin summary(): el carril anonimo no serializa vendors ni estados.
         # El registry es memoria de ESTE proceso y la ingesta corre en el
@@ -275,8 +279,11 @@ async def data_sources_health(request: Request) -> dict:
         # 12-dic-2026, pese a #8013). Los frenos 429 viven en Redis y sí
         # son cross-proceso: un freno abierto degrada el agregado anónimo
         # sin revelar qué proveedor ni su TTL.
-        overall = get_data_source_registry().overall_status()
-        if overall != "degraded" and _open_provider_brakes():
-            overall = "degraded"
-        return {"overall_status": overall}
-    return _data_sources_detail()
+        def _anonymous_status() -> str:
+            overall = get_data_source_registry().overall_status()
+            if overall != "degraded" and _open_provider_brakes():
+                overall = "degraded"
+            return overall
+
+        return {"overall_status": await asyncio.to_thread(_anonymous_status)}
+    return await asyncio.to_thread(_data_sources_detail)
