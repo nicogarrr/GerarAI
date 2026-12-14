@@ -8,7 +8,7 @@ export const AVATAR_TONES = [
     "bg-sky-400/15 text-sky-300",
     "bg-emerald-400/15 text-emerald-300",
     "bg-violet-400/15 text-violet-300",
-    "bg-amber-400/15 text-amber-300",
+    "bg-gray-500/15 text-gray-400",
     "bg-rose-400/15 text-rose-300",
     "bg-teal-400/15 text-teal-300",
     "bg-indigo-400/15 text-indigo-300",
