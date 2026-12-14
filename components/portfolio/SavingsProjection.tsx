@@ -29,6 +29,7 @@ export default function SavingsProjection() {
     const [inflation, setInflation] = useState('2');
     const [rate, setRate] = useState(.05);
     const [loading, setLoading] = useState(true);
+    const [simulating, setSimulating] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // Campo al que apunta el error de validación: se marca, se enlaza al aviso y recibe el foco.
     const [errorField, setErrorField] = useState<'currency' | 'monthly' | 'dividend' | 'inflation' | null>(null);
@@ -56,7 +57,15 @@ export default function SavingsProjection() {
 
     useEffect(() => {
         let active = true;
-        Promise.all([getPlan(), getSavingsProjection()]).then(([record, data]) => {
+        // Presupuesto de la lectura inicial: sin él, una acción colgada
+        // dejaba la sección en aria-busy y el botón deshabilitado en
+        // «Calculando…» para siempre. Al agotarse se declara el error y
+        // el formulario queda usable con los valores de ejemplo.
+        const initial = Promise.race([
+            Promise.all([getPlan(), getSavingsProjection()]),
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 20_000)),
+        ]);
+        initial.then(([record, data]) => {
             if (!active) return;
             setPlan(record);
             setProjection(data);
@@ -102,7 +111,7 @@ export default function SavingsProjection() {
             return;
         }
         const submittedVersion = inputVersion.current;
-        setLoading(true);
+        setSimulating(true);
         setError(null);
         try {
             setProjection(await getSavingsProjection({ monthly: amount, years, currency, dividendYield: yieldPct / 100, inflation: inflationPct / 100 }));
@@ -111,7 +120,7 @@ export default function SavingsProjection() {
             setDirty(inputVersion.current !== submittedVersion);
         } catch {
             setError(ti('portfolio.savings.errCalc'));
-        } finally { setLoading(false); }
+        } finally { setSimulating(false); }
     }
     const selected = projection?.scenarios.find((item) => Math.abs(item.annual_total_return - rate) < 1e-8);
     const unit = projection?.currency;
@@ -126,13 +135,13 @@ export default function SavingsProjection() {
                     <label className="grid gap-1 text-sm">{ti('portfolio.savings.monthlyLabel')}<input id="savings-monthly" {...fieldA11y('monthly')} className={control} inputMode="decimal" value={monthly} onChange={(e) => { setMonthly(e.target.value); edit(); }} /></label>
                     <label className="grid gap-1 text-sm">{ti('portfolio.savings.currencyLabel')}<select id="savings-currency" {...fieldA11y('currency')} className={control} value={currency} onChange={(e) => { setCurrency(e.target.value); edit(); }}><option value="">{ti('portfolio.savings.currencyPlaceholder')}</option>{(currency && !CURRENCY_OPTIONS.includes(currency) ? [currency, ...CURRENCY_OPTIONS] : CURRENCY_OPTIONS).map((c) => <option key={c}>{c}</option>)}</select></label>
                 </div>
-                <fieldset><legend className="mb-2 text-sm">{ti('portfolio.savings.horizonLegend')}</legend><div className="grid grid-cols-4 gap-2">{Array.from(new Set([5, 10, 20, 30, years])).sort((a, b) => a - b).map((y) => <button key={y} type="button" disabled={loading} aria-pressed={years === y} className={`min-h-[44px] rounded-lg border px-2 text-sm ${years === y ? 'border-teal-500 bg-teal-950 text-teal-200' : 'border-gray-700'}`} onClick={() => { setYears(y); edit(); }}>{ti('portfolio.savings.yearsLabel', { n: y })}</button>)}</div></fieldset>
+                <fieldset><legend className="mb-2 text-sm">{ti('portfolio.savings.horizonLegend')}</legend><div className="grid grid-cols-4 gap-2">{Array.from(new Set([5, 10, 20, 30, years])).sort((a, b) => a - b).map((y) => <button key={y} type="button" disabled={simulating} aria-pressed={years === y} className={`min-h-[44px] rounded-lg border px-2 text-sm ${years === y ? 'border-teal-500 bg-teal-950 text-teal-200' : 'border-gray-700'}`} onClick={() => { setYears(y); edit(); }}>{ti('portfolio.savings.yearsLabel', { n: y })}</button>)}</div></fieldset>
                 <details open={assumptionsOpen} onToggle={(e) => setAssumptionsOpen(e.currentTarget.open)}><summary className="min-h-[44px] cursor-pointer py-2 text-sm text-teal-300">{ti('portfolio.savings.assumptionsSummary')}</summary><div className="grid gap-3 sm:grid-cols-2">
                     <label className="grid gap-1 text-sm">{ti('portfolio.savings.dividendLabel')}<input id="savings-dividend" {...fieldA11y('dividend')} className={control} inputMode="decimal" value={dividendYield} onChange={(e) => { setDividendYield(e.target.value); edit(); }} /></label>
                     <label className="grid gap-1 text-sm">{ti('portfolio.savings.inflationLabel')}<input id="savings-inflation" {...fieldA11y('inflation')} className={control} inputMode="decimal" value={inflation} onChange={(e) => { setInflation(e.target.value); edit(); }} /></label>
                 </div></details>
                 <p className="rounded-lg bg-gray-800/60 p-3 text-sm text-gray-300">{ti('portfolio.savings.assumptionsNote')}</p>
-                <button disabled={loading} className="min-h-[44px] rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{loading ? ti('portfolio.savings.calculating') : ti('portfolio.savings.simulateCta')}</button>
+                <button disabled={simulating} aria-busy={simulating} className="min-h-[44px] rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{simulating ? ti('portfolio.savings.calculating') : ti('portfolio.savings.simulateCta')}</button>
             </form>
             {error ? <p id="savings-error" role="alert" className="rounded-lg border border-amber-700 p-3 text-sm text-amber-200">{error}</p> : null}
             {dirty ? <p role="status" className="text-sm text-amber-200">{ti('portfolio.savings.dirtyNotice')}</p> : null}
