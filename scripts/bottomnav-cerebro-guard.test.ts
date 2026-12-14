@@ -15,5 +15,5 @@ test('cerebro integrado en la rejilla, sin franja apilada', () => {
     assert.ok(HEADER_BRAIN.includes("from '@/lib/brain/open-brain'"));
   assert.ok(HEADER_BRAIN.includes("onClick={() => openBrain()}"));
   assert.ok(!HEADER_BRAIN.includes('dispatchEvent'), 'no perder aperturas antes de montar el listener');
-    assert.ok(LAYOUT.includes('pb-[calc(4.5rem+env(safe-area-inset-bottom))]'));
+    assert.ok(LAYOUT.includes('pb-[var(--bottom-nav-clearance)]'));
 });
