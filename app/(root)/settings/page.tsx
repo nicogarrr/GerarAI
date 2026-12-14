@@ -41,7 +41,7 @@ function HubCard({ href, title, description, status }: {
       <span className="flex items-center justify-between gap-3 text-lg font-semibold text-gray-100">{title}<span aria-hidden="true" className="text-xl leading-none text-gray-500 transition-colors group-hover:text-teal-300">›</span></span>
       <span className="mt-2 block text-base leading-relaxed text-gray-400">{description}</span>
       {status ? (
-        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'text-amber-300' : 'text-gray-200'}`}>
+        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'text-gray-400' : 'text-gray-200'}`}>
           {status.text}
         </span>
       ) : null}
