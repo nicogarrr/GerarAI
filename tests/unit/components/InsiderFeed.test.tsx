@@ -178,7 +178,10 @@ it('PDMR cached raw money is not displayed even before the response cache refres
 
 it('operación exacta duplicada (REPX) se pinta una vez y la tabla pagina 25', () => {
     const repx = tx({ ticker: 'REPX', accession_number: 'repx-1' });
-    expect(dedupeFeedTransactions([repx, { ...repx }, tx({ ticker: 'REPX', accession_number: 'repx-2' })])).toHaveLength(2);
+    // Misma fila visible bajo otro accession (copia/enmienda): una sola.
+    expect(dedupeFeedTransactions([repx, { ...repx }, tx({ ticker: 'REPX', accession_number: 'repx-2' })])).toHaveLength(1);
+    // Tramo distinto (otras acciones) se conserva.
+    expect(dedupeFeedTransactions([repx, tx({ ticker: 'REPX', accession_number: 'repx-2', shares: 999 })])).toHaveLength(2);
     const many = Array.from({ length: 30 }, (_, i) => tx({ ticker: `T${i}`, accession_number: `a-${i}`, insider: `Insider ${i}` }));
     render(<InsiderFeed feed={feed({ transactions: [repx, { ...repx }, ...many] })} side="all" days={90} />);
     expect(screen.getAllByText('REPX')).toHaveLength(1);
