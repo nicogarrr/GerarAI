@@ -115,6 +115,14 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
           <span>{ti('portfolio.summary.costTitle')}</span>
           <span data-private-amount className="font-semibold text-gray-100 tabular-nums">{noData ? '—' : format(summary.totalCost)}</span>
           {costInfoTip}
+          {noData && !isEmpty ? (
+            <span data-testid="portfolio-cost-nodata-reason">
+              {ti(costReview ? 'portfolio.summary.costReviewShort' : 'portfolio.summary.noDataShort')}
+              {!costReview ? (
+                <>{' · '}<Link href="/portfolio?anadir=1" className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('home.portfolio.noCostBasisAction')}</Link></>
+              ) : null}
+            </span>
+          ) : null}
           {!noData && excluded > 0 ? (
             <span>{ti('portfolio.summary.costExcluded', { count: excluded === 1 ? ti('portfolio.summary.excludedPositionOne') : ti('portfolio.summary.excludedPositionMany', { n: excluded }) })}</span>
           ) : null}
