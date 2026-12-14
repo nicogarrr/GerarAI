@@ -63,6 +63,7 @@ from sqlalchemy.orm import Session
 from app.models import CashBalance, Company, FxConversion, MarketPrice, Position, Transaction
 from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
+from app.services.position_value import position_base_value
 from app.services.price_units import price_unit_factor
 from app.services.tax_report_service import (
     cash_amount,
@@ -665,7 +666,11 @@ class PortfolioReconstructionService:
                 compound *= 1 + r
             twr = compound - 1
         stored_positions = sum(
-            (p.market_value_base for p in positions.values() if p.market_value_base is not None),
+            (
+                v
+                for p in positions.values()
+                if (v := position_base_value(p, base)) is not None
+            ),
             Decimal("0"),
         )
         last_day = date.fromisoformat(series[-1]["date"]) if series else None
