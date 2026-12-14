@@ -80,9 +80,10 @@ describe('shared valuation', () => {
     for (const price of [null, 0, -1, NaN, Infinity]) expect(safetyMargin(price, 'USD', item.fair_value)).toBeNull();
     expect(safetyMargin(80, 'EUR', item.fair_value)).toBeNull();
     expect(safetyMargin(80, null, item.fair_value)).toBeNull();
-    // Orientativo (supuestos inferidos, preingresos): hay margen, etiquetado
-    // como orientativo en la tarjeta; esconderlo era el «No evaluable».
-    expect(safetyMargin(80, 'USD', { ...item.fair_value, publishable: false })).toBeCloseTo(.2);
+    // Orientativo (no publicable): la cifra se enseña etiquetada, pero
+    // sin margen derivado (auditoría 15-dic-2026: márgenes muy negativos
+    // junto a «Valoración no publicable» se leían como decisión).
+    expect(safetyMargin(80, 'USD', { ...item.fair_value, publishable: false })).toBeNull();
     expect(safetyMargin(80, 'USD', { ...item.fair_value, value: NaN })).toBeNull();
   });
   it('the card states over/under fair value in plain language, from the same margin', () => {
@@ -98,11 +99,10 @@ describe('shared valuation', () => {
     const second = render(<ValuationSummaryCard item={item} quote={{ ...quote, price: 120 }} />);
     expect(screen.getByTestId('valuation-verdict').textContent).toMatch(/Sobrevalorado según el valor justo/);
     second.unmount();
-    // Valor orientativo: veredicto y margen se pintan, con la etiqueta
-    // de orientativo donde se decide (nunca como oficial).
+    // Valor orientativo: cifra etiquetada, sin veredicto ni margen.
     render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, publishable: false, label: 'Motor de valoración (orientativo)' } }} quote={quote} />);
-    expect(screen.getByTestId('valuation-verdict')).toBeInTheDocument();
-    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/20,0\s?%/);
+    expect(screen.queryByTestId('valuation-verdict')).toBeNull();
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
     expect(document.body.textContent).toMatch(/orientativo/i);
     expect(document.body.textContent).not.toContain('No evaluable');
   });
@@ -360,10 +360,9 @@ describe('ValuationSummaryGrid: lotes progresivos y caché (screener)', () => {
 });
 
 describe('valor justo por ticker de Cartera (14-dic-2026)', () => {
-  // ASTS/RKLB/ONDS/KRKNF salían «No evaluables» con valor orientativo del
-  // motor; BN/UBER publicables. Con valor (publicable u orientativo) hay
-  // margen y veredicto; sin valor, hueco discreto con (i). BABA con 0
-  // acciones no ocupa tarjeta en Cartera.
+  // ASTS/RKLB/ONDS/KRKNF con valor orientativo del motor; BN/UBER
+  // publicables. Margen solo si publicable; el orientativo enseña la
+  // cifra etiquetada sin porcentaje derivado ni «No evaluable».
   const cases = [
     { ticker: 'ASTS', price: 80, fair: 100, publishable: false },
     { ticker: 'RKLB', price: 50, fair: 40, publishable: false },
@@ -372,12 +371,13 @@ describe('valor justo por ticker de Cartera (14-dic-2026)', () => {
     { ticker: 'BN', price: 85, fair: 100, publishable: true },
     { ticker: 'BABA', price: 150, fair: 180, publishable: true },
   ];
-  it.each(cases)('$ticker muestra valor justo y margen, sin «No evaluable»', ({ ticker, price, fair, publishable }) => {
+  it.each(cases)('$ticker muestra valor justo; margen solo si publicable', ({ ticker, price, fair, publishable }) => {
     const copy = structuredClone(item);
     copy.ticker = ticker;
     copy.fair_value = { ...copy.fair_value, value: fair, publishable, label: publishable ? 'Motor de valoración' : 'Motor de valoración (orientativo)' };
     render(<ValuationSummaryCard item={copy} quote={{ symbol: ticker, price, currency: 'USD' }} />);
-    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/%/);
+    if (publishable) expect(screen.getByTestId('valuation-margin').textContent).toMatch(/%/);
+    else expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
     expect(document.body.textContent).not.toContain('No evaluable');
     expect(document.body.textContent).not.toContain('N/D');
   });
