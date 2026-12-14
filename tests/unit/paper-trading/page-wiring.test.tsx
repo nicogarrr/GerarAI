@@ -18,6 +18,13 @@ vi.mock('@/lib/actions/manual-demo.actions', () => ({
     convertManualDemoCurrency: mocks.convert,
 }));
 vi.mock('@/lib/actions/demo-option-chain.actions', () => ({ getDemoOptionChain: mocks.chain }));
+// Hermético: sin este mock la página resuelve la sesión real contra MongoDB
+// (getAuth -> connectToDatabase con el MONGODB_URI falso de abajo) y el test
+// depende de DNS/timeout de conexión; solo se usa tradingHorizon.
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1', tradingHorizon: null }) }));
+// Panel servidor asíncrono que fetchea al backend: sin mock suspende todo el
+// árbol renderizado (body vacío, el role="alert" no aparece) y hace red real.
+vi.mock('@/components/paper-trading/BehaviorSimPanel', () => ({ BehaviorSimPanel: () => null }));
 vi.mock('@/components/paper-trading/ManualDemoPanel', () => ({ ManualDemoPanel: (p: unknown) => { mocks.panel(p); return null; } }));
 vi.mock('@/components/ui/page-header', () => ({ PageHeader: () => null }));
 
