@@ -293,6 +293,30 @@ export interface paths {
         patch: operations["update_alert_rule_api_alerts_rules__rule_id__patch"];
         trace?: never;
     };
+    "/api/alerts/session-briefings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session Briefing Preference
+         * @description Interruptor de briefings de sesión. Con el flag apagado, available es false.
+         */
+        get: operations["get_session_briefing_preference_api_alerts_session_briefings_get"];
+        /**
+         * Put Session Briefing Preference
+         * @description Guarda el opt-in. Con SESSION_BRIEFINGS_ENABLED apagado no escribe nada.
+         */
+        put: operations["put_session_briefing_preference_api_alerts_session_briefings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts/telegram-link": {
         parameters: {
             query?: never;
@@ -18465,6 +18489,21 @@ export interface components {
             /** Ranking Formula */
             ranking_formula: string | null;
         };
+        /** SessionBriefingPreferenceIn */
+        SessionBriefingPreferenceIn: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+        };
+        /** SessionBriefingPreferenceOut */
+        SessionBriefingPreferenceOut: {
+            /** Available */
+            available: boolean;
+            /** Enabled */
+            enabled: boolean;
+        };
         /** SharedListIn */
         SharedListIn: {
             /**
@@ -21530,6 +21569,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertRuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_briefing_preference_api_alerts_session_briefings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionBriefingPreferenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_session_briefing_preference_api_alerts_session_briefings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionBriefingPreferenceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionBriefingPreferenceOut"];
                 };
             };
             /** @description Validation Error */

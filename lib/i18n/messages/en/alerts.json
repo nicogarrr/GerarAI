@@ -17,6 +17,14 @@
     "resultsLink": "Earnings calendar",
     "channelsLink": "Settings › Connections"
   },
+  "sessionBriefings": {
+    "title": "Session briefings",
+    "toggle": "Receive pre-open, midday and close briefings on trading days, plus the Monday weekly summary",
+    "info": "Only when the exchange that holds most of your symbols is actually open. Holidays and early closes come from the exchange calendar. Telegram and web push follow the daily-digest switch and quiet hours. The Monday summary may add an inferred reading of those facts, with dates and sources.",
+    "errorLoad": "Could not load session briefings.",
+    "errorSave": "Could not save the change.",
+    "retry": "Try again"
+  },
   "manager": {
     "title": "My alerts"
   },
@@ -212,6 +220,7 @@
     "kindAlert": "Alert",
     "dateDetected": "detected {date}",
     "summaryDailyDigest": "Daily portfolio digest; open the details to see data coverage.",
+    "summarySessionBriefing": "Session briefing: moves, news and thesis changes with dates and sources.",
     "summaryMacroEvent": "Reminder from the official macro calendar; the details show source and time.",
     "summaryUnlinked": "Alert with no associated company.",
     "formSummary": "{form} filing associated with {company}.",

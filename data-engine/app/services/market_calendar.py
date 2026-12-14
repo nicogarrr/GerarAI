@@ -14,7 +14,7 @@ Rango cubierto: desde 2000 hasta dos años después del año en curso. Fuera de
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from functools import lru_cache
 from typing import Any
 
@@ -69,6 +69,34 @@ def exchange_for_ticker(ticker: str | None) -> str | None:
     if "." in symbol:
         return _SUFFIX_EXCHANGES.get(symbol.rsplit(".", 1)[1])
     return "XNYS" if _US_TICKER.match(symbol) else None
+
+
+def _as_utc(value: Any) -> datetime:
+    """Timestamp del calendario (pandas o datetime) en UTC."""
+    dt = value.to_pydatetime() if hasattr(value, "to_pydatetime") else value
+    if not isinstance(dt, datetime):
+        raise ValueError(f"Marca de sesión no reconocible: {value!r}")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def session_bounds(exchange: str, day: date) -> tuple[datetime, datetime] | None:
+    """Apertura y cierre UTC de la sesión, o None si la bolsa no abre.
+
+    Festivo y fin de semana devuelven None. Un medio día devuelve el cierre
+    real del calendario (13:00 ET en la NYSE el día después de Acción de
+    Gracias), no el cierre ordinario de las 16:00. Fuera de rango o con una
+    bolsa desconocida lanza ``ValueError``, igual que ``is_market_open_day``.
+    """
+    code = (exchange or "").strip().upper()
+    session = date(day.year, day.month, day.day)
+    if not is_market_open_day(code, session):
+        return None
+    calendar = _calendar(code)
+    opened = calendar.session_open(session.isoformat())
+    closed = calendar.session_close(session.isoformat())
+    return _as_utc(opened), _as_utc(closed)
 
 
 def ticker_market_closed(ticker: str | None, day: date) -> bool:
