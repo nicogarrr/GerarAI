@@ -1,17 +1,22 @@
 import type { AlertInbox } from '@/lib/alerts/inbox';
 
 /** Mantener la página anterior ante un fallo. Nunca repetir la mutación. */
-export async function fetchAlertInbox(offset: number, priorityOnly: boolean): Promise<AlertInbox> {
+export async function fetchAlertInbox(offset: number, priorityOnly: boolean, signal?: AbortSignal): Promise<AlertInbox> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
+    const timeout = signal ? null : setTimeout(() => controller.abort(), 15_000);
     try {
         const query = `offset=${offset}&priority_only=${priorityOnly}`;
-        const response = await fetch(`/api/alerts/inbox?${query}`, { cache: 'no-store', signal: controller.signal });
+        const response = await fetch(`/api/alerts/inbox?${query}`, { cache: 'no-store', signal: signal ?? controller.signal });
         if (!response.ok) throw new Error(`alert inbox http ${response.status}`);
         const { data, error } = await response.json() as { data?: AlertInbox; error?: string | null };
-        if (error || !data?.page || !Array.isArray(data.recent)) throw new Error('Missing alert inbox page');
+        // Solo la primera vista puede recibir el fallback explícito de un
+        // motor anterior (404 ya comprobado por el servidor).
+        const legacy = data?.page === null && offset === 0 && priorityOnly;
+        if (error || !data || (!data.page && !legacy) || !Array.isArray(data.recent)) {
+            throw new Error('Missing alert inbox page');
+        }
         return data;
     } finally {
-        clearTimeout(timeout);
+        if (timeout !== null) clearTimeout(timeout);
     }
 }

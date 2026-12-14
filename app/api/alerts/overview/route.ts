@@ -1,12 +1,14 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getUserAlertsResult, getAlertInbox } from '@/lib/actions/alerts.actions';
+import { getUserAlertsResult, getRecentTriggeredAlerts } from '@/lib/actions/alerts.actions';
 import { getTelegramStatus } from '@/lib/actions/telegram.actions';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
 import type { AlertsOverviewData } from '@/lib/alerts/alerts-overview-fetch';
 
-// La primera página trae ya el resumen global, no un recuento de su muestra.
+// Esta GET es deliberadamente ligera. La bandeja exacta se pide en
+// paralelo por /inbox; aquí no se espera su proyección ni se cuentan filas.
+const PREVIEW_SIZE = 3;
 
 /** Lectura de montaje de AlertsManager (/alerts): alertas + estado de
  *  Telegram + disparadas recientes en UNA GET propia, leídas en paralelo en
@@ -21,12 +23,12 @@ async function getHandler() {
     timer.lap('auth');
     return sectionResponse<AlertsOverviewData>(
         async () => {
-            const [result, telegramStatus, inbox] = await Promise.all([
+            const [result, telegramStatus, recent] = await Promise.all([
                 getUserAlertsResult(),
                 getTelegramStatus().catch(() => null),
-                getAlertInbox(0, true).catch(() => ({ recent: [], page: null, inboxError: true })),
+                getRecentTriggeredAlerts(PREVIEW_SIZE).catch(() => []),
             ]);
-            return { result, telegramStatus, ...inbox };
+            return { result, telegramStatus, recent };
         },
         { result: null, telegramStatus: null, recent: [] },
         timer,

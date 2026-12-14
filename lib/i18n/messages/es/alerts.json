@@ -179,6 +179,7 @@
     "previousPage": "Página anterior de alertas",
     "nextPage": "Página siguiente de alertas",
     "inboxError": "No se ha podido actualizar la bandeja.",
+    "previewBusy": "Muestra de avisos recientes. Calculando el total de la bandeja…",
     "listPending": "En esta lista: {count} por revisar",
     "showRest": "Ver el resto de esta lista ({count} más)",
     "showActionableOnly": "Ver solo lo accionable",

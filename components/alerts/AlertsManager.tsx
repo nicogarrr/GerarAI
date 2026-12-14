@@ -480,9 +480,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         // como `snoozing`) encadenan dos recargas: sin secuencia, la respuesta
         // más lenta y vieja pisaba la lista hasta la siguiente recarga.
         const seq = ++loadSeq.current;
-        pageSeq.current += 1;
+        const request = ++pageSeq.current;
         failedPage.current = null;
-        refreshInFlight.current = false;
+        // La lectura inicial ya incluye la proyección exacta; recuperar el
+        // foco mientras está en curso no debe disparar una segunda.
+        refreshInFlight.current = true;
         setPageBusy(false);
         setInboxError(false);
         // Primera carga: pinta el último dato bueno guardado (con su fecha)
@@ -512,15 +514,18 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         if (!background) setLoading(!cachedShown);
         setLoadError(null);
         try {
-            // UNA GET (las tres lecturas en paralelo en el servidor) en vez
-            // de las tres actions de cliente, que se ejecutaban EN SERIE
-            // (medido en prod, 7-dic-2026: la página encadenaba 6 POSTs,
-            // ~3,4 s). El resultado resuelve la causa en servidor, donde el
-            // código del AppError aún existe: session (local, probada),
-            // forbidden (403), rate (429), offline (5xx/red), unknown
-            // (incluido un 401 del backend, causa no probada). La vista no
-            // adivina causas ni induce re-login sin prueba.
-            const { result, telegramStatus, recent, page: firstPage, inboxError: failed } = await fetchAlertsOverview();
+            // El total requiere triar el historial completo. Mientras llega,
+            // las reglas y una muestra ya son legibles; no contar la muestra
+            // ni permitir actuar sobre una fila que está a punto de cambiar.
+            const { result, telegramStatus, recent, page: firstPage, inboxError: failed } = await fetchAlertsOverview((preview) => {
+                if (background || cachedShown || !activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
+                setAlerts(preview.result.alerts);
+                setTelegram(preview.telegramStatus);
+                setTriggered(preview.recent);
+                setPage(null);
+                setPageBusy(true);
+                setLoading(false);
+            });
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
             if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
@@ -558,6 +563,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setTriggered(recent);
             acceptPage(firstPage ?? null);
             setInboxError(failed ?? false);
+            if (failed) failedPage.current = { offset: 0, priorityOnly: true };
             setShowAllTriggered(false);
             setCachedAt(null);
             if (userId) {
@@ -598,6 +604,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         } finally {
             if (activeMount.current && seq === loadSeq.current) {
                 setOverviewSettled(true);
+                if (request === pageSeq.current) {
+                    refreshInFlight.current = false;
+                    setPageBusy(false);
+                }
                 setLoading(false);
             }
         }
@@ -1341,8 +1351,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
 
             {/* Un solo «Reintentar todo» arriba (vivo A12: cuatro botones
                 «Reintentar» distintos en una pagina de dos tarjetas).
-                loadAlerts() relee en una GET alertas + estado de Telegram +
-                disparadas, asi que este boton reintenta todo lo del gestor.
+                loadAlerts() relee en paralelo las reglas, el estado de
+                Telegram y la bandeja. Este botón reintenta todo el gestor.
                 El reintento del banner de datos obsoletos (refrescar la
                 copia guardada), el del dialogo de alta fallida y el del
                 panel de Telegram son otros contextos y se quedan. */}
@@ -1390,6 +1400,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 cabecera dice «8 disparadas» pero la sección vivía al
                 final, tras 793 reglas en 58 páginas; quien entra a ver
                 qué ha saltado no debería bajar toda la lista. Ronda A12. */}
+            {!loading && pageBusy && !page && !inboxError ? (
+                <p role="status" className="mb-2 text-sm text-gray-400">
+                    {ti('alerts.triggered.previewBusy')}
+                </p>
+            ) : null}
             {!loading && inboxError ? (
                 <div role="status" className="mb-2 flex flex-wrap items-center gap-2 text-sm text-amber-200">
                     {ti('alerts.triggered.inboxError')}
@@ -1410,7 +1425,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         <InfoTip label={ti('alerts.triggered.title')}>
                             {ti('alerts.triggered.severityInfo')}
                         </InfoTip>
-                        {triggeredView.actionableCount > 0 ? (
+                        {!pageBusy && triggeredView.actionableCount > 0 ? (
                             <span className="inline-flex items-center rounded-full border border-red-800 bg-red-950/40 px-2.5 py-0.5 text-sm font-medium text-red-200">
                                 {ti('alerts.triggered.listPending', { count: triggeredView.actionableCount })}
                             </span>
@@ -1419,7 +1434,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     {page ? (
                         <AlertInboxPager page={page} busy={pageBusy || triaging !== null}
                             onChange={(offset, priorityOnly) => void loadPage(offset, priorityOnly)} />
-                    ) : (() => {
+                    ) : pageBusy ? null : (() => {
                         const openItems = distinctTriggered.filter((item) => item.status === 'open');
                         if (openItems.length === 0) return null;
                         const severities = openItems.map(displaySeverity);

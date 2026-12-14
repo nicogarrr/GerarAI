@@ -60,7 +60,7 @@ test('la carga distingue causa probada en servidor, sin inventarla', () => {
     // vista ramifica sobre ella igual que antes.
     const overviewRoute = readFileSync('app/api/alerts/overview/route.ts', 'utf8');
     assert.match(overviewRoute, /getUserAlertsResult\(\)/);
-    assert.match(source, /fetchAlertsOverview\(\)/);
+    assert.match(source, /await fetchAlertsOverview\(/);
     assert.match(source, /result\.cause === 'session'/);
     assert.match(source, /result\.cause === 'forbidden'/);
     assert.match(source, /result\.cause === 'rate'/);

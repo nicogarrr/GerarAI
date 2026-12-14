@@ -179,6 +179,7 @@
     "previousPage": "Previous alerts page",
     "nextPage": "Next alerts page",
     "inboxError": "Could not refresh the inbox.",
+    "previewBusy": "Sample of recent alerts. Calculating the inbox total…",
     "listPending": "In this list: {count} to review",
     "showRest": "Show the rest of this list ({count} more)",
     "showActionableOnly": "Show only what needs review",
