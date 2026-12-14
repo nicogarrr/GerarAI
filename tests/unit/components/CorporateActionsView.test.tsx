@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/actions/corporate-actions.actions', () => ({
@@ -28,6 +28,16 @@ describe('CorporateActionsView', () => {
         expect(document.body.textContent).not.toContain('yahoo_finance');
         expect(document.body.textContent).not.toContain('fuente');
         expect(screen.getAllByText(/ajustado por splits/).length).toBeGreaterThan(0);
+    });
+    it('por defecto solo mi cartera: oculta los ajenos (no_position) y el filtro los revela', () => {
+        const mine = { id: 1, ticker: 'MINE', action_type: 'split', effective_date: '2026-10-01', ratio: 2, no_position: false };
+        const foreign = { id: 2, ticker: 'AJENA', action_type: 'split', effective_date: '2026-10-01', ratio: 2, no_position: true };
+        render(<CorporateActionsView initialActions={[mine, foreign]} />);
+        expect(screen.getAllByText('MINE').length).toBeGreaterThan(0);
+        expect(screen.queryByText('AJENA')).not.toBeInTheDocument();
+        expect(screen.getByText(/1 eventos de empresas sin posición ocultos/)).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
+        expect(screen.getAllByText('AJENA').length).toBeGreaterThan(0);
     });
     it('pagina la lista (25 eventos por página)', () => {
         const many = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ticker: `T${i + 1}`, action_type: 'split', effective_date: '2026-10-01', ratio: 2 }));
