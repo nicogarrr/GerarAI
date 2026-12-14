@@ -368,5 +368,19 @@
     "note": "Neither mode hides modules, data or figures: it only changes how much context accompanies each figure. It is saved in this browser.",
     "applying": "Applying…",
     "saved": "Mode saved."
+  },
+  "sourcesHealth": {
+    "title": "Data source health",
+    "overallHealthy": "All good",
+    "overallDegraded": "Some sources have problems",
+    "overallUnknown": "No source has been checked yet",
+    "summary": "{healthy} healthy · {problems} with problems · {unchecked} unchecked",
+    "failing": "failing ({failures} failures in a row)",
+    "degraded": "degraded, probing recovery",
+    "lastChecked": "last checked {date}",
+    "brake": "{provider}: paused by the provider rate limit",
+    "brakeMinutes": "{provider}: paused by the provider rate limit, about {minutes} min",
+    "uncheckedTitle": "Not checked yet ({count})",
+    "uncheckedNote": "Some sources are only queried when you ask the Brain (for example, the Bank of England and the Bundesbank): until then they show as unchecked, not healthy."
   }
 }

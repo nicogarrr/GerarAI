@@ -368,5 +368,19 @@
     "note": "Ningún modo oculta módulos, datos ni cifras: solo cambia cuánto contexto acompaña a cada dato. Se guarda en este navegador.",
     "applying": "Aplicando…",
     "saved": "Modo guardado."
+  },
+  "sourcesHealth": {
+    "title": "Salud de las fuentes de datos",
+    "overallHealthy": "Todo en orden",
+    "overallDegraded": "Hay fuentes con problemas",
+    "overallUnknown": "Aún no se ha comprobado ninguna fuente",
+    "summary": "{healthy} sanas · {problems} con problemas · {unchecked} sin comprobar",
+    "failing": "fallando ({failures} fallos seguidos)",
+    "degraded": "degradada, probando recuperación",
+    "lastChecked": "última comprobación {date}",
+    "brake": "{provider}: en pausa por límite del proveedor",
+    "brakeMinutes": "{provider}: en pausa por límite del proveedor, unos {minutes} min",
+    "uncheckedTitle": "Sin comprobar todavía ({count})",
+    "uncheckedNote": "Algunas fuentes solo se consultan cuando preguntas al Cerebro (por ejemplo, el Bank of England y el Bundesbank): hasta entonces figuran sin comprobar, no sanas."
   }
 }
