@@ -47,9 +47,10 @@ export default function CompareTray() {
     const symbols = stocks.map((stock) => stock.symbol).join(", ");
     return (
         <div
+            data-compare-tray
             role="region"
             aria-label={t("ui.compare.trayLabel", { symbols })}
-            className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-2xl border border-teal-800 bg-surface-1/95 px-3 py-2 shadow-lg backdrop-blur md:bottom-6"
+            className="fixed inset-x-3 bottom-[calc(var(--bottom-nav-h)+0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-2xl border border-teal-800 bg-surface-1/95 px-3 py-2 shadow-lg backdrop-blur md:bottom-6"
         >
             <Scale aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
             <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
