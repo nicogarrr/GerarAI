@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { getThesisJobStatus, startThesisJob, type ThesisJobStatus } from '@/lib/actions/thesis-jobs.actions';
 import { fetchLatestThesisJob } from '@/lib/research/thesis-jobs-fetch';
 import { thesisFailureCauseKey } from '@/lib/research/thesis-error-cause';
+import { knownQuotaBlock } from '@/lib/ai/availability-reason';
 import { thesisPhaseLabel, thesisProgressText } from '@/lib/research/thesis-progress';
 import { useLocale, useT } from '@/lib/i18n/client';
 
@@ -65,6 +66,14 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
 
     const active = job !== null && ['queued', 'running', 'retrying', 'dispatch_failed'].includes(job.status);
     const busy = recovering || starting || active;
+    // Cuota agotada conocida (p. ej. hasta el 25 dic): la tesis hace
+    // fail-fast como el Cerebro. En degradado con respaldo el backend
+    // dejaba can_start=true y la generación moría con «error interno»
+    // (NVDA); no se encola un trabajo condenado: aviso claro una vez
+    // (pausa + cuota + renovación) y los datos guardados siguen visibles.
+    const quotaBlocked = knownQuotaBlock(availability.status);
+    const aiBlocked = quotaBlocked || (availability.status != null && !availability.status.can_start);
+    const canStart = availability.canStart && !quotaBlocked;
 
     useEffect(() => {
         let disposed = false;
@@ -162,14 +171,17 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
 
     const start = async () => {
         if (busy || startingRef.current) return;
-        if (!availability.canStart) return;
+        if (!canStart) return;
         // El lock cubre también la comprobación remota: dos clicks mientras
         // está pendiente no deben lanzar dos generaciones independientes.
         startingRef.current = true;
         // Una lectura iniciada antes del click no puede reemplazar su resultado.
         recoveryRequestRef.current += 1;
         try {
-            if (!await availability.refresh()) return;
+            // Preflight fresco con la misma puerta: una lectura anterior al
+            // bloqueo de cuota no autoriza a encolar.
+            const check = await availability.refreshStatus();
+            if (check.kind !== 'known' || !check.status.can_start || knownQuotaBlock(check.status)) return;
             // Fuera del catch de envío: crear la clave aún no envía nada.
             const requestId = newRequestId();
             setStarting(true);
@@ -205,11 +217,11 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
 
     return (
         <div className="flex flex-col gap-2">
-            <AiAvailabilityNotice availability={availability} />
+            <AiAvailabilityNotice availability={availability} dedupePriority={1} failFastQuota />
             <div className="flex flex-wrap items-center gap-3">
                 {emptyCopy && !succeededHere ? <span className="text-sm text-gray-400">{emptyCopy}</span> : null}
                 {succeededHere && emptyCopy ? null : (
-                <Button type="button" onClick={start} disabled={busy || !availability.canStart} aria-busy={busy}>
+                <Button type="button" onClick={start} disabled={busy || !canStart} aria-busy={busy}>
                     {busy ? (
                         <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
@@ -272,13 +284,17 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
                     </Link>
                 </p>
             ) : null}
-            {job?.status === 'failed' ? (
+            {/* Con la IA bloqueada, el fallo antiguo no se pinta en rojo ni
+                ofrece un reintento imposible: el aviso de pausa de arriba
+                es el único mensaje. Al volver la cuota, el fallo y su
+                reintento vuelven a ser accionables y se muestran. */}
+            {job?.status === 'failed' && !aiBlocked ? (
                 <p className="text-sm text-red-300" role="alert">
                     {t('research.thesisGenerate.failed')}{' '}{t(thesisFailureCauseKey(job.error_class))}{' '}
                     <button
                         type="button"
                         onClick={start}
-                        disabled={busy || !availability.canStart}
+                        disabled={busy || !canStart}
                         className="inline-flex min-h-11 items-center font-medium underline decoration-red-700 underline-offset-4 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {t('common.actions.retry')}
