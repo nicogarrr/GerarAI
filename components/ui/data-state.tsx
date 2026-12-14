@@ -49,7 +49,7 @@ const PROVENANCE_KEYS: Record<DataProvenance, TranslationKey> = {
 
 const PROVENANCE_CLASSES: Record<DataProvenance, string> = {
   official: 'border-teal-800/70 bg-teal-950/40 text-teal-300',
-  inferred: 'border-amber-800/70 bg-amber-950/30 text-amber-300',
+  inferred: 'border-gray-700/70 bg-gray-800/30 text-gray-400',
   'no-data': 'border-gray-700 bg-surface-2/80 text-gray-400',
   unknown: 'border-gray-700 bg-surface-2/80 text-gray-400',
 };
@@ -143,7 +143,7 @@ export function ProvenanceLine({
         ) : null}
         <span>{ageText}</span>
         {age.state === 'stale' ? (
-          <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+          <span className="inline-flex items-center gap-1 font-semibold text-gray-400">
             <AlertTriangle aria-hidden className="h-3.5 w-3.5" />
             {t('ui.dataState.staleBadge')}
           </span>
@@ -243,12 +243,12 @@ export function DataState(props: DataStateProps) {
   return (
     <div
       className={cn(
-        'flex flex-col items-start gap-3 rounded-xl border border-amber-900/60 bg-amber-950/20 p-4 text-sm sm:p-5',
+        'flex flex-col items-start gap-3 rounded-xl border border-gray-700/60 bg-gray-800/20 p-4 text-sm sm:p-5',
         className,
       )}
       role="status"
     >
-      <p className="flex items-center gap-2 font-semibold text-amber-200">
+      <p className="flex items-center gap-2 font-semibold text-gray-300">
         <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" />
         {title ?? t('ui.dataState.staleTitle')}
       </p>
