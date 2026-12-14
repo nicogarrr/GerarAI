@@ -145,6 +145,9 @@ const RM_REASON_LABEL_KEYS = {
   insufficient_history: 'portfolio.intelligence.rmReasonInsufficient',
   fx_history_insufficient: 'portfolio.intelligence.rmReasonFx',
   no_valuation: 'portfolio.intelligence.rmReasonNoValuation',
+  valuation_hold: 'portfolio.intelligence.rmReasonValuationHold',
+  short_position: 'portfolio.intelligence.rmReasonShort',
+  zero_value: 'portfolio.intelligence.rmReasonZero',
   calendar_misaligned: 'portfolio.intelligence.rmReasonCalendar',
 } as const;
 const RM_REASON_KEYS = Object.keys(RM_REASON_LABEL_KEYS) as Array<keyof typeof RM_REASON_LABEL_KEYS>;
