@@ -25,9 +25,10 @@
     "fairValue": "Valor justo",
     "notEvaluable": "No evaluable",
     "margin": "Margen de seguridad",
-    "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa y valor publicable.",
+    "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa, valor publicable y valor entre 0,2x y 5x el precio; fuera de esa banda no es evaluable. Por debajo de −100 % se muestra acotado.",
     "verdictBelow": "Infravalorado según el valor justo: el precio ({price}) está un {pct} por debajo del valor justo ({fair}).",
     "verdictAbove": "Sobrevalorado según el valor justo: el precio ({price}) está un {pct} por encima del valor justo ({fair}).",
+    "verdictAboveDouble": "Sobrevalorado según el valor justo: el precio ({price}) supera el doble del valor justo ({fair}).",
     "verdictAt": "En el valor justo: el precio ({price}) coincide con el valor justo ({fair}).",
     "reverseDcf": "DCF inverso: crecimiento exigido",
     "perYear": "{pct} anual",
@@ -261,6 +262,5 @@
       "published": "Publicada",
       "pendingReview": "Pendiente de revisión"
     }
-  },
-  "documentTableRegion": "Tabla del documento"
+  }
 }
