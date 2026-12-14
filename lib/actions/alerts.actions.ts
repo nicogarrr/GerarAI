@@ -380,6 +380,8 @@ export interface TriggeredAlertDelivery {
     eventForm: string | null;
     /** Titular de la noticia de origen; null si no consta. */
     eventHeadline?: string | null;
+    /** Nombre de la fuente declarado por el backend; null si no consta. */
+    sourceName?: string | null;
     publicSourceHeadline?: string | null;
     /** Resumen diario con datos reales (solo alert_type=daily_digest); null en filas antiguas sin digest_items. */
     digest?: DailyDigestData | null;
@@ -404,6 +406,7 @@ type ResearchAlertRow = {
         digest_items?: unknown;
         anomaly?: unknown;
         grouped_count?: unknown;
+        source_name?: unknown;
         as_of?: unknown;
         digest_date?: unknown;
         coverage?: unknown;
@@ -452,6 +455,9 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
         eventDateSource: row.event_date_source ?? null,
         eventForm: row.event_form ?? null,
         eventHeadline: row.event_headline ?? null,
+        sourceName: typeof row.metadata?.source_name === 'string' && row.metadata.source_name.trim()
+            ? row.metadata.source_name.trim()
+            : null,
         publicSourceHeadline: row.public_source_headline ?? null,
         digest: row.alert_type === 'daily_digest' ? parseDailyDigest(row.metadata) : null,
         anomaly: parseAnomaly(row.metadata?.anomaly),
