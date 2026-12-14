@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { getAuth, getSession } = vi.hoisted(() => ({ getAuth: vi.fn(), getSession: vi.fn() }));
 vi.mock('@/lib/better-auth/auth', () => ({ getAuth }));
-vi.mock('next/headers', () => ({ headers: vi.fn(async () => new Headers()) }));
+vi.mock('next/headers', () => ({ headers: vi.fn(async () => new Headers()), cookies: async () => ({ get: () => undefined }) }));
 
 // vi.resetModules recarga errors.ts por caso: las clases cambian de identidad,
 // así que se compara por name/code, no por instanceof.
