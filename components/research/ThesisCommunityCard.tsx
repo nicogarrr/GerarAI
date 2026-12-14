@@ -227,7 +227,7 @@ export function ThesisCommunityCard({
           </div>
           <p className="mt-1 text-xs text-gray-500">{t('ui.thesisCommunity.votesLabel')}</p>
           {voteState.few_votes ? (
-            <p className="mt-1 text-xs text-amber-300/90" data-testid="thesis-vote-few">{t('ui.thesisCommunity.fewVotes')}</p>
+            <p className="mt-1 text-xs text-gray-400/90" data-testid="thesis-vote-few">{t('ui.thesisCommunity.fewVotes')}</p>
           ) : null}
         </div>
       ) : null}
@@ -250,7 +250,7 @@ export function ThesisCommunityCard({
                   </div>
                   <p className="mt-1 whitespace-pre-line text-sm text-gray-200">{item.body}</p>
                   {item.mine && item.status === 'hidden' ? (
-                    <p className="mt-1 text-xs text-amber-300/90" data-testid="thesis-comment-hidden">{t('ui.thesisCommunity.hiddenMine')}</p>
+                    <p className="mt-1 text-xs text-gray-400/90" data-testid="thesis-comment-hidden">{t('ui.thesisCommunity.hiddenMine')}</p>
                   ) : null}
                   {item.mine ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
