@@ -70,7 +70,11 @@
     "authorContext": "@{author} · {points} points · {removed} removed before",
     "suspend": "Remove and pause 7 days",
     "suspendConfirm": "The comment is removed and the author cannot post in the forum for 7 days.",
-    "suspendedUntil": "Paused until {date}"
+    "suspendedUntil": "Paused until {date}",
+    "hubFollowedRecentTitle": "Latest comments in your followed stocks",
+    "hubFollowedRecentEmpty": "No comments yet in the forums of your followed stocks.",
+    "reviewPriority": "Ordered by priority: hidden and most reported first.",
+    "reviewReportsTotal": "{count} reports in total"
   },
   "community": {
     "me": "Your reputation",
