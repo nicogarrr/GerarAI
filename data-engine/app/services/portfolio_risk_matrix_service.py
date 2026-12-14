@@ -192,6 +192,8 @@ class PortfolioRiskMatrixService:
         # Pesos por valor de mercado en divisa base: la misma valoracion
         # honesta que intelligence (sin valor base -> excluido declarado).
         base_values: dict[int, float] = {}
+        valued_rows = {}
+        quote_units: dict[int, set[str]] = {}
         excluded: list[dict[str, Any]] = []
         for position, company in rows:
             # Fuente unica P0: canonico de Inicio/Cartera. La lectura
@@ -217,15 +219,15 @@ class PortfolioRiskMatrixService:
                     }
                 )
                 continue
-            base_values[position.id] = float(value_base)
+            # Una serie de precios por empresa, aunque esté en varios brókeres.
+            base_values[company.id] = base_values.get(company.id, 0.0) + float(value_base)
+            valued_rows.setdefault(company.id, (position, company))
+            quote_units.setdefault(company.id, set()).add(normalize_currency(position.currency or base_currency)[0])
+        securities = list(valued_rows.values())
         total_value = sum(base_values.values())
-        weights = {
-            company.id: (base_values[position.id] / total_value if total_value > 0 else 0.0)
-            for position, company in rows
-            if position.id in base_values
-        }
+        weights = {key: value / total_value for key, value in base_values.items()}
         weight_by_ticker = {
-            company.ticker: weights[company.id] for _, company in rows if company.id in weights
+            company.ticker: weights[company.id] for _, company in securities if company.id in weights
         }
         concentration = {
             "top_1": max(weights.values(), default=0.0),
@@ -239,7 +241,7 @@ class PortfolioRiskMatrixService:
 
         # Series de precios en lote (misma forma que intelligence: columnas
         # ligeras, una query) y retornos por posicion.
-        price_series = _load_price_series(db, [company.id for _, company in rows], cutoff)
+        price_series = _load_price_series(db, [company.id for _, company in securities], cutoff)
         price_series = {
             company_id: PortfolioIntelligenceService._fill_trailing_spot(series)
             for company_id, series in price_series.items()
@@ -251,7 +253,7 @@ class PortfolioRiskMatrixService:
 
         # Conversion a divisa base de las posiciones en otra divisa.
         position_currency = {
-            company.id: (position.currency or base_currency) for position, company in rows
+            company.id: (position.currency or base_currency) for position, company in securities
         }
         base_major = normalize_currency(base_currency)[0]
         fx_currencies = {
@@ -267,11 +269,16 @@ class PortfolioRiskMatrixService:
         )
         returns_base: dict[int, dict[date, float]] = {}
         fx_detail: dict[int, dict[str, Any]] = {}
-        for _, company in rows:
+        for _, company in securities:
             if company.id not in weights:
                 continue
             currency = position_currency[company.id]
             series = raw_returns.get(company.id, {})
+            if len(quote_units[company.id]) > 1:
+                # No elegir la moneda del último lote para convertir toda la serie.
+                returns_base[company.id] = {}
+                fx_detail[company.id] = {"mode": "unavailable", "dropped_returns": len(series)}
+                continue
             if normalize_currency(currency)[0] == base_major:
                 returns_base[company.id] = series
                 continue
@@ -295,7 +302,7 @@ class PortfolioRiskMatrixService:
 
         # Inclusion: >= MIN_MATRIX_SESSIONS retornos propios.
         candidates: dict[int, dict[date, float]] = {}
-        for _, company in rows:
+        for _, company in securities:
             if company.id not in weights:
                 continue
             series = returns_base.get(company.id, {})
@@ -326,7 +333,7 @@ class PortfolioRiskMatrixService:
         # common ya es la interseccion de todas, toda serie empata y nadie
         # saldria nunca (bug detectado en review del piloto).
         dropped_alignment: list[dict[str, Any]] = []
-        ticker_of = {company.id: company.ticker for _, company in rows}
+        ticker_of = {company.id: company.ticker for _, company in securities}
 
         def _common_of(ids: list[int]) -> set[date]:
             common: set[date] | None = None
@@ -421,7 +428,7 @@ class PortfolioRiskMatrixService:
             # intelligence, minimo 20 solapadas), declarada como tal.
             pairwise, observations = PortfolioIntelligenceService._correlations(
                 returns_base,
-                [(p, c) for p, c in rows if c.id in weights],
+                [(p, c) for p, c in securities if c.id in weights],
             )
             correlation_out = {
                 "tickers": sorted(pairwise),
@@ -436,7 +443,7 @@ class PortfolioRiskMatrixService:
             }
 
         positions_out: list[dict[str, Any]] = []
-        for position, company in rows:
+        for position, company in securities:
             if company.id not in weights:
                 continue
             contribution = contribution_by_company.get(company.id)

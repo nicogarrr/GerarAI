@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 import main
@@ -111,7 +112,8 @@ def _seed(monkeypatch) -> tuple[TestClient, str, str]:
             base_currency="EUR", quote_currency="USD",
             rate=Decimal("0.92"), rate_date=day, source="probe",
         ))
-    for key, value in {"a": "5000", "b": "3000", "c": "2000", "d": "1000", "e": "1000"}.items():
+    # RA está en dos cuentas. Su peso y contribución deben aparecer una vez.
+    for key, value in [("a", "2000"), ("a", "3000"), ("b", "3000"), ("c", "2000"), ("d", "1000"), ("e", "1000")]:
         company = companies[key]
         currency = company.currency
         db.add(Position(
@@ -142,6 +144,9 @@ def test_risk_matrix_ok_with_fx_conversion(monkeypatch) -> None:
     assert payload["window"]["sessions_common"] >= 60
 
     included = {p["ticker"]: p for p in payload["positions"] if p["included"]}
+    assert len(payload["positions"]) == 5
+    assert sum(row["weight"] for row in payload["positions"]) == pytest.approx(1, abs=1e-5)
+    assert max(row["weight"] for row in payload["positions"]) == pytest.approx(5 / 12, abs=1e-6)
     assert len(included) == 3  # RA/RB EUR directas + RC USD convertida
     usd = next(p for p in included.values() if p["fx_mode"] == "converted")
     assert usd["fx_mode"] == "converted"
