@@ -1,7 +1,7 @@
 'use client'
 
 import IntentLink from '@/components/layout/IntentLink'
-import {usePathname} from 'next/navigation'
+import {usePathname, useSearchParams} from 'next/navigation'
 import {isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem} from '@/lib/constants'
 import {useT} from '@/lib/i18n/client'
 import {ChevronDown, CircleHelp} from 'lucide-react'
@@ -14,13 +14,14 @@ import {useState} from 'react'
  */
 const NavItems = () => {
     const pathname = usePathname()
+    const search = useSearchParams()
     const t = useT()
     // Mismo acordeón que el Sidebar: un solo hub abierto (el de la ruta),
     // siete destinos a la vista en vez de 30+ filas planas en el cajón.
     const [hubOverride, setHubOverride] = useState<{path: string; hub: string | null} | null>(null)
-    const openHub = hubOverride?.path === pathname ? hubOverride.hub : navHubForPathname(pathname)
+    const openHub = hubOverride?.path === pathname + '?' + search.toString() ? hubOverride.hub : navHubForPathname(pathname, search)
     const toggleHub = (href: string) =>
-        setHubOverride({path: pathname, hub: openHub === href ? null : href})
+        setHubOverride({path: pathname + '?' + search.toString(), hub: openHub === href ? null : href})
 
     return (
         <ul className="flex max-w-full flex-col p-2 text-sm font-medium">
@@ -37,6 +38,7 @@ const NavItems = () => {
                                 <ItemLink
                                     item={item}
                                     pathname={pathname}
+                                    search={search}
                                     open={openHub === item.href}
                                     onToggle={() => toggleHub(item.href)}
                                 />
@@ -66,15 +68,16 @@ function ariaCurrent(active: boolean, exact: boolean): 'page' | 'true' | undefin
     return exact ? 'page' : 'true'
 }
 
-function ItemLink({item, pathname, open, onToggle}: {
+function ItemLink({item, pathname, search, open, onToggle}: {
     item: NavItem
     pathname: string
+    search: URLSearchParams
     open: boolean
     onToggle: () => void
 }) {
     const t = useT()
-    const active = isNavItemActive(pathname, item.href)
-    const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href))
+    const active = isNavItemActive(pathname, item.href, search)
+    const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href, search))
     const childrenId = `drawer-hub-${item.href.replace(/[^a-z0-9]+/gi, '-')}`
 
     return (
@@ -82,7 +85,7 @@ function ItemLink({item, pathname, open, onToggle}: {
             <div className="flex items-center gap-1">
                 <IntentLink
                     href={item.href}
-                    aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href))}
+                    aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href, search))}
                     className={`${classes(active, 'text-base', branchActive)} min-w-0 flex-1`}
                 >
                     {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
@@ -104,12 +107,12 @@ function ItemLink({item, pathname, open, onToggle}: {
             {open && item.children && (
                 <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3">
                     {item.children.map((child) => {
-                        const childActive = isNavItemActive(pathname, child.href)
+                        const childActive = isNavItemActive(pathname, child.href, search)
                         return (
                             <li className="shrink-0" key={child.href}>
                                 <IntentLink
                                     href={child.href}
-                                    aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href))}
+                                    aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href, search))}
                                     className={classes(childActive, 'text-base')}
                                 >
                                     <span className="truncate">{t(child.labelKey)}</span>
