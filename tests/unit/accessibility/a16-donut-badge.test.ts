@@ -9,11 +9,11 @@ import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
-describe('A16: donut sin ruido y badge EN legible', () => {
-    it('el donut de PortfolioAllocation va envuelto en aria-hidden', () => {
+describe('A16: distribución sin ruido y badge EN legible', () => {
+    it('la barra de PortfolioAllocation es decorativa (aria-hidden): símbolo y % van en texto', () => {
         const src = read('components/portfolio/PortfolioAllocation.tsx');
-        expect(src).toContain('<div aria-hidden="true" className="h-full w-full">');
-        expect(src.indexOf('aria-hidden="true"')).toBeLessThan(src.indexOf('<PortfolioAllocationChart'));
+        expect(src).toContain('aria-hidden="true"');
+        expect(src).not.toContain('PortfolioAllocationChart');
     });
 
     it('el PieChart no deja un focable dentro del aria-hidden', () => {
