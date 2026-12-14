@@ -123,7 +123,7 @@ def test_recomendaciones_peso_en_divisa_base(db):
         "dividend_records": {},
         "dca_levels": {},
         "insider_counts": {},
-        "with_alerts": set(),
+        "entry_alerts": {},
     }
     inp = build_inputs(db, company, shared=shared)
     assert inp.held is True
