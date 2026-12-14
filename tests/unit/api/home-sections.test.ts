@@ -9,12 +9,19 @@ const h = vi.hoisted(() => ({
     getPortfolioSummary: vi.fn(),
     getUserAlerts: vi.fn(),
     getRecentTriggeredAlerts: vi.fn(),
+    getTelegramStatus: vi.fn(),
+    getTelegramSubscriptions: vi.fn(),
+    getEmailAlertStatus: vi.fn(),
+    getPushStatus: vi.fn(),
     getHomeWatchlistPreview: vi.fn(),
     getResearchThesisTickers: vi.fn(),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: h.getPortfolioSummary }));
 vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts }));
+vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: h.getTelegramStatus, getTelegramSubscriptions: h.getTelegramSubscriptions }));
+vi.mock('@/lib/actions/email-alerts.actions', () => ({ getEmailAlertStatus: h.getEmailAlertStatus }));
+vi.mock('@/lib/actions/push.actions', () => ({ getPushStatus: h.getPushStatus }));
 vi.mock('@/lib/actions/home-overview.actions', () => ({ getHomeWatchlistPreview: h.getHomeWatchlistPreview }));
 vi.mock('@/lib/actions/research.actions', () => ({ getResearchThesisTickers: h.getResearchThesisTickers }));
 
@@ -30,6 +37,11 @@ const req = (url: string) => new NextRequest(`http://localhost${url}`);
 beforeEach(() => {
     vi.resetAllMocks();
     h.requireAuthenticatedUser.mockResolvedValue({ id: 'u1' });
+    // Sin ningún canal externo configurado, como la cuenta auditada.
+    h.getTelegramStatus.mockResolvedValue({ configured: false });
+    h.getTelegramSubscriptions.mockResolvedValue([]);
+    h.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
+    h.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
 });
 
 describe('GET /api/home/portfolio', () => {
@@ -58,7 +70,11 @@ describe('GET /api/home/alerts', () => {
         h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
         h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);
         const res = await alertsGET();
-        expect(await res.json()).toEqual({ data: { rules: [{ _id: 'r1' }], total: 1, triggered: [{ id: 9 }] }, error: null });
+        const body = await res.json();
+        expect(body.data.rules).toEqual([{ _id: 'r1' }]);
+        expect(body.data.total).toBe(1);
+        expect(body.data.triggered).toEqual([{ id: 9 }]);
+        expect(body.error).toBeNull();
         expect(h.getRecentTriggeredAlerts).toHaveBeenCalledWith(3);
     });
 
@@ -70,7 +86,7 @@ describe('GET /api/home/alerts', () => {
         expect(body.error).toBeNull();
         expect(body.data.total).toBe(7);
         expect(body.data.rules.map((r: { _id: string }) => r._id)).toEqual(['r0', 'r1', 'r2']);
-        expect(Object.keys(body.data).sort()).toEqual(['rules', 'total', 'triggered']);
+        expect(Object.keys(body.data).sort()).toEqual(['channels', 'rules', 'total', 'triggered']);
         expect(JSON.stringify(body).length).toBeLessThan(JSON.stringify({ data: { rules }, error: null }).length);
     });
 
@@ -82,10 +98,35 @@ describe('GET /api/home/alerts', () => {
         expect(body.data.total).toBe(3);
     });
 
+    it('sin canal externo: channels lo dice (allKnown, sin outbound) y sin PII', async () => {
+        h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
+        h.getRecentTriggeredAlerts.mockResolvedValue([]);
+        const body = await (await alertsGET()).json();
+        expect(body.data.channels.hasActiveOutbound).toBe(false);
+        expect(body.data.channels.allKnown).toBe(true);
+        expect(body.data.channels.telegram).toEqual({ state: 'off', reason: 'server' });
+        expect(body.data.channels.email).toEqual({ state: 'off', reason: 'server' });
+        expect(JSON.stringify(body.data.channels)).not.toContain('@');
+    });
+
+    it('canal activo y lectura caída: activo manda, el caído queda unknown', async () => {
+        h.getUserAlerts.mockResolvedValue([]);
+        h.getRecentTriggeredAlerts.mockResolvedValue([]);
+        h.getTelegramStatus.mockResolvedValue({ configured: true });
+        h.getTelegramSubscriptions.mockResolvedValue([{ event_type: 'price_alert', enabled: true, chat_id: '123' }]);
+        h.getEmailAlertStatus.mockRejectedValue(new Error('500 del backend'));
+        const body = await (await alertsGET()).json();
+        expect(body.error).toBeNull();
+        expect(body.data.channels.hasActiveOutbound).toBe(true);
+        expect(body.data.channels.telegram.state).toBe('on');
+        expect(body.data.channels.email.state).toBe('unknown');
+        expect(body.data.channels.allKnown).toBe(false);
+    });
+
     it('un fallo deja listas vacías con clave de error', async () => {
         h.getUserAlerts.mockRejectedValue(new Error('500 del backend'));
         const body = await (await alertsGET()).json();
-        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [] }, error: 'ui.sectionError.server' });
+        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [], channels: null }, error: 'ui.sectionError.server' });
     });
 });
 
