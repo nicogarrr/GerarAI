@@ -147,7 +147,7 @@ function AnalystTargetReading({
         return (
             <span role="status" className="block min-w-0 text-gray-400" title={discreetEmpty ? reason : undefined}>
                 {discreetEmpty ? (
-                    <span className="text-gray-600"><span aria-hidden="true">—</span><span className="sr-only">{NA}: {reason}</span></span>
+                    <span className="text-gray-500"><span aria-hidden="true">—</span><span className="sr-only">{NA}: {reason}</span></span>
                 ) : (
                     <>
                         <span className="whitespace-nowrap">{NA}</span>
@@ -167,7 +167,7 @@ function AnalystTargetReading({
     if (!data || data.status !== 'available' || data.mean === null) {
         const reason = (data ? analystTargetsNote({ symbol, note: data.note, note_code: data.noteCode, instrument_type: data.instrumentType }, t) : null) ?? t('ui.analystTargets.noData');
         return discreetEmpty ? (
-            <span className="text-gray-600" title={reason}>
+            <span className="text-gray-500" title={reason}>
                 <span aria-hidden="true">—</span>
                 <span className="sr-only">{NA}: {reason}</span>
             </span>

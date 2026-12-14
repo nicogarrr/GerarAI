@@ -606,7 +606,7 @@ export default async function WatchlistPage({
     // sola vez por celda para el lector de pantalla; nunca se rellena con
     // una cifra inferida sin etiquetar (la cap derivada sí se etiqueta).
     const emptyCell = (reason?: string | null): ReactNode => (
-        <span className="text-gray-600" title={reason ?? undefined}>
+        <span className="text-gray-500" title={reason ?? undefined}>
             <span aria-hidden="true">—</span>
             <span className="sr-only">{reason ? `${NA}: ${reason}` : NA}</span>
         </span>

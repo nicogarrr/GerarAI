@@ -379,3 +379,16 @@ def test_tie_between_360_and_370_days_picks_the_more_recent(setup):
 
 def test_tie_between_360_and_370_days_reverse_insertion_order(setup):
     assert _prior_of(setup, "2025-01-05", "2024-12-26") == "2025-01-05"
+
+
+def test_gross_margin_outside_100_is_sin_datos(setup):
+    db, company, _doc = setup
+    fact(setup, "revenue", 100, "2025-12-31:FY")
+    fact(setup, "gross_profit", -779, "2025-12-31:FY")
+    fact(setup, "operating_income", 10, "2025-12-31:FY")
+    db.commit()
+    out = build_margin_trend(db, company, today=TODAY)
+    margins = out["series"][0]["margins"]
+    assert margins["gross_margin"]["pct"] is None
+    assert margins["gross_margin"]["status"] == "SIN_DATOS"
+    assert margins["operating_margin"]["pct"] is None

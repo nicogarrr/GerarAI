@@ -106,7 +106,7 @@ def build_margin_trend(
     computed: dict[date, dict[str, float | None]] = {}
     for end, parts in by_close.items():
         revenue = parts.get("revenue")
-        computed[end] = {
+        row = {
             key: (
                 parts[num]["value"] / revenue["value"] * 100
                 if revenue is not None and revenue["value"] > 0 and num in parts
@@ -114,6 +114,20 @@ def build_margin_trend(
             )
             for key, (num, _label) in MARGINS.items()
         }
+        # Coherencia: el bruto no puede salir de [-100, 100] con ingresos
+        # positivos (coste de ventas >= 0); fuera de ahi hay escalas mezcladas
+        # entre hechos y ningun margen de ese cierre es fiable. El operativo
+        # tampoco puede superar al bruto en mas de 100 pp por la misma razon.
+        gross = row["gross_margin"]
+        if gross is not None and not -100.0 <= gross <= 100.0:
+            row = dict.fromkeys(row)
+        elif (
+            gross is not None
+            and row["operating_margin"] is not None
+            and row["operating_margin"] - gross > 100.0
+        ):
+            row["operating_margin"] = None
+        computed[end] = row
     series = []
     for end in sorted((e for e in computed if "revenue" in by_close[e]), reverse=True)[:closes]:
         candidates = [p for p in computed if PRIOR_MIN_DAYS <= (end - p).days <= PRIOR_MAX_DAYS]

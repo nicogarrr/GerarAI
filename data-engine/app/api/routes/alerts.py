@@ -520,7 +520,13 @@ def list_alerts(
         out.company_name = company.name if company else None
         metadata = alert.metadata_ or {}
         actual = deliveries.get((alert.tenant_id, alert.id), {})
-        out.metadata = {**metadata, "deliveries": {**(metadata.get("deliveries") or {}), **actual}}
+        merged_deliveries = {**(metadata.get("deliveries") or {}), **actual}
+        out.metadata = {**metadata, "deliveries": merged_deliveries}
+        channels = list(dict.fromkeys(
+            [c for c in (alert.channels or []) if isinstance(c, str) and c]
+            + [c for c in merged_deliveries if isinstance(c, str) and c]
+        ))
+        out.channels = channels or ["in_app"]
         if company is None and alert.alert_type.startswith("insider_"):
             fingerprint = metadata.get("tx_fingerprint")
             issuer = (
@@ -542,9 +548,13 @@ def list_alerts(
 
             if _is_off_topic(event, company):
                 continue
-        if event and alert.alert_type in ("tracked_news", "news_material_update", "news"):
-            title = (event.title or "").strip()
+        if alert.alert_type in ("tracked_news", "news_material_update", "news"):
+            meta_headline = metadata.get("event_headline") or metadata.get("headline")
+            title = ((event.title if event else "") or "").strip()
+            if not title and isinstance(meta_headline, str):
+                title = meta_headline.strip()
             out.event_headline = title or None
+        if event and alert.alert_type in ("tracked_news", "news_material_update", "news"):
             event_metadata = event.metadata_ or {}
             source_headline = event_metadata.get("source_headline")
             source_url = _safe_http_url(event.url)
