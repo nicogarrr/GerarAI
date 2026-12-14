@@ -49,7 +49,9 @@ describe('oportunidades DCA: contexto de consulta', () => {
         const [level, sector] = screen.getAllByRole('combobox');
         fireEvent.change(level, { target: { value: '4' } });
         fireEvent.change(sector, { target: { value: 'Real Estate' } });
-        for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+        // Calidad clara ya viene marcada por defecto; solo se marca fuera
+        // de cartera (primer checkbox).
+        fireEvent.click(screen.getAllByRole('checkbox')[0]);
         const next = await screen.findByRole('button', { name: /Siguiente|Next/i });
         next.focus();
         fireEvent.click(next);
@@ -75,7 +77,7 @@ describe('oportunidades DCA: contexto de consulta', () => {
         expect(location.search).not.toContain('dcaSector');
         expect(location.search).not.toContain('dcaPage');
         fireEvent.change(selectors[0], { target: { value: '' } });
-        for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+        fireEvent.click(screen.getAllByRole('checkbox')[0]);
         await screen.findByText('FIRST1');
         expect(location.pathname + location.search + location.hash).toBe(url);
     });
