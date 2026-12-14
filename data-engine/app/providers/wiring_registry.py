@@ -100,7 +100,7 @@ WIRING: tuple[Productor, ...] = (
     Productor('marketstack', 'proveedor', 'docs/ROTACION_CLAVES.md (sin código en app/)', (), None, 'desconocida', 'desconocido', 'sin_consumidor', 'Sin código en app/: solo clave histórica en docs/ROTACION_CLAVES.md (ficha registry.py).'),
     Productor('stooq', 'proveedor', 'app/services/connectors/stooq.py', (), None, 'prohíbe redistribuir sin consentimiento (ficha en registry.py)', 'desconocido', 'sin_consumidor', 'Ficha no mostrable por licencia; ningún importador fuera de connectors/ en el SHA auditado.'),
     Productor('damodaran', 'proveedor', 'app/services/connectors/damodaran.py', (_c('valoracion', 'data-engine/app/services/wacc_input_service.py', 'damodaran'),), None, 'desconocida', 'desconocido', 'cableado', ''),
-    Productor('openfigi', 'proveedor', 'app/services/connectors/openfigi.py', (), None, 'desconocida', 'desconocido', 'sin_consumidor', 'Ningún importador fuera de connectors/ en el SHA auditado.'),
+    Productor('openfigi', 'proveedor', 'app/services/connectors/openfigi.py', (_c('ingesta', 'data-engine/scripts/sync_instruments.py', 'enrich_figi_openfigi'),), None, 'Dominio público solo para identificadores FIGI: https://www.openfigi.com/docs/terms-of-service', 'instrument_references (SQL, enriquecimiento manual)', 'parcial', 'CLI opcional --enrich-openfigi; el refresco semanal no llama a OpenFIGI y el resolver no consulta la API.'),
     Productor('rss', 'proveedor', 'app/services/connectors/rss.py', (), None, 'desconocida', 'news_events (SQL) según INFORME 2026-12-12', 'parcial', 'Ingesta a news_events verificada en INFORME; importador directo fuera de connectors/ no localizado por grep de imports.'),
     Productor('gdelt', 'proveedor', 'app/services/connectors/gdelt.py', (_c('cerebro', 'data-engine/app/services/brain_live_tools.py', 'gdelt'), _c('ingesta', 'data-engine/app/workers/dramatiq_app.py', 'gdelt'),), None, 'desconocida', 'news_events (SQL) / lectura en vivo según INFORME 2026-12-12', 'cableado', ''),
     Productor('news_rag', 'proveedor', 'app/services/news_rag.py', (_c('busqueda', 'data-engine/app/services/graph_retrieval_service.py', 'news_rag'), _c('valoracion', 'data-engine/app/services/news_valuation.py', 'news_rag'), _c('ingesta', 'data-engine/app/workers/dramatiq_app.py', 'news_rag'),), 'NEWS_RAG_ENABLED', 'desconocida', 'Qdrant news_rag_v1 (apagado; colección inexistente según INFORME 2026-12-12)', 'parcial', 'Apagado por defecto (NEWS_RAG_ENABLED); no alimenta al chat (INFORME 2026-12-12).'),
@@ -172,7 +172,7 @@ KNOWN_GAPS: dict[str, str] = {
     'news_rag': 'Apagado por defecto (NEWS_RAG_ENABLED); no alimenta al chat (INFORME 2026-12-12).',
     'official_fx': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'opciones_educativo': 'Lo viejo sí vía tool options_chat; frente de hoy sin PR al verificar (INFORME 2026-12-12).',
-    'openfigi': 'Ningún importador fuera de connectors/ en el SHA auditado.',
+    'openfigi': 'Enriquecimiento por CLI manual; sin consumidor directo en la app ni refresco OpenFIGI programado.',
     'public_deals': 'Ingesta+API+UI+tool Cerebro tras flag apagado PUBLIC_DEALS_ENABLED (A24-8); falta encenderlo y alertas de deal en cartera/seguimiento.',
     'redis': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'renta_irpf': 'Tool sobre informe guardado sí; PDF/calendario/casillas no entran solos al Cerebro (INFORME 2026-12-12).',
@@ -191,7 +191,6 @@ KNOWN_GAPS: dict[str, str] = {
 #: ``cnmv`` generico NO esta: lo usan OIR y resultados CNMV. Alpha Vantage
 #: solo lo importa la ruta de salud (cuota), sin consumidor de datos.
 DEAD_CONNECTORS: dict[str, str] = {
-    "openfigi": "0 importadores en app/; cablear como testigo ISIN->FIGI en instrument_reference tras flag o retirar config/health (decision de Nicolas).",
     "stooq": "0 importadores en app/; licencia prohibe redistribuir sin consentimiento: fallback yahoo->stooq solo tras flag y decision de Nicolas, o retirar.",
     "edgartools_markdown": "0 importadores en app/; via HTML->markdown no conectada a document_ingestion_service: cablear tras flag o retirar.",
     "alpha_vantage": "Solo cuota en api/routes/health.py; fallback declarado de Yahoo no ejecutado: ejecutar tras flag (cuota 25/dia) o retirar la ficha.",

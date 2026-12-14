@@ -373,8 +373,10 @@ PROVIDER_INVENTORY += (
     ProviderCard(
         key="openfigi", name="OpenFIGI",
         area="precios", provides="Identificadores FIGI de instrumentos",
-        quota_limit="sin clave con throttling; sin cifra en el repo: verificar en openfigi.com",
-        cadence_ttl="bajo demanda",
+        quota_limit="Mapping: 25 peticiones/min por IP y 10 trabajos/petición sin clave; "
+        "250 peticiones/min por clave y 100 trabajos/petición con clave gratuita "
+        "(https://www.openfigi.com/api/documentation)",
+        cadence_ttl="enriquecimiento manual (--enrich-openfigi); no se consulta en el refresco semanal",
         fallback="ninguno", if_down="sin identificador, con aviso",
         stale_policy=STALE_FUNDAMENTALES,
         source="app/services/connectors/openfigi.py",
