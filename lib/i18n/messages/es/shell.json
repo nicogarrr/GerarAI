@@ -9,7 +9,9 @@
     "openMenu": "Abrir menú de navegación",
     "menuTitle": "Menú de navegación",
     "closeMenu": "Cerrar menú de navegación",
-    "mobileAria": "Navegación móvil"
+    "mobileAria": "Navegación móvil",
+    "expandHub": "Desplegar {name}",
+    "collapseHub": "Plegar {name}"
   },
   "breadcrumbs": {
     "aria": "Ruta de navegación"
