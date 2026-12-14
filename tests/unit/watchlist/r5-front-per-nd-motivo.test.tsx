@@ -138,7 +138,7 @@ describe('motivo del PER N/D (helper)', () => {
 });
 
 describe('/watchlist: PER N/D con motivo', () => {
-  it('la celda queda en N/D limpio y el motivo va en aria-label/title', async () => {
+  it('la celda queda en guion discreto y el motivo va en aria-label/title/sr-only', async () => {
     m.state.mockResolvedValue({ items: [item('LOSS1'), item('MIX1'), item('OK1')], unavailable: false });
     m.entry.mockImplementation(async (symbol: string) => {
       if (symbol === 'LOSS1') return full(symbol, 3, { peRatio: null, peKind: null, peSource: LOSS });
@@ -156,8 +156,9 @@ describe('/watchlist: PER N/D con motivo', () => {
     expect(rows).toHaveLength(3);
     const painted = await Promise.all(rows.map((r) => (r.type as (p: unknown) => Promise<unknown>)(r.props)));
     const visible = painted.map(rawText);
-    // P2-12: ninguna frase del motivo dentro de la celda; solo N/D.
-    expect(visible.filter((v) => v.includes('watchlist.page.peNd.')).length).toBe(0);
+    // Ruido visual: visible solo el guion; el motivo viaja en sr-only
+    // (rawText lo incluye) y en aria-label/title, no como frase en la celda.
+    expect(visible.filter((v) => v.includes('—')).length).toBeGreaterThanOrEqual(2);
     expect(visible.filter((v) => v.includes('N/D')).length).toBe(2);
     // Accesible: el motivo traducido va en aria-label y la cadena completa del
     // backend sigue en title (trazabilidad).
