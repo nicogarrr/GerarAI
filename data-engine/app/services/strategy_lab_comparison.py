@@ -37,6 +37,15 @@ def compare_verdicts(verdicts: list[dict]) -> dict:
             "sesiones": m.get("n") if isinstance(m.get("n"), int) else None,
             "delta_sharpe_vs_benchmark": _num(lote.get("delta_sharpe_vs_benchmark")),
             "rotacion_anual": _num(lote.get("rotacion_anual")),
+            "estabilidad_tramos": (
+                {
+                    "fraccion_positiva": _num(est.get("fraccion_positiva")),
+                    "peor_sharpe": _num(est.get("peor_sharpe")),
+                    "segmentos": len(est["segmentos"]) if isinstance(est.get("segmentos"), list) else 0,
+                }
+                if isinstance((est := lote.get("estabilidad_tramos")), dict)
+                else None
+            ),
             "sin_metricas": not m,
         })
     filas.sort(key=lambda f: (f["sharpe"] is None, -(f["sharpe"] or 0.0), f["estrategia"]))
