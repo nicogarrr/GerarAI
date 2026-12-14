@@ -23,6 +23,7 @@ export type CachedKnowledgeDocument = {
     publication_date: string | null;
     document_type: string | null;
     status: string;
+    display_status?: string | null;
     collection_name: string | null;
     ticker: string | null;
     ingested_at: string | null;
@@ -74,6 +75,7 @@ function isCachedDocument(value: unknown): value is CachedKnowledgeDocument {
     if (!isFiniteNumber(value.id) || !isNonEmptyString(value.title)) return false;
     if (!isOptionalString(value.author) || !isOptionalString(value.publication_date)) return false;
     if (!isOptionalString(value.document_type) || typeof value.status !== 'string') return false;
+    if (!isOptionalString(value.display_status)) return false;
     if (!isOptionalString(value.collection_name) || !isOptionalString(value.ticker)) return false;
     if (!isOptionalString(value.ingested_at)) return false;
     if (!isOptionalFiniteNumber(value.chunk_count) || !isOptionalFiniteNumber(value.rag_indexed_chunks)) return false;
