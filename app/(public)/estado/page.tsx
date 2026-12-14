@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 import ServiceStatus from '@/components/support/ServiceStatus';
 import { getT } from '@/lib/i18n/server';
-import { getBackendStatus } from '@/lib/system/backend-status-probe';
+import { getBackendComponents, getBackendStatus } from '@/lib/system/backend-status-probe';
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getT();
@@ -25,13 +25,13 @@ export const dynamic = 'force-dynamic';
  * la página que informa de una caída no informaba de nada (r33).
  */
 export default async function EstadoPage() {
-    const [t, initialStatus] = await Promise.all([getT(), getBackendStatus()]);
+    const [t, initialStatus, initialComponents] = await Promise.all([getT(), getBackendStatus(), getBackendComponents()]);
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-4 py-12">
             <h1 className="text-3xl font-bold text-gray-100">{t('help.status.title')}</h1>
             <p className="mt-2 text-gray-400">{t('help.status.text')}</p>
             <div className="mt-8 rounded-lg border border-gray-700/50 bg-gray-800/60 p-6">
-                <ServiceStatus initialStatus={initialStatus} />
+                <ServiceStatus initialStatus={initialStatus} initialComponents={initialComponents} />
             </div>
             <p className="mt-6 text-sm text-gray-400">
                 {t('help.status.problem')}{' '}

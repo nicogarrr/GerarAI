@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { useT } from '@/lib/i18n/client';
 import type { BackendStatus } from '@/lib/system/backend-status-probe';
+import type { BackendComponents, ComponentState } from '@/lib/system/backend-status-probe';
 
 type Status = 'loading' | BackendStatus | 'unknown';
 
@@ -18,16 +19,32 @@ type Status = 'loading' | BackendStatus | 'unknown';
  * refresco falla, se conserva el estado del servidor en vez de degradar
  * a «desconocido» lo que el servidor sí supo.
  */
-export default function ServiceStatus({ initialStatus }: { initialStatus?: BackendStatus }) {
+const COMPONENT_KEYS = ['web', 'engine', 'database', 'schema', 'scheduler'] as const;
+const COMPONENT_STATES: ReadonlySet<string> = new Set(['ok', 'degraded', 'down', 'unknown']);
+
+function parseComponents(value: unknown): BackendComponents | null {
+    if (typeof value !== 'object' || value === null) return null;
+    const raw = value as Record<string, unknown>;
+    const pick = (key: (typeof COMPONENT_KEYS)[number]): ComponentState =>
+        typeof raw[key] === 'string' && COMPONENT_STATES.has(raw[key])
+            ? (raw[key] as ComponentState)
+            : 'unknown';
+    return { web: pick('web'), engine: pick('engine'), database: pick('database'), schema: pick('schema'), scheduler: pick('scheduler') };
+}
+
+export default function ServiceStatus({ initialStatus, initialComponents }: { initialStatus?: BackendStatus; initialComponents?: BackendComponents }) {
     const t = useT();
     const [status, setStatus] = useState<Status>(initialStatus ?? 'loading');
+    const [components, setComponents] = useState<BackendComponents | null>(initialComponents ?? null);
 
     useEffect(() => {
         let cancelled = false;
         fetch('/api/backend-status', { cache: 'no-store' })
             .then(async (res) => {
-                const body = await res.json().catch(() => null) as { status?: unknown } | null;
+                const body = await res.json().catch(() => null) as { status?: unknown; components?: unknown } | null;
                 if (cancelled) return;
+                const fresh = parseComponents(body?.components);
+                if (fresh) setComponents(fresh);
                 if (body?.status === 'ok') setStatus('ok');
                 else if (body?.status === 'degraded') setStatus('degraded');
                 else if (body?.status === 'down' || res.status === 503) setStatus('down');
@@ -46,14 +63,33 @@ export default function ServiceStatus({ initialStatus }: { initialStatus?: Backe
         down: t('help.status.down'),
         unknown: t('help.status.unknown'),
     }[status];
-    const dot = status === 'ok' ? 'bg-teal-400'
-        : status === 'degraded' ? 'bg-gray-500'
-        : status === 'down' ? 'bg-red-400' : 'bg-gray-500';
+    const dotFor = (state: Status | ComponentState) => state === 'ok' ? 'bg-teal-400'
+        : state === 'degraded' ? 'bg-amber-400'
+        : state === 'down' ? 'bg-red-400' : 'bg-gray-500';
+    const stateLabel = (state: ComponentState) => ({
+        ok: t('help.status.stateOk'),
+        degraded: t('help.status.stateDegraded'),
+        down: t('help.status.stateDown'),
+        unknown: t('help.status.stateUnknown'),
+    })[state];
 
     return (
-        <p role="status" className="flex items-center gap-3 text-base text-gray-200">
-            <span aria-hidden="true" className={`inline-block h-3 w-3 rounded-full ${dot}`} />
-            {label}
-        </p>
+        <div>
+            <p role="status" className="flex items-center gap-3 text-base text-gray-200">
+                <span aria-hidden="true" className={`inline-block h-3 w-3 shrink-0 rounded-full ${dotFor(status)}`} />
+                {label}
+            </p>
+            {components ? (
+                <ul className="mt-5 divide-y divide-gray-700/50 border-t border-gray-700/50">
+                    {COMPONENT_KEYS.map((key) => (
+                        <li key={key} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                            <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotFor(components[key])}`} />
+                            <span className="font-medium text-gray-200">{t(`help.status.components.${key}`)}</span>
+                            <span className="ml-auto text-gray-400">{stateLabel(components[key])}</span>
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+        </div>
     );
 }

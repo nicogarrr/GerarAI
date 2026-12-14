@@ -251,6 +251,17 @@
     "degraded": "Degraded: the service responds, but something is wrong inside.",
     "down": "Down: the data engine is not responding right now.",
     "unknown": "Could not check the status right now.",
+    "stateOk": "Operational",
+    "stateDegraded": "Degraded",
+    "stateDown": "Down",
+    "stateUnknown": "Not checked",
+    "components": {
+      "web": "Website",
+      "engine": "Data engine",
+      "database": "Database",
+      "schema": "Data schema",
+      "scheduler": "Scheduled jobs"
+    },
     "problem": "Seeing a problem that is not shown here?",
     "helpLink": "Go to Help and contact",
     "link": "See the service status"
