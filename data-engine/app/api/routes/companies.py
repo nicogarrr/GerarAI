@@ -102,7 +102,7 @@ from app.services.moat_durability_service import MoatDurabilityService
 from app.services.moat_segment_notes_service import MoatSegmentNotesService
 from app.services.moat_service import MoatService
 from app.services.peer_analysis_service import PeerAnalysisService
-from app.services.peer_comparison_service import DEFAULT_PEER_METRICS, PeerComparisonService
+from app.services.peer_comparison_service import PeerComparisonService
 from app.services.red_team_service import RedTeamService
 from app.services.shared_public_fundamentals import (
     shared_public_calculated_metrics,
@@ -2038,7 +2038,9 @@ def peer_comparison(
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
 
-    metric_names = [item.strip() for item in metrics.split(",") if item.strip()] if metrics else DEFAULT_PEER_METRICS
+    # Sin métricas explícitas manda el modelo sectorial del servicio
+    # (un banco no se compara por margen bruto/FCF: SAN salía vacío).
+    metric_names = [item.strip() for item in metrics.split(",") if item.strip()] if metrics else None
     # GET solo lectura: nunca persiste. Recalcular y guardar metricas va por POST.
     return PeerComparisonService().compare(
         db,
@@ -2060,7 +2062,9 @@ def refresh_peer_comparison(
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
 
-    metric_names = [item.strip() for item in metrics.split(",") if item.strip()] if metrics else DEFAULT_PEER_METRICS
+    # Sin métricas explícitas manda el modelo sectorial del servicio
+    # (un banco no se compara por margen bruto/FCF: SAN salía vacío).
+    metric_names = [item.strip() for item in metrics.split(",") if item.strip()] if metrics else None
     return PeerComparisonService().compare(
         db,
         company,
