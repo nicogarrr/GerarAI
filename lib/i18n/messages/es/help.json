@@ -251,6 +251,17 @@
     "degraded": "Degradado: el servicio responde, pero algo va mal por dentro.",
     "down": "Caído: el motor de datos no responde ahora mismo.",
     "unknown": "No se pudo comprobar el estado ahora mismo.",
+    "stateOk": "Operativo",
+    "stateDegraded": "Degradado",
+    "stateDown": "Caído",
+    "stateUnknown": "Sin comprobar",
+    "components": {
+      "web": "Página web",
+      "engine": "Motor de datos",
+      "database": "Base de datos",
+      "schema": "Esquema de datos",
+      "scheduler": "Tareas programadas"
+    },
     "problem": "¿Ves un problema que no sale aquí?",
     "helpLink": "Ir a Ayuda y contacto",
     "link": "Ver el estado del servicio"
