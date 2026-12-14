@@ -251,7 +251,7 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
                     {job.result?.status && Object.hasOwn(THESIS_STATUS_LABELS, job.result.status) ? ` (${t(THESIS_STATUS_LABELS[job.result.status as keyof typeof THESIS_STATUS_LABELS])})` : ''}.
                     {' '}
                     {job.result?.evidence_degraded === true ? (
-                        <span className="text-amber-200">{t('research.memo.evidenceDegraded')}{' '}</span>
+                        <span className="text-gray-300">{t('research.memo.evidenceDegraded')}{' '}</span>
                     ) : null}
                     <Link
                         href={`/research/${encodeURIComponent(ticker)}?view=thesis`}
