@@ -283,3 +283,34 @@ def test_umbral_diario_son_7_dias_y_el_mensual_62_en_dias_literales():
     m = [EcbObservation("k", "2026-11", 1.0, None)]
     assert svc.build_indicator(EURIBOR, m, date(2027, 1, 31))["estado"] == "ok"
     assert svc.build_indicator(EURIBOR, m, date(2027, 2, 1))["estado"] == "desfasado"
+
+
+def test_subset_mro_no_lee_euribor_ni_curva_y_compartimos_cache():
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        return _serve(request)
+
+    client = _client(handler)
+    selected = asyncio.run(svc.get_ecb_indicators(client, TODAY, mro_only=True))
+    assert [i["id"] for i in selected["indicators"]] == ["tipo_bce_mro"]
+    assert len(paths) == 1 and paths[0].endswith(MRO.key)
+    assert len(asyncio.run(svc.get_ecb_indicators(client, TODAY))["indicators"]) == 3
+    assert len(paths) == 3 and sum(p.endswith(MRO.key) for p in paths) == 1
+
+
+def test_ruta_bce_subset_solo_acepta_mro(monkeypatch):
+    from main import app
+
+    seen = []
+
+    async def fake(**kwargs):
+        seen.append(kwargs)
+        return {"status": "ok", "indicators": []}
+
+    monkeypatch.setattr(svc, "get_ecb_indicators", fake)
+    client = TestClient(app)
+    assert client.get("/api/macro-calendar/ecb", params={"subset": "mro"}).status_code == 200
+    assert client.get("/api/macro-calendar/ecb", params={"subset": "euribor"}).status_code == 422
+    assert seen == [{"mro_only": True}]

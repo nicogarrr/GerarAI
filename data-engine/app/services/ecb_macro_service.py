@@ -12,7 +12,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from app.core.local_date import local_today
@@ -26,7 +26,7 @@ MAX_AGE_DAYS_DAILY = (
 )
 # Cache corta DECLARADA (no medida): la curva es diaria y las otras series mas lentas; solo se cachean respuestas buenas.
 CACHE_TTL_SECONDS = 6 * 3600
-_cache: dict[str, tuple[float, list[EcbObservation]]] = {}
+_cache: dict[str, tuple[float, list[EcbObservation], str]] = {}
 
 
 def clear_cache() -> None:
@@ -138,6 +138,8 @@ async def get_ecb_indicators(
     client: EcbDataClient | None = None,
     today: date | None = None,
     monotonic: Callable[[], float] = time.monotonic,
+    *,
+    mro_only: bool = False,
 ) -> dict[str, Any]:
     client = client or EcbDataClient()
     today = today or local_today()
@@ -145,15 +147,19 @@ async def get_ecb_indicators(
     async def one(spec: EcbSpec) -> dict[str, Any]:
         hit = _cache.get(spec.id)
         if hit is not None and 0 <= monotonic() - hit[0] < CACHE_TTL_SECONDS:
-            return build_indicator(spec, hit[1], today)
+            item = build_indicator(spec, hit[1], today)
+            return {**item, "consultado_en": hit[2]} if mro_only else item
         try:
             obs = await client.last(spec.flow, spec.key)
         except (EcbDataError, UpstreamRateLimited):
             return _unavailable(spec)
-        _cache[spec.id] = (monotonic(), obs)
-        return build_indicator(spec, obs, today)
+        fetched_at = datetime.now(UTC).isoformat()
+        _cache[spec.id] = (monotonic(), obs, fetched_at)
+        item = build_indicator(spec, obs, today)
+        return {**item, "consultado_en": fetched_at} if mro_only else item
 
-    indicators = list(await asyncio.gather(*(one(s) for s in SPECS)))
+    specs = tuple(s for s in SPECS if s.id == "tipo_bce_mro") if mro_only else SPECS
+    indicators = list(await asyncio.gather(*(one(s) for s in specs)))
     shown = sum(1 for i in indicators if i["estado"] in ("ok", "desfasado"))
     status = (
         "ok" if all(i["estado"] == "ok" for i in indicators) else ("unavailable" if shown == 0 else "partial")

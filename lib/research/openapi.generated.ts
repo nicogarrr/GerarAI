@@ -7602,6 +7602,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/strategy-risk/montecarlo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Montecarlo */
+        post: operations["montecarlo_api_strategy_risk_montecarlo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/strategy-risk/paper-execution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Paper Execution */
+        post: operations["paper_execution_api_strategy_risk_paper_execution_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/strategy-risk/risk-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Risk Budget */
+        post: operations["risk_budget_api_strategy_risk_risk_budget_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/taxes/assistant/{fiscal_year}": {
         parameters: {
             query?: never;
@@ -9846,6 +9897,19 @@ export interface components {
              * @enum {string}
              */
             key: "facts" | "calculations" | "hypotheses" | "inferences" | "contradictions" | "insufficient_data" | "conclusion";
+        };
+        /** AssumptionsIn */
+        AssumptionsIn: {
+            /** Commission Bps */
+            commission_bps: number | string;
+            /** Commission Flat */
+            commission_flat: number | string;
+            /** Max Depth Fraction */
+            max_depth_fraction: number | string;
+            /** Max Quote Age Seconds */
+            max_quote_age_seconds: number;
+            /** Slippage Bps */
+            slippage_bps: number | string;
         };
         /** Beta */
         Beta: {
@@ -12855,6 +12919,8 @@ export interface components {
             active: components["schemas"]["ForumHubActive"][];
             /** Followed */
             followed: components["schemas"]["ForumHubFollowed"][];
+            /** Followed Recent */
+            followed_recent: components["schemas"]["ForumHubPost"][];
             /** Leaders */
             leaders: components["schemas"]["ForumLeader"][];
             me: components["schemas"]["ForumMe"];
@@ -13023,6 +13089,11 @@ export interface components {
             body: string;
             /** Company Id */
             company_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Hidden Reason */
             hidden_reason: string | null;
             /** Id */
@@ -13031,6 +13102,8 @@ export interface components {
             reports: {
                 [key: string]: number;
             };
+            /** Reports Total */
+            reports_total: number;
             /** Suspended Until */
             suspended_until: string | null;
             /** Ticker */
@@ -13344,6 +13417,17 @@ export interface components {
              * @enum {string}
              */
             input_key: "fcf_margin" | "wacc" | "terminal_growth";
+        };
+        /** InstrumentIn */
+        InstrumentIn: {
+            /** Currency */
+            currency: string;
+            /** Exchange */
+            exchange: string;
+            /** Symbol */
+            symbol: string;
+            /** Tick Size */
+            tick_size: number | string;
         };
         /** InvalidationRuleIn */
         InvalidationRuleIn: {
@@ -14444,60 +14528,6 @@ export interface components {
             /** Action */
             action: string;
         };
-        /** MonteCarloRequest */
-        MonteCarloRequest: {
-            /**
-             * Antithetic
-             * @default true
-             */
-            antithetic: boolean;
-            /** Barrier */
-            barrier?: number | null;
-            /** Barrier Type */
-            barrier_type?: ("up" | "down") | null;
-            /**
-             * Dividend Yield
-             * @default 0
-             */
-            dividend_yield: number;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "call" | "put";
-            /** Knock */
-            knock?: ("in" | "out") | null;
-            /**
-             * Paths
-             * @default 20000
-             */
-            paths: number;
-            /** Rate */
-            rate: number;
-            /**
-             * Seed
-             * @default 12345
-             */
-            seed: number;
-            /** Spot */
-            spot: number;
-            /**
-             * Steps
-             * @default 52
-             */
-            steps: number;
-            /** Strike */
-            strike: number;
-            /**
-             * Style
-             * @enum {string}
-             */
-            style: "european" | "asian" | "barrier";
-            /** Volatility */
-            volatility: number;
-            /** Years */
-            years: number;
-        };
         /** MonteCarloResponse */
         MonteCarloResponse: {
             /** Bs Inside Ci */
@@ -14673,6 +14703,23 @@ export interface components {
             /** Year */
             year?: number | null;
         };
+        /** OrderIn */
+        OrderIn: {
+            /** Limit */
+            limit?: number | string | null;
+            /** Shares */
+            shares: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "buy" | "sell";
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
         /** OverlapHolderOut */
         OverlapHolderOut: {
             /** Coverage */
@@ -14763,6 +14810,18 @@ export interface components {
             /** Items */
             items: components["schemas"]["PortfolioTransactionOut"][];
             page_info: components["schemas"]["PageInfo"];
+        };
+        /** PaperExecutionRequest */
+        PaperExecutionRequest: {
+            assumptions: components["schemas"]["AssumptionsIn"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            instrument: components["schemas"]["InstrumentIn"];
+            order: components["schemas"]["OrderIn"];
+            snapshot?: components["schemas"]["SnapshotIn"] | null;
         };
         /** PaperProposal */
         PaperProposal: {
@@ -17134,6 +17193,15 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["ConfirmedImageRow"][];
         };
+        /** RiskBudgetRequest */
+        RiskBudgetRequest: {
+            /** Correlations */
+            correlations?: number[][] | null;
+            /** Max Weight */
+            max_weight?: number | null;
+            /** Positions */
+            positions: components["schemas"]["SizingPosition"][];
+        };
         /** RiskMatrixConcentrationOut */
         RiskMatrixConcentrationOut: {
             /** Effective Positions */
@@ -17591,6 +17659,15 @@ export interface components {
             /** Upside Percent */
             upside_percent?: number | null;
         };
+        /** SizingPosition */
+        SizingPosition: {
+            /** Budget */
+            budget?: number | null;
+            /** Id */
+            id: string;
+            /** Volatility */
+            volatility?: number | null;
+        };
         /** SnapshotCountsOut */
         SnapshotCountsOut: {
             /**
@@ -17633,6 +17710,39 @@ export interface components {
              * @default 0
              */
             thesis_versions: number;
+        };
+        /** SnapshotIn */
+        SnapshotIn: {
+            /** Ask */
+            ask?: number | string | null;
+            /** Ask Size */
+            ask_size?: number | null;
+            /**
+             * Available At
+             * Format: date-time
+             */
+            available_at: string;
+            /** Bid */
+            bid?: number | string | null;
+            /** Bid Size */
+            bid_size?: number | null;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "synthetic";
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Source */
+            source: string;
+            /**
+             * Trading State
+             * @enum {string}
+             */
+            trading_state: "active" | "halted" | "unknown";
         };
         /** SnapshotModelSummaryOut */
         SnapshotModelSummaryOut: {
@@ -19564,6 +19674,102 @@ export interface components {
             };
             /** Ticker */
             ticker?: string | null;
+        };
+        /** MonteCarloRequest */
+        app__api__routes__options_mc__MonteCarloRequest: {
+            /**
+             * Antithetic
+             * @default true
+             */
+            antithetic: boolean;
+            /** Barrier */
+            barrier?: number | null;
+            /** Barrier Type */
+            barrier_type?: ("up" | "down") | null;
+            /**
+             * Dividend Yield
+             * @default 0
+             */
+            dividend_yield: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "call" | "put";
+            /** Knock */
+            knock?: ("in" | "out") | null;
+            /**
+             * Paths
+             * @default 20000
+             */
+            paths: number;
+            /** Rate */
+            rate: number;
+            /**
+             * Seed
+             * @default 12345
+             */
+            seed: number;
+            /** Spot */
+            spot: number;
+            /**
+             * Steps
+             * @default 52
+             */
+            steps: number;
+            /** Strike */
+            strike: number;
+            /**
+             * Style
+             * @enum {string}
+             */
+            style: "european" | "asian" | "barrier";
+            /** Volatility */
+            volatility: number;
+            /** Years */
+            years: number;
+        };
+        /** MonteCarloRequest */
+        app__api__routes__strategy_risk__MonteCarloRequest: {
+            /** Bust Drawdown */
+            bust_drawdown?: number | null;
+            /**
+             * Contribution Amount
+             * @default 0
+             */
+            contribution_amount: number;
+            /**
+             * Contribution Every
+             * @default 21
+             */
+            contribution_every: number;
+            /**
+             * Drift
+             * @default zero
+             * @enum {string}
+             */
+            drift: "zero" | "historical" | "rf";
+            /** Goal Multiple */
+            goal_multiple?: number | null;
+            /**
+             * Horizon Days
+             * @default 252
+             */
+            horizon_days: number;
+            /**
+             * Paths
+             * @default 10000
+             */
+            paths: number;
+            /** Returns */
+            returns: number[];
+            /**
+             * Rf Annual
+             * @default 0
+             */
+            rf_annual: number;
+            /** Seed */
+            seed: number;
         };
     };
     responses: never;
@@ -29999,7 +30205,9 @@ export interface operations {
     };
     ecb_indicators_api_macro_calendar_ecb_get: {
         parameters: {
-            query?: never;
+            query?: {
+                subset?: "mro" | null;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
@@ -30043,7 +30251,9 @@ export interface operations {
     };
     eurostat_indicators_api_macro_calendar_eurostat_get: {
         parameters: {
-            query?: never;
+            query?: {
+                subset?: "unemployment" | null;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
@@ -31890,7 +32100,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MonteCarloRequest"];
+                "application/json": components["schemas"]["app__api__routes__options_mc__MonteCarloRequest"];
             };
         };
         responses: {
@@ -39011,6 +39221,150 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    montecarlo_api_strategy_risk_montecarlo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__routes__strategy_risk__MonteCarloRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    paper_execution_api_strategy_risk_paper_execution_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperExecutionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    risk_budget_api_strategy_risk_risk_budget_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskBudgetRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

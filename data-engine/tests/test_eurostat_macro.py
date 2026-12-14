@@ -378,3 +378,34 @@ def test_cache_caduca_a_las_6_horas_en_segundos_literales():
     now[0] += 2  # 21601 s desde la carga
     asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
     assert len(calls) == 8
+
+
+def test_subset_paro_no_lee_pib_y_compartimos_cache():
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.path.rsplit("/", 1)[-1], request.url.params["geo"]))
+        return handler_por_geo(request)
+
+    client = EurostatClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    selected = asyncio.run(svc.get_eurostat_indicators(client, TODAY, unemployment_only=True))
+    assert [i["id"] for i in selected["indicators"]] == ["paro_area_euro", "paro_espana"]
+    assert sorted(seen) == [("une_rt_m", "EA21"), ("une_rt_m", "ES")]
+    assert len(asyncio.run(svc.get_eurostat_indicators(client, TODAY))["indicators"]) == 4
+    assert len(seen) == 4 and sum(dataset == "une_rt_m" for dataset, _ in seen) == 2
+
+
+def test_ruta_eurostat_subset_solo_acepta_paro(monkeypatch):
+    from main import app
+
+    seen = []
+
+    async def fake(**kwargs):
+        seen.append(kwargs)
+        return {"status": "ok", "indicators": []}
+
+    monkeypatch.setattr(svc, "get_eurostat_indicators", fake)
+    client = TestClient(app)
+    assert client.get("/api/macro-calendar/eurostat", params={"subset": "unemployment"}).status_code == 200
+    assert client.get("/api/macro-calendar/eurostat", params={"subset": "gdp"}).status_code == 422
+    assert seen == [{"unemployment_only": True}]

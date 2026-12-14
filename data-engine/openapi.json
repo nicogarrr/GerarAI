@@ -1660,6 +1660,77 @@
         "title": "AssistantSection",
         "type": "object"
       },
+      "AssumptionsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "commission_bps": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Commission Bps"
+          },
+          "commission_flat": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Commission Flat"
+          },
+          "max_depth_fraction": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Max Depth Fraction"
+          },
+          "max_quote_age_seconds": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 60.0,
+            "title": "Max Quote Age Seconds",
+            "type": "number"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Slippage Bps"
+          }
+        },
+        "required": [
+          "commission_flat",
+          "commission_bps",
+          "slippage_bps",
+          "max_depth_fraction",
+          "max_quote_age_seconds"
+        ],
+        "title": "AssumptionsIn",
+        "type": "object"
+      },
       "Beta": {
         "properties": {
           "source": {
@@ -10571,6 +10642,13 @@
             "title": "Followed",
             "type": "array"
           },
+          "followed_recent": {
+            "items": {
+              "$ref": "#/components/schemas/ForumHubPost"
+            },
+            "title": "Followed Recent",
+            "type": "array"
+          },
           "leaders": {
             "items": {
               "$ref": "#/components/schemas/ForumLeader"
@@ -10593,6 +10671,7 @@
           "recent",
           "active",
           "followed",
+          "followed_recent",
           "leaders",
           "me"
         ],
@@ -11035,6 +11114,11 @@
             "title": "Company Id",
             "type": "integer"
           },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
           "hidden_reason": {
             "anyOf": [
               {
@@ -11056,6 +11140,10 @@
             },
             "title": "Reports",
             "type": "object"
+          },
+          "reports_total": {
+            "title": "Reports Total",
+            "type": "integer"
           },
           "suspended_until": {
             "anyOf": [
@@ -11083,7 +11171,9 @@
           "author",
           "author_points",
           "author_removed",
-          "suspended_until"
+          "suspended_until",
+          "created_at",
+          "reports_total"
         ],
         "title": "ForumReviewItem",
         "type": "object"
@@ -11788,6 +11878,49 @@
           }
         },
         "title": "InferredInputLLMRequest",
+        "type": "object"
+      },
+      "InstrumentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "exchange": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Exchange",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          },
+          "tick_size": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tick Size"
+          }
+        },
+        "required": [
+          "symbol",
+          "exchange",
+          "currency",
+          "tick_size"
+        ],
+        "title": "InstrumentIn",
         "type": "object"
       },
       "InvalidationRuleIn": {
@@ -15313,145 +15446,6 @@
         "title": "ModerateIn",
         "type": "object"
       },
-      "MonteCarloRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "antithetic": {
-            "default": true,
-            "title": "Antithetic",
-            "type": "boolean"
-          },
-          "barrier": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 1000000000.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Barrier"
-          },
-          "barrier_type": {
-            "anyOf": [
-              {
-                "enum": [
-                  "up",
-                  "down"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Barrier Type"
-          },
-          "dividend_yield": {
-            "default": 0.0,
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Dividend Yield",
-            "type": "number"
-          },
-          "kind": {
-            "enum": [
-              "call",
-              "put"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "knock": {
-            "anyOf": [
-              {
-                "enum": [
-                  "in",
-                  "out"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Knock"
-          },
-          "paths": {
-            "default": 20000,
-            "maximum": 200000.0,
-            "minimum": 2.0,
-            "title": "Paths",
-            "type": "integer"
-          },
-          "rate": {
-            "maximum": 1.0,
-            "minimum": -0.5,
-            "title": "Rate",
-            "type": "number"
-          },
-          "seed": {
-            "default": 12345,
-            "maximum": 4294967295.0,
-            "minimum": 0.0,
-            "title": "Seed",
-            "type": "integer"
-          },
-          "spot": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000.0,
-            "title": "Spot",
-            "type": "number"
-          },
-          "steps": {
-            "default": 52,
-            "maximum": 366.0,
-            "minimum": 1.0,
-            "title": "Steps",
-            "type": "integer"
-          },
-          "strike": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000.0,
-            "title": "Strike",
-            "type": "number"
-          },
-          "style": {
-            "enum": [
-              "european",
-              "asian",
-              "barrier"
-            ],
-            "title": "Style",
-            "type": "string"
-          },
-          "volatility": {
-            "maximum": 5.0,
-            "minimum": 0.0,
-            "title": "Volatility",
-            "type": "number"
-          },
-          "years": {
-            "maximum": 30.0,
-            "minimum": 0.0,
-            "title": "Years",
-            "type": "number"
-          }
-        },
-        "required": [
-          "style",
-          "kind",
-          "spot",
-          "strike",
-          "years",
-          "rate",
-          "volatility"
-        ],
-        "title": "MonteCarloRequest",
-        "type": "object"
-      },
       "MonteCarloResponse": {
         "properties": {
           "bs_inside_ci": {
@@ -15968,6 +15962,52 @@
         "title": "NextEventOut",
         "type": "object"
       },
+      "OrderIn": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "shares": {
+            "maximum": 1000000000.0,
+            "minimum": 1.0,
+            "title": "Shares",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "buy",
+              "sell"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "shares",
+          "submitted_at"
+        ],
+        "title": "OrderIn",
+        "type": "object"
+      },
       "OverlapHolderOut": {
         "properties": {
           "coverage": {
@@ -16256,6 +16296,43 @@
           "page_info"
         ],
         "title": "PaginatedResponse[PortfolioTransactionOut]",
+        "type": "object"
+      },
+      "PaperExecutionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "$ref": "#/components/schemas/AssumptionsIn"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentIn"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderIn"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "instrument",
+          "order",
+          "at",
+          "assumptions"
+        ],
+        "title": "PaperExecutionRequest",
         "type": "object"
       },
       "PaperProposal": {
@@ -23807,6 +23884,56 @@
         "title": "ReviewInput",
         "type": "object"
       },
+      "RiskBudgetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "correlations": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlations"
+          },
+          "max_weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Weight"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/SizingPosition"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "positions"
+        ],
+        "title": "RiskBudgetRequest",
+        "type": "object"
+      },
       "RiskMatrixConcentrationOut": {
         "properties": {
           "effective_positions": {
@@ -25260,6 +25387,44 @@
         "title": "SimpleConsensus",
         "type": "object"
       },
+      "SizingPosition": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "id": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "volatility": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SizingPosition",
+        "type": "object"
+      },
       "SnapshotCountsOut": {
         "properties": {
           "calculated_metrics": {
@@ -25304,6 +25469,102 @@
           }
         },
         "title": "SnapshotCountsOut",
+        "type": "object"
+      },
+      "SnapshotIn": {
+        "additionalProperties": false,
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask"
+          },
+          "ask_size": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Size"
+          },
+          "available_at": {
+            "format": "date-time",
+            "title": "Available At",
+            "type": "string"
+          },
+          "bid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid"
+          },
+          "bid_size": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bid Size"
+          },
+          "evidence": {
+            "const": "synthetic",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "trading_state": {
+            "enum": [
+              "active",
+              "halted",
+              "unknown"
+            ],
+            "title": "Trading State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observed_at",
+          "available_at",
+          "evidence",
+          "trading_state",
+          "source"
+        ],
+        "title": "SnapshotIn",
         "type": "object"
       },
       "SnapshotModelSummaryOut": {
@@ -31653,6 +31914,242 @@
           }
         },
         "title": "WorkflowRunRequest",
+        "type": "object"
+      },
+      "app__api__routes__options_mc__MonteCarloRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "antithetic": {
+            "default": true,
+            "title": "Antithetic",
+            "type": "boolean"
+          },
+          "barrier": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrier"
+          },
+          "barrier_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrier Type"
+          },
+          "dividend_yield": {
+            "default": 0.0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Dividend Yield",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "call",
+              "put"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "knock": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in",
+                  "out"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knock"
+          },
+          "paths": {
+            "default": 20000,
+            "maximum": 200000.0,
+            "minimum": 2.0,
+            "title": "Paths",
+            "type": "integer"
+          },
+          "rate": {
+            "maximum": 1.0,
+            "minimum": -0.5,
+            "title": "Rate",
+            "type": "number"
+          },
+          "seed": {
+            "default": 12345,
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "spot": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Spot",
+            "type": "number"
+          },
+          "steps": {
+            "default": 52,
+            "maximum": 366.0,
+            "minimum": 1.0,
+            "title": "Steps",
+            "type": "integer"
+          },
+          "strike": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Strike",
+            "type": "number"
+          },
+          "style": {
+            "enum": [
+              "european",
+              "asian",
+              "barrier"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "volatility": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Volatility",
+            "type": "number"
+          },
+          "years": {
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Years",
+            "type": "number"
+          }
+        },
+        "required": [
+          "style",
+          "kind",
+          "spot",
+          "strike",
+          "years",
+          "rate",
+          "volatility"
+        ],
+        "title": "MonteCarloRequest",
+        "type": "object"
+      },
+      "app__api__routes__strategy_risk__MonteCarloRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "bust_drawdown": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": -1.0,
+                "maximum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bust Drawdown"
+          },
+          "contribution_amount": {
+            "default": 0.0,
+            "maximum": 1000000000000.0,
+            "minimum": 0.0,
+            "title": "Contribution Amount",
+            "type": "number"
+          },
+          "contribution_every": {
+            "default": 21,
+            "maximum": 6300.0,
+            "minimum": 1.0,
+            "title": "Contribution Every",
+            "type": "integer"
+          },
+          "drift": {
+            "default": "zero",
+            "enum": [
+              "zero",
+              "historical",
+              "rf"
+            ],
+            "title": "Drift",
+            "type": "string"
+          },
+          "goal_multiple": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Multiple"
+          },
+          "horizon_days": {
+            "default": 252,
+            "maximum": 6300.0,
+            "minimum": 1.0,
+            "title": "Horizon Days",
+            "type": "integer"
+          },
+          "paths": {
+            "default": 10000,
+            "maximum": 50000.0,
+            "minimum": 100.0,
+            "title": "Paths",
+            "type": "integer"
+          },
+          "returns": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 5040,
+            "minItems": 1,
+            "title": "Returns",
+            "type": "array"
+          },
+          "rf_annual": {
+            "default": 0.0,
+            "maximum": 1.0,
+            "minimum": -0.5,
+            "title": "Rf Annual",
+            "type": "number"
+          },
+          "seed": {
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "returns",
+          "seed"
+        ],
+        "title": "MonteCarloRequest",
         "type": "object"
       }
     }
@@ -85153,6 +85650,23 @@
         "operationId": "ecb_indicators_api_macro_calendar_ecb_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "subset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "mro",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subset"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -85380,6 +85894,23 @@
         "description": "Paro y PIB del area euro (Eurostat) con fuente y fecha del dato; N/D con aviso.",
         "operationId": "eurostat_indicators_api_macro_calendar_eurostat_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "subset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "unemployment",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subset"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -95270,7 +95801,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MonteCarloRequest"
+                "$ref": "#/components/schemas/app__api__routes__options_mc__MonteCarloRequest"
               }
             }
           },
@@ -132920,6 +133451,717 @@
         "summary": "Veracity Summary",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/api/strategy-risk/montecarlo": {
+      "post": {
+        "operationId": "montecarlo_api_strategy_risk_montecarlo_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__routes__strategy_risk__MonteCarloRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Montecarlo Api Strategy Risk Montecarlo Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Montecarlo",
+        "tags": [
+          "strategy-risk"
+        ]
+      }
+    },
+    "/api/strategy-risk/paper-execution": {
+      "post": {
+        "operationId": "paper_execution_api_strategy_risk_paper_execution_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperExecutionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Paper Execution Api Strategy Risk Paper Execution Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paper Execution",
+        "tags": [
+          "strategy-risk"
+        ]
+      }
+    },
+    "/api/strategy-risk/risk-budget": {
+      "post": {
+        "operationId": "risk_budget_api_strategy_risk_risk_budget_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskBudgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Risk Budget Api Strategy Risk Risk Budget Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Risk Budget",
+        "tags": [
+          "strategy-risk"
         ]
       }
     },

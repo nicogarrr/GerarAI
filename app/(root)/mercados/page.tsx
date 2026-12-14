@@ -5,8 +5,10 @@ import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 import { getFreeIndicators } from '@/lib/actions/free-sources.actions';
+import { getOfficialMacroForHorizon } from '@/lib/actions/official-macro.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { horizonDefaults, type TradingHorizon } from '@/lib/profile/horizon';
+import { OfficialMacroPanel } from '@/components/markets/OfficialMacroPanel';
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -70,6 +72,13 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
     );
 }
 
+/** Macro is separate from quotes: a slow provider never blocks either existing panel. */
+async function OfficialMacroSection({ horizon, t, fmt }: { horizon: TradingHorizon | null; t: TranslateFn; fmt: Formatters }) {
+    const sources = await getOfficialMacroForHorizon(horizon).catch(() => []);
+    if (!sources.length) return null;
+    return <OfficialMacroPanel sources={sources} t={t} fmt={fmt} />;
+}
+
 /**
  * Panel de cotizaciones diferido tras Suspense: solo se pide el grupo de
  * la pestaña inicial (Índices) y el resto se carga bajo demanda al abrir
@@ -113,6 +122,9 @@ export default async function MercadosPage() {
             </nav>
             <Suspense fallback={null}>
                 <FreeIndicatorsSection horizon={horizon} t={t} fmt={fmt} />
+            </Suspense>
+            <Suspense fallback={null}>
+                <OfficialMacroSection horizon={horizon} t={t} fmt={fmt} />
             </Suspense>
             <Suspense
                 fallback={(
