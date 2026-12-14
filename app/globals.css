@@ -67,6 +67,16 @@
      * vez de depender de que un componente cliente mida al otro.
      */
     --shell-top: calc(var(--header-h) + var(--safe-top));
+
+    /*
+     * Barra inferior móvil (BottomNav, md:hidden): su alto REAL y el hueco
+     * que el contenido debe reservar bajo él, en un solo sitio. Antes el
+     * 4.5rem vivía suelto en el layout y en scroll-padding, y la bandeja del
+     * comparador (fija sobre la barra) no reservaba nada: al aparecer tapaba
+     * el final de la página y el control enfocado.
+     */
+    --bottom-nav-h: 3.5rem;
+    --bottom-nav-clearance: calc(var(--bottom-nav-h) + 1rem + env(safe-area-inset-bottom, 0px));
 }
 
 .dark {
@@ -234,7 +244,16 @@
      */
     @media (max-width: 47.99rem) {
         html:has(nav[data-bottom-nav]) {
-            scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+            scroll-padding-bottom: var(--bottom-nav-clearance);
+        }
+        /* Con la bandeja del comparador visible el hueco crece su alto
+           aproximado (una o dos filas de pastillas): ni el final del
+           contenido ni el foco quedan bajo bandeja + barra. */
+        html:has([data-compare-tray]) {
+            scroll-padding-bottom: calc(var(--bottom-nav-clearance) + 6rem);
+        }
+        body:has([data-compare-tray]) .app-content {
+            padding-bottom: calc(var(--bottom-nav-clearance) + 6rem);
         }
     }
 
