@@ -18,8 +18,14 @@ function tsxFiles(dir: string): string[] {
 
 describe('A16: anillo de foco en campos artesanales', () => {
     it('ningún .tsx de app/ ni components/ usa focus:outline-none sin anillo', () => {
-        const offenders = [...tsxFiles('app'), ...tsxFiles('components')].filter((path) =>
-            readFileSync(path, 'utf8').includes('focus:outline-none'),
+        // focus:outline-none solo se tolera en destinos de foco programático
+        // (tabIndex={-1}: títulos/contenedores que reciben el foco por código,
+        // no controles). En un campo apaga el anillo y es regresión.
+        const offenders = [...tsxFiles('app'), ...tsxFiles('components')].flatMap((path) =>
+            readFileSync(path, 'utf8')
+                .split('\n')
+                .filter((line) => line.includes('focus:outline-none') && !line.includes('tabIndex={-1}'))
+                .map((line) => `${path}: ${line.trim().slice(0, 120)}`),
         );
         expect(offenders).toEqual([]);
     });

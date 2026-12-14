@@ -19,6 +19,7 @@ import {
   FileSearch,
   Flag,
   FlaskConical,
+  TestTubes,
   Filter,
   CalendarDays,
   Gauge,
@@ -141,7 +142,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: Activity },
           { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical },
           // Laboratorio P13: gemelo, informe mensual, radar, diario y biblioteca.
-          { href: '/portfolio/laboratorio', labelKey: 'nav.items.laboratorio', icon: FlaskConical },
+          { href: '/portfolio/laboratorio', labelKey: 'nav.items.laboratorio', icon: TestTubes },
           // Alertas: trabajo diario sobre la cartera; la campana de la
           // cabecera se queda como acceso global.
           { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell },
@@ -244,7 +245,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: Activity, hub: '/portfolio' },
       // What-if catalogada como sus hermanas de riesgo para buscador y migas.
       { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical, hub: '/portfolio' },
-      { href: '/portfolio/laboratorio', labelKey: 'nav.items.laboratorio', icon: FlaskConical, hub: '/portfolio' },
+      { href: '/portfolio/laboratorio', labelKey: 'nav.items.laboratorio', icon: TestTubes, hub: '/portfolio' },
       // Cuenta demo manual: existía solo desde el menú de usuario y un enlace
       // en ProPicks; sin entrada aquí no tenía migas (guards rojos).
       { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet, hub: '/portfolio' },

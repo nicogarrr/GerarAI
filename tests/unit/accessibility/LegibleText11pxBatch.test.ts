@@ -55,9 +55,9 @@ describe('texto legible lote 11 px: nada de lectura bajo 12 px', () => {
         expect(s).toContain('text-sm font-normal text-gray-400 xl:hidden">{t(\'watchlist.page.sort.price\')}');
     });
 
-    it('knowledge etiqueta de sección a text-xs sin variante sm redundante', () => {
+    it('knowledge etiqueta de sección a text-sm sin variante sm redundante', () => {
         const s = src('app/(root)/knowledge/page.tsx');
-        expect(s).toContain('text-xs font-semibold uppercase leading-tight tracking-wide text-gray-500');
+        expect(s).toContain('text-sm font-semibold uppercase leading-tight tracking-wide text-gray-400');
         expect(s).not.toContain('sm:text-xs');
     });
 
@@ -72,9 +72,9 @@ describe('texto legible lote 11 px: nada de lectura bajo 12 px', () => {
         expect(reachLine).toContain('text-xs');
     });
 
-    it('watchlist: el sup «*» tambien es legible (14 px) y no queda text-xs en la pagina', () => {
+    it('watchlist: sin marcador sup y sin texto bajo 14 px en la pagina', () => {
         const s = src('app/(root)/watchlist/page.tsx');
-        expect(s).toContain('ml-0.5 font-sans text-sm text-gray-400');
+        expect(s).not.toContain('<sup');
         expect(s).not.toContain('text-xs');
         expect(s).not.toContain('text-[10px]');
     });

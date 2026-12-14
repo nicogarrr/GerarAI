@@ -26,20 +26,20 @@ describe('texto legible lote resto: nada de lectura bajo 12 px', () => {
         expect(s.match(/text-\[10px\]/g) ?? [], 'queda text-[10px]').toHaveLength(0);
     });
 
-    it('el título «Ganancia» del resumen va a 12 px fijos, sin duplicar sm:', () => {
+    it('el título «Ganancia» del resumen va a 14 px, sin duplicar sm:', () => {
         const s = src('components/portfolio/PortfolioSummary.tsx');
         // P23 v2 (18-nov): la excepción tracking-normal móvil desaparece; la
         // etiqueta queda idéntica a sus hermanas y la tarjeta pasa a 1
         // columna <420px (a 12px el token irrompible se recortaba en 2).
         // #6307: misma etiqueta con la paleta nueva (gray-500/medium).
-        expect(s).toContain('text-gray-500 text-xs uppercase tracking-wider font-medium mb-1');
+        expect(s).toContain('text-sm font-medium text-gray-400 mb-1">{ti(\'portfolio.summary.gainTitle\')}');
         expect(s).not.toContain('tracking-normal sm:tracking-wider');
         expect(s).not.toContain('sm:text-xs');
     });
 
-    it('la etiqueta de valor justo del resumen personalizado va a 12 px', () => {
+    it('la etiqueta de valor justo del resumen personalizado va a 14 px', () => {
         const s = src('components/PersonalizedOverview.tsx');
-        expect(s).toContain('whitespace-nowrap text-xs text-gray-400');
+        expect(s).toContain('whitespace-nowrap text-sm text-gray-300 tabular-nums');
     });
 
     it('el badge «macro» del calendario va a 12 px conservando su caja', () => {

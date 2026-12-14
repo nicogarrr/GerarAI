@@ -42,8 +42,8 @@ describe('texto legible lote research: nada de lectura bajo 12 px', () => {
         expect(s).toContain('inline-flex min-h-11 items-center gap-1 rounded-full border px-2 text-xs sm:min-h-9');
     });
 
-    it('la pill superior de la landing va a 12 px fijos', () => {
+    it('la pill superior de la landing va a 14 px', () => {
         const s = src('components/landing/PublicLanding.tsx');
-        expect(s).toContain('text-xs font-semibold uppercase leading-5 tracking-[0.16em] text-teal-300 sm:tracking-[0.2em]');
+        expect(s).toMatch(/rounded-full border border-teal-400\/30 bg-teal-400\/10 px-4 py-2 text-sm font-semibold leading-6 text-teal-300">\s*\{t\('landing\.hero\.kicker'\)\}/);
     });
 });

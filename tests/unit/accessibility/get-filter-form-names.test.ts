@@ -28,9 +28,14 @@ describe('forms GET de filtro: cada uno lleva su nombre accesible en la línea d
     });
 
     it('/portfolio/intelligence (cambiar los años)', () => {
+        // Ahora conviven tres forms GET (años + elegir benchmark + benchmark
+        // personalizado): todos llevan nombre accesible y son distintos.
         const lines = linesWith(intelligence, 'method="get"');
-        expect(lines).toHaveLength(1);
-        expect(lines[0]).toContain("aria-label={ti('portfolio.intelligence.filterFormAria')}");
+        expect(lines).toHaveLength(3);
+        for (const line of lines) expect(line).toContain('aria-label={ti(');
+        expect(lines.filter((line) => line.includes("aria-label={ti('portfolio.intelligence.filterFormAria')}"))).toHaveLength(1);
+        const names = lines.map((line) => line.match(/aria-label=\{ti\('([^']+)'\)\}/)?.[1]);
+        expect(new Set(names).size).toBe(3);
     });
 
     it('/calendar/dividendos (filtrar el calendario)', () => {

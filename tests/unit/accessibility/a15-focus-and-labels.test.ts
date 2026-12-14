@@ -23,7 +23,9 @@ describe('A15: foco visible en controles sr-only', () => {
 
     it('el input file de ImportImageButton no es una parada de tabulación invisible duplicada', () => {
         const src = read('components/portfolio/ImportImageButton.tsx');
-        expect(src).toContain('tabIndex={-1} aria-hidden="true" type="file"');
+        const input = src.match(/<input[^>]*type="file"[^>]*>/)?.[0] ?? '';
+        expect(input).toContain('tabIndex={-1}');
+        expect(input).toContain('className="sr-only"');
     });
 });
 

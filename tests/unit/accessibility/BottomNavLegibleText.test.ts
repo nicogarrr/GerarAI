@@ -27,9 +27,12 @@ describe('sin menú superior duplicado (2026-12-13)', () => {
 });
 
 describe('BottomNav: cinco destinos, etiqueta legible y Cerebro fuera de la rejilla', () => {
-    it('la etiqueta lleva text-[11px] min-[360px]:text-xs', () => {
+    it('la etiqueta va a text-xs (12 px) en todo ancho, sin carve-out de 11 px', () => {
+        // Diseño actual: 12 px fijos con truncate; el suelo de lectura ya no
+        // baja a 11 px por debajo de 360 px.
         const s = src('components/layout/BottomNav.tsx');
-        expect(s.match(/text-\[11px\] font-medium min-\[360px\]:text-xs/g)?.length ?? 0).toBe(1);
+        expect(s).toContain('truncate px-0.5 text-xs font-medium');
+        expect(s).not.toContain('text-[11px]');
     });
 
     it('la rejilla es de 5 columnas y no incrusta el Cerebro', () => {

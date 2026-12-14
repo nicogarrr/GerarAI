@@ -37,9 +37,9 @@ describe('texto legible lote DCA: nada de lectura bajo 12 px', () => {
         expect(s).toContain('role="columnheader" className="px-1 text-left text-xs font-medium"');
     });
 
-    it('el badge de nivel provisional va a 12 px conservando su zona táctil ampliada', () => {
+    it('el badge de nivel provisional va a 14 px conservando su zona táctil ampliada', () => {
         const s = src('components/watchlist/DcaLevelBadge.tsx');
         expect(s).toContain('before:-inset-2.5');
-        expect(s).toContain('text-xs font-semibold whitespace-nowrap');
+        expect(s).toContain('text-sm font-semibold whitespace-nowrap');
     });
 });

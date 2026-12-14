@@ -16,10 +16,13 @@ import { describe, expect, it } from 'vitest';
 const ROOT = join(__dirname, '..', '..', '..');
 // #6307 cambió la paleta de las cuatro etiquetas a gray-500/medium (misma
 // tipografía text-xs tracking-wider); el invariante es que sean idénticas.
-const SIBLING_LABEL = 'text-gray-500 text-xs uppercase tracking-wider font-medium mb-1';
+// Diseño actual: etiquetas a 14 px (text-sm) sin mayúsculas; la de coste
+// añade flex + InfoTip, así que el invariante es el núcleo tipográfico
+// compartido, no la cadena entera.
+const CORE_TOKENS = ['text-sm', 'font-medium', 'text-gray-400', 'mb-1'];
 
 function labelClasses(source: string): string[] {
-    return [...source.matchAll(/<p className="([^"]+)">\{ti\('portfolio\.summary\.(?:totalValue|costTitle|gainTitle|returnTitle)'\)\}<\/p>/g)]
+    return [...source.matchAll(/<p className="([^"]+)">\{ti\('portfolio\.summary\.(?:totalValue|costTitle|gainTitle|returnTitle)'\)\}/g)]
         .map(match => match[1]);
 }
 
@@ -30,16 +33,18 @@ describe('PortfolioSummary: las cuatro etiquetas resumen comparten tipografía l
         const labels = labelClasses(source);
         expect(labels.length, 'totalValue, costTitle, gainTitle y returnTitle').toBe(4);
         for (const classes of labels) {
-            expect(classes).toBe(SIBLING_LABEL);
+            for (const token of CORE_TOKENS) {
+                expect(classes.split(/\s+/), classes).toContain(token);
+            }
         }
     });
 
-    it('nada por debajo de text-xs en las etiquetas resumen', () => {
+    it('nada por debajo de text-sm en las etiquetas resumen', () => {
         for (const classes of labelClasses(source)) {
             expect(classes).not.toContain('text-[11px]');
             expect(classes).not.toContain('text-[10px]');
+            expect(classes).not.toContain('text-xs');
         }
-        expect(source).not.toContain('text-[11px] sm:text-xs');
     });
 
     it('1 columna hasta 420px: la etiqueta irrompible no cabe en 2 columnas a 320px', () => {

@@ -21,7 +21,9 @@ export function themeTokens(): Record<string, string> {
     const css = readFileSync(CSS_PATH, 'utf8');
     const out: Record<string, string> = {};
     for (const m of css.matchAll(/--color-([\w-]+):\s*(#[0-9a-fA-F]{6})/g)) {
-        out[m[1]] = m[2].toLowerCase();
+        // Gana la primera definición (el @theme base): los overrides de
+        // prefers-contrast: more solo suben el contraste, no lo bajan.
+        out[m[1]] ??= m[2].toLowerCase();
     }
     // `text-white` no pasa por --color-*: es blanco literal.
     out['white'] = '#ffffff';
