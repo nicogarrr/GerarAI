@@ -6,6 +6,9 @@ candidatas hmp04, hmp09 y el benchmark SPY a 10 % de vol, y guarda un veredicto 
 Reglas:
 - Sin los 8 ETFs con cierre ajustado y la serie DTB3 no se corre nada ni se escribe nada: estado
   ``datos_pendientes`` con la lista de lo que falta. Nunca se rellena una serie ausente.
+- DTB3 es un tipo (% anual), no un precio: se guarda en ``close`` con ``adj_close`` NULL por
+  diseño (el validador de ingesta lo exige) y se lee de ``close``. Los ETFs se leen de
+  ``adj_close``; un ETF solo con ``close`` sigue contando como ausente.
 - Solo fechas en las que existen los 8 ETFs. DTB3 se arrastra hasta 7 dias naturales (los festivos
   no tienen dato); un hueco mayor descarta la fecha y se cuenta.
 - El holdout no se toca aqui: esta corrida solo explora ``[0, fin)``. La evaluacion final es
@@ -18,7 +21,7 @@ import hashlib
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.benchmark_price import BenchmarkPrice
@@ -43,12 +46,32 @@ AVISOS = [
 ]
 
 
+def _valor_util():
+    """Valor que cuenta por serie: ``close`` para DTB3 (tipo % anual, sin
+    ajustar) y ``adj_close`` para los ETFs. DTB3 puede valer 0 o negativo,
+    asi que no se exige > 0; basta que el valor exista."""
+    return case(
+        (BenchmarkPrice.symbol == TBILL_SYMBOL, BenchmarkPrice.close),
+        else_=BenchmarkPrice.adj_close,
+    )
+
+
+def _fila_util():
+    """Fila utilizable del panel: DTB3 con ``close`` (su ``adj_close`` es
+    NULL por diseño) o ETF con ``adj_close``. Un ETF solo con ``close``
+    no cuenta: sin ajuste por dividendos/splits no es comparable."""
+    return or_(
+        and_(BenchmarkPrice.symbol == TBILL_SYMBOL, BenchmarkPrice.close.isnot(None)),
+        and_(BenchmarkPrice.symbol.in_(ETFS_8), BenchmarkPrice.adj_close.isnot(None)),
+    )
+
+
 def cargar_panel(db: Session) -> dict[str, Any]:
     """Panel comun de los 8 ETFs mas el T-bill. ``estado`` ok o datos_pendientes."""
     simbolos = (*ETFS_8, TBILL_SYMBOL)
     rows = db.execute(
-        select(BenchmarkPrice.symbol, BenchmarkPrice.date, BenchmarkPrice.adj_close)
-        .where(BenchmarkPrice.symbol.in_(simbolos), BenchmarkPrice.adj_close.isnot(None))
+        select(BenchmarkPrice.symbol, BenchmarkPrice.date, _valor_util())
+        .where(BenchmarkPrice.symbol.in_(simbolos), _fila_util())
     ).all()
     series: dict[str, dict[date, float]] = {s: {} for s in simbolos}
     for sym, dia, valor in rows:
@@ -91,7 +114,7 @@ def panel_resumen(db: Session) -> dict[str, Any]:
     filas = db.execute(
         select(BenchmarkPrice.symbol, func.count(), func.min(BenchmarkPrice.date),
                func.max(BenchmarkPrice.date))
-        .where(BenchmarkPrice.symbol.in_(simbolos), BenchmarkPrice.adj_close.isnot(None))
+        .where(BenchmarkPrice.symbol.in_(simbolos), _fila_util())
         .group_by(BenchmarkPrice.symbol)
     ).all()
     series = {s: {"sesiones": 0, "desde": None, "hasta": None} for s in simbolos}
