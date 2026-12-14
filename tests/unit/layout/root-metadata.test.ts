@@ -17,6 +17,8 @@ vi.mock('@/components/pwa/ServiceWorkerRegister', () => ({ default: () => null }
 vi.mock('@/lib/i18n/client', () => ({ LocaleProvider: () => null }));
 // El layout importa globals.css; PostCSS no está disponible en vitest.
 vi.mock('@/app/globals.css', () => ({}));
+// next/font/local lanza fuera del compilador de Next. El metadata no la usa.
+vi.mock('@/lib/public-fonts', () => ({ publicSans: { variable: '', className: '' } }));
 
 import { generateMetadata } from '@/app/layout';
 
