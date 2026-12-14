@@ -23,7 +23,7 @@ export function BlsRow({ item, ti = esT, valueLabel }: { item: BlsIndicator; ti?
             </div>
             {hasValue && period ? <p className="text-xs text-gray-400">{ti('calendar.macro.blsPeriod', { period })}</p> : null}
             {hasValue && item.aviso ? (
-                <p role="status" className="text-xs text-amber-300">{item.aviso}</p>
+                <p role="status" className="text-xs text-gray-400">{item.aviso}</p>
             ) : null}
         </li>
     );
