@@ -308,3 +308,18 @@ def test_neighborhood_profundidad_completa_sin_break(db):
     assert payload["depth"] == 4
     assert {n["id"] for n in payload["nodes"]} == {n.id for n in nodos[:5]}
     assert len(payload["edges"]) == 4
+
+
+def test_sync_conecta_empresas_con_sector_e_industria(db):
+    """Sin peers ni KPIs, una empresa ya no queda aislada: sector e
+    industria (datos guardados) la conectan con el resto del grafo."""
+    _semilla(db)
+    KnowledgeGraphService().sync(db)
+    graph = KnowledgeGraphService().graph(db, limit=500)
+    types = {node["type"] for node in graph["nodes"]}
+    assert {"sector", "industry"} <= types
+    edge_types = {edge["type"] for edge in graph["edges"]}
+    assert {"in_sector", "in_industry"} <= edge_types
+    connected = {edge["from"] for edge in graph["edges"]} | {edge["to"] for edge in graph["edges"]}
+    companies = [node for node in graph["nodes"] if node["type"] == "company"]
+    assert companies and all(node["id"] in connected for node in companies)
