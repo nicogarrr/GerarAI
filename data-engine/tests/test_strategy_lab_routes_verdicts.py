@@ -47,6 +47,9 @@ def test_verdicts_vacio_con_datos_listos(db):
     assert panel["sesiones_comunes"] == 300
     assert panel["desde"] == dias[0].isoformat() and panel["hasta"] == dias[-1].isoformat()
     assert panel["series"]["SPY"]["sesiones"] == 300
+    # DTB3 sembrado como en producción (close, adj_close NULL): cuenta.
+    assert panel["series"]["DTB3"]["sesiones"] == 270
+    assert panel["series"]["DTB3"]["desde"] == dias[0].isoformat()
 
 
 def test_verdicts_vacio_falta_una_serie(db):
