@@ -37,6 +37,15 @@ logger = logging.getLogger(__name__)
 
 CHUNK = 100
 MIN_TARGET_COVERAGE = 0.90
+# Cobertura para dar la sesion por cerrada (marcador done del worker): mas
+# exigente que MIN_TARGET_COVERAGE. Con 0.90, la sesion del 2026-12-11 se
+# marco done en la primera pasada con 1877/1952 cierres (96 %): faltaban 63
+# empresas, entre ellas AAPL/MSFT/AMZN/GOOGL, y el recovery horario nunca
+# reintento porque el marcador ya existia. Un dia normal cubre ~99,3 %
+# (1938/1952 el 2026-12-10); por debajo de 0.99 el recovery sigue
+# reintentando (acotado: 3 descargas/6 h) hasta rellenar los huecos que
+# Yahoo publica tarde. La sesion sigue siendo usable desde 0.90.
+DONE_TARGET_COVERAGE = 0.99
 
 
 def last_completed_us_session(now: datetime) -> date:
