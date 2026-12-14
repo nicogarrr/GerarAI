@@ -130,7 +130,7 @@ def test_sec_queue_is_consumed_only_outside_default():
     command = external["command"]
     assert command[command.index("-Q") + 1:] == ["externa"]
     assert "sec" not in compose["services"]["worker"]["command"]
-    assert external["deploy"]["resources"]["limits"]["memory"] == "1G"
+    assert external["deploy"]["resources"]["limits"]["memory"] == "384M"
     assert command[command.index("--threads") + 1] == "${EXTERNA_THREADS:-2}"
     assert external["environment"]["dramatiq_queue_prefetch"] == "1"
     lane = compose["services"]["worker-sec"]
