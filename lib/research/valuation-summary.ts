@@ -52,13 +52,15 @@ export function baseRateText(rate: ValuationSummary['base_rate'], locale: string
  * Inside the band the margin can still pass -100 % (price over twice
  * fair value, CRM -128 %): display is bounded at -100 %.
  *
- * An indicative (non-publishable) fair value — pre-revenue scenarios or
- * inferred assumptions, e.g. ASTS/RKLB/ONDS/KRKNF — still yields a
- * margin: hiding it behind "No evaluable" was the bug (14-dic-2026).
- * The value itself carries the indicative/inferred label where it is
- * decided, so the margin inherits that confidence, never official.
+ * An indicative (non-publishable) fair value yields NO margin: the audit
+ * of 15-dic-2026 found very negative margins printed right beside
+ * "Valoración no publicable", read as a decision signal. The indicative
+ * figure itself stays visible, labelled; the margin/potential derived
+ * from it does not. One publishable flag (the canonical reading) gates
+ * every derived percentage.
  */
 export function safetyMargin(price: number | null, currency: string | null, fair: ValuationSummary['fair_value']): number | null {
+  if (!fair.publishable) return null;
   if (!fair.value || !Number.isFinite(fair.value) || fair.value <= 0 || price == null || !Number.isFinite(price) || price <= 0) return null;
   // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Comparar en
   // mayúsculas igualaba 1.500 p con un valor justo de 15 £ (margen −9.900 %).
