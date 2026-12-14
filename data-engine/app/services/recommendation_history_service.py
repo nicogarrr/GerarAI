@@ -452,23 +452,54 @@ def refresh_recommendation_history(
 # ------------------------------------------------------------------ lectura
 
 
+def _wilson_ci95(successes: int, n: int) -> list[float] | None:
+    """Intervalo de Wilson al 95 % para una proporción; None sin muestras.
+
+    Una tasa sin incertidumbre invita a leer «superó a SPY el 100 %» con
+    n=1 como acierto probado. Wilson se comporta bien con n pequeña y
+    proporciones extremas, a diferencia de la aproximación normal.
+    """
+    if n <= 0:
+        return None
+    z = 1.959963984540054
+    p = successes / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
+
+
 def _summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
     realized = [s["realized_return"] for s in samples if s.get("realized_return") is not None]
     excess = [s["excess_return"] for s in samples if s.get("excess_return") is not None]
+    # Las fotos son diarias: 100 observaciones solapadas de 2 empresas no
+    # son 100 muestras independientes. La n honesta para juzgar si hay
+    # muestra es el número de empresas distintas; la de observaciones se
+    # sigue mostrando tal cual.
+    distinct = len({s.get("company_id") for s in samples if s.get("company_id") is not None})
+    excess_distinct = len(
+        {
+            s.get("company_id")
+            for s in samples
+            if s.get("excess_return") is not None and s.get("company_id") is not None
+        }
+    )
+    beats = sum(1 for e in excess if e > 0)
+    negatives = sum(1 for r in realized if r < 0)
     return {
         "samples": len(samples),
-        "few_samples": len(samples) < MIN_SAMPLES_BEST_HORIZON,
+        "distinct_companies": distinct,
+        "few_samples": distinct < MIN_SAMPLES_BEST_HORIZON,
         "median_realized_return": (
             round(statistics.median(realized), 4) if realized else None
         ),
         "excess_samples": len(excess),
+        "excess_distinct_companies": excess_distinct,
         "median_excess_return": round(statistics.median(excess), 4) if excess else None,
-        "beat_benchmark_rate": (
-            round(sum(1 for e in excess if e > 0) / len(excess), 4) if excess else None
-        ),
-        "negative_rate": (
-            round(sum(1 for r in realized if r < 0) / len(realized), 4) if realized else None
-        ),
+        "beat_benchmark_rate": (round(beats / len(excess), 4) if excess else None),
+        "beat_benchmark_rate_ci95": _wilson_ci95(beats, len(excess)),
+        "negative_rate": (round(negatives / len(realized), 4) if realized else None),
+        "negative_rate_ci95": _wilson_ci95(negatives, len(realized)),
     }
 
 
@@ -525,6 +556,9 @@ def recommendation_history(db: Session) -> dict[str, Any]:
                 and h["price_basis"] == h.get("benchmark_price_basis")
             ):
                 h = dict(h, excess_return=None)
+            # La empresa viaja con la muestra para contar empresas distintas
+            # (las observaciones diarias de una misma empresa se solapan).
+            h = dict(h, company_id=row.company_id)
             matured_total += 1
             if row.verdict in by_verdict:
                 by_verdict[row.verdict][label].append(h)
