@@ -24,8 +24,8 @@ const AccountStatusNotice = ({ state, onBack }: Props) => {
     const Icon = pending ? Hourglass : MailX;
     return (
         <div className="flex flex-col">
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-amber-500/10">
-                <Icon className="h-5 w-5 text-amber-300" aria-hidden="true" />
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-gray-500/10">
+                <Icon className="h-5 w-5 text-gray-400" aria-hidden="true" />
             </div>
             <h1 className="form-title !mb-3">
                 {t(pending ? 'auth.pendingAccount.pendingTitle' : 'auth.pendingAccount.rejectedTitle')}
