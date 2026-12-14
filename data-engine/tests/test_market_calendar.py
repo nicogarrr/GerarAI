@@ -62,6 +62,22 @@ def test_same_holiday_differs_by_exchange() -> None:
     assert is_market_open_day("XLON", day) is True
 
 
+def test_session_bounds_skip_holidays_and_keep_the_early_close() -> None:
+    from zoneinfo import ZoneInfo
+
+    from app.services.market_calendar import session_bounds
+
+    # 4 de julio: Nueva York cerrado. El calendario no lo trata como un viernes normal.
+    assert session_bounds("XNYS", date(2025, 7, 4)) is None
+    # Día después de Acción de Gracias: cierre real a las 13:00 ET, no a las 16:00.
+    opened, closed = session_bounds("XNYS", date(2025, 11, 28))
+    ny = ZoneInfo("America/New_York")
+    assert opened.astimezone(ny).hour == 9 and opened.astimezone(ny).minute == 30
+    assert closed.astimezone(ny).hour == 13 and closed.astimezone(ny).minute == 0
+    # Madrid sí abre el 4 de julio.
+    assert session_bounds("XMAD", date(2025, 7, 4)) is not None
+
+
 def test_code_is_case_insensitive_and_datetime_uses_its_date() -> None:
     assert is_market_open_day(" xnys ", datetime(2025, 7, 4, 15, 30)) is False
     assert is_market_open_day("xlon", datetime(2025, 7, 4, 23, 59)) is True

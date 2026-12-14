@@ -30,6 +30,7 @@ from app.workers.dramatiq_app import (
     dispatch_insider_alerts,
     dispatch_macro_reminders,
     dispatch_queue_watchdog,
+    dispatch_session_briefings,
     dispatch_source_freshness_watchdog,
     dispatch_source_health_watchdog,
     dispatch_tracked_news_alerts,
@@ -1127,6 +1128,17 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # Retencion de datos personales: opt-in explicito. Encendido por defecto
     # seria un borrado silencioso en el primer deploy; el operador activa
     # RETENTION_JOB_ENABLED y decide cuando salir de RETENTION_DRY_RUN.
+    # Briefings de sesión. Apagado por defecto: sin el flag este job no existe
+    # y el arranque no cambia. Con SESSION_BRIEFINGS_ENABLED el tick de 15 min
+    # deja que el calendario (festivos y medios días) decida la ranura.
+    if get_settings().session_briefings_enabled:
+        _register(
+            scheduler,
+            partial(enqueue_for_all_tenants, dispatch_session_briefings),
+            "interval",
+            job_id="session_briefings",
+            minutes=15,
+        )
     if get_settings().retention_job_enabled:
         _register(
             scheduler,

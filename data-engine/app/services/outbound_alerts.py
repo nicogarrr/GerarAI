@@ -20,7 +20,8 @@ EVENT_TYPES = ("thesis_broken", "new_filing", "insiders", "shorts_rising", "dail
 
 def event_type(db: Session, alert: ResearchAlert) -> str | None:
     kind = alert.alert_type
-    if kind == "daily_digest":
+    if kind in ("daily_digest", "session_briefing"):
+        # session_briefing reutiliza el opt-in de canal del resumen diario.
         return "daily_digest"
     if kind == "dca_level":
         return "dca_levels"
@@ -170,7 +171,7 @@ def dispatch_pending(db: Session, *, limit: int = 100) -> dict:
     if "new_filing" in types:
         categories.append(ResearchAlert.alert_type.in_(("filing_changes", "earnings_release", "new_filing", "tracked_news")))
     if "daily_digest" in types:
-        categories.append(ResearchAlert.alert_type == "daily_digest")
+        categories.append(ResearchAlert.alert_type.in_(("daily_digest", "session_briefing")))
     if "dca_levels" in types:
         categories.append(ResearchAlert.alert_type == "dca_level")
     if "valuation_levels" in types:

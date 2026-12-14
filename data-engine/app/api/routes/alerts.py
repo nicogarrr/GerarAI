@@ -989,3 +989,34 @@ def set_push_preference(event_type: PushEventType, payload: PushPreferenceIn,
         row.enabled = payload.enabled
     db.commit()
     return {"event_type": event_type, "enabled": row.enabled}
+
+
+class SessionBriefingPreferenceIn(BaseModel):
+    enabled: bool = False
+
+
+class SessionBriefingPreferenceOut(BaseModel):
+    available: bool
+    enabled: bool
+
+
+@router.get("/session-briefings", response_model=SessionBriefingPreferenceOut)
+def get_session_briefing_preference(db: Session = Depends(get_db)) -> dict[str, bool]:
+    """Interruptor de briefings de sesión. Con el flag apagado, available es false."""
+    from app.services.session_briefings import preference_state
+
+    return preference_state(db)
+
+
+@router.put("/session-briefings", response_model=SessionBriefingPreferenceOut)
+def put_session_briefing_preference(
+    payload: SessionBriefingPreferenceIn,
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    """Guarda el opt-in. Con SESSION_BRIEFINGS_ENABLED apagado no escribe nada."""
+    from app.services.session_briefings import set_preference
+
+    try:
+        return set_preference(db, payload.enabled)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail="Tenant context required") from exc

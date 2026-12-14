@@ -6327,6 +6327,53 @@ def dispatch_earnings_reminders(
 
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+def dispatch_session_briefings(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Briefings de apertura, mediodía y cierre, más el resumen del lunes.
+
+    El scheduler solo encola este actor con SESSION_BRIEFINGS_ENABLED. El
+    propio emisor vuelve a exigir el flag y el opt-in del usuario: sin ellos
+    no hay alerta ni llamada al modelo.
+    """
+    actor_name = "dispatch_session_briefings"
+    db = None
+    lease = None
+    try:
+        from app.services.session_briefings import emit_session_briefings
+
+        db = _session(tenant_id, user_id)
+        lease = acquire_job_lease(
+            f"{actor_name}:{tenant_id}",
+            ttl_seconds=300,
+            redis_url=_lease_redis_url(),
+        )
+        if lease is None:
+            return {"status": "skipped", "actor": actor_name, "reason": "lease_held"}
+        stats = emit_session_briefings(db)
+        return {
+            "status": "ok",
+            "actor": actor_name,
+            "enabled": stats["enabled"],
+            "created": stats["created"],
+            "existing": stats["existing"],
+            "slots": stats["slots"],
+            "llm_calls": stats["llm_calls"],
+            "errors": stats["errors"][:20],
+        }
+    except Exception as exc:
+        if db is not None:
+            _rollback(db)
+        return _handle_actor_error(actor_name, exc, tenant_id=tenant_id)
+    finally:
+        if lease is not None:
+            release_job_lease(f"{actor_name}:{tenant_id}", lease, redis_url=_lease_redis_url())
+        if db is not None:
+            db.close()
+
+
+@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
 def dispatch_macro_reminders(
     tenant_id: int | None = None,
     user_id: str | None = None,

@@ -49,6 +49,13 @@ test('alerts without a company never print a placeholder company', () => {
   assert.match(digest.summary, /Resumen diario de tu cartera/);
 });
 
+test('session briefing keeps its own title and does not pretend it has no company', () => {
+  const card = alertCardCopy({ ...base, alert_type: 'session_briefing', title: 'Briefing de cierre · Nueva York · 2 nov 2026', ticker: null, companyName: null, eventDate: null, eventForm: null }, t, LOCALE);
+  assert.equal(card.heading, 'Briefing de cierre · Nueva York · 2 nov 2026');
+  assert.match(card.summary, /fecha y fuente/);
+  assert.doesNotMatch(card.summary, /sin empresa asociada/);
+});
+
 test('macro event reminders show their own title and a source-aware summary', () => {
   const card = alertCardCopy({ ...base, alert_type: 'macro_event', title: 'IPC de EE. UU. (inflación): mañana', ticker: null, companyName: null, eventDate: null, eventForm: null }, t, LOCALE);
   assert.equal(card.heading, 'IPC de EE. UU. (inflación): mañana');

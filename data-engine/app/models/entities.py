@@ -2467,6 +2467,23 @@ class TelegramPreference(TenantOwnedMixin, Base, TimestampMixin):
     max_per_hour: Mapped[int] = mapped_column(Integer, default=20)
 
 
+class SessionBriefingPreference(TenantOwnedMixin, Base, TimestampMixin):
+    """Opt-in del usuario a los briefings de sesión y al resumen del lunes.
+
+    Sin fila, o con ``enabled`` falso, no se genera nada aunque el flag de
+    despliegue esté encendido. El flag apagado ignora esta fila.
+    """
+
+    __tablename__ = "session_briefing_preferences"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_session_briefing_preference_owner"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class AlertSubscription(TenantOwnedMixin, Base, TimestampMixin):
     """One Telegram destination per authenticated personal workspace/type."""
 

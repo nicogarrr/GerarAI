@@ -199,6 +199,9 @@ describe('alerts/card-copy', () => {
         const digest = alertCardCopy({ ...base, ticker: null, companyName: null, alert_type: 'daily_digest', title: 'Resumen diario' } as never, t, 'es');
         expect(digest.heading).toBe('Resumen diario');
         expect(digest.summary).toBe('alerts.card.summaryDailyDigest');
+        const briefing = alertCardCopy({ ...base, ticker: null, companyName: null, alert_type: 'session_briefing', title: 'Briefing de cierre' } as never, t, 'es');
+        expect(briefing.heading).toBe('Briefing de cierre');
+        expect(briefing.summary).toBe('alerts.card.summarySessionBriefing');
         const macro = alertCardCopy({ ...base, ticker: null, companyName: null, alert_type: 'macro_event', title: 'IPC' } as never, t, 'es');
         expect(macro.summary).toBe('alerts.card.summaryMacroEvent');
         const unlinked = alertCardCopy({ ...base, ticker: null, companyName: null, alert_type: 'rule', title: 'Regla' } as never, t, 'es');

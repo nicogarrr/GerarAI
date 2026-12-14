@@ -41,9 +41,11 @@ export function alertCardCopy(alert: TriggeredAlertDelivery, t: TranslateFn, loc
             heading: `${headline ? kind : title}${suffix}`,
             summary: headline ?? (alert.alert_type === 'daily_digest'
                 ? dailyDigestSummary(alert, t, locale) ?? t('alerts.card.summaryDailyDigest')
-                : alert.alert_type === 'macro_event'
-                    ? t('alerts.card.summaryMacroEvent')
-                    : t('alerts.card.summaryUnlinked')),
+                : alert.alert_type === 'session_briefing'
+                    ? t('alerts.card.summarySessionBriefing')
+                    : alert.alert_type === 'macro_event'
+                        ? t('alerts.card.summaryMacroEvent')
+                        : t('alerts.card.summaryUnlinked')),
             sourceHeadline: headline,
             technical: `${alert.title}\n${alert.message}`,
             dateSuffix,

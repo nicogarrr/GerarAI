@@ -141,6 +141,7 @@ ACTOR_CLASS: dict[str, str] = {
     "dispatch_earnings_reminders": MANTENIMIENTO,
     "dispatch_insider_alerts": MANTENIMIENTO,
     "dispatch_macro_reminders": MANTENIMIENTO,
+    "dispatch_session_briefings": MANTENIMIENTO,
     "dispatch_source_health_watchdog": MANTENIMIENTO,
     "dispatch_source_freshness_watchdog": MANTENIMIENTO,
     "dispatch_queue_watchdog": MANTENIMIENTO,

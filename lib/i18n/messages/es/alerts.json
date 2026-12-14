@@ -17,6 +17,14 @@
     "resultsLink": "Calendario de resultados",
     "channelsLink": "Ajustes › Conexiones"
   },
+  "sessionBriefings": {
+    "title": "Briefings de sesión",
+    "toggle": "Recibir apertura, mediodía y cierre en días de bolsa, y el resumen semanal del lunes",
+    "info": "Solo si la bolsa de la mayoría de tus valores abre ese día. Festivos y medios días salen del calendario de la bolsa. Telegram y los avisos push siguen el interruptor del resumen diario y el silencio nocturno. El resumen del lunes puede incluir una lectura inferida a partir de esos hechos, con fecha y fuente.",
+    "errorLoad": "No se pudo consultar los briefings de sesión.",
+    "errorSave": "No se pudo guardar el cambio.",
+    "retry": "Reintentar"
+  },
   "manager": {
     "title": "Mis alertas"
   },
@@ -212,6 +220,7 @@
     "kindAlert": "Alerta",
     "dateDetected": "detectada {date}",
     "summaryDailyDigest": "Resumen diario de tu cartera; abre el detalle para ver la cobertura de datos.",
+    "summarySessionBriefing": "Briefing de la sesión: variaciones, noticias y cambios de tesis con fecha y fuente.",
     "summaryMacroEvent": "Recordatorio del calendario macro oficial; el detalle indica la fuente y la hora.",
     "summaryUnlinked": "Alerta sin empresa asociada.",
     "formSummary": "Documento {form} asociado a {company}.",

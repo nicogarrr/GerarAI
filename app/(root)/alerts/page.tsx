@@ -6,6 +6,7 @@ import AlertsManager from '@/components/alerts/AlertsManager';
 import PortfolioXray from '@/components/portfolio/PortfolioXray';
 import { getPortfolioXray } from '@/lib/actions/portfolio.actions';
 import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
+import SessionBriefingsToggle from '@/components/alerts/SessionBriefingsToggle';
 import { PageHeader } from '@/components/ui/page-header';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
@@ -75,7 +76,16 @@ export default async function AlertsPage() {
                     <PortfolioXraySection />
                 </Suspense>
             ) : null}
-            <AlertsManager userId={userId} deliveryChannels={<DeliveryChannelsPanel />} defaultAlertType={horizonDefaults(horizon).alertType} />
+            <AlertsManager
+                userId={userId}
+                deliveryChannels={(
+                    <>
+                        <SessionBriefingsToggle />
+                        <DeliveryChannelsPanel />
+                    </>
+                )}
+                defaultAlertType={horizonDefaults(horizon).alertType}
+            />
         </main>
     );
 }
