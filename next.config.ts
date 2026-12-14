@@ -121,6 +121,18 @@ const nextConfig: NextConfig = {
                 ],
             },
             {
+                // Iconos y portada social (public/assets/**): mismo trato
+                // que las capturas de la landing. Sin esto cada visita
+                // revalidaba los iconos contra el origen.
+                source: '/assets/:path*',
+                headers: [
+                    {
+                        key: 'Cache-Control',
+                        value: 'public, max-age=86400, stale-while-revalidate=604800'
+                    },
+                ],
+            },
+            {
                 source: '/:path*',
                 headers: [
                     {
