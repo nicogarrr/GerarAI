@@ -324,6 +324,58 @@ describe('getPortfolioScores: null es ausencia, no un cero', () => {
         });
         expect((await getPortfolioScores('tenant-one')).dividend).toBe(50);
     });
+
+    it('bandas históricas: con 2 observaciones no hay puntuación; con 30 sí', async () => {
+        // Serie verificada de n retornos diarios del 1 %: base + n fotos.
+        const seedHistory = (returns: number) => {
+            const snapshots = Array.from({ length: returns + 1 }, (_, i) => ({
+                snapshot_date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+                base_currency: 'EUR',
+                pricing_coverage: 1,
+                total_value_base: 1000 * 1.01 ** i,
+                net_external_flow_base: 0,
+                daily_return: i === 0 ? null : 0.01,
+                cumulative_twr: i === 0 ? null : 1.01 ** i - 1,
+            }));
+            researchRequest.mockImplementation(async (path: string) => {
+                if (path === '/api/portfolio/positions?page=1&page_size=200') return [position()];
+                if (path === '/api/portfolio/summary') return backendSummary();
+                if (path === '/api/portfolio/data-quality') throw new Error('x');
+                if (path === '/api/portfolio/snapshots?page=1&page_size=200') return snapshots;
+                if (path === '/api/portfolio/tearsheet') return {
+                    status: 'ok',
+                    metrics: {
+                        n_observations: returns,
+                        cumulative_return: 1.01 ** returns - 1,
+                        sharpe: 1, win_rate: 0.6, max_drawdown: -0.05,
+                    },
+                    trace: { method: 'test', n_snapshots: returns + 1, n_returns: returns },
+                    exposure: null,
+                };
+                if (path === '/api/portfolio/dividends') throw new Error('sin dividendos');
+                throw new AppError('404', 'RESEARCH_API_ERROR', 404);
+            });
+        };
+
+        seedHistory(2);
+        const short = await getPortfolioScores('tenant-one');
+        // El Sharpe de 2 días no se convierte en banda 0-100; el retorno
+        // acumulado del historial disponible sí es un hecho y se conserva.
+        expect(short.quality).toBeNull();
+        expect(short.growth).toBeNull();
+        expect(short.value).toBeNull();
+        expect(short.cagr3y).toBeCloseTo(2.01, 2);
+        expect(short.historyObservations).toBe(2);
+        expect(short.historySnapshots).toBe(3);
+
+        seedHistory(30);
+        const enough = await getPortfolioScores('tenant-one');
+        expect(enough.quality).not.toBeNull();
+        expect(enough.growth).not.toBeNull();
+        expect(enough.value).not.toBeNull();
+        expect(enough.historyObservations).toBe(30);
+        expect(enough.historySnapshots).toBe(31);
+    });
 });
 
 describe('pesos de cartera', () => {
