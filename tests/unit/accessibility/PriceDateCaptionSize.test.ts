@@ -22,18 +22,18 @@ describe('pie de fecha del precio a 12 px (text-xs), no 10 px', () => {
         expect(s).not.toContain("text-[10px] font-normal text-gray-500\">{stock.priceAsOf ? t('watchlist.page.closeOn'");
     });
 
-    it('screener: divisa ausente, dato diario y vela observada', () => {
+    it('screener: divisa ausente, dato diario y vela observada a 14 px', () => {
         const s = src('app/(root)/screener/page.tsx');
-        expect(s).toContain("text-xs text-gray-500\">{t('screener.currencyMissing')}");
-        expect(s).toContain("text-xs text-gray-500\">{r.priceDate ? t('screener.dailyData'");
-        expect(s).toContain("text-right text-xs text-gray-500\">{quoteObserved(i.priceAsOf, 'daily_candle_open', locale)}");
-        expect(s).not.toContain('text-right text-[10px] text-gray-500');
+        expect(s).toContain("text-sm text-gray-400\">{t('screener.currencyMissing')}");
+        expect(s).toContain("text-sm text-gray-400\">{r.priceDate ? t('screener.dailyData'");
+        expect(s).toContain("text-right text-sm text-gray-400\">{quoteObserved(i.priceAsOf, 'daily_candle_open', locale)}");
+        expect(s).not.toContain('text-[10px]');
     });
 
-    it('inicio: «Cierre {date}» y «Sin datos» de la watchlist del resumen', () => {
+    it('inicio: «Cierre {date}» de la watchlist del resumen a 14 px', () => {
         const s = src('components/PersonalizedOverview.tsx');
-        expect(s).toContain("text-xs text-gray-500\">{stock.priceAsOf ? t('home.watchlist.close'");
-        expect(s).toContain("text-xs uppercase tracking-wide text-gray-500\">{t('home.watchlist.noData')}");
-        expect(s).not.toContain("text-[10px] uppercase tracking-wide text-gray-500\">{t('home.watchlist.noData')}");
+        expect(s).toContain("text-sm text-gray-500\">{stock.priceAsOf ? t('home.watchlist.close'");
+        expect(s).toContain("t('home.watchlist.closeNoDate')");
+        expect(s).not.toContain('text-[10px]');
     });
 });
