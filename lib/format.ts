@@ -222,12 +222,17 @@ function formatCurrencyParts(value: number, currency: string, options: Intl.Numb
       }).format(value);
     }
     currency = currency.trim();
-    return new Intl.NumberFormat(intlLocale(locale), { ...options, style: 'currency', currency }).format(value);
+    // Espacio normal importe-divisa: el NBSP de Intl se leía pegado en la
+    // tarjeta («44,85GBP», auditoría 14-dic); el importe no cambia.
+    return new Intl.NumberFormat(intlLocale(locale), { ...options, style: 'currency', currency })
+      .format(value)
+      .replace(/\u00a0|\u202f/g, ' ');
   }
   return new Intl.NumberFormat(intlLocale(locale), { ...options, style: 'currency', currency: 'GBP' })
     .formatToParts(value)
     .map((part) => (part.type === 'currency' ? 'p' : part.value))
-    .join('');
+    .join('')
+    .replace(/\u00a0|\u202f/g, ' ');
 }
 
 const MONEY_MAX_FRACTION_DIGITS = 2;
