@@ -24,7 +24,15 @@ export function BrainSources({ citations, ariaLabel, entryIds }: { citations?: P
                         <li key={`${citation.locator}-${index}`} id={entryIds?.[index]} tabIndex={entryIds?.[index] ? -1 : undefined} className="min-w-0 break-words focus-visible:outline focus-visible:outline-indigo-300">
                             {entryIds?.[index] ? <span aria-hidden="true" className="mr-1">[{index + 1}]</span> : null}
                             {href ? (
-                                <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
+                                <a href={href} {...(/^\/(?!\/)/.test(href)
+                                    ? { onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+                                        // Fuente interna (Biblioteca): misma pestaña
+                                        // y el diálogo se cierra para no taparla.
+                                        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
+                                            event.currentTarget.closest('dialog')?.close();
+                                        }
+                                    } }
+                                    : { target: '_blank', rel: 'noopener noreferrer' })} className="inline-flex min-h-11 items-center text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
                                     {citation.document}{destination && ` · ${destination}`}
                                 </a>
                             ) : <span className="text-slate-200">{citation.document}</span>}
