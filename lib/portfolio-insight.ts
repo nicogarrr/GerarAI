@@ -13,9 +13,9 @@
  */
 export interface PortfolioInsightHolding {
     readonly symbol: string;
-    readonly cost: number;
-    readonly gain: number;
-    readonly gainPercent: number;
+    readonly cost: number | null;
+    readonly gain: number | null;
+    readonly gainPercent: number | null;
     readonly fxMissing?: boolean;
     /** Sin cotización real: la plusvalía es desconocida (A3). */
     readonly quoteMissing?: boolean;
@@ -44,12 +44,16 @@ export type PortfolioInsight =
 
 export function buildPortfolioInsight(summary: PortfolioInsightSummary | null | undefined): PortfolioInsight {
     if (!summary || summary.holdings.length === 0) return { kind: 'empty' };
-    const conCoste = summary.holdings.filter((h) => h.cost > 0 && !h.fxMissing && !h.quoteMissing && !h.costReviewMessage);
+    const conCoste = summary.holdings.filter(
+        (h): h is PortfolioInsightHolding & { cost: number; gain: number; gainPercent: number } =>
+            h.cost !== null && h.cost > 0 && h.gain !== null && h.gainPercent !== null
+            && !h.fxMissing && !h.quoteMissing && !h.costReviewMessage,
+    );
     if (conCoste.length === 0) return { kind: 'no-cost-basis' };
     const topMover = conCoste.reduce((a, b) => (Math.abs(b.gainPercent) > Math.abs(a.gainPercent) ? b : a));
     const costeTotal = conCoste.reduce((sum, h) => sum + h.cost, 0);
     const gananciaTotal = conCoste.reduce((sum, h) => sum + h.gain, 0);
-    const totalPercent = costeTotal > 0 ? (gananciaTotal / costeTotal) * 100 : 0;
+    const totalPercent = (gananciaTotal / costeTotal) * 100;
     return {
         kind: 'movement',
         direction: totalPercent >= 0 ? 'up' : 'down',
@@ -74,7 +78,7 @@ export function hasCostBasis(summary: PortfolioInsightSummary | null | undefined
  * Cartera (A21, cifra a cifra): se muestra la cifra parcial —calculada solo
  * sobre las posiciones valoradas, con la exclusión declarada— en cuanto hay
  * al menos una posición con base de coste válida. Una posición con el coste
- * en revisión queda FUERA del cálculo (su coste llega enmascarado a 0), pero
+ * en revisión queda FUERA del cálculo (su coste llega como null), pero
  * no convierte en N/D la ganancia de las demás: Cartera pintaba N/D e Inicio
  * el porcentaje parcial sobre el MISMO resumen. N/D solo sin ninguna
  * posición valorada. Todas las superficies deben usar esta función, nunca

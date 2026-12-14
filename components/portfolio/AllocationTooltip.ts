@@ -44,11 +44,11 @@ export function AllocationTooltip({ active, payload, currency, labels = DEFAULT_
         line(labels.weight, fmtPercent(data.percentage, { fromRatio: false, digits: 1 })),
     ];
     if (!isCash) {
-        const isPositive = data.gain >= 0;
+        const isPositive = data.gain !== null && data.gain >= 0;
         children.push(line(
             labels.pnl,
             fmtPercent(data.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
-            `font-semibold ${isPositive ? 'text-green-400' : 'text-red-400'}`,
+            `font-semibold ${data.gainPercent === null ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`,
         ));
     }
     return h('div', { className: 'bg-gray-800 border border-gray-700 rounded-lg p-3 shadow-xl' }, ...children);

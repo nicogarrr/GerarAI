@@ -103,7 +103,8 @@ describe('parseStrategyAudit', () => {
         expect(a.checks.find((c) => c.id === 'n')!.value).toBeNull();
         expect(a.checks.find((c) => c.id === 'f')!.value).toBe(false);
         expect(a.checks.find((c) => c.id === 'sinnombre')!.name).toBe('sinnombre');
-        expect(a.counts).toEqual({ total: 0, pass: 0, fail: 0, nd: 0 });
+        // Sin contadores en el payload: null (ausente), nunca 0 inventado.
+        expect(a.counts).toEqual({ total: null, pass: null, fail: null, nd: null });
     });
 
     it('un veredicto antiguo sin auditoria ni pre-registro queda en null, no en cero', () => {

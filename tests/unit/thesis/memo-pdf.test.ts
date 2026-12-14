@@ -261,6 +261,34 @@ describe('buildMemoPdf', () => {
             expect(parseMemoChart(JSON.stringify({ ...chart, labels: [] }))).toBeNull();
         });
 
+        it('null en una serie es hueco (no cero); vacío/booleano invalida; todo null se omite', async () => {
+            const withGap = {
+                type: 'bar', title: 'Ventas', labels: ['FY2021', 'FY2022', 'FY2023'],
+                series: [{ name: 'Ventas', values: [100, null, 300] }], unit: 'M€',
+            };
+            expect(parseMemoChart(JSON.stringify(withGap))?.series[0].values).toEqual([100, null, 300]);
+            // Number('') y Number(true) daban 0/1: no son datos, invalidan el bloque.
+            expect(parseMemoChart(JSON.stringify({
+                ...withGap, series: [{ name: 'x', values: [100, '', 300] }],
+            }))).toBeNull();
+            expect(parseMemoChart(JSON.stringify({
+                ...withGap, series: [{ name: 'x', values: [100, true, 300] }],
+            }))).toBeNull();
+            expect(parseMemoChart(JSON.stringify({
+                ...withGap, series: [{ name: 'x', values: [null, null, null] }],
+            }))).toBeNull();
+            // El hueco se declara «N/D» en el PDF en vez de pintar una barra a
+            // cero (el texto va codificado por glifos: se verifica que el
+            // gráfico con hueco se pinta y ocupa más que el texto plano).
+            const memo = ['# T', '', '```gerarai-chart', JSON.stringify(withGap), '```', '', 'Texto.'].join('\n');
+            const pdf = await buildMemoPdf(memo);
+            expect(pageCount(pdf)).toBe(1);
+            expect(pdf.length).toBeGreaterThan((await buildMemoPdf('# T\n\nTexto.')).length);
+            const lineGap = { ...withGap, type: 'line' };
+            const linePdf = await buildMemoPdf(['# T', '', '```gerarai-chart', JSON.stringify(lineGap), '```'].join('\n'));
+            expect(pageCount(linePdf)).toBe(1);
+        });
+
         it('gráfico válido se pinta; inválido se omite y no rompe', async () => {
             const withChart = ['# T', '', '```gerarai-chart', JSON.stringify(chart), '```', '', 'Texto.'].join('\n');
             const lineChart = {

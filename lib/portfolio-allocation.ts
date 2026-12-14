@@ -7,12 +7,14 @@
  */
 export type AllocationHolding = {
     symbol: string;
-    value: number;
-    gain: number;
-    gainPercent: number;
+    /** null = sin valor conocido: fuera del donut, nunca un segmento a 0. */
+    value: number | null;
+    gain: number | null;
+    gainPercent: number | null;
 };
 
-export type AllocationSliceData = AllocationHolding & {
+export type AllocationSliceData = Omit<AllocationHolding, 'value'> & {
+    value: number;
     percentage: number;
 };
 
@@ -21,8 +23,11 @@ export type AllocationSliceData = AllocationHolding & {
 export const CASH_SLICE_SYMBOL = "Caja";
 
 export function buildAllocationSlices(holdings: AllocationHolding[]): AllocationSliceData[] {
-    const positionsValue = holdings.reduce((sum, holding) => sum + holding.value, 0);
-    return holdings
+    const known = holdings.filter(
+        (holding): holding is AllocationHolding & { value: number } => holding.value !== null,
+    );
+    const positionsValue = known.reduce((sum, holding) => sum + holding.value, 0);
+    return known
         .map((holding) => ({
             symbol: holding.symbol,
             value: holding.value,

@@ -10,7 +10,7 @@ export type ProbeQuote = { price: number; currency: string | null };
  * null = sin dato util: el caller cae al camino por candidata (Finnhub-first). */
 export function probeQuoteFromBackend(payload: ProviderQuotePayload | null | undefined): ProbeQuote | null {
     const quote = mapBackendYahooQuote(payload);
-    if (!quote || !(quote.c > 0)) return null;
+    if (!quote || quote.c === null || !(quote.c > 0)) return null;
     const unit = chartPriceUnit(quote.currency ?? null);
     if (!unit) return null;
     return { price: quote.c / unit.divisor, currency: unit.currency };

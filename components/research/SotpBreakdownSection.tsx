@@ -80,7 +80,7 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
   // Importes por parte con divisa en la cifra (A18): «1.234 M» a secas no
   // decía si eran USD o EUR; el $/acción ya la llevaba. Sin divisa del
   // modelo no se inventa ninguna.
-  const money = (v: number) => `${fmt.formatNumber(v, { maximumFractionDigits: 0 })} M${currency ? ` ${currency}` : ''}`;
+  const money = (v: number | null) => v === null ? '—' : `${fmt.formatNumber(v, { maximumFractionDigits: 0 })} M${currency ? ` ${currency}` : ''}`;
   const perShare = (v: number | null | undefined) => {
     if (v === null || v === undefined) return '—';
     const opts = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
@@ -227,7 +227,7 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
                       <span className="block text-gray-200">{row.name}</span>
                       <span className="block text-xs tabular-nums text-gray-500">
                         {row.kind === 'operating'
-                          ? t('research.sotp.arithOperating', { ebitda: money(row.ebitda ?? 0), multiple: fmt.formatNumber(row.multiple ?? 0, { maximumFractionDigits: 1 }), ev: money(row.value_at_maturity), year: String(model.valuation_year), revenue: row.revenue === null ? '—' : money(row.revenue) })
+                          ? t('research.sotp.arithOperating', { ebitda: money(row.ebitda), multiple: row.multiple === null ? '—' : fmt.formatNumber(row.multiple, { maximumFractionDigits: 1 }), ev: money(row.value_at_maturity), year: String(model.valuation_year), revenue: row.revenue === null ? '—' : money(row.revenue) })
                           : t('research.sotp.arithAsset', { value: money(row.value_at_maturity) })}
                         {row.probability < 1 ? ` · ${t('research.sotp.probability', { p: pct(fmt, row.probability, false) })}` : ''}
                         {` · ÷ ${fmt.formatNumber(row.discount_factor, { maximumFractionDigits: 4 })}`}

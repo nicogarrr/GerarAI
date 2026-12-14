@@ -28,7 +28,7 @@ export default function PortfolioSummary({ summary }: Props) {
   const nothingYet = isBlankPortfolio(summary);
   // Cada N/D por cartera vacía dice por qué (antes: cuatro N/D mudos junto a «Aún no tienes posiciones»).
   const emptyNote = <p className="text-sm text-gray-400 mt-1">{ti('portfolio.summary.emptyNote')}</p>;
-  const isPositive = summary.totalGain >= 0;
+  const isPositive = summary.totalGain !== null && summary.totalGain >= 0;
   const excluded = summary.totalsExcluded ?? 0;
   // Ámbito declarado (discrepancia A23): el total suma todas las filas del
   // tenant sin selector de cuenta/cartera; si una empresa tiene varias
@@ -64,7 +64,7 @@ export default function PortfolioSummary({ summary }: Props) {
         </Link>
       </p>
     ) : null;
-  const format = (value: number) => f.formatMoney(value, summary.baseCurrency, {
+  const format = (value: number | null) => f.formatMoney(value, summary.baseCurrency, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -171,7 +171,7 @@ export default function PortfolioSummary({ summary }: Props) {
           <div className="w-full bg-surface-2 h-1.5 rounded-full mt-3 overflow-hidden">
             <div
               className={`h-full rounded-full ${isPositive ? 'bg-good-strong' : 'bg-bad'}`}
-              style={{ width: `${Math.min(Math.abs(summary.totalGainPercent), 100)}%` }}
+              style={{ width: `${Math.min(Math.abs(summary.totalGainPercent ?? 0), 100)}%` }}
             />
           </div>
         ) : null}

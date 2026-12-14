@@ -34,12 +34,18 @@ export default function ThesisExportMenu({
   const encoded = encodeURIComponent(ticker);
   const hasDraft = latestDraftVersion !== null;
   const sharedNote = sharedPublishedVersion !== null && !hasPublished;
-  const draftTitle = sharedNote
-    ? t('research.thesisAudio.pdfSharedTitle', { draft: latestDraftVersion ?? 0, published: sharedPublishedVersion ?? 0 })
-    : t('research.thesisExport.pdfDraftTitle', { version: latestDraftVersion ?? 0 });
-  const draftLabel = sharedNote
-    ? t('research.thesisAudio.pdfSharedLabel', { draft: latestDraftVersion ?? 0 })
-    : t('research.thesisExport.pdfDraftLabel', { version: latestDraftVersion ?? 0 });
+  // Sin versión no hay etiqueta que nombrar: el botón solo existe con
+  // borrador (hasDraft) o publicada, y nunca se inventa una «v0».
+  const draftTitle = latestDraftVersion === null
+    ? undefined
+    : sharedNote && sharedPublishedVersion !== null
+      ? t('research.thesisAudio.pdfSharedTitle', { draft: latestDraftVersion, published: sharedPublishedVersion })
+      : t('research.thesisExport.pdfDraftTitle', { version: latestDraftVersion });
+  const draftLabel = latestDraftVersion === null
+    ? t('research.thesisExport.pdf')
+    : sharedNote
+      ? t('research.thesisAudio.pdfSharedLabel', { draft: latestDraftVersion })
+      : t('research.thesisExport.pdfDraftLabel', { version: latestDraftVersion });
   const pdfButton = hasPublished || hasDraft ? (
     <a
       className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-700 px-4 py-2 text-sm font-medium text-teal-200 transition hover:bg-teal-950/40 sm:min-h-0"

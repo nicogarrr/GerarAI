@@ -13,12 +13,16 @@ export function readCachedPortfolio(userId: string): CachedPortfolio | null {
         if (!parsed || typeof parsed !== 'object' || !parsed.summary || typeof parsed.fetchedAt !== 'string') return null;
         if (!Number.isFinite(Date.parse(parsed.fetchedAt))) return null;
         const finite = (value: unknown) => typeof value === 'number' && Number.isFinite(value);
+        // null = dato ausente declarado (coste/G/P sin base): válido y se
+        // pinta N/D; lo que se rechaza es basura ('bad', objetos), no null.
+        const finiteOrNull = (value: unknown) => value === null || finite(value);
         const summary = parsed.summary;
-        if (![summary.totalValue, summary.totalCost, summary.totalGain, summary.totalGainPercent,
-            summary.equityValue, summary.cash].every(finite) || !Array.isArray(summary.holdings)) return null;
+        if (![summary.totalValue, summary.equityValue, summary.cash].every(finite)
+            || ![summary.totalCost, summary.totalGain, summary.totalGainPercent].every(finiteOrNull)
+            || !Array.isArray(summary.holdings)) return null;
         for (const holding of summary.holdings) {
             if (!holding || typeof holding !== 'object' || typeof holding.symbol !== 'string' || !holding.symbol.trim()) return null;
-            if (![holding.quantity, holding.avgPrice, holding.value, holding.cost, holding.gain, holding.gainPercent].every(finite)) return null;
+            if (!finite(holding.quantity) || ![holding.avgPrice, holding.value, holding.cost, holding.gain, holding.gainPercent].every(finiteOrNull)) return null;
             if (holding.currentPrice !== null && !finite(holding.currentPrice)) return null;
             if (typeof holding.nativeCurrency !== 'string' || typeof holding.baseCurrency !== 'string') return null;
             if (typeof holding.fxMissing !== 'boolean' || typeof holding.valueMissing !== 'boolean') return null;

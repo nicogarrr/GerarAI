@@ -59,7 +59,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     const gainDisplay = portfolioGainDisplay(summary);
     const noData = isEmpty || !gainDisplay.displayable;
     const nothingYet = isBlankPortfolio(summary);
-    const isPositive = summary.totalGain >= 0;
+    const isPositive = summary.totalGain !== null && summary.totalGain >= 0;
     const largest = useMemo(() => {
         const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
         return buildAllocationSlices(known)[0] ?? null;

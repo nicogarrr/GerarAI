@@ -18,7 +18,7 @@ const cell = (text: string) => text.replace(/\|/g, '/').replace(/\s+/g, ' ').tri
 /** Misma regla que la tabla de posiciones: G/P solo con coste y conversión conocidos. */
 function gainKnown(h: PortfolioHolding): boolean {
     const estimatedFromSale = h.pnlBasis === 'last_sell';
-    return !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost > 0 && Number.isFinite(h.gainPercent);
+    return !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
 }
 
 export function buildPortfolioReportMarkdown(
@@ -32,9 +32,9 @@ export function buildPortfolioReportMarkdown(
     const base = summary.baseCurrency;
     const money = (v: number | null | undefined, cur = base) => formatMoney(v ?? null, cur, {}, ND, locale);
     // Precio en divisa nativa sin símbolo: la divisa va en su propia columna (el símbolo se partía en la celda).
-    const price = (v: number) => formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 4 }, ND, locale);
+    const price = (v: number | null) => formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 4 }, ND, locale);
     const date = (v: string | null | undefined) => (v ? formatDate(v, undefined, ND, locale) : ND);
-    const signedPct = (v: number) => formatPercent(v, { fromRatio: false, digits: 2, signDisplay: 'always' }, ND, locale);
+    const signedPct = (v: number | null) => formatPercent(v, { fromRatio: false, digits: 2, signDisplay: 'always' }, ND, locale);
     // Sin espacio duro dentro de la celda: el maquetador reparte columnas por palabra y partía «+50,00 %» en dos líneas.
     const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\u00a0/g, '')).join(' | ')} |`;
     const header = (cells: string[]) => [row(cells), row(cells.map(() => '---')).replace(/ /g, '')];
@@ -57,7 +57,7 @@ export function buildPortfolioReportMarkdown(
     lines.push(`> ${t('portfolio.report.pdf.disclaimer')}`, '');
 
     const noPositions = summary.holdings.length === 0;
-    const noReturn = noPositions || summary.totalCost <= 0;
+    const noReturn = noPositions || summary.totalCost === null || summary.totalCost <= 0;
     lines.push(`## ${t('portfolio.report.pdf.summaryTitle')}`, '');
     lines.push(...header([t('portfolio.report.pdf.concept'), t('portfolio.report.pdf.value')]));
     lines.push(row([t('portfolio.report.pdf.totalValue'), money(summary.totalValue)]));

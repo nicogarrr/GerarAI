@@ -78,7 +78,7 @@ function describeSymbols(symbols: string[], ti: TFunction): string {
   return `${shown.join(', ')}${rest > 0 ? ti('portfolio.holdings.symbolsMore', { rest }) : ''}`;
 }
 
-function NativePnlLine({ holding, gainKnown, format, ti, f }: { holding: PortfolioHolding; gainKnown: boolean; format: (value: number, currency: string) => string; ti: TFunction; f: ReturnType<typeof useFormat> }) {
+function NativePnlLine({ holding, gainKnown, format, ti, f }: { holding: PortfolioHolding; gainKnown: boolean; format: (value: number | null, currency: string) => string; ti: TFunction; f: ReturnType<typeof useFormat> }) {
   const native = nativePnlIfContradicts({
     gain: holding.gain,
     gainKnown,
@@ -103,8 +103,8 @@ function NativePnlLine({ holding, gainKnown, format, ti, f }: { holding: Portfol
  * Coste medio guardado sin verificar (conciliación IBKR pendiente): se
  * muestra con la etiqueta, nunca como hecho. Sin él, la celda es N/D.
  */
-function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; format: (value: number, currency: string) => string; ti: TFunction }) {
-    if (holding.avgPrice > 0) return <>{format(holding.avgPrice, holding.nativeCurrency)}</>;
+function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; format: (value: number | null, currency: string) => string; ti: TFunction }) {
+    if (holding.avgPrice !== null && holding.avgPrice > 0) return <>{format(holding.avgPrice, holding.nativeCurrency)}</>;
     const unverified = holding.avgPriceUnverified ?? null;
     if (unverified !== null && unverified > 0) {
         return (
@@ -123,7 +123,7 @@ function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; form
  * G/P nativa con el coste guardado sin verificar: solo cuando la G/P en base
  * es desconocida. Es una estimación etiquetada en ámbar, no la G/P verificada.
  */
-function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: PortfolioHolding; gainKnown: boolean; format: (value: number, currency: string) => string; ti: TFunction; f: ReturnType<typeof useFormat> }) {
+function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: PortfolioHolding; gainKnown: boolean; format: (value: number | null, currency: string) => string; ti: TFunction; f: ReturnType<typeof useFormat> }) {
     if (gainKnown) return null;
     const gain = holding.nativeGainUnverified ?? null;
     const cost = holding.nativeCostUnverified ?? null;
@@ -139,7 +139,7 @@ function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: Por
     );
 }
 
-function FxEffectLine({ holding, format, ti }: { holding: PortfolioHolding; format: (value: number, currency: string) => string; ti: TFunction }) {
+function FxEffectLine({ holding, format, ti }: { holding: PortfolioHolding; format: (value: number | null, currency: string) => string; ti: TFunction }) {
   // Solo con divisa nativa distinta de la base y con el reparto calculado.
   if (holding.nativeCurrency === holding.baseCurrency) return null;
   if (holding.priceEffect == null || holding.fxEffect == null) return null;
@@ -188,8 +188,8 @@ function holdingSortLabels(ti: TFunction): Record<HoldingSort, string> {
  */
 /**
  * G/P mostrable: la MISMA regla que pinta la fila (sin coste, sin cotización o
- * sin conversión la G/P es N/D). Antes el orden usaba otra: `gainPercent` vale
- * 0 cuando no hay coste, así que una posición con G/P N/D se ordenaba como 0 %
+ * sin conversión la G/P es N/D). `gainPercent` es null sin coste, así que una
+ * posición con G/P N/D no se ordena como 0 %
  * en medio de las reales en «Mejor/Peor rentabilidad».
  */
 export function holdingGainKnown(h: PortfolioHolding): boolean {
@@ -197,7 +197,7 @@ export function holdingGainKnown(h: PortfolioHolding): boolean {
   // la G/P se muestra como estimación, no como N/D. Una compra sola sigue
   // siendo desconocida (daría un 0 falso).
   const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
-  return !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost > 0 && Number.isFinite(h.gainPercent);
+  return !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
 }
 
 type HoldingItemProps = {
@@ -219,9 +219,9 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const format = (value: number | null, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const gainKnown = holdingGainKnown(holding);
-  const isPositive = holding.gain >= 0;
+  const isPositive = holding.gain !== null && holding.gain >= 0;
 
   return (
     <div className="rounded-xl border border-gray-700 p-4">
@@ -321,9 +321,9 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const format = (value: number | null, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const gainKnown = holdingGainKnown(holding);
-  const isPositive = holding.gain >= 0;
+  const isPositive = holding.gain !== null && holding.gain >= 0;
 
   return (
     <TableRow className="border-gray-700 hover:bg-gray-800/50">
@@ -425,12 +425,12 @@ export function sortHoldings(holdings: PortfolioHolding[], sort: HoldingSort, lo
   // usarlo hundía posiciones grandes al final como si no tuvieran valor (A22,
   // navegador real). Mismo subconjunto que los pesos: valor conocido sin
   // suspensión. La G/P sí exige coste (holdingGainKnown).
-  const valueKnown = (h: PortfolioHolding) => !h.valueMissing && !h.valuationHold && Number.isFinite(h.value);
+  const valueKnown = (h: PortfolioHolding) => !h.valueMissing && !h.valuationHold && h.value !== null;
   const gainKnown = (h: PortfolioHolding) => valueKnown(h) && holdingGainKnown(h);
   const rows = [...holdings];
   if (sort === 'symbol') return rows.sort((a, b) => a.symbol.localeCompare(b.symbol, locale));
   const known = sort === 'value' ? valueKnown : gainKnown;
-  const metric = (h: PortfolioHolding) => (sort === 'value' ? h.value : h.gainPercent);
+  const metric = (h: PortfolioHolding) => (sort === 'value' ? h.value : h.gainPercent) ?? Number.NEGATIVE_INFINITY;
   const direction = sort === 'worst' ? 1 : -1;
   return rows.sort((a, b) => {
     const ka = known(a);
@@ -452,7 +452,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<HoldingSort>('value');
   const [showSmall, setShowSmall] = useState(false);
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const format = (value: number | null, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cashCurrency = baseCurrency ?? holdings[0]?.baseCurrency ?? 'EUR';
   const showCash = typeof cash === 'number' && cash !== 0;
 
@@ -488,12 +488,12 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const SMALL_WEIGHT_PCT = 0.1;
   const isSmallPosition = (holding: PortfolioHolding): boolean => {
     const pct = weights.get(holding.symbol);
-    return pct !== undefined && pct < SMALL_WEIGHT_PCT && holding.value > 0;
+    return pct !== undefined && pct < SMALL_WEIGHT_PCT && holding.value !== null && holding.value > 0;
   };
   const smallHoldings = sortedHoldings.filter(isSmallPosition);
   const groupSmall = smallHoldings.length > 0 && smallHoldings.length < sortedHoldings.length;
   const mainHoldings = groupSmall ? sortedHoldings.filter((h) => !isSmallPosition(h)) : sortedHoldings;
-  const smallTotal = smallHoldings.reduce((sum, h) => sum + (Number.isFinite(h.value) ? h.value : 0), 0);
+  const smallTotal = smallHoldings.reduce((sum, h) => sum + (h.value ?? 0), 0);
   const smallCountLabel = smallHoldings.length === 1 ? ti('portfolio.dataNotice.positionOne') : ti('portfolio.dataNotice.positionMany', { n: smallHoldings.length });
   const smallToggleLabel = showSmall
     ? ti('portfolio.holdings.smallPositionsHide')

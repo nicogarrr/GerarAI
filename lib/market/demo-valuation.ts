@@ -59,7 +59,8 @@ export type ValuationQuote = {
     source?: 'Finnhub' | 'Yahoo Finance';
     /** Divisa de cotizacion verificada en el listado de Finnhub; ausente/null si no se pudo verificar. */
     currency?: string | null;
-    c: number;
+    /** Precio actual; null si el proveedor no lo trae (nunca 0 inventado). */
+    c: number | null;
     /** Epoch en segundos del proveedor; null en Yahoo (sin hora). */
     t: number | null;
     closeDate?: string | null;
@@ -455,7 +456,7 @@ export function valuePositions(
             return unvalued(position, 'divisa-no-coincide', t('paperTrading.valuation.rowNotes.currencyUnverified'));
         }
         const quote = quotes[symbol.toUpperCase()];
-        if (!quote || !Number.isFinite(quote.c) || quote.c <= 0) {
+        if (!quote || quote.c === null || !Number.isFinite(quote.c) || quote.c <= 0) {
             return unvalued(position, 'sin-cotizacion', t('paperTrading.valuation.rowNotes.noQuote'));
         }
         const label = quoteLabel(quote, locale);
