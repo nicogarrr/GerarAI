@@ -17,6 +17,7 @@ import {
     deleteAlert,
     getAlertAnalysis,
     getAlertTickerQuote,
+    getAlertInbox,
     getUserAlerts,
     getUserAlertsResult,
     getRecentTriggeredAlerts,
@@ -117,9 +118,11 @@ describe('createAlert', () => {
         researchRequest.mockResolvedValueOnce({}).mockResolvedValueOnce(rule);
         await createAlert({ symbol: 'AAPL', type: 'news', condition: { operator: '==', value: 'any' } });
         expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
+        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:3');
         expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:10');
         expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:20');
-        expect(invalidate).toHaveBeenCalledTimes(3);
+        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:30');
+        expect(invalidate).toHaveBeenCalledTimes(5);
     });
 
     it.each(['', 'a b', 'MSFT;DROP', 'símbolo-larguísimo-de-más-de-veinte', 'AAPL$'])(
@@ -241,6 +244,49 @@ describe('getRecentTriggeredAlerts', () => {
         company_name: 'Apple', event_date: '2026-10-26', event_date_source: 'filing', event_form: '8-K',
         event_headline: 'Resultados', created_at: '2026-10-01T00:00:00Z',
     };
+
+    const response = {
+        items: [{ ...row, severity: 'high', status: 'open' }],
+        total: 37, limit: 15, offset: 30, priority_only: true,
+        open_count: { open: 32, critical: 1, high: 30, medium: 1, low: 0, info: 0 },
+    };
+
+    it('mantiene el total global de la lectura al pedir la última página', async () => {
+        researchRequest.mockResolvedValue(response);
+        const { recent, page } = await getAlertInbox(30, true);
+        expect(researchRequest).toHaveBeenCalledWith('/api/alerts/inbox?limit=15&offset=30&priority_only=true');
+        expect(recent).toHaveLength(1);
+        expect(page).toEqual({ offset: 30, limit: 15, total: 37, priorityOnly: true, openCount: response.open_count });
+    });
+
+    it.each([
+        { total: 2 },
+        { offset: 0 },
+        { items: [] },
+        { items: [{ ...row, severity: 'high', status: 'resolved' }] },
+        { items: [{ ...row, severity: 'medium', status: 'open' }] },
+        { open_count: { ...response.open_count, high: 5 } },
+    ])('no presenta como global una página incoherente (%j)', async (invalid) => {
+        researchRequest.mockResolvedValue({ ...response, ...invalid });
+        await expect(getAlertInbox(30)).rejects.toThrow();
+        expect(researchRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('solo un motor anterior con 404 permite la muestra sin resumen, no una denegación', async () => {
+        researchRequest.mockRejectedValueOnce(new AppError('unknown', 'RESEARCH_API_ERROR', 404)).mockResolvedValueOnce([row]);
+        const fallback = await getAlertInbox();
+        expect(fallback.page).toBeNull();
+        expect(fallback.recent).toHaveLength(1);
+        expect(researchRequest).toHaveBeenLastCalledWith('/api/alerts?limit=30');
+        researchRequest.mockRejectedValueOnce(new AppError('forbidden', 'RESEARCH_API_ERROR', 403));
+        await expect(getAlertInbox()).rejects.toMatchObject({ statusCode: 403 });
+        expect(researchRequest).toHaveBeenCalledTimes(3);
+    });
+
+    it.each([-1, 0.5, Infinity, NaN])('rechaza un desplazamiento inválido %s', async (offset) => {
+        await expect(getAlertInbox(offset)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
 
     it('mapea la fila con su hora de disparo real y su fuente', async () => {
         researchRequest.mockResolvedValue([row]);

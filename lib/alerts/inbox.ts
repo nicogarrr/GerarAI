@@ -1,0 +1,44 @@
+import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import { parseOpenAlertsCount, type OpenAlertsCount } from '@/lib/alerts/badge';
+
+export const INBOX_PAGE_SIZE = 15;
+
+/** Metadatos de la misma lectura que las filas. No estimarlos desde la página. */
+export type AlertInboxMeta = {
+    total: number;
+    offset: number;
+    limit: number;
+    priorityOnly: boolean;
+    openCount: OpenAlertsCount;
+};
+
+export type AlertInbox = {
+    recent: TriggeredAlertDelivery[];
+    page: AlertInboxMeta | null;
+};
+
+export function inboxSize(page: AlertInboxMeta): number {
+    return page.priorityOnly ? page.openCount.critical + page.openCount.high : page.total;
+}
+
+export function parseInboxPage(value: unknown, length: number): AlertInboxMeta | null {
+    if (!value || typeof value !== 'object') return null;
+    const { total, offset, limit, priority_only: priorityOnly, open_count } = value as Record<string, unknown>;
+    const openCount = parseOpenAlertsCount(open_count);
+    if (!openCount || typeof priorityOnly !== 'boolean'
+        || typeof total !== 'number' || !Number.isSafeInteger(total) || total < openCount.open
+        || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0
+        || typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return null;
+    const page = { total, offset, limit, priorityOnly, openCount };
+    const size = inboxSize(page);
+    if (offset > Math.max(0, size - 1) || length !== Math.min(limit, size - offset)) return null;
+    return page;
+}
+
+export const ALERT_INBOX_COUNT = 'gerarai:alert-inbox-count';
+export const ALERT_INBOX_REFRESH = 'gerarai:alert-inbox-refresh';
+
+/** Solo se comparte el desglose de esta pestaña; ni filas ni datos persistidos. */
+export function publishInboxCount(count: OpenAlertsCount | null) {
+    window.dispatchEvent(new CustomEvent(ALERT_INBOX_COUNT, { detail: count }));
+}

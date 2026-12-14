@@ -13,6 +13,9 @@ const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, getAlertTickerQuote, setAlertSnooze, updateAlert, type Alert, type AlertAnalysisRead, type AlertsLoadCause, type AlertTickerQuote, type AlertType, type CreateAlertInput, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
+import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
+import { ALERT_INBOX_REFRESH, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
+import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
 import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
@@ -387,12 +390,19 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [telegram, setTelegram] = useState<TelegramStatus | null>(null);
     const [overviewSettled, setOverviewSettled] = useState(false);
     const [triggered, setTriggered] = useState<TriggeredAlertDelivery[]>([]);
-    // Triaje por defecto: solo lo accionable (crítica/alta sin triar, la
-    // misma definición que el badge), máximo creíble visible; el resto
-    // de lo traído queda tras «ver el resto», sin borrar ni resolver nada.
+    const [page, setPage] = useState<AlertInboxMeta | null>(null);
+    const [pageBusy, setPageBusy] = useState(false);
+    const [inboxError, setInboxError] = useState(false);
+    const pageSeq = useRef(0);
+    const failedPage = useRef<{ offset: number; priorityOnly: boolean } | null>(null);
+    const refreshInFlight = useRef(false);
     const [showAllTriggered, setShowAllTriggered] = useState(false);
-    const distinctTriggered = dedupeTriggeredAlerts(triggered);
-    const triggeredView = triageTriggeredView(distinctTriggered, showAllTriggered);
+    // El servidor ya ha aplicado identidad y filtro a la página. El triaje
+    // local solo se utiliza en una copia antigua o sin el nuevo contrato.
+    const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(triggered);
+    const triggeredView = page
+        ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
+        : triageTriggeredView(distinctTriggered, showAllTriggered);
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
      *  formulario y para el aviso de canales de la lista. Se carga al montar
      *  compartiendo la GET en vuelo del panel de abajo (fetchDeliveryChannels
@@ -457,6 +467,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [analysisData, setAnalysisData] = useState<AlertAnalysisRead | null>(null);
     const [analysisError, setAnalysisError] = useState<string | null>(null);
 
+    const acceptPage = (next: AlertInboxMeta | null) => {
+        setPage(next);
+        publishInboxCount(next?.openCount ?? null);
+    };
+
     // Tras una mutación (alta, edición, silencio, borrado) la recarga va en
     // segundo plano: el spinner desmontaría la lista y el usuario perdería
     // filtro, búsqueda y página que tuviera aplicados.
@@ -465,6 +480,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         // como `snoozing`) encadenan dos recargas: sin secuencia, la respuesta
         // más lenta y vieja pisaba la lista hasta la siguiente recarga.
         const seq = ++loadSeq.current;
+        pageSeq.current += 1;
+        failedPage.current = null;
+        refreshInFlight.current = false;
+        setPageBusy(false);
+        setInboxError(false);
         // Primera carga: pinta el último dato bueno guardado (con su fecha)
         // mientras llega el fetch, como la cartera en /inicio
         // (lib/home/use-home-sections.ts). Solo la primera carga lee el
@@ -484,6 +504,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 setAlerts(cached.alerts);
                 setTelegram(null);
                 setTriggered(cached.recent);
+                acceptPage(null);
                 setCachedAt(cached.fetchedAt);
             }
         }
@@ -499,7 +520,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // forbidden (403), rate (429), offline (5xx/red), unknown
             // (incluido un 401 del backend, causa no probada). La vista no
             // adivina causas ni induce re-login sin prueba.
-            const { result, telegramStatus, recent } = await fetchAlertsOverview();
+            const { result, telegramStatus, recent, page: firstPage, inboxError: failed } = await fetchAlertsOverview();
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
             if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
@@ -516,6 +537,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     setCachedAt(null);
                     setAlerts([]);
                     setTriggered([]);
+                    acceptPage(null);
                     setTelegram(null);
                     if (userId && (result.cause === 'session' || result.cause === 'forbidden')) cache?.remove('alerts', userId);
                 }
@@ -534,6 +556,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setTelegram(telegramStatus);
             setAlerts(result.alerts);
             setTriggered(recent);
+            acceptPage(firstPage ?? null);
+            setInboxError(failed ?? false);
+            setShowAllTriggered(false);
             setCachedAt(null);
             if (userId) {
                 // Solo el dato real y fresco se guarda; un fallo nunca pisa
@@ -562,6 +587,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 setCachedAt(null);
                 setAlerts([]);
                 setTriggered([]);
+                acceptPage(null);
                 if (userId && (status === '401' || status === '403')) cache?.remove('alerts', userId);
             }
             // El fallo de CARGA queda en el estado inline con Reintentar;
@@ -576,6 +602,52 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             }
         }
     };
+
+    const loadPage = async (offset: number, priorityOnly: boolean, afterMutation = false) => {
+        if (!mayMutate()) return;
+        const request = ++pageSeq.current;
+        refreshInFlight.current = true;
+        setPageBusy(true);
+        try {
+            const next = await fetchAlertInbox(offset, priorityOnly);
+            if (!mayMutate() || request !== pageSeq.current) return;
+            setTriggered(next.recent);
+            acceptPage(next.page);
+            failedPage.current = null;
+            setInboxError(false);
+        } catch (error) {
+            if (!mayMutate() || request !== pageSeq.current) return;
+            if (error instanceof Error && /^alert inbox http (401|403|429)$/.test(error.message)) {
+                // Misma política que la carga inicial: no conservar una lectura
+                // privada si la sesión dejó de tener acceso.
+                setTriggered([]);
+                acceptPage(null);
+                if (userId) cache?.remove('alerts', userId);
+                await loadAlerts();
+                return;
+            }
+            // Tras actuar ya no se puede afirmar el total anterior. Nunca
+            // restar uno a mano: otra copia del hecho puede seguir abierta.
+            if (afterMutation) acceptPage(null);
+            failedPage.current = { offset, priorityOnly };
+            setInboxError(true);
+        } finally {
+            if (request === pageSeq.current) {
+                refreshInFlight.current = false;
+                if (activeMount.current) setPageBusy(false);
+            }
+        }
+    };
+
+    useEffect(() => {
+        const refresh = () => {
+            if (page && !loading && !refreshInFlight.current && triaging === null && !loadError) {
+                void loadPage(page.offset, page.priorityOnly);
+            }
+        };
+        window.addEventListener(ALERT_INBOX_REFRESH, refresh);
+        return () => window.removeEventListener(ALERT_INBOX_REFRESH, refresh);
+    });
 
     useEffect(() => {
         // Carga inicial tras montar: el setState de loadAlerts no es síncrono
@@ -901,10 +973,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
         if (!mayMutate()) return;
         const actFn = optionalAction(() => actOnTriggeredAlert);
-        if (triaging !== null || !actFn) return;
+        if (triaging !== null || pageBusy || !actFn) return;
         setTriaging(item.id);
         try {
             const updated = await actFn(item.id, action);
+            if (!mayMutate()) return;
+            if (userId) cache?.remove('alerts', userId);
             setTriggered((prev) =>
                 prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)),
             );
@@ -913,6 +987,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     ? ti('alerts.triggered.actionSuccessAcknowledge')
                     : ti('alerts.triggered.actionSuccessResolve'),
             );
+            if (page) await loadPage(page.offset, page.priorityOnly, true);
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
             toast.error(ti('alerts.triggered.actionError'));
@@ -1315,8 +1390,21 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 cabecera dice «8 disparadas» pero la sección vivía al
                 final, tras 793 reglas en 58 páginas; quien entra a ver
                 qué ha saltado no debería bajar toda la lista. Ronda A12. */}
+            {!loading && inboxError ? (
+                <div role="status" className="mb-2 flex flex-wrap items-center gap-2 text-sm text-amber-200">
+                    {ti('alerts.triggered.inboxError')}
+                    <Button type="button" variant="outline" disabled={pageBusy} className="min-h-11"
+                        onClick={() => {
+                            const request = failedPage.current;
+                            if (request) void loadPage(request.offset, request.priorityOnly);
+                            else void loadAlerts(true);
+                        }}>
+                        {ti('common.actions.retry')}
+                    </Button>
+                </div>
+            ) : null}
             {!loading && triggered.length > 0 ? (
-                <div className="mb-6" id="disparadas">
+                <div className="mb-6" id="disparadas" aria-busy={pageBusy}>
                     <h3 className="flex flex-wrap items-center gap-1 text-base font-semibold text-gray-100">
                         {ti('alerts.triggered.title')}
                         <InfoTip label={ti('alerts.triggered.title')}>
@@ -1324,12 +1412,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         </InfoTip>
                         {triggeredView.actionableCount > 0 ? (
                             <span className="inline-flex items-center rounded-full border border-red-800 bg-red-950/40 px-2.5 py-0.5 text-sm font-medium text-red-200">
-                                {ti('alerts.triggered.actionableCount', { count: triggeredView.actionableCount })}
+                                {ti('alerts.triggered.listPending', { count: triggeredView.actionableCount })}
                             </span>
                         ) : null}
                     </h3>
-                    {(() => {
-                        const openItems = distinctTriggered.filter((item) => item.status !== 'resolved');
+                    {page ? (
+                        <AlertInboxPager page={page} busy={pageBusy || triaging !== null}
+                            onChange={(offset, priorityOnly) => void loadPage(offset, priorityOnly)} />
+                    ) : (() => {
+                        const openItems = distinctTriggered.filter((item) => item.status === 'open');
                         if (openItems.length === 0) return null;
                         const severities = openItems.map(displaySeverity);
                         const counts = (['critical', 'high', 'medium', 'low', 'info'] as const)
@@ -1450,7 +1541,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'acknowledge')}
-                                            disabled={triaging === item.id}
+                                            disabled={pageBusy || triaging !== null}
                                             aria-busy={triaging === item.id}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
@@ -1464,7 +1555,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
-                                            disabled={triaging === item.id}
+                                            disabled={pageBusy || triaging !== null}
                                             aria-busy={triaging === item.id}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
@@ -1490,7 +1581,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                           </section>
                         ))}
                     </div>
-                    {triggeredView.hiddenCount > 0 || showAllTriggered ? (
+                    {!page && (triggeredView.hiddenCount > 0 || showAllTriggered) ? (
                         <Button
                             type="button"
                             variant="outline"

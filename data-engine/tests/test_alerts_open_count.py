@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.api.routes.alerts import list_alerts, open_alerts_count
+from app.api.routes.alerts import alert_inbox, list_alerts, open_alerts_count
 from app.models.entities import Base, ResearchAlert
 
 
@@ -126,3 +126,71 @@ def test_legacy_embedded_news_headline_is_preserved(db):
     db.commit()
     assert open_alerts_count(db=db).critical == 1
     assert _feed(db)[0].severity == "critical"
+
+
+def test_paging_and_count_apply_after_dedup_even_across_scan_batches(db):
+    # 1.005 copias recientes expulsaban la alerta más antigua del corte
+    # de 30 * 20 filas crudas del listado. Ninguna debe ocupar dos huecos.
+    for i in range(32):
+        _alert(db, f"fact-{i}", severity="high")
+    for i in range(1005):
+        _alert(db, f"copy-{i}", severity="critical",
+               metadata={"source_url": "https://example.com/one-report"})
+    _alert(db, "without-headline", severity="critical", alert_type="news")
+    _alert(db, "dismissed", severity="critical", status="resolved")
+    _alert(db, "ack", severity="critical", status="acknowledged")
+    _alert(db, "ops", severity="critical", alert_type="queue_stuck")
+    db.commit()
+
+    counts = open_alerts_count(db=db)
+    assert (counts.open, counts.critical, counts.high, counts.medium) == (34, 1, 32, 1)
+    assert len(_feed(db)) == 30
+    first = alert_inbox(db=db, limit=30, offset=0)
+    last = alert_inbox(db=db, limit=30, offset=30)
+    all_facts = alert_inbox(db=db, limit=50, offset=0, priority_only=False)
+    assert first.open_count == last.open_count == all_facts.open_count == counts
+    assert first.total == last.total == all_facts.total == 36
+    assert first.priority_only and last.priority_only and not all_facts.priority_only
+    assert (len(first.items), len(last.items), len(all_facts.items)) == (30, 3, 36)
+    assert first.items[0].metadata["grouped_count"] == 1004
+    pending = first.items + last.items
+    assert len({item.id for item in pending}) == 33
+    assert all(item.status == "open" and item.severity in {"critical", "high"} for item in pending)
+    assert [item.id for item in pending] == [item.id for item in all_facts.items[:33]]
+    assert not db.new and not db.dirty and not db.deleted
+
+
+def test_expired_snoozes_are_visible_with_the_open_filter_only(db):
+    now = datetime.now(UTC)
+    _alert(db, "expired", severity="high", status="snoozed", snoozed_until=now - timedelta(minutes=1))
+    _alert(db, "future", severity="high", status="snoozed", snoozed_until=now + timedelta(minutes=5))
+    _alert(db, "indefinite", severity="high", status="snoozed")
+    _alert(db, "dismissed", severity="critical", status="resolved",
+           metadata={"source_url": "https://example.com/expired"})
+    db.commit()
+
+    assert [row.status for row in _feed(db, "open")] == ["open"]
+    assert [row.status for row in _feed(db, "snoozed")] == ["snoozed", "snoozed"]
+    page = alert_inbox(db=db)
+    assert page.open_count == open_alerts_count(db=db)
+    assert (page.open_count.high, page.total, len(page.items)) == (1, 1, 1)
+    assert page.items[0].status == "open"
+
+
+def test_overshoot_after_acknowledgement_returns_a_real_page_without_hiding_history(db):
+    for i in range(3):
+        _alert(db, f"pending-{i}", severity="high")
+    db.commit()
+    before = alert_inbox(db=db, offset=2, limit=2)
+    assert (before.open_count.high, before.offset, len(before.items)) == (3, 2, 1)
+    db.get(ResearchAlert, before.items[0].id).status = "acknowledged"
+    db.commit()
+    after = alert_inbox(db=db, offset=2, limit=2)
+    assert (after.open_count.high, after.offset, len(after.items)) == (2, 0, 2)
+    for item in after.items:
+        db.get(ResearchAlert, item.id).status = "resolved"
+    db.commit()
+    history = alert_inbox(db=db, offset=0, limit=5)
+    assert not history.priority_only
+    assert history.open_count.open == 0
+    assert len(history.items) == history.total == 3

@@ -5,6 +5,7 @@ import { Bell } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import IntentLink from '@/components/layout/IntentLink';
 import { useT } from '@/lib/i18n/client';
+import { ALERT_INBOX_COUNT, ALERT_INBOX_REFRESH } from '@/lib/alerts/inbox';
 import {
     badgeLabel,
     parseOpenAlertsCount,
@@ -30,38 +31,56 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
     const t = useT();
     const current = usePathname() === '/alerts';
     const [count, setCount] = useState<OpenAlertsCount | null>(null);
+    const readVersion = useRef(0);
     const inFlight = useRef(false);
 
     const refresh = useCallback(async () => {
         if (inFlight.current) return;
+        const version = ++readVersion.current;
         inFlight.current = true;
         try {
             const res = await fetch('/api/alerts/badge', { cache: 'no-store' });
             if (!res.ok) return;
             const body = (await res.json()) as { data?: unknown; error?: string | null };
-            if (body.error) return;
+            if (body.error || version !== readVersion.current) return;
             setCount(parseOpenAlertsCount(body.data));
         } catch {
             // Sin red no se afirma nada: se conserva el último conteo válido.
         } finally {
-            inFlight.current = false;
+            if (version === readVersion.current) inFlight.current = false;
         }
     }, []);
 
     useEffect(() => {
-        queueMicrotask(() => void refresh());
+        let mounted = true;
+        const receive = (event: Event) => {
+            if (!current) return;
+            readVersion.current += 1;
+            inFlight.current = false;
+            setCount(parseOpenAlertsCount((event as CustomEvent<unknown>).detail));
+        };
+        // En /alerts gobierna su página: una petición independiente podría
+        // llegar tarde y sustituir un total más reciente después de actuar.
+        if (current) window.addEventListener(ALERT_INBOX_COUNT, receive);
+        else queueMicrotask(() => { if (mounted) void refresh(); });
         const onVisible = () => {
-            if (document.visibilityState === 'visible') void refresh();
+            if (document.visibilityState !== 'visible') return;
+            if (current) window.dispatchEvent(new Event(ALERT_INBOX_REFRESH));
+            else void refresh();
         };
         const timer = window.setInterval(onVisible, 60_000);
         document.addEventListener('visibilitychange', onVisible);
         window.addEventListener('focus', onVisible);
         return () => {
+            mounted = false;
+            readVersion.current += 1;
+            inFlight.current = false;
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisible);
             window.removeEventListener('focus', onVisible);
+            window.removeEventListener(ALERT_INBOX_COUNT, receive);
         };
-    }, [refresh]);
+    }, [current, refresh]);
 
     const badge = badgeLabel(count);
     const summary = count && count.open > 0

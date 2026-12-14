@@ -146,6 +146,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alerts/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alert Inbox
+         * @description Bandeja de alertas con totales anteriores al corte y a la vista de prioridad.
+         */
+        get: operations["alert_inbox_api_alerts_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts/open-count": {
         parameters: {
             query?: never;
@@ -155,12 +175,10 @@ export interface paths {
         };
         /**
          * Open Alerts Count
-         * @description Conteo ligero para la campana: abiertas por severidad, sin cargar filas.
+         * @description Abiertas por severidad efectiva antes de paginar la bandeja.
          *
-         *     Mismo universo visible que el listado (sin tipos operativos ni
-         *     audiencia internal_ops) y misma semántica de snooze: caducado cuenta
-         *     como abierta; activo o indefinido no. Severidades desconocidas cuentan
-         *     en el total y en «info», nunca como críticas.
+         *     Un hecho por empresa y documento; sin operativas internas ni copias
+         *     resueltas. Los silencios caducados cuentan como abiertos.
          */
         get: operations["open_alerts_count_api_alerts_open_count_get"];
         put?: never;
@@ -9975,6 +9993,23 @@ export interface components {
             version: string;
             /** Writeback */
             writeback: boolean;
+        };
+        /**
+         * AlertInboxPageOut
+         * @description Una página y el total de hechos de su misma lectura, antes del corte.
+         */
+        AlertInboxPageOut: {
+            /** Items */
+            items: components["schemas"]["ResearchAlertOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            open_count: components["schemas"]["OpenAlertsCountOut"];
+            /** Priority Only */
+            priority_only: boolean;
+            /** Total */
+            total: number;
         };
         /** AlertRuleOut */
         AlertRuleOut: {
@@ -21388,6 +21423,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailPreferenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alert_inbox_api_alerts_inbox_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                priority_only?: boolean;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertInboxPageOut"];
                 };
             };
             /** @description Validation Error */

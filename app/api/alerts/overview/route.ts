@@ -1,17 +1,12 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getUserAlertsResult, getRecentTriggeredAlerts } from '@/lib/actions/alerts.actions';
+import { getUserAlertsResult, getAlertInbox } from '@/lib/actions/alerts.actions';
 import { getTelegramStatus } from '@/lib/actions/telegram.actions';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
 import type { AlertsOverviewData } from '@/lib/alerts/alerts-overview-fetch';
 
-// Trae margen para el triaje por defecto de AlertsManager (accionables
-// primero, máximo 15 visibles y el resto plegado): con 10, una crítica
-// podía quedar fuera tras avisos menores y la vista «por revisar»
-// enseñaba menos de lo que el badge cuenta. El backend ya tria y pliega
-// duplicados antes de paginar; pintar sigue acotado en el cliente.
-const RECENT_LIMIT = 30;
+// La primera página trae ya el resumen global, no un recuento de su muestra.
 
 /** Lectura de montaje de AlertsManager (/alerts): alertas + estado de
  *  Telegram + disparadas recientes en UNA GET propia, leídas en paralelo en
@@ -24,16 +19,16 @@ async function getHandler() {
     const timer = createServerTimer();
     await requireAuthenticatedUser();
     timer.lap('auth');
-    return sectionResponse(
+    return sectionResponse<AlertsOverviewData>(
         async () => {
-            const [result, telegramStatus, recent] = await Promise.all([
+            const [result, telegramStatus, inbox] = await Promise.all([
                 getUserAlertsResult(),
                 getTelegramStatus().catch(() => null),
-                getRecentTriggeredAlerts(RECENT_LIMIT).catch(() => [] as AlertsOverviewData['recent']),
+                getAlertInbox(0, true).catch(() => ({ recent: [], page: null, inboxError: true })),
             ]);
-            return { result, telegramStatus, recent };
+            return { result, telegramStatus, ...inbox };
         },
-        { result: null, telegramStatus: null, recent: [] } as AlertsOverviewData,
+        { result: null, telegramStatus: null, recent: [] },
         timer,
     );
 }

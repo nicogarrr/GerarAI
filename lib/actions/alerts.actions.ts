@@ -11,6 +11,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import type { components } from '@/lib/research/openapi.generated';
 import { parseDailyDigest, type DailyDigestData } from '@/lib/alerts/daily-digest';
+import { INBOX_PAGE_SIZE, parseInboxPage, type AlertInbox } from '@/lib/alerts/inbox';
 
 export type AlertType = 'price_above' | 'price_below' | 'price_change' | 'news' | 'earnings';
 
@@ -288,8 +289,7 @@ async function alertCacheKeys(): Promise<{ user: string; active: string; recent:
 async function invalidateAlertCaches(): Promise<void> {
     const keys = await alertCacheKeys();
     requestCache.invalidate(keys.active);
-    requestCache.invalidate(keys.recent(10));
-    requestCache.invalidate(keys.recent(20));
+    for (const limit of [3, 10, 20, 30]) requestCache.invalidate(keys.recent(limit));
 }
 
 // User alerts are a short-lived read: mutations explicitly invalidate the keys.
@@ -478,6 +478,32 @@ export async function getRecentTriggeredAlerts(limit = 20): Promise<TriggeredAle
     const keys = await alertCacheKeys();
     const rows = await cachedFetch(keys.recent(limit), () => researchRequest<ResearchAlertRow[]>(`/api/alerts?limit=${limit}`), 15);
     return (rows ?? []).map(toTriggeredAlert);
+}
+
+/** Página fresca: totales y filas provienen de la misma proyección, sin cachés independientes. */
+export async function getAlertInbox(offset = 0, priorityOnly = true): Promise<AlertInbox> {
+    await requireAuthenticatedUser();
+    if (!Number.isSafeInteger(offset) || offset < 0 || typeof priorityOnly !== 'boolean') {
+        throw new ValidationError('Página de alertas no válida', 'offset');
+    }
+    const query = `limit=${INBOX_PAGE_SIZE}&offset=${offset}&priority_only=${priorityOnly}`;
+    try {
+        const response = await researchRequest<{ items: ResearchAlertRow[] }>(`/api/alerts/inbox?${query}`);
+        const recent = response.items.map(toTriggeredAlert);
+        const page = parseInboxPage(response, recent.length);
+        if (!page || (page.priorityOnly && recent.some((item) =>
+            item.status !== 'open' || !['critical', 'high'].includes(item.severity)))) {
+            throw new Error('Invalid alert inbox page');
+        }
+        return { recent, page };
+    } catch (error) {
+        // Despliegue escalonado: solo el 404 de un motor anterior permite
+        // mostrar una muestra local, siempre identificada como tal.
+        if (error instanceof AppError && error.statusCode === 404 && offset === 0 && priorityOnly) {
+            return { recent: await getRecentTriggeredAlerts(30), page: null };
+        }
+        throw error;
+    }
 }
 
 export type AlertTriageAction = components['schemas']['ResearchAlertAction']['action'];
