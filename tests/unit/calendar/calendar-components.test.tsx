@@ -119,18 +119,77 @@ describe('CalendarTabs', () => {
     });
     it('desplaza hacia la izquierda si la activa queda a la izquierda', () => {
         pathname = '/calendar/suscripcion';
-        let call = 0;
-        vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(() => (call++ % 2 === 0 ? 0 : 0));
-        const nav = () => screen.getByRole('navigation', { name: 'Calendarios' });
+        const { rerender } = render(<CalendarTabs />);
+        const nav = screen.getByRole('navigation', { name: 'Calendarios' });
+        nav.scrollLeft = 300;
+        pathname = '/calendar';
+        rerender(<CalendarTabs />);
+        expect(nav.scrollLeft).toBe(0);
+    });
+    it('mantiene la activa visible al estrechar la barra o crecer las etiquetas, no al desplazarla a mano', () => {
+        pathname = '/macro-calendar';
+        const observed = new Set<Element>();
+        let resize: (target: Element) => void = vi.fn();
+        vi.spyOn(window, 'ResizeObserver').mockImplementation(class {
+            constructor(callback: ResizeObserverCallback) {
+                resize = (target: Element) => { if (observed.has(target)) callback([], this); };
+            }
+            observe(target: Element) { observed.add(target); }
+            unobserve(target: Element) { observed.delete(target); }
+            disconnect() { observed.clear(); }
+        });
         const { unmount } = render(<CalendarTabs />);
+        const nav = screen.getByRole('navigation', { name: 'Calendarios' });
+        const macro = screen.getByRole('link', { name: 'Macro y 8-K' });
+        const first = screen.getByRole('link', { name: 'Catalizadores' });
+        let left = 360;
+        Object.defineProperty(nav, 'clientWidth', { value: 320 });
+        Object.defineProperty(macro, 'offsetLeft', { get: () => left });
+        Object.defineProperty(macro, 'offsetWidth', { value: 98 });
+        act(() => resize(nav));
+        expect(nav.scrollLeft + nav.clientWidth).toBeGreaterThanOrEqual(left + macro.offsetWidth);
+        left += 60;
+        act(() => resize(first));
+        expect(nav.scrollLeft + nav.clientWidth).toBeGreaterThanOrEqual(left + macro.offsetWidth);
+        nav.scrollLeft = 0;
+        fireEvent.scroll(nav);
+        expect(nav.scrollLeft).toBe(0);
+        expect(macro).not.toHaveFocus();
+        act(() => first.focus());
+        act(() => resize(nav));
+        expect(nav.scrollLeft).toBe(0);
+        expect(first).toHaveFocus();
+        act(() => first.blur());
+        // El indicador del enlace cambia de tamaño antes de recibir la nueva ruta.
+        const pending = first.querySelector('[data-calendar-pending]')!;
+        pending.append(document.createElement('span'));
+        act(() => resize(first));
+        expect(nav.scrollLeft).toBe(0);
+        pending.replaceChildren();
+        act(() => resize(first));
+        expect(nav.scrollLeft + nav.clientWidth).toBeGreaterThanOrEqual(left + macro.offsetWidth);
         unmount();
-        // fuerza scrollLeft previo mayor que la posición de la activa
-        vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockReturnValue(300);
-        const sets: number[] = [];
-        vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'set').mockImplementation((v) => { sets.push(v); });
+        expect(observed.size).toBe(0);
+    });
+    it('muestra la pestaña con foco sin cambiar de página ni activar el enlace', () => {
         render(<CalendarTabs />);
-        expect(nav()).toBeInTheDocument();
-        expect(sets).toEqual([0]);
+        const nav = screen.getByRole('navigation', { name: 'Calendarios' });
+        const macro = screen.getByRole('link', { name: 'Macro y 8-K' });
+        Object.defineProperty(nav, 'clientWidth', { value: 320 });
+        Object.defineProperty(macro, 'offsetLeft', { value: 360 });
+        Object.defineProperty(macro, 'offsetWidth', { value: 98 });
+        // El foco de puntero llega antes del clic: no apartar el enlace.
+        const pointer = vi.spyOn(macro, 'matches').mockReturnValue(false);
+        fireEvent.focus(macro);
+        expect(nav.scrollLeft).toBe(0);
+        pointer.mockRestore();
+        act(() => macro.focus());
+        expect(macro).toHaveFocus();
+        expect(nav.scrollLeft + nav.clientWidth).toBeGreaterThanOrEqual(macro.offsetLeft + macro.offsetWidth);
+        const first = screen.getByRole('link', { name: 'Catalizadores' });
+        expect(first).toHaveAttribute('aria-current', 'page');
+        act(() => first.focus());
+        expect(nav.scrollLeft).toBe(0);
     });
 });
 

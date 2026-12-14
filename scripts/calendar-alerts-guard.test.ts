@@ -13,7 +13,10 @@ const service = readFileSync('data-engine/app/services/catalyst_calendar_service
 const alertsPage = readFileSync('app/(root)/alerts/page.tsx', 'utf8');
 
 test('el calendario cruza resultados de watchlist US etiquetados por origen', () => {
-    assert.match(route, /watchlist_us_tickers/);
+    // La consulta conjunta devuelve primero las cotizadas en EE. UU.
+    // Comprobar el cableado, no el nombre del lector individual retirado.
+    assert.match(route, /watch_us,\s*watch_all\s*=\s*await run_in_threadpool\(\s*catalyst_service\.watchlist_tickers_both,/);
+    assert.match(route, /watchlist_us=watch_us,\s*watchlist=watch_all,/);
     assert.match(service, /"origin": "cartera" if in_held else "watchlist"/);
     assert.match(page, /event\.origin === 'watchlist'/);
 });
@@ -36,7 +39,7 @@ test('/alerts enlaza al calendario de resultados', () => {
     assert.match(alertsPage, /href="\/calendar\/resultados"/);
 });
 
-test('Calendarios: una única barra compartida y seis destinos en el orden previsto', () => {
+test('Calendarios: una única barra compartida y siete destinos en el orden previsto', () => {
     const shell = readFileSync('app/(root)/layout.tsx', 'utf8');
     const shared = readFileSync('components/calendar/CalendariosLayout.tsx', 'utf8');
     const tabs = readFileSync('components/calendar/CalendarTabs.tsx', 'utf8');
@@ -48,14 +51,24 @@ test('Calendarios: una única barra compartida y seis destinos en el orden previ
         assert.equal(layout.match(/<CalendariosLayout\b/g)?.length, 1);
         assert.doesNotMatch(layout, /<(?:SectionNav|CalendarTabs)\b/);
     }
-    // #7302 mantiene Cartera fuera de las pestañas. Resultados, Dividendos
-    // e IPOs tienen ahora destinos propios, en este orden.
-    // Un solo regex sobre la secuencia completa: reordenar pestañas también
-    // rompe el guard (gap M3 del auditor de #7422).
-    assert.match(tabs, /\["\/calendar", 'calendar\.tabs\.catalizadores'\],[\s\S]*?\["\/calendar\/resultados", 'calendar\.tabs\.resultados'\],\s*\["\/calendar\/dividendos", 'calendar\.tabs\.dividendos'\],\s*\["\/calendar\/ipos", 'calendar\.tabs\.ipos'\],\s*\["\/macro-calendar", 'calendar\.tabs\.macro'\],\s*\["\/calendar\/suscripcion", 'calendar\.tabs\.suscripcion'\],/);
-    assert.equal(tabs.match(/\["\/[^"]+", 'calendar\.tabs\./g)?.length, 6);
+    // #7302 mantiene Cartera fuera. Comprueba también el orden de tabulación
+    // (#7422) y que cada destino siga asociado a su propia etiqueta.
+    const destinations = Array.from(
+        tabs.matchAll(/\[["'](\/[^"']+)["'],\s*["']calendar\.tabs\.(\w+)["']\]/g),
+        ([, href, key]) => [href, key],
+    );
+    assert.deepEqual(destinations, [
+        ['/calendar', 'catalizadores'],
+        ['/calendar/resultados', 'resultados'],
+        ['/calendar/dividendos', 'dividendos'],
+        ['/calendar/ipos', 'ipos'],
+        ['/macro-calendar', 'macro'],
+        ['/corporate-actions', 'accionesCorporativas'],
+        ['/calendar/suscripcion', 'suscripcion'],
+    ]);
     assert.doesNotMatch(tabs, /\/portfolio/);
     assert.equal(esCalendar.tabs.catalizadores, 'Catalizadores');
     assert.equal(esCalendar.tabs.macro, 'Macro y 8-K');
+    assert.equal(esCalendar.tabs.accionesCorporativas, 'Acciones corporativas');
     assert.equal(esCalendar.tabs.suscripcion, 'Suscribir');
 });

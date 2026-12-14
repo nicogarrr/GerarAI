@@ -36,14 +36,9 @@ export function CalendarTabs() {
     const right = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4;
     setMore((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   }, []);
-  useEffect(() => {
-    updateMore();
-    window.addEventListener("resize", updateMore);
-    return () => window.removeEventListener("resize", updateMore);
-  }, [updateMore]);
-  useEffect(() => {
+  const reveal = useCallback((target?: HTMLElement | null) => {
     const nav = navRef.current;
-    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    const active = target ?? nav?.querySelector<HTMLElement>('[aria-current="page"]');
     if (nav && active) {
       // Scroll mínimo "nearest": solo se desplaza si la pestaña activa no es
       // ya visible entera. Centrar siempre recortaba la primera pestaña en
@@ -57,7 +52,24 @@ export function CalendarTabs() {
       }
     }
     updateMore();
-  }, [pathname, updateMore]);
+  }, [updateMore]);
+  useEffect(() => { reveal(); }, [pathname, reveal]);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    // También cambia el espacio útil si la barra se estrecha sin girar el
+    // móvil o si una fuente tardía ensancha los enlaces anteriores.
+    const observer = new ResizeObserver(() => {
+      // Al tocar otra pestaña, el indicador ensancha el enlace antes de
+      // cambiar la ruta. No volver a la página anterior en plena espera.
+      const focused = nav.querySelector<HTMLElement>("a:focus-visible");
+      const pending = nav.querySelector("[data-calendar-pending]:not(:empty)")?.closest("a");
+      reveal(focused ?? pending);
+    });
+    observer.observe(nav);
+    nav.querySelectorAll("a").forEach((link) => observer.observe(link));
+    return () => observer.disconnect();
+  }, [reveal]);
   // La pestaña activa es la de href más largo que encaja: /calendar/resultados
   // no debe encender también /calendar.
   const activeHref = TABS.map(([href]) => href)
@@ -68,6 +80,10 @@ export function CalendarTabs() {
     <nav
       ref={navRef}
       onScroll={updateMore}
+      onFocus={(event) => {
+        // No mover el enlace bajo el dedo entre el toque y el clic.
+        if (event.target.matches(":focus-visible")) reveal(event.target);
+      }}
       aria-label={ti('calendar.tabs.navAria')}
       className="scroll-affordance-x flex w-full min-w-0 flex-nowrap gap-0.5 overflow-x-auto border-b border-gray-800 px-2 py-2 sm:gap-1 sm:px-6"
     >
@@ -76,22 +92,22 @@ export function CalendarTabs() {
         return (
           <Link
             aria-current={active ? "page" : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-2 text-sm sm:px-3 transition-colors ${active ? "bg-teal-300/10 text-teal-300" : "text-gray-400 hover:bg-gray-900 hover:text-gray-100"}`}
+            className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-2 text-sm sm:px-3 transition-colors ${active ? "bg-teal-300/10 text-teal-300" : "text-gray-400 hover:bg-gray-900 hover:text-gray-100"}`}
             href={href}
             scroll={false}
             key={href}
           >
             {ti(labelKey)}
-            <LinkPendingIndicator />
+            <span className="contents" data-calendar-pending=""><LinkPendingIndicator /></span>
           </Link>
         );
       })}
     </nav>
     {more.left && (
-      <span aria-hidden="true" data-testid="calendar-tabs-fade-left" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-background to-transparent" />
+      <span aria-hidden="true" data-testid="calendar-tabs-fade-left" className="pointer-events-none absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-background to-transparent" />
     )}
     {more.right && (
-      <span aria-hidden="true" data-testid="calendar-tabs-fade-right" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" />
+      <span aria-hidden="true" data-testid="calendar-tabs-fade-right" className="pointer-events-none absolute inset-y-0 right-0 w-2 bg-gradient-to-l from-background to-transparent" />
     )}
     </div>
   );
