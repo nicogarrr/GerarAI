@@ -20,9 +20,12 @@ describe('Cerebro: jerarquía legible sin ruido duplicado', () => {
         expect(s).toContain("t('brain.panel.disclaimer')");
     });
 
-    it('cabecera móvil en una fila y chips/sugerencias a 14 px', () => {
+    it('cabecera móvil que envuelve sin recortar acciones y chips/sugerencias a 14 px', () => {
         const s = src('components/brain/GlobalBrainPanel.tsx');
-        expect(s).toContain('flex-nowrap items-center gap-1.5');
+        // flex-nowrap recortaba el botón de cerrar a 390 px: la cabecera
+        // envuelve (flex-wrap) y la pastilla baja de línea antes de empujar.
+        expect(s).toContain('flex flex-row flex-wrap items-center justify-between');
+        expect(s).not.toContain('flex flex-row flex-nowrap');
         expect(s).toContain('px-4 py-1.5 text-sm text-slate-200');
         expect(s).not.toContain('px-3 py-1 text-xs text-slate-300');
     });
