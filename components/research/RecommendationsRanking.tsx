@@ -45,7 +45,7 @@ const SCORE_BLOCK_BAR: Record<ScoreBlock, string> = {
   screener: 'bg-indigo-400',
   catalizadores: 'bg-violet-400',
   noticias: 'bg-fuchsia-400',
-  insider: 'bg-amber-400',
+  insider: 'bg-gray-500',
   institucional: 'bg-orange-400',
   dca: 'bg-lime-400',
   cartera: 'bg-cyan-300',
