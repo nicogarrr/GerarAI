@@ -11,7 +11,7 @@
   "supportTitle": "Soporte",
   "supportText": "El contacto publicado está en Privacidad y Términos: escríbenos ahí indicando la página y qué esperabas ver. No hay un plazo de respuesta garantizado.",
   "sourcedTitle": "Datos con fuente",
-  "sourcedText": "Las cifras de research indican su fuente y su fecha. Si no hay dato verificable, la app muestra N/D en vez de inventarlo.",
+  "sourcedText": "Las cifras de research indican su fuente y su fecha. Si no hay dato verificable, la app muestra N/D.",
   "faqTitle": "Preguntas frecuentes",
   "docsTitle": "Documentación",
   "docsSubtitle": "Guía práctica por módulo: lo que la app hace hoy y cómo usarla.",
@@ -185,7 +185,7 @@
       "cta": "Ver oportunidades DCA"
     },
     "alertas": {
-      "title": "Alertas que no hacen ruido",
+      "title": "Alertas sobre cambios materiales",
       "goal": "Recibir solo cambios materiales de tus compañías y tesis, por el canal que elijas.",
       "step1": "En Alertas, revisa qué compañías sigues y el umbral de materialidad de cada señal.",
       "step2": "Configura el canal de entrega y comprueba que llega un aviso de prueba si la app lo ofrece.",
@@ -201,7 +201,7 @@
       "cta": "Abrir What-If"
     },
     "propicks": {
-      "title": "ProPicks sin humo",
+      "title": "ProPicks: puntuaciones y resultados",
       "goal": "Scores con motivos auditables y rendimiento rendido a cuentas, sin titulares no comparables.",
       "step1": "Abre ProPicks y lee los motivos de cada score: cada motivo muestra su métrica y su valor.",
       "step2": "Revisa reglas, costes y periodo antes de mirar el resultado; si una comparación no es comparable (p. ej. divisa), la app no la presenta como victoria.",
