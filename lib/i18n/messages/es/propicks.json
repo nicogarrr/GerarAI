@@ -51,7 +51,14 @@
     "emptyMissing": "Auditoría pendiente. Faltan datos de {series}.",
     "emptyMissingInfo": "Para comparar estrategias hacen falta los datos de 8 ETF y de DTB3, el tipo de la letra del Tesoro de EE. UU. a 3 meses.",
     "emptyMissingInfoDtb3": "Los 8 ETF ya están. Solo falta DTB3, el tipo de la letra del Tesoro de EE. UU. a 3 meses.",
-    "emptyCommonDates": "Todavía no hay auditoría: las series no comparten sesiones suficientes para comparar estrategias."
+    "emptyCommonDates": "Todavía no hay auditoría: las series no comparten sesiones suficientes para comparar estrategias.",
+    "emptyReadyNext": "Falta ejecutar la auditoría con pre-registro sobre estas series: sin esa corrida no hay veredicto ni ranking. No hay una corrida programada que la lance sola, así que no hay fecha que prometer; cuando se ejecute, el resultado aparecerá aquí. Última sesión común: {date} ({age}).",
+    "emptyAgeToday": "hoy",
+    "emptyAgeDays": "hace {days} días",
+    "emptyAgeUnknown": "frescura no confirmada",
+    "emptyMissingNext": "Siguiente paso: completar las series que faltan y ejecutar después la auditoría con pre-registro. Hasta entonces no hay veredicto ni fecha que prometer.",
+    "emptyCommonDatesNext": "Siguiente paso: que las series compartan sesiones suficientes y ejecutar después la auditoría con pre-registro. Hasta entonces no hay veredicto ni fecha que prometer.",
+    "emptyUnknownNext": "No se ha podido confirmar el estado de los datos en esta lectura. Sin una auditoría ejecutada no hay veredicto; vuelve a intentarlo más tarde."
   },
   "follow": "Seguir",
   "followed": "Siguiendo",
@@ -521,7 +528,10 @@
     "emptyFiltered": "Sin oportunidades con estos filtros. El resto del universo sí se ha barrido: quita algún filtro para verlo.",
     "emptyNoSweep": "Todavía no hay barrido DCA vigente que mostrar: ninguna empresa evaluada en la última corrida.",
     "emptyUniverse": "Barrido al día y ninguna empresa en zona DCA ahora mismo. Cuando una caiga a su zona, aparecerá aquí.",
-    "clearFilters": "Quitar filtros"
+    "clearFilters": "Quitar filtros",
+    "excluded": "Excluidas por defecto: {quality} por calidad/liquidez y {implausible} por caída del 95 % o más desde el máximo.",
+    "excludedLabel": "Por qué se excluyen",
+    "excludedHelp": "Por defecto solo se listan empresas que superan calidad y liquidez (capitalización y volumen diario suficientes, fundamentales recientes y FCF positivo creciente) y cuyo precio ajustado es plausible: una caída del 95 % o más suele ser un ajuste de split o dividendo dudoso, no una oportunidad. Desmarca «Solo calidad clara» para ver también las excluidas por calidad; las de precio ajustado no plausible no se listan como oportunidad."
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",
