@@ -885,7 +885,18 @@
     "freshnessLine": "Datos a {positions} · caja a {cash}",
     "freshnessPositionsOnly": "Datos a {positions}",
     "freshnessUnknownShort": "Fechas de datos por comprobar",
-    "detailTitle": "Calidad de los datos"
+    "detailTitle": "Calidad de los datos",
+    "lineageOne": "1 precio por revisar",
+    "lineageMany": "{n} precios por revisar",
+    "lineageIntro": "Precios que no son cotización de mercado vigente:",
+    "lineageRow": "{ticker}: {level} · {provider} · {date}. {action}",
+    "levelTradeAverage": "precio de tus operaciones",
+    "levelCarriedForward": "precio arrastrado de una sesión anterior",
+    "levelMissing": "sin precio vigente",
+    "actionRefreshQuote": "Actualiza los precios o importa el extracto del bróker.",
+    "actionVerifyHold": "Revisa la suspensión de valoración de la posición.",
+    "lineageMore": "Y {n} posiciones más en la misma situación.",
+    "lineageExportBlocked": "El precio de {providers} es de uso personal o sin derechos de redistribución acreditados; cantidad y coste son datos tuyos."
   },
   "breakdown": {
     "positionsGross": "Posiciones (bruto)",
