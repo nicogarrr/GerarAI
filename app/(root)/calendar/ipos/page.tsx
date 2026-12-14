@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { CalendarDays } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
+import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import BackendOffline from '@/components/system/BackendOffline';
 import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { getIpoCalendar, type IpoCalendar, type IpoEvent } from '@/lib/actions/catalysts.actions';
@@ -73,30 +74,39 @@ export default async function IposPage() {
     const priced = calendar.events.filter((event) => event.status === 'priced');
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-4">
             <PageHeader
                 kicker={ti('calendar.ipos.kicker')}
                 title={ti('calendar.ipos.headerTitle')}
-                description={ti('calendar.ipos.headerDescription', { months: ipoMonthsLabel(calendar.months, f.locale) })}
+                descriptionMode="inline"
+                description={(
+                    <>
+                        {ti('calendar.ipos.headerRange', { months: ipoMonthsLabel(calendar.months, f.locale) })}
+                        <CalendarInfoTip
+                            label={ti('calendar.ipos.headerTitle')}
+                            alert={calendar.status !== 'ok' || Boolean(calendar.stale_months?.length)}
+                            alertLabel={ti('calendar.notices.alertLabel')}
+                        >
+                            <p>{ti('calendar.ipos.headerDescription', { months: ipoMonthsLabel(calendar.months, f.locale) })}</p>
+                            {calendar.status !== 'ok' ? (
+                                <p role="status">{ti(calendar.status === 'unavailable'
+                                    ? 'calendar.ipos.degradedUnavailable'
+                                    : 'calendar.ipos.degradedPartial')}</p>
+                            ) : null}
+                            {calendar.stale_months?.length ? (
+                                <p role="status">{ti('calendar.ipos.staleCopy', { months: ipoMonthsLabel(calendar.stale_months, f.locale) })}</p>
+                            ) : null}
+                            <p>{ti('calendar.ipos.footnote')}</p>
+                        </CalendarInfoTip>
+                    </>
+                )}
                 actions={<div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
                     {f.formatNumber(calendar.count, { maximumFractionDigits: 0 })} {calendar.count === 1 ? ti('calendar.ipos.countSingular') : ti('calendar.ipos.countPlural')}
                 </div>}
             />
 
-            {calendar.status !== 'ok' ? (
-                <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
-                    {calendar.status === 'unavailable'
-                        ? ti('calendar.ipos.degradedUnavailable')
-                        : ti('calendar.ipos.degradedPartial')}
-                </p>
-            ) : null}
 
-            {calendar.stale_months?.length ? (
-                <p role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm text-gray-300">
-                    {ti('calendar.ipos.staleCopy', { months: ipoMonthsLabel(calendar.stale_months, f.locale) })}
-                </p>
-            ) : null}
 
             <section className="rounded-lg border border-gray-800 bg-surface-1 p-4">
                 <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
@@ -117,10 +127,6 @@ export default async function IposPage() {
                     <IpoList events={priced} empty={ti('calendar.ipos.emptyPriced')} ti={ti} f={f} />
                 </div>
             </section>
-
-            <p className="text-xs text-gray-500">
-                {ti('calendar.ipos.footnote')}
-            </p>
         </main>
     );
 }
