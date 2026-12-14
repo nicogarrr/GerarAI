@@ -19,3 +19,28 @@ describe('Crecimiento implícito (Reverse DCF)', () => {
         expect(impliedGrowthView({})).toEqual({ perpetual: null, split: [], grid: null });
     });
 });
+
+describe('Crecimiento implícito: datos imposibles se retienen', () => {
+    it('un reparto que no suma 100 % o trae NaN no se pinta', () => {
+        expect(impliedGrowthView({
+            value_split: { years_1_5: 0.2, years_6_10: 0.2, years_11_plus: 0.2 },
+        }).split).toEqual([]);
+        expect(impliedGrowthView({
+            value_split: { years_1_5: Number.NaN, years_6_10: 0.4, years_11_plus: 0.6 },
+        }).split).toEqual([]);
+        expect(impliedGrowthView({
+            value_split: { years_1_5: -0.1, years_6_10: 0.4, years_11_plus: 0.7 },
+        }).split).toEqual([]);
+    });
+
+    it('una celda de sensibilidad NaN sale como —, no como NaN %', () => {
+        const view = impliedGrowthView({
+            sensitivity: {
+                wacc: [0.08, 0.09, 0.1],
+                fcf_margin: [0.13, 0.15, 0.17],
+                required_growth: [[Number.NaN, 0.03, 0.02], [0.07, 0.05, 0.04], [0.09, 0.07, 0.06]],
+            },
+        });
+        expect(view.grid?.rows[0].cells[0].text).toBe('—');
+    });
+});
