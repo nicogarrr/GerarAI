@@ -64,7 +64,7 @@ export default async function FilingsYoyPage({ params, searchParams }: {
       {(['10-K', '10-Q'] as const).map((f) => <Link key={f} aria-current={f === form ? 'page' : undefined}
         className={`inline-flex min-h-11 min-w-11 items-center justify-center ${f === form ? 'font-semibold text-teal-200' : 'text-gray-400 hover:text-teal-300'}`} href={href(f, 1)}>{f}</Link>)}
     </nav>
-    {!data ? <p role="status" className="text-amber-300">{t('research.filingsYoy.loadError')}</p>
+    {!data ? <p role="status" className="text-gray-400">{t('research.filingsYoy.loadError')}</p>
       : data.status !== 'ready' || !data.current || !data.previous ? <p role="status" className="text-gray-400">{filingsYoyText(data.reason, locale) ?? t('research.filingsYoy.noData')}</p>
       : <>
         <p className="text-sm text-gray-400">
@@ -79,7 +79,7 @@ export default async function FilingsYoyPage({ params, searchParams }: {
               <dl className="mt-3 space-y-3 text-sm">
                 <div><dt className="text-xs text-gray-400">{t('research.filingsYoy.colCurrent')}</dt><dd>{fig.current ? <>{money(fig.current.value, fig.unit, fig.metric, fmt, t, fig.outflow)} {sourceLink(fig.current.source.url)}</> : fmt.na}</dd></div>
                 <div><dt className="text-xs text-gray-400">{t('research.filingsYoy.colPrevious')}</dt><dd>{fig.previous ? <>{money(fig.previous.value, fig.unit, fig.metric, fmt, t, fig.outflow)} {sourceLink(fig.previous.source.url)}</> : fmt.na}</dd></div>
-                <div><dt className="text-xs text-gray-400">{t('research.filingsYoy.colChange')}</dt><dd className={fig.highlight ? 'font-semibold text-amber-300' : 'text-gray-300'}>
+                <div><dt className="text-xs text-gray-400">{t('research.filingsYoy.colChange')}</dt><dd className={fig.highlight ? 'font-semibold text-gray-400' : 'text-gray-300'}>
                   {fig.change_pct == null ? fmt.na : `${Number(fig.change_pct) > 0 ? '+' : ''}${fmt.formatNumber(Number(fig.change_pct), { maximumFractionDigits: 1 })}${locale === 'en' ? '%' : ' %'}`}
                   {' '}<span className="text-xs text-gray-400">{fig.change_pct == null ? fmt.na : t('research.filingsYoy.calculated')}</span>
                 </dd></div>
@@ -91,7 +91,7 @@ export default async function FilingsYoyPage({ params, searchParams }: {
               <td className="py-1.5 pr-3">{metricLabel(fig.metric, locale)}{fig.outflow ? <span className="block text-xs text-gray-500">{t('research.filingsYoy.outflowNote')}</span> : null}</td>
               <td className="pr-3">{fig.current ? <>{money(fig.current.value, fig.unit, fig.metric, fmt, t, fig.outflow)} {sourceLink(fig.current.source.url)}</> : fmt.na}</td>
               <td className="pr-3">{fig.previous ? <>{money(fig.previous.value, fig.unit, fig.metric, fmt, t, fig.outflow)} {sourceLink(fig.previous.source.url)}</> : fmt.na}</td>
-              <td className={fig.highlight ? 'font-semibold text-amber-300' : 'text-gray-300'}>
+              <td className={fig.highlight ? 'font-semibold text-gray-400' : 'text-gray-300'}>
                 {fig.change_pct == null ? fmt.na : `${Number(fig.change_pct) > 0 ? '+' : ''}${fmt.formatNumber(Number(fig.change_pct), { maximumFractionDigits: 1 })}${locale === 'en' ? '%' : ' %'}`}
                 {' '}<span className="text-xs text-gray-500">{fig.change_pct == null ? fmt.na : t('research.filingsYoy.calculated')}</span>
               </td></tr>)}</tbody></table></div></>
