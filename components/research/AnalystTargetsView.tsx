@@ -7,6 +7,7 @@ import { analystPrice, analystUpside } from '@/lib/research/analyst-upside';
 import { extendedQuoteLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
 import type { components } from '@/lib/research/openapi.generated';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
+import { sourceDisplay } from '@/lib/research/source-display';
 type AnalystTargets = components['schemas']['AnalystTargets'];
 export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTargets|null;currency?:string|null;headerQuote?:ExtendedQuote|null}) {
     // Only this response can declare the unit of its target prices. The
@@ -73,7 +74,7 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
                                 </div>
                                 <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-gray-400">
                                     <span>{analystRatingEs(row.rating, locale) ?? fmt.na} · {fmt.formatMarketDate(row.date)}{row.source_url ? (
-                                        <> · <a className="underline decoration-gray-600 underline-offset-2" href={row.source_url} target="_blank" rel="noreferrer noopener">{row.source}</a></>
+                                        <> · <a className="underline decoration-gray-600 underline-offset-2" href={row.source_url} target="_blank" rel="noreferrer noopener">{sourceDisplay(row.source, t)}</a></>
                                     ) : null}</span>
                                     <span className="tabular-nums">{t('research.analystTargets.priorLabel', { value: fmtTarget(row.prior_target) })} · <span title={t('research.analystTargets.upsideTitle')}>{t('research.analystTargets.upside')}</span> {upsideOf(row) === null ? fmt.na : fmt.formatPercent(upsideOf(row) as number, { fromRatio: false, signDisplay: 'always' })}</span>
                                 </div>
@@ -97,7 +98,7 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
                                 {rows.map((row) => (
                                     <tr key={`${row.firm}-${row.date}`}>
                                         <th className="py-1.5 pr-3 font-medium text-gray-100" scope="row">{row.firm}{row.source_url ? (
-                                            <a className="block text-xs font-normal text-gray-500 underline decoration-gray-700 underline-offset-2" href={row.source_url} target="_blank" rel="noreferrer noopener">{row.source}</a>
+                                            <a className="block text-xs font-normal text-gray-500 underline decoration-gray-700 underline-offset-2" href={row.source_url} target="_blank" rel="noreferrer noopener">{sourceDisplay(row.source, t)}</a>
                                         ) : null}</th>
                                         <td className="py-1.5 pr-3 text-gray-300">{analystRatingEs(row.rating, locale) ?? fmt.na}</td>
                                         <td className="py-1.5 pr-3 text-right tabular-nums text-gray-100">{fmtTarget(row.price_target)}</td>
