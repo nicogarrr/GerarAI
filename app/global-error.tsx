@@ -6,6 +6,8 @@ import './globals.css';
 
 import { useEffect } from 'react';
 import { reportClientError } from '@/lib/report-client-error';
+import { reloadOnceForStaleDeployment } from '@/lib/errors/stale-deployment';
+import { reloadPage } from '@/lib/reload-page';
 import errorsEn from '@/lib/i18n/messages/en/errors.json';
 import errorsEs from '@/lib/i18n/messages/es/errors.json';
 
@@ -29,6 +31,10 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     reportClientError(error, 'global');
+    // Pestaña de la versión anterior tras un despliegue (Server Action que ya
+    // no existe): recargar el documento una vez en vez de dejar al usuario en
+    // «Algo ha fallado» en Inicio.
+    reloadOnceForStaleDeployment(error);
   }, [error]);
   const strings = globalErrorStrings();
   return (
@@ -44,7 +50,13 @@ export default function GlobalError({
           ) : null}
           <button
             type="button"
-            onClick={() => reset()}
+            onClick={() => {
+              // reset() solo re-monta con el mismo JS en memoria: si el fallo
+              // vino de un despliegue nuevo, vuelve el mismo error. Recarga
+              // completa, igual que RouteErrorView.
+              reset();
+              reloadPage();
+            }}
             className="min-h-11 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
             {strings.retry}
