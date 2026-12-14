@@ -1344,6 +1344,22 @@ class SavingsScenarioOut(BaseModel):
     net_dividend: None = None
 
 
+class WealthMontecarloOut(BaseModel):
+    method: str
+    paths: int
+    seed: int
+    years: int
+    assumptions: dict[str, float]
+    contributed: float
+    terminal_nominal: dict[str, float]
+    terminal_today_money: dict[str, float]
+    goal_today_money: float | None = None
+    goal_probability: float | None = None
+    expected_shortfall_today_money: float | None = None
+    required_monthly_for_goal_p50: float | None = None
+    warnings: list[str]
+
+
 class SavingsProjectionOut(BaseModel):
     """Contrato de savings_contract: dict literal, todas las claves siempre presentes."""
 
@@ -1358,6 +1374,7 @@ class SavingsProjectionOut(BaseModel):
     basis: str
     assumptions: list[str]
     scenarios: list[SavingsScenarioOut]
+    montecarlo: WealthMontecarloOut | None = None
     status: Literal["ok", "no_plan", "currency_missing"]
     source: str
     projection_url: str
