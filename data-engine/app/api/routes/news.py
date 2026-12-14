@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlparse
 from typing import Annotated, Literal
 
 import sqlalchemy as sa
@@ -143,7 +144,12 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     # Filings heredados sin connector: la fuente primaria (SEC / sec.gov)
     # acredita el vínculo aunque el titular genérico no cite a la empresa.
     source = (event.source or "").strip().lower()
-    if source.startswith("sec") or "sec.gov" in (event.url or ""):
+    if source in ("sec", "sec edgar", "edgar") or source.startswith("sec "):
+        return False
+    # Host real, no subcadena: «sec.gov» en un parámetro de una URL ajena
+    # no acredita procedencia primaria ni salta el gate de relevancia.
+    host = (urlparse(event.url or "").hostname or "").lower()
+    if host == "sec.gov" or host.endswith(".sec.gov"):
         return False
     if (event.source or "").lower() == "manual" or metadata.get("public") is False:
         return False
