@@ -1,7 +1,7 @@
 import {render,screen} from '@testing-library/react';
 import {expect,it,vi} from 'vitest';
 const auth=vi.hoisted(()=>vi.fn());
-vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:'es'})})}));
+vi.mock('next/headers',()=>({cookies:async()=>({get:()=>({value:'es'})}), headers: async () => new Headers() }));
 vi.mock('next/navigation',()=>({notFound:()=>{throw new Error('NOT_FOUND');}}));
 vi.mock('@/lib/auth/require-user',()=>({requireAuthenticatedUser:auth}));
 vi.mock('@/lib/auth/sign-in-redirect',()=>({redirectToSignIn:()=>{throw new Error('SIGN_IN');}}));
