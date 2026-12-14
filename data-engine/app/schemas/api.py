@@ -3048,6 +3048,43 @@ class CashBalanceOut(BaseModel):
     as_of: str | None = None
 
 
+# --- /api/portfolio/net-worth-manual -----------------------------------------
+# Patrimonio manual (deuda/inmuebles/cripto): importes DECLARADOS por el
+# usuario a una fecha, sin verificar y sin precio en vivo. Los totales van
+# por divisa: sumar divisas distintas sin tipo de cambio seria inventar.
+
+
+class ManualNetWorthItemOut(BaseModel):
+    id: int
+    kind: Literal["debt", "real_estate", "crypto"]
+    label: str
+    currency: str
+    # Magnitud declarada (>= 0); la deuda resta en los totales.
+    amount: float
+    quantity: float | None = None
+    symbol: str | None = None
+    source: Literal["manual"] = "manual"
+    verified: Literal[False] = False
+    as_of: str
+
+
+class ManualNetWorthCurrencyTotalOut(BaseModel):
+    currency: str
+    assets: float
+    debts: float
+    net: float
+    item_count: int
+    oldest_as_of: str
+
+
+class ManualNetWorthOut(BaseModel):
+    items: list[ManualNetWorthItemOut]
+    totals_by_currency: list[ManualNetWorthCurrencyTotalOut]
+    # Declarado y no verificado; no se suma al valor de la cartera.
+    source: Literal["manual"] = "manual"
+    verified: Literal[False] = False
+
+
 # --- GET /api/portfolio/forecast ---------------------------------------------
 # Formas medidas contra la ruta (agregacion inline, servicio real): todas las
 # ramas (vacia, monedas mezcladas, sin valor base) emiten las mismas seis

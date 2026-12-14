@@ -490,6 +490,43 @@ class CashBalance(TenantOwnedMixin, Base, TimestampMixin):
     as_of: Mapped[date] = mapped_column(Date, default=date.today)
 
 
+class ManualNetWorthItem(TenantOwnedMixin, Base, TimestampMixin):
+    """Patrimonio fuera de la cartera declarado a mano por el usuario.
+
+    Deuda, inmueble o cripto: ``amount`` es siempre la magnitud declarada
+    (>= 0) en ``currency`` a fecha ``as_of``; el signo lo pone ``kind``
+    (la deuda resta). Nada de esto esta verificado ni valorado en vivo:
+    ``source`` es siempre "manual" y la UI lo declara tal cual. No entra
+    en el valor, la rentabilidad ni el riesgo de la cartera de valores.
+    """
+
+    __tablename__ = "manual_net_worth_items"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('debt', 'real_estate', 'crypto')",
+            name="ck_manual_net_worth_kind",
+        ),
+        CheckConstraint("amount >= 0", name="ck_manual_net_worth_amount_non_negative"),
+        CheckConstraint(
+            "quantity IS NULL OR quantity > 0",
+            name="ck_manual_net_worth_quantity_positive",
+        ),
+        Index("ix_manual_net_worth_tenant_kind", "tenant_id", "kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    label: Mapped[str] = mapped_column(String(120))
+    currency: Mapped[str] = mapped_column(String(10), index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    # Solo cripto: cantidad y simbolo declarados. El importe sigue siendo el
+    # valor declarado a ``as_of``, no cantidad x precio en vivo.
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(28, 10), nullable=True)
+    symbol: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    source: Mapped[str] = mapped_column(String(80), default="manual")
+    as_of: Mapped[date] = mapped_column(Date, default=date.today)
+
+
 class Transaction(TenantOwnedMixin, Base, TimestampMixin):
     __tablename__ = "transactions"
     __table_args__ = (

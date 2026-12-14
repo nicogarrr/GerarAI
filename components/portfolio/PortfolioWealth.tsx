@@ -53,6 +53,12 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     const wealth = data.wealth;
     const cards: [string, string][] = [
         [ti('portfolio.wealth.netWorth'), money(wealth.net_worth_base)],
+        // Solo si hay patrimonio manual declarado y convertido entero:
+        // sin partidas no se inventa un total personal.
+        ...(wealth.personal_net_worth_base != null
+            ? [[ti('portfolio.wealth.personalNetWorth'), money(wealth.personal_net_worth_base)] as [string, string],
+               [ti('portfolio.wealth.manualNet'), money(wealth.manual_net_base)] as [string, string]]
+            : []),
         [ti('portfolio.wealth.equity'), money(wealth.equity_base)],
         [ti('portfolio.wealth.cash'), money(wealth.cash_assets_base)],
         [ti('portfolio.wealth.debt'), money(wealth.margin_debt_base)],

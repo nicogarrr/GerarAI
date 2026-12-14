@@ -73,6 +73,7 @@ const PortfolioForecast = dynamic(() => import('@/components/portfolio/Portfolio
 const PortfolioDividends = dynamic(() => import('@/components/portfolio/PortfolioDividends'), { loading: TabFallback });
 const PortfolioMoves = dynamic(() => import('@/components/portfolio/PortfolioMoves'), { loading: TabFallback });
 const PortfolioWealth = dynamic(() => import('@/components/portfolio/PortfolioWealth'), { loading: TabFallback });
+const ManualNetWorthPanel = dynamic(() => import('@/components/portfolio/ManualNetWorthPanel'), { loading: TabFallback });
 
 import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType } from '@/lib/actions/portfolio.actions';
@@ -584,6 +585,11 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                             </p>
                         )} />
                     </Suspense>
+                    {/* Patrimonio manual (deuda/inmuebles/cripto): declarado y
+                        sin verificar, fuera del valor de la cartera. Va en
+                        Patrimonio, no en Resumen, y se pinta aunque falle la
+                        lectura consolidada de brókers. */}
+                    <ManualNetWorthPanel baseCurrency={summary.baseCurrency} />
                 </TabsContent>
 
             </Tabs>
