@@ -1138,6 +1138,27 @@ def resolve_fair_value_cached(
     return reading
 
 
+def _live_engine_as_of(result: dict, today: date) -> date:
+    """Fecha de frescura de una corrida live del motor.
+
+    Recalcular hoy no convierte en «de hoy» un precio guardado de hace
+    semanas: si la traza declara ``price_as_of`` anterior a hoy (MSFT:
+    precio del 20-nov servido el 14-dic), la lectura se fecha con ese
+    precio y la ficha pinta «hace N días», nunca «de hoy». Sin fecha de
+    precio declarada, la corrida es de hoy.
+    """
+    trace = result.get("trace") if isinstance(result, dict) else None
+    raw = trace.get("price_as_of") if isinstance(trace, dict) else None
+    if isinstance(raw, str):
+        try:
+            price_date = date.fromisoformat(raw[:10])
+        except ValueError:
+            price_date = None
+        if price_date is not None and price_date < today:
+            return price_date
+    return today
+
+
 def resolve_fair_value(
     db: Session, company: Company, *, live: bool = True, today: date | None = None, decision_units: bool = False
 ) -> dict:
@@ -1183,7 +1204,7 @@ def resolve_fair_value(
             if value is not None:
                 engine = Candidate(
                     value=value,
-                    as_of=today,
+                    as_of=_live_engine_as_of(result, today),
                     publishable=bool(result.get("publishable")),
                     warnings=_engine_warnings(result),
                     plausibility_warning=_plausibility_warning(result),
