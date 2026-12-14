@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
 
 const m = vi.hoisted(() => ({ openBrain: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/brain/open-brain', () => ({ openBrain: m.openBrain }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({
     searchStocksWithStatus: vi.fn(async () => []),
