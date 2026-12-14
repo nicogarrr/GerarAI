@@ -79,4 +79,50 @@ describe('libro de decisiones', () => {
     const unavailable = await html(null);
     expect(unavailable).toContain('No se pudo cargar el libro de decisiones');
   });
+
+  it('identifica cada desplegable y el significado de las cifras sin pasar el ratón', async () => {
+    const markup = await html({
+      ...data,
+      entries_total: 2,
+      entries: [data.entries[0], { ...data.entries[0], id: 2, ticker: 'DEMO', conviction: 0 }],
+    });
+    const doc = new DOMParser().parseFromString(markup, 'text/html');
+    const labels = Array.from(doc.querySelectorAll('summary'), (el) => el.textContent);
+    expect(labels).toHaveLength(2);
+    expect(labels[0]).toMatch(/Qué dijimos.*ASTS.*2026.*Expertos/);
+    expect(labels[1]).toMatch(/Qué dijimos.*DEMO.*2026.*Expertos/);
+    expect(doc.body.textContent).toContain('Exceso frente a SPY');
+    expect(doc.body.textContent).not.toContain('Convicción N/D');
+    expect(doc.body.textContent).toMatch(/Convicción 0,0\s*%/);
+  });
+
+  it('citas sin título: conserva el enlace completo y evita imprimir la URL larga', async () => {
+    const url = `https://example.invalid/reports/${'0123456789abcdef'.repeat(4)}/annual.pdf`;
+    const markup = await html({
+      ...data,
+      entries: [{
+        ...data.entries[0],
+        citations: [
+          { title: '10-K', url }, { url }, { title: url, url: ` ${url} ` },
+          { title: 'Informe sin enlace', url: 'http-malformado' },
+        ],
+      }],
+    });
+    const doc = new DOMParser().parseFromString(markup, 'text/html');
+    const links = Array.from(doc.querySelectorAll('details a'));
+    expect(links.map((el) => el.textContent)).toEqual(['10-K', 'example.invalid', 'example.invalid']);
+    expect(links.map((el) => el.getAttribute('href'))).toEqual([url, url, url]);
+    expect(links[1].getAttribute('aria-label')).toMatch(/example.invalid, ASTS, .*Citas 2/);
+    expect(links[2].getAttribute('aria-label')).toMatch(/example.invalid, ASTS, .*Citas 3/);
+    expect(doc.body.textContent).toContain('Informe sin enlace');
+    expect(doc.body.textContent).not.toContain(url);
+  });
+
+  it('no inventa un precio ausente ni oculta un precio reportado como cero', async () => {
+    const entry = data.entries[0];
+    const absent = await html({ ...data, entries: [{ ...entry, price_at_decision: undefined }] });
+    const zero = await html({ ...data, entries: [{ ...entry, price_at_decision: 0 }] });
+    expect(absent).not.toContain('Precio al decidir');
+    expect(zero).toContain('Precio al decidir: 0 USD');
+  });
 });
