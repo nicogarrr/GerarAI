@@ -28,16 +28,17 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
-async function getUserId(): Promise<string> {
+async function getUser() {
     try {
-        return (await requireAuthenticatedUser()).id;
+        return await requireAuthenticatedUser();
     } catch {
         return redirectToSignIn();
     }
 }
 
 export default async function Home() {
-    const userId = await getUserId();
+    const user = await getUser();
+    const userId = user.id;
     // Una sola lectura de resultados seguidos para la fila «resultados de
     // hoy» del resumen y la tira de días (A21). Se lanza sin esperarla: el
     // primer pantallazo no depende de ella y cada bloque la suma al llegar
@@ -64,6 +65,7 @@ export default async function Home() {
                 Watchlist: PersonalizedOverview lo pinta en su sitio. */}
             <PersonalizedOverview
                 userId={userId}
+                initialLayout={user.homeLayout}
                 earningsCalendar={earningsCalendar}
                 afterToday={(
                     /* El contexto de mercado va tras «Qué ha cambiado», no
@@ -79,10 +81,14 @@ export default async function Home() {
                         <DiscoverWeekBlock />
                     </Suspense>
                 )}
+                news={(
+                    /* Último bloque por defecto y configurable como el
+                       resto: su Suspense sigue siendo real (streaming). */
+                    <Suspense fallback={<NewsLoadingSkeleton />}>
+                        <PortfolioNews />
+                    </Suspense>
+                )}
             />
-            <Suspense fallback={<NewsLoadingSkeleton />}>
-                <PortfolioNews />
-            </Suspense>
         </main>
     );
 }

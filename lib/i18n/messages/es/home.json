@@ -120,6 +120,41 @@
   "overview": {
     "title": "Qué ha cambiado"
   },
+  "customize": {
+    "button": "Personalizar",
+    "title": "Personalizar Inicio",
+    "hint": "Elige una vista o ajusta qué bloques se ven y en qué orden. Se guarda en tu cuenta.",
+    "viewLabel": "Vista",
+    "blocksLabel": "Bloques",
+    "reset": "Restablecer",
+    "saving": "Guardando…",
+    "saved": "Guardado en tu cuenta.",
+    "saveError": "No se pudo guardar. Tu cambio se ve ahora, pero no quedará al recargar.",
+    "retry": "Reintentar",
+    "invalid": "Esa configuración de Inicio no es válida.",
+    "showBlock": "Mostrar {block}",
+    "moveUp": "Subir {block}",
+    "moveDown": "Bajar {block}",
+    "views": {
+      "completa": "Completa",
+      "cartera": "Cartera",
+      "mercado": "Mercado",
+      "minima": "Mínima",
+      "personalizada": "Personalizada"
+    },
+    "blocks": {
+      "today": "Qué ha cambiado hoy",
+      "market": "Mercado",
+      "portfolio": "Tu cartera hoy",
+      "onboarding": "Primeros pasos",
+      "attention": "Requieren atención",
+      "alerts": "Alertas",
+      "calendar": "Calendario y descubrir",
+      "watchlist": "Watchlist",
+      "opportunities": "Oportunidades",
+      "news": "Noticias"
+    }
+  },
   "changes": {
     "title": "Qué ha cambiado hoy",
     "alertNoticeAt": "Fecha de aviso: {time}",
