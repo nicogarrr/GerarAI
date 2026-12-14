@@ -17,8 +17,11 @@ The legacy `t()` export remains Spanish while callers migrate.
 Every Spanish area must have an English file with identical leaf keys and
 interpolation placeholders; there is no empty-area exemption. The guard also
 rejects English values identical to Spanish-looking source text (proper nouns
-excepted) and a stale generated `en.compact.json` (regenerate it with
-`node scripts/i18n-compact-en.mjs`, never edit it by hand).
+excepted) and a stale generated `en.compact.json` (never edit it by hand).
+Run `node scripts/i18n-compact-en.mjs --check` on a clean checkout to identify
+stale areas without writing files or importing the UI. To regenerate only the
+English table, run `node scripts/i18n-compact-en.mjs` and commit the result
+with the source dictionaries. `npm run prebuild` also rewrites the route map.
 `npm run check:i18n` checks all of this. Runtime fallback to Spanish remains
 only as a safety net, not as a translation state.
 Missing keys or interpolation variables throw in development. Production preserves
