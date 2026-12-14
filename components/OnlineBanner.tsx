@@ -28,7 +28,7 @@ export const OnlineBanner = () => {
             role="status"
             aria-live="polite"
             {...(online ? {} : { 'data-online-banner': true })}
-            className={online ? 'sr-only' : 'w-full bg-amber-100 py-2 text-center text-sm text-amber-900'}
+            className={online ? 'sr-only' : 'w-full bg-gray-300 py-2 text-center text-sm text-gray-500'}
         >
             {online ? null : t('shell.offline.banner')}
         </div>
