@@ -29,6 +29,15 @@
 #   GARAGE_MAX_AGE_H (defecto 26)                GARAGE_CHECK=off lo desactiva a sabiendas
 #   QDRANT_DIR (defecto ~/backups/qdrant)        QDRANT_PATTERN (defecto '*.snapshot')
 #   QDRANT_MAX_AGE_H (defecto 26)                QDRANT_CHECK=off lo desactiva a sabiendas
+#   RESTORE_DRILL_DIR (sin defecto)              marcas '<pilar>-restore-*.verified'
+#   RESTORE_DRILL_MAX_AGE_H (defecto 2208=92d)   RESTORE_DRILL_CHECK=off lo desactiva
+#
+# Restauracion periodica (P5): la frescura del artefacto no prueba que se
+# pueda restaurar. Postgres ya tiene restauracion estricta semanal
+# (postgres-full); mongo/garage/qdrant necesitan un drill trimestral en
+# entorno efimero/aislado que deje su marca '<pilar>-restore-<ts>.verified'
+# en RESTORE_DRILL_DIR solo tras verificar el contenido restaurado. Sin
+# RESTORE_DRILL_DIR el chequeo ALERTA: un drill sin vigilar no se hace.
 #
 # Uso: ./scripts/ops/check-backup-freshness.sh
 # Cron sugerido (host): 30 8 * * * /ruta/check-backup-freshness.sh || avisar
@@ -50,8 +59,11 @@ QDRANT_DIR="${QDRANT_DIR:-$HOME/backups/qdrant}"
 QDRANT_PATTERN="${QDRANT_PATTERN:-*.snapshot}"
 QDRANT_MAX_AGE_H="${QDRANT_MAX_AGE_H:-26}"
 QDRANT_CHECK="${QDRANT_CHECK:-on}"
+RESTORE_DRILL_DIR="${RESTORE_DRILL_DIR:-}"
+RESTORE_DRILL_MAX_AGE_H="${RESTORE_DRILL_MAX_AGE_H:-2208}"
+RESTORE_DRILL_CHECK="${RESTORE_DRILL_CHECK:-on}"
 
-for var in PG_MAX_AGE_H PG_FULL_MAX_AGE_H MONGO_MAX_AGE_H GARAGE_MAX_AGE_H QDRANT_MAX_AGE_H; do
+for var in PG_MAX_AGE_H PG_FULL_MAX_AGE_H MONGO_MAX_AGE_H GARAGE_MAX_AGE_H QDRANT_MAX_AGE_H RESTORE_DRILL_MAX_AGE_H; do
   eval "valor=\${${var}}"
   es_entero "${valor}" || { echo "[backup-freshness] ${var} debe ser un entero de horas (p. ej. 26)"; exit 2; }
 done
@@ -120,5 +132,15 @@ if [ "${QDRANT_CHECK}" = "off" ]; then
   echo "[backup-freshness] qdrant: chequeo desactivado explicitamente (QDRANT_CHECK=off)"
 else
   check_pillar qdrant "${QDRANT_DIR}" "${QDRANT_PATTERN}" "${QDRANT_MAX_AGE_H}" || fail=1
+fi
+if [ "${RESTORE_DRILL_CHECK}" = "off" ]; then
+  echo "[backup-freshness] restore-drill: chequeo desactivado explicitamente (RESTORE_DRILL_CHECK=off)"
+elif [ -z "${RESTORE_DRILL_DIR}" ]; then
+  echo "[backup-freshness] ALERTA restore-drill: RESTORE_DRILL_DIR no definido; los drills trimestrales de mongo/garage/qdrant quedan sin vigilar"
+  fail=1
+else
+  for pilar in mongo garage qdrant; do
+    check_pillar "restore-${pilar}" "${RESTORE_DRILL_DIR}" "${pilar}-restore-*.verified" "${RESTORE_DRILL_MAX_AGE_H}" || fail=1
+  done
 fi
 exit "${fail}"
