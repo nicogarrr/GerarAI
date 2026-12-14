@@ -48,7 +48,8 @@ describe('Resumen: cambiar el periodo del gráfico', () => {
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         expect(counts()).toEqual([1, 1, 1, 0]);
-        const before = Number(screen.getByTestId('nav-chart').dataset.points);
+        // LazyMount espera al siguiente frame cuando jsdom no tiene IntersectionObserver.
+        const before = Number((await screen.findByTestId('nav-chart')).dataset.points);
         for (const name of ['1A', '3M']) {
             const button = within(screen.getByRole('group')).getByRole('button', { name });
             await act(async () => { fireEvent.click(button); });

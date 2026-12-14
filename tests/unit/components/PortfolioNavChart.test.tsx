@@ -33,6 +33,14 @@ describe('PortfolioNavChart', () => {
         const { container } = render(<PortfolioNavChart data={data} currency="EUR" />);
         await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
     });
+    it('el primer dibujo de escritorio usa el ancho medido sin avisos de tamaño', async () => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(469);
+        vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(156);
+        const warn = vi.spyOn(console, 'warn');
+        const { container } = render(<PortfolioNavChart data={data} currency="EUR" />);
+        await waitFor(() => expect(container.querySelector('svg.recharts-surface')).toHaveAttribute('viewBox', '0 0 469 156'));
+        expect(warn.mock.calls.flat().join(' ')).not.toMatch(/width\(-1\)|height\(-1\)|should be greater than 0/);
+    });
     it('A15: el gráfico se anuncia con resumen textual (inicio, fin, mínimo, máximo)', () => {
         render(<PortfolioNavChart data={data} currency="EUR" />);
         const chart = screen.getByRole('img');

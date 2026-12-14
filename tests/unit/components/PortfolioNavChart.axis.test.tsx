@@ -4,11 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 // Recharts no pinta los ticks de los ejes en jsdom (los grupos salen vacios:
 // no hay medicion de texto), asi que el contrato del componente con los ejes
 // se comprueba capturando las props que les pasa.
-const captured: { yAxis?: { hide?: boolean; ticks?: number[]; tickFormatter?: (v: number) => string }; yDomain?: unknown; xTick?: { fill?: string; fontSize?: number } } = {};
+type Dimensions = { width: number; height: number };
+const captured: { initial?: Dimensions; margin?: { top?: number; left?: number }; yAxis?: { width?: string | number; hide?: boolean; ticks?: number[]; tickFormatter?: (v: number) => string }; yDomain?: unknown; xTick?: { fill?: string; fontSize?: number } } = {};
 
 vi.mock('recharts', () => ({
-    ResponsiveContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-    AreaChart: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+    ResponsiveContainer: ({ children, initialDimension }: { children?: React.ReactNode; initialDimension?: Dimensions }) => {
+        captured.initial = initialDimension;
+        return <div>{children}</div>;
+    },
+    AreaChart: ({ children, margin }: { children?: React.ReactNode; margin?: typeof captured.margin }) => {
+        captured.margin = margin;
+        return <div>{children}</div>;
+    },
     Area: () => null,
     Tooltip: () => null,
     XAxis: (props: { tick?: { fill?: string; fontSize?: number } }) => {
@@ -32,6 +39,31 @@ const data = [
 ];
 
 describe('PortfolioNavChart (ejes)', () => {
+    it('con medición real evita calibrar los rótulos del eje Y en una anchura ficticia', () => {
+        vi.stubGlobal('ResizeObserver', class {});
+        try {
+            render(<PortfolioNavChart data={data} currency="EUR" />);
+            expect(captured.initial).toBeUndefined();
+            expect(captured.yAxis?.width).toBe('auto');
+            // Espacio para el máximo y los millares con texto al 150 %.
+            expect(captured.margin?.top).toBeGreaterThanOrEqual(12);
+            expect(captured.margin?.left).toBeGreaterThanOrEqual(8);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('sin ResizeObserver conserva una caja inicial positiva', () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        try {
+            render(<PortfolioNavChart data={data} currency="EUR" />);
+            expect(captured.initial?.width).toBeGreaterThan(0);
+            expect(captured.initial?.height).toBeGreaterThan(0);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('el eje Y usa el dominio proporcional de navYDomain, no 50 EUR fijos', () => {
         render(<PortfolioNavChart data={data} />);
         // Antes: ['dataMin - 50', 'dataMax + 50'] -> con NAV de ~100k la curva
