@@ -1369,7 +1369,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 <TriggeredAlertEvidence item={item} t={cardT} locale={cardLocale} />
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     {item.channels.length === 0 ? (
-                                        <span className="text-sm text-gray-400">{ti('alerts.triggered.noChannels')}</span>
+                                        <Link href="#canales-entrega" className="inline-flex min-h-11 items-center text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('alerts.triggered.noChannels')}</Link>
                                     ) : (
                                         item.channels.map((channel) => {
                                             const delivery = item.deliveries[channel];
