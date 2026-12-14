@@ -249,7 +249,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
     const getScoreColor = (score: number) => {
         if (score >= 80) return 'text-green-400 bg-green-500/10 border-green-500/20';
         if (score >= 70) return 'text-teal-400 bg-teal-500/10 border-teal-500/20';
-        return 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20';
+        return 'text-gray-500 bg-gray-500/10 border-gray-600/20';
     };
 
     // Tinta oscura sobre el sólido: blanco sobre green-500/teal-500/yellow-500
@@ -257,7 +257,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
     const getGradeColor = (grade: string) => {
         if (grade.startsWith('A')) return 'bg-green-500 text-gray-900';
         if (grade.startsWith('B')) return 'bg-teal-500 text-gray-900';
-        return 'bg-yellow-500 text-gray-900';
+        return 'bg-gray-500 text-gray-900';
     };
 
     return (
