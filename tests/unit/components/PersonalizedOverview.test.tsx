@@ -1011,10 +1011,12 @@ describe('PersonalizedOverview', () => {
         expect(within(onboardingList()).getByText('Registra una posición o crea una alerta').closest('li')).toHaveAttribute('data-status', 'done');
     });
 
-    it('tesis: prefiere la empresa personal (cartera) sobre la primera de la lista', async () => {
-        // thesisList.find(personalSymbols) ?? thesisList[0]: con ZZZ primero y AAPL en cartera
-        // el objetivo es AAPL. Mutante (find siempre vacio): enlazaria ZZZ.
-        setup({ portfolio: summary([holding('AAPL')]), thesis: ['ZZZ', 'AAPL'] });
+    it('tesis: prefiere la empresa personal (watchlist) sobre la primera de la lista', async () => {
+        // thesisList.find(personalSymbols) ?? thesisList[0]: con ZZZ primero y AAPL
+        // personal el objetivo es AAPL. Mutante (find siempre vacio): enlazaria ZZZ.
+        // Personal vía watchlist, no cartera: posición + tesis ya es alta hecha
+        // y la tarjeta se retira (falso onboarding), no habría paso que mirar.
+        setup({ watch: { unavailable: false, total: 1, items: [watch('AAPL')] }, thesis: ['ZZZ', 'AAPL'] });
         await renderHome();
         const step = within(onboardingList()).getByText('Lee una tesis o genera la tuya con evidencia').closest('li')!;
         expect(within(step).getByText('Hecho: hay 2 tesis guardadas; por ejemplo, AAPL.')).toBeInTheDocument();
