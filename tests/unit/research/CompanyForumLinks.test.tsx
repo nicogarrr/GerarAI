@@ -4,7 +4,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import CommunityHubPage from '@/app/(root)/comunidad/page';
 import ForumPage from '@/app/(root)/research/[ticker]/foro/page';
 
-const request = vi.hoisted(() => vi.fn());
+const { request, watchlist, alerts } = vi.hoisted(() => ({
+  request: vi.fn(), watchlist: vi.fn(), alerts: vi.fn(),
+}));
 vi.mock('@/lib/research/client', () => ({ researchRequest: request, jsonBody: JSON.stringify }));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }),
@@ -14,8 +16,8 @@ vi.mock('@/lib/auth/require-user', () => ({
   requireAuthenticatedUser: async () => ({ id: 'lector', username: 'inversor' }),
 }));
 vi.mock('@/lib/actions/username.actions', () => ({}));
-vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: async () => ({ items: [{ symbol: 'MSFT' }] }) }));
-vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlertsResult: async () => ({ ok: true, alerts: [] }) }));
+vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: watchlist }));
+vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlertsResult: alerts }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({ getCommunityTheses: async () => [] }));
 vi.mock('@/lib/actions/thesis-social.actions', () => ({ getThesisSocialOverview: async () => null }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({}));
@@ -40,7 +42,11 @@ const openForum = async (comentario: string | string[]) => render(await ForumPag
   params: Promise.resolve({ ticker: 'NVDA' }), searchParams: Promise.resolve({ comentario }),
 }));
 
-beforeEach(() => { request.mockReset(); });
+beforeEach(() => {
+  request.mockReset();
+  watchlist.mockReset().mockResolvedValue({ items: [{ symbol: 'MSFT' }], unavailable: false });
+  alerts.mockReset().mockResolvedValue({ ok: true, alerts: [] });
+});
 
 it('abre cada comentario de Descubrir y de las seguidas sin cambiar el destino de las tarjetas de empresa', async () => {
   request.mockResolvedValueOnce({
@@ -134,4 +140,77 @@ it('si el comentario se retira al paginar, la copia adelantada también desapare
   fireEvent.click(await screen.findByRole('button', { name: 'Ver comentarios anteriores' }));
   expect(await screen.findByText('El comentario original ya no está disponible.')).toBeVisible();
   expect(screen.queryByText(selected.body)).toBeNull();
+});
+
+const tracked = { ...newer, ticker: 'MSFT' };
+const hub = {
+  followed: [{ ticker: 'MSFT', posts_30d: 2, posts_total: 3 }],
+  recent: [tracked], followed_recent: [tracked],
+  active: [{ ticker: 'MSFT', posts_30d: 2, authors_30d: 2 }],
+  me: { points: 0, posts: 0 }, leaders: [],
+};
+const openHub = async () => render(await CommunityHubPage({ searchParams: Promise.resolve({}) }));
+
+it('si no se pueden leer las alertas no indica que falte una ni induce a crearla', async () => {
+  request.mockResolvedValueOnce(hub);
+  alerts.mockResolvedValueOnce({ ok: false, cause: 'offline' });
+  await openHub();
+  expect(screen.getByText('No hemos podido cargar tus alertas ahora mismo.')).toBeVisible();
+  expect(screen.queryByText('Sin alerta: crear una')).toBeNull();
+  expect(screen.queryByText('Con alerta activa')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Gestionar mis alertas' })).toHaveAttribute('href', '/alerts');
+  expect(screen.getByTestId('community-watchlist-forum-link')).toHaveAttribute('href', '/research/MSFT/foro');
+});
+
+it.each([true, false])('mantiene el estado real de la regla cuando sí se ha leído (activa: %s)', async (isActive) => {
+  request.mockResolvedValueOnce(hub);
+  alerts.mockResolvedValueOnce({ ok: true, alerts: [{ symbol: 'msft', isActive }] });
+  await openHub();
+  expect(screen.getByRole('link', { name: isActive ? 'Con alerta activa' : 'Sin alerta: crear una' })).toBeVisible();
+});
+
+it('una copia antigua no determina qué debates son de seguidas ni qué alertas faltan', async () => {
+  request.mockResolvedValueOnce({ ...hub, recent: [tracked, { ...selected, ticker: 'NVDA' }] });
+  watchlist.mockResolvedValueOnce({ items: [{ symbol: 'MSFT' }], unavailable: true, stale: true });
+  await openHub();
+  expect(request).toHaveBeenCalledExactlyOnceWith('/api/discussion/hub', expect.anything());
+  expect(screen.getByTestId('community-watchlist-unavailable-collapsed')).toBeVisible();
+  expect(screen.queryByText(/fuera de tus seguidas/)).toBeNull();
+  expect(screen.queryByText(/Últimos comentarios en tus seguidas/)).toBeNull();
+  expect(screen.queryByText(/sin regla de alerta activa/)).toBeNull();
+  expect(screen.getByText(selected.body)).toBeVisible();
+  expect(screen.getAllByText(newer.body)).toHaveLength(1);
+});
+
+it('la empresa 51 sigue siendo de la lista aunque el agregado solo admita 50 símbolos', async () => {
+  const first50 = Array.from({ length: 50 }, (_, index) => ({ symbol: 'T' + index }));
+  watchlist.mockResolvedValueOnce({ items: [...first50, { symbol: 'msft' }], unavailable: false });
+  request.mockResolvedValueOnce({
+    ...hub, followed: [], followed_recent: [], recent: [tracked, { ...selected, ticker: 'NVDA' }],
+  });
+  await openHub();
+  expect(request).toHaveBeenCalledTimes(1);
+  const tickers = new URL(request.mock.calls[0][0], 'https://example.org').searchParams.get('tickers');
+  expect(tickers?.split(',')).toEqual(first50.map(item => item.symbol));
+  expect(screen.getByTestId('community-watchlist-truncated')).toBeVisible();
+  const following = within(screen.getByRole('region', { name: 'Últimos comentarios en tus seguidas' }));
+  expect(following.getByText(newer.body).closest('a')).toHaveAttribute('href', '/research/MSFT/foro?comentario=19');
+  const discovery = within(screen.getByRole('region', { name: 'Descubrir debates' }));
+  expect(discovery.getByText(selected.body)).toBeVisible();
+  expect(discovery.queryByText(newer.body)).toBeNull();
+});
+
+it('no declara vacía la comunidad si una seguida tiene actividad histórica, sin duplicar la cita', async () => {
+  request.mockResolvedValueOnce({ ...hub, active: [], followed: [{ ticker: 'MSFT', posts_30d: 0, posts_total: 1 }] });
+  await openHub();
+  expect(screen.getAllByText(newer.body)).toHaveLength(1);
+  expect(screen.queryByText(/Todavía no hay debate/)).toBeNull();
+  expect(screen.queryByText(/Ver tus foros sin debate todavía/)).toBeNull();
+});
+
+it('si falla el agregado no describe los foros como vacíos y conserva el enlace directo', async () => {
+  request.mockRejectedValueOnce(new Error('offline'));
+  await openHub();
+  expect(screen.queryByText(/Ver tus foros sin debate todavía/)).toBeNull();
+  expect(screen.getByTestId('community-watchlist-forum-link')).toHaveAttribute('href', '/research/MSFT/foro');
 });
