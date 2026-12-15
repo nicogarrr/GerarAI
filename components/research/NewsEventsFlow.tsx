@@ -399,7 +399,7 @@ export async function NewsEventsFlow({
             <caption className="sr-only">{t('research.flow.caption')}</caption>
             <thead className="hidden text-xs uppercase text-gray-500 md:@2xl:table-header-group">
               <tr>
-                <th className="border-b border-gray-800 py-2" scope="col">{t('research.flow.colTicker')}</th>
+                {inFicha ? <th className="border-b border-gray-800 py-2" scope="col"><span className="sr-only">{t('research.flow.colTicker')}</span></th> : <th className="border-b border-gray-800 py-2" scope="col">{t('research.flow.colTicker')}</th>}
                 <th className="border-b border-gray-800 px-3 py-2" scope="col">{t('research.flow.colDate')}</th>
                 <th className="border-b border-gray-800 px-3 py-2" scope="col">{t('research.flow.colHeadline')}</th>
                 <th className="border-b border-gray-800 px-3 py-2 text-center" scope="col">{t('research.flow.colMateriality')}</th>
@@ -410,6 +410,10 @@ export async function NewsEventsFlow({
               {events.map((event) => (
                 <tr key={event.id} className="block break-words rounded-lg border border-gray-800 bg-black/20 p-3 align-top md:@2xl:table-row md:@2xl:rounded-none md:@2xl:border-0 md:@2xl:border-b md:@2xl:border-gray-900 md:@2xl:bg-transparent md:@2xl:p-0 md:@2xl:last:border-0">
                   <th className="flex flex-wrap items-center gap-x-2 text-left text-sm font-semibold md:@2xl:table-cell md:@2xl:w-28 md:@2xl:min-w-28 md:@2xl:py-2.5" scope="row">
+                    {/* En la ficha todas las filas son esta empresa: repetir
+                        ticker y badges de contexto en cada noticia es ruido.
+                        Los chips (macro/gobierno/cobertura) sí se quedan. */}
+                    {inFicha && ticker && event.ticker?.toUpperCase() === ticker.toUpperCase() ? null : (<>
                     <span className="block basis-full text-xs font-normal normal-case text-gray-500 md:@2xl:hidden">{t('research.flow.colTicker')}</span>
                     {event.ticker ? (
                       <Link
@@ -433,6 +437,7 @@ export async function NewsEventsFlow({
                         watchlistTickers={watchlistSet}
                       />
                     ) : null}
+                    </>)}
                     <div className="mt-1 flex basis-full flex-wrap items-center gap-2">
                       <MacroChip event={event} t={t} locale={locale} />
                       <GobiernoChip event={event} t={t} />
