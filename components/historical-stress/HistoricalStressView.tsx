@@ -24,12 +24,15 @@ const REASON_LABEL_KEYS: Record<StressReasonKey, string> = {
 };
 const REASON_KEYS = Object.keys(REASON_LABEL_KEYS) as StressReasonKey[];
 
-function WindowCard({ window, ti, f }: { window: StressWindow; ti: TFunction; f: Formatters }) {
+function WindowCard({ window, ti, f, wide = false }: { window: StressWindow; ti: TFunction; f: Formatters; wide?: boolean }) {
     const day = (value?: string | null) => (value ? f.formatMarketDate(value) : ti('portfolio.stress.noData'));
     const reasonKey: StressReasonKey = REASON_KEYS.includes(window.reason as StressReasonKey)
         ? (window.reason as StressReasonKey)
         : 'incomplete_portfolio';
-    return <article className="min-w-0 break-words rounded-xl border border-gray-800 bg-surface-1 p-4">
+    // Con 3 ventanas (2008/2020/2022) la última quedaba a media anchura
+    // con la otra mitad vacía en md (2 columnas): ocupa la fila entera
+    // hasta xl, donde ya hay 3 columnas.
+    return <article className={`min-w-0 break-words rounded-xl border border-gray-800 bg-surface-1 p-4${wide ? ' md:col-span-2 xl:col-span-1' : ''}`}>
         <h3 className="text-xl font-semibold text-gray-100">{window.year}</h3>
         {window.status === 'SIN_DATOS' ? <div className="mt-3 text-sm text-gray-400">
             <p className="text-gray-400">{ti(REASON_LABEL_KEYS[reasonKey] as Parameters<TFunction>[0])}</p>
@@ -82,12 +85,12 @@ export default function HistoricalStressView({ report }: { report: HistoricalStr
         {report.mode === 'portfolio' && <section aria-label={ti('portfolio.stress.portfolioLabel')}>
             <h2 className="mb-3 font-semibold text-gray-100">{ti('portfolio.stress.currentPortfolio')}</h2>
             <p className="mb-4 text-sm text-gray-400">{ti('portfolio.stress.portfolioNote')}</p>
-            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{report.portfolio.map(window => <WindowCard key={window.year} window={window} ti={ti} f={f} />)}</div>
+            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{report.portfolio.map((window, index) => <WindowCard key={window.year} window={window} ti={ti} f={f} wide={report.portfolio.length % 2 === 1 && index === report.portfolio.length - 1} />)}</div>
         </section>}
         {report.companies.length === 0 && <p className="rounded-xl border border-gray-800 p-5 text-gray-400">{ti('portfolio.stress.noPositions')}</p>}
         {report.companies.slice(page * size, (page + 1) * size).map(company => <section key={company.ticker} aria-label={company.ticker}>
             <h2 className="mb-3 font-semibold text-teal-300">{company.ticker}{company.weight !== null ? ti('portfolio.stress.weightSuffix', { weight: f.formatPercent(company.weight) }) : ''}</h2>
-            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{company.windows.map(window => <WindowCard key={window.year} window={window} ti={ti} f={f} />)}</div>
+            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{company.windows.map((window, index) => <WindowCard key={window.year} window={window} ti={ti} f={f} wide={company.windows.length % 2 === 1 && index === company.windows.length - 1} />)}</div>
             <p className="mt-2 text-xs text-gray-500">
                 {company.source_url ? <a className="inline-flex min-h-11 min-w-11 items-center text-teal-300 underline" href={company.source_url} target="_blank" rel="noopener noreferrer">{company.source}</a> : company.source} · {ti('portfolio.stress.adjustedClose')} · {company.currency ?? ti('portfolio.stress.currencyNoData')} · {ti('portfolio.stress.fetched', { date: day(company.fetched_at) })}
                 {company.weight_as_of ? ti('portfolio.stress.weightAsOf', { date: day(company.weight_as_of) }) : ''}
