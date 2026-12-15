@@ -83,6 +83,23 @@ const ACCENT_FIXES: Record<string, string> = {
   numero: 'número',
   limite: 'límite',
   limites: 'límites',
+  aun: 'aún',
+  critico: 'crítico',
+  critica: 'crítica',
+  criticos: 'críticos',
+  criticas: 'críticas',
+  estrategico: 'estratégico',
+  estrategica: 'estratégica',
+  geopolitico: 'geopolítico',
+  geopolitica: 'geopolítica',
+  baterias: 'baterías',
+  catodos: 'cátodos',
+  anodos: 'ánodos',
+  hidrogeno: 'hidrógeno',
+  petroleo: 'petróleo',
+  carbon: 'carbón',
+  niquel: 'níquel',
+  fabricas: 'fábricas',
 };
 
 function fixAccents(text: string): string {
