@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { getLocale, getT } from '@/lib/i18n/server';
 import { publicPageMetadata } from '@/lib/public/public-pages';
+import { TEXT_SIZE_COOKIE } from '@/lib/ui/text-size';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,12 +23,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function CookiesPage() {
     const t = await getT();
     // Inventario real del código: sesión de better-auth y preferencias con
-    // max-age de un año (idioma, modo de experiencia y sidebar). Si se
+    // max-age de un año (idioma, modo de experiencia, tamaño de letra y sidebar). Si se
     // añade una cookie, entra aquí en el mismo cambio.
     const rows = [
         { name: 'better-auth.session_token', purpose: t('landing.cookies.table.sessionPurpose'), duration: t('landing.cookies.table.sessionDuration') },
         { name: 'gerarai_locale', purpose: t('landing.cookies.table.localePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: 'gerarai_experience_mode', purpose: t('landing.cookies.table.experiencePurpose'), duration: t('landing.cookies.table.yearDuration') },
+        { name: TEXT_SIZE_COOKIE, purpose: t('landing.cookies.table.textSizePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: 'cavaai-sidebar-collapsed', purpose: t('landing.cookies.table.sidebarPurpose'), duration: t('landing.cookies.table.yearDuration') },
     ];
     return (

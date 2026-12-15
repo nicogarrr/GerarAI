@@ -646,6 +646,7 @@
       "sessionDuration": "Hasta que caduca la sesión o cierras sesión",
       "localePurpose": "Recordar el idioma elegido",
       "experiencePurpose": "Recordar el modo de experiencia elegido",
+      "textSizePurpose": "Recordar el tamaño de letra elegido",
       "sidebarPurpose": "Recordar si el menú lateral está plegado",
       "yearDuration": "1 año"
     },
