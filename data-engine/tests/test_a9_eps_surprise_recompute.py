@@ -4,11 +4,11 @@ frente a 1,56 es +3,8 % (ponia +3,6 %). La cifra del proveedor se calculaba
 con valores sin redondear y no cuadraba con las cifras de la propia tabla.
 """
 
+from datetime import date as _date
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-
-from datetime import date as _date
 
 from app.models.entities import Base
 from app.services.company_events_service import (
