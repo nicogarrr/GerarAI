@@ -466,7 +466,7 @@ class _EquityMethodEngine(ValuationEngine):
                 "input_provenance": provenance_trace(used),
                 "assumptions": assumptions,
                 "probabilities": probabilities,
-                "probability_method": "source_confidence_plus_payout_and_spread",
+                "probability_method": "source_confidence_symmetric_tails",
                 "evidence_confidence": mean_confidence(used.values()),
                 "evidence_confidence_inputs": sorted(used_metrics & set(rows)),
                 "publication_blockers": publication_blockers,
@@ -746,14 +746,6 @@ class DividendDiscountEngine(_EquityMethodEngine):
         probabilities = evidence_weighted_probabilities(
             evidence_confidence=mean_confidence(
                 fact for name, fact in rows.items() if name in MODEL_INPUT_METRICS
-            ),
-            directional_signal=min(
-                1.0,
-                max(
-                    -1.0,
-                    (cost_of_equity - growth.terminal - 0.05) * 3
-                    + ((payout or 0.0) - 0.5) * 1.5,
-                ),
             ),
             downside_risk=min(1.0, max(0.0, 1.0 - (payout or 0.0))),
         )
@@ -1062,10 +1054,6 @@ class FreeCashFlowToEquityEngine(_EquityMethodEngine):
         probabilities = evidence_weighted_probabilities(
             evidence_confidence=mean_confidence(
                 fact for name, fact in rows.items() if name in MODEL_INPUT_METRICS
-            ),
-            directional_signal=min(
-                1.0,
-                max(-1.0, (cost_of_equity - growth.terminal - 0.05) * 3),
             ),
             downside_risk=min(1.0, max(0.0, -base_result.fcfe / max(abs(net_income), 1e-9))),
         )
