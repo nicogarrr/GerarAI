@@ -72,6 +72,23 @@ export async function getCompanyForum(ticker: string, before: number | null = nu
   });
 }
 
+/**
+ * Los enlaces del hub identifican un comentario, no una página. Si ya
+ * salió de los últimos, el cursor exclusivo por id permite recuperarlo
+ * en una lectura acotada. Nunca sustituirlo por el vecino ni traer al
+ * cliente el resto de esa página antigua.
+ */
+export async function getCompanyForumAtPost(ticker: string, id: number): Promise<CommunityWrite<ForumFeed>> {
+  const latest = await getCompanyForum(ticker);
+  if (!latest.ok || !validId(id) || !latest.data.next_before || id >= latest.data.next_before ||
+      latest.data.posts.some(post => post.id === id)) return latest;
+  const older = await getCompanyForum(latest.data.ticker, id + 1);
+  if (!older.ok) return older;
+  const selected = older.data.posts.find(post => post.id === id && !post.hidden);
+  if (!selected) return latest;
+  return { ok: true, data: { ...latest.data, posts: [...latest.data.posts, selected] } };
+}
+
 export async function publishCompanyPost(ticker: string, body: string, replyTo: number | null, expectedUsername: string, options: { attachThesis?: boolean; evidenceUrl?: string } = {}) {
   return run<ForumPost>(async (username) => {
     // Si la sesión cambió desde la vista previa, no publicar como otra persona.

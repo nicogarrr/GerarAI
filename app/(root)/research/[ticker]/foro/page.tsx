@@ -4,14 +4,17 @@ import { ArrowLeft } from 'lucide-react';
 
 import { CompanyForum } from '@/components/research/CompanyForum';
 import { PageHeader } from '@/components/ui/page-header';
-import { getCompanyForum } from '@/lib/actions/company-forum.actions';
+import { getCompanyForum, getCompanyForumAtPost } from '@/lib/actions/company-forum.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { validateUsername } from '@/lib/auth/username-policy';
 import { getT } from '@/lib/i18n/server';
 import { assertTickerShape } from '@/lib/research/assert-ticker-shape';
 
 export const dynamic = 'force-dynamic';
-type Props = { params: Promise<{ ticker: string }> };
+type Props = {
+  params: Promise<{ ticker: string }>;
+  searchParams: Promise<{ comentario?: string | string[] }>;
+};
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getT();
@@ -21,11 +24,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ForumPage({ params }: Props) {
+export default async function ForumPage({ params, searchParams }: Props) {
   const ticker = (await params).ticker.trim().toUpperCase();
   assertTickerShape(ticker);
   const { username } = await requireAuthenticatedUser();
-  const [t, feed] = await Promise.all([getT(), getCompanyForum(ticker)]);
+  const { comentario } = await searchParams;
+  const postId = typeof comentario === 'string' && /^[1-9]\d{0,9}$/.test(comentario)
+    && Number(comentario) <= 2_147_483_647 ? Number(comentario) : null;
+  const [t, feed] = await Promise.all([
+    getT(), postId ? getCompanyForumAtPost(ticker, postId) : getCompanyForum(ticker),
+  ]);
   const symbol = feed.ok ? feed.data.ticker : ticker;
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-2xl flex-col gap-5">
@@ -45,7 +53,7 @@ export default async function ForumPage({ params }: Props) {
           </span>
         )}
       />
-      <CompanyForum key={symbol} ticker={symbol} initial={feed}
+      <CompanyForum key={`${symbol}:${postId ?? ''}`} ticker={symbol} initial={feed} selectedId={postId}
         username={username && validateUsername(username).ok ? username : null} />
     </main>
   );

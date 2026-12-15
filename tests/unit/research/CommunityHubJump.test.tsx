@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
+import researchEs from '@/lib/i18n/messages/es/research.json';
 
 const mocks = vi.hoisted(() => ({ push: vi.fn(), searchStocksWithStatus: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
@@ -11,7 +12,7 @@ const stock = (symbol: string, name: string) => ({
   symbol, name, exchange: 'NASDAQ', type: 'Common Stock', isInWatchlist: false,
 });
 const nvidia = { status: 'ok', stocks: [stock('NVDA', 'NVIDIA Corp')] };
-const input = () => screen.getByRole('combobox', { name: 'Ticker' });
+const input = () => screen.getByRole('combobox', { name: researchEs.forum.hubJumpLabel });
 function write(value: string) {
   act(() => input().focus());
   fireEvent.change(input(), { target: { value } });

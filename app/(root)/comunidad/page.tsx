@@ -298,7 +298,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                     <li key={post.id}>
                       <Link
                         className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
-                        href={`/research/${encodeURIComponent(post.ticker)}/foro`}
+                        href={`/research/${encodeURIComponent(post.ticker)}/foro?comentario=${post.id}`}
                         prefetch={false}
                       >
                         <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
@@ -527,7 +527,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                 <li key={post.id}>
                   <Link
                     className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
-                    href={`/research/${encodeURIComponent(post.ticker)}/foro`}
+                    href={`/research/${encodeURIComponent(post.ticker)}/foro?comentario=${post.id}`}
                     prefetch={false}
                   >
                     <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
