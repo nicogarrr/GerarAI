@@ -45,7 +45,7 @@
 
 ### MCP y Cerebro con traza
 
-- **Servidor MCP de solo lectura** (`POST /api/mcp`, apagado por defecto): 36 herramientas estilo ROIC —maestro, screener estructurado y en lenguaje natural, tesis, valoración, moat, noticias, watchlist, alertas, DCA, métricas y cartera— con clave API, permisos por nivel (maestro/cuenta/cartera) y límite de ritmo. Instalación en 1 clic para Cursor y VS Code (deep links), Claude Code (un comando) y Claude Desktop/Windsurf (puente stdio sin dependencias): [docs/MCP_SOLO_LECTURA.md](docs/MCP_SOLO_LECTURA.md).
+- **Servidor MCP de solo lectura** (`POST /api/mcp`, apagado por defecto): 37 herramientas estilo ROIC —maestro, screener estructurado y en lenguaje natural, tesis, valoración, ProPicks, moat, noticias, watchlist, alertas, DCA, métricas y cartera— con clave API, permisos por nivel (maestro/cuenta/cartera) y límite de ritmo. Instalación en 1 clic para Cursor y VS Code (deep links), Claude Code (un comando) y Claude Desktop/Windsurf (puente stdio sin dependencias): [docs/MCP_SOLO_LECTURA.md](docs/MCP_SOLO_LECTURA.md).
 - **Screening en lenguaje natural en el Cerebro**: «busca bancos en euros con ROIC mayor del 12 %» se parsea a filtros y se ejecuta sobre datos registrados, diciendo qué se entendió y cuántas empresas quedaron fuera sin métrica.
 - **Traza de herramientas**: cada respuesta del Cerebro muestra desplegable qué herramienta o ruta se llamó, con qué argumentos y qué salió.
 
