@@ -149,7 +149,10 @@ def test_paging_and_count_apply_after_dedup_even_across_scan_batches(db):
     last = alert_inbox(db=db, limit=30, offset=30)
     all_facts = alert_inbox(db=db, limit=50, offset=0, priority_only=False)
     assert first.open_count == last.open_count == all_facts.open_count == counts
-    assert first.total == last.total == all_facts.total == 36
+    # En prioridad total = hechos abiertos (34); el historial exacto (36)
+    # solo se calcula al pedirlo, no en cada carga de la bandeja.
+    assert first.total == last.total == 34
+    assert all_facts.total == 36
     assert first.priority_only and last.priority_only and not all_facts.priority_only
     assert (len(first.items), len(last.items), len(all_facts.items)) == (30, 3, 36)
     assert first.items[0].metadata["grouped_count"] == 1004
@@ -192,7 +195,7 @@ def test_overshoot_after_acknowledgement_returns_a_real_page_without_hiding_hist
     db.commit()
     empty = alert_inbox(db=db, offset=2, limit=2)
     assert empty.priority_only and empty.offset == 0
-    assert empty.items == [] and empty.total == 3
+    assert empty.items == [] and empty.total == 0  # 0 abiertas; historial al pedirlo
     history = alert_inbox(db=db, offset=0, limit=5, priority_only=False)
     assert not history.priority_only
     assert history.open_count == empty.open_count == open_alerts_count(db=db)
@@ -436,3 +439,30 @@ def test_legacy_price_rows_without_source_cannot_match_by_normalized_title(db):
     _price_alert(db, "inclusive", title="FIX: price_below <= 150,00", kind="price_below")
     db.commit()
     assert open_alerts_count(db=db).open == len(_feed(db)) == 2
+
+
+def test_home_sample_generic_criticals_do_not_evict_actionable_with_source(db):
+    # 250 críticas genéricas de noticia sin titular/fuente llenaban el
+    # recorte de la muestra de Inicio y expulsaban la alta con evidencia
+    # que sí encabeza la bandeja: Inicio enseñaba genéricas sin titular.
+    now = datetime.now(UTC)
+    db.execute(insert(ResearchAlert), [
+        {
+            "tenant_id": "tenant-test", "alert_type": "tracked_news",
+            "severity": "critical", "status": "open",
+            "title": "Revisión necesaria: cambio de tesis", "message": "m",
+            "fingerprint": f"generic-{i}", "channels": ["in_app"],
+            "last_triggered_at": now, "metadata_": {},
+        }
+        for i in range(250)
+    ])
+    _alert(db, "con-fuente", severity="high", alert_type="tracked_news",
+           metadata={"source_url": "https://example.test/noticia",
+                     "headline": "La empresa publica resultados mejores de lo previsto"})
+    db.commit()
+
+    preview = list_alerts(db=db, limit=3)
+    assert preview[0].severity == "high"
+    assert preview[0].source_url == "https://example.test/noticia"
+    # La bandeja prioritaria y la muestra coinciden en la primera fila.
+    assert alert_inbox(db=db, limit=3).items[0].id == preview[0].id

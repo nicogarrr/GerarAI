@@ -630,6 +630,26 @@ def _alert_sample(db, statement, now, limit):
         & or_(*(kind.startswith(prefix, autoescape=True) for prefix in OPPORTUNITY_PREFIXES))
         & ResearchAlert.metadata_["alert_rule_id"].as_string().is_(None)
     )
+    # Una crítica/alta genérica (plantilla de revisión o noticia sin
+    # titular/fuente/evento enlazado) se degrada a medium en el triaje:
+    # si el recorte de la muestra la rankea por su severidad guardada,
+    # llena las 200 filas, expulsa a la accionable con evidencia que sí
+    # encabeza la bandeja y Inicio enseña genéricas sin titular. Mismo
+    # criterio que alert_triage, aplicado antes del corte.
+    title_lower = func.lower(ResearchAlert.title)
+    generic_title = or_(*(
+        title_lower.startswith(prefix, autoescape=True)
+        for prefix in ("revisión necesaria", "revision necesaria", "review needed",
+                       "noticia material", "material news", "sin titular", "untitled")
+    ))
+    news_without_evidence = (
+        kind.contains("news", autoescape=True)
+        & ResearchAlert.metadata_["source_url"].as_string().is_(None)
+        & ResearchAlert.metadata_["headline"].as_string().is_(None)
+        & ResearchAlert.metadata_["event_headline"].as_string().is_(None)
+        & ResearchAlert.metadata_["news_event_id"].as_string().is_(None)
+    )
+    no_evidence = generic_title | news_without_evidence
     ranked = statement.order_by(
         case(
             (or_(ResearchAlert.status == "open", expired), 0),
@@ -640,7 +660,11 @@ def _alert_sample(db, statement, now, limit):
         case(
             (
                 ResearchAlert.severity.in_(("critical", "high")),
-                case((automatic, 2), (ResearchAlert.severity == "critical", 0), else_=1),
+                case(
+                    (automatic | no_evidence, 2),
+                    (ResearchAlert.severity == "critical", 0),
+                    else_=1,
+                ),
             ),
             (ResearchAlert.severity == "medium", 2),
             (ResearchAlert.severity == "low", 3),
@@ -763,13 +787,25 @@ def _inbox_page(
 ):
     _t0 = time.monotonic()
     now = datetime.now(UTC)
-    statement = _visible_alerts(db, now, ticker, status, include_snoozed)
+    # La vista «por revisar» (la que carga /alerts y la que debe cuadrar
+    # con la campana) solo proyecta abiertas —el mismo conjunto que
+    # /open-count—. Antes triaba también reconocidas, silenciadas y
+    # resueltas de todo el historial solo para afirmar un total de
+    # historial que esa vista ni pinta (el botón dice «Ver historial»,
+    # sin cifra): con miles de abiertas el total tardaba y los botones
+    # de la bandeja quedaban deshabilitados esperándolo. El total exacto
+    # del historial se calcula cuando se pide el historial
+    # (priority_only=False); en prioridad, total = hechos abiertos.
+    priority_projection = priority_only and not sample and status is None and not ticker
+    statement = _visible_alerts(
+        db, now, ticker, "open" if priority_projection else status, include_snoozed,
+    )
     if sample:
         representatives, by_id, companies, news_events = _alert_sample(db, statement, now, limit)
     else:
         representatives, companies, news_events = _alert_projection(db, statement, now)
     open_count = _open_counts(representatives, now)
-    total = len(representatives)
+    total = open_count.open if priority_projection else len(representatives)
     # Cero pendientes termina la revisión; el historial requiere una petición
     # explícita. No ordenar ni hidratar sus filas al agotarse la prioridad.
     size = open_count.critical + open_count.high if priority_only else total

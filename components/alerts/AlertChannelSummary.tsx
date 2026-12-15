@@ -12,15 +12,16 @@ import { useT } from '@/lib/i18n/client';
  * crearla: lo que el panel «Canales de entrega» ya sabe (Telegram vinculado,
  * correo con SMTP, push con dispositivos, opt-in de «Alertas de precio») se
  * enseña aquí, en vez de dejar que el usuario asuma que le llegará por el
- * canal que imagina. Sin canal externo activo, el alta se bloquea con el
- * motivo y el enlace al panel. Si no se conoce el estado, tanto el alta como
- * la edición de precio ofrecen volver a comprobarlo antes de guardar.
+ * canal que imagina. Sin canal externo activo se avisa de que solo
+ * quedará en la app y se enlaza al panel para activarlo, pero el alta no
+ * se bloquea: en la app siempre entrega. Si no se conoce el estado, se
+ * ofrece volver a comprobarlo sin impedir guardar.
  */
 export function AlertChannelSummary({
     summary,
     loadError,
     alertType,
-    blocking,
+    warnNoChannel,
     onGoToChannels,
     onRetryChannels,
     id,
@@ -28,10 +29,10 @@ export function AlertChannelSummary({
     summary: AlertChannelSummary | null;
     loadError: boolean;
     alertType: AlertType;
-    blocking: boolean;
+    warnNoChannel: boolean;
     onGoToChannels: () => void;
     onRetryChannels: () => void;
-    /** Para que el botón bloqueado (Crear/Guardar) se describa con este resumen. */
+    /** Para que Crear/Guardar se describa con este resumen cuando avisa. */
     id?: string;
 }) {
     const ti = useT();
@@ -117,7 +118,7 @@ export function AlertChannelSummary({
         </Button>
     );
 
-    const showSettings = blocking || (!summary.typeOnlyApp && (
+    const showSettings = warnNoChannel || (!summary.typeOnlyApp && (
         summary.email.reason === 'disabled' || summary.push.reason === 'disabled' || summary.push.reason === 'devices'
     ));
 
@@ -164,7 +165,7 @@ export function AlertChannelSummary({
             <p className="mt-2 text-xs text-gray-500">
                 {isPriceType ? ti('alerts.form.repeatPrice') : ti('alerts.form.repeatEvent')}
             </p>
-            {blocking ? (
+            {warnNoChannel ? (
                 <div className="mt-3 rounded-md border border-gray-600/40 bg-gray-500/10 p-3" role="alert">
                     <p className="text-sm text-gray-300">{ti('alerts.form.noChannel')}</p>
                 </div>
