@@ -74,6 +74,31 @@ PUBLIC_KNOWLEDGE_DOCUMENT_TYPES = frozenset({
     "historical_case",
 })
 
+# Tesis de la comunidad de pago: PREPARADO tras flag, sin cobro. Aunque el
+# flag se encienda, aqui no hay Stripe ni cargo alguno: solo se guarda el
+# precio declarado por el autor y el estado honesto «preparado_sin_cobro»
+# hasta que exista pasarela y marco legal (fuera de este frente).
+def paid_theses_enabled() -> bool:
+    return os.getenv("GERARAI_PAID_THESES_ENABLED") == "1"
+
+
+def upload_meta(document: KnowledgeDocument) -> dict[str, Any]:
+    meta = getattr(document, "metadata_", None)
+    upload = meta.get("upload") if isinstance(meta, dict) else None
+    return upload if isinstance(upload, dict) else {}
+
+
+def document_visibility(document: KnowledgeDocument) -> str:
+    meta = getattr(document, "metadata_", None)
+    raw = str(meta.get("visibility") or "").strip().lower() if isinstance(meta, dict) else ""
+    return "community" if raw == "community" else "tenant_private"
+
+
+def _is_synced_thesis(document: KnowledgeDocument) -> bool:
+    meta = getattr(document, "metadata_", None)
+    return isinstance(meta, dict) and meta.get("auto") == "thesis"
+
+
 # Frescura visible (W-G7). La fecha de ingesta NO es una columna nueva: la
 # fila KnowledgeDocument se crea dentro de ingest_bytes, asi que created_at
 # ES la fecha de ingesta; document_dict la expone como ingested_at para que
@@ -176,10 +201,20 @@ def is_publicly_shareable_knowledge_doc(document: KnowledgeDocument) -> bool:
     acompañado de licencia/permiso declarado (``public_license`` o ``license``).
     """
     doc_type = str(getattr(document, "document_type", "") or "").strip()
-    if doc_type in PRIVATE_KNOWLEDGE_DOCUMENT_TYPES or doc_type not in PUBLIC_KNOWLEDGE_DOCUMENT_TYPES:
-        return False
     meta = getattr(document, "metadata_", None)
     if not isinstance(meta, dict):
+        return False
+    # Tesis propia compartida a proposito por su autor (repo publico):
+    # solo con visibilidad community explicita; el resto de tipos privados
+    # (notas, postmortems) nunca salen del tenant.
+    community_own_thesis = (
+        doc_type == "own_thesis"
+        and str(meta.get("visibility") or "").strip().lower() == "community"
+    )
+    if not community_own_thesis and (
+        doc_type in PRIVATE_KNOWLEDGE_DOCUMENT_TYPES
+        or doc_type not in PUBLIC_KNOWLEDGE_DOCUMENT_TYPES
+    ):
         return False
     if str(meta.get("visibility") or "").strip().lower() == "tenant_private":
         return False
@@ -359,6 +394,8 @@ class KnowledgeLibraryService:
         content_type: str | None = None,
         ticker: str | None = None,
         extra_metadata: dict[str, Any] | None = None,
+        version_of_document_id: int | None = None,
+        visibility: str = "tenant_private",
     ) -> dict[str, Any]:
         normalized_ticker = normalize_knowledge_ticker(ticker)
         if not content:
@@ -371,16 +408,77 @@ class KnowledgeLibraryService:
         if collection_id and collection is None:
             raise ValueError("Knowledge collection not found")
 
+        if visibility not in ("tenant_private", "community"):
+            raise ValueError("Unsupported knowledge visibility")
+        if visibility == "community" and document_type != "own_thesis":
+            # Solo la tesis PROPIA se comparte: un libro o carta de terceros
+            # subido por un usuario no se redistribuye a la comunidad.
+            raise ValueError("Solo una tesis propia puede compartirse con la comunidad")
+        # Versionado tipo repo: version explicita (version_of_document_id,
+        # solo documentos del propio tenant) o automatica al re-subir el
+        # mismo titulo+tipo+ticker. La version anterior se conserva; el
+        # Cerebro cita la ultima (sus puntos vectoriales se retiran).
+        predecessor: KnowledgeDocument | None = None
+        if version_of_document_id is not None:
+            predecessor = db.scalar(
+                select(KnowledgeDocument).where(
+                    KnowledgeDocument.id == version_of_document_id,
+                    *tenant_filters(db, KnowledgeDocument),
+                )
+            )
+            if predecessor is None:
+                raise ValueError("Knowledge document to version not found")
+        else:
+            candidates = db.scalars(
+                select(KnowledgeDocument)
+                .where(
+                    KnowledgeDocument.document_type == document_type,
+                    *tenant_filters(db, KnowledgeDocument),
+                )
+                .order_by(desc(KnowledgeDocument.created_at), desc(KnowledgeDocument.id))
+                .limit(50)
+            ).all()
+            wanted_title = _compact(title)
+            for candidate in candidates:
+                if _is_synced_thesis(candidate):
+                    continue
+                if _compact(candidate.title) != wanted_title:
+                    continue
+                if (candidate.ticker or None) != normalized_ticker:
+                    continue
+                if upload_meta(candidate).get("is_latest") is False:
+                    continue
+                predecessor = candidate
+                break
+        predecessor_id = predecessor.id if predecessor else None
+        predecessor_upload = upload_meta(predecessor) if predecessor else {}
+        predecessor_version = predecessor_upload.get("version")
+        predecessor_version = predecessor_version if isinstance(predecessor_version, int) else (1 if predecessor else 0)
+        version_group_id = predecessor_upload.get("version_group_id")
+        version_group_id = version_group_id if isinstance(version_group_id, int) else predecessor_id
+        if predecessor is not None and document_visibility(predecessor) == "community":
+            # Nueva version de una tesis publica: sigue publica para que los
+            # suscriptores reciban la actualizacion (salvo vuelta a privada
+            # explicita desde la UI de visibilidad despues de subir).
+            visibility = "community"
+
         checksum = hashlib.sha256(content).hexdigest()
         duplicate = db.scalar(
-            select(KnowledgeDocument).where(KnowledgeDocument.checksum == checksum)
+            select(KnowledgeDocument).where(
+                KnowledgeDocument.checksum == checksum,
+                *tenant_filters(db, KnowledgeDocument),
+            )
         )
         if duplicate:
+            dup_upload = upload_meta(duplicate)
             return {
                 "status": "duplicate",
                 "knowledge_document_id": duplicate.id,
                 "checksum": checksum,
                 "chunks": 0,
+                "version": dup_upload.get("version"),
+                "version_group_id": dup_upload.get("version_group_id"),
+                "visibility": document_visibility(duplicate),
             }
 
         tenant_id = session_tenant_id(db)
@@ -433,11 +531,47 @@ class KnowledgeLibraryService:
                 "parser": parsed.parser,
                 "warnings": parsed.warnings,
                 "raw_size_bytes": len(content),
+                # Privado por defecto y siempre aislado por tenant; solo
+                # pasa a comunidad con el opt-in explicito de tesis propia.
+                "visibility": visibility,
+                **({"public": True, "public_license": "Tesis propia compartida por su autor en la comunidad GerarAI"} if visibility == "community" else {}),
                 **(extra_metadata or {}),
             },
         )
         db.add(document)
         db.flush()
+        document.metadata_ = {
+            **document.metadata_,
+            # Clave de primer nivel para consultar el grupo sin JSON anidado.
+            "version_group_id": version_group_id or document.id,
+            "upload": {
+                "version": predecessor_version + 1,
+                "version_group_id": version_group_id or document.id,
+                "supersedes_document_id": predecessor_id,
+                "superseded_by_document_id": None,
+                "is_latest": True,
+                "original_filename": filename,
+                "format": extension.lstrip("."),
+            },
+        }
+        if predecessor_id is not None:
+            previous = db.scalar(
+                select(KnowledgeDocument).where(
+                    KnowledgeDocument.id == predecessor_id,
+                    *tenant_filters(db, KnowledgeDocument),
+                )
+            )
+            if previous is not None:
+                prev_meta = dict(previous.metadata_ or {})
+                prev_upload = dict(prev_meta.get("upload") or {})
+                prev_upload.update({
+                    "version": predecessor_version,
+                    "version_group_id": version_group_id or predecessor_id,
+                    "is_latest": False,
+                    "superseded_by_document_id": document.id,
+                })
+                prev_meta["upload"] = prev_upload
+                previous.metadata_ = prev_meta
 
         chunks = self.parser._chunk_blocks(
             parsed.blocks,
@@ -510,6 +644,22 @@ class KnowledgeLibraryService:
                     "chunks_indexed": 0,
                     "error": extraction_error_message(exc),
                 }
+        if predecessor_id is not None and os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") == "1":
+            # El Cerebro cita la ultima version: fuera los puntos de la
+            # anterior (los fragmentos y el original quedan en Biblioteca).
+            try:
+                from app.services.rag import RAGIndex
+
+                tenant_for_index = session_tenant_id(db)
+                if tenant_for_index is not None:
+                    RAGIndex().delete_knowledge_document_points(tenant_for_index, predecessor_id)
+            except Exception:
+                logger.warning("could not retire superseded vectors for %s", predecessor_id)
+        if predecessor_id is not None:
+            KnowledgeLibraryService._notify_subscribers(
+                db, version_group_id=version_group_id or predecessor_id,
+                new_document_id=document.id, new_version=predecessor_version + 1,
+            )
         indexed = int(vector_index.get("chunks_indexed") or 0)
         return {
             "status": "ingested",
@@ -525,6 +675,10 @@ class KnowledgeLibraryService:
             "storage_uri": storage_uri,
             "warnings": parsed.warnings,
             "vector_index": vector_index,
+            "version": predecessor_version + 1,
+            "version_group_id": version_group_id or document.id,
+            "supersedes_document_id": predecessor_id,
+            "visibility": visibility,
         }
 
     async def propose_principles(
@@ -1054,6 +1208,19 @@ class KnowledgeLibraryService:
             "stale": fresh["stale"],
             "stale_reference_date": fresh["stale_reference_date"],
             "shared": shared,
+            "version": upload_meta(document).get("version"),
+            "version_group_id": upload_meta(document).get("version_group_id"),
+            "is_latest": upload_meta(document).get("is_latest", True),
+            "supersedes_document_id": upload_meta(document).get("supersedes_document_id"),
+            "visibility": document_visibility(document),
+            "original_filename": upload_meta(document).get("original_filename")
+                or (document.metadata_ or {}).get("filename"),
+            "format": upload_meta(document).get("format"),
+            "monetization": (document.metadata_ or {}).get("monetization"),
+            "adopted_from": (document.metadata_ or {}).get("adopted_from"),
+            "forked_from": (document.metadata_ or {}).get("forked_from"),
+            "subscription": (document.metadata_ or {}).get("subscription"),
+            "review": (document.metadata_ or {}).get("review"),
         }
 
     @staticmethod
@@ -1115,7 +1282,7 @@ class KnowledgeLibraryService:
             return []
         statement = (
             select(KnowledgeDocument)
-            .where(KnowledgeDocument.document_type.in_(sorted(PUBLIC_KNOWLEDGE_DOCUMENT_TYPES)))
+            .where(KnowledgeDocument.document_type.in_(sorted(PUBLIC_KNOWLEDGE_DOCUMENT_TYPES | {"own_thesis"})))
             .order_by(desc(KnowledgeDocument.created_at), KnowledgeDocument.id.asc())
             .execution_options(include_all_tenants=True)
         )
@@ -1539,6 +1706,344 @@ class KnowledgeLibraryService:
                 "knowledge vector delete failed for document %s",
                 document.id, exc_info=True,
             )
+
+    @staticmethod
+    def _notify_subscribers(db: Session, *, version_group_id: int, new_document_id: int, new_version: int) -> None:
+        """Marca «actualizacion disponible» en las copias adoptadas/suscritas
+        de otros tenants. Best-effort: si el JSON no se puede filtrar en el
+        dialecto, la comprobacion pull de subscription_status sigue valiendo."""
+        try:
+            rows = db.scalars(
+                select(KnowledgeDocument)
+                .where(
+                    KnowledgeDocument.metadata_["subscription_group_id"].as_integer()
+                    == version_group_id
+                )
+                .execution_options(include_all_tenants=True)
+            ).all()
+            for row in rows:
+                meta = dict(row.metadata_ or {})
+                subscription = dict(meta.get("subscription") or {})
+                if subscription.get("subscribed") is not True:
+                    continue
+                subscription["update_available"] = {
+                    "document_id": new_document_id, "version": new_version,
+                }
+                meta["subscription"] = subscription
+                row.metadata_ = meta
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.warning("subscriber notify failed for group %s", version_group_id)
+
+    @staticmethod
+    def set_visibility(
+        db: Session, document: KnowledgeDocument, *, visibility: str,
+        price_cents: int | None = None,
+    ) -> dict:
+        """Repo publico/privado de una tesis propia + precio PREPARADO.
+
+        Compartir exige tesis propia; el precio solo se guarda declarado
+        (flag GERARAI_PAID_THESES_ENABLED, sin Stripe ni cargo: estado
+        «preparado_sin_cobro»). Volver a privada retira el opt-in publico.
+        """
+        if visibility not in ("tenant_private", "community"):
+            raise ValueError("Unsupported knowledge visibility")
+        if visibility == "community" and document.document_type != "own_thesis":
+            raise ValueError("Solo una tesis propia puede compartirse con la comunidad")
+        if price_cents is not None and not (0 < price_cents <= 100_000):
+            raise ValueError("El precio declarado no es valido")
+        meta = dict(document.metadata_ or {})
+        meta["visibility"] = visibility
+        if visibility == "community":
+            meta["public"] = True
+            meta["public_license"] = "Tesis propia compartida por su autor en la comunidad GerarAI"
+        else:
+            meta.pop("public", None)
+            meta.pop("public_license", None)
+        meta["monetization"] = {
+            "price_cents": price_cents,
+            "currency": "EUR",
+            "paid_flag_enabled": paid_theses_enabled(),
+            "status": "preparado_sin_cobro" if price_cents else "gratis",
+        }
+        document.metadata_ = meta
+        db.commit()
+        db.refresh(document)
+        freshness = KnowledgeLibraryService._documents_freshness(db, [document])
+        return KnowledgeLibraryService.document_dict(document, freshness=freshness)
+
+    @staticmethod
+    def list_versions(db: Session, document: KnowledgeDocument) -> list[dict]:
+        group = upload_meta(document).get("version_group_id")
+        if not isinstance(group, int):
+            return [KnowledgeLibraryService.document_dict(document)]
+        rows = db.scalars(
+            select(KnowledgeDocument)
+            .where(
+                KnowledgeDocument.metadata_["version_group_id"].as_integer() == group,
+                *tenant_filters(db, KnowledgeDocument),
+            )
+        ).all()
+        rows = sorted(rows, key=lambda row: upload_meta(row).get("version") or 0)
+        freshness = KnowledgeLibraryService._documents_freshness(db, rows)
+        return [
+            KnowledgeLibraryService.document_dict(row, freshness=freshness) for row in rows
+        ]
+
+    @staticmethod
+    def community_theses(db: Session, *, limit: int = 50, ticker: str | None = None) -> list[dict]:
+        """Tesis propias publicas de la comunidad (ultima version, con autor)."""
+        rows = KnowledgeLibraryService._shared_public_documents(
+            db, document_type="own_thesis", ticker=ticker,
+        )
+        rows = [
+            row for row in rows
+            if document_visibility(row) == "community"
+            and upload_meta(row).get("is_latest") is not False
+            and row.status == "ready"
+        ]
+        freshness = KnowledgeLibraryService._documents_freshness(db, rows[:limit], shared=True)
+        return [
+            KnowledgeLibraryService.document_dict(row, shared=True, freshness=freshness)
+            for row in rows[:limit]
+        ]
+
+    @staticmethod
+    def _community_source(db: Session, document_id: int) -> KnowledgeDocument | None:
+        if session_tenant_id(db) is None:
+            return None
+        source = db.scalar(
+            select(KnowledgeDocument)
+            .where(KnowledgeDocument.id == document_id)
+            .execution_options(include_all_tenants=True)
+        )
+        if source is None or not is_publicly_shareable_knowledge_doc(source):
+            return None
+        if document_visibility(source) != "community":
+            return None
+        return source
+
+    def adopt_document(
+        self, db: Session, source_id: int, *, fork: bool = False, subscribe: bool = True,
+    ) -> dict[str, Any]:
+        """Adoptar (o fork) una tesis de la comunidad al Cerebro personal.
+
+        Copia fragmentos al tenant propio (aislamiento RAG intacto, cita al
+        autor y version originales). Adoptar = tesis de tercero suscrita a
+        actualizaciones; fork = tesis propia editable con linaje declarado.
+        El original (fichero) sigue siendo del autor: no se copia storage.
+        Idempotente por grupo de versiones salvo fork.
+        """
+        tenant_id = session_tenant_id(db)
+        if tenant_id is None:
+            raise ValueError("Tenant context is required to adopt a thesis")
+        source = self._community_source(db, source_id)
+        if source is None:
+            raise ValueError("Community thesis not found")
+        if getattr(source, "tenant_id", None) == tenant_id:
+            raise ValueError("Esta tesis ya es tuya")
+        source_upload = upload_meta(source)
+        group = source_upload.get("version_group_id")
+        group = group if isinstance(group, int) else source.id
+        source_version = source_upload.get("version")
+        source_version = source_version if isinstance(source_version, int) else 1
+        if not fork:
+            existing_rows = db.scalars(
+                select(KnowledgeDocument).where(
+                    KnowledgeDocument.metadata_["subscription_group_id"].as_integer() == group,
+                    *tenant_filters(db, KnowledgeDocument),
+                )
+            ).all()
+            for existing in existing_rows:
+                if (existing.metadata_ or {}).get("adopted_from"):
+                    return {
+                        "status": "already_adopted",
+                        "knowledge_document_id": existing.id,
+                        "version": (existing.metadata_ or {}).get("adopted_from", {}).get("version"),
+                    }
+        chunks = db.scalars(
+            select(KnowledgeChunk)
+            .where(KnowledgeChunk.knowledge_document_id == source.id)
+            .order_by(KnowledgeChunk.chunk_index)
+            .execution_options(include_all_tenants=True)
+        ).all()
+        if not chunks:
+            raise ValueError("Community thesis has no text to adopt")
+        lineage = {
+            "document_id": source.id,
+            "version_group_id": group,
+            "version": source_version,
+            "author": source.author,
+            "title": source.title,
+        }
+        document = KnowledgeDocument(
+            collection_id=None,
+            title=source.title,
+            author=source.author,
+            document_type="own_thesis" if fork else "third_party_thesis",
+            source_url=source.source_url,
+            storage_uri=None,
+            publication_date=source.publication_date,
+            language=source.language,
+            status="ready",
+            checksum=None,
+            ticker=source.ticker,
+            metadata_={
+                "visibility": "tenant_private",
+                "filename": (source.metadata_ or {}).get("filename"),
+                "parser": (source.metadata_ or {}).get("parser"),
+                "upload": {
+                    "version": 1, "version_group_id": None,
+                    "supersedes_document_id": None,
+                    "superseded_by_document_id": None, "is_latest": True,
+                    "original_filename": None, "format": None,
+                },
+                ("forked_from" if fork else "adopted_from"): lineage,
+                "subscription": {
+                    "subscribed": bool(subscribe and not fork),
+                    "source_version_group_id": group,
+                    "adopted_version": source_version,
+                    "update_available": None,
+                },
+            },
+        )
+        db.add(document)
+        db.flush()
+        meta = dict(document.metadata_)
+        meta["upload"] = {**meta["upload"], "version_group_id": document.id}
+        meta["version_group_id"] = document.id
+        meta["subscription_group_id"] = group
+        document.metadata_ = meta
+        for chunk in chunks:
+            db.add(KnowledgeChunk(
+                knowledge_document_id=document.id,
+                chunk_index=chunk.chunk_index,
+                content=chunk.content,
+                page_number=chunk.page_number,
+                section_title=chunk.section_title,
+                token_count=chunk.token_count,
+                source_locator={
+                    "knowledge_document_id": document.id,
+                    "chunk_index": chunk.chunk_index,
+                    "page": chunk.page_number,
+                    "adopted_from_document_id": source.id,
+                    "adopted_version": source_version,
+                },
+                metadata_=dict(chunk.metadata_ or {}),
+            ))
+        db.commit()
+        db.refresh(document)
+        vector_index = {"status": "disabled", "chunks_indexed": 0}
+        if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") == "1":
+            from app.services.rag import RAGIndex
+
+            try:
+                vector_index = {"status": "attempted", **RAGIndex().ingest_knowledge_document(db, document)}
+            except Exception as exc:
+                logger.warning("adopted thesis vector index failed for %s: %s", document.id, exc)
+                vector_index = {"status": "failed", "chunks_indexed": 0}
+        return {
+            "status": "forked" if fork else "adopted",
+            "knowledge_document_id": document.id,
+            "chunks": len(chunks),
+            "version": source_version,
+            "subscribed": bool(subscribe and not fork),
+            "vector_index": vector_index,
+        }
+
+    @staticmethod
+    def subscription_status(db: Session, document: KnowledgeDocument) -> dict:
+        meta = document.metadata_ or {}
+        subscription = meta.get("subscription") if isinstance(meta.get("subscription"), dict) else None
+        if not subscription:
+            return {"subscribed": False, "update_available": None}
+        group = subscription.get("source_version_group_id")
+        adopted_version = subscription.get("adopted_version")
+        latest = None
+        if isinstance(group, int):
+            rows = db.scalars(
+                select(KnowledgeDocument)
+                .where(
+                    KnowledgeDocument.metadata_["version_group_id"].as_integer() == group,
+                )
+                .execution_options(include_all_tenants=True)
+            ).all()
+            public_rows = [
+                row for row in rows
+                if document_visibility(row) == "community"
+                and is_publicly_shareable_knowledge_doc(row)
+            ]
+            if public_rows:
+                latest = max(public_rows, key=lambda row: upload_meta(row).get("version") or 1)
+        latest_version = upload_meta(latest).get("version") if latest else None
+        update = None
+        if latest is not None and isinstance(latest_version, int) and isinstance(adopted_version, int) and latest_version > adopted_version:
+            update = {"document_id": latest.id, "version": latest_version}
+        return {
+            "subscribed": subscription.get("subscribed") is True,
+            "adopted_version": adopted_version,
+            "latest_version": latest_version,
+            "update_available": update,
+            "source_unavailable": latest is None,
+        }
+
+    def sync_subscription(self, db: Session, document: KnowledgeDocument) -> dict[str, Any]:
+        """Trae la ultima version suscrita a la copia adoptada (reemplaza
+        fragmentos y reindexa; la copia sigue privada en tu Cerebro)."""
+        status = self.subscription_status(db, document)
+        update = status.get("update_available")
+        if not update:
+            return {"status": "up_to_date", **status}
+        source = self._community_source(db, int(update["document_id"]))
+        if source is None:
+            return {"status": "source_unavailable", **status}
+        chunks = db.scalars(
+            select(KnowledgeChunk)
+            .where(KnowledgeChunk.knowledge_document_id == source.id)
+            .order_by(KnowledgeChunk.chunk_index)
+            .execution_options(include_all_tenants=True)
+        ).all()
+        db.execute(delete(KnowledgeChunk).where(KnowledgeChunk.knowledge_document_id == document.id))
+        for chunk in chunks:
+            db.add(KnowledgeChunk(
+                knowledge_document_id=document.id,
+                chunk_index=chunk.chunk_index,
+                content=chunk.content,
+                page_number=chunk.page_number,
+                section_title=chunk.section_title,
+                token_count=chunk.token_count,
+                source_locator={
+                    "knowledge_document_id": document.id,
+                    "chunk_index": chunk.chunk_index,
+                    "page": chunk.page_number,
+                    "adopted_from_document_id": source.id,
+                    "adopted_version": update["version"],
+                },
+                metadata_=dict(chunk.metadata_ or {}),
+            ))
+        meta = dict(document.metadata_ or {})
+        adopted = dict(meta.get("adopted_from") or {})
+        adopted.update({"document_id": source.id, "version": update["version"]})
+        meta["adopted_from"] = adopted
+        subscription = dict(meta.get("subscription") or {})
+        subscription.update({"adopted_version": update["version"], "update_available": None})
+        meta["subscription"] = subscription
+        document.metadata_ = meta
+        document.title = source.title
+        document.ticker = source.ticker
+        db.commit()
+        if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") == "1":
+            from app.services.rag import RAGIndex
+
+            tenant_id = session_tenant_id(db)
+            try:
+                if tenant_id is not None:
+                    RAGIndex().delete_knowledge_document_points(tenant_id, document.id)
+                RAGIndex().ingest_knowledge_document(db, document)
+            except Exception as exc:
+                logger.warning("subscription sync reindex failed for %s: %s", document.id, exc)
+        return {"status": "synced", "version": update["version"], "chunks": len(chunks)}
 
     @staticmethod
     def get_document(db: Session, document_id: int) -> dict | None:
