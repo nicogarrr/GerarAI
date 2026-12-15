@@ -1,0 +1,31 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { GroupedSearchResults } from '@/components/knowledge/GroupedSearchResults';
+import { createTranslator } from '@/lib/i18n/translate';
+import type { UniversalSearchResult } from '@/lib/research/universal-search';
+
+const result = (patch: Partial<UniversalSearchResult>): UniversalSearchResult => ({
+  entity_type: 'knowledge_chunk', entity_id: 103, document_id: 41,
+  title: 'Carta de prueba', text: 'Fragmento sintético', ticker: null, collection: null,
+  status: 'ready', source_type: 'fund_letter', source_tier: 'primary', source_trust: null,
+  as_of: null, citation: '', scores: { lexical: null, vector: null, rrf: null, reranker: null }, ...patch,
+});
+
+describe('Vista previa desde resultados de Biblioteca', () => {
+  it('abre el documento de Biblioteca por identidad y conserva la consulta sin inventar ancla de fragmento', () => {
+    render(<GroupedSearchResults results={[
+      result({}), result({ entity_id: 104 }),
+      result({ entity_type: 'document_chunk', title: 'Informe externo' }),
+      result({ entity_id: 105, document_id: undefined, title: 'Sin documento identificado' }),
+      result({ entity_id: 106, document_id: 42, title: 'Todavía no listo', status: 'draft' }),
+    ]} total={5} query="inversión & caja" locale="es" t={createTranslator('es')} />);
+    const [library, external, unidentified, notReady] = screen.getAllByRole('article');
+    expect(within(library).getByRole('link', { name: 'Carta de prueba' }).getAttribute('href'))
+      .toBe('/knowledge?document=41&q=inversi%C3%B3n%20%26%20caja#fragmentos');
+    expect(within(library).getByRole('link', { name: 'Buscar en todo' }).getAttribute('href'))
+      .toBe('/search?q=inversi%C3%B3n%20%26%20caja');
+    expect(within(external).queryByRole('link', { name: 'Informe externo' })).toBeNull();
+    expect(within(unidentified).queryByRole('link', { name: 'Sin documento identificado' })).toBeNull();
+    expect(within(notReady).queryByRole('link', { name: 'Todavía no listo' })).toBeNull();
+  });
+});

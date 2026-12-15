@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatNumber } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
+import { libraryDocumentHref } from '@/lib/knowledge/document-ticker';
 import {
   GROUPED_RESULTS_PREVIEW,
   groupSearchResultsByDocument,
@@ -11,6 +12,21 @@ import {
 } from '@/lib/knowledge/library-search';
 import type { UniversalSearchResult } from '@/lib/research/universal-search';
 import { entityTypeDisplay, sourceTierDisplay } from '@/lib/research/source-display';
+
+function GroupHeading({ group, query }: { group: SearchResultGroup; query: string }) {
+  const first = group.results[0];
+  const documentId = first?.document_id;
+  // This search result knows the parent document, but not the exact passage offset.
+  const href = first?.entity_type === 'knowledge_chunk' && first.status === 'ready' &&
+    typeof documentId === 'number' && Number.isSafeInteger(documentId) && documentId > 0
+    ? `${libraryDocumentHref(documentId)}&q=${encodeURIComponent(query)}#fragmentos`
+    : null;
+  return (
+    <h2 className="mt-3 break-words text-lg font-semibold text-gray-100">
+      {href ? <Link className="text-teal-300 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400" href={href} prefetch={false}>{group.title}</Link> : group.title}
+    </h2>
+  );
+}
 
 /**
  * Resultados de la búsqueda a texto completo, agrupados por documento:
@@ -56,7 +72,7 @@ export function GroupedSearchResults({
             {group.ticker ? <Badge variant="outline">{group.ticker}</Badge> : null}
             {group.collection ? <Badge variant="outline">{group.collection}</Badge> : null}
           </div>
-          <h2 className="mt-3 break-words text-lg font-semibold text-gray-100">{group.title}</h2>
+          <GroupHeading group={group} query={query} />
           <div className="mt-2 grid gap-3">
             {group.results.slice(0, preview).map((result) => (
               <div className="min-w-0" key={`${result.entity_type}-${result.entity_id}`}>
