@@ -449,7 +449,7 @@ def unadopt(db: Session, publication_id: int) -> dict[str, Any]:
     return {"adopted": False}
 
 
-def _actual_per(db: Session, ticker: str) -> tuple[float | None, dict[str, Any]]:
+def _actual_per(db: Session, ticker: str, tenant_id: int | None) -> tuple[float | None, dict[str, Any]]:
     company = db.scalar(select(Company).where(func.upper(Company.ticker) == ticker.upper()))
     if company is None:
         return None, {}
@@ -458,7 +458,9 @@ def _actual_per(db: Session, ticker: str) -> tuple[float | None, dict[str, Any]]
         .where(CalculatedMetric.company_id == company.id,
                CalculatedMetric.metric.in_(_PER_METRIC_NAMES),
                CalculatedMetric.status == "ok",
-               CalculatedMetric.value.is_not(None))
+               CalculatedMetric.value.is_not(None),
+               or_(CalculatedMetric.tenant_id == tenant_id,
+                   CalculatedMetric.tenant_id.is_(None)))
         .order_by(CalculatedMetric.updated_at.desc(), CalculatedMetric.id.desc())
         .execution_options(include_all_tenants=True)
     )
@@ -506,7 +508,7 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
         created += 1
 
     if pub.ticker:
-        actual_per, per_citation = _actual_per(db, pub.ticker)
+        actual_per, per_citation = _actual_per(db, pub.ticker, pub.tenant_id)
         if actual_per is not None:
             for chunk in chunks:
                 for claimed in extract_per_claims(chunk.content):
@@ -532,6 +534,11 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
                 .where(NewsEvent.company_id == company.id,
                        NewsEvent.date > since,
                        NewsEvent.source.not_in(_PRIVATE_NEWS_SOURCES),
+                       # La corrección es visible para lectores de otros
+                       # tenants: solo noticias del tenant del autor o
+                       # globales, nunca las privadas de quien chequea.
+                       or_(NewsEvent.tenant_id == pub.tenant_id,
+                           NewsEvent.tenant_id.is_(None)),
                        or_(NewsEvent.affected_thesis.is_(True),
                            NewsEvent.requires_update.is_(True),
                            NewsEvent.materiality_score >= 70))

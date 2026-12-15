@@ -129,3 +129,42 @@ def test_comentar_exige_nombre_publico(db):
     with pytest.raises(service.CommunityThesisError) as exc:
         service.create_comment(db, db.info["public_id"], "hola")
     assert exc.value.status == 422
+
+
+def test_ruta_notifications_no_queda_sombreada(db):
+    # GET /notifications debe declararse antes que GET /{publication_id}:
+    # si no, FastAPI casa «notifications» como id y responde 422 siempre.
+    from app.api.routes.community_theses import router
+
+    paths = [route.path for route in router.routes]
+    assert paths.index("/notifications") < paths.index("/{publication_id}")
+
+
+def test_correcciones_no_filtran_noticias_de_otro_tenant(db):
+    from datetime import UTC, datetime, timedelta
+
+    from app.models import Company, NewsEvent
+    from app.models.community_thesis import CommunityThesisPublication
+
+    pub = db.get(CommunityThesisPublication, db.info["public_id"])
+    pub.published_at = datetime.now(UTC) - timedelta(days=30)
+    company = Company(ticker="SAN", name="Banco Ejemplo", exchange="BME",
+                      currency="EUR", company_type="bank",
+                      valuation_model="dcf")
+    db.add(company)
+    db.flush()
+    when = datetime.now(UTC) - timedelta(days=1)
+    db.add_all([
+        NewsEvent(tenant_id=99, company_id=company.id, date=when,
+                  title="Noticia privada de otro tenant", source="Reuters",
+                  url="https://example.com/privada", materiality_score=90),
+        NewsEvent(tenant_id=1, company_id=company.id, date=when,
+                  title="Noticia del tenant del autor", source="Reuters",
+                  url="https://example.com/autor", materiality_score=90),
+    ])
+    db.commit()
+    as_user(db, 2, "reader", "marco")
+    data = service.check_corrections(db, pub.id)
+    titles = [c["citation"].get("news_title") for c in data["corrections"]]
+    assert "Noticia del tenant del autor" in titles
+    assert "Noticia privada de otro tenant" not in titles

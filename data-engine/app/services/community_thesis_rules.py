@@ -19,7 +19,8 @@ PER_TOLERANCE = 0.15  # 15 % de desviación antes de marcar el PER como erróneo
 
 _PER_RE = re.compile(
     r"\b(?:PER|P\s*/\s*E|price[- ]to[- ]earnings)\b[^0-9]{0,24}"
-    r"(\d+(?:[.,]\d+)?)\s*(?:x|veces)?",
+    # (?![0-9]) evita leer un año («PER en 2024») como múltiplo 202.
+    r"(\d{1,3}(?:[.,]\d{1,2})?)(?![0-9])\s*(?:x|veces)?",
     re.IGNORECASE,
 )
 
@@ -64,7 +65,7 @@ def extract_per_claims(text: str) -> list[float]:
             value = float(match.group(1).replace(",", "."))
         except ValueError:
             continue
-        if 0 < value < 10_000:
+        if 1 <= value <= 500:
             claims.append(value)
     return claims
 
