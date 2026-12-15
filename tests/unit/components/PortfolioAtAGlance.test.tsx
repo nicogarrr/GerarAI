@@ -145,4 +145,35 @@ describe('PortfolioAtAGlance: rendimiento sin porcentaje', () => {
         expect(screen.getByText('M(2000,EUR)')).toBeInTheDocument();
         expect(screen.queryByText(/noDataMissingCost/)).not.toBeInTheDocument();
     });
+
+    it('reconcilia posiciones + efectivo − deuda = patrimonio y alerta de concentración sobre el neto', async () => {
+        const leveraged = summary({
+            totalValue: 5743, equityValue: 9930, cash: -4187, cashAssets: 0, marginDebt: 4187,
+            holdings: [
+                { symbol: 'ASTS', quantity: 10, avgPrice: 100, cost: 1000, value: 6077, gain: 0, gainPercent: 0, nativeCurrency: 'EUR', baseCurrency: 'EUR', fxMissing: false, valueMissing: false, firstBuyDate: null, holdingDays: null, fiscalBucket: null },
+                { symbol: 'B', quantity: 5, avgPrice: 100, cost: 500, value: 3853, gain: 0, gainPercent: 0, nativeCurrency: 'EUR', baseCurrency: 'EUR', fxMissing: false, valueMissing: false, firstBuyDate: null, holdingDays: null, fiscalBucket: null },
+            ],
+        });
+        await act(async () => {
+            render(<PortfolioAtAGlance summary={leveraged} tearsheet={stream(tearsheet(30, 30))} />);
+        });
+        await act(async () => {});
+        const breakdown = screen.getByTestId('portfolio-net-worth-breakdown');
+        expect(breakdown).toHaveTextContent(/portfolio.summary.reconciliationWithDebt/);
+        expect(breakdown).toHaveTextContent(/M\(9930,EUR\).*M\(0,EUR\).*M\(4187,EUR\).*M\(5743,EUR\)/);
+        expect(screen.queryByTestId('portfolio-reconciliation-mismatch')).not.toBeInTheDocument();
+        const alert = screen.getByTestId('portfolio-concentration-alert');
+        expect(alert).toHaveTextContent(/portfolio.glance.concentrationAlert/);
+        expect(alert).toHaveTextContent(/ASTS/);
+        // 6077/5743 = 105,8 % del patrimonio neto, no solo el 61,2 % de posiciones.
+        expect(alert).toHaveTextContent(/P\(105\.8/);
+    });
+
+    it('declara la diferencia si posiciones + efectivo − deuda no reproduce el patrimonio', async () => {
+        await act(async () => {
+            render(<PortfolioAtAGlance summary={summary({ totalValue: 15000 })} tearsheet={stream(tearsheet(30, 30))} />);
+        });
+        await act(async () => {});
+        expect(screen.getByTestId('portfolio-reconciliation-mismatch')).toHaveTextContent(/portfolio.summary.reconciliationMismatch/);
+    });
 });

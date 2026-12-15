@@ -28,7 +28,7 @@ describe('PortfolioTearsheet TWRR frente a MWRR/XIRR', () => {
         expect(row.textContent).toContain('12,00');
     });
 
-    it('sin MWRR ni timing no hay cajas N/D: solo la celda TWRR con dato', () => {
+    it('sin MWRR ni timing no hay cajas N/D: celda TWRR y motivo honesto del XIRR', () => {
         const tearsheet = {
             ...base,
             performance: {
@@ -41,12 +41,30 @@ describe('PortfolioTearsheet TWRR frente a MWRR/XIRR', () => {
         const { getByTestId, queryByText } = render(<PortfolioTearsheet tearsheet={tearsheet} />);
         const row = getByTestId('tearsheet-performance');
         expect(row.textContent).toContain('TWRR');
-        expect(row.textContent).not.toContain('MWRR');
+        expect(row.textContent).toContain('MWRR/XIRR no calculable todavía');
+        expect(row.textContent).toContain('sin anualizar');
         expect(queryByText('N/D')).toBeNull();
     });
 
-    it('sin bloque performance no pinta la fila (cliente viejo)', () => {
-        const { queryByTestId } = render(<PortfolioTearsheet tearsheet={base} />);
-        expect(queryByTestId('tearsheet-performance')).toBeNull();
+    it('sin bloque performance declara TWRR/XIRR no calculables, no silencio', () => {
+        const { getByTestId } = render(<PortfolioTearsheet tearsheet={base} />);
+        expect(getByTestId('tearsheet-performance-missing').textContent).toContain('no calculable todavía');
+    });
+
+    it('XIRR calculable se pinta aunque el TWRR sea nulo, con su tramo fechado', () => {
+        const tearsheet = {
+            ...base,
+            performance: {
+                status: 'ok', reason: 'sin_tramo_continuo', start_date: '2025-01-01', end_date: '2026-01-01',
+                days: 365, base_currency: 'EUR', twrr_cumulative: null, twrr_annualized: null,
+                mwrr_xirr: 0.42, timing_effect: null, net_external_flow_base: 1000,
+                method: 'twrr_chain_vs_xirr_snapshot_flows_v1',
+            },
+        };
+        const { getByTestId } = render(<PortfolioTearsheet tearsheet={tearsheet} />);
+        const row = getByTestId('tearsheet-performance');
+        expect(row.textContent).toContain('42,00');
+        expect(row.textContent).toContain('TWRR (gestión) no calculable todavía');
+        expect(getByTestId('tearsheet-performance-period').textContent).toContain('365 días');
     });
 });

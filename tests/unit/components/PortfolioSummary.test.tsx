@@ -110,7 +110,7 @@ describe('PortfolioSummary', () => {
     it('pinta valor neto, coste, G/P y rendimiento en la divisa base con formato es-ES', () => {
         render(<PortfolioSummary summary={summary()} />);
         expect(cardValue('Valor total (neto)')).toHaveTextContent(money(1700));
-        expect(screen.getByText(/Patrimonio neto: RV/)).toHaveTextContent(`RV ${money(1200)} + caja ${money(500)}`);
+        expect(screen.getByText(/Posiciones/)).toHaveTextContent(`Posiciones ${money(1200)} + efectivo ${money(500)} = patrimonio ${money(1700)}`);
         expect(cardValue('Coste de las posiciones')).toHaveTextContent(money(1000));
         expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(money(200));
         const rendimiento = screen.getByText('Rendimiento').nextElementSibling as HTMLElement;
@@ -149,13 +149,13 @@ describe('PortfolioSummary', () => {
     it('cartera vacía sin caja: Valor total es hueco discreto, no 0,00 EUR ni N/D, y sin línea de patrimonio', () => {
         render(<PortfolioSummary summary={summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 })} />);
         expect(cardValue('Valor total (neto)')).toHaveTextContent(/^—$/);
-        expect(screen.queryByText(/Patrimonio neto: RV/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/= patrimonio/)).not.toBeInTheDocument();
     });
 
     it('sin posiciones pero con caja: el valor total (la caja) sigue siendo un dato', () => {
         render(<PortfolioSummary summary={summary({ holdings: [], totalValue: 500, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 500 })} />);
         expect(cardValue('Valor total (neto)').textContent).toMatch(/500,00\s€/);
-        expect(screen.getByText(/Patrimonio neto: RV/)).toBeInTheDocument();
+        expect(screen.getByText(/= patrimonio/)).toBeInTheDocument();
     });
 
     it('avisa de lo que los totales excluyen (FX ausente y valoración en suspensión)', () => {
@@ -219,7 +219,8 @@ describe('PortfolioSummary hideTotals (Resumen sin duplicados)', () => {
         // PortfolioAtAGlance: su tarjeta la repetía en la misma pantalla.
         expect(screen.queryByText('Ganancia/Pérdida')).not.toBeInTheDocument();
         expect(cardValue('Coste de las posiciones')).toHaveTextContent(money(1000));
-        expect(screen.getByTestId('portfolio-valued-at')).toBeInTheDocument();
+        // Fecha única: el as-of vive en PortfolioAtAGlance; aquí no se repite el instante de cálculo.
+        expect(screen.queryByTestId('portfolio-valued-at')).not.toBeInTheDocument();
         expect(screen.getByTestId('portfolio-scope')).toBeInTheDocument();
     });
 });
