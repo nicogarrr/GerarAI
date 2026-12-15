@@ -61,6 +61,18 @@ describe('contador por email (unidad)', () => {
         expect(signInEmailLimited('a@b.test', 1_000 + 15 * 60 * 1000 + 1)).toBe(false);
     });
 
+    it('los intentos rechazados no extienden el bloqueo ni se acumulan', () => {
+        // Antes cada rechazo se registraba: seguir golpeando mantenia a la
+        // victima bloqueada indefinidamente y el array crecia sin cota.
+        for (let i = 0; i < 10; i += 1) signInEmailLimited('a@b.test', 1_000);
+        for (let i = 0; i < 1_000; i += 1) {
+            expect(signInEmailLimited('a@b.test', 1_000 + 14 * 60 * 1000)).toBe(true);
+        }
+        // Pasada la ventana desde los intentos ADMITIDOS, entra aunque el
+        // ataque haya seguido hasta hace un minuto.
+        expect(signInEmailLimited('a@b.test', 1_000 + 15 * 60 * 1000 + 1)).toBe(false);
+    });
+
     it('un email no consume el cupo de otro', () => {
         for (let i = 0; i < 10; i += 1) signInEmailLimited('victima@b.test', 1_000 + i);
         expect(signInEmailLimited('otra@b.test', 2_000)).toBe(false);
