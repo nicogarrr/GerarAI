@@ -1,7 +1,9 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import InstallPromptBanner from '@/components/pwa/InstallPromptBanner';
+import InstallPromptBanner, { isInstallBannerSuppressedPath } from '@/components/pwa/InstallPromptBanner';
+import { requiresSession } from '@/lib/auth/session-gate';
+import { KNOWN_ROUTE_PATTERNS } from '@/lib/routing/known-routes';
 
 vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
 
@@ -179,7 +181,40 @@ describe('InstallPromptBanner', () => {
         spy.mockRestore();
     });
 
-    it.each(['/', '/sign-in', '/sign-up', '/help', '/metodologia', '/forgot-password'])(
+    it('sigue el contrato de acceso de todas las páginas sin meter el registro en el bundle', () => {
+        for (const pattern of KNOWN_ROUTE_PATTERNS) {
+            const path = pattern.replace(/\[[^\]]+\]/g, 'MSFT');
+            expect(isInstallBannerSuppressedPath(path), path).toBe(!requiresSession(path));
+        }
+    });
+
+    it('oculta una oferta pendiente al navegar a una ficha pública y la conserva al volver', () => {
+        const view = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(view.getByRole('region')).toBeInTheDocument();
+        pathname.value = '/empresa/MSFT';
+        view.rerender(<InstallPromptBanner />);
+        expect(view.queryByRole('region')).toBeNull();
+        pathname.value = '/research/MSFT';
+        view.rerender(<InstallPromptBanner />);
+        expect(view.getByRole('region')).toBeInTheDocument();
+    });
+
+    it('no recupera una oferta obsoleta si se instaló durante la visita pública', () => {
+        const view = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        pathname.value = '/developers';
+        view.rerender(<InstallPromptBanner />);
+        act(() => window.dispatchEvent(new Event('appinstalled')));
+        pathname.value = '/inicio';
+        view.rerender(<InstallPromptBanner />);
+        expect(view.queryByRole('region')).toBeNull();
+    });
+
+    it.each([
+        '/', '/sign-in', '/sign-up', '/help', '/metodologia', '/forgot-password',
+        '/en', '/demo', '/developers', '/ejemplo', '/empresa/MSFT', '/t/abc', '/l/abc',
+    ])(
         'en la ruta pública %s nunca sale, aunque el navegador declare la app instalable',
         (path) => {
             pathname.value = path;
