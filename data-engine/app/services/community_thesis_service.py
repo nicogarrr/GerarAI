@@ -48,7 +48,11 @@ from app.services.community_thesis_rules import (
     validate_community_ticker,
     validate_visibility_price,
 )
-from app.services.knowledge_library_service import KnowledgeLibraryService, normalize_knowledge_ticker
+from app.services.knowledge_library_service import (
+    KnowledgeLibraryService,
+    normalize_knowledge_ticker,
+    paid_theses_enabled,
+)
 
 _PER_METRIC_NAMES = ("pe_ratio", "per", "price_earnings", "price_to_earnings", "pe_ttm")
 _PRIVATE_NEWS_SOURCES = ("seed", "manual", "test", "dummy", "placeholder")
@@ -209,7 +213,8 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
     return data
 
 
-def _sync_document_visibility(db: Session, document_id: int, visibility: str) -> None:
+def _sync_document_visibility(db: Session, document_id: int, visibility: str,
+                              price_cents: int | None = None) -> None:
     """La visibilidad de la publicación manda también en Biblioteca.
 
     Sin esto, una tesis de pago (o privada) cuyo documento quedó
@@ -230,6 +235,15 @@ def _sync_document_visibility(db: Session, document_id: int, visibility: str) ->
         meta["visibility"] = "tenant_private"
         meta.pop("public", None)
         meta.pop("public_license", None)
+    # La monetización de Biblioteca sigue a la publicación: si pasa de
+    # pago a pública, el precio viejo no puede seguir cerrando la lectura
+    # compartida; si pasa a pago, el precio queda declarado también ahí.
+    meta["monetization"] = {
+        "price_cents": price_cents if visibility == "paid" else None,
+        "currency": "EUR",
+        "paid_flag_enabled": paid_theses_enabled(),
+        "status": "preparado_sin_cobro" if visibility == "paid" else "gratis",
+    }
     document.metadata_ = meta
 
 
@@ -459,7 +473,7 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
         existing.author_username = username or existing.author_username
         if vis != "private" and existing.published_at is None:
             existing.published_at = datetime.now(UTC)
-        _sync_document_visibility(db, document_id, vis)
+        _sync_document_visibility(db, document_id, vis, price)
         db.commit()
         db.refresh(existing)
         return _serialize(db, existing, tenant_id, user_id, full=True)
@@ -471,7 +485,7 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
         published_at=datetime.now(UTC) if vis != "private" else None,
     )
     db.add(pub)
-    _sync_document_visibility(db, document_id, vis)
+    _sync_document_visibility(db, document_id, vis, price)
     db.commit()
     db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
@@ -494,7 +508,7 @@ def update_visibility(db: Session, publication_id: int, *, visibility: str,
         pub.summary = summary.strip()[:2000]
     if vis != "private" and pub.published_at is None:
         pub.published_at = datetime.now(UTC)
-    _sync_document_visibility(db, pub.document_id, vis)
+    _sync_document_visibility(db, pub.document_id, vis, price)
     db.commit()
     db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
@@ -541,7 +555,7 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
         # La ventana de noticias que invalidan arranca en esta versión.
         if pub.visibility != "private":
             pub.published_at = datetime.now(UTC)
-        _sync_document_visibility(db, pub.document_id, pub.visibility)
+        _sync_document_visibility(db, pub.document_id, pub.visibility, pub.price_cents)
         # La versión anterior deja de compartirse: si era pública quedaba
         # community en Biblioteca y se leía gratis aunque la tesis pasara
         # luego a privada o de pago. Solo si ninguna otra publicación la usa.
