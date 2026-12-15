@@ -60,7 +60,7 @@ export function BrainSourceSearch({ draft, onBack }: { draft: string; onBack: ()
                     aria-invalid={invalid} aria-describedby={id + '-hint'} autoComplete="off"
                     onChange={event => { setQuery(event.target.value); setState('idle'); }}
                     onKeyDown={event => {
-                        if (isSubmitShortcut(event)) { event.preventDefault(); void search(); }
+                        if (isSubmitShortcut(event.nativeEvent)) { event.preventDefault(); void search(); }
                     }}
                 />
                 <p id={id + '-hint'} className={invalid ? 'text-bad' : 'text-slate-300'}>

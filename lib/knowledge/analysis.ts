@@ -82,7 +82,13 @@ export function analysisToText(a: LibraryAnalysis, l: AnalysisLabels = ES_LABELS
   ].join('\n');
 }
 
-/** Ctrl+Enter o Cmd+Enter envían; Enter solo no. */
-export function isSubmitShortcut(e: { key: string; ctrlKey: boolean; metaKey: boolean }): boolean {
-  return e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+export function isImeKey(event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean {
+  // WebKit puede entregar el Enter que confirma un candidato después de
+  // compositionend, aún con el código IME 229.
+  return event.isComposing || event.keyCode === 229;
+}
+
+/** Ctrl+Enter o Cmd+Enter envían fuera de una composición. */
+export function isSubmitShortcut(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'isComposing' | 'keyCode'>): boolean {
+  return e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !isImeKey(e);
 }

@@ -35,7 +35,7 @@ import { BrainSourceSearch } from './BrainSourceSearch';
 import { askKnowledgeResult, type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
 import { isDoctrineLibraryQuestion } from '@/lib/brain/doctrine-route';
 import { resolveProposedActions, isInternalHref, type PanelActionId, type ProposedActionItem } from '@/lib/brain/proposed-actions';
-import { isSubmitShortcut } from '@/lib/knowledge/analysis';
+import { isImeKey, isSubmitShortcut } from '@/lib/knowledge/analysis';
 import { libraryAnswerToText } from '@/lib/knowledge/library-text';
 
 /** Preguntas sugeridas en el idioma elegido (en español, las de BRAIN_SUGGESTED_QUESTIONS / SUGGESTED_QUESTIONS). */
@@ -982,7 +982,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         id="global-brain-input"
                         value={input}
                         onChange={e => setInput(e.target.value)}
-                        onKeyDown={e => { if (isSubmitShortcut(e)) { e.preventDefault(); void handleSend(); } }}
+                        onKeyDown={e => { if (isSubmitShortcut(e.nativeEvent)) { e.preventDefault(); void handleSend(); } }}
                         minLength={3} maxLength={1200} rows={2}
                         placeholder={t('brain.panel.libraryPlaceholder')}
                         className="min-h-11 min-w-0 flex-1 rounded border border-gray-700/80 bg-surface-2 p-2 text-base sm:text-sm"
@@ -991,7 +991,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         id="global-brain-input"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleSend(); } }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) { e.preventDefault(); void handleSend(); } }}
                         maxLength={2000}
                         placeholder={guideTicker.trim() ? t('brain.panel.tickerQuestion', { ticker: guideTicker.trim().toUpperCase() }) : t('brain.panel.placeholder')}
                         className="min-h-11 bg-slate-950 border-slate-700 focus-visible:ring-indigo-500"

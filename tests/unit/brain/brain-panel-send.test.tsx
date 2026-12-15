@@ -148,6 +148,24 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         expect(chatWithPortfolio.mock.calls[0][0]).toBe('¿Qué riesgos tiene mi cartera?');
     });
 
+    it.each([{ isComposing: true }, { keyCode: 229 }])('keeps a composing Enter local, then sends the committed text once (%j)', async native => {
+        const refresh = vi.fn().mockResolvedValue({ kind: 'known', status: { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed' } });
+        avail.current.refreshStatus = refresh;
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        const box = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.change(box, { target: { value: 'かぶ' } });
+        const enter = fireEvent.keyDown(box, { key: 'Enter', ...native });
+        expect(enter).toBe(true);
+        expect(refresh).not.toHaveBeenCalled();
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        expect(box).toHaveValue('かぶ');
+        fireEvent.change(box, { target: { value: '株価のリスク' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await waitFor(() => expect(chatWithPortfolio).toHaveBeenCalledOnce());
+        expect(chatWithPortfolio.mock.calls[0][0]).toBe('株価のリスク');
+    });
+
     it('pulsar Enter sin texto no envía nada', async () => {
         render(<GlobalBrain userId="u1" />);
         await openPanel();

@@ -49,10 +49,17 @@ describe('texto copiable del análisis', () => {
 
 describe('atajos y sugeridas', () => {
   it('Ctrl/Cmd+Enter envía; Enter solo o Ctrl+otra tecla no', () => {
-    assert.equal(isSubmitShortcut({ key: 'Enter', ctrlKey: true, metaKey: false }), true);
-    assert.equal(isSubmitShortcut({ key: 'Enter', ctrlKey: false, metaKey: true }), true);
-    assert.equal(isSubmitShortcut({ key: 'Enter', ctrlKey: false, metaKey: false }), false);
-    assert.equal(isSubmitShortcut({ key: 'a', ctrlKey: true, metaKey: false }), false);
+    const standard = { isComposing: false, keyCode: 13 };
+    assert.equal(isSubmitShortcut({ ...standard, key: 'Enter', ctrlKey: true, metaKey: false }), true);
+    assert.equal(isSubmitShortcut({ ...standard, key: 'Enter', ctrlKey: false, metaKey: true }), true);
+    assert.equal(isSubmitShortcut({ ...standard, key: 'Enter', ctrlKey: false, metaKey: false }), false);
+    assert.equal(isSubmitShortcut({ ...standard, key: 'a', ctrlKey: true, metaKey: false }), false);
+  });
+  it('los atajos no confirman envíos al elegir una sugerencia del teclado IME', () => {
+    for (const modifiers of [{ ctrlKey: true, metaKey: false }, { ctrlKey: false, metaKey: true }]) {
+      assert.equal(isSubmitShortcut({ ...modifiers, key: 'Enter', isComposing: true, keyCode: 13 }), false);
+      assert.equal(isSubmitShortcut({ ...modifiers, key: 'Enter', isComposing: false, keyCode: 229 }), false);
+    }
   });
   it('las preguntas sugeridas caben en el límite del backend (3 a 1200)', () => {
     for (const q of SUGGESTED_QUESTIONS) assert.ok(q.length >= 3 && q.length <= 1200);

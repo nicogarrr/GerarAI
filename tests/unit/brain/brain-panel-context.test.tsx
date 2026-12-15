@@ -150,6 +150,18 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         expect(writeText.mock.calls[0][0]).toContain('Si cambia el moat');
     });
 
+    it('does not send a Library question when Ctrl+Enter commits an IME candidate', async () => {
+        askKnowledge.mockResolvedValue({ answers: [], message: 'ok', status: 'ok' });
+        await openDoctrine('/knowledge', { scope: 'library' }, 'かぶのリスク');
+        const box = screen.getByLabelText('Pregunta al cerebro');
+        expect(fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true, isComposing: true })).toBe(true);
+        expect(askKnowledge).not.toHaveBeenCalled();
+        expect(box).toHaveValue('かぶのリスク');
+        fireEvent.change(box, { target: { value: '株のリスク' } });
+        fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+        await waitFor(() => expect(askKnowledge).toHaveBeenCalledOnce());
+    });
+
     it('Ctrl+Enter en el área de conocimiento envía la pregunta; Enter solo no', async () => {
         askKnowledge.mockResolvedValue({ answers: [], message: 'ok', status: 'ok' });
         await openDoctrine('/knowledge', { scope: 'library' }, 'Pregunta válida');
