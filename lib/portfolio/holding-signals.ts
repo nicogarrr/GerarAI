@@ -13,8 +13,20 @@ import { chartPriceUnit } from '../market/chart-price-units.ts';
 
 export type FairValueSource = 'tesis' | 'motor' | 'motor_orientativo';
 
+export type FairValuePlausibilityWarning = {
+    /** Mensaje del motor (message_es), tal cual; nunca se reconstruye. */
+    message: string;
+    ratioToPrice: number | null;
+    band: [number, number] | null;
+};
+
 export type HoldingFairValue = {
     warnings?: string[];
+    /** Banda de cordura del backend: la cifra cae fuera de 0,2x-5x el precio.
+     *  Antes se descartaba en el mapeo y Cartera/Inicio pintaban el valor
+     *  extremo (BN, BABA, ASTS) como una cifra más, sin el aviso que la
+     *  ficha sí servía (A22). */
+    plausibilityWarning?: FairValuePlausibilityWarning;
     value: number;
     source: FairValueSource;
     label: string;
@@ -65,6 +77,7 @@ export function mapFairValues(raw: unknown): Record<string, HoldingFairValue> {
         const source = SOURCES.find((s) => s === item.source);
         if (value === null || !(value > 0) || !Number.isFinite(value) || !source) continue;
         const warnings = fairValueWarnings(item.warnings);
+        const plausibilityWarning = mapPlausibilityWarning(item.plausibility_warning);
         out[ticker.toUpperCase()] = {
             value,
             source,
@@ -74,9 +87,28 @@ export function mapFairValues(raw: unknown): Record<string, HoldingFairValue> {
             publishable: item.publishable === true,
             ...(item.stale === true ? { stale: true } : {}),
             ...(warnings.length ? { warnings } : {}),
+            ...(plausibilityWarning ? { plausibilityWarning } : {}),
         };
     }
     return out;
+}
+
+/** Aviso de banda saneado: sin mensaje no hay aviso (nunca inventado);
+ *  ratio/banda solo si son números finitos y la banda es un par ordenado. */
+function mapPlausibilityWarning(raw: unknown): FairValuePlausibilityWarning | null {
+    if (!isRecord(raw)) return null;
+    const message = typeof raw.message_es === 'string' ? raw.message_es.trim()
+        : typeof raw.message === 'string' ? raw.message.trim() : '';
+    if (!message) return null;
+    const ratio = typeof raw.ratio_to_price === 'number' && Number.isFinite(raw.ratio_to_price) && raw.ratio_to_price > 0
+        ? raw.ratio_to_price : null;
+    const bandRaw = Array.isArray(raw.band) && raw.band.length === 2 ? raw.band : null;
+    const band: [number, number] | null = bandRaw
+        && typeof bandRaw[0] === 'number' && typeof bandRaw[1] === 'number'
+        && Number.isFinite(bandRaw[0]) && Number.isFinite(bandRaw[1])
+        && bandRaw[0] > 0 && bandRaw[1] > bandRaw[0]
+        ? [bandRaw[0], bandRaw[1]] : null;
+    return { message, ratioToPrice: ratio, band };
 }
 
 /** Respuesta de /api/watchlist/dca-signals → mapa por ticker; null si no es válida. */
@@ -115,6 +147,12 @@ export function dcaLevelText(level: HoldingDcaLevel | null | undefined, locale: 
  *  «Tesis publicada v3 (antigua)» → «Published thesis v3 (old)». En español, tal cual. */
 export function fairValueLabelText(label: string, locale: string = 'es'): string {
     if (locale !== 'en') return label;
+    // El sufijo de banda lo añade el backend a cualquier fuente (tesis o
+    // motor): se separa, se traduce el resto y se repone traducido.
+    const bandSuffix = ' · fuera de banda de plausibilidad';
+    if (label.endsWith(bandSuffix)) {
+        return `${fairValueLabelText(label.slice(0, -bandSuffix.length), locale)} · outside plausibility band`;
+    }
     const thesis = /^Tesis publicada v(\d+)( \(antigua\))?$/.exec(label);
     if (thesis) return `Published thesis v${thesis[1]}${thesis[2] ? ' (old)' : ''}`;
     // El motor rotula «Motor de valoración[( (orientativo))][ · valor esperado]» y puede
@@ -125,7 +163,8 @@ export function fairValueLabelText(label: string, locale: string = 'es'): string
         const tail = label
             .slice(engine[0].length)
             .replaceAll(' · con inputs estimados', ' · with estimated inputs')
-            .replaceAll(' · con avisos del modelo', ' · with model warnings');
+            .replaceAll(' · con avisos del modelo', ' · with model warnings')
+            .replaceAll(' · fuera de banda de plausibilidad', ' · outside plausibility band');
         return `Valuation engine${engine[1] ? ' (indicative)' : ''}${engine[2] ? ' · expected value' : ''}${tail}`;
     }
     const known: Record<string, string> = {
@@ -149,6 +188,10 @@ export function fairValueGapPercent(
     priceCurrency: string | null | undefined,
     fair: HoldingFairValue | null | undefined,
 ): number | null {
+    // Fuera de banda según el backend: la cifra se enseña etiquetada, pero
+    // su potencial no es señal aunque el precio de esta pantalla (otra
+    // fecha/divisa) caiga ya dentro de 0,2x-5x.
+    if (fair?.plausibilityWarning) return null;
     if (!fair || fair.publishable !== true || !(fair.value > 0) || !Number.isFinite(fair.value) || price == null || !(price > 0) || !Number.isFinite(price)) return null;
     // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Pasar a mayúsculas
     // igualaba 1.200 p con un valor justo de 15 £. El precio va a la unidad

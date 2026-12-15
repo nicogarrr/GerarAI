@@ -705,7 +705,9 @@
     "noFairValue": "No fair value",
     "vsPrice": "vs price",
     "signalsUnavailable": "Signals unavailable",
-    "signalsUnavailableTitle": "Could not load the DCA level and fair value. Reload the page to retry."
+    "signalsUnavailableTitle": "Could not load the DCA level and fair value. Reload the page to retry.",
+    "plausibilityWarning": "Outside the sanity band: {ratio}× the price (band {low}×–{high}×). Indicative figure, not a signal.",
+    "plausibilityWarningGeneric": "Outside the sanity band versus the price. Indicative figure, not a signal."
   },
   "scoresExtra": {
     "cumulativeReturn": "Cumulative return",
