@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/actions/export.actions', () => ({ exportJournal: vi.fn() }));
@@ -40,6 +40,30 @@ describe('ExportView (diario de decisiones)', () => {
         expect(pre?.textContent).toContain('fecha,decision');
         expect(pre?.textContent?.endsWith('…')).toBe(false);
         expect(mockSuccess).toHaveBeenCalledWith('Exportación completada: diario.csv');
+    });
+
+    it('la vista previa anterior desaparece al cambiar de año o formato', async () => {
+        const { container } = render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(container.querySelector('pre')).toBeInTheDocument());
+        await pickOption('Año', String(YEAR - 1));
+        expect(container.querySelector('pre')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(container.querySelector('pre')).toBeInTheDocument());
+        await pickOption('Formato', 'JSON (datos crudos)');
+        expect(container.querySelector('pre')).toBeNull();
+    });
+
+    it('una respuesta tardía descarga lo solicitado, pero no muestra su vista previa bajo otra selección', async () => {
+        let finish: (value: typeof SHORT) => void = () => { throw new Error('no hay exportación pendiente'); };
+        mockExport.mockImplementationOnce(() => new Promise<typeof SHORT>((resolve) => { finish = resolve; }));
+        const { container } = render(<ExportView />);
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await pickOption('Año', String(YEAR - 1));
+        await act(async () => finish(SHORT));
+        expect(mockExport).toHaveBeenCalledExactlyOnceWith(YEAR, 'csv');
+        expect(mockDownload).toHaveBeenCalledExactlyOnceWith(SHORT.filename, expect.any(Blob));
+        expect(container.querySelector('pre')).toBeNull();
     });
 
     it('vista previa de 2000+ caracteres: se marca el corte con elipsis', async () => {
