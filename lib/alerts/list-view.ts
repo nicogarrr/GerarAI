@@ -16,8 +16,12 @@ export type AlertListEntry =
  * tengan distinto id. El alta bloquea duplicados (409 del motor), pero pueden
  * quedar copias heredadas de antes del bloqueo.
  */
+export function normalizeSymbol(symbol: string): string {
+    return symbol.trim().toUpperCase();
+}
+
 export function alertIdentity(alert: Alert): string {
-    return [alert.symbol, alert.type, alert.ruleType ?? '', alert.condition.operator, String(alert.condition.value), alert.name ?? '', alert.targetDescription ?? ''].join('|');
+    return [normalizeSymbol(alert.symbol), alert.type, alert.ruleType ?? '', alert.condition.operator, String(alert.condition.value), alert.name ?? '', alert.targetDescription ?? ''].join('|');
 }
 
 /**
@@ -77,7 +81,7 @@ export function filterAlerts(
 ): Alert[] {
     const needle = query.trim().toUpperCase();
     return alerts.filter((alert) => {
-        if (needle && !alert.symbol.toUpperCase().includes(needle)) return false;
+        if (needle && !normalizeSymbol(alert.symbol).includes(needle)) return false;
         if (filter === 'all') return true;
         if (filter === 'fired') return isFiredAlert(alert);
         if (filter === 'never_fired') return !isFiredAlert(alert);
@@ -97,17 +101,19 @@ export function groupAlertEntries(alerts: Alert[]): AlertListEntry[] {
     const deduped = dedupeIdenticalAlerts(alerts);
     const bySymbol = new Map<string, DedupedAlert[]>();
     for (const item of deduped) {
-        const list = bySymbol.get(item.alert.symbol);
+        const symbol = normalizeSymbol(item.alert.symbol);
+        const list = bySymbol.get(symbol);
         if (list) list.push(item);
-        else bySymbol.set(item.alert.symbol, [item]);
+        else bySymbol.set(symbol, [item]);
     }
     const entries: AlertListEntry[] = [];
     const seen = new Set<string>();
     for (const item of deduped) {
-        if (seen.has(item.alert.symbol)) continue;
-        seen.add(item.alert.symbol);
-        const same = bySymbol.get(item.alert.symbol) ?? [item];
-        if (same.length >= 2) entries.push({ kind: 'group', key: `group:${item.alert.symbol}`, symbol: item.alert.symbol, alerts: same });
+        const symbol = normalizeSymbol(item.alert.symbol);
+        if (seen.has(symbol)) continue;
+        seen.add(symbol);
+        const same = bySymbol.get(symbol) ?? [item];
+        if (same.length >= 2) entries.push({ kind: 'group', key: `group:${symbol}`, symbol, alerts: same });
         else entries.push({ kind: 'single', key: item.alert._id, alert: item.alert, duplicates: item.duplicates });
     }
     return entries;
@@ -120,4 +126,23 @@ export function presentAlertTypes(alerts: Alert[]): Array<AlertType | 'thesis_in
     const kinds: Array<AlertType | 'thesis_invalidation'> = order.filter((type) => present.has(type));
     if (alerts.some((alert) => alert.ruleType === 'thesis_invalidation')) kinds.push('thesis_invalidation');
     return kinds;
+}
+
+/** Desglose legible de un grupo de reglas por tipo (con copias plegadas):
+ *  la cabecera dice «Precio por encima ×3 · Nueva noticia ×2» en vez de
+ *  obligar a abrir el grupo para saber qué contiene. */
+export function groupTypeCounts(
+    entry: Extract<AlertListEntry, { kind: 'group' }>,
+): Array<{ kind: AlertType | 'thesis_invalidation'; count: number }> {
+    const counts = new Map<AlertType | 'thesis_invalidation', number>();
+    for (const { alert, duplicates } of entry.alerts) {
+        const kind = alert.ruleType === 'thesis_invalidation' ? 'thesis_invalidation' : alert.type;
+        counts.set(kind, (counts.get(kind) ?? 0) + 1 + duplicates);
+    }
+    const order: Array<AlertType | 'thesis_invalidation'> = [
+        'price_above', 'price_below', 'price_change', 'news', 'earnings', 'thesis_invalidation',
+    ];
+    return order
+        .filter((kind) => counts.has(kind))
+        .map((kind) => ({ kind, count: counts.get(kind) ?? 0 }));
 }
