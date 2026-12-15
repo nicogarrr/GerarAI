@@ -278,6 +278,9 @@
     "noSelection": "Sin selección",
     "processing": "Procesando...",
     "appliedSummary": "Acciones seleccionadas con puntuación mínima de {score} ordenadas por {sort}",
+    "cutBelowLimit": "Pediste hasta {limit} y se muestran {shown}: solo esas superan los filtros aplicados (puntuación mínima {score}{sector}).",
+    "cutAtLimit": "Se muestran {shown} de hasta {limit} pedidas: el corte es la cantidad elegida y puede haber más que superen los filtros.",
+    "passedBeforeFilters": "El embudo dejó {count} aptas antes de aplicar puntuación y sector.",
     "sort": {
       "score": "puntuación general",
       "momentum": "momentum",
