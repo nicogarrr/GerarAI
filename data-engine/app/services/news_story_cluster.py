@@ -7,6 +7,9 @@ repetía la misma historia dos o tres veces.
 
 Criterio determinista, sin LLM: solo se agrupan eventos de la MISMA empresa
 (o ambos del carril macro) publicados dentro de una ventana de 48 h cuya
+identidad de empresa es el ticker sin sufijo de bolsa (BN y BN.TO son la
+misma empresa: con company_id la misma historia de Brookfield salía dos
+veces sin agrupar, auditoría 2026-12-15) y cuya
 firma de tokens del titular coincide con suficiente evidencia:
 
 - Jaccard >= 0.50 sobre tokens de contenido, o
@@ -211,6 +214,29 @@ def exact_key(text: str) -> str:
     )
 
 
+# Sufijos de bolsa: BN.TO y BN son la misma empresa a efectos de
+# historia (mismo criterio que alert_triage._company_key). La clase de
+# acción (BRK.B) no es sufijo de esta lista y no se toca.
+_EXCHANGE_SUFFIXES = frozenset({
+    "MC", "L", "DE", "PA", "AS", "MI", "SW", "VI", "BR", "LS", "IR",
+    "HE", "OL", "ST", "CO", "TO", "AX", "HK", "T", "KS", "SA", "MX",
+    "BA", "SN", "F", "BE", "MU", "SG", "DU", "HA", "PR", "WA", "AT",
+})
+
+
+def company_key(company: Company | None):
+    """Identidad de empresa para agrupar: ticker base, no fila Company."""
+    if company is None:
+        return None
+    ticker = (company.ticker or "").strip().upper().lstrip("$")
+    if ticker:
+        base, dot, suffix = ticker.rpartition(".")
+        if dot and base and suffix in _EXCHANGE_SUFFIXES:
+            ticker = base
+        return ticker
+    return company.id
+
+
 @dataclass
 class StoryGroup:
     """Una historia en portada: evento representante + cobertura absorbida."""
@@ -224,7 +250,7 @@ class StoryGroup:
     @property
     def key(self) -> tuple:
         lane = (self.event.metadata_ or {}).get("news_lane")
-        return (self.company.id if self.company else None, "macro" if lane == "macro" else "empresa")
+        return (company_key(self.company), "macro" if lane == "macro" else "empresa")
 
 
 def absorb(group: StoryGroup, event: NewsEvent) -> None:
@@ -392,13 +418,13 @@ def _wire_burst_key(event: NewsEvent, company: Company | None) -> tuple | None:
     collapsed = _normalized_source(source)
     if collapsed not in _WIRE_BURST_SOURCES:
         return None
-    return (company.id, collapsed, event.date.replace(second=0, microsecond=0))
+    return (company_key(company), collapsed, event.date.replace(second=0, microsecond=0))
 
 
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
     """Grupo del mismo emisor (o mismo carril) cuya firma declara la misma historia."""
     lane = (event.metadata_ or {}).get("news_lane")
-    key = (company.id if company else None, "macro" if lane == "macro" else "empresa")
+    key = (company_key(company), "macro" if lane == "macro" else "empresa")
     text_key = exact_key(original_headline(event))
     wire_key = _wire_burst_key(event, company)
     for group in groups:
@@ -475,7 +501,7 @@ class StoryClusterIndex:
 
     def find(self, event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
         lane = (event.metadata_ or {}).get("news_lane")
-        key = (company.id if company else None, "macro" if lane == "macro" else "empresa")
+        key = (company_key(company), "macro" if lane == "macro" else "empresa")
         text_key = exact_key(original_headline(event))
         wire_key = _wire_burst_key(event, company)
         candidates: set[int] = set()
