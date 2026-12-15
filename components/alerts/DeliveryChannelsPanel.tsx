@@ -13,7 +13,7 @@ import {
     setTelegramSubscription,
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
-import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
+import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { useT } from '@/lib/i18n/client';
@@ -42,6 +42,7 @@ export default function DeliveryChannelsPanel() {
     const [telegramBusy, setTelegramBusy] = useState(false);
     const [telegramSaveError, setTelegramSaveError] = useState<PushEventType | null>(null);
     const [telegramReading, setTelegramReading] = useState(false);
+    const [channelsData, setChannelsData] = useState<DeliveryChannelsData | null>(null);
 
     const loadTelegram = useCallback(async (fresh = false) => {
         // UNA GET compartida con correo y push (las tres lecturas en
@@ -53,6 +54,7 @@ export default function DeliveryChannelsPanel() {
                 throw new Error('telegram status unavailable');
             }
             setTelegram({ configured: data.telegramConfigured, subs: data.telegramSubs });
+            setChannelsData(data);
             return data;
         } catch {
             setTelegram(null);
@@ -77,7 +79,24 @@ export default function DeliveryChannelsPanel() {
     }
 
     const telegramChatId = privateChat(telegramSubs);
-    const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy;
+    // Un paso claro: qué falta exactamente en cada canal para poder activar.
+    // Sin ningún canal listo el preset se deshabilita con el motivo, en vez
+    // de dejar pulsar y responder un genérico «conecta un canal».
+    const blockers: string[] = [];
+    if (channelsData) {
+        const { pushStatus, emailStatus } = channelsData;
+        if (!pushStatus) blockers.push(ti('alerts.form.channelsUnavailable'));
+        else if (!pushStatus.enabled || !pushStatus.public_key) blockers.push(ti('alerts.push.serverOff'));
+        else if (pushStatus.devices <= 0) blockers.push(`${ti('alerts.form.channelPushNoDevices')}: ${ti('alerts.push.enable')}`);
+        if (!emailStatus) blockers.push(ti('alerts.form.channelsUnavailable'));
+        else if (!emailStatus.smtp) blockers.push(ti('alerts.email.serverOff'));
+        else if (!emailStatus.email) blockers.push(ti('alerts.email.noBinding'));
+        if (!telegramConfigured) blockers.push(ti('alerts.telegram.notConfigured'));
+        else if (!telegramChatId) blockers.push(ti('alerts.deliveryChannels.telegramNotLinked'));
+    }
+    const anyChannelReady = channelsData !== null && blockers.length < 3;
+    const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy
+        || (channelsData !== null && !anyChannelReady);
 
     async function toggleTelegram(eventType: PushEventType, enabled: boolean) {
         if (!telegramChatId || (enabled && !telegramConfigured)) return;
@@ -225,6 +244,10 @@ export default function DeliveryChannelsPanel() {
                         </Button>
                         {telegramLoadError && !presetBusy ? (
                             <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.presetNeedsChannels')}</p>
+                        ) : channelsData && !anyChannelReady && !presetBusy ? (
+                            <p role="status" className="text-sm text-gray-300" data-testid="channels-next-step">
+                                {ti('alerts.deliveryChannels.presetNextStep', { blockers: blockers.join(' · ') })}
+                            </p>
                         ) : null}
                     </div>
 

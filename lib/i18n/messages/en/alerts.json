@@ -346,7 +346,8 @@
     "telegramReading": "Reading status…",
     "telegramSaveNotRetried": "Reading again does not retry the failed save.",
     "statusError": "Load error",
-    "presetNeedsChannels": "The channels have to load first: Telegram couldn’t be read."
+    "presetNeedsChannels": "The channels have to load first: Telegram couldn’t be read.",
+    "presetNextStep": "One step to enable a channel: {blockers}"
   },
   "view": {
     "total": "{total} rules",

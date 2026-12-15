@@ -191,6 +191,11 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(triageTriggeredView([pending, verified])).toEqual({ visible: [verified], actionableCount: 1, hiddenCount: 1 });
     expect(triageTriggeredView([pending, verified], true).visible).toEqual([verified, pending]);
   });
+  it('crítica genérica de revisión sin titular tampoco encabeza', () => {
+    const generic = { ...alert(9, 'critical', 'NVDA', 'thesis_invalidation'), title: 'Revisión necesaria: cambio de tesis', sourceUrl: 'https://example.com/x' };
+    expect(displaySeverity(generic)).toBe('medium');
+    expect(countActionableTriggered([{ ...generic, status: 'open' }])).toBe(0);
+  });
   it('no degrada alertas que no son de noticia ni severidades bajas', () => {
     expect(displaySeverity(alert(2, 'critical', 'NVDA', 'price'))).toBe('critical');
     expect(displaySeverity(news({ severity: 'low' }))).toBe('low');
