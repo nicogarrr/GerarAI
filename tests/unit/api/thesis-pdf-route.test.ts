@@ -46,7 +46,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
         expect(response.status).toBe(200);
         expect(fetchMock).toHaveBeenCalledWith(
             'https://backend.example/api/thesis/PDFT/memo.md?draft=1&pdf=1',
-            { headers: { 'x-research-user': 'u1' }, cache: 'no-store' },
+            { headers: { 'x-research-user': 'u1' }, cache: 'no-store', signal: expect.any(AbortSignal) },
         );
         expect(buildMemoPdf).toHaveBeenCalledTimes(1);
         expect(buildMemoPdf).toHaveBeenCalledWith(fixture, { cover: true, toc: true, locale: 'es' });
@@ -91,4 +91,44 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
         );
         expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="thesis-pdft.pdf"');
     });
+    it('pins a labeled draft and renders only the version attested by the canonical memo', async () => {
+        const reply = vi.fn().mockResolvedValue(new Response(fixture, {
+            headers: { 'X-Thesis-Draft-Version': '1' },
+        }));
+        vi.stubGlobal('fetch', reply);
+        const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
+        const result = await GET(new NextRequest('http://localhost/api/thesis/pdft/pdf?draft=1&draft_version=1'), {
+            params: Promise.resolve({ ticker: 'pdft' }),
+        });
+        expect(result.status).toBe(200);
+        expect(reply.mock.calls[0][0]).toBe('https://backend.example/api/thesis/PDFT/memo.md?draft=1&pdf=1&draft_version=1');
+        expect(buildMemoPdf).toHaveBeenCalledOnce();
+        expect(result.headers.get('Content-Disposition')).toBe('attachment; filename="tesis-pdft-v1-borrador.pdf"');
+    });
+
+    it.each([null, '2'])('does not render a labeled draft without matching attestation (%s)', async attestation => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(fixture, {
+            headers: attestation === null ? {} : { 'X-Thesis-Draft-Version': attestation },
+        })));
+        const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
+        const result = await GET(new NextRequest('http://localhost/api/thesis/pdft/pdf?draft=1&draft_version=1'), {
+            params: Promise.resolve({ ticker: 'pdft' }),
+        });
+        expect(result.status).toBe(409);
+        expect(buildMemoPdf).not.toHaveBeenCalled();
+        expect(result.headers.has('Content-Disposition')).toBe(false);
+    });
+
+    it.each(['draft_version=1', 'draft=1&draft_version=0', 'draft=1&draft_version=2147483648', 'draft=1&draft_version=1&draft_version=2'])('rejects ambiguous or invalid draft pins before fetching (%s)', async query => {
+        const reply = vi.fn().mockResolvedValue(new Response(fixture));
+        vi.stubGlobal('fetch', reply);
+        const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
+        const result = await GET(new NextRequest(`http://localhost/api/thesis/pdft/pdf?${query}`), {
+            params: Promise.resolve({ ticker: 'pdft' }),
+        });
+        expect(result.status).toBe(400);
+        expect(reply).not.toHaveBeenCalled();
+        expect(buildMemoPdf).not.toHaveBeenCalled();
+    });
+
 });

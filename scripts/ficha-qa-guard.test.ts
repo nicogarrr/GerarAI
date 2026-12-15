@@ -51,10 +51,11 @@ describe('QA ficha: tesis en borrador sin callejon sin salida (4)', () => {
     it('el PDF de la ficha siempre se ofrece: publicada o borrador marcado', () => {
         const menu = readFileSync('components/research/ThesisExportMenu.tsx', 'utf8');
         assert.ok(menu.includes('hasPublished'), 'recibe hasPublished');
-        assert.ok(menu.includes('pdf?draft=1'), 'sin publicada baja el borrador');
+        assert.ok(menu.includes('pdf?draft=1&draft_version='), 'sin publicada baja el borrador anunciado');
         const pdfRoute = readFileSync('app/api/thesis/[ticker]/pdf/route.ts', 'utf8');
         assert.ok(pdfRoute.includes("'draft=1&pdf=1'"), 'el borrador lo compone el backend (lista blanca, sin veredicto ni cifras)');
-        assert.ok(pdfRoute.includes("searchParams.get('draft') === '1'"), 'el borrador solo con draft=1 explicito');
+        assert.ok(pdfRoute.includes("search.get('draft') === '1'"), 'el borrador solo con draft=1 explicito');
+        assert.ok(pdfRoute.includes('memo.draftVersion !== String(draftVersion)'), 'no convierte un memo sin constancia de la versión pedida');
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
         assert.ok(page.includes("hasPublished={data.historyDetail.history.some((entry) => entry.status === 'published')}"), 'la ficha lo alimenta');
     });

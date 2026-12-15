@@ -5,7 +5,7 @@ import { researchIdentityHeaders } from '@/lib/auth/research-identity';
 const BACKEND_URL = process.env.FMP_BACKEND_URL;
 
 export type MemoMarkdown =
-  | { ok: true; markdown: string; contentDisposition: string | null }
+  | { ok: true; markdown: string; contentDisposition: string | null; draftVersion: string | null }
   | { ok: false; response: NextResponse };
 
 /** Descarga firmada del memo Markdown canónico del backend (la identidad
@@ -15,7 +15,7 @@ export type MemoMarkdown =
  *  (published/draft) y su salida. */
 export async function fetchMemoMarkdown(args: {
   tickerRaw: string;
-  query: 'published=1' | 'draft=1' | 'published=1&pdf=1' | 'draft=1&pdf=1';
+  query: 'published=1' | 'draft=1' | 'published=1&pdf=1' | 'draft=1&pdf=1' | `draft=1&pdf=1&draft_version=${number}`;
   notFoundError: string;
   unavailableError: string;
 }): Promise<MemoMarkdown> {
@@ -50,7 +50,7 @@ export async function fetchMemoMarkdown(args: {
     };
   }
   try {
-    return { ok: true, markdown: await upstream.text(), contentDisposition: upstream.headers.get('content-disposition') };
+    return { ok: true, markdown: await upstream.text(), contentDisposition: upstream.headers.get('content-disposition'), draftVersion: upstream.headers.get('x-thesis-draft-version') };
   } catch {
     return { ok: false, response: NextResponse.json({ error: unavailableError }, { status: 502 }) };
   }

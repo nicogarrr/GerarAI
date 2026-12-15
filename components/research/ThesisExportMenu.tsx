@@ -43,7 +43,7 @@ export default function ThesisExportMenu({
 }) {
   const t = useT();
   const encoded = encodeURIComponent(ticker);
-  const hasDraft = latestDraftVersion !== null;
+  const hasDraft = latestDraftVersion !== null && Number.isInteger(latestDraftVersion) && latestDraftVersion > 0 && latestDraftVersion <= 2_147_483_647;
   const sharedNote = sharedPublishedVersion !== null && !hasPublished;
   // Sin versión no hay etiqueta que nombrar: el botón solo existe con
   // borrador (hasDraft) o publicada, y nunca se inventa una «v0».
@@ -61,7 +61,7 @@ export default function ThesisExportMenu({
     <a
       className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-700 px-4 py-2 text-sm font-medium text-teal-200 transition hover:bg-teal-950/40 sm:min-h-0"
       download
-      href={hasPublished ? `/api/thesis/${encoded}/pdf` : `/api/thesis/${encoded}/pdf?draft=1`}
+      href={hasPublished ? `/api/thesis/${encoded}/pdf` : `/api/thesis/${encoded}/pdf?draft=1&draft_version=${latestDraftVersion}`}
       title={hasPublished ? undefined : draftTitle}
     >
       <FileDown className="h-4 w-4" />

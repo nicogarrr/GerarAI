@@ -14,7 +14,7 @@ describe('Thesis export published and draft boundaries', () => {
     it('offers only the explicitly labeled draft PDF without published Markdown or reader', () => {
         render(<ThesisExportMenu ticker="A/B & C" hasPublished={false} latestDraftVersion={7} />);
         const link = screen.getByRole('link', { name: 'Descargar PDF (borrador v7)' });
-        expect(link).toHaveAttribute('href', '/api/thesis/A%2FB%20%26%20C/pdf?draft=1');
+        expect(link).toHaveAttribute('href', '/api/thesis/A%2FB%20%26%20C/pdf?draft=1&draft_version=7');
         expect(link).toHaveAttribute('download');
         expect(link).toHaveAttribute('title', 'PDF de la v7 en borrador, sin veredicto ni cifras.');
         expect(screen.getAllByRole('link')).toHaveLength(1);
@@ -50,7 +50,7 @@ describe('Thesis export published and draft boundaries', () => {
     it('con publicada ajena (v9) la versión propia sin publicar no se vende como "borrador" suelto', () => {
         render(<ThesisExportMenu ticker="GOOGL" hasPublished={false} latestDraftVersion={44} sharedPublishedVersion={9} />);
         const link = screen.getByRole('link', { name: 'Descargar PDF (tu v44, sin publicar)' });
-        expect(link).toHaveAttribute('href', '/api/thesis/GOOGL/pdf?draft=1');
+        expect(link).toHaveAttribute('href', '/api/thesis/GOOGL/pdf?draft=1&draft_version=44');
         expect(link).toHaveAttribute('title', expect.stringContaining('(v9) es de otro workspace'));
         expect(link).toHaveAttribute('title', expect.stringContaining('tu v44'));
     });
