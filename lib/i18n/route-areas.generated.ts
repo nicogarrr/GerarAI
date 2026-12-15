@@ -30,6 +30,8 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/deals": [...BASE_AREAS, "discover"],
   "/deals/[id]": [...BASE_AREAS, "discover"],
   "/discover": [...BASE_AREAS, "discover"],
+  "/ejemplo": [...BASE_AREAS, "landing"],
+  "/empresa/[ticker]": [...BASE_AREAS, "landing"],
   "/estado": [...BASE_AREAS, "help", "landing"],
   "/export": [...BASE_AREAS, "export"],
   "/forgot-password": [...BASE_AREAS, "landing"],
