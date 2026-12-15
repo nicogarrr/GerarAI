@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCheck, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,9 @@ import { useT } from '@/lib/i18n/client';
 
 /** Estados desde los que el backend rechaza publicar (409): no hay nada
  *  aprobable. Mismo criterio que NON_APPROVABLE_STATUSES del backend. */
+type Decision = 'approved' | 'rejected';
+type Confirmation = { decision: Decision; ticker: string; versionId: number };
+
 const NON_APPROVABLE = {
     insufficient_data: 'research.thesisApprove.reason.insufficientData',
     draft_failed_audit: 'research.thesisApprove.reason.failedAudit',
@@ -55,13 +58,48 @@ export default function ThesisApproveButton({
 }) {
     const router = useRouter();
     const t = useT();
-    const [pending, setPending] = useState<'approved' | 'rejected' | null>(null);
-    const [confirming, setConfirming] = useState<'approved' | 'rejected' | null>(null);
+    const [pending, setPending] = useState<Decision | null>(null);
+    const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+    const actionContext = useRef<symbol | null>(null);
+    const actionInFlight = useRef(false);
+    const groupRef = useRef<HTMLDivElement>(null);
+    const approveRef = useRef<HTMLButtonElement>(null);
+    const rejectRef = useRef<HTMLButtonElement>(null);
 
     const alreadyPublished = latestStatus === 'published';
     const notApprovableKey = latestStatus && Object.hasOwn(NON_APPROVABLE, latestStatus) ? NON_APPROVABLE[latestStatus as keyof typeof NON_APPROVABLE] : undefined;
     const notApprovableReason = notApprovableKey ? t(notApprovableKey) : undefined;
     const approveBlocked = disabled || thesisVersionId === null || alreadyPublished || notApprovableReason !== undefined;
+    const canReject = !disabled && thesisVersionId !== null;
+    const confirmationStillApplies = confirmation !== null && confirmation.ticker === ticker &&
+        confirmation.versionId === thesisVersionId && (confirmation.decision === 'approved' ? !approveBlocked : canReject);
+    const confirming = confirmationStillApplies ? confirmation.decision : null;
+    const decisionContextKey = JSON.stringify([
+        ticker, thesisVersionId, latestVersion, latestStatus, olderPublishedVersion, approveBlocked, canReject, riskNotes,
+    ]);
+    useLayoutEffect(() => {
+        actionContext.current = Symbol('thesis decision context');
+        return () => { actionContext.current = null; };
+    }, [decisionContextKey]);
+
+    const confirmationRef = useCallback((row: HTMLDivElement | null) => {
+        if (!row) return;
+        return () => {
+            const doc = row.ownerDocument;
+            if (!row.contains(doc.activeElement)) return;
+            // The ref detaches before this row is removed. Keep unrelated focus
+            // where it is and do not move focus if the entire panel unmounted.
+            queueMicrotask(() => {
+                const group = groupRef.current;
+                if (!group || row.isConnected || doc.activeElement !== doc.body) return;
+                const trigger = row.dataset.confirmation === 'approved' ? approveRef.current : rejectRef.current;
+                (trigger && !trigger.disabled ? trigger : group).focus({ preventScroll: true });
+            });
+        };
+    }, []);
+    // Discard a stale confirmation during render, so it cannot reappear even
+    // if the old version comes back via navigation or a later refresh.
+    if (confirmation && !confirmationStillApplies) setConfirmation(null);
     // Con la version ya publicada el estado lo dice el propio boton
     // («Publicada vX»): una leyenda al lado repetiria lo mismo.
     const blockNote = disabled
@@ -72,24 +110,23 @@ export default function ThesisApproveButton({
             ? t('research.thesisApprove.cannotPublish', { version: latestVersion ?? '?', reason: notApprovableReason })
             : null;
 
-    const decide = async (decision: 'approved' | 'rejected', confirmed = false) => {
-        // Publicar con valoración parcial o datos pendientes, y rechazar (que
-        // cambia el estado y retira de la Biblioteca), exigen confirmación.
-        if (!confirmed) {
-            if (decision === 'approved' && riskNotes.length > 0) {
-                setConfirming(decision);
-                return;
-            }
-            if (decision === 'rejected') {
-                setConfirming(decision);
-                return;
-            }
+    const decide = async (decision: Decision, confirmed = false) => {
+        if (thesisVersionId === null || actionInFlight.current || (decision === 'approved' ? approveBlocked : !canReject)) return;
+        // Only the initial click can open confirmation, for this exact target.
+        if (!confirmed && (decision === 'rejected' || riskNotes.length > 0)) {
+            setConfirmation({ decision, ticker, versionId: thesisVersionId });
+            return;
         }
-        setConfirming(null);
+        const contextAtSend = actionContext.current;
+        if (contextAtSend === null) return;
+        const stillCurrent = () => actionContext.current === contextAtSend;
+        actionInFlight.current = true;
+        setConfirmation(null);
         setPending(decision);
         try {
-            if (thesisVersionId === null) return;
             const result = await approveThesis(ticker, decision, thesisVersionId);
+            // These notices name only the version, so never show them in another view.
+            if (!stillCurrent()) return;
             if (result.decision === 'approved') {
                 const sync = result.knowledge_sync?.status;
                 if (sync === 'indexed') {
@@ -121,21 +158,29 @@ export default function ThesisApproveButton({
             // la actual antes de decidir.
             if (exc instanceof Error && exc.message.includes('is stale')) {
                 toast.warning(t('research.thesisApprove.staleVersion'));
-                preserveScrollPosition(() => router.refresh());
+                if (stillCurrent()) preserveScrollPosition(() => router.refresh());
+            } else if (stillCurrent()) {
+                showErrorToast(exc, { onRetry: () => {
+                    if (stillCurrent()) void decide(decision);
+                } });
             } else {
-                showErrorToast(exc, { onRetry: () => decide(decision, true) });
+                showErrorToast(exc);
             }
         } finally {
+            actionInFlight.current = false;
             setPending(null);
         }
     };
 
     return (
         <div
-            className="flex flex-wrap items-center gap-2"
+            ref={groupRef}
+            tabIndex={-1}
+            className="flex flex-wrap items-center gap-2 focus-visible:outline focus-visible:outline-teal-300"
             title={t('research.thesisApprove.manualTitle')}
         >
             <Button
+                ref={approveRef}
                 type="button"
                 size="sm"
                 // F288: sin versiones (disabled) el primario casi blanco al 50%
@@ -155,6 +200,7 @@ export default function ThesisApproveButton({
                       : t('research.thesisApprove.approve')}
             </Button>
             <Button
+                ref={rejectRef}
                 type="button"
                 size="sm"
                 variant="outline"
@@ -169,7 +215,7 @@ export default function ThesisApproveButton({
                 <span className="text-xs text-gray-500">{blockNote}</span>
             ) : null}
             {confirming === 'approved' ? (
-                <div role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
+                <div ref={confirmationRef} data-confirmation="approved" role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
                     <p className="font-medium">{t('research.thesisApprove.notFinal')}</p>
                     <ul className="mt-1 list-disc pl-5">
                         {riskNotes.map((note) => (
@@ -179,29 +225,29 @@ export default function ThesisApproveButton({
                     <p className="mt-2 text-xs text-gray-400/80">
                         {t('research.thesisApprove.publishEffect')}
                     </p>
-                    <div className="mt-2 flex gap-2">
-                        <Button type="button" size="sm" onClick={() => decide('approved', true)} disabled={pending !== null}>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        <Button type="button" size="sm" className="h-auto min-h-11 max-w-full whitespace-normal text-center" onClick={() => confirming === 'approved' && decide('approved', true)} disabled={pending !== null}>
                             {t('research.thesisApprove.publishAnyway')}
                         </Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(null)}>
+                        <Button type="button" size="sm" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal text-center" onClick={() => setConfirmation(null)}>
                             {t('research.thesisApprove.cancel')}
                         </Button>
                     </div>
                 </div>
             ) : null}
             {confirming === 'rejected' ? (
-                <div role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
+                <div ref={confirmationRef} data-confirmation="rejected" role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
                     <p className="font-medium">{t('research.thesisApprove.rejectEffect', { version: latestVersion ?? '?' })}</p>
                     {olderPublishedVersion !== null ? (
                         <p className="mt-1 text-xs text-gray-400/80">
                             {t('research.thesisApprove.olderStillPublished', { version: olderPublishedVersion })}
                         </p>
                     ) : null}
-                    <div className="mt-2 flex gap-2">
-                        <Button type="button" size="sm" onClick={() => decide('rejected', true)} disabled={pending !== null}>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        <Button type="button" size="sm" className="h-auto min-h-11 max-w-full whitespace-normal text-center" onClick={() => confirming === 'rejected' && decide('rejected', true)} disabled={pending !== null}>
                             {t('research.thesisApprove.rejectAnyway')}
                         </Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(null)}>
+                        <Button type="button" size="sm" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal text-center" onClick={() => setConfirmation(null)}>
                             {t('research.thesisApprove.cancel')}
                         </Button>
                     </div>
