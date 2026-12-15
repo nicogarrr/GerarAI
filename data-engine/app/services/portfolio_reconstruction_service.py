@@ -767,7 +767,7 @@ class PortfolioReconstructionService:
             "external_flows_base": Decimal("0"),
         }
         if through is None:
-            return {key: None for key in totals}
+            return dict.fromkeys(totals)
 
         def add(key: str, amount: Decimal, currency: str, day: date) -> None:
             current = totals[key]
