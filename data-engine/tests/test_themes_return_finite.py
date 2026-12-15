@@ -16,7 +16,7 @@ def candles(base, last):
 @pytest.mark.parametrize('base,last', [(1e-308, 1e308), (1, 1e307)])
 def test_computed_overflow_is_unknown(base, last):
     result = mt.symbol_returns(candles(base, last), SESSION)
-    assert result == {'last_date': SESSION, 'ytd': None, 'm1': None}
+    assert result == {'last_date': SESSION, 'ytd': None, 'm1': None, 'm1_base_date': None}
 
 
 def test_overflow_never_contributes_to_coverage_or_rank():

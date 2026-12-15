@@ -351,6 +351,11 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
   }
 
   const window1m = m1Window(data);
+  // Frescura real del cálculo: intradía puede ser una foto de hace casi una
+  // hora (TTL de caché) y stale la última versión; la hora lo declara.
+  const generatedAt = data.generated_at && !Number.isNaN(Date.parse(data.generated_at))
+    ? data.generated_at
+    : null;
   const sortedThemes = sortThemes(data.themes, order);
   const { items: themes, page, pages } = paginateThemes(sortedThemes, requestedPage);
 
@@ -360,6 +365,9 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
     {themes.length === 0 ? (
         <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
           <h2 className="font-semibold text-gray-100">{t('themes.page.noMarketData')}</h2>
+          <Link className="mt-2 inline-flex min-h-11 items-center font-medium text-teal-300 underline hover:text-teal-200" href={themePageHref(order, 1)}>
+            {t('themes.page.retry')}
+          </Link>
         </section>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -405,8 +413,11 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
             ? `${t(data.intraday ? 'themes.page.intraday' : 'themes.page.close', { date: fmt.formatMarketDate(data.as_of) })} · ${themeMethodText(data.method, t)}`
             : `${t('themes.page.noDate')} · ${themeMethodText(data.method, t)}`}
           {window1m
-            ? ` · ${t('themes.page.m1Window', { from: fmt.formatMarketDate(window1m.from), to: fmt.formatMarketDate(window1m.to) })}`
+            ? window1m.earliest < window1m.latest
+              ? ` · ${t('themes.page.m1WindowRange', { earliest: fmt.formatMarketDate(window1m.earliest), latest: fmt.formatMarketDate(window1m.latest), to: fmt.formatMarketDate(window1m.to) })}`
+              : ` · ${t('themes.page.m1Window', { from: fmt.formatMarketDate(window1m.from), to: fmt.formatMarketDate(window1m.to) })}`
             : ''}
+          {generatedAt ? ` · ${t('themes.page.generatedAt', { when: fmt.formatDateTime(generatedAt) })}` : ''}
           {data.status === 'parcial' ? t('themes.page.partial') : ''}
           {data.stale ? t('themes.page.stale') : ''}
         </p>

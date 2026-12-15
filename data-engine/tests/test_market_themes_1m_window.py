@@ -65,7 +65,11 @@ def test_payload_declara_la_ventana_1m_con_fechas():
     candles = {t: _daily(SESSION, 120.0, date(2026, 9, 11)) for t in ("A", "B", "C")}
     out = mt.compute_themes(candles, [{"id": "t", "name": "T", "tickers": ["A", "B", "C"]}])
     assert out["as_of"] == "2026-10-12"
-    assert out["m1_from"] == "2026-09-12" and out["m1_to"] == "2026-10-12"
+    # La fecha declarada es la del cierre base real (viernes 11), no la
+    # objetivo del calendario (sabado 12, sin cierre): pintar el sabado
+    # como inicio de la ventana fechaba mal el 1M.
+    assert out["m1_from"] == "2026-09-11" and out["m1_to"] == "2026-10-12"
+    assert out["m1_from_earliest"] == out["m1_from_latest"] == "2026-09-11"
     assert out["themes"][0]["m1"] == {"pct": 20.0, "n": 3}
     assert out["status"] == "ok"
 
@@ -95,6 +99,7 @@ def test_actualizacion_parcial_no_mezcla_sesiones():
     )
     assert out["as_of"] == "2026-10-09"
     assert out["m1_to"] == "2026-10-09" and out["m1_from"] == "2026-09-09"
+    assert out["m1_from_earliest"] == out["m1_from_latest"] == "2026-09-09"
     theme = out["themes"][0]
     assert theme["m1"]["n"] == 6  # nadie queda fuera por la mezcla
     # Media de tres 0 % (cierre del viernes de A/B/C) y tres +20 % (D/E/F).
@@ -111,8 +116,30 @@ def test_sin_1m_publicable_el_estado_es_parcial_no_ok():
     assert out["themes"][0]["m1"] == {"pct": None, "n": 0}
     assert out["themes"][0]["rank_1m"] is None
     assert out["status"] == "parcial"
+    # Sin base 1M en ningun valor no se declara ventana: antes el pie
+    # pintaba fechas 1M aunque la vista 1M estuviera vacia.
+    assert out["m1_from"] is None and out["m1_to"] is None
+    assert out["m1_from_earliest"] is None and out["m1_from_latest"] is None
 
 
 def test_sin_datos_no_declara_ventana():
     out = mt.compute_themes({}, [{"id": "t", "name": "T", "tickers": ["A"]}])
     assert out["m1_from"] is None and out["m1_to"] is None and out["as_of"] is None
+
+
+def test_bases_1m_distintas_por_festivo_declaran_rango_y_moda():
+    # Dos valores con base el viernes 11 y uno con base el jueves 10 (festivo
+    # el viernes en su mercado): la fecha declarada es la mas frecuente y el
+    # rango earliest/latest deja ver el desplazamiento.
+    candles = {
+        "A": _daily(SESSION, 120.0, date(2026, 9, 11)),
+        "B": _daily(SESSION, 120.0, date(2026, 9, 11)),
+        "C": _daily(SESSION, 120.0, date(2026, 9, 10)),
+    }
+    out = mt.compute_themes(candles, [{"id": "t", "name": "T", "tickers": ["A", "B", "C"]}])
+    assert out["m1_from"] == "2026-09-11"
+    assert out["m1_from_earliest"] == "2026-09-10"
+    assert out["m1_from_latest"] == "2026-09-11"
+    assert out["m1_to"] == "2026-10-12"
+    r = mt.symbol_returns(candles["C"], SESSION)
+    assert r["m1_base_date"] == date(2026, 9, 10)
