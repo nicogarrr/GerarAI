@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isCashInRange, isStorableCash } from '@/lib/portfolio/cash-amount';
+import { isCashInRange, isStorableCash, isValidCashDate } from '@/lib/portfolio/cash-amount';
 
 describe('cash-amount', () => {
     it.each(['1234567890.12', '99999999.99', '123456789012.34', '999999999999.99', '9999999999999999.99', '-500.5', '0.01', '10'])(
@@ -31,5 +31,16 @@ describe('cash-amount', () => {
     it('el total al sumar solo se juzga por rango', () => {
         expect(isCashInRange(0.1 + 0.2)).toBe(true);
         expect(isCashInRange(9000000000000000 + 2000000000000000)).toBe(false);
+    });
+});
+
+describe('isValidCashDate: fecha del saldo no futura (backend 422)', () => {
+    it('hoy y pasado valen; mañana, fechas imposibles y formatos raros no', () => {
+        expect(isValidCashDate('2026-12-15', '2026-12-15')).toBe(true);
+        expect(isValidCashDate('2026-11-30', '2026-12-15')).toBe(true);
+        expect(isValidCashDate('2026-12-16', '2026-12-15')).toBe(false);
+        expect(isValidCashDate('2026-02-30', '2026-12-15')).toBe(false);
+        expect(isValidCashDate('', '2026-12-15')).toBe(false);
+        expect(isValidCashDate('15/12/2026', '2026-12-15')).toBe(false);
     });
 });
