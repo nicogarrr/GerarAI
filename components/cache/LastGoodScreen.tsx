@@ -95,6 +95,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         if (!screen || !cache || !userId) return null;
         const value = cache.read(lastGoodKey(screen, route), userId);
         return isLastGoodSnapshot(value) && value.screen === screen && value.route === route
+            && Date.parse(value.savedAt) + LAST_GOOD_TTL_MS > Date.now()
             ? value
             : null;
     }, [cache, route, screen, userId]);
@@ -121,7 +122,8 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         });
         if (!shouldSaveSnapshot(state)) return;
         const html = sanitizeSnapshotHtml(node.innerHTML, document);
-        if (!html || html.length > MAX_LAST_GOOD_HTML_CHARS || html === lastCapturedHtml.current) return;
+        if (!html || html.length > MAX_LAST_GOOD_HTML_CHARS) return;
+        if (html === lastCapturedHtml.current && readSnapshot()) return;
         const snapshot: LastGoodSnapshot = {
             v: 1,
             screen,
@@ -149,7 +151,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
                 cache.remove(oldest[0] as `last-good:${string}`, userId);
             }
         }
-    }, [cache, isScreener, route, routeEvidence, screen, search, userId]);
+    }, [cache, isScreener, readSnapshot, route, routeEvidence, screen, search, userId]);
 
     const evaluate = useCallback(() => {
         const node = liveRef.current;
@@ -174,7 +176,11 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         }
         if (shouldServeSnapshot(state, timedOutRef.current)) {
             const snapshot = readSnapshot();
-            if (snapshot) setServing((previous) => (previous?.route === snapshot.route && previous.savedAt === snapshot.savedAt ? previous : snapshot));
+            setServing((previous) =>
+                snapshot && previous?.route === snapshot.route && previous.savedAt === snapshot.savedAt
+                    ? previous
+                    : snapshot,
+            );
         } else if (state === 'good' || state === 'partial') {
             setServing(null);
             setRetryState('idle');
@@ -264,6 +270,31 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             }
         }, LAST_GOOD_TIMEOUT_MS);
     }, [router]);
+
+    // El vencimiento corre aunque el motor no vuelva a mutar el DOM. Al
+    // reanudar la pestaña, comprueba el plazo absoluto por si el timer se pausó.
+    useEffect(() => {
+        if (!serving) return;
+        const expiresAt = Date.parse(serving.savedAt) + LAST_GOOD_TTL_MS;
+        let timer: ReturnType<typeof setTimeout>;
+        const checkExpiry = () => {
+            clearTimeout(timer);
+            const remaining = expiresAt - Date.now();
+            if (remaining <= 0) {
+                setServing((current) => (current === serving ? null : current));
+            } else {
+                timer = setTimeout(checkExpiry, remaining);
+            }
+        };
+        timer = setTimeout(checkExpiry, Math.max(0, expiresAt - Date.now()));
+        window.addEventListener('pageshow', checkExpiry);
+        document.addEventListener('visibilitychange', checkExpiry);
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('pageshow', checkExpiry);
+            document.removeEventListener('visibilitychange', checkExpiry);
+        };
+    }, [serving]);
 
     const servingHtml = useMemo(
         () => (serving ? sanitizeSnapshotHtml(serving.html, document) : ''),

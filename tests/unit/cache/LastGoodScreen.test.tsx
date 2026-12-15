@@ -22,6 +22,7 @@ vi.mock('@/lib/cache/last-good', async (importOriginal) => {
 
 import { PrivateViewCacheScope } from '@/components/PrivateViewCacheScope';
 import { LastGoodScreen } from '@/components/cache/LastGoodScreen';
+import { LAST_GOOD_TTL_MS } from '@/lib/cache/last-good';
 
 const GOOD_TEXT =
     'Screener con empresas, precios, valoración y filtros aplicados en pantalla. '.repeat(4);
@@ -196,6 +197,73 @@ describe('LastGoodScreen', () => {
         window.history.replaceState(null, '', '/propicks?tab=dca');
         const { container } = render(tree(<main><p>Filas DCA</p></main>));
         expect(container.querySelector('[data-last-good-screen]')).toBeNull();
+    });
+
+    it('retira una copia visible al vencer, aunque no cambie el DOM del motor', async () => {
+        vi.useFakeTimers();
+        try {
+            const rows = <main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>;
+            const offline = <main data-backend-offline><p>Motor no disponible</p></main>;
+            const advance = async (ms: number) => {
+                await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+            };
+            const { rerender } = render(tree(rows));
+            await advance(1_600);
+            rerender(tree(offline));
+            await advance(400);
+            const snapshot = screen.getByTestId('last-good-snapshot');
+            const timestamp = /fecha\(([^)]+)\)/.exec(snapshot.textContent ?? '')?.[1];
+            expect(timestamp).toBeDefined();
+            await advance(Date.parse(timestamp!) + LAST_GOOD_TTL_MS - Date.now() - 1);
+            expect(snapshot).toBeVisible();
+            await advance(1);
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+            expect(screen.getByText('Motor no disponible')).toBeVisible();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('al reanudar la pestaña comprueba el reloj aunque no haya corrido el temporizador', async () => {
+        vi.useFakeTimers();
+        try {
+            const { rerender } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
+            await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+            rerender(tree(<main data-backend-offline><p>Motor no disponible</p></main>));
+            await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+            expect(screen.getByTestId('last-good-snapshot')).toBeVisible();
+            vi.setSystemTime(Date.now() + LAST_GOOD_TTL_MS);
+            fireEvent(window, new Event('pageshow'));
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('vuelve a guardar las mismas filas si regresan en vivo después de caducar', async () => {
+        vi.useFakeTimers();
+        try {
+            const rows = <main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>;
+            const offline = <main data-backend-offline><p>Motor no disponible</p></main>;
+            const advance = async (ms: number) => {
+                await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+            };
+            const { rerender } = render(tree(rows));
+            await advance(1_600);
+            rerender(tree(offline));
+            await advance(400);
+            const original = screen.getByTestId('last-good-snapshot').textContent;
+            await advance(LAST_GOOD_TTL_MS);
+            rerender(tree(rows));
+            await advance(1_600);
+            expect(screen.getByText(GOOD_TEXT.trim())).toBeVisible();
+            rerender(tree(offline));
+            await advance(400);
+            expect(screen.getByTestId('last-good-snapshot')).not.toHaveTextContent(original!);
+            expect(screen.getByTestId('last-good-snapshot')).toHaveTextContent(GOOD_TEXT.trim());
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('ruta excluida se pinta tal cual, sin envoltorio ni captura', () => {
