@@ -57,6 +57,15 @@ export type CommunityThesisActionResult =
 
 const BASE = '/api/community-theses';
 
+// Igual que los IDs de foro: las columnas PostgreSQL son enteros de 32 bits.
+// La anotación number no es una validación de las entradas de Server Action.
+function pathId(id: number, entity: 'tesis' | 'comentario'): number {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2_147_483_647) {
+    throw new AppError(`El identificador de ${entity === 'tesis' ? 'la tesis' : 'comentario'} no es válido.`, 'INPUT', 422);
+  }
+  return id;
+}
+
 export async function getCommunityTheses(query?: string): Promise<CommunityThesis[] | null> {
   try {
     const suffix = query?.trim() ? `?q=${encodeURIComponent(query.trim().slice(0, 120))}` : '';
@@ -72,7 +81,7 @@ export async function getCommunityThesisDetail(
 ): Promise<CommunityThesisDetail | null> {
   try {
     return await researchRequest<CommunityThesisDetail>(
-      `${BASE}/${encodeURIComponent(String(id))}`, { timeoutMs: 15_000 },
+      `${BASE}/${pathId(id, 'tesis')}`, { timeoutMs: 15_000 },
     );
   } catch {
     return null;
@@ -146,7 +155,7 @@ export async function uploadCommunityThesisVersion(
     );
     if (!fileCheck.ok) throw new AppError(fileCheck.error, 'INPUT', 422);
     await researchRequest(
-      `${BASE}/${encodeURIComponent(String(id))}/version`,
+      `${BASE}/${pathId(id, 'tesis')}/version`,
       { method: 'POST', body: formData, timeoutMs: 50_000 },
     );
     return undefined;
@@ -154,7 +163,7 @@ export async function uploadCommunityThesisVersion(
 }
 
 const post = (id: number, suffix: string) => () =>
-  researchRequest(`${BASE}/${encodeURIComponent(String(id))}${suffix}`, { method: 'POST' });
+  researchRequest(`${BASE}/${pathId(id, 'tesis')}${suffix}`, { method: 'POST' });
 
 export async function adoptCommunityThesis(id: number): Promise<CommunityThesisActionResult> {
   return run(async () => { await post(id, '/adopt')(); return undefined; });
@@ -166,7 +175,7 @@ export async function syncCommunityThesis(id: number): Promise<CommunityThesisAc
 
 export async function unadoptCommunityThesis(id: number): Promise<CommunityThesisActionResult> {
   return run(async () => {
-    await researchRequest(`${BASE}/${encodeURIComponent(String(id))}/adopt`, { method: 'DELETE' });
+    await researchRequest(`${BASE}/${pathId(id, 'tesis')}/adopt`, { method: 'DELETE' });
     return undefined;
   });
 }
@@ -176,7 +185,7 @@ export async function checkCommunityThesisCorrections(
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
     const data = await researchRequest<{ corrections_created?: number; corrections_count?: number }>(
-      `${BASE}/${encodeURIComponent(String(id))}/corrections/check`, { method: 'POST' },
+      `${BASE}/${pathId(id, 'tesis')}/corrections/check`, { method: 'POST' },
     );
     const created = data?.corrections_created ?? 0;
     return created > 0
@@ -190,7 +199,7 @@ export async function checkoutCommunityThesis(
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
     const data = await researchRequest<{ message?: string; charged?: boolean }>(
-      `${BASE}/${encodeURIComponent(String(id))}/checkout`, { method: 'POST' },
+      `${BASE}/${pathId(id, 'tesis')}/checkout`, { method: 'POST' },
     );
     return data?.message ?? 'Pago preparado: todavía no se cobra nada.';
   });
@@ -212,7 +221,7 @@ export async function updateCommunityThesisVisibility(
         && String(formData.get('share_confirm') ?? '') !== '1') {
       throw new AppError('Confirma que quieres compartirla con la comunidad.', 'INPUT', 422);
     }
-    await researchRequest(`${BASE}/${encodeURIComponent(String(id))}/visibility`, {
+    await researchRequest(`${BASE}/${pathId(id, 'tesis')}/visibility`, {
       method: 'PATCH',
       body: jsonBody({
         visibility: visibility.value.visibility,
@@ -240,7 +249,7 @@ export async function getCommunityThesisComments(
 ): Promise<CommunityThesisComment[]> {
   try {
     const data = await researchRequest<{ items?: CommunityThesisComment[] }>(
-      `${BASE}/${encodeURIComponent(String(id))}/comments`, { timeoutMs: 8_000 },
+      `${BASE}/${pathId(id, 'tesis')}/comments`, { timeoutMs: 8_000 },
     );
     return Array.isArray(data?.items) ? data.items : [];
   } catch {
@@ -255,7 +264,7 @@ export async function commentCommunityThesis(
   return run(async () => {
     const body = String(formData.get('body') ?? '').trim();
     if (!body) throw new AppError('Escribe un comentario.', 'INPUT', 422);
-    await researchRequest(`${BASE}/${encodeURIComponent(String(id))}/comments`, {
+    await researchRequest(`${BASE}/${pathId(id, 'tesis')}/comments`, {
       method: 'POST',
       body: jsonBody({ body }),
     });
@@ -269,7 +278,7 @@ export async function deleteCommunityThesisComment(
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
     await researchRequest(
-      `${BASE}/${encodeURIComponent(String(id))}/comments/${encodeURIComponent(String(commentId))}`,
+      `${BASE}/${pathId(id, 'tesis')}/comments/${pathId(commentId, 'comentario')}`,
       { method: 'DELETE' },
     );
     return undefined;
