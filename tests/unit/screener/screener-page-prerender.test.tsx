@@ -343,25 +343,18 @@ describe('/screener: prerender y cobertura de ramas', () => {
     expect(html).toContain('market-regime-stub');
   });
 
-  it('CTA al screener completo (es): copy neutral, sin cifras fijas ni promesas no verificadas', async () => {
+  it.each([
+    { locale: 'es', title: 'Motor de análisis', cta: 'Abrir screeners', coverage: 'Resultados del filtro: 0 · Cobertura: N/D', unsupported: ['35 grandes valores', '2.138', 'filtros guardados y avisos', 'evalúa todo el mercado'] },
+    { locale: 'en', title: 'Analysis engine', cta: 'Open screeners', coverage: 'Filter results: 0 · Coverage: N/A', unsupported: ['35 US large caps', '2,138', 'saved filters and alerts', 'evaluates the whole market'] },
+  ])('enlaza al motor y no promete cobertura sin verificar ($locale)', async ({ locale, title, cta, coverage, unsupported }) => {
+    mocks.locale = locale;
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
-    const html = await renderHtml();
-    expect(html).toContain('Vista rápida: solo grandes valores. El screener completo evalúa todo el mercado.');
-    expect(html).toContain('href="/screener?tab=filtros"');
-    // Sin cifras sin fuente ni «filtros guardados y avisos» (no verificados).
-    expect(html).not.toContain('35 grandes valores');
-    expect(html).not.toContain('2.138');
-    expect(html).not.toContain('filtros guardados y avisos');
-  });
-
-  it('CTA al screener completo (en): neutral copy, no fixed figures or unverified claims', async () => {
-    mocks.locale = 'en';
-    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
-    const html = await renderHtml();
-    expect(html).toContain('Quick view: large caps only. The full screener evaluates the whole market.');
-    expect(html).toContain('href="/screener?tab=filtros"');
-    expect(html).not.toContain('35 US large caps');
-    expect(html).not.toContain('2,138');
-    expect(html).not.toContain('saved filters and alerts');
+    const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
+    const cardTitle = Array.from(doc.querySelectorAll('h3')).find(node => node.textContent?.trim() === title);
+    expect(cardTitle).toBeDefined();
+    const link = Array.from(cardTitle?.parentElement?.querySelectorAll('a') ?? []).find(node => node.textContent?.trim() === cta);
+    expect(link?.getAttribute('href')).toBe('/screener?tab=filtros');
+    expect(doc.body.textContent).toContain(coverage);
+    for (const claim of unsupported) expect(doc.body.textContent).not.toContain(claim);
   });
 });
