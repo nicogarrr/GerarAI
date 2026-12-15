@@ -103,3 +103,66 @@ def test_peso_excluye_suspenso_y_cantidad_cero(db):
     db.commit()
 
     assert _portfolio_weights(db) == {viva.id: 100.0}
+
+
+def _news(db, company, key, *, alert_type, direction, headline, hours_ago):
+    db.add(ResearchAlert(
+        company_id=company.id, alert_type=alert_type, severity="critical",
+        title=f"Noticia sobre {company.ticker}: {headline}",
+        message="m", fingerprint=f"fp-{key}", channels=["in_app"],
+        status="open",
+        last_triggered_at=datetime.now(UTC) - timedelta(hours=hours_ago),
+        metadata_={
+            "source_url": f"https://example.com/{key}",
+            "headline": headline,
+            "impact_direction": direction,
+        },
+    ))
+
+
+def _positive_noise(db, count=210):
+    # Más positivas «críticas» recientes que filas de la muestra de
+    # Inicio (200 con limit=1): sin ranking previo al corte la llenaban
+    # y lo accionable de verdad nunca llegaba al triaje.
+    for index in range(count):
+        company = _company(db, f"POS{index}")
+        _news(
+            db, company, f"pos-{index}",
+            alert_type="news_material_positive", direction="positive",
+            headline=f"{company.ticker} supera las previsiones del trimestre",
+            hours_ago=0,
+        )
+
+
+def test_muestra_inicio_positivas_no_expulsan_cartera(db):
+    from app.api.routes.alerts import list_alerts
+
+    _positive_noise(db)
+    grande = _company(db, "GRANDE")
+    _position(db, grande, "1000")
+    _alert(db, grande, "grande-alta", "high", hours_ago=5)
+    db.commit()
+
+    items = list_alerts(limit=1, db=db)
+
+    assert [item.ticker for item in items] == ["GRANDE"]
+    assert items[0].metadata["portfolio_weight_pct"] == 100.0
+
+
+def test_muestra_inicio_positiva_nunca_sobre_critica_adversa(db):
+    from app.api.routes.alerts import list_alerts
+
+    _positive_noise(db)
+    adversa = _company(db, "ADVERSA")
+    _news(
+        db, adversa, "adversa",
+        alert_type="tracked_news", direction="negative",
+        headline="ADVERSA guidance cut, earnings miss below estimates",
+        hours_ago=5,
+    )
+    db.commit()
+
+    items = list_alerts(limit=1, db=db)
+
+    assert [item.ticker for item in items] == ["ADVERSA"]
+    assert items[0].severity == "critical"
