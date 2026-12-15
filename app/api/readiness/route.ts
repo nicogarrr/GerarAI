@@ -28,7 +28,8 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  * Sin sesión y sin datos: solo salud del motor, nunca cifras ni contenido.
  * El cuerpo NO se reenvía tal cual: se reconstruye con lista blanca
  * (status ready/degraded + los nueve checks conocidos con valores
- * `ok`/`error:<código>`), así un campo nuevo del backend nunca se
+ * `ok`/`error:<código>` y dos estados explícitos de cuota solo para `llm`),
+ * así un campo nuevo del backend nunca se
  * expone en público por accidente (auditoría ronda 3).
  */
 export const runtime = 'nodejs';
@@ -57,7 +58,8 @@ function sanitizeReadiness(
   for (const key of CHECK_KEYS) {
     const value = raw[key];
     if (typeof value === 'string') {
-      checks[key] = CHECK_VALUE.test(value) ? value : 'error:unknown';
+      const llmQuota = key === 'llm' && (value === 'degraded:quota' || value === 'degraded:quota_unverified');
+      checks[key] = CHECK_VALUE.test(value) || llmQuota ? value : 'error:unknown';
     }
   }
   // Defensa en profundidad (A15): el agregado se recalcula aquí, no se
