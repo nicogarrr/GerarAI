@@ -21,6 +21,7 @@ from app.services.hybrid_retrieval import (
     SparseEmbedding,
     _cached_model,
     embed_dense,
+    embedding_query_scope,
     needs_e5_prefixes,
 )
 
@@ -61,7 +62,11 @@ class LocalEmbedder:
 
     def dense_query(self, text: str) -> list[float]:
         q = f"query: {text}" if needs_e5_prefixes(self.dense_model) else text
-        return embed_dense([q], self.dense_model)[0]
+        # Consulta: si la puerta densa esta saturada (backfill/ingest en
+        # este proceso) degrada a sparse-only en retrieval en vez de
+        # colgar la biblioteca esperando un hueco.
+        with embedding_query_scope():
+            return embed_dense([q], self.dense_model)[0]
 
     def _sparse(self) -> Any:
         from fastembed import SparseTextEmbedding
