@@ -58,6 +58,7 @@ export async function getListingAnalystTargets(
 ): Promise<ListingAnalystTargets | null> {
     const normalized = ticker.trim().toUpperCase();
     if (!normalized) return null;
+    const startedAt = Date.now();
     let listing: string | null;
     if (quoteSymbol === undefined) {
         const basics = await getResearchCompanyBasics(normalized);
@@ -66,6 +67,14 @@ export async function getListingAnalystTargets(
         listing = quoteSymbol;
     }
     if (!listing) return null;
+    // Presupuesto TOTAL de la fila: resolver el listado (basics, hasta 4 s)
+    // más la petición (6 s) sumaba ~10 s, por encima del aborto del lote
+    // en cliente (8 s): la fila caía a timeout aunque el consenso llegara
+    // después, y el reintento repetía el ciclo. Lo ya gastado en basics
+    // se descuenta; sin margen útil se resuelve parcial «no disponible»
+    // con reintento, sin lanzar otra lectura condenada.
+    const remainingMs = ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS - (Date.now() - startedAt);
+    if (remainingMs < 500) return unavailableTargets();
     try {
         const data = await researchRequest<BackendAnalystTargets>(
             `/api/companies/${encodeURIComponent(listing)}/analyst-targets`,
@@ -75,7 +84,7 @@ export async function getListingAnalystTargets(
             // TODAS las filas caían a N/D con reintento aunque el consenso
             // llegara a los 9 s, y el reintento manual repetía el ciclo.
             // 6 s deja margen para que el lote responda dentro del aborto.
-            { timeoutMs: ANALYST_TARGETS_REQUEST_TIMEOUT_MS, retryOnTimeout: false },
+            { timeoutMs: Math.min(ANALYST_TARGETS_REQUEST_TIMEOUT_MS, remainingMs), retryOnTimeout: false },
         );
         const mean = typeof data.consensus?.mean === 'number' && Number.isFinite(data.consensus.mean) && data.consensus.mean > 0
             ? data.consensus.mean
@@ -94,6 +103,22 @@ export async function getListingAnalystTargets(
     } catch {
         return null;
     }
+}
+
+/** Parcial honesto de una fila sin consenso a tiempo (error + reintento
+ *  en la celda, nunca «sin objetivos», que afirmaría otra cosa). */
+function unavailableTargets(): ListingAnalystTargets {
+    return {
+        status: 'unavailable',
+        mean: null,
+        currency: null,
+        firms: 0,
+        fetchedAt: null,
+        source: 'Yahoo Finance (no oficial), agregado de analistas',
+        note: null,
+        noteCode: 'fetch_failed',
+        instrumentType: null,
+    };
 }
 
 /** Límite defensivo del batch (una página de watchlist cabe de sobras). */
@@ -141,17 +166,7 @@ function withinItemBudget(
     return Promise.race([
         promise,
         new Promise<ListingAnalystTargets>((resolve) => {
-            timer = setTimeout(() => resolve({
-                status: 'unavailable',
-                mean: null,
-                currency: null,
-                firms: 0,
-                fetchedAt: null,
-                source: 'Yahoo Finance (no oficial), agregado de analistas',
-                note: null,
-                noteCode: 'fetch_failed',
-                instrumentType: null,
-            }), ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS);
+            timer = setTimeout(() => resolve(unavailableTargets()), ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS);
         }),
     ]).finally(() => {
         if (timer) clearTimeout(timer);

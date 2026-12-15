@@ -13,7 +13,7 @@ import { intlLocale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { readableMissingReason } from '@/lib/research/missing-reason';
 import { ABSENCE_TOKEN } from '@/lib/absence';
-import { fairValueReading } from '@/lib/watchlist/list-overview';
+import { extremeRatioSide, fairValueReading } from '@/lib/watchlist/list-overview';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import BlockDataActions from '@/components/research/BlockDataActions';
 
@@ -29,6 +29,8 @@ export type SummaryFairValue = {
   asOf: string | null;
   reason: string | null;
   source?: 'tesis' | 'motor' | 'motor_orientativo' | null;
+  /** Valor/precio ya resuelto por la superficie de origen (watchlist). */
+  ratio?: number | null;
 };
 export type SummaryQuote = { symbol: string; price: number | null; currency: string | null; quantity?: number; fairValue?: SummaryFairValue };
 
@@ -113,6 +115,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
     fair_value_as_of: rawFair.as_of,
     fair_value_reason: rawFair.reason,
     fair_value_stale: rawFair.stale,
+    fair_value_ratio: quote.fairValue?.ratio ?? null,
   }, quote.price, quote.currency);
   // Cuarentena general: la tarjeta no pinta la cifra extrema no publicable
   // aunque la lectura de origen la trajera; el motivo de la lectura manda.
@@ -124,7 +127,10 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   // margen de un 3x sin el «Revisar» de la tabla, y un «—» pelado en un
   // 0,4x/extremo donde la fila enseña el múltiplo.
   const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
-  const sanityText = reading.sanity === 'extreme' && ratioText ? `${ratioText}× · ${t('watchlist.page.fairValue.extreme')}`
+  // Extremo: titular capado como la fila (>5× / <0,2×), nunca la cifra ni
+  // el múltiplo precisos en grande; el bruto queda en el detalle (title).
+  const extremeSide = reading.sanity === 'extreme' ? extremeRatioSide(reading.ratio) : null;
+  const sanityText = extremeSide ? `${extremeSide === 'above' ? '>' : '<'}${formatNumber(extremeSide === 'above' ? 5 : 0.2, { minimumFractionDigits: extremeSide === 'above' ? 0 : 1, maximumFractionDigits: extremeSide === 'above' ? 0 : 1 })}× · ${t('watchlist.page.fairValue.extreme')}`
     : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
   // Motivo real de la ausencia de margen: antes todo publicable sin
   // margen se explicaba «fuera de banda», también un 0,4x dentro de
@@ -179,7 +185,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
       <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value)}`}</span></p>
     </div>
     <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
-      <div className="col-span-2"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}{(fair.value == null || margin === null) ? <InfoTip label={t('researchShared.valuationSummary.fairValue')}>{fair.value == null && fair.reason ? <p>{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}{fair.value == null ? <p>{t('researchShared.valuationSummary.inferencePending')}</p> : null}{marginMissingKey ? <p>{t(marginMissingKey)}</p> : null}</InfoTip> : null}</dt><dd className="mt-0.5"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
+      <div className="col-span-2"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}{(fair.value == null || margin === null) ? <InfoTip label={t('researchShared.valuationSummary.fairValue')}>{fair.value == null && fair.reason ? <p>{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}{fair.value == null ? <p>{t('researchShared.valuationSummary.inferencePending')}</p> : null}{marginMissingKey ? <p>{t(marginMissingKey)}</p> : null}</InfoTip> : null}</dt><dd className="mt-0.5">{extremeSide && fair.value != null ? <span data-testid="valuation-fair-value-capped" className="font-normal text-gray-400" title={fair.currency ? formatPrice(fair.value, fair.currency) : formatNumber(fair.value)}>{extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}</span> : <CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} />}</dd>
         {sanityText ? <dd className="mt-1"><span data-testid="valuation-fair-value-sanity" className={`inline-block w-fit rounded border px-1.5 py-0.5 text-sm font-medium ${reading.sanity === 'extreme' ? 'border-red-400/50 text-red-300' : 'border-gray-600/60 text-gray-400'}`}>{sanityText}</span></dd> : null}
         {baseRate ? <dd className="mt-1 text-xs leading-snug text-gray-400">{baseRate}</dd> : null}
         {/* Veredicto en llano según el VALOR INTRÍNSECO (mismo margen que la
@@ -235,7 +241,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
           headers: [t('researchShared.blockActions.metric'), t('researchShared.blockActions.value')],
           rows: [
             ['ticker', item.ticker],
-            [t('researchShared.valuationSummary.fairValue'), fair.value],
+            [t('researchShared.valuationSummary.fairValue'), extremeSide ? null : fair.value],
             ['currency', fair.currency],
             [t('researchShared.valuationSummary.margin'), margin],
             [t('researchShared.valuationSummary.reverseDcf'), r.status === 'ok' ? r.required_revenue_growth : null],
@@ -350,16 +356,21 @@ export default function ValuationSummaryGrid({ quotes: allQuotes }: { quotes: Su
         const deadline = new Promise<never>((_, reject) => {
           timer = setTimeout(() => { controller.abort(); reject(new Error('valuation summaries timeout')); }, VALUATION_SUMMARY_TIMEOUT_MS);
         });
-        const response = await Promise.race([
-          fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(batch.join(','))}`, {
-            cache: 'no-store',
-            signal: controller.signal,
-          }),
+        // El plazo cubre también el cuerpo: antes el temporizador se
+        // limpiaba al llegar las cabeceras y un json que nunca terminaba
+        // dejaba el lote en «Cargando…» para siempre (pending sin resolver).
+        const body = await Promise.race([
+          (async () => {
+            const response = await fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(batch.join(','))}`, {
+              cache: 'no-store',
+              signal: controller.signal,
+            });
+            return response.ok
+              ? await response.json() as { data?: Record<string, ValuationSummary> | null; error?: string | null }
+              : null;
+          })(),
           deadline,
         ]).finally(() => clearTimeout(timer));
-        const body = response.ok
-          ? await response.json() as { data?: Record<string, ValuationSummary> | null; error?: string | null }
-          : null;
         // sectionResponse degrada a 200 {data:{}, error:clave} cuando el motor
         // falla: eso es un fallo (Reintentar), nunca una lista vacía.
         if (!body || body.error || !body.data) throw new Error('valuation summaries unavailable');

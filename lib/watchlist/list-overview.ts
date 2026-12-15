@@ -21,6 +21,11 @@ export type ValuationMonitorLike = {
     fair_value_label: string;
     valuation_side: 'infravalorada' | 'sobrevalorada' | null;
     currency?: string | null;
+    /** Divisa declarada del valor justo (backend `fair_value_currency`):
+        manda sobre `currency` (divisa de la empresa/cotización); sin ella
+        un valor en otra divisa se comparaba y pintaba como si fuera la
+        de la fila. */
+    fair_value_currency?: string | null;
     fair_value_as_of?: string | null;
     fair_value_reason?: string | null;
     /** Último cierre propio con el que el backend calculó valuation_side.
@@ -123,7 +128,7 @@ export function fairValueReading(
             asOf: monitor?.fair_value_as_of ?? null, reason: monitor?.fair_value_reason ?? null,
         };
     }
-    const currency = monitor.currency ?? priceCurrency ?? null;
+    const currency = monitor.fair_value_currency ?? monitor.currency ?? priceCurrency ?? null;
     const comparableMargin = rowSafetyMargin(price ?? null, priceCurrency ?? null, value, currency);
     // Sin precio comparable en la fila manda el ratio del backend (ya
     // resolvió divisa/unidad): antes un 8-12x o 0,12x sin precio local se

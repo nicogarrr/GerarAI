@@ -9,7 +9,7 @@ import { requestCache } from '@/lib/cache/requestCache';
 import { convertWithPortfolioFx, sameTargetUnit, unconvertedTargetLabel, type TargetFxRate } from '@/lib/analyst-target-currency';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { analystTargetsNote } from '@/lib/research/analyst-targets-copy';
-import { analystUpsidePct } from '@/lib/watchlist/performance';
+import { analystTargetExtremeSide, analystUpsidePct } from '@/lib/watchlist/performance';
 
 /**
  * Consenso de precios objetivo de analistas para las listas (watchlist y
@@ -197,6 +197,10 @@ function AnalystTargetReading({
             : null;
     const shownMean = sameCurrency ? data.mean : converted;
     const upside = analystUpsidePct(shownMean, referencePrice);
+    // Media fuera de 0,2x-5x frente al precio comparable: casi siempre
+    // unidad mezclada; titular capado (>5×/<0,2×) como el valor justo,
+    // nunca la cifra precisa en negrita. El bruto queda en el title.
+    const extremeSide = analystTargetExtremeSide(shownMean, referencePrice);
     const fetchedNote = data.fetchedAt
         ? t('ui.analystTargets.fetched', {
               date: new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(data.fetchedAt * 1000)),
@@ -214,16 +218,24 @@ function AnalystTargetReading({
     // El proveedor (data.source) no se pinta: es una etiqueta de fuente y la
     // fuente sigue viajando en la API. El title conserva el caracter no
     // oficial del consenso, el detalle por firma, la hora y la conversion.
-    const title = `${t('ui.analystTargets.notOfficial')} · ${firmsNote}${fetchedNote}${mismatchNote}`;
+    const rawMean = converted !== null && rowCurrency
+        ? formatPrice(converted, rowCurrency)
+        : data.currency
+          ? formatPrice(data.mean, data.currency)
+          : formatNumber(data.mean);
+    const title = `${extremeSide ? `${rawMean} · ` : ''}${t('ui.analystTargets.notOfficial')} · ${firmsNote}${fetchedNote}${mismatchNote}`;
     return (
         <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 xl:justify-end" title={title}>
-            <span className="font-mono text-base font-semibold whitespace-nowrap text-gray-100">
-                {converted !== null && rowCurrency
-                    ? formatPrice(converted, rowCurrency)
-                    : data.currency
-                      ? formatPrice(data.mean, data.currency)
-                      : formatNumber(data.mean)}
-            </span>
+            {extremeSide ? (
+                <span data-testid="analyst-target-capped" className="font-mono text-base font-normal whitespace-nowrap text-gray-400">
+                    {extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}
+                    <span className="sr-only">{rawMean}</span>
+                </span>
+            ) : (
+                <span className="font-mono text-base font-semibold whitespace-nowrap text-gray-100">
+                    {rawMean}
+                </span>
+            )}
             {currencyMismatch && data.currency ? (
                 <span className="min-w-0 max-w-full wrap-anywhere text-sm text-gray-400">
                     {converted !== null ? t('ui.analystTargets.convertedFrom', { currency: data.currency }) : unconvertedTargetLabel(data.currency)}

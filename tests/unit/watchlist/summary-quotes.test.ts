@@ -57,6 +57,25 @@ describe('watchlistSummaryQuotes (tarjetas = fila, sin segunda lectura)', () => 
         });
     });
 
+    it('extremo publicable sin precio en fila: el ratio viaja a la tarjeta para caparlo', () => {
+        const [quote] = watchlistSummaryQuotes(
+            [{ symbol: 'DEMO', price: null, currency: null }],
+            { items: { DEMO: { ...rated, fair_value: 2700, fair_value_ratio: 27 } } },
+        );
+        expect(quote.fairValue.value).toBe(2700);
+        expect(quote.fairValue.ratio).toBe(27);
+    });
+
+    it('extremo NO publicable sin precio: cuarentena en la tarjeta, sin cifra', () => {
+        const [quote] = watchlistSummaryQuotes(
+            [{ symbol: 'DEMO', price: null, currency: null }],
+            { items: { DEMO: { ...rated, fair_value: 2700, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_ratio: 27 } } },
+        );
+        expect(quote.fairValue.value).toBeNull();
+        expect(quote.fairValue.publishable).toBe(false);
+        expect(quote.fairValue.reason).toMatch(/cuarentena/);
+    });
+
     it('monitor sin valor justo: N/D con el motivo del backend', () => {
         const [quote] = watchlistSummaryQuotes(
             [{ symbol: 'BN', price: 40, currency: 'USD' }],
