@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, ThumbsUp, Trash2 } from 'lucide-react';
 
 import {
-  deleteCompanyPost, getCompanyForum, publishCompanyPost, reportCompanyPost,
+  deleteCompanyPost, getCompanyForum, getCompanyForumAtPost, publishCompanyPost, reportCompanyPost,
   toggleHelpfulCompanyPost,
   type ForumFeed, type ForumPost, type ForumPreview,
 } from '@/lib/actions/company-forum.actions';
@@ -16,11 +16,11 @@ import UsernameForm from '@/components/settings/UsernameForm';
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
 
-type Props = { ticker: string; initial: CommunityWrite<ForumFeed>; username: string | null };
+type Props = { ticker: string; initial: CommunityWrite<ForumFeed>; username: string | null; selectedId?: number | null };
 type Prompt = { kind: 'delete' | 'report'; id: number };
 
 /** La identidad y el contenido de cada cita proceden del motor, no del borrador. */
-export function CompanyForum({ ticker, initial, username: initialUsername }: Props) {
+export function CompanyForum({ ticker, initial, username: initialUsername, selectedId }: Props) {
   const t = useT();
   // Elegido aquí mismo sin salir del foro: al guardarlo se desbloquea
   // publicar conservando el borrador (antes mandaba a Ajustes y se perdía).
@@ -42,6 +42,15 @@ export function CompanyForum({ ticker, initial, username: initialUsername }: Pro
   }, [error, notice]);
   const parent = feed?.parent ?? null;
   const replying = target ?? parent;
+  // Leer desde Comunidad no significa responder. Solo una acción expresa
+  // del lector cambia el destino del borrador.
+  const selected = !parent && selectedId ? feed?.posts.find(post => post.id === selectedId && !post.hidden) : null;
+  const posts = selected ? feed?.posts.filter(post => post.id !== selected.id) : feed?.posts;
+  const focusCard = useRef<HTMLDivElement>(null);
+  const showingSelected = Boolean(selected);
+  useEffect(() => {
+    if (showingSelected) focusCard.current?.focus();
+  }, [showingSelected, selectedId]);
 
   async function run(task: () => Promise<void>) {
     if (busy) return;
@@ -69,7 +78,9 @@ export function CompanyForum({ ticker, initial, username: initialUsername }: Pro
     const changing = thread !== (parent?.id ?? null);
     if (changing && draft.trim()) return finishDraft();
     return run(async () => {
-      const result = await getCompanyForum(ticker, before, thread);
+      const result = selectedId && before === null && thread === null
+        ? await getCompanyForumAtPost(ticker, selectedId)
+        : await getCompanyForum(ticker, before, thread);
       if (!result.ok) {
         if (result.status === 404 && parent && !draft.trim()) {
           setFeed(null);
@@ -80,7 +91,11 @@ export function CompanyForum({ ticker, initial, username: initialUsername }: Pro
       }
       const page = result.data;
       if (before && feed) {
-        setFeed({ ...page, posts: [...feed.posts, ...page.posts] });
+        // Al alcanzar su tramo, la página recién leída sustituye al
+        // comentario adelantado (también si lo han retirado).
+        const reachesSelected = selectedId && selectedId < before && (!page.next_before || selectedId >= page.next_before);
+        const previous = reachesSelected ? feed.posts.filter(post => post.id !== selectedId) : feed.posts;
+        setFeed({ ...page, posts: [...previous, ...page.posts] });
       } else {
         setFeed(page);
         if (changing || !draft.trim()) setTarget(null);
@@ -167,8 +182,18 @@ export function CompanyForum({ ticker, initial, username: initialUsername }: Pro
     });
   }
 
+  const listProps = { inThread: !!parent, busy, prompt, setPrompt, reply, load, remove, report, vote };
   return (
     <div ref={top} tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-4 focus:outline-none">
+      {selected ? (
+        <div ref={focusCard} tabIndex={-1} role="region" aria-current="true"
+          aria-label={t('research.forum.by', { name: selected.author })}
+          className="scroll-mt-32 rounded-xl border border-teal-500/50 bg-surface-1 px-4 pt-4 focus-visible:ring-2 focus-visible:ring-teal-400">
+          <PostList posts={[selected]} {...listProps} />
+        </div>
+      ) : selectedId && feed && !parent ? (
+        <p role="status" className="text-sm text-gray-300">{t('research.forum.removed')}</p>
+      ) : null}
       {feed && (
         <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
           {parent && <button className={action} disabled={busy} onClick={() => load(null)} type="button">
@@ -228,9 +253,9 @@ export function CompanyForum({ ticker, initial, username: initialUsername }: Pro
         <p role="status" className="text-sm text-teal-300 empty:hidden">{busy ? t('common.states.loading') : notice}</p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {feed && <h2 className="text-base font-semibold text-gray-100">
+        {feed && (!selected || posts?.length) ? <h2 className="text-base font-semibold text-gray-100">
           {t(parent ? 'research.forum.replies' : 'research.forum.latest')}
-        </h2>}
+        </h2> : null}
         <button type="button" className={action} disabled={busy} onClick={() => load(parent?.id ?? null)}>
           <RefreshCw aria-hidden className="size-4" />{t(feed ? 'research.forum.refresh' : 'common.actions.retry')}
         </button>
@@ -292,10 +317,7 @@ export function CompanyForum({ ticker, initial, username: initialUsername }: Pro
           ))}
         </div>
       )}
-      {feed && feed.posts.length > 0 && (
-        <PostList posts={feed.posts} inThread={!!parent} busy={busy} prompt={prompt} setPrompt={setPrompt}
-          reply={reply} load={load} remove={remove} report={report} vote={vote} />
-      )}
+      {posts?.length ? <PostList posts={posts} {...listProps} /> : null}
       {feed?.next_before && <button className={action} type="button" disabled={busy}
         onClick={() => load(parent?.id ?? null, feed.next_before)}>{t('research.forum.more')}</button>}
     </div>
