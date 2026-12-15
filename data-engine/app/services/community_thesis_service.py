@@ -43,7 +43,7 @@ from app.services.community_thesis_rules import (
     can_see_in_feed,
     correction_fingerprint,
     excerpt,
-    extract_per_claims,
+    extract_per_claim_excerpts,
     per_correction_needed,
     validate_visibility_price,
 )
@@ -631,10 +631,17 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
     def add(kind: str, key: str, claim: str, correction: str, citation: dict) -> None:
         nonlocal created
         fingerprint = correction_fingerprint(pub.id, kind, key)
-        exists = db.scalar(select(CommunityThesisCorrection.id).where(
+        existing = db.scalar(select(CommunityThesisCorrection).where(
             CommunityThesisCorrection.fingerprint == fingerprint
         ).execution_options(include_all_tenants=True))
-        if exists is not None:
+        if existing is not None:
+            # La misma afirmación con el dato bueno actualizado (el PER
+            # calculado se mueve con el precio): se refresca la corrección
+            # existente en vez de acumular una nueva por cada chequeo.
+            if existing.status == "open":
+                existing.claim_excerpt = excerpt(claim)
+                existing.correction = correction
+                existing.citation = citation
             return
         db.add(CommunityThesisCorrection(
             publication_id=pub.id, fingerprint=fingerprint, kind=kind,
@@ -647,11 +654,11 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
         actual_per, per_citation = _actual_per(db, pub.ticker, pub.tenant_id)
         if actual_per is not None:
             for chunk in chunks:
-                for claimed in extract_per_claims(chunk.content):
+                for claimed, claim_sentence in extract_per_claim_excerpts(chunk.content):
                     if per_correction_needed(claimed, actual_per):
                         add(
-                            "per_mismatch", f"v{pub.version}:{claimed}:{round(actual_per, 2)}",
-                            chunk.content,
+                            "per_mismatch", f"v{pub.version}:{claimed}",
+                            claim_sentence,
                             (f"La tesis afirma un PER de {claimed:g}x para {pub.ticker}, "
                              f"pero el PER calculado con los datos actuales es "
                              f"{actual_per:.1f}x. Revisa la valoración que dependa de ese múltiplo."),
@@ -695,8 +702,8 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
                      "news_url": item.url, "news_source": item.source,
                      "news_date": item.date.isoformat() if item.date else None},
                 )
-    if created:
-        db.commit()
+    # Commit también si solo se refrescaron correcciones existentes.
+    db.commit()
     data = _serialize(db, pub, tenant_id, user_id, full=True)
     data["corrections_created"] = created
     return data
