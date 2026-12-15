@@ -349,7 +349,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
         <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-semibold text-gray-100"><Calculator aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('screener.screens.customMetric')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 text-gray-500" /></summary>
         <div className="mt-4">
           <MutationForm aria-label={t('screener.screens.metricFormAria')} action={createCustomMetricResult} resetOnSuccess successMessage={t('screener.screens.metricSaved')}>
-            <CustomMetricFields />
+            <CustomMetricFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} />
             <Button className="mt-4" type="submit">{t('screener.screens.saveMetric')}</Button>
           </MutationForm>
         </div>
