@@ -17,7 +17,7 @@ from app.services.data_source_health import get_data_source_registry
 
 FX = Path(__file__).parent / "fixtures" / "ecb_2026_12_07"
 TODAY = date(2026, 12, 8)
-MRO, EURIBOR, YIELD = svc.SPECS
+DFR, MRO, EURIBOR, YIELD = svc.SPECS
 
 
 @pytest.fixture(autouse=True)
@@ -124,6 +124,13 @@ def _client(handler) -> EcbDataClient:
 
 def _serve(request: httpx.Request) -> httpx.Response:
     path = request.url.path
+    if "DFR" in path:
+        # CSV sintetico con la forma SDMX real (no hay fixture DFR guardada):
+        # serie de cambios, como el MRO.
+        return httpx.Response(
+            200,
+            text="KEY,TIME_PERIOD,OBS_VALUE\nFM.B.U2.EUR.4F.KR.DFR.LEV,2026-09-16,2.4\n",
+        )
     name = "mro.csv" if "MRR_FR" in path else "euribor3m.csv" if "EURIBOR" in path else "yield10y.csv"
     return httpx.Response(200, text=text(name))
 
@@ -155,10 +162,13 @@ def test_conector_http_error_registra_fallo():
 def test_servicio_todo_ok():
     out = asyncio.run(svc.get_ecb_indicators(_client(_serve), TODAY))
     assert out["status"] == "ok" and [i["id"] for i in out["indicators"]] == [
+        "tipo_bce_dfr",
         "tipo_bce_mro",
         "euribor_3m",
         "bono_aaa_10a",
     ]
+    dfr = out["indicators"][0]
+    assert dfr["valor"] == 2.4 and dfr["periodo"] == "2026-09-16" and dfr["tipo"] == "cambio"
 
 
 def test_servicio_una_serie_caida_es_partial_sin_cifra():
@@ -166,7 +176,7 @@ def test_servicio_una_serie_caida_es_partial_sin_cifra():
         return httpx.Response(500, text="x") if "EURIBOR" in request.url.path else _serve(request)
 
     out = asyncio.run(svc.get_ecb_indicators(_client(handler), TODAY))
-    caida = out["indicators"][1]
+    caida = out["indicators"][2]
     assert (
         out["status"] == "partial"
         and caida["estado"] == "no_disponible"
@@ -183,7 +193,7 @@ def test_servicio_todo_caido_es_unavailable():
 def test_servicio_desfasado_no_es_ok():
     out = asyncio.run(svc.get_ecb_indicators(_client(_serve), date(2027, 6, 1)))
     assert out["status"] == "partial"
-    assert [i["estado"] for i in out["indicators"]] == ["ok", "desfasado", "desfasado"]
+    assert [i["estado"] for i in out["indicators"]] == ["ok", "ok", "desfasado", "desfasado"]
 
 
 def test_ruta_ecb_devuelve_el_servicio(monkeypatch):
@@ -208,6 +218,7 @@ def test_el_servicio_pide_exactamente_las_series_declaradas():
     asyncio.run(svc.get_ecb_indicators(_client(handler), TODAY))
     assert sorted(p.split("/service/data/")[-1] for p in paths) == sorted(
         [
+            "FM/B.U2.EUR.4F.KR.DFR.LEV",
             "FM/B.U2.EUR.4F.KR.MRR_FR.LEV",
             "FM/M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA",
             "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
@@ -230,13 +241,13 @@ def test_cache_dentro_del_ttl_no_repite_llamadas_y_recarga_al_vencer():
     client = _client(handler)
     clock = lambda: now[0]  # noqa: E731
     asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
-    assert len(calls) == 3
+    assert len(calls) == 4
     now[0] += svc.CACHE_TTL_SECONDS - 1
     asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
-    assert len(calls) == 3
+    assert len(calls) == 4
     now[0] += 2
     asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
-    assert len(calls) == 6
+    assert len(calls) == 8
 
 
 def test_cache_no_guarda_fallos_y_hoy_se_evalua_cada_vez():
@@ -251,9 +262,9 @@ def test_cache_no_guarda_fallos_y_hoy_se_evalua_cada_vez():
         == "unavailable"
     )
     client = _client(ok)
-    assert asyncio.run(svc.get_ecb_indicators(client, TODAY))["status"] == "ok" and len(calls) == 3
+    assert asyncio.run(svc.get_ecb_indicators(client, TODAY))["status"] == "ok" and len(calls) == 4
     late = asyncio.run(svc.get_ecb_indicators(client, date(2027, 6, 1)))
-    assert len(calls) == 3 and [i["estado"] for i in late["indicators"]] == ["ok", "desfasado", "desfasado"]
+    assert len(calls) == 4 and [i["estado"] for i in late["indicators"]] == ["ok", "ok", "desfasado", "desfasado"]
 
 
 def test_cache_caduca_a_las_6_horas_en_segundos_literales():
@@ -269,10 +280,10 @@ def test_cache_caduca_a_las_6_horas_en_segundos_literales():
     asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
     now[0] += 21599
     asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
-    assert len(calls) == 3
+    assert len(calls) == 4
     now[0] += 2
     asyncio.run(svc.get_ecb_indicators(client, TODAY, clock))
-    assert len(calls) == 6
+    assert len(calls) == 8
 
 
 def test_umbral_diario_son_7_dias_y_el_mensual_62_en_dias_literales():
@@ -296,8 +307,8 @@ def test_subset_mro_no_lee_euribor_ni_curva_y_compartimos_cache():
     selected = asyncio.run(svc.get_ecb_indicators(client, TODAY, mro_only=True))
     assert [i["id"] for i in selected["indicators"]] == ["tipo_bce_mro"]
     assert len(paths) == 1 and paths[0].endswith(MRO.key)
-    assert len(asyncio.run(svc.get_ecb_indicators(client, TODAY))["indicators"]) == 3
-    assert len(paths) == 3 and sum(p.endswith(MRO.key) for p in paths) == 1
+    assert len(asyncio.run(svc.get_ecb_indicators(client, TODAY))["indicators"]) == 4
+    assert len(paths) == 4 and sum(p.endswith(MRO.key) for p in paths) == 1
 
 
 def test_ruta_bce_subset_solo_acepta_mro(monkeypatch):
