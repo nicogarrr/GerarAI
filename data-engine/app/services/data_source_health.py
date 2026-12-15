@@ -542,9 +542,16 @@ class DataSourceHealthRegistry:
         """
         now = time.time()
         with self._publish_lock:
-            if not force and now - self._last_published.get(source_key, 0.0) < self.PUBLISH_THROTTLE_SECONDS:
-                return
-            self._last_published[source_key] = now
+            if force:
+                # Un fallo interrumpe la racha de éxitos. La primera
+                # recuperación debe reemplazarlo aunque llegue en segundos:
+                # sin otra consulta, Redis podría conservar el fallo 2 h.
+                self._last_published.pop(source_key, None)
+            else:
+                last = self._last_published.get(source_key)
+                if last is not None and 0 <= now - last < self.PUBLISH_THROTTLE_SECONDS:
+                    return
+                self._last_published[source_key] = now
         status = self.sources[source_key]
         try:
             client = _shared_client()
