@@ -56,7 +56,7 @@ export function analysisLabels(t: TranslateFn): AnalysisLabels {
 }
 
 function source(c: AnalysisCitation, l: AnalysisLabels): string {
-  return `${c.author ?? l.unregisteredAuthor} · ${c.title} · ${c.page_number === null ? l.unregisteredPage : l.page(c.page_number)}`;
+  return `${c.author?.trim() || l.unregisteredAuthor} · ${c.title} · ${c.page_number === null ? l.unregisteredPage : l.page(c.page_number)}`;
 }
 
 /** Texto plano del análisis para copiar: mismas secciones, citas con su origen y el aviso. */

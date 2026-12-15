@@ -8,6 +8,8 @@ vi.mock('next/link', () => ({ default: ({ children, ...props }: React.AnchorHTML
 import { BrainLibraryAnswer } from '@/components/brain/BrainLibraryAnswer';
 import { LocaleProvider } from '@/lib/i18n/client';
 import type { LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
+import { createTranslator } from '@/lib/i18n/translate';
+import { libraryAnswerToText } from '@/lib/knowledge/library-text';
 
 // Frases reales del backend, leídas del .py: si cambian, el test lo nota.
 const CHAT = readFileSync('data-engine/app/services/knowledge_chat.py', 'utf8');
@@ -61,4 +63,21 @@ describe('Biblioteca: avisos del backend en el idioma de la pantalla', () => {
         show(answer('Otro aviso'), 'en');
         expect(screen.getByText('Otro aviso')).toBeTruthy();
     });
+    it('plain text keeps the translated caveats with the copied sources and does not invent an author', () => {
+        const citation = { chunk_id: 1, document_id: 1, title: 'Fixture source', author: '  ', page_number: null, chunk_index: 0, quote: 'Original quote', source_url: null, publication_date: null, document_type: 'fund_letter' };
+        const en = createTranslator('en');
+        const notice = 'Fragmentos encontrados. Síntesis no disponible.';
+        const plain = libraryAnswerToText(answer(notice, { answers: [{ text: 'Fixture text', citation }] }), en);
+        expect(plain).toContain('Passages found. Synthesis not available.');
+        expect(plain).toContain('Author not recorded · Fixture source');
+        expect(plain).not.toContain(notice);
+
+        const analysis = { tesis: [], error: { text: 'Fixture error', citation }, escenarios: [], modelos: [], no_se: [], probabilidades: PROBABILITIES, aviso: DISCLAIMER };
+        const structured = libraryAnswerToText(answer(null, { status: 'ok', analysis }), en);
+        expect(structured).toContain('Not financial advice. Library doctrine, not current company data.');
+        expect(structured).toContain('Model estimate, not a data point.');
+        expect(structured).toContain('Author not recorded · Fixture source');
+        expect(structured).not.toContain(DISCLAIMER);
+    });
+
 });

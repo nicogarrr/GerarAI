@@ -35,7 +35,8 @@ import { BrainSourceSearch } from './BrainSourceSearch';
 import { askKnowledgeResult, type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
 import { isDoctrineLibraryQuestion } from '@/lib/brain/doctrine-route';
 import { resolveProposedActions, isInternalHref, type PanelActionId, type ProposedActionItem } from '@/lib/brain/proposed-actions';
-import { analysisLabels, analysisToText, isSubmitShortcut } from '@/lib/knowledge/analysis';
+import { isSubmitShortcut } from '@/lib/knowledge/analysis';
+import { libraryAnswerToText } from '@/lib/knowledge/library-text';
 
 /** Preguntas sugeridas en el idioma elegido (en español, las de BRAIN_SUGGESTED_QUESTIONS / SUGGESTED_QUESTIONS). */
 const BRAIN_SUGGESTION_KEYS = ['brain.suggested.general.q1', 'brain.suggested.general.q2', 'brain.suggested.general.q3', 'brain.suggested.general.q4'] as const;
@@ -483,8 +484,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 return;
             }
             const result = outcome.answer;
-            const text = result.analysis ? analysisToText(result.analysis, analysisLabels(t)) : (result.answers ?? []).map(a => `${a.text ?? ''}\n«${a.citation.quote}» (${a.citation.author ?? t('brain.library.unregisteredAuthor')} · ${a.citation.title}${a.citation.page_number !== null ? ` · ${t('brain.library.pageN', { n: a.citation.page_number })}` : ''} · ${t('brain.library.chunkN', { n: a.citation.chunk_index + 1 })}${a.citation.publication_date ? ` · ${a.citation.publication_date}` : ''})`).join('\n\n');
-            setMessages(prev => [...prev, { role: 'assistant', content: text || result.message || t('brain.panel.noLibraryData'), library: result }]);
+            setMessages(prev => [...prev, { role: 'assistant', content: libraryAnswerToText(result, t), library: result }]);
         } catch (error) {
             if (stale()) return;
             const expired = typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 401;

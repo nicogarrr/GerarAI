@@ -266,11 +266,11 @@ describe('GlobalBrainPanel: errores del modo biblioteca', () => {
         await send('¿Qué dice Buffett de las deudas?');
         // El panel pinta la respuesta estructurada…
         expect(await screen.findByTestId('library-answer')).toBeInTheDocument();
-        // …y el texto de reserva «Sin datos en la biblioteca.» viaja en el
+        // …y el texto de reserva «La biblioteca no tiene datos sobre eso.» viaja en el
         // contenido del mensaje: es lo que copia el botón Copiar.
         const writeText = vi.fn().mockResolvedValue(undefined);
         Object.assign(navigator, { clipboard: { writeText } });
         fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
-        await waitFor(() => expect(writeText).toHaveBeenCalledWith('Sin datos en la biblioteca.'));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('La biblioteca no tiene datos sobre eso.'));
     });
 });
