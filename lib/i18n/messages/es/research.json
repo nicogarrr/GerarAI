@@ -301,7 +301,6 @@
   "fichaRiskMissingInputs": "Faltan {count} inputs del modelo (ver «Datos pendientes»).",
   "fichaRiskRedTeam": "El red team puntúa {score}/100.",
   "fichaVersionsCount": "{count} versiones",
-  "fichaVersionsShownCount": "{shown} de {count} versiones",
   "fichaClaimsCount": "{count} afirmaciones",
   "fichaVersionHistory": "Historial de versiones y aprobaciones",
   "fichaLatestVersionTag": "última v{version} · {status}",
@@ -441,7 +440,7 @@
     "pendingSampleTitle": "Muestra pendiente de verificar",
     "pendingSampleBody": "Decisiones en seguimiento: {count}. Aún no cumplen 30, 90 o 365 días y no cuentan como acierto ni como fallo.",
     "pendingSampleShowing": "Se muestran {shown} de {total}.",
-    "verifiedCounts": "{days} d: {verified} verificadas + {pending} pendientes + {unverifiable} no verificables (sin precio para comprobarlas) = {total} decisiones",
+    "verifiedCounts": "{days} d: verificadas {verified} de {total} · pendientes {pending}",
     "horizonPending": "{days} d: pendiente hasta el {date}",
     "horizonUnverifiable": "{days} d: no verificable"
   },
@@ -612,7 +611,7 @@
     "analystsExplain": "Precio medio que esperan los analistas; suelen llegar tarde a los cambios",
     "exDividendExplain": "Desde ese día la acción cotiza ya sin derecho a ese dividendo",
     "betaExplain": "1 = se mueve como el mercado; más de 1 amplifica, menos de 1 amortigua",
-    "marketCapExplain": "Precio por las acciones en circulación (las que existen hoy): el tamaño de la empresa en bolsa. No usa las diluidas, que suman opciones y convertibles aún no convertidos en acciones",
+    "marketCapExplain": "Precio de la acción por todas las acciones: el tamaño de la empresa en bolsa",
     "peExplain": "Años de beneficio actual que pagas por la acción; alto no siempre es caro si crece",
     "epsExplain": "Beneficio por acción de los últimos 12 meses (TTM)",
     "payoutExplain": "Payout: parte del beneficio que se reparte como dividendo",
@@ -660,7 +659,6 @@
     "volumeLabel": "Volumen (sesión)",
     "volumeAvgNote": "Media {amount} · no oficial",
     "sharesLabel": "Acciones en circulación",
-    "sharesExplain": "Las que existen hoy y usa la capitalización. Las acciones diluidas son más porque suman opciones y convertibles que todavía no son acciones",
     "sourceOwnCloses": "Con los cierres diarios guardados",
     "meanValue": "Media {price}",
     "meanUpside": "Recorrido a la media: {pct} vs {price}",
@@ -3357,12 +3355,6 @@
     "note": "Una fecha inferida no es una confirmación. Si no hay fuente y fecha, la app lo dice.",
     "sourceEarningsCalendar": "calendario de resultados",
     "sourceOfficialCatalyst": "anuncio oficial",
-    "sourceSecFilingCadence": "cadencia de informes SEC (estimada)",
-    "sourceEarningsCadence": "cadencia de resultados (estimada)",
-    "sourceDividendCalendar": "calendario de dividendos",
-    "sourceDividendCadence": "cadencia de dividendos (estimada)",
-    "sourceIrAnnouncement": "anuncio de la empresa",
-    "sourceUsaspending": "contratos públicos (USAspending)",
     "confirmed": "confirmada",
     "rulesByUser": "definidas por ti"
   },
@@ -3542,7 +3534,9 @@
     "publicTitle": "Lista compartida",
     "publicNote": "Foto congelada al crearla por @{author}. Solo símbolos y pesos: sin importes. Investigación, no asesoramiento financiero.",
     "notFound": "Esta lista no existe o su enlace fue revocado.",
-    "snapshotAt": "Creada el {date}"
+    "snapshotAt": "Creada el {date}",
+    "usernameNeeded": "Para publicar una lista necesitas tu nombre de usuario.",
+    "usernameNeededLink": "Elegirlo ahora"
   },
   "goals": {
     "title": "Objetivos financieros",
