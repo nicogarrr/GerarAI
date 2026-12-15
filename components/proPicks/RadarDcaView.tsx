@@ -438,6 +438,12 @@ export default function RadarDcaView() {
                 </Card>
             )}
 
+            {result?.excluded?.quality_fallback && result.items.length > 0 && (
+                <p className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-2 text-sm text-gray-300" data-testid="radar-dca-quality-fallback" role="status">
+                    {t('propicks.radarDca.qualityFallback', { quality: result.excluded.quality ?? result.total })}
+                </p>
+            )}
+
             {!loading && !error && result && result.items.length === 0 && (
                 // Vacío discriminante: no es lo mismo «tus filtros lo tapan»
                 // que «no hay barrido» o «nadie está en zona». Cada caso dice
