@@ -68,4 +68,25 @@ describe('pulsoHoy', () => {
         const pulso = pulsoHoy([quote('A', 0.3, 100), quote('B', 0.2, 250), quote('C', null, 999)]);
         expect(pulso.actualizadoEn).toBe(250);
     });
+
+    it('no mezcla la sesión asiática de hoy con el cierre de EE. UU. de ayer', () => {
+        // Auditoría 2026-12-15: mañana de Madrid, Asia cerró el 15-12 y
+        // EE. UU. aún traía el 14-12; la mediana mezclaba ambas sesiones.
+        const asia = Date.parse('2026-12-15T07:00:00Z') / 1000; // 08:00 Madrid
+        const eeuuAyer = Date.parse('2026-12-14T21:00:00Z') / 1000; // 22:00 Madrid del 14
+        const pulso = pulsoHoy([
+            quote('NIKKEI', 1.0, asia), quote('HANGSENG', 0.5, asia),
+            quote('SPX', -2.0, eeuuAyer), quote('NASDAQ', -3.0, eeuuAyer),
+            quote('SINHORA', -5.0, null),
+            quote('^VIX', 9.0, eeuuAyer),
+        ]);
+        expect(pulso.fechaSesion).toBe('2026-12-15');
+        expect(pulso.medidos).toBe(2);
+        expect(pulso.excluidosOtraSesion).toBe(3);
+        expect(pulso.medianaPct).toBeCloseTo(0.75);
+        expect(pulso.tono).toBe('positivo');
+        expect(pulso.rezagados).toEqual([]);
+        // El VIX de ayer tampoco acompaña al pulso de hoy.
+        expect(pulso.vix).toBeNull();
+    });
 });

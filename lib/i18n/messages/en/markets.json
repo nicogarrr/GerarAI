@@ -441,6 +441,8 @@
         "volatilidad": "Volatility (VIX)",
         "vixRiesgo": "rises when volatility grows",
         "actualizado": "Latest provider data: {time} (Madrid time)",
+        "sesion": "Session of {date} (Madrid time): only indices from that session are included",
+        "otraSesion": "{count} indices from another session are left out of the median",
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
         "verMercados": "See all markets"
     },
