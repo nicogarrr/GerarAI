@@ -77,7 +77,7 @@ _COMPOUND_ALERT_TYPES = frozenset({"ma_cross", "combined"})
 
 
 def _require_compound_alerts_enabled(alert_type: str) -> None:
-    """Tras ALERTAS_COMBINADAS_ENABLED (apagado por defecto): sin flag, 404."""
+    """Tras ALERTAS_COMBINADAS_ENABLED (encendido por defecto): apagado, 404."""
     if alert_type in _COMPOUND_ALERT_TYPES and not getattr(
         get_settings(), "alertas_combinadas_enabled", False
     ):
