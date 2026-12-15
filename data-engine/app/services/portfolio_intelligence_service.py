@@ -29,7 +29,12 @@ from app.models import (
 )
 from app.models.entities import EtfHolding
 from app.services.async_bridge import run_from_any_context
-from app.services.benchmark_catalog import COMPONENTS, BenchmarkSpec, blend_daily_returns, parse_benchmark_spec
+from app.services.benchmark_catalog import (
+    COMPONENTS,
+    BenchmarkSpec,
+    blend_daily_returns,
+    parse_benchmark_spec,
+)
 from app.services.etf_holdings import MAX_AGE_DAYS as ETF_HOLDINGS_MAX_AGE_DAYS
 from app.services.etf_holdings import SOURCES as ETF_HOLDINGS_SOURCES
 from app.services.portfolio_accounting_attribution import (
