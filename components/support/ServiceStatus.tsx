@@ -349,14 +349,34 @@ export default function ServiceStatus({
                     {initialHistory.checks > 0 && initialHistory.since ? (
                         <p className="mt-2 text-sm leading-6 text-gray-400">
                             {splitChecks >= 20
-                                ? t((initialHistory.degradedChecks ?? 0) > 0
-                                    ? 'help.status.historySummary'
-                                    : 'help.status.historySummaryClean', {
-                                    checks: initialHistory.checks,
-                                    since: formatWhen(initialHistory.since),
-                                    noDown: percent(1 - (initialHistory.downChecks ?? 0) / splitChecks),
-                                    degraded: percent((initialHistory.degradedChecks ?? 0) / splitChecks),
-                                })
+                                ? (() => {
+                                    // Tres cuotas excluyentes sobre el MISMO
+                                    // denominador (splitChecks) y su ventana
+                                    // real (splitSince): antes «93,8 % sin
+                                    // caída y 93,8 % con limitaciones» mezclaba
+                                    // dos lecturas solapadas sobre checks/since,
+                                    // que pueden ser una ventana mayor que la
+                                    // del desglose. Operativo se deriva del
+                                    // desglose, no de okChecks (ventana total).
+                                    const degradedChecks = initialHistory.degradedChecks ?? 0;
+                                    const downChecks = initialHistory.downChecks ?? 0;
+                                    const okChecks = Math.max(splitChecks - degradedChecks - downChecks, 0);
+                                    const shares = {
+                                        checks: splitChecks,
+                                        ok: percent(okChecks / splitChecks),
+                                        okChecks,
+                                        degraded: percent(degradedChecks / splitChecks),
+                                        degradedChecks,
+                                        down: percent(downChecks / splitChecks),
+                                        downChecks,
+                                    };
+                                    return initialHistory.splitSince
+                                        ? t('help.status.historySummary', {
+                                            ...shares,
+                                            since: formatWhen(initialHistory.splitSince),
+                                        })
+                                        : t('help.status.historySummaryUnknownStart', shares);
+                                })()
                                 : t('help.status.historyNoSplit', {
                                     checks: initialHistory.checks,
                                     since: formatWhen(initialHistory.since),

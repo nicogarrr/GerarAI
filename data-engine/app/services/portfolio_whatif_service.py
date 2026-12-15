@@ -32,7 +32,7 @@ import json
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any
 
@@ -43,7 +43,7 @@ from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import CashBalance, Company, Position
 from app.services.dividend_projection_service import DividendProjectionService
-from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.portfolio_scenario import ScenarioError, ScenarioPosition, build_scenario
 from app.services.position_value import position_base_value
@@ -155,10 +155,18 @@ def _snapshot(
             if item["value_base"] is not None
         },
     )
+    # Mismo redondeo a céntimos que el total canónico de Inicio/Cartera
+    # (RiskService.dashboard): sin él, la misma foto daba totales que
+    # diferían en céntimos según la pantalla.
+    def _cents(value: float | None) -> float | None:
+        if value is None:
+            return None
+        return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
     return {
-        "total_value_base": total_value_base,
-        "positions_value_base": positions_value_base,
-        "cash_value_base": cash_value_base,
+        "total_value_base": _cents(total_value_base),
+        "positions_value_base": _cents(positions_value_base),
+        "cash_value_base": _cents(cash_value_base),
         "cash_sin_datos": sorted(cash_sin_datos or []),
         "positions": [
             {
@@ -181,37 +189,90 @@ def _snapshot(
     }
 
 
+def _cash_rows(db: Session) -> list[CashBalance]:
+    return list(db.scalars(select(CashBalance).where(*tenant_filters(db, CashBalance))))
+
+
 def _cash_by_currency(db: Session) -> dict[str, Decimal]:
     """Efectivo agregado por divisa tal cual (GBp no es GBP)."""
     out: dict[str, Decimal] = {}
-    for cash in db.scalars(select(CashBalance).where(*tenant_filters(db, CashBalance))):
+    for cash in _cash_rows(db):
         key = canonical_currency_code(cash.currency)
         if key:
             out[key] = out.get(key, Decimal("0")) + Decimal(str(cash.balance))
     return {code: balance for code, balance in out.items() if balance}
 
 
+def _cash_converted_rows(
+    db: Session, fx: PortfolioFXService, base_currency: str
+) -> list[tuple[str, Decimal | None, Any]]:
+    """(divisa, importe en base o None sin FX, fecha de la foto) por saldo.
+
+    Misma regla que el total canónico de Inicio/Cartera
+    (RiskService.dashboard): cada saldo se convierte con el tipo en o
+    antes de SU fecha (cash_as_of), no con el de hoy. Convertir la caja
+    del 11/12 con el FX del 15/12 hacía que What-If diera otro total
+    que Inicio para la misma foto, sin explicación en pantalla.
+    """
+    rows = _cash_rows(db)
+    table = fx.fx_table(
+        db,
+        currencies={row.currency for row in rows if row.currency},
+        base_currency=base_currency,
+        as_of_max=max((row.as_of for row in rows if row.as_of), default=None)
+        or local_today(),
+    ) if rows else {}
+    out: list[tuple[str, Decimal | None, Any]] = []
+    for row in rows:
+        code = canonical_currency_code(row.currency)
+        if not code or not Decimal(str(row.balance)):
+            continue
+        rate = PortfolioFXService.rate_from_table(
+            table,
+            quote_currency=row.currency,
+            base_currency=base_currency,
+            as_of=row.as_of or local_today(),
+        )
+        converted = None if rate is None else Decimal(str(row.balance)) * rate
+        out.append((code, converted, row.as_of))
+    return out
+
+
 def _cash_base(
-    db: Session, fx: PortfolioFXService, base_currency: str, today: Any
+    db: Session, fx: PortfolioFXService, base_currency: str, today: Any = None
 ) -> tuple[float, list[str], dict[str, Decimal]]:
     """(caja conocida en divisa base, divisas sin FX, saldos por divisa).
 
     Sin FX guardado una divisa no se convierte a tipo 1: queda fuera de la
-    caja conocida y se declara en sin_datos.
+    caja conocida y se declara en sin_datos. ``today`` se conserva por
+    compatibilidad de firma; ya no fecha la conversión (ver
+    _cash_converted_rows).
     """
     balances = _cash_by_currency(db)
-    rates = fx.rates_for(
-        db, quote_currencies=list(balances), base_currency=base_currency, as_of=today
-    ) if balances else {}
     known = Decimal("0")
     sin_datos: list[str] = []
-    for code, balance in sorted(balances.items()):
-        rate = rates.get(currency_key(code))
-        if rate is None:
-            sin_datos.append(code)
+    for code, converted, _as_of in _cash_converted_rows(db, fx, base_currency):
+        if converted is None:
+            if code not in sin_datos:
+                sin_datos.append(code)
         else:
-            known += balance * rate
+            known += converted
     return float(known), sin_datos, balances
+
+def _foto_as_of(db: Session, rows: list[tuple[Any, Company]]) -> str:
+    """Fecha más antigua de la foto que valora el caso base.
+
+    Posiciones y caja pueden venir de días distintos (p. ej. posiciones
+    14/12 y caja 11/12): ``as_of`` es esa fecha más antigua, nunca hoy.
+    Hoy solo es cuándo se calculó; etiquetar la foto como de hoy hacía
+    leer el total como intradía. Sin ninguna fecha conocida se devuelve
+    hoy como fecha de cálculo y las limitaciones lo declaran.
+    """
+    dates = [
+        getattr(position, "as_of", None) for position, _company in rows
+    ] + [row.as_of for row in _cash_rows(db)]
+    known = [d for d in dates if d is not None]
+    return (min(known) if known else local_today()).isoformat()
 
 
 class PortfolioWhatIfService:
@@ -257,13 +318,11 @@ class PortfolioWhatIfService:
         # Una corrección FX cambia la caja en base sin tocar el saldo nativo.
         # Resolverla una sola vez: la clave y la simulación usan la misma foto.
         cash_now, cash_sin_datos, cash_balances = _cash_base(db, fx, base_currency, today)
-        from app.core.config import get_settings as _get_settings
-
         fingerprint = _fingerprint(mods, rows, tenant_scope=tenant_scope) + ":" + ",".join(
             f"{code}={balance}" for code, balance in sorted(cash_balances.items())
         ) + (
             f":base={base_currency}:{today}:cash={cash_now}:{','.join(cash_sin_datos)}"
-            f":aggdup={int(_get_settings().whatif_aggregate_duplicate_positions_enabled)}"
+            ":aggdup=canonical"
         )
         cached = _cache.get(fingerprint)
         if cached is not None and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
@@ -271,45 +330,55 @@ class PortfolioWhatIfService:
             result["cached"] = True
             return result
 
-        # Cableado total equipo 2 (tras flag apagado): Position no tiene
-        # unicidad (portfolio, company) y el resumen de cartera suma TODAS
-        # las filas del tenant. Sin agregar, by_ticker/sim_quantities/
-        # current_values colapsaban filas duplicadas del mismo ticker (la
-        # última ganaba) y el caso base del What-If no cuadraba con el
-        # total de Cartera/Inicio. Con el flag, las filas del mismo ticker
-        # se agregan (cantidad y valor base sumados; valor SIN_DATOS si
-        # alguna fila no tiene valor base) antes de cualquier cálculo.
-        if _get_settings().whatif_aggregate_duplicate_positions_enabled:
-            aggregated: dict[str, tuple[Any, Company]] = {}
-            for position, company in rows:
-                key = company.ticker.upper()
-                if key not in aggregated:
-                    aggregated[key] = (
-                        SimpleNamespace(
-                            id=position.id,
-                            currency=position.currency,
-                            quantity=Decimal(str(position.quantity)),
-                            # Valor canonico en la base pedida (no el
-                            # market_value_base crudo, que puede estar en
-                            # otra divisa o faltar con conversion exacta
-                            # GBp->GBP disponible).
-                            market_value_base=position_base_value(position, base_currency),
-                            base_currency=base_currency,
-                            market_value=None,
-                            market_value_native=None,
-                            valuation_hold_reason=None,
+        # Position no tiene unicidad (portfolio, company) y el resumen de
+        # cartera suma TODAS las filas del tenant. Sin agregar,
+        # by_ticker/sim_quantities/current_values colapsaban filas
+        # duplicadas del mismo ticker (la última ganaba) y el caso base
+        # del What-If no cuadraba con el total canónico de Cartera/Inicio
+        # (auditoría 2026-12-15: 5.745,38 € frente a 5.715 €). Agregar es
+        # la regla canónica, no un flag: las filas del mismo ticker se
+        # suman (cantidad y valor base; valor SIN_DATOS si alguna fila no
+        # tiene valor base) antes de cualquier cálculo.
+        aggregated: dict[str, tuple[Any, Company]] = {}
+        for position, company in rows:
+            key = company.ticker.upper()
+            if key not in aggregated:
+                aggregated[key] = (
+                    SimpleNamespace(
+                        id=position.id,
+                        currency=position.currency,
+                        quantity=Decimal(str(position.quantity)),
+                        # Valor canonico en la base pedida (no el
+                        # market_value_base crudo, que puede estar en
+                        # otra divisa o faltar con conversion exacta
+                        # GBp->GBP disponible).
+                        market_value_base=position_base_value(position, base_currency),
+                        base_currency=base_currency,
+                        market_value=None,
+                        market_value_native=None,
+                        valuation_hold_reason=getattr(
+                            position, "valuation_hold_reason", None
                         ),
-                        company,
-                    )
-                    continue
-                merged, _company = aggregated[key]
-                merged.quantity += Decimal(str(position.quantity))
-                row_value = position_base_value(position, base_currency)
-                if merged.market_value_base is None or row_value is None:
-                    merged.market_value_base = None
-                else:
-                    merged.market_value_base += row_value
-            rows = list(aggregated.values())
+                        as_of=getattr(position, "as_of", None),
+                    ),
+                    company,
+                )
+                continue
+            merged, _company = aggregated[key]
+            merged.quantity += Decimal(str(position.quantity))
+            row_as_of = getattr(position, "as_of", None)
+            if row_as_of is not None and (
+                merged.as_of is None or row_as_of < merged.as_of
+            ):
+                merged.as_of = row_as_of
+            if getattr(position, "valuation_hold_reason", None):
+                merged.valuation_hold_reason = position.valuation_hold_reason
+            row_value = position_base_value(position, base_currency)
+            if merged.market_value_base is None or row_value is None:
+                merged.market_value_base = None
+            else:
+                merged.market_value_base += row_value
+        rows = list(aggregated.values())
         by_ticker: dict[str, tuple[Any, Company]] = {
             company.ticker.upper(): (position, company) for position, company in rows
         }
@@ -533,7 +602,9 @@ class PortfolioWhatIfService:
 
         serialized_mods = [_serialize_mod(mod) for mod in mods]
         result: dict[str, Any] = {
-            "as_of": today.isoformat(),
+            # Fecha de la foto (la más antigua de posiciones/caja), no
+            # hoy: los valores son los guardados de esa foto.
+            "as_of": _foto_as_of(db, rows),
             "base_currency": base_currency,
             "not_persisted": True,
             "cached": False,
@@ -549,6 +620,7 @@ class PortfolioWhatIfService:
                 "No incluye impuestos (para el impuesto de una venta, ver la simulación de venta) ni costes de broker.",
                 "Simula hasta dos modificaciones (p. ej. venta de A y compra/aportación en B); sin beta ni correlaciones.",
                 "El total es posiciones + efectivo: vender suma el importe a la caja y comprar lo resta (caja negativa = financiación necesaria). Pesos y concentración van sobre lo invertido, sin caja.",
+                "El caso base usa la misma foto y la misma regla que el total canónico de Inicio/Cartera (filas duplicadas sumadas, caja convertida con el FX de su fecha, redondeo a céntimos); as_of es la fecha más antigua de esa foto, no el día del cálculo.",
             ],
         }
         if len(_cache) >= _CACHE_MAX_ENTRIES:
@@ -586,25 +658,17 @@ class PortfolioWhatIfService:
         # cartera): sin el, un choque de divisa ignoraba la caja extranjera
         # y la cobertura podia decir «completa». Sin FX guardado la fila
         # entra SIN_DATOS, nunca a cero ni a tipo 1 inventado.
-        cash_by_currency = _cash_by_currency(db)
-        cash_rates = fx.rates_for(
-            db,
-            quote_currencies=list(cash_by_currency),
-            base_currency=base_currency,
-            as_of=local_today(),
-        ) if cash_by_currency else {}
+        # Misma conversión de caja que el total canónico: FX de la fecha
+        # de cada saldo, no el de hoy (si no, el caso base del escenario
+        # tampoco cuadraba con Inicio/Cartera).
         cash_positions = [
             ScenarioPosition(
                 ticker=f"Efectivo {code}",
                 currency=code,
-                value_base=(
-                    balance * cash_rates[currency_key(code)]
-                    if cash_rates.get(currency_key(code)) is not None
-                    else None
-                ),
+                value_base=converted,
                 is_cash=True,
             )
-            for code, balance in sorted(cash_by_currency.items())
+            for code, converted, _as_of in _cash_converted_rows(db, fx, base_currency)
         ]
         try:
             result = build_scenario(
@@ -624,5 +688,5 @@ class PortfolioWhatIfService:
             )
         except ScenarioError as exc:
             raise WhatIfError(str(exc)) from exc
-        result["as_of"] = local_today().isoformat()
+        result["as_of"] = _foto_as_of(db, rows)
         return result

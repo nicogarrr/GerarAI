@@ -24,7 +24,9 @@ describe('el total de cartera lleva la hora de su valoración (Inicio y Cartera)
         unmount();
         render(<PortfolioValueBreakdown summary={s} />);
         const inicio = screen.getByTestId('portfolio-valued-at').textContent;
-        expect(cartera).toMatch(/^Valorado a /);
+        // El instante es del cálculo, no de la foto caja/posiciones: rotularlo
+        // «Valorado a hoy» mezclaba tres fechas en Inicio (15/14/11-12).
+        expect(cartera).toMatch(/^Cálculo hecho a .* \(no es la fecha de la foto\)/);
         expect(inicio).toBe(cartera);
     });
 

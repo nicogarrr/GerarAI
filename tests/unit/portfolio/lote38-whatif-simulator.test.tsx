@@ -198,4 +198,23 @@ it('delega al motor la venta si existen varios lotes del mismo ticker', async ()
     fireEvent.click(screen.getByRole('button'));
     expect(await screen.findByRole('table')).toBeVisible();
     expect(simulate).toHaveBeenCalledWith({ ticker: 'AAPL', action: 'sell', quantity: 12, price: null });
+
 });
+it('explica la diferencia frente al total canónico de Inicio con sus fechas', async () => {
+        simulate.mockResolvedValue(resultFixture());
+        render(
+            <WhatIfSimulator
+                holdings={HOLDINGS}
+                canonicalBase={{
+                    totalValue: 1030.38, baseCurrency: 'EUR', cash: -100,
+                    cashAsOf: '2026-12-11', positionsAsOf: '2026-12-14',
+                }}
+            />,
+        );
+        fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '1' } });
+        fireEvent.click(screen.getByRole('button'));
+        const base = await screen.findByTestId('whatif-canonical-base');
+        expect(base).toHaveTextContent(/Total canónico de Inicio\/Cartera/);
+        expect(base).toHaveTextContent(/Fecha más antigua de cada foto: caja .* · posiciones /);
+        expect(base).toHaveTextContent(/la foto cambió entre cargar la página y simular/);
+    });
