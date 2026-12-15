@@ -140,9 +140,12 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
         return [], "sin_datos"
     # Base comun de la lectura: estado y filtros de alcance/obra. El tenant se
     # anade solo en la rama privada; la semantica puede sumar el corpus publico.
+    # Los documentos sin versionado siguen siendo visibles (NULL); filtrar
+    # antes del límite evita que las versiones retiradas consuman candidatos.
+    current_version = KnowledgeDocument.metadata_["upload"]["is_latest"].as_boolean().is_not(False)
     statement = select(KnowledgeChunk, KnowledgeDocument).join(
         KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id
-    ).where(KnowledgeDocument.status == "ready")
+    ).where(KnowledgeDocument.status == "ready", current_version)
     if scope == "letters":
         statement = statement.where(KnowledgeDocument.document_type == "fund_letter")
     if author:
@@ -257,6 +260,7 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
             .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id)
             .where(
                 KnowledgeDocument.status == "ready",
+                current_version,
                 KnowledgeDocument.document_type.in_(sorted(PUBLIC_KNOWLEDGE_DOCUMENT_TYPES)),
             )
             .execution_options(include_all_tenants=True)

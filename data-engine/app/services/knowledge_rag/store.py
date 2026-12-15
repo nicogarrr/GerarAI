@@ -38,6 +38,7 @@ class SearchFilters:
     ticker: str | None = None
     entity_kinds: tuple[str, ...] = ()
     entity_kind: str | None = None
+    # None: resultados actuales y no versionados; bool: seleccion explícita.
     is_latest: bool | None = None
     include_public: bool = False
     public_only: bool = False
@@ -120,8 +121,12 @@ def build_filter(tenant_id: int | None, filters: SearchFilters):
     if entity_kind_values:
         must.append(FieldCondition(key="entity_kind", match=MatchAny(any=entity_kind_values)))
     if filters.is_latest is not None:
-        must.append(FieldCondition(key="is_latest", match=MatchValue(value=bool(filters.is_latest))))
-    return Filter(must=must, should=should or None)
+        must.append(FieldCondition(key="is_latest", match=MatchValue(value=filters.is_latest)))
+        return Filter(must=must, should=should or None)
+    # Los documentos sin versión tienen null o no traen el campo. Solo se
+    # excluyen los que la ingesta marcó explícitamente como sustituidos.
+    superseded = FieldCondition(key="is_latest", match=MatchValue(value=False))
+    return Filter(must=must, should=should or None, must_not=[superseded])
 
 
 class CollectionConfigError(ValueError):
