@@ -182,7 +182,9 @@
     "noChartShort": "There are not yet two linked verifiable valuations to draw the trend.",
         "chartLoadError": "The valuation series could not be loaded. Retry in a few seconds.",
     "chartRange": "Chart data: {start} – {end} (last verified snapshot).",
-    "chartCutoffMismatch": "The valuation above is as of {valuedAt}: later sessions without a verified return are not drawn or extended."
+    "chartCutoffMismatch": "The valuation above is as of {valuedAt}: later sessions without a verified return are not drawn or extended.",
+    "chartRangeValuation": "Chart data: {start} – {end} (last point: current valuation, the same figure as the summary).",
+    "chartGap": "No verified snapshots between {from} and {to}: the line breaks across that gap instead of interpolating it."
   },
   "glance": {
     "title": "At a glance",
