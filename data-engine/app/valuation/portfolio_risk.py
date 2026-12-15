@@ -16,22 +16,48 @@ def _to_float(value: Any) -> float:
     return number if math.isfinite(number) else 0.0
 
 
+def _pct_es(ratio: float) -> str:
+    """106,2 % — coma decimal, como el resto de la UI en castellano."""
+    return f"{ratio * 100:.1f}".replace(".", ",") + " %"
+
+
+# Choques uniformes sobre el valor de las posiciones. No son una
+# predicción ni un VaR: aritmética de apalancamiento («si todo cae un
+# 20 %, tu patrimonio neto cae un 34,6 % porque debes dinero»).
+SCENARIO_SHOCKS = (-0.20, -0.40)
+
+
 def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     equity_value = sum(_to_float(position["market_value"]) for position in positions)
+    gross_exposure = sum(abs(_to_float(position["market_value"])) for position in positions)
     # Varias cuentas en la misma divisa SUMAN: el dict por divisa pisaba el
     # saldo anterior y el total/pesos salían de una sola cuenta.
     cash_by_currency: dict[str, float] = defaultdict(float)
     for item in cash:
         cash_by_currency[item["currency"]] += _to_float(item["balance"])
     cash_by_currency = dict(cash_by_currency)
-    total_value = equity_value + sum(cash_by_currency.values())
+    cash_net = sum(cash_by_currency.values())
+    total_value = equity_value + cash_net
     # Con caja neta negativa (margen) el total es menor que la cartera y los pesos
     # superaban el 100 % (173 %). Entonces se pesa sobre el valor bruto de las
     # posiciones, que es la base de la tabla de Cartera.
-    gross_basis = sum(cash_by_currency.values()) < 0 and equity_value > 0
+    gross_basis = cash_net < 0 and equity_value > 0
     weight_base = equity_value if gross_basis else total_value
+    # Riesgo sobre el patrimonio NETO (auditoría 2026-12-15): el peso
+    # bruto esconde el apalancamiento — ASTS salía como 61,2 % de la
+    # cartera cuando era ~106 % del patrimonio neto y la exposición
+    # bruta ~173 % del neto. Los pesos brutos se conservan (reparto
+    # entre posiciones), pero concentración, sectores y escenarios se
+    # miden también contra el neto, que es lo que se puede perder.
+    # Con neto <= 0 los ratios sobre neto no significan nada: null,
+    # nunca un porcentaje gigante o con el signo cambiado.
+    net_positive = total_value > 0
+
+    def net_ratio(value: float) -> float | None:
+        return value / total_value if net_positive else None
 
     sector_exposure = defaultdict(float)
+    sector_exposure_net = defaultdict(float)
     factor_exposure = defaultdict(float)
     position_rows = []
     alerts = []
@@ -39,32 +65,49 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     for position in positions:
         value = _to_float(position["market_value"])
         weight = value / weight_base if weight_base else 0
+        weight_net = net_ratio(value)
         sector_exposure[position["sector"]] += weight
+        if weight_net is not None:
+            sector_exposure_net[position["sector"]] += weight_net
         for tag in position.get("factor_tags", []):
             factor_exposure[tag] += weight
-        position_rows.append({**position, "weight": weight})
+        position_rows.append({**position, "weight": weight, "weight_net": weight_net})
 
+        # Concentración sobre el patrimonio neto cuando existe: es la
+        # fracción de lo tuyo que depende de una sola empresa. Sin neto
+        # positivo se cae al peso bruto de siempre.
+        risk_weight = weight_net if weight_net is not None else weight
         # Concentración en valor absoluto: un corto del -50 % es el mayor
         # riesgo de la cartera y antes no disparaba ninguna alerta ni
         # encabezaba el top (orden descendente por peso firmado).
-        if abs(weight) > 0.20:
-            short = " (posición corta)" if weight < 0 else ""
+        if abs(risk_weight) > 0.20:
+            short = " (posición corta)" if risk_weight < 0 else ""
+            net_note = (
+                f": es el {_pct_es(abs(weight_net))} de tu patrimonio neto"
+                if weight_net is not None
+                else ""
+            )
             alerts.append(
                 {
                     "severity": "high",
                     "ticker": position["ticker"],
-                    "message": f"{position['ticker']} supera el 20 % de peso en la cartera{short}",
-                    "metric_value": weight,
+                    "message": f"{position['ticker']} supera el 20 % de peso en la cartera{net_note}{short}",
+                    "metric_value": risk_weight,
                     "threshold": 0.20,
                 }
             )
-        if "pre_fcf" in position.get("factor_tags", []) and abs(weight) > 0.10:
+        if "pre_fcf" in position.get("factor_tags", []) and abs(risk_weight) > 0.10:
+            net_note = (
+                f": es el {_pct_es(abs(weight_net))} de tu patrimonio neto"
+                if weight_net is not None
+                else ""
+            )
             alerts.append(
                 {
                     "severity": "medium",
                     "ticker": position["ticker"],
-                    "message": f"{position['ticker']} es pre-FCF y supera el 10 % de peso en la cartera",
-                    "metric_value": weight,
+                    "message": f"{position['ticker']} es pre-FCF y supera el 10 % de peso en la cartera{net_note}",
+                    "metric_value": risk_weight,
                     "threshold": 0.10,
                 }
             )
@@ -95,7 +138,40 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     sorted_positions = sorted(position_rows, key=lambda row: abs(row["weight"]), reverse=True)
     top_1 = abs(sorted_positions[0]["weight"]) if sorted_positions else 0
     top_5 = sum(abs(row["weight"]) for row in sorted_positions[:5])
+    net_weights = sorted(
+        (abs(row["weight_net"]) for row in position_rows if row["weight_net"] is not None),
+        reverse=True,
+    )
+    top_1_net = net_weights[0] if net_weights else None
+    top_5_net = sum(net_weights[:5]) if net_weights else None
 
+    # Escenarios uniformes: la deuda no cae con el mercado, así que el
+    # patrimonio neto cae más que las posiciones (apalancamiento). El
+    # choque se aplica al valor firmado: un corto gana cuando cae.
+    scenarios = []
+    for shock in SCENARIO_SHOCKS:
+        delta = equity_value * shock
+        net_after = total_value + delta
+        scenarios.append(
+            {
+                "shock_pct": shock,
+                "delta_value": delta,
+                "net_after": net_after,
+                "net_change_pct": net_ratio(delta),
+                "gross_exposure_pct_net_after": (
+                    gross_exposure * (1 + shock) / net_after if net_after > 0 else None
+                ),
+            }
+        )
+    # Caída uniforme que anula el patrimonio neto (solo con posiciones
+    # netas largas y neto positivo). Es distancia a cero, NO distancia
+    # a margin call: el bróker exige mantenimiento antes de llegar ahí
+    # y ese requisito no llega a GerarAI (ver bloque margin).
+    wipeout_shock_pct = (
+        -total_value / equity_value if net_positive and equity_value > 0 else None
+    )
+
+    margin_debt = max(-cash_net, 0.0)
     return {
         "total_value": total_value,
         "weight_basis": "gross_equity" if gross_basis else "total_with_cash",
@@ -103,10 +179,36 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
         "cash": cash_by_currency,
         "top_1_weight": top_1,
         "top_5_weight": top_5,
+        # Riesgo sobre neto: null cuando el neto no es positivo.
+        "gross_exposure_value": gross_exposure,
+        "gross_exposure_pct_net": net_ratio(gross_exposure),
+        "debt_pct_net": net_ratio(margin_debt),
+        "top_1_weight_net": top_1_net,
+        "top_5_weight_net": top_5_net,
+        "sector_exposure_net": (
+            dict(sorted(sector_exposure_net.items())) if net_positive else None
+        ),
+        "scenarios": scenarios,
+        "wipeout_shock_pct": wipeout_shock_pct,
+        # Margen: GerarAI no recibe del bróker el requisito de
+        # mantenimiento, la liquidez excedente ni el tipo de interés
+        # (sin esos datos en el repo ni en la sincronización), así que
+        # distancia a margin call, buffer y coste anual son N/D
+        # declarados una sola vez aquí, nunca estimados con un
+        # porcentaje inventado. La deuda y su peso sobre el neto sí
+        # son datos reales y van arriba (debt_pct_net).
+        "margin": {
+            "debt": margin_debt,
+            "debt_pct_net": net_ratio(margin_debt),
+            "maintenance_requirement": None,
+            "distance_to_margin_call_pct": None,
+            "interest_rate_annual": None,
+            "annual_cost_estimate": None,
+            "unavailable_reason": "no_broker_maintenance_or_rate_data",
+        },
         "positions": sorted_positions,
         "sector_exposure": dict(sorted(sector_exposure.items())),
         "factor_exposure": dict(sorted(factor_exposure.items())),
         "alerts": alerts,
         "trace": {"method": "portfolio_risk_snapshot"},
     }
-
