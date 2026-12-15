@@ -317,3 +317,33 @@ def test_version_superada_no_es_compartible(db):
     doc.metadata_ = {**doc.metadata_,
                      "upload": {"version": 2, "is_latest": True}}
     assert is_publicly_shareable_knowledge_doc(doc)
+
+
+def test_correccion_per_se_refresca_sin_duplicarse(db):
+    from app.models import CalculatedMetric, Company
+
+    company = Company(ticker="SAN", name="Banco Ejemplo", exchange="BME",
+                      currency="EUR", company_type="bank",
+                      valuation_model="dcf")
+    db.add(company)
+    db.flush()
+    metric = CalculatedMetric(
+        tenant_id=1, company_id=company.id, metric="pe_ratio",
+        period="ttm", status="ok", value=20.0,
+        formula="precio / BPA")
+    db.add(metric)
+    db.commit()
+    as_user(db, 2, "reader", "marco")
+    first = service.check_corrections(db, db.info["public_id"])
+    assert first["corrections_created"] == 1
+    assert first["corrections"][0]["claim_excerpt"] == \
+        "Banco sólido con PER de 8x."
+    assert "20.0x" in first["corrections"][0]["correction"]
+    # El precio se mueve y el PER calculado cambia: misma corrección
+    # refrescada, no una segunda acumulada.
+    metric.value = 24.0
+    db.commit()
+    second = service.check_corrections(db, db.info["public_id"])
+    assert second["corrections_created"] == 0
+    assert len(second["corrections"]) == 1
+    assert "24.0x" in second["corrections"][0]["correction"]

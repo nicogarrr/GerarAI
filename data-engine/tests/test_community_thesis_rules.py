@@ -67,3 +67,20 @@ def test_correction_fingerprint_is_idempotent_and_scoped():
         correction_fingerprint(1, "per_mismatch", "v1:12.5")
     assert correction_fingerprint(1, "per_mismatch", "v1:12.5") != \
         correction_fingerprint(2, "per_mismatch", "v1:12.5")
+
+
+def test_extract_per_claims_con_ano_de_referencia():
+    # El año califica el múltiplo; no es el múltiplo ni lo tapa.
+    assert extract_per_claims("Cotiza a un PER 2025E de 18x.") == [18.0]
+    assert extract_per_claims("El PER en 2024 era de 30 veces.") == [30.0]
+    assert extract_per_claims("El PER en 2024 era alto.") == []
+
+
+def test_extract_per_claim_excerpts_cita_la_frase():
+    from app.services.community_thesis_rules import extract_per_claim_excerpts
+
+    text = ("La historia del banco es larga y aburrida. "
+            "Hoy cotiza a un PER de 8x, barato para su foso. "
+            "El dividendo también ayuda.")
+    claims = extract_per_claim_excerpts(text)
+    assert claims == [(8.0, "Hoy cotiza a un PER de 8x, barato para su foso.")]
