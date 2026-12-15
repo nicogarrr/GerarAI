@@ -17,6 +17,7 @@ interface PortfolioScoresProps {
         cagr3y: number | null;
         historyObservations?: number | null;
         historySnapshots?: number | null;
+        provisionalFactors?: boolean;
     };
     /** Error de carga ya traducido: distinto de «sin historial verificado». */
     loadError?: string | null;
@@ -49,9 +50,19 @@ export default function PortfolioScores({ scores, loadError }: PortfolioScoresPr
     const historyShort = historyKnown
         && (snapshots < MIN_SESSIONS_FOR_RISK_STATS || observations < MIN_SESSIONS_FOR_RISK_STATS);
 
+    const provisionalLine = scores.provisionalFactors ? (
+        <p className="mt-3 text-sm text-gray-400" data-testid="portfolio-scores-provisional">
+            {ti('portfolio.scoresExtra.provisional', {
+                sessions: Math.min(snapshots ?? 0, observations ?? 0),
+                min: MIN_SESSIONS_FOR_RISK_STATS,
+            })}
+        </p>
+    ) : null;
+
     const missingLines = (
         <>
-            {historicalMissing.length > 0 && historyShort ? (
+            {provisionalLine}
+            {historicalMissing.length > 0 && historyShort && !scores.provisionalFactors ? (
                 <p className="mt-3 text-sm text-gray-400" data-testid="portfolio-scores-history-progress">
                     {ti('portfolio.scoresExtra.insufficientHistory', {
                         labels: historicalMissing.map((item) => item.label).join(', '),
