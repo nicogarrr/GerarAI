@@ -74,3 +74,35 @@ def test_perdida_moderada_dentro_de_rango_sigue_publicada():
     result = _roic("0", "1000", "0", operating_income="-100")
     assert result.status == "ok"
     assert -Decimal("2") <= result.value < 0
+
+
+@pytest.mark.parametrize("prior_period, expected_basis, expected_capital", [
+    ("oops-12-31:FY", "current_period", Decimal("1000")),
+    ("2024-02-30:FY", "current_period", Decimal("1000")),
+    ("2024-12-28:FY", "average_current_and_prior_period", Decimal("750")),
+])
+def test_roic_without_prior_fiscal_year_requires_a_valid_period_close(prior_period, expected_basis, expected_capital):
+    cleanup_metric_test_artifacts()
+    db = SessionLocal()
+    try:
+        company = create_test_company(db)
+        current = {"operating_income": "100", "total_debt": "300", "total_equity": "800", "cash_and_equivalents": "100"}
+        prior = {"total_debt": "100", "total_equity": "450", "cash_and_equivalents": "50"}
+        for metric, value in current.items():
+            add_fact(db, company, metric, value, period=P, fiscal_year=2025)
+        for metric, value in prior.items():
+            fact = add_fact(db, company, metric, value, period=prior_period, fiscal_year=2024)
+            fact.fiscal_year = None
+        db.commit()
+
+        result = MetricCalculationService().calculate(db, company, "roic", persist=False)
+        assert result.status == "ok"
+        trace = result.calculation_trace
+        assert trace["invested_capital_basis"] == expected_basis
+        assert Decimal(trace["invested_capital"]) == expected_capital
+        assert result.value == (Decimal(trace["nopat"]) / expected_capital).quantize(Decimal("0.00000001"))
+        if expected_basis == "current_period":
+            assert trace["prior_invested_capital"] is None
+    finally:
+        db.close()
+        cleanup_metric_test_artifacts()

@@ -1241,7 +1241,12 @@ class MetricCalculationService:
             curr_end, curr_tag = curr_key
             # Sin exigir mismo día: un cierre 52/53 semanas se mueve unos
             # días entre ejercicios y sigue siendo el periodo anterior.
-            return cand_tag == curr_tag and int(curr_end[:4]) - int(cand_end[:4]) == 1
+            try:
+                cand_year = date.fromisoformat(cand_end).year
+                curr_year = date.fromisoformat(curr_end).year
+            except ValueError:
+                return False  # Sin cierre legible, no hay capital previo comparable.
+            return cand_tag == curr_tag and curr_year - cand_year == 1
         return False
 
     def _match_alias(
