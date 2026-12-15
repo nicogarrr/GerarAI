@@ -142,13 +142,17 @@ describe('ServiceStatusBanner', () => {
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
     });
 
-    it('IA degradada junto a otro componente sí pinta la banda global', async () => {
+    it('IA degradada junto a proveedores pinta la banda nombrando precios y la hora del aviso', async () => {
         probe.mockResolvedValue(Response.json({
             status: 'degraded', reason: 'providers',
             components: { web: 'ok', engine: 'ok', providers: 'degraded', llm: 'degraded' },
         }));
         await show();
-        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        // Mensaje específico (precios/fundamentales), no el genérico, y
+        // con la hora del aviso en esta visita: sin ella parecía eterno.
+        expect(screen.getByRole('status')).toHaveTextContent(t('ui.system.providersDegraded'));
+        expect(screen.getByRole('status')).not.toHaveTextContent(labels.degraded);
+        expect(screen.getByRole('status')).toHaveTextContent(/Aviso desde las/);
     });
 
     it('sin red solo avisa OnlineBanner; al reconectar revalida sin esperar un minuto', async () => {
@@ -160,7 +164,7 @@ describe('ServiceStatusBanner', () => {
         online.mockReturnValue(true);
         await act(async () => { window.dispatchEvent(new Event('online')); });
         expect(probe).toHaveBeenCalledTimes(1);
-        expect(screen.getByText(labels.degraded)).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
         online.mockReturnValue(false);
         await act(async () => { window.dispatchEvent(new Event('offline')); });
         expect(screen.getByRole('status')).toHaveTextContent('Sin conexión');
