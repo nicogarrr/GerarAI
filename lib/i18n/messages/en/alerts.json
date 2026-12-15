@@ -177,6 +177,7 @@
     "analysisMissingData": "Unverified data",
     "groupedCopies": "{count} copies of the same event, grouped",
     "groupCount": "{count} alerts",
+    "groupWeight": "{weight}% of your positions",
     "groupSeverityCritical": "Critical",
     "groupSeverityHigh": "High",
     "groupSeverityMedium": "Medium",
@@ -212,7 +213,7 @@
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",
     "openSummary": "In this list, {count} not closed: {summary}",
-    "severityInfo": "Active rules are your configuration; this inbox holds events that already happened and are still not closed, including from previous days. The bell and “To review” count only open critical or high-priority events, not rules. Home shows a sample of recent alerts and the number of rules, not this accumulated total. Critical means adverse risk to review today only: material positive news is at most high, neutral news at most medium, and a favourable resolution that closes the risk is medium. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. The full history also includes events that are already closed."
+    "severityInfo": "Active rules are your configuration; this inbox holds events that already happened and are still not closed, including from previous days. The bell and “To review” count only open critical or high-priority events, not rules. Home shows a sample of recent alerts and the number of rules, not this accumulated total. Critical means adverse risk to review today only: material positive news is at most high, neutral news at most medium, and a favourable resolution that closes the risk is medium. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. Companies you hold come first, by severity and weight in your positions; the rest stays grouped by ticker. The full history also includes events that are already closed."
   },
   "confirm": {
     "title": "Delete alert",

@@ -456,3 +456,36 @@ describe('displaySeverity: dirección manda sobre materialidad', () => {
       { impactDirection: 'negative' }))).toBe('critical');
   });
 });
+
+describe('priorización por peso en cartera', () => {
+  it('grupo en cartera antes que crítica sin posición; peso declarado', () => {
+    const groups = groupTriggeredAlerts([
+      { ...alert(1, 'critical', 'FUERA'), portfolioWeightPct: undefined },
+      { ...alert(2, 'high', 'GRANDE'), portfolioWeightPct: 40 },
+      { ...alert(3, 'high', 'CHICA'), portfolioWeightPct: 5 },
+    ]);
+    expect(groups.map((g) => g.ticker)).toEqual(['GRANDE', 'CHICA', 'FUERA']);
+    expect(groups[0].portfolioWeightPct).toBe(40);
+    expect(groups[2].portfolioWeightPct).toBe(0);
+  });
+
+  it('la vista de triaje espeja el orden del servidor', () => {
+    const view = triageTriggeredView([
+      { ...alert(1, 'critical', 'FUERA'), status: 'open' },
+      { ...alert(2, 'high', 'GRANDE'), status: 'open', portfolioWeightPct: 40 },
+      { ...alert(3, 'critical', 'CHICA'), status: 'open', portfolioWeightPct: 5 },
+    ], true);
+    // En cartera primero; dentro, severidad antes que peso.
+    expect(view.visible.map((i) => i.id)).toEqual([3, 2, 1]);
+  });
+
+  it('peso corrupto o cero no prioriza', () => {
+    const groups = groupTriggeredAlerts([
+      { ...alert(1, 'high', 'AAA'), portfolioWeightPct: Number.NaN },
+      { ...alert(2, 'high', 'BBB'), portfolioWeightPct: 0 },
+      { ...alert(3, 'high', 'CCC'), portfolioWeightPct: 1 },
+    ]);
+    expect(groups[0].ticker).toBe('CCC');
+    expect(groups.slice(1).map((g) => g.portfolioWeightPct)).toEqual([0, 0]);
+  });
+});

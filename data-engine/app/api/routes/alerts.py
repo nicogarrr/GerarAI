@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
+from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
-from app.models import AlertDelivery, AlertRule, Company, NewsEvent, ResearchAlert
+from app.models import AlertDelivery, AlertRule, Company, NewsEvent, Position, ResearchAlert
 from app.models.entities import InsiderFiling, InsiderTransaction
 from app.schemas import (
     AlertAnalysisReadOut,
@@ -871,10 +872,61 @@ def _open_counts(representatives, now):
     return OpenAlertsCountOut(open=sum(counts.values()), **counts)
 
 
-def _ordered_inbox(representatives, now, ticker):
-    # Mantener el orden estable del triaje dentro de cada banda. La
-    # diversidad por empresa nunca relega la cuarta alta tras una baja,
-    # y no depende del tamaño de página ni del offset solicitados.
+def _portfolio_weights(db) -> dict[int, float]:
+    """Peso (%) de cada empresa en las posiciones del tenant.
+
+    Una sola consulta agregada sobre posiciones (decenas de filas, no la
+    proyección de alertas): valor en moneda base con fallback al nativo
+    heredado, cortos por magnitud. Las posiciones con valoración en
+    suspenso no son una cotización (ver Position.valuation_hold_reason):
+    fuera de numerador y denominador, nunca un peso inventado. Sin
+    posiciones valoradas devuelve {} y el orden es el de siempre.
+    El ámbito es «todas las posiciones del tenant, sin caja», el mismo
+    que declara la UI («% de tus posiciones»).
+    """
+    value = func.coalesce(Position.market_value_base, Position.market_value)
+    rows = db.execute(
+        select(Position.company_id, func.sum(func.abs(value)))
+        .where(*tenant_filters(db, Position), Position.quantity != 0,
+               Position.valuation_hold_reason.is_(None))
+        .group_by(Position.company_id)
+    ).all()
+    total = sum(float(amount or 0) for _, amount in rows)
+    if total <= 0:
+        return {}
+    return {
+        company_id: round(100.0 * float(amount or 0) / total, 2)
+        for company_id, amount in rows
+        if company_id is not None and float(amount or 0) > 0
+    }
+
+
+def _ordered_inbox(representatives, now, ticker, weights=None):
+    # Orden de trabajo con cientos de reglas sobre cientos de valores
+    # (741 reglas, 534 valores en vivo): dentro de cada banda manda
+    # primero estar en cartera, después la severidad efectiva, después
+    # el peso en posiciones y por último la recencia. Una alta de tu
+    # mayor posición encabeza antes que una crítica de un valor que no
+    # tienes; sin posiciones el orden es severidad/recencia, como antes.
+    # La diversidad por empresa (máx. 3 seguidas) se aplica dentro de
+    # cada segmento cartera/severidad: nunca relega una posición tras
+    # ruido sin posición ni depende del tamaño de página ni del offset.
+    weights = weights or {}
+    rank = {name: index for index, name in enumerate(SEVERITIES)}
+
+    def weight(row) -> float:
+        return weights.get(row.company_id, 0.0) if row.company_id is not None else 0.0
+
+    def sort_key(row):
+        at = row.triggered_at or row.created_at
+        return (
+            0 if weight(row) > 0 else 1,
+            rank.get(row.effective_severity, rank["medium"]),
+            -weight(row),
+            -(at.timestamp() if at else 0),
+            -row.id,
+        )
+
     bands = ([], [], [], [])
     for row in representatives:
         if is_open(row, now):
@@ -884,16 +936,24 @@ def _ordered_inbox(representatives, now, ticker):
         bands[band].append(row)
     result = []
     for band in bands:
-        per_company = {}
-        deferred = []
-        for row in band:
-            key = row.company_id if row.company_id is not None else row.alert_type
-            if not ticker and per_company.get(key, 0) >= 3:
-                deferred.append(row)
-            else:
-                result.append(row)
-                per_company[key] = per_company.get(key, 0) + 1
-        result.extend(deferred)
+        ordered = sorted(band, key=sort_key)
+        # Segmentos (en cartera, severidad): la diversidad pliega dentro
+        # del segmento y lo diferido cierra su segmento, no la banda.
+        segments: dict[tuple, list] = {}
+        for row in ordered:
+            key = (weight(row) > 0, rank.get(row.effective_severity, rank["medium"]))
+            segments.setdefault(key, []).append(row)
+        for segment in segments.values():
+            per_company = {}
+            deferred = []
+            for row in segment:
+                key = row.company_id if row.company_id is not None else row.alert_type
+                if not ticker and per_company.get(key, 0) >= 3:
+                    deferred.append(row)
+                else:
+                    result.append(row)
+                    per_company[key] = per_company.get(key, 0) + 1
+            result.extend(deferred)
     return result
 
 
@@ -1148,7 +1208,8 @@ def _inbox_page(
     # Cero pendientes termina la revisión; el historial requiere una petición
     # explícita. No ordenar ni hidratar sus filas al agotarse la prioridad.
     size = open_count.critical + open_count.high if priority_only else total
-    ordered = _ordered_inbox(representatives, now, ticker) if size else []
+    weights = _portfolio_weights(db) if size else {}
+    ordered = _ordered_inbox(representatives, now, ticker, weights) if size else []
     if offset >= size:
         offset = ((size - 1) // limit) * limit if size else 0
     selected_rows = ordered[offset:min(offset + limit, size)]
@@ -1226,6 +1287,10 @@ def _inbox_page(
             out.severity = triage_row.effective_severity
             if triage_row.grouped_count:
                 out.metadata["grouped_count"] = triage_row.grouped_count
+            # Peso en posiciones que ordenó la bandeja: la UI lo declara
+            # en la cabecera del grupo; sin posición no se pinta nada.
+            if alert.company_id in weights:
+                out.metadata["portfolio_weight_pct"] = weights[alert.company_id]
             if alert.severity != triage_row.effective_severity:
                 out.metadata["severity_original"] = alert.severity
             if triage_row.impact_direction:

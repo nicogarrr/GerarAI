@@ -5,9 +5,10 @@ import { alertSourceForm, alertSourceHeadline } from './card-copy.ts';
  * Alertas disparadas agrupadas por importancia y contexto (P6).
  *
  * Contexto = ticker cuando la alerta es de una empresa; si no, su tipo
- * (resumen diario, cartera…). Los grupos se ordenan por la severidad más
- * alta que contienen y, a igualdad, por el disparo más reciente; dentro
- * del grupo manda el triaje (accionables primero, resueltas al final).
+ * (resumen diario, cartera…). Los grupos de valores en cartera van
+ * primero y después manda la severidad más alta que contienen, el peso
+ * en posiciones y el disparo más reciente; dentro del grupo manda el
+ * triaje (accionables primero, resueltas al final).
  * Nada se descarta ni se fusiona: agrupar solo ordena la lectura.
  */
 export type TriggeredGroupable = {
@@ -32,7 +33,15 @@ export type TriggeredGroupable = {
   publicSourceHeadline?: string | null;
   /** Dirección del hecho (positive/negative/neutral/mixed) cuando consta. */
   impactDirection?: string | null;
+  /** Peso (%) de la empresa en tus posiciones; ausente si no la tienes. */
+  portfolioWeightPct?: number | null;
 };
+
+/** Peso válido o 0: sin posición (o dato corrupto) no prioriza. */
+export function portfolioWeight(item: TriggeredGroupable): number {
+  const weight = item.portfolioWeightPct;
+  return typeof weight === 'number' && Number.isFinite(weight) && weight > 0 ? weight : 0;
+}
 
 /** Para destacar un aviso exigimos el hecho que la tarjeta puede enseñar:
  * el titular de origen o el tipo de documento reconocido. Publicar una
@@ -270,9 +279,14 @@ export function triageTriggeredView<T extends TriggeredGroupable>(
   showAll = false,
 ): TriggeredTriageView<T> {
   const at = (item: T) => Date.parse(item.triggeredAt ?? item.createdAt) || 0;
+  // Mismo orden que la bandeja del servidor: accionable, en cartera,
+  // severidad, peso y recencia. Reordenar aquí solo por severidad
+  // deshacía la priorización por peso al pintar la página.
   const sorted = [...alerts].sort((a, b) =>
     Number(isActionable(b)) - Number(isActionable(a))
+    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
     || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
+    || portfolioWeight(b) - portfolioWeight(a)
     || at(b) - at(a)
     || b.id - a.id);
   const actionableCount = sorted.filter(isActionable).length;
@@ -295,6 +309,8 @@ export type TriggeredGroup<T extends TriggeredGroupable> = {
    *  «Crítica ×1» en vez de etiquetar todo el grupo como crítico cuando
    *  solo una lo es (743 reglas, todo «crítica», auditoría 2026-12-14). */
   severityCounts: Record<string, number>;
+  /** Peso (%) en tus posiciones; 0 si el valor no está en cartera. */
+  portfolioWeightPct: number;
   items: T[];
 };
 
@@ -457,7 +473,8 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
     if (!group) {
       group = {
         key, ticker, alertType: family,
-        severity: displaySeverity(item), severityCounts: {}, items: [],
+        severity: displaySeverity(item), severityCounts: {},
+        portfolioWeightPct: portfolioWeight(item), items: [],
       };
       groups.set(key, group);
     }
@@ -466,6 +483,7 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
       group.severity = shown;
     }
     group.severityCounts[shown] = (group.severityCounts[shown] ?? 0) + 1;
+    group.portfolioWeightPct = Math.max(group.portfolioWeightPct, portfolioWeight(item));
     group.items.push(item);
   }
   const latest = (group: TriggeredGroup<T>) => Math.max(
@@ -487,8 +505,13 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
       || (Date.parse(b.triggeredAt ?? b.createdAt) || 0) - (Date.parse(a.triggeredAt ?? a.createdAt) || 0)
       || a.id - b.id);
   }
+  // Grupos en cartera primero (el ruido de valores sin posición se
+  // agrupa igual, pero no encabeza), luego severidad, peso y recencia:
+  // el mismo criterio con el que el servidor ordenó la bandeja.
   return [...groups.values()].sort((a, b) =>
-    severityRank(a.severity) - severityRank(b.severity)
+    Number(b.portfolioWeightPct > 0) - Number(a.portfolioWeightPct > 0)
+    || severityRank(a.severity) - severityRank(b.severity)
+    || b.portfolioWeightPct - a.portfolioWeightPct
     || latest(b) - latest(a)
     || a.key.localeCompare(b.key));
 }
