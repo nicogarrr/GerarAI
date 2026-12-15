@@ -461,8 +461,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     /** Reintentar desde el toast: referencias al ultimo render (fecha elegida y guarda de busy actuales). */
     const snoozeRef = useRef<() => Promise<void>>(async () => {});
     const reactivateRef = useRef<(alert: Alert) => Promise<void>>(async () => {});
-    /** Alerta disparada con accion de triaje en curso. */
-    const [triaging, setTriaging] = useState<number | null>(null);
+    /** Alertas disparadas con accion de triaje en curso. Por alerta, no
+     *  global: descartar una no debe deshabilitar los botones de las
+     *  demás mientras la bandeja se relee (2026-12-15: «no funcionan
+     *  botones descartar» con toda la lista en gris tras el toast). */
+    const [triaging, setTriaging] = useState<ReadonlySet<number>>(new Set());
     /** Modal de analisis de una alerta disparada. */
     const [analysisTarget, setAnalysisTarget] = useState<TriggeredAlertDelivery | null>(null);
     const [analysisLoading, setAnalysisLoading] = useState(false);
@@ -723,7 +726,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // Si el último cambio se guardó pero falló su lectura, la página
             // anterior ya no es válida. Reintentar solo la GET al reconectar.
             const target = page ?? failedPage.current;
-            if (target && !loading && !refreshInFlight.current && triaging === null && !loadError) {
+            if (target && !loading && !refreshInFlight.current && triaging.size === 0 && !loadError) {
                 void loadPage(target.offset, target.priorityOnly);
             }
         };
@@ -1060,27 +1063,39 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
         if (!mayMutate()) return;
         const actFn = optionalAction(() => actOnTriggeredAlert);
-        if (triaging !== null || !actFn) return;
+        if (triaging.has(item.id) || !actFn) return;
         if (pageBusy && !page) pendingInboxInvalidated.current = true;
-        setTriaging(item.id);
+        setTriaging((prev) => new Set(prev).add(item.id));
         try {
             const updated = await actFn(item.id, action);
             if (!mayMutate()) return;
             if (userId) cache?.remove('alerts', userId);
-            setTriggered((prev) =>
-                prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)),
-            );
+            // En la bandeja abierta el hecho sale ya de la lista: esperar
+            // a la relectura dejaba la tarjeta descartada en pantalla y
+            // todos los botones deshabilitados hasta que el triaje del
+            // historial entero respondía. Fuera de la bandeja (muestra o
+            // historial) se conserva con su estado nuevo.
+            setTriggered((prev) => page
+                ? prev.filter((row) => row.id !== item.id)
+                : prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)));
             toast.success(
                 action === 'acknowledge'
                     ? ti('alerts.triggered.actionSuccessAcknowledge')
                     : ti('alerts.triggered.actionSuccessResolve'),
             );
-            if (page) await loadPage(page.offset, page.priorityOnly, true);
+            // Relectura en segundo plano, sin retener el triaje: su
+            // secuencia (pageSeq) descarta respuestas viejas si el
+            // usuario sigue descartando mientras llega.
+            if (page) void loadPage(page.offset, page.priorityOnly, true);
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
             toast.error(ti('alerts.triggered.actionError'));
         } finally {
-            setTriaging(null);
+            setTriaging((prev) => {
+                const next = new Set(prev);
+                next.delete(item.id);
+                return next;
+            });
         }
     };
 
@@ -1589,7 +1604,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         ) : null}
                     </h3>
                     {page ? (
-                        <AlertInboxPager page={page} busy={pageBusy || triaging !== null} stale={inboxError || !!loadError}
+                        <AlertInboxPager page={page} busy={pageBusy || triaging.size > 0} stale={inboxError || !!loadError}
                             onChange={(offset, priorityOnly) => void loadPage(offset, priorityOnly)} />
                     ) : pageBusy ? null : (() => {
                         const openItems = distinctTriggered.filter((item) => item.status === 'open');
@@ -1700,9 +1715,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'acknowledge')}
-                                            disabled={triaging !== null}
-                                            title={triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
-                                            aria-busy={triaging === item.id}
+                                            disabled={triaging.has(item.id)}
+                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
+                                            aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
                                             <Check aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1715,9 +1730,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
-                                            disabled={triaging !== null}
-                                            title={triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
-                                            aria-busy={triaging === item.id}
+                                            disabled={triaging.has(item.id)}
+                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
+                                            aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
                                             <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
