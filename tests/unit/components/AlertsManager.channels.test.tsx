@@ -59,7 +59,7 @@ async function openCreateDialog() {
     expect(screen.getByRole('dialog')).toBeVisible();
 }
 
-describe('alert form: channel summary and creation block', () => {
+describe('alert form: channel summary without blocking in-app creation', () => {
     beforeEach(() => {
         params.value = '';
         readTelegram.mockReset().mockImplementation(async () => telegram);
@@ -67,7 +67,7 @@ describe('alert form: channel summary and creation block', () => {
         vi.mocked(fetchDeliveryChannels).mockReset().mockImplementation(async () => ({ ...delivery }));
     });
 
-    it('reopening while the shared GET is in flight resolves the new dialog and blocks price creation until then', async () => {
+    it('reopening while the shared GET is in flight resolves the new dialog and in-app creation stays available', async () => {
         let finish!: (data: typeof delivery) => void;
         const pending = new Promise<typeof delivery>(resolve => { finish = resolve; });
         vi.mocked(fetchDeliveryChannels).mockReturnValue(pending);
@@ -76,16 +76,14 @@ describe('alert form: channel summary and creation block', () => {
         render(<AlertsManager />);
         const dialog = await screen.findByRole('dialog');
         const blocked = screen.getByRole('button', { name: 'Crear alerta' });
-        expect(blocked).toBeDisabled();
-        fireEvent.click(blocked);
-        expect(createAlertResult).not.toHaveBeenCalled();
+        expect(blocked).toBeEnabled();
         expect(screen.getByRole('status')).toHaveTextContent('Consultando tus canales');
         fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         const trigger = screen.getByRole('button', { name: 'Nueva alerta' });
         await waitFor(() => expect(trigger).toBeEnabled());
         fireEvent.click(trigger);
-        expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(fetchDeliveryChannels).toHaveBeenCalledTimes(2);
         await act(async () => { finish({ ...delivery }); });
         expect(await screen.findByText(/Telegram: te llegará por Telegram/)).toBeVisible();
@@ -93,7 +91,7 @@ describe('alert form: channel summary and creation block', () => {
         expect(createAlertResult).not.toHaveBeenCalled();
     });
 
-    it('waits for overview when delivery GET finishes first, then blocks known-off price alerts', async () => {
+    it('waits for overview when delivery GET finishes first, then warns known-off channels without blocking', async () => {
         let finish!: (status: typeof telegram) => void;
         readTelegram.mockReturnValueOnce(new Promise<typeof telegram>(resolve => { finish = resolve; }));
         noChannels();
@@ -104,12 +102,10 @@ describe('alert form: channel summary and creation block', () => {
         expect(readTelegram).toHaveBeenCalledTimes(1);
         expect(screen.getByText('Consultando tus canales…')).toBeVisible();
         const submit = screen.getByRole('button', { name: 'Crear alerta' });
-        expect(submit).toBeDisabled();
-        fireEvent.click(submit);
-        expect(createAlertResult).not.toHaveBeenCalled();
+        expect(submit).toBeEnabled();
         await act(async () => finish({ configured: false }));
         expect(await screen.findByText(/Sin canal activo/)).toBeVisible();
-        expect(submit).toBeDisabled();
+        expect(submit).toBeEnabled();
     });
 
     it('uses the explicit unknown-channel fallback if overview fails after delivery resolves', async () => {
@@ -120,7 +116,7 @@ describe('alert form: channel summary and creation block', () => {
         render(<AlertsManager />);
         await act(async () => {});
         const submit = screen.getByRole('button', { name: 'Crear alerta' });
-        expect(submit).toBeDisabled();
+        expect(submit).toBeEnabled();
         await act(async () => fail(new Error('offline')));
         expect(await screen.findByText(/no podemos confirmar qué canales externos/)).toBeVisible();
         expect(submit).toBeEnabled();
@@ -135,7 +131,7 @@ describe('alert form: channel summary and creation block', () => {
             render(<AlertsManager />);
             await act(async () => {});
             const submit = screen.getByRole('button', { name: 'Crear alerta' });
-            expect(submit).toBeDisabled();
+            expect(submit).toBeEnabled();
             await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
             expect(screen.getByText(/no podemos confirmar qué canales externos/)).toBeVisible();
             expect(submit).toBeEnabled();
@@ -148,16 +144,14 @@ describe('alert form: channel summary and creation block', () => {
     it.each([
         ['es', 'Crear alerta', 'Volver a consultar canales', 'No se pudieron consultar tus canales. Vuelve a comprobarlos antes de guardar la alerta.'],
         ['en', 'Create alert', 'Check channels again', 'We could not check your channels. Check them again before saving this alert.'],
-    ] as const)('un fallo del GET de canales bloquea el alta y permite reintentar sin crear (%s)', async (locale, label, retry, copy) => {
+    ] as const)('un fallo del GET de canales avisa, permite reintentar y no bloquea el alta en la app (%s)', async (locale, label, retry, copy) => {
         telegramOn();
         params.value = 'symbol=AAPL&type=price_above&value=150';
         vi.mocked(fetchDeliveryChannels).mockRejectedValueOnce(new Error('offline'));
         render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
         expect(await screen.findByText(copy)).toBeVisible();
         const submit = screen.getByRole('button', { name: label });
-        expect(submit).toBeDisabled();
-        fireEvent.click(submit);
-        expect(createAlertResult).not.toHaveBeenCalled();
+        expect(submit).toBeEnabled();
         fireEvent.click(screen.getByRole('button', { name: retry }));
         await waitFor(() => expect(submit).toBeEnabled());
         expect(fetchDeliveryChannels).toHaveBeenCalledTimes(2);
@@ -166,7 +160,7 @@ describe('alert form: channel summary and creation block', () => {
         expect(createAlertResult).not.toHaveBeenCalled();
     });
 
-    it('sin canal activo: muestra el estado real y bloquea el alta de precio', async () => {
+    it('sin canal activo: muestra el estado real, enlaza a canales y permite el alta en la app', async () => {
         params.value = '';
         noChannels();
         await openCreateDialog();
@@ -174,7 +168,7 @@ describe('alert form: channel summary and creation block', () => {
         expect(screen.getByText(/Telegram sin configurar en el servidor/)).toBeVisible();
         expect(screen.getByText(/El correo no está configurado en el servidor\. No se enviarán avisos por correo\./)).toBeVisible();
         expect(screen.getByText(/Se dispara cada vez que se cumple/)).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Ir a Canales de entrega' })).toBeVisible();
     });
 
