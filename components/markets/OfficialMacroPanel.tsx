@@ -11,11 +11,12 @@ const OBSERVED_LABEL = {
     year: 'markets.horizon.officialMacroObservedYear',
 } as const;
 
-/** Keep source decimals, with a minimum of 2 for the policy rate and 1 for unemployment. */
+/** Source decimals capped at 2 (minimum 2 for the policy rate, 1 for
+ * unemployment): upstream floats arrived as «10,2500000001 %». */
 function officialPercentDigits(provider: OfficialMacroProvider, value: number): number {
     const [mantissa, exponent = '0'] = String(value).toLowerCase().split('e');
     const decimals = (mantissa.split('.')[1]?.length ?? 0) - Number(exponent);
-    return Math.min(20, Math.max(provider === 'ecb' ? 2 : 1, decimals));
+    return Math.min(2, Math.max(provider === 'ecb' ? 2 : 1, decimals));
 }
 
 export function OfficialMacroPanel({ sources, t, fmt }: { sources: OfficialMacroSource[]; t: TranslateFn; fmt: Formatters }) {
