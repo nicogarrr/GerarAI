@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 
+import { PublicShareRetry } from '@/components/research/PublicShareRetry';
 import ThesisMarkdown from '@/components/research/ThesisMarkdown';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -29,8 +30,8 @@ async function readPublicThesis(token: string) {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { token } = await params;
   const [thesis, t] = await Promise.all([readPublicThesis(token), getT()]);
-  if (!thesis) {
-    return { title: t('researchShared.publicThesis.unavailableTitle'), robots: { index: false, follow: false } };
+  if (!thesis || typeof thesis === 'string') {
+    return { title: t('researchShared.publicThesis.unavailableTitle'), robots: { index: false, follow: false }, referrer: 'no-referrer' };
   }
   return {
     title: `${thesis.company.name} (${thesis.company.ticker}) · ${t('researchShared.publicThesis.metaTitle')}`,
@@ -43,7 +44,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function PublicThesisPage({ params }: PageProps) {
   const { token } = await params;
   const [thesis, t, f] = await Promise.all([readPublicThesis(token), getT(), getFormat()]);
-  if (!thesis) notFound();
+  if (thesis === null) notFound();
+  if (typeof thesis === 'string') return <PublicShareRetry limited={thesis === 'limited'} />;
 
   const published = thesis.published_at
     ? f.formatUserDate(thesis.published_at, { dateStyle: 'long' }, '')
