@@ -131,6 +131,9 @@ def test_latest_close_with_debt_is_used(setup):
     fact(setup, "cash_and_equivalents", 5, "2025-12-31:FY")
     out = build_debt_leases(db, company, TODAY)
     assert out["date"] == "2024-12-31" and out["net_debt_ex_operating_leases"] == 1
+    # as_of = fecha del cierre, nunca hoy.
+    assert out["as_of"] == "2024-12-31"
+    assert out["checked_at"] == TODAY.isoformat()
 
 
 def test_latest_fact_wins_for_same_close(setup):
@@ -146,7 +149,9 @@ def test_no_debt_is_sin_datos(setup):
     fact(setup, "cash_and_equivalents", 300)
     out = build_debt_leases(db, company)
     assert out["status"] == "SIN_DATOS" and out["reason"] == "sin_deuda_total" and out["date"] is None
-    assert out["as_of"] == date.today().isoformat()
+    # Sin cierre no hay as-of que afirmar; la lectura sí va fechada.
+    assert out["as_of"] is None
+    assert out["checked_at"] == date.today().isoformat()
 
 
 @pytest.mark.parametrize(
