@@ -336,11 +336,12 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
     flowIds: flowIdsPromise,
     holdings: holdingsPromise,
   };
+  const retryHref = themePageHref(order, requestedPage);
   let data;
   try {
     data = await themesPromise;
   } catch (error) {
-    if (isBackendUnavailableError(error)) return <BackendOffline feature={t('themes.page.feature')} retryHref="/temas" />;
+    if (isBackendUnavailableError(error)) return <BackendOffline as="section" feature={t('themes.page.feature')} retryHref={retryHref} />;
     throw error;
   }
 
@@ -365,9 +366,10 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
     {themes.length === 0 ? (
         <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
           <h2 className="font-semibold text-gray-100">{t('themes.page.noMarketData')}</h2>
-          <Link className="mt-2 inline-flex min-h-11 items-center font-medium text-teal-300 underline hover:text-teal-200" href={themePageHref(order, 1)}>
+          {/* Reintentar vuelve a pedir el documento, también cuando la URL no cambia. */}
+          <a className="mt-2 inline-flex min-h-11 items-center font-medium text-teal-300 underline hover:text-teal-200" href={retryHref}>
             {t('themes.page.retry')}
-          </Link>
+          </a>
         </section>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
