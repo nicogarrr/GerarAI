@@ -297,12 +297,13 @@ def test_pb_aseguradora_con_factor_de_suscripcion():
 
 
 def test_escenarios_ponderados_por_probabilidad():
-    """E[V] = Σ (p_i/Σp)·V_i (CFA L2, scenario analysis).
+    """E[V] = Σ p_i·V_i con Σp = 1 (CFA L2, scenario analysis).
 
-    A mano: pesos 1/2/1 y valores 50/100/200 → (50 + 200 + 200)/4 = 112,5.
+    A mano: probabilidades 0,25/0,50/0,25 y valores 50/100/200 →
+    12,5 + 50 + 50 = 112,5.
     """
     out = probability_weighted_value(
-        [Scenario("bear", 1.0, 50.0), Scenario("base", 2.0, 100.0), Scenario("bull", 1.0, 200.0)]
+        [Scenario("bear", 0.25, 50.0), Scenario("base", 0.5, 100.0), Scenario("bull", 0.25, 200.0)]
     )
     assert out["expected_value"] == pytest.approx(112.5)
 
