@@ -24,6 +24,7 @@ import { Panel } from '@/components/ui/panel';
 import { InfoTip } from '@/components/ui/info-tip';
 import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
 import { topWeightIndices } from '@/lib/portfolio/correlation-cap';
+import { correlationSummary } from '@/lib/portfolio/correlation-summary';
 import { PORTFOLIO_ROWS_CAP, capRowsByMagnitude } from '@/lib/portfolio/row-cap';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getPortfolioIntelligence, getPortfolioRiskMatrix, type PortfolioIntelligence, type PortfolioRiskMatrix } from '@/lib/actions/research-tools.actions';
@@ -333,6 +334,7 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
   const rmKept = rmCorrelation ? topWeightIndices(rmCorrelation.tickers.map((ticker) => rmWeight.get(ticker))) : [];
   const rmTickers = rmCorrelation ? rmKept.map((i) => rmCorrelation.tickers[i]) : [];
   const rmIncluded = riskMatrix.positions.filter((position) => position.included);
+  const rmCorrSummary = rmCorrelation ? correlationSummary(rmCorrelation.tickers, rmCorrelation.matrix, rmCorrelation.tickers.map((ticker) => rmWeight.get(ticker))) : null;
   const rmExcluded = riskMatrix.positions.filter((position) => !position.included);
   // Perfil y divisa de la comparativa: el horizonte y la referencia guardada
   // salen de la sesión ya cargada; la divisa base, de la respuesta. Si la
@@ -362,7 +364,7 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         calculadas y siguen a un clic, no desaparecen.
     */}
     <Panel collapsible defaultOpen={false} description={ti('portfolio.intelligence.advancedDescription')} title={ti('portfolio.intelligence.advancedTitle')}>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[[data.performance.twr_is_exact ? ti('portfolio.intelligence.metricAnnualized') : ti('portfolio.intelligence.metricAnnualizedIndicative'), pct(data.performance.annualized_return)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVolatility') : ti('portfolio.intelligence.metricVolatilityIndicative'), pct(data.risk.volatility)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricSortino') : ti('portfolio.intelligence.metricSortinoIndicative'), ratio(data.risk.sortino)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVar') : ti('portfolio.intelligence.metricVarIndicative'), pct(data.risk.var_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCvar') : ti('portfolio.intelligence.metricCvarIndicative'), pct(data.risk.cvar_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCalmar') : ti('portfolio.intelligence.metricCalmarIndicative'), ratio(data.risk.calmar)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricBeta') : ti('portfolio.intelligence.metricBetaIndicative'), ratio(data.risk.beta)]].map(([label, value]) => <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={label}><div className="text-xs font-semibold uppercase text-gray-500">{label}</div><div className="mt-2 text-xl font-semibold text-gray-100">{value}</div></div>)}</div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[[data.performance.twr_is_exact ? ti('portfolio.intelligence.metricAnnualized') : ti('portfolio.intelligence.metricAnnualizedIndicative'), pct(data.performance.annualized_return)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVolatility') : ti('portfolio.intelligence.metricVolatilityIndicative'), pct(data.risk.volatility)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricSortino') : ti('portfolio.intelligence.metricSortinoIndicative'), ratio(data.risk.sortino)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVar') : ti('portfolio.intelligence.metricVarIndicative'), pct(data.risk.var_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCvar') : ti('portfolio.intelligence.metricCvarIndicative'), pct(data.risk.cvar_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVar99') : ti('portfolio.intelligence.metricVar99Indicative'), pct(data.risk.var_99 ?? null)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCvar99') : ti('portfolio.intelligence.metricCvar99Indicative'), pct(data.risk.cvar_99 ?? null)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCalmar') : ti('portfolio.intelligence.metricCalmarIndicative'), ratio(data.risk.calmar)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricBeta') : ti('portfolio.intelligence.metricBetaIndicative'), ratio(data.risk.beta)]].map(([label, value]) => <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={label}><div className="text-xs font-semibold uppercase text-gray-500">{label}</div><div className="mt-2 text-xl font-semibold text-gray-100">{value}</div></div>)}</div>
     </Panel>
     {/*
         Las exposiciones por sector, país, divisa y factor se pintaban aquí y en
@@ -671,6 +673,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
       {rmCorrelation && rmCorrelation.tickers.length > rmTickers.length ? (
         <p className="mt-3 text-xs text-gray-500">{ti('portfolio.intelligence.correlationsCapNote', { shown: rmTickers.length, total: rmCorrelation.tickers.length })}</p>
       ) : null}
+      {rmCorrSummary && rmCorrSummary.pairs > 0 ? (
+        <p className="mt-3 text-sm text-gray-400">{ti('portfolio.intelligence.rmCorrWeightedAvg')}: <span className="font-semibold text-gray-100">{ratio(rmCorrSummary.weightedAverage)}</span>{rmCorrSummary.maxPair ? <>{' · '}{ti('portfolio.intelligence.rmCorrMaxPair', { pair: `${rmCorrSummary.maxPair.left}–${rmCorrSummary.maxPair.right}` })}: <span className="font-semibold text-gray-100">{ratio(rmCorrSummary.maxPair.value)}</span></> : null}</p>
+      ) : null}
       {riskMatrix.portfolio ? (
         <>
           <h3 className="mt-6 text-sm font-semibold text-gray-200">{ti('portfolio.intelligence.rmContributionTitle')}</h3>
@@ -699,7 +704,7 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
             <>
               <h3 className="mt-6 text-sm font-semibold text-gray-200">{ti('portfolio.intelligence.rmFactorTitle')}</h3>
               <p className="mt-1 text-xs text-gray-500">{ti('portfolio.intelligence.rmFactorNote')}</p>
-              <p className="mt-3 text-sm text-gray-400">{ti('portfolio.intelligence.rmEffectiveBets')}: <span className="font-semibold text-gray-100">{ratio(riskMatrix.factor_risk.effective_bets)}</span>{' · '}{ti('portfolio.intelligence.rmDiversification')}: <span className="font-semibold text-gray-100">{ratio(riskMatrix.factor_risk.diversification_ratio)}</span>{' · '}{ti('portfolio.intelligence.rmVarParametric')}: <span className="font-semibold text-gray-100">{pct(riskMatrix.factor_risk.parametric_var.horizons['1d']?.var_99 ?? null)} / {pct(riskMatrix.factor_risk.parametric_var.horizons['1m']?.var_99 ?? null)}</span></p>
+              <p className="mt-3 text-sm text-gray-400">{ti('portfolio.intelligence.rmEffectiveBets')}: <span className="font-semibold text-gray-100">{ratio(riskMatrix.factor_risk.effective_bets)}</span>{' · '}{ti('portfolio.intelligence.rmDiversification')}: <span className="font-semibold text-gray-100">{ratio(riskMatrix.factor_risk.diversification_ratio)}</span>{' · '}{ti('portfolio.intelligence.rmVarParametric')}: <span className="font-semibold text-gray-100">{pct(riskMatrix.factor_risk.parametric_var.horizons['1d']?.var_99 ?? null)} / {pct(riskMatrix.factor_risk.parametric_var.horizons['1m']?.var_99 ?? null)}</span>{' · '}{ti('portfolio.intelligence.rmEsParametric')}: <span className="font-semibold text-gray-100">{pct(riskMatrix.factor_risk.parametric_var.horizons['1d']?.es_99 ?? null)} / {pct(riskMatrix.factor_risk.parametric_var.horizons['1m']?.es_99 ?? null)}</span></p>
               <div aria-label={ti('portfolio.intelligence.rmFactorTitle')} className="mt-4 overflow-x-visible [contain:layout_paint]" role="region" tabIndex={0}>
                 <table className="w-full min-w-0 text-left text-sm">
                   <caption className="sr-only">{ti('portfolio.intelligence.rmFactorTitle')}</caption>

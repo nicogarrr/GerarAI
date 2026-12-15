@@ -34,6 +34,7 @@ import ExportCsvButton from '@/components/ui/ExportCsvButton';
 import { toCsvTable } from '@/lib/export/download-csv';
 import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
+import SavedViewsBar from '@/components/share/SavedViewsBar';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getErrorMessage } from '@/lib/types/errors';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
@@ -408,6 +409,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
           filtro en la URL la pestaña activa se queda en «Explorar»
           Sin filtro, la deduce la ruta. */}
       <ScreenerTabs active={attemptedRun || isPrefill || duplicateFilter ? 'explorar' : 'filtros'} />
+      <SavedViewsBar scope="screener" />
       <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
 
       <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">

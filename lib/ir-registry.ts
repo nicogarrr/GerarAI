@@ -1015,10 +1015,28 @@ export function irLatestPastEventFor(
     ticker: string,
     today: string,
 ): { event: IrEventPage; section: IrEntry['section']; verifiedOn: string } | null {
+    const results = irPastResultsFor(ticker, today);
+    return results ? { event: results.event, section: results.section, verifiedOn: results.verifiedOn } : null;
+}
+
+/** Último evento sin cambios y anteriores solo si aportan material vigente de otro periodo declarado. */
+export function irPastResultsFor(ticker: string, today: string) {
     const entry = IR_REGISTRY[ticker.toUpperCase()];
     if (!entry) return null;
-    const past = entry.events.filter((e) => e.date <= today).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-    const event = past[0];
-    // Solo materiales vigentes: un enlace con ``expires`` ya pasado (p. ej. el replay de 90 dias) no se pinta.
-    return event ? { event: { ...event, assets: (event.assets ?? []).filter((a) => isAssetActive(a, today)) }, section: entry.section, verifiedOn: entry.verifiedOn } : null;
+    const [latest, ...older] = entry.events.filter((e) => e.date <= today).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    if (!latest) return null;
+    const event = { ...latest, assets: (latest.assets ?? []).filter((a) => isAssetActive(a, today)) };
+    const periodKey = (period: string) => period.trim().toLowerCase();
+    const periods = new Set([periodKey(event.period)]);
+    const previous: IrEventPage[] = [];
+    for (const earlier of older) {
+        // Dos anuncios o webcasts con la misma etiqueta no son dos periodos.
+        const period = periodKey(earlier.period);
+        if (!period || periods.has(period)) continue;
+        const assets = (earlier.assets ?? []).filter((a) => a.kind !== 'directo' && isAssetActive(a, today));
+        if (!assets.length) continue;
+        periods.add(period);
+        previous.push({ ...earlier, assets });
+    }
+    return { event, previous, section: entry.section, verifiedOn: entry.verifiedOn };
 }

@@ -1596,6 +1596,10 @@ class PortfolioRiskOut(BaseModel):
     sortino: float | None
     var_95: float | None
     cvar_95: float | None
+    # Aditivo: cola 99 % historica (None con <100 sesiones). Default para
+    # no romper constructores/fakes anteriores al campo.
+    var_99: float | None = None
+    cvar_99: float | None = None
     calmar: float | None
     beta: float | None
     beta_trace: dict[str, Any]

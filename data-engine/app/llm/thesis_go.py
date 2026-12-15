@@ -62,6 +62,9 @@ def create_thesis_narrative_provider(
     válido, ``DisabledProvider`` con motivo si enabled e inválido.
     """
     settings = settings or get_settings()
+    if settings.gemini_only:
+        # Gemini unico: la narrativa de tesis tampoco usa el Go dedicado.
+        return create_llm_provider(settings, client=client)
     # Explicit Hy4 selection uses the shared zero-cost transport, including
     # worker scope. Never feed this ID to the legacy Go/cascade path.
     if (settings.thesis_go_model or "").strip() == "hy4-flash-free":

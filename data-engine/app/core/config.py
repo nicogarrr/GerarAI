@@ -1075,6 +1075,9 @@ class Settings(BaseSettings):
     # cada tenant desactivada («configuracion invalida») sin aviso.
     llm_settings_encryption_key_previous: str | None = Field(default=None, repr=False)
     # GerarAI intentionally uses one provider for every task.
+    # ``gemini`` = Gemini unico (Flash-Lite -> Flash): ni OpenCode Go/free,
+    # ni Groq/OpenRouter, ni BYOK/Hy4/free-only/tesis-Go lo sustituyen.
+    # Orden del dueno 2026-12-15: no gastar cuota OpenCode Go hasta nuevo aviso.
     llm_provider: str = "opencode-go"
     # Llamadas largas (extraccion de documentos/principios, tesis, KPIs): el
     # bridge OpenCode con reasoning=max tarda ~26 s o mas por lote; con 30 s
@@ -1389,6 +1392,11 @@ class Settings(BaseSettings):
         return requested in {"auto", "opencode", "opencode_go", "opencode-go"}
 
     @property
+    def gemini_only(self) -> bool:
+        """True con LLM_PROVIDER=gemini: Gemini es el unico proveedor."""
+        return (self.llm_provider or "").strip().lower() == "gemini"
+
+    @property
     def groq_chat_fallback_active(self) -> bool:
         """Groq como respaldo SOLO cuando OpenCode Go falla (nunca en carrera).
 
@@ -1399,6 +1407,8 @@ class Settings(BaseSettings):
         de forma visible («Respondido por respaldo (Groq) porque OpenCode Go
         fallo: ...»).
         """
+        if self.gemini_only:
+            return False
         if self.groq_chat_fallback_enabled is not None:
             return self.groq_chat_fallback_enabled
         return bool(
@@ -1410,7 +1420,12 @@ class Settings(BaseSettings):
 
     @property
     def gemini_chat_fallback_active(self) -> bool:
-        """Gemini como respaldo SOLO cuando Go falla: true/false o auto con clave + plan gratis."""
+        """Gemini: unico con LLM_PROVIDER=gemini; si no, respaldo tras Go."""
+        if self.gemini_only:
+            return bool(
+                (self.gemini_api_key or "").strip()
+                and self.gemini_free_plan_confirmed
+            )
         if self.gemini_chat_fallback_enabled is not None:
             return self.gemini_chat_fallback_enabled
         return bool(
@@ -1422,6 +1437,8 @@ class Settings(BaseSettings):
     @property
     def openrouter_chat_fallback_active(self) -> bool:
         """OpenRouter :free, ultimo respaldo del chat: true/false o auto con clave."""
+        if self.gemini_only:
+            return False
         if self.openrouter_chat_fallback_enabled is not None:
             return self.openrouter_chat_fallback_enabled
         return bool((self.openrouter_api_key or "").strip())
@@ -1435,6 +1452,8 @@ class Settings(BaseSettings):
         plataforma. Nunca usa la clave de un tenant: los BYOK salen antes
         por su propio camino fail-closed.
         """
+        if self.gemini_only:
+            return False
         if self.opencode_free_chat_fallback_enabled is not None:
             return self.opencode_free_chat_fallback_enabled
         return bool(
@@ -1461,6 +1480,17 @@ class Settings(BaseSettings):
         requested = (self.llm_provider or "").strip().lower()
         if requested in {"auto", "opencode", "opencode_go"}:
             requested = "opencode-go"
+        if requested == "gemini":
+            if not (self.gemini_api_key or "").strip():
+                raise ValueError(
+                    "LLM_PROVIDER=gemini requires GEMINI_API_KEY in production"
+                )
+            if not self.gemini_free_plan_confirmed:
+                raise ValueError(
+                    "LLM_PROVIDER=gemini requires GEMINI_FREE_PLAN_CONFIRMED=true "
+                    "in production"
+                )
+            return self
         if requested not in {"opencode-go", "cascade"}:
             return self
         # Import perezoso: app.llm.__init__ importa factory -> config, y un
