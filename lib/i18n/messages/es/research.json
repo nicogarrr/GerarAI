@@ -2807,11 +2807,12 @@
     "draftPlain": "En llano: la tesis v{version} es un borrador sin publicar. Puedes leerla para orientarte, pero todavía no hay valor justo publicable y no se publicará sola. Siguiente paso: revísala y apruébala solo si la valoración pasa la puerta; si no, habrá que regenerarla cuando el Cerebro vuelva a estar disponible."
   },
   "leanSeal": {
-    "title": "Aritmética y lógica verificadas, supuestos a la vista",
+    "title": "Lean 4 · Aritmética de escenarios",
     "hash": "Prueba Lean · SHA-256",
     "verifiedAt": "Verificada el {date}",
     "proofLink": "Ver la prueba (.lean)",
-    "note": "El sello cubre que escenarios, probabilidades e invalidación cuadran entre sí; no que los supuestos se vayan a cumplir."
+    "note": "Comprueba pesos, orden y valor esperado con un margen de medio céntimo. No valida cotizaciones, supuestos ni si se activó una invalidación.",
+    "legacyNote": "Prueba histórica con pesos redondeados al por mil e importes al céntimo. No valida cotizaciones, supuestos ni si se activó una invalidación."
   },
   "rivalAssumptions": {
     "title": "Supuestos rivales de expertos",
