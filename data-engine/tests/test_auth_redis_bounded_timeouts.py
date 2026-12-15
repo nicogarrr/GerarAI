@@ -35,7 +35,9 @@ def test_security_clients_have_bounded_timeouts_and_no_hidden_retry(monkeypatch)
         assert await replay.consume_nonce('nonce', ttl_seconds=60, redis_url='redis://unused', allow_local_fallback=False)
         assert await rate_limit._record_hit('rate', window_seconds=60, use_redis=True, redis_url='redis://unused', degrade_to_local=False) == (1, 60)
         assert await rate_limit._count_hits('rate', use_redis=True, redis_url='redis://unused') == 1
-        assert len(seen) == 3
+        # Pooled guard client: nonce + rate-limit + count share one client
+        # per (URL, loop) instead of opening a TCP connection per check.
+        assert len(seen) == 1
         for kwargs in seen:
             assert kwargs['socket_connect_timeout'] == 1.0
             assert kwargs['socket_timeout'] == 1.5
@@ -53,7 +55,9 @@ def test_ambiguous_nonce_write_times_out_once_and_stays_fail_closed(monkeypatch)
         with pytest.raises(replay.NonceBackendUnavailable):
             await replay.consume_nonce('nonce', ttl_seconds=60, redis_url='redis://unused', allow_local_fallback=False)
         client.set.assert_awaited_once_with('nonce', '1', nx=True, ex=60)
-        client.aclose.assert_awaited_once()
+        # The pooled client is not closed on failure: other concurrent
+        # guard checks share it and redis-py discards the broken connection.
+        client.aclose.assert_not_awaited()
 
     asyncio.run(scenario())
 
@@ -75,6 +79,8 @@ def test_ambiguous_counter_transaction_is_not_retried(monkeypatch):
             await rate_limit._record_hit('rate', window_seconds=60, use_redis=True,
                                          redis_url='redis://unused', degrade_to_local=False)
         pipe.execute.assert_awaited_once()
-        client.aclose.assert_awaited_once()
+        # The pooled client is not closed on failure: other concurrent
+        # guard checks share it and redis-py discards the broken connection.
+        client.aclose.assert_not_awaited()
 
     asyncio.run(scenario())
