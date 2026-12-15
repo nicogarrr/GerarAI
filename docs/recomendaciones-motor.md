@@ -55,7 +55,7 @@ determinista y la explicación sale de plantillas.
 
 | Bloque | Puntos | Regla |
 |---|---|---|
-| Valoración | 0–35 | Curva continua con rendimientos decrecientes (`_VALUATION_ANCHORS`, rec-v2): 0% → 9; +15% → 20; +30% → 26; +50% → 30; +100% → 35 (único máximo); +166% → 32; +400% → 25. Sin saltos ni saturación desde el 30% |
+| Valoración | 0–35 | Curva continua con rendimientos decrecientes (`_VALUATION_ANCHORS`, rec-v2; umbrales de veredicto rec-v3): 0% → 9; +15% → 20; +30% → 26; +50% → 30; +100% → 35 (único máximo); +166% → 32; +400% → 25. Sin saltos ni saturación desde el 30% |
 | Tesis publicada vigente | 0–10 | 10 solo si `thesis_status` es `published`. Un borrador o una tesis archivada no puntúa y se cita como «Tesis (estado: borrador) vN», nunca como «publicada» |
 | Consenso de analistas | 0–10 | Curva continua sobre el upside del objetivo medio (0% → 2; +5% → 5; +15% → 8; +30% → 10); un objetivo por debajo del precio o una recomendación de venta/reducción (vender, reducir, sell, reduce, underperform, underweight) no puntúa. 5 si solo hay recomendación no negativa |
 | Screener | 0–10 | Por nº de screens que casa: 1 → 4; 2 → 7; 3 → 9; 4+ → 10 |
@@ -68,7 +68,15 @@ determinista y la explicación sale de plantillas.
 
 **Confianza (0–1):** fracción de los 10 bloques de datos presentes, con
 tope 0,6 si el valor justo está desactualizado (`stale`) y 0,5 si no es
-publicable. **No es una probabilidad de acierto**: la vista la presenta como
+publicable. La discrepancia entre modelos también topa (rec-v3): cifra
+canónica fuera de su propio rango de escenarios → tope 0,5
+(`model_discrepancy`) y veredicto máximo `vigilar`; rango muy ancho
+(>100 % de la cifra), avisos del modelo o inputs estimados → tope 0,6
+(`wide_scenario_range` / `model_warnings` / `estimated_inputs`), sin
+cerrar la puerta de potencial. Antes el motor descartaba
+`scenario_range`/`warnings`/`estimated_inputs` de la lectura canónica y
+la recomendación no bajaba confianza aunque la ficha declarara los
+modelos incoherentes. **No es una probabilidad de acierto**: la vista la presenta como
 «N de 10 bloques de datos» y muestra el tope cuando aplica
 (`confidence_cap` / `confidence_cap_reason` en `to_dict()`).
 
@@ -77,7 +85,9 @@ claves `valoracion`, `tesis`, `analistas`, `screener`, `catalizadores`,
 `noticias`, `insider`, `institucional`, `dca`, `cartera`; suman la
 puntuación), `confidence_blocks_present` (bloques presentes, en el orden de
 `DATA_BLOCKS`), `confidence_blocks_total` (10), `confidence_cap` y
-`confidence_cap_reason` (`stale_fair_value` / `not_publishable` / `null`).
+`confidence_cap_reason` (`stale_fair_value` / `not_publishable` /
+`fair_value_not_plausible` / `model_discrepancy` / `wide_scenario_range` /
+`model_warnings` / `estimated_inputs` / `null`).
 El tope es un techo aplicable, no un recorte: la confianza puede estar por
 debajo sin que el techo «muerda», y el veredicto se capa a `vigilar` siempre
 que el valor justo esté desactualizado o no sea publicable.
@@ -95,7 +105,8 @@ antiguas/cacheadas y ordena lo que no la pasa tras lo publicable vigente.
 
 **Cero explicado:** si ningún ticker llega a `estudiar`, la página pinta el
 embudo secuencial con conteos por filtro (evaluadas → publicable → vigente
-→ plausible → potencial ≥15% → puntuación ≥65 → confianza ≥50%,
+→ plausible → potencial ≥15% → puntuación ≥50 con corroboración ≥15
+fuera de valoración → confianza ≥50%,
 `recommendationFunnel`); si no hay empresas o el motor no responde, pinta
 los conteos del universo (cartera/watchlist/únicas/consultadas/devueltas/
 sin empresa) y, en fallo, reintento manual. La primera carga pinta el
@@ -104,7 +115,7 @@ shell por streaming y el esqueleto del ranking vence a los 50 s
 
 **Veredictos** (acciones de investigación, nunca órdenes):
 
-- `estudiar`: puntuación ≥ 65, confianza ≥ 0,5 y upside ≥ 15%. Si el valor justo está desactualizado o no es publicable, el tope es `vigilar` y la respuesta lleva un aviso.
+- `estudiar`: puntuación ≥ 50, corroboración ≥ 15 puntos fuera del bloque de valoración, confianza ≥ 0,5 y upside ≥ 15% (rec-v3). El 65 anterior suponía los 10 bloques cableados; analistas (10) e institucional (5) no lo están en el adaptador y cartera (5) solo suma si se tiene, así que el techo real de una watchlist era 80 y un caso corroborado típico (50–60) nunca llegaba: 0 para estudiar pese a potenciales altos. La corroboración impide que el potencial solo baste por completitud. Si el valor justo está desactualizado, no es publicable o discrepa de su rango de escenarios, el tope es `vigilar` y la respuesta lleva un aviso.
 - `vigilar`: puntuación ≥ 40.
 - `no_prioritaria`: resto.
 - `sin_base`: sin valor justo.

@@ -99,14 +99,14 @@ describe('veredicto coherente', () => {
 });
 
 describe('motivo llano de no llegar a estudiar', () => {
-  it('+166 % con confianza 70 % pero puntuación 58: frena la puntuación, y el extremo es orientativo', () => {
+  it('+166 % con confianza 70 % pero puntuación 44: frena la puntuación, y el extremo es orientativo', () => {
     const row = rankingItem({
-      ...base, verdict: 'vigilar', score: 58, confidence: 0.7,
-      score_components: { valoracion: 35, tesis: 0, analistas: 10, screener: 10, catalizadores: 6, noticias: 0, insider: 0, institucional: 0, dca: 0, cartera: 0 },
+      ...base, verdict: 'vigilar', score: 44, confidence: 0.7,
+      score_components: { valoracion: 35, tesis: 0, analistas: 5, screener: 4, catalizadores: 3, noticias: 0, insider: 0, institucional: 0, dca: 0, cartera: 0 },
       confidence_blocks_present: ['fair_value', 'price', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'],
     });
-    expect(decisionScore(row)).toBe(58);
-    expect(studyBlocker(row)).toBe('score_below_65');
+    expect(decisionScore(row)).toBe(44);
+    expect(studyBlocker(row)).toBe('score_below_threshold');
     expect(isExtremeUpside(row)).toBe(true);
     expect(isExtremeUpside(rankingItem({ ...base, upside_pct: 0.5 }))).toBe(false);
   });
@@ -260,5 +260,44 @@ describe('coherencia bloques/confianza/puntuación (ronda 15-dic b)', () => {
       fair_value: { ...base.fair_value!, stale: true },
     });
     expect(decisionScore(row)).toBe(20);
+  });
+});
+
+describe('coherencia de modelos y umbral rec-v3 (15-dic)', () => {
+  it('cifra fuera de su rango: la puerta cierra y el motivo es la discrepancia', () => {
+    const row = rankingItem({
+      ...base, verdict: 'vigilar', confidence: 0.5,
+      confidence_cap: 0.5, confidence_cap_reason: 'model_discrepancy',
+      fair_value: { ...base.fair_value!, scenario_range: { low: 300, high: 400 }, model_discrepancy: true },
+    });
+    expect(valuationDecisionGrade(row)).toBe(false);
+    expect(studyBlocker(row)).toBe('model_discrepancy');
+    expect(effectiveVerdict({ ...row, verdict: 'estudiar' })).toBe('vigilar');
+  });
+  it('tope suave (rango ancho) baja confianza pero no cierra la puerta', () => {
+    const row = rankingItem({
+      ...base, confidence: 0.6,
+      confidence_cap: 0.6, confidence_cap_reason: 'wide_scenario_range',
+    });
+    expect(valuationDecisionGrade(row)).toBe(true);
+    expect(effectiveVerdict(row)).toBe('estudiar');
+    // Un tope suave con otro valor es incoherente y cierra.
+    expect(valuationDecisionGrade({ ...row, confidence_cap: 0.5 })).toBe(false);
+  });
+  it('potencial alto sin corroboración no llega a estudiar; corroborado sí', () => {
+    const solo = rankingItem({
+      ...base, score: 40, upside_pct: 0.5, confidence: 0.6,
+      score_components: { valoracion: 30, tesis: 10 },
+      confidence_blocks_present: ['fair_value', 'price', 'thesis', 'news', 'catalysts', 'screener'],
+    });
+    expect(effectiveVerdict(solo)).toBe('vigilar');
+    expect(studyBlocker({ ...solo, verdict: 'vigilar' })).toBe('score_below_threshold');
+    const corroborada = rankingItem({
+      ...base, score: 52, upside_pct: 0.5, confidence: 0.6,
+      score_components: { valoracion: 30, tesis: 10, noticias: 5, catalizadores: 7 },
+      confidence_blocks_present: ['fair_value', 'price', 'thesis', 'news', 'catalysts', 'screener'],
+    });
+    expect(effectiveVerdict(corroborada)).toBe('estudiar');
+    expect(recommendationFunnel([corroborada])).toMatchObject({ score: 1, study: 1 });
   });
 });

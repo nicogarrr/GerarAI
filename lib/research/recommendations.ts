@@ -102,7 +102,10 @@ export interface Recommendation {
    * la confianza puede estar por debajo sin que el techo «muerda».
    */
   confidence_cap?: number | null;
-  confidence_cap_reason?: 'stale_fair_value' | 'not_publishable' | 'fair_value_not_plausible' | null;
+  confidence_cap_reason?:
+    | 'stale_fair_value' | 'not_publishable' | 'fair_value_not_plausible'
+    | 'model_discrepancy' | 'wide_scenario_range' | 'model_warnings'
+    | 'estimated_inputs' | null;
   upside_pct: number | null;
   fair_value: {
     value: number | null;
@@ -116,6 +119,11 @@ export interface Recommendation {
     reason: string | null;
     /** Dentro de la banda 0,2x-5x; null si no hay cifra comparable. */
     plausible?: boolean | null;
+    /** Rango de escenarios de la misma lectura que da la cifra. */
+    scenario_range?: { low: number; high: number } | null;
+    /** La cifra canónica cae fuera de su propio rango: discrepancia
+     *  declarada, no se promedia y no sostiene «estudiar». */
+    model_discrepancy?: boolean;
   } | null;
   price: number | null;
   /** Fecha de sesión del precio si la API la declara (ausente/null = no
@@ -158,6 +166,8 @@ export function rankingItem(rec: Recommendation) {
           publishable: rec.fair_value.publishable,
           stale: rec.fair_value.stale,
           plausible: rec.fair_value.plausible ?? null,
+          scenario_range: rec.fair_value.scenario_range ?? null,
+          model_discrepancy: rec.fair_value.model_discrepancy === true,
           // Fecha de sesión/valoración declarada: sin ella el potencial
           // no se puede situar en el tiempo y la fila lo dice.
           as_of: rec.fair_value.as_of ?? null,
@@ -407,12 +417,25 @@ export function valuationDecisionGrade(
   rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value' | 'upside_pct'> &
     Partial<Pick<RankingItem, 'confidence' | 'confidence_cap'>>,
 ): boolean {
+  // Topes «suaves» (rango muy ancho, avisos del modelo, inputs
+  // estimados): bajan la confianza a 0,6 pero la cifra sigue siendo
+  // publicable y el potencial se puede enseñar con el tope declarado.
+  // La discrepancia cifra↔rango sí cierra la puerta, como stale o no
+  // publicable: dos modelos que se contradicen no sostienen potencial.
+  const softCap =
+    rec.confidence_cap_reason === 'wide_scenario_range' ||
+    rec.confidence_cap_reason === 'model_warnings' ||
+    rec.confidence_cap_reason === 'estimated_inputs';
   return (
-    (rec.confidence_cap_reason === null || rec.confidence_cap_reason === undefined) &&
+    (rec.confidence_cap_reason === null || rec.confidence_cap_reason === undefined || softCap) &&
+    rec.fair_value?.model_discrepancy !== true &&
     // Un tope declarado sin motivo, o una confianza por encima de su
     // propio tope, es una respuesta incoherente: la puerta cierra en
-    // vez de dejar un «estudiar» con confianza 90 % y tope 50 %.
-    (rec.confidence_cap === null || rec.confidence_cap === undefined) &&
+    // vez de dejar un «estudiar» con confianza 90 % y tope 50 %. El tope
+    // suave tiene que ser el suyo (0,6): otro valor es incoherente.
+    (softCap
+      ? rec.confidence_cap === 0.6
+      : rec.confidence_cap === null || rec.confidence_cap === undefined) &&
     (rec.confidence === undefined ||
       (Number.isFinite(rec.confidence) && rec.confidence >= 0 && rec.confidence <= 1)) &&
     rec.fair_value?.publishable === true &&
@@ -497,7 +520,7 @@ export function decisionScore(rec: RankingItem): number | null {
     rec.score === null ||
     !Number.isFinite(rec.score) ||
     // La escala del motor es 0-100: un máximo 1000 convertía 90/1000
-    // en «estudiar» por el umbral absoluto de 65.
+    // en «estudiar» por el umbral absoluto de puntuación.
     rec.score_max !== 100 ||
     rec.score < 0 ||
     rec.score > rec.score_max
@@ -516,11 +539,40 @@ export function decisionScore(rec: RankingItem): number | null {
 }
 
 /**
+ * Umbrales de «estudiar» (rec-v3): espejo de STUDY_SCORE_MIN /
+ * STUDY_CORROBORATION_MIN del motor. El 65 anterior suponía los 10
+ * bloques cableados; analistas e institucional no lo están en el
+ * adaptador, así que salían 0 para estudiar pese a potenciales altos.
+ * La corroboración (puntos fuera de valoración) impide que el potencial
+ * solo, más presencia suelta, baste por completitud.
+ */
+export const STUDY_SCORE_MIN = 50;
+export const STUDY_CORROBORATION_MIN = 15;
+
+/** Puntos que no vienen de la valoración, acotados por bloque. Sin
+ *  desglose (backend anterior) no hay corroboración que contrastar y se
+ *  lee la puntuación decisoria, como decisionScore. */
+export function corroborationPoints(rec: RankingItem): number {
+  const components = rec.score_components;
+  if (!components || typeof components !== 'object' || Array.isArray(components)) {
+    return decisionScore(rec) ?? 0;
+  }
+  let earned = 0;
+  for (const [block, max] of Object.entries(SCORE_COMPONENT_MAX)) {
+    if (block === 'valoracion') continue;
+    const raw = components[block] ?? 0;
+    earned += Number.isFinite(raw) ? Math.min(max, Math.max(0, raw)) : 0;
+  }
+  return earned;
+}
+
+/**
  * Veredicto coherente con la puerta y la puntuación decisoria: un
  * «estudiar» de una respuesta antigua sin valor publicable/vigente/
  * plausible, o que tras acotar la valoración cae bajo los umbrales del
- * motor (puntuación >= 65, confianza >= 0,5, potencial >= 15 %), se lee
- * como «vigilar» en conteos, embudo y fila. Investigación, no asesoramiento.
+ * motor (puntuación >= 50, corroboración >= 15 fuera de valoración,
+ * confianza >= 0,5, potencial >= 15 %), se lee como «vigilar» en
+ * conteos, embudo y fila. Investigación, no asesoramiento.
  */
 export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
   // Un veredicto que esta versión no conoce (respuesta antigua o futura)
@@ -533,7 +585,8 @@ export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
   if (rec.verdict !== 'estudiar') return rec.verdict;
   const holds =
     valuationDecisionGrade(rec) &&
-    (decisionScore(rec) ?? -1) >= 65 &&
+    (decisionScore(rec) ?? -1) >= STUDY_SCORE_MIN &&
+    corroborationPoints(rec) >= STUDY_CORROBORATION_MIN &&
     Number.isFinite(rec.confidence) &&
     rec.confidence >= 0.5 &&
     rec.confidence <= 1 &&
@@ -558,8 +611,9 @@ export function isExtremeUpside(rec: Pick<RankingItem, 'upside_pct'>): boolean {
 }
 
 export type StudyBlocker =
-  | 'not_publishable' | 'stale' | 'not_plausible' | 'upside_out_of_band'
-  | 'upside_below_15' | 'score_below_65' | 'confidence_below_50' | 'incoherent';
+  | 'not_publishable' | 'stale' | 'not_plausible' | 'model_discrepancy'
+  | 'upside_out_of_band' | 'upside_below_15' | 'score_below_threshold'
+  | 'confidence_below_50' | 'incoherent';
 
 /**
  * Primer filtro, en el orden del embudo, que impide «estudiar». Es el
@@ -573,6 +627,9 @@ export function studyBlocker(rec: RankingItem): StudyBlocker | null {
   if (rec.fair_value.publishable !== true || rec.confidence_cap_reason === 'not_publishable') return 'not_publishable';
   if (rec.fair_value.stale !== false) return 'stale';
   if (rec.fair_value.plausible !== true) return 'not_plausible';
+  if (rec.fair_value.model_discrepancy === true || rec.confidence_cap_reason === 'model_discrepancy') {
+    return 'model_discrepancy';
+  }
   if (!valuationDecisionGrade(rec)) {
     return rec.upside_pct !== null && Number.isFinite(rec.upside_pct) &&
       (rec.upside_pct < VALUATION_UPSIDE_BAND.min || rec.upside_pct > VALUATION_UPSIDE_BAND.max)
@@ -580,7 +637,9 @@ export function studyBlocker(rec: RankingItem): StudyBlocker | null {
       : 'incoherent';
   }
   if (rec.upside_pct === null || rec.upside_pct < 0.15) return 'upside_below_15';
-  if ((decisionScore(rec) ?? -1) < 65) return 'score_below_65';
+  if ((decisionScore(rec) ?? -1) < STUDY_SCORE_MIN || corroborationPoints(rec) < STUDY_CORROBORATION_MIN) {
+    return 'score_below_threshold';
+  }
   if (!Number.isFinite(rec.confidence) || rec.confidence < 0.5 || rec.confidence > 1) return 'confidence_below_50';
   return 'incoherent';
 }
@@ -600,7 +659,7 @@ export interface RecommendationFunnel {
  * Embudo secuencial del veredicto «estudiar» para explicar un cero con
  * conteos por filtro: cada paso cuenta las que superan ese filtro habiendo
  * superado los anteriores (publicable → vigente → plausible → potencial
- * ≥15 % → puntuación ≥65 → confianza ≥50 %).
+ * ≥15 % → puntuación ≥50 con corroboración ≥15 → confianza ≥50 %).
  */
 export function recommendationFunnel(rawItems: RankingItem[]): RecommendationFunnel {
   const items = dedupeRankingItems(rawItems);
@@ -613,7 +672,9 @@ export function recommendationFunnel(rawItems: RankingItem[]): RecommendationFun
   const upside = plausible.filter(
     (r) => valuationDecisionGrade(r) && r.upside_pct !== null && r.upside_pct >= 0.15,
   );
-  const score = upside.filter((r) => (decisionScore(r) ?? -1) >= 65);
+  const score = upside.filter(
+    (r) => (decisionScore(r) ?? -1) >= STUDY_SCORE_MIN && corroborationPoints(r) >= STUDY_CORROBORATION_MIN,
+  );
   const confidence = score.filter(
     (r) => Number.isFinite(r.confidence) && r.confidence >= 0.5 && r.confidence <= 1 &&
       confidenceCoherent(r) &&
