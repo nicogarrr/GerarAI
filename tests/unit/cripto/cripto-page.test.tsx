@@ -228,7 +228,11 @@ describe('/cripto con senales e informe (paper trading)', () => {
         getCriptoSenales.mockRejectedValue(new Error('backend caido'));
         getCriptoInforme.mockRejectedValue(new Error('backend caido'));
         render(await CriptoPage());
-        expect(screen.getByText('Todavía no hay señales registradas.')).toBeInTheDocument();
-        expect(screen.getByText('Todavía no hay operaciones simuladas.')).toBeInTheDocument();
+        // Un fallo de carga no es un vacío: se declara como no disponible
+        // con reintento, no como «todavía no hay» ni desapareciendo.
+        expect(screen.getByText(/No se pudieron cargar las señales/)).toBeInTheDocument();
+        expect(screen.getByText(/No se pudo cargar el paper trading/)).toBeInTheDocument();
+        expect(screen.queryByText('Todavía no hay señales registradas.')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: 'Reintentar' }).length).toBeGreaterThanOrEqual(2);
     });
 });
