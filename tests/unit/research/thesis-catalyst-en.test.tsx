@@ -19,7 +19,7 @@ const LABEL = /def _earnings_label[^\n]*\n[^\n]*\n\s*return "([^"]+)" if confirm
 const thesis = {
   id: 1, company_id: 1, version: 3, status: 'published', rating: 'hold',
   thesis_markdown: '', executive_summary: '', hypothesis: '',
-  catalysts: [{ label: LABEL, date: '2026-11-05', source: 'earnings_calendar' }], invalidation_criteria: [],
+  catalysts: [{ label: LABEL, date: '2099-11-05', source: 'earnings_calendar' }], invalidation_criteria: [],
   current_price: '100', bear_value: '80', base_value: '110', bull_value: '140', expected_value: '112',
   margin_of_safety: '0.1', data_confidence_score: 80, source_coverage_score: 80, red_team_score: 80, valuation_risk_score: 80,
   created_at: '2026-10-19T06:54:00Z',
@@ -37,6 +37,12 @@ describe('catalizador de resultados de la tesis en inglés', () => {
   it('en castellano sigue la etiqueta del backend', () => {
     render(<ThesisMemo thesis={thesis} currency="USD" ticker="AAPL" model={{ publishable: true }} />);
     expect(screen.getByText(LABEL)).toBeInTheDocument();
+  });
+  it('un catalizador pasado no se pinta como próximo en el memorando', () => {
+    const past = { ...thesis, catalysts: [{ label: 'Resultados antiguos', date: '2026-05-14', source: 'earnings_calendar' }] } as unknown as ResearchThesis;
+    const { container } = render(<ThesisMemo thesis={past} currency="USD" ticker="MSFT" model={{ publishable: true }} />);
+    expect(container.textContent).not.toContain('Resultados antiguos');
+    expect(container.textContent).not.toContain('2026-05-14');
   });
   it('la página de lectura usa el mismo helper; otra etiqueta pasa tal cual', () => {
     const en = createTranslator('en');
