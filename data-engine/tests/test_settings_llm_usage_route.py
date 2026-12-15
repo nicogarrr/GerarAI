@@ -54,6 +54,7 @@ def _app_settings(**overrides):
         "opencode_free_model": "free-model",
         "gemini_chat_fallback_active": False,
         "gemini_only": False,
+        "gemini_api_key": "",
         "app_env": "test",
         "fmp_api_key": "",
         "ibkr_flex_token": "",
@@ -298,7 +299,7 @@ def test_llm_usage_tenant_byok_corta_en_seco(db, monkeypatch):
 def _usage_platform(monkeypatch, db, *, snapshot=(), go_quota=None, **settings_overrides):
     monkeypatch.setattr(mod, "get_settings", lambda: _app_settings(**settings_overrides))
     monkeypatch.setattr(mod, "current_tenant_llm_config", lambda: None)
-    monkeypatch.setattr(mod, "breaker_snapshot", lambda: list(snapshot))
+    monkeypatch.setattr(mod, "breaker_snapshot", lambda *, fingerprints: list(snapshot))
 
     async def fake_fetch(base_url, key, *, session=None):
         return go_quota
@@ -632,3 +633,30 @@ def test_sync_ibkr_fallo_registra_y_conserva_datos(db, monkeypatch, ibkr):
     assert "Conservamos los datos anteriores" in exc.value.detail
     assert fallos and fallos[0]["revision"] == 7 and fallos[0]["receipt_id"] == 33
     assert lease.exited is True
+
+
+def test_usage_go_solo_refleja_la_credencial_activa(db, monkeypatch):
+    from app.llm import base
+
+    async def usage(*args, **kwargs):
+        return {"usage": {"weekly": {"percent": 30, "status": "ok"}}}
+
+    model = "deepseek-v4.1-flash"
+    settings = _app_settings(chat_go_subscription_enabled=True, opencode_go_api_key="clave-prueba",
+                             opencode_go_model=model)
+    monkeypatch.setattr(mod, "get_settings", lambda: settings)
+    monkeypatch.setattr(mod, "current_tenant_llm_config", lambda: None)
+    monkeypatch.setattr(mod, "fetch_go_usage", usage)
+    until = (datetime.now(UTC) + timedelta(hours=1)).timestamp()
+
+    def go():
+        legs = asyncio.run(get_llm_usage(db=db))["legs"]
+        return next(leg for leg in legs if leg["id"] == "opencode-go")
+
+    base.seed_quota_breakers([("opencode-go", model)], "otra-clave-prueba", until)
+    assert go()["state"] == "ok"
+    base.seed_quota_breakers([("opencode-go", model)], settings.opencode_go_api_key, until)
+    leg = go()
+    assert leg["state"] == "limited" and leg["limited_until"]
+    assert "clave-prueba" not in repr(leg)
+    assert base.bearer_fingerprint(settings.opencode_go_api_key) not in repr(leg)

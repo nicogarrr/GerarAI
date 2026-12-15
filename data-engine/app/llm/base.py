@@ -21,6 +21,7 @@ from app.llm.errors import (
     StructuredOutputError,
 )
 from app.llm.json import parse_json_response
+from app.llm.model_aliases import GO_SUBSCRIPTION_MODELS
 from app.llm.opencode_usage import parse_retry_after
 from app.llm.run_guard import reserve_request
 
@@ -44,9 +45,10 @@ _QUOTA_BREAKER_SECONDS = 86_400.0
 # Existing origin breaker (all flows). After expiry the next call is a real probe.
 _free_tier_breaker: dict[tuple[str, str], float] = {}
 _free_tier_breaker_status: dict[tuple[str, str], int] = {}
-# Quota state is shared ONLY by opted-in interactive providers (chat/debate).
-# Background providers neither read nor write it.
-_interactive_quota_breaker: dict[tuple[str, str], float] = {}
+# Un rate limit interactivo normal solo afecta al chat/debate. El agotamiento
+# explícito de la suscripción Go es de una cuenta, también para tesis y jobs.
+_InteractiveKey = tuple[str, str] | tuple[str, str, str]
+_interactive_quota_breaker: dict[_InteractiveKey, float] = {}
 # Cuota gratuita agotada (429 con senal de cuota en el cuerpo, p.ej.
 # "weekly exhausted"): un presupuesto semanal/diario no vuelve con el backoff
 # de 0,75 s del reintento, y sin breaker cada item de un lote reintentaba 3
@@ -68,7 +70,7 @@ _payment_required_breaker: dict[tuple[str, str, str], float] = {}
 # arriba gobierna la logica, estas copias alimentan el panel de uso de
 # Ajustes (GET /api/settings/llm/usage) sin depender del reloj monotonico.
 _free_tier_breaker_until: dict[tuple[str, str], float] = {}
-_interactive_quota_breaker_until: dict[tuple[str, str], float] = {}
+_interactive_quota_breaker_until: dict[_InteractiveKey, float] = {}
 _free_quota_breaker_until: dict[tuple[str, str, str], float] = {}
 _payment_required_breaker_until: dict[tuple[str, str, str], float] = {}
 
@@ -78,12 +80,14 @@ def _set_breaker(registry, wallclock, key, seconds: float) -> None:
     wallclock[key] = time.time() + seconds
 
 
-def breaker_snapshot() -> list[dict[str, object]]:
+def breaker_snapshot(*, fingerprints: Mapping[str, str] | None = None) -> list[dict[str, object]]:
     """Breakers abiertos ahora mismo, en hora de pared, para el panel de uso.
 
     Cada entrada: kind (quota | interactive_quota | origin | payment_required), provider, model,
     until (epoch UTC) y seconds_remaining. Las llaves de cuota incluyen la
-    huella de credencial, que no se expone.
+    huella de credencial, que no se expone. En el panel de plataforma,
+    filtrar las cuotas por la clave vigente de cada proveedor: la de otra
+    cuenta (BYOK, rotación, tesis dedicada) no es un límite de plataforma.
     """
     now_mono = time.monotonic()
     now_wall = time.time()
@@ -92,6 +96,8 @@ def breaker_snapshot() -> list[dict[str, object]]:
     def collect(registry, wallclock, kind: str) -> None:
         for key, mono_until in list(registry.items()):
             if mono_until <= now_mono:
+                continue
+            if fingerprints is not None and len(key) == 3 and fingerprints.get(key[0]) != key[2]:
                 continue
             out.append({
                 "kind": kind,
@@ -106,6 +112,25 @@ def breaker_snapshot() -> list[dict[str, object]]:
     collect(_free_tier_breaker, _free_tier_breaker_until, "origin")
     collect(_payment_required_breaker, _payment_required_breaker_until, "payment_required")
     return out
+
+
+def bearer_fingerprint(api_key: str | None) -> str:
+    return _credential_fingerprint({"Authorization": f"Bearer {api_key or ''}"})
+
+
+def credential_breaker_key(provider: str, model: str, fingerprint: str) -> tuple[str, str, str]:
+    """La misma clave Go tiene una cuota aunque dos adaptadores la llamen distinto.
+
+    No se agrupan modelos free, proveedores ajenos ni credenciales distintas
+    (BYOK, rotación de claves o tesis con suscripción dedicada).
+    """
+    if provider == "opencode-go" and model in GO_SUBSCRIPTION_MODELS:
+        provider = "opencode-go-subscription"
+    return provider, model, fingerprint
+
+
+def _subscription_key(key: tuple[str, str, str]) -> bool:
+    return key[0] == "opencode-go-subscription" and key[1] in GO_SUBSCRIPTION_MODELS
 
 
 def seed_quota_breakers(
@@ -125,19 +150,22 @@ def seed_quota_breakers(
     seconds = until_epoch - time.time()
     if seconds <= 0 or not api_key.strip():
         return
-    fingerprint = _credential_fingerprint({"Authorization": f"Bearer {api_key}"})
+    fingerprint = bearer_fingerprint(api_key)
     for provider, model in pairs:
         if not provider or not model:
             continue
         deadline = time.monotonic() + seconds
-        if _interactive_quota_breaker.get((provider, model), 0.0) < deadline:
+        key = credential_breaker_key(provider, model, fingerprint)
+        # Go ya se comprueba por credencial en todas las rutas. No sembrar
+        # además una pausa global que afecte a otro tenant con clave propia.
+        if not _subscription_key(key) and _interactive_quota_breaker.get((provider, model), 0.0) < deadline:
             _set_breaker(
                 _interactive_quota_breaker, _interactive_quota_breaker_until, (provider, model), seconds
             )
-        if _free_quota_breaker.get((provider, model, fingerprint), 0.0) < deadline:
-            _set_breaker(
-                _free_quota_breaker, _free_quota_breaker_until, (provider, model, fingerprint), seconds
-            )
+        if _free_quota_breaker.get(key, 0.0) < deadline:
+            _set_breaker(_free_quota_breaker, _free_quota_breaker_until, key, seconds)
+
+
 _QUOTA_429_BODY_MARKERS = (
     "exhausted", "quota", "insufficient credit", "billing",
     # OpenCode: "GoUsageLimitError: weekly usage limit reached",
@@ -264,6 +292,8 @@ class LLMProvider(ABC):
     #: conexion solo se abre a IPs publicas validadas al conectar y se ignora
     #: cualquier cliente HTTP inyectado (ver app/llm/egress_guard.py).
     public_only: bool = False
+    #: Si es obligatorio, tampoco un respaldo puede salir sin guard activo.
+    guard_required: bool = False
 
     def __init__(
         self,
@@ -333,8 +363,11 @@ class LLMProvider(ABC):
         breaker_key = (str(self.name), str(payload.get("model")))
         if _free_tier_breaker.get(breaker_key, 0.0) > time.monotonic():
             raise ProviderHTTPError(self.name, _free_tier_breaker_status.get(breaker_key, 502))
-        quota_key = (*breaker_key, _credential_fingerprint(headers))
-        if _free_quota_breaker.get(quota_key, 0.0) > time.monotonic():
+        quota_key = credential_breaker_key(*breaker_key, _credential_fingerprint(headers))
+        if max(
+            _free_quota_breaker.get(quota_key, 0.0),
+            _interactive_quota_breaker.get(quota_key, 0.0),
+        ) > time.monotonic():
             raise ProviderHTTPError(self.name, 429)
         if _payment_required_breaker.get(quota_key, 0.0) > time.monotonic():
             raise ProviderHTTPError(self.name, 402)
@@ -364,6 +397,15 @@ class LLMProvider(ABC):
                 cooldown = parse_retry_after(response.headers.get("retry-after")) or _PAYMENT_REQUIRED_BREAKER_SECONDS
                 _set_breaker(_payment_required_breaker, _payment_required_breaker_until, quota_key, cooldown)
                 raise ProviderHTTPError(self.name, 402)
+            # Una tesis sin reintentos también tiene que dejar constancia
+            # de un cupo Go agotado. Un 429 puntual NO pausa otros flujos.
+            if _subscription_key(quota_key) and _is_quota_exhausted_429(response):
+                cooldown = parse_retry_after(response.headers.get("retry-after")) or _QUOTA_BREAKER_SECONDS
+                if interactive_quota:
+                    _set_breaker(_interactive_quota_breaker, _interactive_quota_breaker_until, quota_key, cooldown)
+                else:
+                    _set_breaker(_free_quota_breaker, _free_quota_breaker_until, quota_key, cooldown)
+                raise ProviderHTTPError(self.name, 429)
             if response.status_code == 429 and not getattr(self, "retry_rate_limited", True):
                 # Quien lo pide (la tesis v2: llamadas de minutos) se para en el primer 429 y lo dice, en vez
                 # de reintentar contra un límite que no ha vuelto en 0,25 s.

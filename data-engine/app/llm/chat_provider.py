@@ -1,6 +1,6 @@
 """Cadena de chat y respaldo (OpenCode Go -> OpenCode free -> Gemini).
 
-Chat: carrera acotada (ChatFallbackProvider). Trabajos en segundo plano
+Chat: primario y respaldo secuencial (ChatFallbackProvider). Trabajos en segundo plano
 (extracción de principios): secuencial con UN reintento transitorio
 (SequentialFallbackProvider), sin carreras que dupliquen llamadas.
 """
@@ -18,7 +18,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.llm.adapters import DisabledProvider, OpenAICompatibleProvider
-from app.llm.base import LLMProvider
+from app.llm.base import LLMProvider, bearer_fingerprint
 from app.llm.cascade import _FALL_THROUGH, CascadeModelRouter
 from app.llm.contracts import LLMRequest, LLMResponse, Message
 from app.llm.errors import (
@@ -29,7 +29,7 @@ from app.llm.errors import (
 )
 from app.llm.factory import _pin_to_model, create_llm_provider
 from app.llm.interactive_deadline import remaining_seconds
-from app.llm.model_aliases import is_owner_approved_model
+from app.llm.model_aliases import VERIFIED_FREE_MODELS, is_owner_approved_model
 from app.llm.response_cache import build_response_cache
 from app.llm.tenant_config import current_tenant_llm_config
 
@@ -60,14 +60,15 @@ def _backup_prompt() -> str:
     return _BACKUP_PROMPT_EN if current_language() == "en" else _BACKUP_PROMPT
 
 
-#: Enfriamiento por (proveedor, modelo) tras un 429: el siguiente chat no
+#: Enfriamiento por (proveedor, modelo, credencial) tras un 429: el siguiente chat no
 #: pierde segundos en un miembro cuya cuota gratuita acaba de agotarse.
 QUOTA_COOLDOWN_SECONDS = 90.0
-_cooldowns: dict[tuple[str, str], float] = {}
+_cooldowns: dict[tuple[str, str, str], float] = {}
 
 
-def _member_key(provider, model: str | None) -> tuple[str, str]:
-    return (str(getattr(provider, "name", "?")), str(model or ""))
+def _member_key(provider, model: str | None) -> tuple[str, str, str]:
+    fingerprint = bearer_fingerprint(getattr(provider, "_api_key", None))
+    return (str(getattr(provider, "name", "?")), str(model or ""), fingerprint)
 
 
 def _is_cooling(provider, model: str | None) -> bool:
@@ -76,6 +77,10 @@ def _is_cooling(provider, model: str | None) -> bool:
 
 def _note_failure(provider, model: str | None, exc: Exception) -> None:
     if isinstance(exc, ProviderHTTPError) and exc.status_code == 429:
+        # El primario Go ya respeta Retry-After (también si el error se
+        # originó en tesis). No prorrogar la pausa 90 s en cada clic.
+        if getattr(provider, "name", None) == GO_SUBSCRIPTION_PROVIDER:
+            return
         _cooldowns[_member_key(provider, model)] = time.monotonic() + QUOTA_COOLDOWN_SECONDS
 
 
@@ -487,7 +492,7 @@ def _go_subscription_primary(settings: Settings, client: httpx.AsyncClient | Non
     overrides = _pin_to_model(GO_SUBSCRIPTION_MODEL)
     if fallback:
         overrides.pop(fallback, None)
-    return GoSubscriptionChatProvider(
+    provider = GoSubscriptionChatProvider(
         api_key=settings.opencode_go_api_key,
         base_url=settings.chat_go_subscription_base_url,
         default_model=GO_SUBSCRIPTION_MODEL,
@@ -509,6 +514,9 @@ def _go_subscription_primary(settings: Settings, client: httpx.AsyncClient | Non
         response_cache=build_response_cache(settings),
         client=client,
     )
+    # El primario propio del chat no pasa por la fábrica Go de las tesis.
+    provider.guard_required = settings.llm_run_guard_required
+    return provider
 
 
 def _opencode_free_backup(
@@ -531,9 +539,11 @@ def _opencode_free_backup(
     if not (settings.opencode_go_api_key and settings.opencode_go_api_key.strip()):
         return None
     model = (settings.opencode_free_model or "").strip()
-    if not is_owner_approved_model(model, settings):
+    # Zen no es la suscripción: un ID cubierto en Go no implica coste
+    # cero en /zen/v1, ni siquiera si el operador permite pilotos.
+    if model not in VERIFIED_FREE_MODELS:
         raise ValueError("OpenCode free chat fallback requires an owner-approved free model")
-    return GoSubscriptionChatProvider(
+    provider = GoSubscriptionChatProvider(
         api_key=settings.opencode_go_api_key,
         base_url=settings.opencode_free_base_url,
         default_model=model,
@@ -551,6 +561,8 @@ def _opencode_free_backup(
         total_timeout_seconds=total_timeout_seconds,
         client=client,
     )
+    provider.guard_required = settings.llm_run_guard_required
+    return provider
 
 
 def _groq_backup(
@@ -610,6 +622,9 @@ def _gemini_backup(
         hidden_reasoning_models=frozenset(GEMINI_MODELS),
         client=client,
     )
+    # Si Go está en pausa se puede entrar aquí sin haber pasado por
+    # su control de ejecución. El respaldo no debe saltárselo.
+    provider.guard_required = settings.llm_run_guard_required
     return provider
 
 
@@ -658,10 +673,7 @@ def create_chat_llm_provider(settings: Settings | None = None, *, client: httpx.
         )
     if not settings.llm_enabled or (settings.llm_provider or "").strip().lower() == "disabled":
         return DisabledProvider("disabled_by_configuration")
-    # Chat interactivo: presupuesto corto propio (chat_total_timeout_seconds,
-    # no el tope de llamadas largas) y primario con reasoning reducido para
-    # que compita en la carrera en vez de perderla siempre y quedar cancelado
-    # a medias en el bridge (BrokenPipe).
+    # El chat tiene su propio plazo; deja el último tercio a los respaldos.
     go_subscription = _go_subscription_primary(settings, client)
     if (
         go_subscription is None
@@ -671,13 +683,13 @@ def create_chat_llm_provider(settings: Settings | None = None, *, client: httpx.
     fallback = settings.opencode_go_fallback_model.strip()
     if fallback and not is_owner_approved_model(fallback, settings):
         return DisabledProvider("chat_fallback_not_verified_free")
-    # Sin fallback implicito: la cadena Go/Groq/Gemini ya es el respaldo.
+    # Sin fallback implícito: Go -> OpenCode free -> Gemini.
     primary = go_subscription or create_llm_provider(
         settings,
         client=client,
         reasoning_effort=settings.opencode_go_chat_reasoning_effort,
         # Un intento por modelo: un 429 del free tier no se repite (el
-        # reintento duplicaba la espera); la carrera ya tiene respaldo Groq.
+        # reintento duplicaba la espera); los respaldos entran en serie.
         max_retries=0,
         timeout_seconds=min(settings.llm_timeout_seconds, settings.chat_total_timeout_seconds),
         total_timeout_seconds=settings.chat_total_timeout_seconds,
@@ -754,7 +766,7 @@ def create_background_llm_provider(settings: Settings | None = None, *, client: 
     # max_retries=0 en el primario: el reintento UNICO de la llamada larga lo
     # hace SequentialFallbackProvider ante error transitorio. Con reintentos
     # internos ademas, un bridge caido costaria 2x(120+120) s por lote antes
-    # de llegar a Groq/Gemini.
+    # de llegar a OpenCode free/Gemini.
     primary = create_llm_provider(settings, client=client, max_retries=0)
     if primary.name == "disabled":
         return primary
