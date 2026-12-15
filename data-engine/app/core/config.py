@@ -150,21 +150,21 @@ class Settings(BaseSettings):
     # Linaje de datos (DATA_LINEAGE_V2): la superficie de lectura
     # (procedencia, nivel de precio, licencia) es visible sin flag porque
     # es de solo lectura. El flag gobierna solo el bloqueo de campos sin
-    # derechos en la exportación, que cambia su contenido: apagado por
-    # defecto, encender con DATA_LINEAGE_V2=true.
-    data_lineage_v2: bool = False
+    # derechos en la exportación, que cambia su contenido: encendido por
+    # defecto (2026-12-15); apagar con DATA_LINEAGE_V2=false.
+    data_lineage_v2: bool = True
     # Huecos de deuda neta / acciones con Yahoo (no oficial) al preparar tesis.
     yahoo_bridge_gaps_enabled: bool = True
     # Contraste EDGAR vs Yahoo: graba el testigo Yahoo de fundamentales
     # clave en el metadata de su documento (nunca como hecho) para marcar
-    # discrepancias «en revisión» sin promediar. Ingesta nueva: apagado
-    # por defecto; activar con EDGAR_YAHOO_CONTRAST_ENABLED=1.
-    edgar_yahoo_contrast_enabled: bool = False
+    # discrepancias «en revisión» sin promediar. Encendido por defecto
+    # (2026-12-15); apagar con EDGAR_YAHOO_CONTRAST_ENABLED=false.
+    edgar_yahoo_contrast_enabled: bool = True
     # Contraste cotizacion Yahoo en vivo vs cierre oficial guardado
     # (market_prices source=yfinance, el que usa Cartera) en el Cerebro:
     # la cifra en vivo puede diferir de Cartera y debe decirlo con fecha.
-    # Apagado por defecto; encender con BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED=true.
-    brain_official_close_contrast_enabled: bool = False
+    # Encendido por defecto (2026-12-15); apagar con BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED=false.
+    brain_official_close_contrast_enabled: bool = True
     public_market_data_enabled: bool = False
     # Emisor sin CIK ni mapa revisado: ESEF en vivo por LEI y, si no hay,
     # estados completos de Yahoo etiquetados «una sola fuente, no oficial».
@@ -257,9 +257,10 @@ class Settings(BaseSettings):
     # ano entero; despues la purga de retencion los borra.
     # Env: PRODUCT_EVENT_RETENTION_DAYS.
     product_event_retention_days: int = Field(default=400, ge=1)
-    # Purga automatica opt-in: apagada por defecto y, cuando se enciende,
-    # nace en modo dry-run. El operador la activa en el scheduler.
-    retention_job_enabled: bool = False
+    # Purga automatica: encendida por defecto (2026-12-15) SOLO en modo
+    # dry-run (retention_dry_run=True): cuenta lo que purgaria y no borra.
+    # Salir del simulacro (RETENTION_DRY_RUN=false) es decision del operador.
+    retention_job_enabled: bool = True
     retention_dry_run: bool = True
     retention_batch_limit: int = Field(default=500, ge=1, le=10000)
     # Legacy setting remains parse-compatible; consumers cap freshness at 24h.
@@ -471,26 +472,26 @@ class Settings(BaseSettings):
     # con licencia de redistribucion (decision de Nico, no casual).
     cripto_market_open_to_all: bool = False
 
-    # Activa el ciclo del escaner cripto (PR 11): False = el job del scheduler
-    # no corre. True solo para el piloto privado del tenant personal (decision
-    # de Nico); mientras cripto_market_open_to_all sea False, el ciclo solo
-    # corre para PERSONAL_USE_TENANT_ID.
-    cripto_escaner_activo: bool = False
+    # Activa el ciclo del escaner cripto (PR 11): encendido por defecto
+    # (2026-12-15) SOLO para el piloto privado del tenant personal; mientras
+    # cripto_market_open_to_all sea False, el ciclo solo corre para
+    # PERSONAL_USE_TENANT_ID (fijado en el actor, no por tenant que pida).
+    cripto_escaner_activo: bool = True
 
     # Ingesta de hechos relevantes CNMV (OIR) a news_events cada 30 min.
-    # Apagado por defecto: sin flag el actor no toca la red. Env:
-    # CNMV_OIR_INGESTION_ENABLED. Cuota de polling CNMV no acreditada;
-    # 1 GET/tenant/corrida vía pacer compartido (1 req/s global).
-    cnmv_oir_ingestion_enabled: bool = False
+    # Encendida por defecto (2026-12-15). Env: CNMV_OIR_INGESTION_ENABLED.
+    # Cuota de polling CNMV no acreditada; 1 GET/tenant/corrida vía pacer
+    # compartido (1 req/s global): vigilar 429/bloqueo tras desplegar.
+    cnmv_oir_ingestion_enabled: bool = True
     # Superficie de participaciones significativas CNMV (PS-ES) ya ingeridas:
     # lector para tesis/ficha y seccion propia en el tool Cerebro 13D/G.
-    # Apagado por defecto; encender con CNMV_PS_SURFACE_ENABLED=true.
-    cnmv_ps_surface_enabled: bool = False
+    # Encendido por defecto (2026-12-15); apagar con CNMV_PS_SURFACE_ENABLED=false.
+    cnmv_ps_surface_enabled: bool = True
     # Job diario de posiciones cortas (CNMV/FINRA/AMF) para cartera y
     # seguimiento: sin el, solo se refrescaba al abrir la ficha y las
-    # alertas shorts_rising no reaccionaban solas. Apagado por defecto;
-    # encender con SHORTS_WATCHLIST_REFRESH_ENABLED=true.
-    shorts_watchlist_refresh_enabled: bool = False
+    # alertas shorts_rising no reaccionaban solas. Encendido por defecto
+    # (2026-12-15); apagar con SHORTS_WATCHLIST_REFRESH_ENABLED=false.
+    shorts_watchlist_refresh_enabled: bool = True
 
     # Disparo diario del scheduler de la captura (apagable sin tocar codigo;
     # solo actua si el tenant esta autorizado por consensus_allowed).
@@ -619,9 +620,10 @@ class Settings(BaseSettings):
     # APAGADO: el flujo de autoarreglo aun no esta activo. Env: ERROR_WATCHER_AUTOFIX_ENABLED.
     error_watcher_autofix_enabled: bool = False
     # Retencion de error_events (resueltas >30 dias, tope de filas, cubos >48 h).
-    # APAGADA y, al encenderla, en simulacro: no borra hasta poner el simulacro en False.
+    # Encendida por defecto (2026-12-15) SOLO en simulacro: no borra hasta
+    # poner ERROR_EVENTS_RETENTION_DRY_RUN=false (decision del operador).
     # Env: ERROR_EVENTS_RETENTION_ENABLED, ERROR_EVENTS_RETENTION_DRY_RUN.
-    error_events_retention_enabled: bool = False
+    error_events_retention_enabled: bool = True
     error_events_retention_dry_run: bool = True
     # SHA del build desplegado (APP_BUILD_SHA): /client-errors descarta ChunkLoadError de builds viejos.
     app_build_sha: str = ""
@@ -677,10 +679,11 @@ class Settings(BaseSettings):
     # por defecto. Env: INSIDER_ALERTS_ENABLED.
     insider_alerts_enabled: bool = False
     # Alertas combinadas (varias condiciones con «todas»/«alguna») y por
-    # cruce de medias móviles: apagadas por defecto. Con el flag apagado la
-    # API rechaza crearlas/editarlas y el motor no evalúa las ya guardadas.
+    # cruce de medias móviles: encendidas por defecto (2026-12-15). Con el
+    # flag apagado la API rechaza crearlas/editarlas y el motor no evalúa
+    # las ya guardadas.
     # Env: ALERTAS_COMBINADAS_ENABLED.
-    alertas_combinadas_enabled: bool = False
+    alertas_combinadas_enabled: bool = True
     # Correo saliente por SMTP (canal "email" de las alertas). Vacio = sin SMTP:
     # el canal email cae al webhook ALERT_EMAIL_WEBHOOK_URL si existe y si no
     # queda "not_configured". Con Gmail hace falta una contrasena de aplicacion
@@ -697,7 +700,7 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     # Destinatarios separados por comas.
     alert_email_to: str | None = None
-    # URL publica para el CTA de los correos (p. ej. https://gerarai.es).
+    # URL publica para el CTA de los correos (p. ej. https://gerarai.duckdns.org).
     # Vacia = el correo se manda sin boton, nunca con un enlace inventado.
     app_url: str = ""
     # Silencio nocturno de la entrega externa (Telegram/push/correo): ventana
@@ -720,27 +723,32 @@ class Settings(BaseSettings):
     # DCA_ALERTS_ENABLED=false se sigue evaluando y solo se callan los avisos.
     dca_evaluation_enabled: bool = True
     # Senales DCA por niveles (1X-4X + recortes) sobre watchlist + cartera.
+    # Encendidas por defecto (2026-12-15), recortes incluidos, canal base
+    # solo in_app (sin correo salvo configuracion explicita).
     # DCA_ALERT_MIN_LEVEL: nivel minimo de compra que avisa (1-4) salvo ajuste
     # por ticker. DCA_ALERT_TRIMS: avisar tambien de las zonas de recorte.
     # DCA_ALERT_CHANNELS: canales base; Telegram se anade solo si el tenant
     # tiene suscripcion "dca_levels" con chat vinculado.
-    dca_alerts_enabled: bool = False
+    dca_alerts_enabled: bool = True
     dca_alert_min_level: int = Field(default=2, ge=1, le=4)
-    dca_alert_trims: bool = False
+    dca_alert_trims: bool = True
     # Cierre mas antiguo (dias naturales) con el que aun se emite una senal DCA.
     dca_max_data_age_days: int = Field(default=14, ge=1, le=90)
     dca_alert_channels: str = "in_app"
     # Avisos de nivel por valoracion (margen de seguridad sobre el valor
-    # justo): misma semantica que DCA_ALERTS_ENABLED, apagados por defecto.
+    # justo): misma semantica que DCA_ALERTS_ENABLED, encendidos por
+    # defecto (2026-12-15) solo in_app.
     # VALUATION_ALERT_CHANNELS: canales base ("in_app" por defecto).
-    valuation_alerts_enabled: bool = False
+    valuation_alerts_enabled: bool = True
     valuation_alert_channels: str = "in_app"
     # Avisos de proximos resultados (earnings) de watchlist + cartera, estilo
     # Investing: ventanas de 7 dias, 1 dia y el propio dia sobre las fechas ya
-    # refrescadas en earnings_dates. EARNINGS_ALERT_CHANNELS: canales base;
-    # Telegram/push se anaden solo con la suscripcion "earnings" activa.
-    earnings_alerts_enabled: bool = False
-    earnings_alert_channels: str = "in_app,email"
+    # refrescadas en earnings_dates. Encendidos por defecto (2026-12-15) con
+    # canal base solo in_app (antes in_app,email: sin correo por defecto).
+    # EARNINGS_ALERT_CHANNELS: canales base; Telegram/push se anaden solo con
+    # la suscripcion "earnings" activa.
+    earnings_alerts_enabled: bool = True
+    earnings_alert_channels: str = "in_app"
     # Briefings de sesión (apertura, mediodía, cierre) y resumen semanal del
     # lunes. Apagado por defecto: el scheduler no registra el job, no se
     # emite ninguna alerta y no hay llamada al modelo. Encender con
@@ -757,12 +765,14 @@ class Settings(BaseSettings):
     # Env: LANGFUSE_ENABLED / LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY /
     # LANGFUSE_HOST / LANGFUSE_SAMPLE_RATE.
     langfuse_enabled: bool = False
-    # Generación multidioma (i18n B). Apagado: TODO se genera en español,
-    # byte a byte como antes (prompts, validadores de idioma y detail= de
-    # HTTPException visibles). Encendido: la cabecera firmada
-    # X-GerarAI-Language (es/en) fija el idioma de generación de la petición.
+    # Generación multidioma (i18n B). Encendido por defecto (2026-12-15):
+    # la cabecera X-GerarAI-Language (es/en, conjunto cerrado; otro valor
+    # cae a es) fija el idioma de generación de la petición autenticada
+    # (bind_request_language en private_dependencies) y, sin cabecera, manda
+    # la preferencia guardada del tenant o español. Apagado
+    # (I18N_GENERATION_ENABLED=false): TODO se genera en español.
     # Env: I18N_GENERATION_ENABLED.
-    i18n_generation_enabled: bool = False
+    i18n_generation_enabled: bool = True
     # Equipo de expertos con coordinador (app/services/expert_team). Apagado por
     # defecto (piloto con flag): tesis y chat siguen exactamente igual.
     # Encendido (EXPERT_TEAM_ENABLED=true), el equipo corre (plan → expertos
@@ -771,12 +781,10 @@ class Settings(BaseSettings):
     # humana). Env: EXPERT_TEAM_ENABLED.
     expert_team_enabled: bool = False
     # Tesis viva al dia (hitos operativos por tesis: produccion, lanzamiento,
-    # permiso, capacidad, cliente, financiacion...). Apagado por defecto:
-    # no se derivan hitos, no se evaluan evidencias y el comportamiento es
-    # identico al actual. Encendido (THESIS_WATCH_ENABLED=true), al publicar
-    # se derivan hitos de lo ya declarado y cada noticia/documento/hecho
+    # permiso, capacidad, cliente, financiacion...). Encendido por defecto
+    # (2026-12-15): al publicar se derivan hitos de lo ya declarado y cada noticia/documento/hecho
     # nuevo se contrasta solo contra la version publicada/final vigente.
-    thesis_watch_enabled: bool = False
+    thesis_watch_enabled: bool = True
     # Cableado total equipo 2: un aviso de cambio de tesis ya cerrado no
     # reaparece al re-emitir el mismo ThesisChange (misma evidencia).
     # Encendido por defecto (auditoría alertas 2026-12-14): es dedup puro,
@@ -815,31 +823,31 @@ class Settings(BaseSettings):
     thesis_lean_gate_enabled: bool = False
     # Cableado total equipo 2: el What-If agrega filas Position duplicadas
     # del mismo ticker (sin unicidad portfolio+company) para que su caso
-    # base cuadre con el total de Cartera/Inicio. Apagado por defecto;
-    # encender con WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED=true.
-    whatif_aggregate_duplicate_positions_enabled: bool = False
+    # base cuadre con el total de Cartera/Inicio. Encendido por defecto
+    # (2026-12-15); apagar con WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED=false.
+    whatif_aggregate_duplicate_positions_enabled: bool = True
     # A24 datos: declaracion de ambito de cartera en los productores de
     # total (todas las filas del tenant frente a cartera predeterminada,
     # caja incluida/excluida/de cuenta). No cambia ninguna cifra: hace
     # visible que hoy conviven ambitos distintos bajo el mismo nombre
     # total_value, hasta que se decida el ambito canonico unico.
-    # Apagado por defecto. Env: PORTFOLIO_SCOPE_DECLARATION_ENABLED.
-    portfolio_scope_declaration_enabled: bool = False
+    # Encendido por defecto (2026-12-15). Env: PORTFOLIO_SCOPE_DECLARATION_ENABLED.
+    portfolio_scope_declaration_enabled: bool = True
     # A24 motor: convencion d2656966 (valor por accion <= 0 no publicable)
     # en el punto comun de salida de los motores. standard_dcf ya la
     # aplicaba; pre_revenue ordinario/especulativo, SOTP y relativos
-    # publicaban escenarios y esperado negativos como cifra. Apagado por
-    # defecto = comportamiento identico; encender con
-    # VALUATION_NEGATIVE_SCENARIO_ND_ENABLED=true.
-    valuation_negative_scenario_nd_enabled: bool = False
+    # publicaban escenarios y esperado negativos como cifra. Encendido por
+    # defecto (2026-12-15); apagar con
+    # VALUATION_NEGATIVE_SCENARIO_ND_ENABLED=false.
+    valuation_negative_scenario_nd_enabled: bool = True
     # Puerta de completitud del informe de tesis (memo/PDF): con esto
     # encendido, una version sin bloques nucleo (veredicto/escenarios,
     # finanzas, fuentes por afirmacion, hitos/cuellos, riesgos/invalidacion,
     # posicion declarada) se rotula «borrador incompleto» con los faltantes
     # y donde se buscaron, en vez de presentarse como informe profesional.
-    # No bloquea la descarga ni la publicacion. Apagado por defecto.
-    # Env: THESIS_COMPLETENESS_GATE_ENABLED.
-    thesis_completeness_gate_enabled: bool = False
+    # No bloquea la descarga ni la publicacion. Encendido por defecto
+    # (2026-12-15). Env: THESIS_COMPLETENESS_GATE_ENABLED.
+    thesis_completeness_gate_enabled: bool = True
     # Estandar profesional de tesis (benchmark 2026-12-12,
     # app/services/thesis_professional_standard): plantilla/rubrica de 12
     # secciones en el generador (memo + instruccion de la narrativa
@@ -850,9 +858,9 @@ class Settings(BaseSettings):
     # revision/caducidad, regla de cartera, una cifra por metrica y
     # aritmetica sellada). Sin esos bloques: «borrador incompleto».
     # Encenderlo enciende la puerta completa aunque la de presencia este
-    # apagada. Apagado por defecto = comportamiento identico.
+    # apagada. Encendido por defecto (2026-12-15).
     # Env: THESIS_PROFESSIONAL_STANDARD_ENABLED.
-    thesis_professional_standard_enabled: bool = False
+    thesis_professional_standard_enabled: bool = True
     # Barrido automatico de completitud de la tesis
     # (app/services/thesis_discovery_sweep): para TODA empresa, sin que el
     # usuario tenga que estar pendiente, barre las fuentes ya ingeridas
@@ -862,18 +870,19 @@ class Settings(BaseSettings):
     # relevantes; lo no encontrado es hueco declarado con donde se busco.
     # Sin barrido ejecutado sobre fuentes ingeridas, la puerta de
     # completitud rotula «borrador incompleto». Encenderlo enciende la
-    # puerta aunque la de presencia este apagada. Apagado por defecto =
-    # comportamiento identico. Env: THESIS_DISCOVERY_SWEEP_ENABLED.
-    thesis_discovery_sweep_enabled: bool = False
+    # puerta aunque la de presencia este apagada. Encendido por defecto
+    # (2026-12-15). Env: THESIS_DISCOVERY_SWEEP_ENABLED.
+    thesis_discovery_sweep_enabled: bool = True
     # Legibilidad del PDF de tesis (queja 2026-12-12: «muchisimo texto y
     # pequeno»): cuerpo >= 11 pt, linea de 65-75 caracteres, interlineado
     # >= 1,45, parrafos cortos con blanco, tablas >= 9,5 pt con relleno,
     # graficos grandes y margenes amplios, con puerta de legibilidad que
     # rotula el documento si no cumple (no se presenta como profesional).
     # Viaja en los metadatos del memo para la maqueta del frontend y se
-    # aplica tambien al PDF backend legado. Apagado = PDF identico.
+    # aplica tambien al PDF backend legado. Encendido por defecto
+    # (2026-12-15); apagado = PDF identico.
     # Env: THESIS_PDF_READABILITY_ENABLED.
-    thesis_pdf_readability_enabled: bool = False
+    thesis_pdf_readability_enabled: bool = True
     # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
     # meses entre revisiones de una tesis publicada. 6 para empresas en fase
     # temprana (sin ingresos: company_type en la lista), 12 para el resto.
