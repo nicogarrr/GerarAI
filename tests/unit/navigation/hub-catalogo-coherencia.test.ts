@@ -56,7 +56,8 @@ describe('coherencia hub del menú ↔ hub del catálogo', () => {
             // La pestaña exacta manda (Watchlist); si no, el hub solo si tiene
             // pestaña propia. Mercados/Estrategia/Comunidad y apoyo: ninguna.
             // Alertas tampoco: campana propia en cabecera, no enciende Cartera.
-            const expected = item.href === '/alerts'
+            // Biblioteca tampoco: destino propio, no enciende Investigación.
+            const expected = item.href === '/alerts' || item.href === '/knowledge'
                 ? []
                 : tabHrefs.has(item.href)
                 ? [item.href]
@@ -82,7 +83,7 @@ describe('coherencia hub del menú ↔ hub del catálogo', () => {
         expect(catalogByHref.has('/knowledge-graph')).toBe(false);
         expect(sectionForRoute('/knowledge-graph')).toBe('/research');
         expect(navHubForPathname('/knowledge-graph')).toBe('/research');
-        expect(isNavHubActive('/knowledge-graph', '/research')).toBe(true);
+        expect(isNavHubActive('/knowledge-graph', '/research')).toBe(false);
         expect(buildCrumbs('/knowledge-graph').map((crumb) => crumb.href)).toEqual([
             '/inicio', '/research', '/knowledge',
         ]);
