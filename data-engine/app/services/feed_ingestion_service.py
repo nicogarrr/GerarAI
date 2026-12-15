@@ -352,11 +352,16 @@ class FeedIngestionService:
         # GDELT: su published_at es seendate = primera detección, declarado
         # como gdelt_first_seen; si falta, queda ingested_at_fallback y NUNCA
         # se promociona. Históricos previos a la etiqueta quedan fuera.
+        # Conector interno de confianza (gdelt/rss/ir/sec): política
+        # explícita — su ingesta ES compartible entre tenants (RM-01).
+        # Las vías HTTP (POST /api/news/ingest y DailyResearchWorkflow)
+        # ingieren privadas salvo propietario; no usarlas como conector.
         response = NewsService().ingest_news_items(
             db,
             news_items,
             default_source=result.source,
             connector=result.source,
+            is_public=True,
             date_source_label="gdelt_first_seen" if result.source == "gdelt" else None,
             news_lane=news_lane,
             macro_theme=macro_theme,
