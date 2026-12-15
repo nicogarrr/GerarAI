@@ -61,11 +61,19 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
         if len(hits) >= limit:
             raise HTTPException(429, "Limite de peticiones alcanzado; reintenta en un minuto",
                                 headers={"Retry-After": "60"})
-        hits.append(now)
-        # Poda de claves muertas para que el mapa no crezca sin techo.
-        if len(_rate_hits) > 4096:
-            for stale in [k for k, v in _rate_hits.items() if not v]:
+        # Techo duro del mapa: con IPs/claves rotando, las entradas nunca
+        # se vacian solas (solo se podan al revisitar la clave) y el dict
+        # crecia sin limite en memoria. Se podan las expiradas y, si aun
+        # asi esta lleno, una clave nueva espera en vez de crecer.
+        if key not in _rate_hits and len(_rate_hits) >= 8192:
+            for stale in [k for k, v in _rate_hits.items()
+                          if not v or v[-1] <= now - _WINDOW_SECONDS]:
                 del _rate_hits[stale]
+            if len(_rate_hits) >= 8192:
+                raise HTTPException(
+                    429, "Limite de peticiones alcanzado; reintenta en un minuto",
+                    headers={"Retry-After": "60"})
+        hits.append(now)
 
 
 @router.post("/api/mcp", include_in_schema=False)
@@ -123,7 +131,7 @@ async def mcp_endpoint(request: Request) -> Response:
                          "Crea una nueva en Ajustes.") from None
             scopes = set(key.scopes or [])
             _enforce_rate_limit(
-                f"{client_ip}:{key.prefix}",
+                f"{client_ip}:key:{key.id}",
                 int(key.rate_limit_per_minute or 60))
             registro = service.build_registry(
                 db,

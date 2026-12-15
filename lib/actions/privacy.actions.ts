@@ -16,6 +16,7 @@ import { env } from '@/lib/env';
 import { AccessRequest } from '@/database/models/access-request.model';
 import { AccountApproval } from '@/database/models/account-approval.model';
 import { SignupAttempt } from '@/database/models/signup-gate.model';
+import { BillingSubscription } from '@/database/models/billing-subscription.model';
 import { emailMailboxKey } from '@/lib/auth/signup-gate';
 import {
     ManualDemoAccount,
@@ -80,10 +81,12 @@ async function sessionProfile(fallback: {
 /** Quita campos internos de un documento Mongo antes de exportarlo. */
 function portableDoc(doc: unknown): Record<string, unknown> | null {
     if (!doc || typeof doc !== 'object') return null;
-    const { _id, __v, ipHash, mailboxKey, claimId, processingAt, processingAction, ...rest } =
+    const { _id, __v, ipHash, mailboxKey, claimId, processingAt, processingAction,
+        stripeCustomerId, stripeSubscriptionId, lastEventId, ...rest } =
         doc as Record<string, unknown>;
     void _id; void __v; void ipHash; void mailboxKey; void claimId;
     void processingAt; void processingAction;
+    void stripeCustomerId; void stripeSubscriptionId; void lastEventId;
     return rest;
 }
 
@@ -102,7 +105,7 @@ async function mongoAccountData(user: { id: string; email?: string | null }) {
         const db = mongoose?.connection?.db;
         if (!db) throw new Error('MongoDB unavailable');
         const mailboxKey = email ? emailMailboxKey(email) : null;
-        const [demoAccount, demoTrades, accessRequest, approval, signupAttempts, userDoc] =
+        const [demoAccount, demoTrades, accessRequest, approval, signupAttempts, billing, sessions, linkedAccounts, userDoc] =
             await Promise.all([
                 ManualDemoAccount.findOne({ userId: user.id }).lean(),
                 ManualDemoTrade.find({ userId: user.id }).lean(),
@@ -117,6 +120,21 @@ async function mongoAccountData(user: { id: string; email?: string | null }) {
                         ? { $or: [{ userId: user.id }, { mailboxKey }] }
                         : { userId: user.id },
                 ).lean(),
+                // Suscripcion: plan/estado/periodo son datos del titular;
+                // los ids de Stripe no viajan (portableDoc). Solo export:
+                // el borrado no toca facturacion en este frente.
+                BillingSubscription.findOne({ userId: user.id }).lean(),
+                // Sesiones (IP/UA/fechas, nunca el token) y proveedores
+                // vinculados (nunca tokens OAuth): datos personales que el
+                // export omitia.
+                db.collection('session').find(
+                    { userId: user.id },
+                    { projection: { ipAddress: 1, userAgent: 1, createdAt: 1, updatedAt: 1, expiresAt: 1 } },
+                ).toArray(),
+                db.collection('account').find(
+                    { userId: user.id },
+                    { projection: { providerId: 1, createdAt: 1, updatedAt: 1 } },
+                ).toArray(),
                 db.collection('user').findOne(
                     { _id: user.id as never },
                     {
@@ -137,6 +155,9 @@ async function mongoAccountData(user: { id: string; email?: string | null }) {
             accessRequest: portableDoc(accessRequest),
             accountApproval: portableDoc(approval),
             signupAttempts: signupAttempts.map(portableDoc),
+            billingSubscription: portableDoc(billing),
+            sessions: sessions.map(portableDoc),
+            linkedAccounts: linkedAccounts.map(portableDoc),
         };
     } catch {
         throw new AppError(
@@ -195,6 +216,9 @@ export async function exportAccountData(): Promise<AccountExportResult> {
             accessRequest: mongo.accessRequest,
             accountApproval: mongo.accountApproval,
             signupAttempts: mongo.signupAttempts,
+            billingSubscription: mongo.billingSubscription,
+            sessions: mongo.sessions,
+            linkedAccounts: mongo.linkedAccounts,
         },
         null,
         2,

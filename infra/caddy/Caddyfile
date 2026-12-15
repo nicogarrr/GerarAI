@@ -27,6 +27,9 @@
 				request>headers>Cookie delete
 				request>headers>Authorization delete
 				request>headers>Proxy-Authorization delete
+				request>headers>X-Api-Key delete
+				request>headers>X-Auth-Token delete
+				request>headers>Referer delete
 				resp_headers>Set-Cookie delete
 				request>uri query {
 					delete token
@@ -37,6 +40,12 @@
 					delete code
 					delete secret
 					delete password
+					delete access_token
+					delete refresh_token
+					delete auth
+					delete session
+					delete jwt
+					delete x-api-key
 				}
 			}
 		}

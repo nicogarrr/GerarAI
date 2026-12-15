@@ -545,6 +545,7 @@ def list_notifications(db: Session) -> dict:
         ).execution_options(include_all_tenants=True)
     ) or 0
     notifications = []
+    scrubbed = False
     for row in rows:
         title, body = row.title, row.body
         # Moderacion/privacidad: el aviso materializado copia el texto del
@@ -571,12 +572,43 @@ def list_notifications(db: Session) -> dict:
                              execution_options={"include_all_tenants": True})
             if version is None or version.status != "published":
                 title, body = "Una tesis que seguías ya no está publicada", ""
+            elif row.kind == "author_thesis":
+                # El titulo lleva el @usuario del autor: si cerro su perfil
+                # publico, el aviso no puede seguir nombrándolo.
+                profile = db.scalar(
+                    select(CommunityProfile).where(
+                        CommunityProfile.tenant_id == version.tenant_id,
+                        CommunityProfile.profile_public.is_(True),
+                    ).execution_options(include_all_tenants=True))
+                if profile is None or f"@{profile.username}" not in title:
+                    title, body = "Una tesis que seguías ya no está publicada", ""
+        elif row.kind in ("proposal_received", "proposal_decided") \
+                and ":" in row.dedup_key:
+            # La propuesta (o la cuenta que la decidio) puede haber
+            # desaparecido: su titulo/nota no sobreviven en la bandeja.
+            proposal_id = row.dedup_key.split(":")[1]
+            proposal = db.get(
+                ThesisImprovementProposal, int(proposal_id),
+                execution_options={"include_all_tenants": True}) \
+                if proposal_id.isdigit() else None
+            if proposal is None or (
+                row.kind == "proposal_decided"
+                and proposal.status not in ("accepted", "rejected")
+            ):
+                title, body = "Una propuesta ya no está disponible", ""
+        if (title, body) != (row.title, row.body):
+            # Purga tambien la copia persistida: enmascarar solo al leer
+            # dejaba el texto moderado/borrado en DB, export y backups.
+            row.title, row.body = title, body
+            scrubbed = True
         notifications.append({
             "id": row.id, "kind": row.kind, "title": title, "body": body,
             "ticker": _ticker_of(db, row.company_id) if row.company_id else None,
             "thesis_version_id": row.thesis_version_id,
             "read": row.read_at is not None, "created_at": row.created_at,
         })
+    if scrubbed:
+        db.commit()
     return {"unread": int(unread), "notifications": notifications}
 
 

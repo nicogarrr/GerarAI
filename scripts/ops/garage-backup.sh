@@ -31,6 +31,8 @@
 # Uso: GARAGE_ENDPOINT=... ./scripts/ops/garage-backup.sh
 # Cron sugerido (host, tras probarlo a mano): 35 4 * * * .../garage-backup.sh
 set -euo pipefail
+# Objetos de usuarios: nunca legibles por otros usuarios del host.
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -54,6 +56,7 @@ fi
 command -v "${PYTHON_BIN}" >/dev/null || { echo "[garage-backup] falta ${PYTHON_BIN}"; exit 2; }
 
 mkdir -p "${OUT_DIR}"
+chmod 700 "${OUT_DIR}"
 # Un solo backup cada vez: dos copias simultaneas se pisarian la retencion.
 exec 9>"${OUT_DIR}/.garage-backup.lock"
 if command -v flock >/dev/null; then

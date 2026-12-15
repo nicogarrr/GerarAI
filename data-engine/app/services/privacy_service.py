@@ -23,6 +23,7 @@ from app.core.tenancy import tenant_filters
 from app.llm.response_cache import purge_llm_response_cache
 from app.models import (
     AlertDelivery,
+    ApiKey,
     AlertRule,
     AlertSubscription,
     AnalystNote,
@@ -153,6 +154,7 @@ SENSITIVE_COLUMNS = {
     "tenant_id",
     "storage_uri",
     "token_hash",
+    "key_hash",
     "chat_id",
     "endpoint",
     "endpoint_hash",
@@ -310,6 +312,10 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # Social sobre tesis subidas (0192): comentarios y me gusta del titular.
     ("community_thesis_comments", CommunityThesisComment),
     ("community_thesis_likes", CommunityThesisLike),
+    # Claves API del titular (0188): nombre, prefijo publico, scopes y
+    # caducidad viajan; key_hash nunca (SENSITIVE_COLUMNS). Sin esta fila
+    # la tabla quedaba sin clasificar y el test de deriva en rojo.
+    ("api_keys", ApiKey),
 )
 
 # Tablas con tenant_id que NO viajan en el export, con el motivo. El test de
@@ -336,6 +342,12 @@ EXPORT_EXCLUDED_TABLES: dict[str, str] = {
 }
 
 DELETE_CONFIRMATION = "ELIMINAR MI CUENTA"
+
+# Tipos de aviso cuyo titulo/cuerpo copian texto o identidad de un tercero.
+_THIRD_PARTY_NOTIFICATION_KINDS = frozenset({
+    "author_comment", "author_forum_post", "author_thesis", "forum_reply",
+    "thesis_update", "proposal_received", "proposal_decided",
+})
 
 
 def _json_value(value: Any) -> Any:
@@ -464,6 +476,13 @@ class PrivacyService:
                 .order_by(model.id)
             ).all()
             data[key] = [_dump_row(row) for row in rows]
+        # Las notificaciones propias copian texto de terceros (comentario,
+        # post, resumen de tesis ajena, propuesta): el export del titular
+        # conserva tipo/fecha/lectura, no el texto de otra persona.
+        for row in data.get("thesis_social_notifications", []):
+            if row.get("kind") in _THIRD_PARTY_NOTIFICATION_KINDS:
+                row["title"] = "Notificación social"
+                row["body"] = ""
         data["knowledge_documents"] = self._with_chunk_counts(
             db, data["knowledge_documents"], KnowledgeDocument, "knowledge_document_id"
         )
@@ -619,6 +638,64 @@ class PrivacyService:
                     PrivacyAuditEvent.__table__.c.tenant_external_id == external_id,
                 )
             ).scalar_one()
+            # Avisos en bandejas AJENAS que copian texto de este tenant
+            # (comentario/post/resumen/propuesta): el borrado por tenant_id
+            # no los alcanza y el texto sobreviviria al borrado de cuenta.
+            # Se recogen los ids propios ANTES de purgar y se borran esos
+            # avisos por dedup_key / thesis_version_id en la misma tx.
+            def _own_ids(model) -> list[int]:
+                return list(connection.execute(
+                    select(model.__table__.c.id).where(
+                        model.__table__.c.tenant_id == tenant_id)
+                ).scalars().all())
+            dedup_keys = (
+                [f"author_comment:{i}" for i in _own_ids(ThesisComment)]
+                + [f"author_forum_post:{i}" for i in _own_ids(CompanyPost)]
+                + [f"forum_reply:{i}" for i in _own_ids(CompanyPost)]
+                + [f"author_thesis:{i}" for i in _own_ids(ThesisVersion)]
+                + [f"thesis_update:{i}" for i in _own_ids(ThesisVersion)]
+                + [f"proposal_received:{i}"
+                   for i in _own_ids(ThesisImprovementProposal)]
+            )
+            # Decisiones de este tenant sobre propuestas ajenas: el aviso
+            # vive en la bandeja del proponente con la nota de decision.
+            incoming_ids = list(connection.execute(
+                select(ThesisImprovementProposal.__table__.c.id).where(
+                    ThesisImprovementProposal.__table__.c.target_tenant_id
+                    == tenant_id,
+                    ThesisImprovementProposal.__table__.c.tenant_id
+                    != tenant_id)
+            ).scalars().all())
+            dedup_keys += [
+                f"proposal_decided:{i}:{status}"
+                for i in incoming_ids for status in ("accepted", "rejected")
+            ]
+            notif_table = ThesisSocialNotification.__table__
+            version_ids = _own_ids(ThesisVersion)
+            notif_where = notif_table.c.dedup_key.in_(dedup_keys or [""])
+            if version_ids:
+                notif_where = sa.or_(
+                    notif_where,
+                    notif_table.c.thesis_version_id.in_(version_ids),
+                )
+            foreign_notifs = connection.execute(
+                notif_table.delete().where(
+                    notif_table.c.tenant_id != tenant_id, notif_where)
+            ).rowcount
+            if foreign_notifs:
+                counts["thesis_social_notifications_foreign"] = int(foreign_notifs)
+            # Propuestas ajenas dirigidas a este tenant: sin destinatario
+            # tras el borrado, conservaban target_tenant_id y su texto.
+            proposal_table = ThesisImprovementProposal.__table__
+            incoming_proposals = connection.execute(
+                proposal_table.delete().where(
+                    proposal_table.c.target_tenant_id == tenant_id,
+                    proposal_table.c.tenant_id != tenant_id,
+                )
+            ).rowcount
+            if incoming_proposals:
+                counts["thesis_improvement_proposals_incoming"] = int(
+                    incoming_proposals)
             for table in tenant_tables:
                 where = table.c.tenant_id == tenant_id
                 count = connection.execute(

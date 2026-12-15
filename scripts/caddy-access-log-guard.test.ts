@@ -20,6 +20,9 @@ test('el log borra las cabeceras con credenciales (además del REDACTED por defe
         'request>headers>Authorization',
         'request>headers>Proxy-Authorization',
         'resp_headers>Set-Cookie',
+        'request>headers>X-Api-Key',
+        'request>headers>X-Auth-Token',
+        'request>headers>Referer',
     ]) {
         assert.match(caddy, new RegExp(field.replace(/[>]/g, '\\s*>\\s*') + '\\s+delete'), `falta borrar ${field}`);
     }
@@ -27,7 +30,7 @@ test('el log borra las cabeceras con credenciales (además del REDACTED por defe
 
 test('el log elimina los parámetros de query que suelen llevar secretos', () => {
     assert.match(caddy, /request>uri query \{/);
-    for (const param of ['token', 'api_key', 'apikey', 'key', 'signature', 'code', 'secret', 'password']) {
+    for (const param of ['token', 'api_key', 'apikey', 'key', 'signature', 'code', 'secret', 'password', 'access_token', 'refresh_token', 'auth', 'session', 'jwt', 'x-api-key']) {
         assert.match(caddy, new RegExp(`delete ${param}\\b`), `falta delete ${param}`);
     }
 });
