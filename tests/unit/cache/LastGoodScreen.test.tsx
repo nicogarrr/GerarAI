@@ -266,6 +266,43 @@ describe('LastGoodScreen', () => {
         }
     });
 
+    it('conserva las filas válidas durante una carga larga de página completa, aunque el esqueleto tenga mucho texto', async () => {
+        vi.useFakeTimers();
+        try {
+            pathname = '/recomendaciones';
+            const longText = GOOD_TEXT.repeat(12);
+            const advance = async () => {
+                await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+            };
+            const { rerender } = render(tree(<main><p>{longText} Filas confirmadas.</p></main>));
+            await advance();
+            rerender(tree(<main aria-busy="true"><p>{longText} Esqueleto de la página.</p></main>));
+            await advance();
+            rerender(tree(<main data-backend-offline><p>Motor no disponible</p></main>));
+            await advance();
+            const snapshot = screen.getByTestId('last-good-snapshot');
+            expect(snapshot).toHaveTextContent('Filas confirmadas.');
+            expect(snapshot).not.toHaveTextContent('Esqueleto de la página.');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('una tarjeta ocupada no toma toda la página por carga ni oculta sus filas vivas', async () => {
+        vi.useFakeTimers();
+        try {
+            pathname = '/recomendaciones';
+            const { rerender } = render(tree(<main><p>{GOOD_TEXT.repeat(12)}</p></main>));
+            await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+            rerender(tree(<main><p>{GOOD_TEXT.repeat(12)} Filas vivas.</p><section aria-busy="true">Cargando tarjeta</section></main>));
+            await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+            expect(screen.getByText(/Filas vivas/)).toBeVisible();
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('ruta excluida se pinta tal cual, sin envoltorio ni captura', () => {
         pathname = '/portfolio';
         const { container } = render(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>));

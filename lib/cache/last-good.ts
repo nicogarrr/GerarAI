@@ -183,10 +183,13 @@ export function classifyScreenState(input: {
     hasBackendOffline?: boolean;
     hasAlert?: boolean;
     isBusy?: boolean;
+    isPageBusy?: boolean;
 }): ScreenState {
     const text = input.text.replace(/\s+/g, ' ').trim().toLowerCase();
     const length = text.length;
     if (input.hasBackendOffline) return 'degraded';
+    // La página se declara en carga aunque su esqueleto tenga mucho texto.
+    if (input.isPageBusy) return 'loading';
     if (ERROR_PHRASES.some((phrase) => text.includes(phrase))) {
         return length < 1600 ? 'degraded' : 'partial';
     }
