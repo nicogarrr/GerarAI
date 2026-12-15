@@ -89,14 +89,17 @@ describe('DividendCalendarEvents', () => {
     expect(tokens).toContain('sm:min-h-0');
   });
 
-  it('un calendario degradado lo declara y no lo confunde con un rango vacio', async () => {
+  it('un calendario degradado y vacío lo declara en el cuerpo, sin abrir la (i), con reintento que conserva el rango', async () => {
     render(await DividendCalendarEvents({
       calendar: { ...calendar, status: 'partial', count: 0, events: [] },
     }));
-    openInfoTips();
-
+    // Sin openInfoTips(): el aviso no puede vivir solo en la viñeta o el
+    // cuerpo queda en blanco (causa raíz del Calendario 2,5).
     expect(screen.getByRole('status')).toHaveTextContent('la lista puede estar incompleta');
     expect(screen.queryByText('Sin dividendos publicados por NASDAQ en este rango.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute(
+      'href', '/calendar/dividendos?desde=2026-12-01&hasta=2026-12-07',
+    );
   });
 
   it('avisa de la copia guardada y del rango sin eventos', async () => {
