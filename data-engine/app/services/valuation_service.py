@@ -44,7 +44,11 @@ from app.valuation.engines.base import (
 from app.valuation.engines.registry import declared_engine_fallback
 from app.valuation.engines.scenario_engine import SCENARIO_FALLBACK_REASONS
 from app.valuation.implied_growth_note import implied_growth_vs_history
-from app.valuation.margin_convention import MARGIN_OF_SAFETY_CONVENTION, guarded_margin_of_safety
+from app.valuation.margin_convention import (
+    MARGIN_OF_SAFETY_CONVENTION,
+    REASON_RATIO_OUT_OF_BAND,
+    guarded_margin_of_safety,
+)
 from app.valuation.normalized_fcf import fy_history
 from app.valuation.point_in_time import (
     PRECISION_UNKNOWN,
@@ -1411,6 +1415,19 @@ class ValuationService:
         result["trace"].setdefault("model_version", MODEL_VERSION)
         # Written only by a fresh computation, never added when reading history.
         result["trace"]["margin_of_safety_convention"] = MARGIN_OF_SAFETY_CONVENTION
+        # Document the withheld percentage on the same listing basis and
+        # in the same currency as the price; a missing ADR conversion is N/D.
+        listed_values = result.get("listed_share_values")
+        if isinstance(listed_values, dict):
+            listed_expected = listed_values.get("expected")
+        elif result.get("adr_ratio"):
+            listed_expected = None
+        else:
+            listed_expected = result.get("expected_value")
+        _, margin_reason = guarded_margin_of_safety(listed_expected, result.get("current_price"))
+        if margin_reason == REASON_RATIO_OUT_OF_BAND:
+            result["margin_of_safety"] = None
+            result["trace"]["margin_of_safety_unavailable_reason"] = margin_reason
         scenario_fallback = _scenario_engine_fallback(result)
         result["trace"]["resolved_engine"] = _engine_that_ran(result, company)
         # El método declarado viaja con el motor que corrió: si no coinciden,
