@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { CriptoSenalItem, CriptoSenalesResult } from '@/lib/actions/cripto.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 
@@ -34,8 +35,11 @@ export function SenalesSection({ data, ti = esT, fmt }: {
     data: CriptoSenalesResult | null; ti?: TiFn; fmt: Fmt;
 }) {
     const senales = data?.senales ?? [];
-    // Sin señales no hay bloque: una tarjeta vacía no aporta nada.
-    if (senales.length === 0 && data?.status !== 'restricted') return null;
+    // Sin señales de verdad no hay bloque: una tarjeta vacía no aporta nada.
+    // Pero un fallo de carga (data null) no es «sin señales»: antes la
+    // sección desaparecía y el vacío parecía un resultado. Se declara con
+    // motivo y reintento, como el resto de secciones.
+    if (data !== null && senales.length === 0 && data.status !== 'restricted') return null;
     return (
         <section aria-labelledby="cripto-senales-title">
             <h2 id="cripto-senales-title" className="text-xl font-semibold text-gray-100">
@@ -45,11 +49,18 @@ export function SenalesSection({ data, ti = esT, fmt }: {
                 <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.signalsNote')}</p>
             ) : null}
             {data === null || senales.length === 0 ? (
-                <p role="status" className="mt-1 text-sm text-gray-400">
-                    {data !== null && data.status === 'restricted'
-                        ? ti('markets.cripto.signalsRestricted')
-                        : ti('markets.cripto.signalsEmpty')}
-                </p>
+                <div role="status" className="mt-1 text-sm text-gray-400">
+                    <p>
+                        {data !== null && data.status === 'restricted'
+                            ? ti('markets.cripto.signalsRestricted')
+                            : ti('markets.cripto.signalsUnavailable')}
+                    </p>
+                    {data === null ? (
+                        <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                            {ti('common.actions.retry')}
+                        </Link>
+                    ) : null}
+                </div>
             ) : (
                 <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
                     {senales.map((item) => (
