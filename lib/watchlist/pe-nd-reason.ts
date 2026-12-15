@@ -58,7 +58,9 @@ export function peNdReasonFromSource(source: string | null | undefined): PeNdNot
  * de la fuente), motivo del backend, mercado sin cobertura. Null con PER.
  */
 export function peNdNote(stock: PeNdInput): PeNdNote | null {
-    if (stock.peRatio !== null && Number.isFinite(stock.peRatio)) return null;
+    // Un PER cero o negativo no es un ratio presentable (sin beneficio no
+    // hay PER): es N/D con motivo, no «-5,0x» en la celda.
+    if (stock.peRatio !== null && Number.isFinite(stock.peRatio) && stock.peRatio > 0) return null;
     if (stock.timedOut) return { key: 'watchlist.page.readTimedOut' };
     const reason = peNdReasonFromSource(stock.peSource);
     if (reason) return reason;
