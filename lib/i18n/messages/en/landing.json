@@ -646,6 +646,7 @@
       "sessionDuration": "Until the session expires or you sign out",
       "localePurpose": "Remember your chosen language",
       "experiencePurpose": "Remember your chosen experience mode",
+      "textSizePurpose": "Remember the selected text size",
       "sidebarPurpose": "Remember whether the sidebar is collapsed",
       "yearDuration": "1 year"
     },
