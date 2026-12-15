@@ -67,6 +67,10 @@ def _fila_util():
     )
 
 
+def _dtb3_cubre_fecha(dia: date, ultimo_tbill: date | None) -> bool:
+    return ultimo_tbill is not None and 0 <= (dia - ultimo_tbill).days <= MAX_HUECO_TBILL_DIAS
+
+
 def cargar_panel(db: Session) -> dict[str, Any]:
     """Panel comun de los 8 ETFs mas el T-bill. ``estado`` ok o datos_pendientes."""
     simbolos = (*ETFS_8, TBILL_SYMBOL)
@@ -89,7 +93,7 @@ def cargar_panel(db: Session) -> dict[str, Any]:
     for dia in comunes:
         while j + 1 < len(tb_dias) and tb_dias[j + 1] <= dia:
             j += 1
-        if j < 0 or (dia - tb_dias[j]).days > MAX_HUECO_TBILL_DIAS:
+        if not _dtb3_cubre_fecha(dia, tb_dias[j] if j >= 0 else None):
             descartadas += 1
             continue
         fechas.append(dia)
@@ -106,10 +110,10 @@ def cargar_panel(db: Session) -> dict[str, Any]:
 
 
 def panel_resumen(db: Session) -> dict[str, Any]:
-    """Estado del panel sin cargarlo entero: qué series hay y cuántas
-    sesiones comparten los 8 ETFs. Solo agregados SQL (la página de
-    Estrategia lo usa para explicar un vacío sin fingir una auditoría:
-    faltan series concretas o los datos están listos y falta correrla).
+    """Cobertura común de los 8 ETFs y DTB3, sin cargar precios ni correr la auditoría.
+
+    «Listo» indica que hay sesiones compatibles, no certifica longitud suficiente
+    para todas las candidatas ni que exista un veredicto.
     """
     simbolos = (*ETFS_8, TBILL_SYMBOL)
     filas = db.execute(
@@ -134,10 +138,33 @@ def panel_resumen(db: Session) -> dict[str, Any]:
             .having(func.count(func.distinct(BenchmarkPrice.symbol)) == len(ETFS_8))
             .subquery()
         )
-        n, desde_comun, hasta_comun = db.execute(
-            select(func.count(), func.min(sub.c.date), func.max(sub.c.date))
-        ).one()
-        comunes = int(n or 0)
+        # Una sola fecha DTB3 por sesión común: la última observada hasta ese día.
+        # La clave (symbol, date) permite resolverla sin cargar los precios del panel.
+        dialecto = db.get_bind().dialect.name
+        condiciones_tbill = [BenchmarkPrice.symbol == TBILL_SYMBOL,
+                             BenchmarkPrice.close.isnot(None), BenchmarkPrice.date <= sub.c.date]
+        # Acota por ambos lados la misma clave (symbol, date). No apliques una
+        # función a la fecha indexada de DTB3: el límite se computa desde la sesión.
+        if dialecto == "postgresql":
+            condiciones_tbill.append(BenchmarkPrice.date >= sub.c.date - MAX_HUECO_TBILL_DIAS)
+        elif dialecto == "sqlite":
+            condiciones_tbill.append(BenchmarkPrice.date >= func.date(
+                sub.c.date, f"-{MAX_HUECO_TBILL_DIAS} days"))
+        ultimo_tbill = (
+            select(BenchmarkPrice.date)
+            .where(*condiciones_tbill)
+            .order_by(BenchmarkPrice.date.desc())
+            .limit(1)
+            .correlate(sub)
+            .scalar_subquery()
+        )
+        for dia, obs in db.execute(select(sub.c.date, ultimo_tbill).order_by(sub.c.date)):
+            if not _dtb3_cubre_fecha(dia, obs):
+                continue
+            if desde_comun is None:
+                desde_comun = dia
+            hasta_comun = dia
+            comunes += 1
     listo = not faltan and comunes > 0
     return {"estado": "listo" if listo else "datos_pendientes",
             "faltan": faltan if faltan else ([] if comunes else ["fechas_comunes"]),
