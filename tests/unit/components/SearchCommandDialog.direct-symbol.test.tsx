@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const push = vi.fn();
@@ -82,5 +82,22 @@ describe('buscador global: ir a la ficha por símbolo', () => {
         const direct = names.findIndex((n) => n.includes('Abrir la ficha'));
         expect(names.findIndex((n) => n.includes('Itex Corp'))).toBeLessThan(direct);
         expect(names.findIndex((n) => n.includes('Otra'))).toBeLessThan(direct);
+    });
+    it('con el motor colgado vence el tope y avisa, sin «Cargando» eterno', async () => {
+        vi.useFakeTimers();
+        try {
+            searchStocksWithStatus.mockImplementation(() => new Promise(() => undefined));
+            fireEvent.change(open(), { target: { value: 'msft' } });
+            // Debounce (300 ms) + tope de búsqueda (8 s).
+            await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+            expect(screen.getByText('Cargando acciones...')).toBeInTheDocument();
+            await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+            expect(screen.queryByText('Cargando acciones...')).toBeNull();
+            expect(screen.getByRole('alert')).toHaveTextContent('No se pudo completar la búsqueda');
+            // Y queda la vía directa por símbolo, como con fallo de proveedor.
+            expect(screen.getByRole('option', { name: /Abrir la ficha de «MSFT»/ })).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

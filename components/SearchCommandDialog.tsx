@@ -22,6 +22,7 @@ import { paletteListMaxHeight } from "@/lib/search/palette-fit";
 import { boostPriorityStocks, clearRecentStocks, loadRecentStocks, restoreTickerCaseInName, saveRecentStock, type RecentStock } from "@/lib/search/recent-stocks";
 import { loadCompareStocks, loadFavoriteStocks, toggleCompareStock, toggleFavoriteStock, type SavedStock } from "@/lib/search/saved-stocks";
 import { fetchPrioritySymbols } from "@/lib/search/priority-symbols-fetch";
+import { withSearchDeadline } from "@/lib/search/search-deadline";
 
 /**
  * Paleta de busqueda (cmdk + proveedor Finnhub): solo se descarga al abrir
@@ -102,15 +103,18 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         ...row, isInWatchlist: priority.watchlist.has(row.symbol),
     }));
     // Un favorito no se repite en Recientes ni en Populares: cada empresa
-    // sale una sola vez en la paleta vacía (duplicados = ruido, A6).
-    const recentStocks: StockWithWatchlistStatus[] = recents
-        .filter((row) => !favoriteStocks.some((fav) => fav.symbol === row.symbol))
-        .map((row) => ({
-            ...row, isInWatchlist: priority.watchlist.has(row.symbol),
-        }));
-    const popularStocks = popular
-        .filter((stock) => !recentStocks.some((recent) => recent.symbol === stock.symbol.toUpperCase())
-            && !favoriteStocks.some((fav) => fav.symbol === stock.symbol.toUpperCase()))
+    // sale una sola vez en la paleta vacía (duplicados = ruido, A6). La
+    // deduplicación es por ENTIDAD, no solo por símbolo exacto: favorito
+    // MSFT y reciente/popular MSFT.MX (mismo nombre) es la misma empresa
+    // en dos grupos. Se conserva la primera aparición (favorito manda
+    // sobre reciente, reciente sobre popular).
+    const recentCandidates: StockWithWatchlistStatus[] = recents.map((row) => ({
+        ...row, isInWatchlist: priority.watchlist.has(row.symbol),
+    }));
+    const recentStocks = dedupeStocksBySymbol([...favoriteStocks, ...recentCandidates])
+        .filter((row) => !favoriteStocks.includes(row));
+    const popularStocks = dedupeStocksBySymbol([...favoriteStocks, ...recentStocks, ...popular])
+        .filter((row) => popular.includes(row))
         .slice(0, 10);
     // Una fila por empresa: el proveedor puede repetir símbolo (también con
     // otra capitalización) y la paleta lo pintaba dos veces inflando la
@@ -215,7 +219,15 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         setLoading(true);
         setSearchError(false);
         try {
-            const result = await searchStocksWithStatus(query.trim());
+            // Tope de espera propio: la server action no acepta señal y
+            // con el motor degradado la paleta colgaba en «Cargando…» sin
+            // límite. Al vencer, el catch pinta el error honesto (y la
+            // vía directa por símbolo); la respuesta tardía se descarta.
+            const result = await withSearchDeadline(
+                () => searchStocksWithStatus(query.trim()),
+                undefined,
+                controller.signal,
+            );
 
             // Solo actualizar si el request no fue cancelado. Un fallo del
             // proveedor NO es "sin resultados" (F215): se señala el error y
@@ -563,10 +575,15 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         </>
     );
 
+    // Selección por defecto (Enter): comando exacto > sección exacta >
+    // favorito/reciente > primera empresa > símbolo directo > comando
+    // parcial > comparador > primera ruta. Sin empresas ni directo, Enter
+    // caía en la fila de Biblioteca (primera en el DOM) aunque hubiera una
+    // ruta que casaba con lo tecleado.
     return (
             <CommandDialog
                 open={open}
-                commandProps={{shouldFilter:false, label:t('ui.command.inputAria'), value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : exactNavItem ? `ir:${exactNavItem.item.href}` : !isSearchMode && favoriteStocks[0] ? `stock:${favoriteStocks[0].symbol}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
+                commandProps={{shouldFilter:false, label:t('ui.command.inputAria'), value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : exactNavItem ? `ir:${exactNavItem.item.href}` : !isSearchMode && favoriteStocks[0] ? `stock:${favoriteStocks[0].symbol}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol ? `direct:${directSymbol}` : partialCommands[0] ? `cmd:${partialCommands[0].cmd.code}` : !isSearchMode && compare.length > 0 ? 'compare:open' : visibleRoutes[0]?.items[0] ? `ir:${visibleRoutes[0].items[0].item.href}` : undefined), onValueChange:setSelectedValue}}
                 onOpenChange={(nextOpen) => { if (!nextOpen) closeSearchCommand(); }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();

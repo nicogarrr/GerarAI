@@ -89,6 +89,23 @@ describe('boostPriorityStocks: lo tuyo primero', () => {
             .toEqual(['SAN', 'IBE', 'MSFT', 'TEF', 'AAPL']);
     });
 
+    it('la empresa exacta gana a lo tuyo que solo contiene el término', () => {
+        const named = [
+            { symbol: 'FOR', name: 'Forestar Group' },
+            { symbol: 'F', name: 'Ford Motor Co' },
+        ];
+        const mine = { portfolio: new Set(['FOR']), watchlist: new Set<string>(), recents: [] };
+        expect(boostPriorityStocks(named, 'ford', mine).map((r) => r.symbol))
+            .toEqual(['F', 'FOR']);
+        // Con acentos: «telefónica» encuentra Telefonica aunque lo tuyo sea otro.
+        const accented = [
+            { symbol: 'TEF', name: 'Telefonica SA' },
+            { symbol: 'SAN', name: 'Banco Santander SA' },
+        ];
+        expect(boostPriorityStocks(accented, 'telefónica', priority).map((r) => r.symbol))
+            .toEqual(['TEF', 'SAN']);
+    });
+
     it('sin prioridad no reordena nada', () => {
         const none = { portfolio: new Set<string>(), watchlist: new Set<string>(), recents: [] };
         expect(boostPriorityStocks(rows, 'x', none).map((r) => r.symbol))
