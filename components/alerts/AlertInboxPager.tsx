@@ -12,7 +12,7 @@ const LABELS = {
     info: 'alerts.triggered.groupSeverityInfo',
 } as const;
 
-const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-50 aria-pressed:border-teal-400 aria-pressed:bg-teal-950/50 aria-pressed:text-teal-200';
+const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-50 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-pressed:border-teal-400 aria-pressed:bg-teal-950/50 aria-pressed:text-teal-200';
 
 export default function AlertInboxPager({ page, busy, stale, onChange }: {
     page: AlertInboxMeta;
@@ -36,6 +36,9 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
         : t('alerts.triggered.allCount');
     const size = inboxSize(page);
     const end = Math.min(offset + limit, size);
+    // Conserva el foco al pedir otra página y al alcanzar un extremo.
+    const previousUnavailable = busy || offset === 0;
+    const nextUnavailable = busy || end >= size;
     return <>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
@@ -69,15 +72,15 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                             start: formatNumber(offset + 1), end: formatNumber(end), total: formatNumber(size),
                         })}
                     </span>
-                    <button className={button} type="button" disabled={busy || offset === 0}
+                    <button className={button} type="button" aria-disabled={previousUnavailable}
                         title={busy ? t('alerts.triggered.busyReason') : offset === 0 ? t('alerts.triggered.firstPage') : undefined}
                         aria-label={t('alerts.triggered.previousPage')}
-                        onClick={() => onChange(Math.max(offset - limit, 0), priorityOnly)}>
+                        onClick={() => { if (!previousUnavailable) onChange(Math.max(offset - limit, 0), priorityOnly); }}>
                         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
-                    <button className={button} type="button" disabled={busy || end >= size}
+                    <button className={button} type="button" aria-disabled={nextUnavailable}
                         title={busy ? t('alerts.triggered.busyReason') : end >= size ? t('alerts.triggered.lastPage') : undefined}
-                        aria-label={t('alerts.triggered.nextPage')} onClick={() => onChange(end, priorityOnly)}>
+                        aria-label={t('alerts.triggered.nextPage')} onClick={() => { if (!nextUnavailable) onChange(end, priorityOnly); }}>
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                 </nav>

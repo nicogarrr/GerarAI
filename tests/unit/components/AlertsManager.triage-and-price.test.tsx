@@ -327,12 +327,12 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.queryByTestId('triggered-severity-summary')).toBeNull();
         expect(screen.getByRole('button', { name: '33 eventos por revisar' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByText('1–15 de 33')).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Página anterior de alertas' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Página anterior de alertas' })).toHaveAttribute('aria-disabled', 'true');
         fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de alertas' }));
         expect(await screen.findByText('16–30 de 33')).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de alertas' }));
         expect(await screen.findByText('31–33 de 33')).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Página siguiente de alertas' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Página siguiente de alertas' })).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getAllByRole('button', { name: 'Reconocer' })).toHaveLength(3);
         expect(screen.getByTestId('alerts-badge')).toHaveTextContent('33');
         fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
