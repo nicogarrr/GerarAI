@@ -32,3 +32,20 @@ test('las acciones batch existen con autenticación y techo defensivo', () => {
     assert.ok(analyst.includes('export async function getListingAnalystTargetsBatch('), 'falta getListingAnalystTargetsBatch');
     assert.ok(analyst.includes('requireAuthenticatedUser'), 'el batch de objetivos debe exigir sesión');
 });
+
+test("analyst-targets.actions ('use server') solo exporta funciones async y tipos", () => {
+    // Regresión #9096: exportar constantes desde un fichero 'use server'
+    // rompe el build de Next («Server Actions must be async functions») y
+    // arrastra el export de getListingAnalystTargetsBatch que importa la
+    // ruta /api/market/analyst-targets. Las constantes viven en
+    // lib/market/analyst-targets-budget.ts (sin 'use server').
+    const analyst = readFileSync('lib/actions/analyst-targets.actions.ts', 'utf8');
+    assert.ok(analyst.startsWith("'use server';"), 'la action debe seguir siendo server action');
+    for (const line of analyst.split('\n')) {
+        if (!line.startsWith('export ')) continue;
+        assert.ok(
+            line.startsWith('export async function ') || line.startsWith('export type '),
+            `export no válido en 'use server': ${line}`,
+        );
+    }
+});
