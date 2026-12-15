@@ -247,13 +247,26 @@
   },
   "thesisModeration": {
     "title": "Moderación de comentarios",
-    "description": "Los comentarios del foro se revisan desde el primer reporte. Restaurar o mantener visible cierra los reportes. Retirar borra el comentario para siempre.",
+    "description": "Los reportes se revisan por separado. Retirar un comentario del foro o de la ficha lo borra para siempre. En las tesis subidas puedes restaurarlo.",
     "empty": "No hay comentarios ocultos.",
     "company": "Empresa #{id}",
     "restore": "Restaurar",
     "remove": "Retirar",
     "removeConfirm": "¿Retirar para siempre?",
-    "removeYes": "Sí, retirar"
+    "removeYes": "Sí, retirar",
+    "uploaded": "Tesis subidas · Comentarios",
+    "pending": "Pendientes",
+    "withdrawn": "Retirados",
+    "noPending": "No hay reportes pendientes en las tesis subidas.",
+    "noWithdrawn": "No hay comentarios retirados por moderación.",
+    "publication": "Tesis #{id}",
+    "withdrawConfirm": "¿Retirar el comentario? Podrás restaurarlo desde Retirados.",
+    "denied": "No tienes permiso para esta acción.",
+    "reportLimit": "Has alcanzado el límite de reportes. Inténtalo más tarde.",
+    "reportBy": "Reportar comentario de @{author}",
+    "showMore": "Ver más comentarios",
+    "decisionDone": "Decisión guardada.",
+    "refresh": "Actualizar cola"
   },
   "colToggle": {
     "button": "Columnas",

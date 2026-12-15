@@ -247,13 +247,26 @@
   },
   "thesisModeration": {
     "title": "Comment moderation",
-    "description": "Forum comments enter the queue after the first report. Restoring or keeping them visible resolves the reports. Removing deletes the comment permanently.",
+    "description": "Reports are reviewed separately. Removing a forum or company-page comment deletes it permanently. Comments on uploaded theses can be restored.",
     "empty": "No hidden comments.",
     "company": "Company #{id}",
     "restore": "Restore",
     "remove": "Remove",
     "removeConfirm": "Remove for good?",
-    "removeYes": "Yes, remove"
+    "removeYes": "Yes, remove",
+    "uploaded": "Uploaded theses · Comments",
+    "pending": "Pending",
+    "withdrawn": "Removed",
+    "noPending": "No pending reports on uploaded theses.",
+    "noWithdrawn": "No comments removed by a moderator.",
+    "publication": "Thesis #{id}",
+    "withdrawConfirm": "Remove this comment? You can restore it from Removed.",
+    "denied": "You do not have permission for this action.",
+    "reportLimit": "You have reached the report limit. Try again later.",
+    "reportBy": "Report comment by @{author}",
+    "showMore": "Show more comments",
+    "decisionDone": "Decision saved.",
+    "refresh": "Refresh queue"
   },
   "colToggle": {
     "button": "Columns",
