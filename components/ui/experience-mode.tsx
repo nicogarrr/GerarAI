@@ -11,8 +11,7 @@ import {
  * Modo de experiencia en cliente. Lo monta el layout autenticado con el
  * valor leído de la cookie en el servidor, así el primer render ya es el
  * del modo elegido (sin parpadeo ni salto de contenido). Fuera del
- * layout (páginas públicas, tests) el defecto es «avanzado», el
- * comportamiento histórico de la app.
+ * layout (páginas públicas, tests) el defecto es «intermedio».
  */
 const ExperienceModeContext = createContext<ExperienceMode>(DEFAULT_EXPERIENCE_MODE);
 
@@ -37,9 +36,9 @@ export function useExperienceMode(): ExperienceMode {
  * En avanzado no ocupa sitio ni se repite en cada visita.
  */
 /**
- * Detalle técnico por sección (P2.7): en principiante va plegado tras
- * un resumen a un toque (no se borra ni se esconde del DOM: sigue
- * accesible y buscable); en avanzado se pinta abierto, como siempre.
+ * Detalle técnico por sección: en principiante e intermedio va plegado
+ * tras un resumen a un toque (no se borra ni se esconde del DOM: sigue
+ * accesible y buscable); en experto se pinta abierto, de entrada.
  * Independiente del horizonte de inversión: solo manda el modo.
  */
 export function AdvancedDetail({
@@ -52,12 +51,12 @@ export function AdvancedDetail({
   className?: string;
 }) {
   const mode = useExperienceMode();
-  if (mode !== 'principiante') {
+  if (mode === 'experto') {
     return <div className={className}>{children}</div>;
   }
   return (
     <details className={className}>
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-300 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-300 [&::-webkit-details-marker]:hidden">
         {title}
       </summary>
       <div className="space-y-2 pb-3">{children}</div>
