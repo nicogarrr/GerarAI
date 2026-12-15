@@ -64,7 +64,7 @@ function chip(className: string, label: string) {
     return (
         <span
             className={cn(
-                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                 className,
             )}
         >
@@ -117,8 +117,7 @@ export default function PublicDemoPage() {
                         <Badge className="border-teal-700/60 text-teal-200" variant="outline">
                             Public demo · sample data · no account needed
                         </Badge>
-                        {chip(OFFICIAL_CHIP, 'Official')}
-                        <span className="text-xs text-gray-400">
+                        <span className="text-sm text-gray-400">
                             Source: SEC EDGAR · 10-K filed {filed}
                         </span>
                     </div>
@@ -129,10 +128,8 @@ export default function PublicDemoPage() {
                         {company.ticker} · {company.exchange} · {company.currency}
                     </p>
                     <p className="mt-4 max-w-2xl text-base leading-7 text-gray-300">
-                        This is what a GerarAI research page looks like, built only from
-                        public SEC data. Every figure links to its original document and
-                        states its date; anything the public page cannot honestly show is
-                        labelled as not included.
+                        A GerarAI research page built only from public SEC data; every
+                        figure links to its original document.
                     </p>
                 </header>
 
@@ -156,11 +153,6 @@ export default function PublicDemoPage() {
                                 <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
                                     {usd.format(figure.value)}
                                 </p>
-                                <p className="mt-1 text-xs text-gray-400">
-                                    {figure.form} filed{' '}
-                                    {longDate.format(new Date(`${figure.filed}T00:00:00Z`))} ·
-                                    XBRL concept: {figure.concept}
-                                </p>
                                 <a
                                     className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
                                     href={figure.sourceUrl}
@@ -180,9 +172,7 @@ export default function PublicDemoPage() {
                         Calculated from the 10-K: FCF and margins
                     </h2>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
-                        Microsoft does not publish these figures: GerarAI calculates them in
-                        code from the official figures above, with the formula in plain
-                        sight. FCF = operating cash flow − capex, same fiscal year.
+                        FCF = operating cash flow − capex, same fiscal year.
                     </p>
                     <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <li className="rounded-xl border border-gray-800 bg-surface-1 p-4">
@@ -268,10 +258,8 @@ export default function PublicDemoPage() {
                             Methodology
                         </Link>
                     </div>
-                    <p className="mt-6 max-w-2xl text-xs leading-5 text-gray-500">
-                        Sample data for illustration only, from public SEC filings. Not
-                        investment advice and no promise of returns. GerarAI is a research
-                        tool: it places no orders and the decisions are yours.
+                    <p className="mt-6 max-w-2xl text-sm leading-6 text-gray-400">
+                        Sample data from public SEC filings. Not investment advice.
                     </p>
                 </section>
             </article>
