@@ -110,7 +110,7 @@
     "statClusters": "Clusters",
     "statCsuite": "Compras CEO/CFO",
     "totalsNote": "Totales y señales: solo Form 4 (SEC, importes declarados en USD). Canadá (fuente no oficial) y PDMR del Reino Unido se listan en la tabla con su divisa declarada, sin sumarse aquí.",
-    "duplicatesRemoved": "Se retiraron {count} copias de operaciones ya contadas: los totales salen de las filas deduplicadas de la tabla.",
+    "duplicatesRemoved": "Se retiraron {count} copias de operaciones ya contadas antes de sumar: cada operación cuenta una vez en los totales y en la tabla.",
     "clustersTitle": "Clusters de compra",
     "insiders": "{n} insiders",
     "bigBuysTitle": "Grandes compras",
@@ -212,7 +212,9 @@
       "big_buy": "Una compra supera 1 M$"
     },
     "monetaryUnverified": "Precio e importe sin verificar. No se usan para calcular flujos.",
-    "monetaryInconsistent": "Precio e importe inconsistentes con el documento original. No se usan para calcular flujos."
+    "monetaryInconsistent": "Precio e importe inconsistentes con el documento original. No se usan para calcular flujos.",
+    "latestFiling": "Último filing: {date}.",
+    "clusterRange": "{from} – {to}"
   },
   "statusCopy": {
     "reason": {
