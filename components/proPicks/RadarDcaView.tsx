@@ -238,7 +238,13 @@ export default function RadarDcaView() {
     const sectorOptions = sector && !knownSectors.includes(sector) ? [...knownSectors, sector] : knownSectors;
     const counts = result?.counts_by_level ?? {};
     const trimCount = (counts[-1] ?? 0) + (counts[-2] ?? 0);
-    const distribution = [
+    // counts_by_level llega antes del filtro de nivel (alimenta el
+    // selector): con un nivel elegido, la distribución «con estos
+    // filtros» es solo ese nivel, o sumaba más que el total listado y
+    // parecía que faltaban candidatos.
+    const distribution = level !== null
+        ? (counts[level] > 0 ? `${level}X ${counts[level]}` : '')
+        : [
         ...[4, 3, 2, 1].filter((n) => counts[n] > 0).map((n) => `${n}X ${counts[n]}`),
         // Los recortes también cuentan: sin ellos la distribución no sumaba
         // el total listado y parecía que faltaban filas.
@@ -302,9 +308,10 @@ export default function RadarDcaView() {
                     return;
                 }
                 setSettled({ key: queryKey, kind: 'result', data });
-                // Keep the selector usable during a request; these are choices,
-                // not the coverage or results of the selected filter.
-                if (!sector) setKnownSectors(data.sectors);
+                // data.sectors es la lista global previa al filtro de
+                // sector: se aprende siempre, también llegando con un
+                // sector en la URL, o el selector no dejaba ampliarlo.
+                setKnownSectors(data.sectors);
             })
             .catch(() => { if (!cancelled) setSettled({ key: queryKey, kind: 'error' }); });
         return () => { cancelled = true; };
@@ -384,7 +391,11 @@ export default function RadarDcaView() {
                         última señal evaluada, no solo cuántas caducaron. */}
                     {result.coverage.stale > 0 && result.coverage.latest_price_date
                         ? ` · ${t('propicks.radarDca.signal', { date: formatMarketDate(result.coverage.latest_price_date, undefined, result.coverage.latest_price_date) })}`
-                        : ''}
+                        : result.coverage.stale > 0 && result.coverage.latest_scan_date
+                            // Sin fecha de cierre (snapshots antiguos): se
+                            // fecha el último barrido, no se inventa el cierre.
+                            ? ` · ${t('propicks.radarDca.lastScan', { date: formatMarketDate(result.coverage.latest_scan_date, undefined, result.coverage.latest_scan_date) })}`
+                            : ''}
                 </p>
             )}
 
@@ -433,7 +444,12 @@ export default function RadarDcaView() {
                 // su causa y, si hay filtros, la acción de quitarlos.
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2" data-testid="radar-dca-empty">
                     <p className="min-w-0 flex-1 text-sm text-gray-400">
-                        {result.coverage.evaluated === 0
+                        {result.total > 0
+                            // Hay candidatos con estos filtros pero la
+                            // página pedida no trae filas (URL guardada o
+                            // barrido encogido): no es un vacío de filtros.
+                            ? t('propicks.radarDca.emptyPageBeyond', { total: result.total })
+                            : result.coverage.evaluated === 0
                             ? t('propicks.radarDca.emptyNoSweep')
                             : result.coverage.ok === 0
                                 // Ninguna válida tras el barrido: no es culpa
@@ -446,21 +462,33 @@ export default function RadarDcaView() {
                                     implausible: result.excluded?.implausible ?? result.coverage.implausible ?? 0,
                                 })
                                 : qualityClear && (result.excluded?.quality ?? 0) > 0
-                                    && level === null && sector === '' && !outsideTracked
-                                    // El filtro por defecto dejo la lista a cero:
-                                    // decir cuantos cayeron por calidad/liquidez y
-                                    // por precio ajustado dudoso, no un generico.
-                                    // Solo si es el único filtro: si no, prometer
-                                    // que quitarlo revela el resto sería falso.
-                                    ? t('propicks.radarDca.emptyQuality', {
-                                        quality: result.excluded?.quality ?? 0,
-                                        implausible: result.excluded?.implausible ?? 0,
-                                    })
+                                    // El filtro de calidad dejó la lista a
+                                    // cero: decir cuántos cayeron por
+                                    // calidad/liquidez. Con otros filtros
+                                    // activos no se promete que quitar solo
+                                    // calidad revele el resto.
+                                    ? (level === null && sector === '' && !outsideTracked
+                                        ? t('propicks.radarDca.emptyQuality', {
+                                            quality: result.excluded?.quality ?? 0,
+                                            implausible: result.excluded?.implausible ?? 0,
+                                        })
+                                        : t('propicks.radarDca.emptyQualityWithFilters', {
+                                            quality: result.excluded?.quality ?? 0,
+                                            implausible: result.excluded?.implausible ?? 0,
+                                        }))
                                     : (level !== null || sector !== '' || outsideTracked || qualityClear)
                                         ? t('propicks.radarDca.emptyFiltered')
                                         : t('propicks.radarDca.emptyUniverse')}
                     </p>
-                    {(level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && result.coverage.ok > 0 && (
+                    {result.total > 0 ? (
+                        <Button
+                            className="min-h-[44px] shrink-0"
+                            variant="outline"
+                            onClick={() => { updateFilters({ page: 1 }); setRetryCycle((c) => c + 1); }}
+                        >
+                            {t('propicks.radarDca.firstPage')}
+                        </Button>
+                    ) : (level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && result.coverage.ok > 0 && (
                         <Button
                             className="min-h-[44px] shrink-0"
                             variant="outline"
@@ -482,10 +510,13 @@ export default function RadarDcaView() {
 
             {!loading && !error && result && (result.total > 0 || page > 1) && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
+                    {/* result.page es la página servida (el backend acota
+                        una página fuera de rango a la última con filas):
+                        Anterior/Siguiente parten de ella, no de la pedida. */}
                     <Button
                         className="min-h-[44px]"
-                        disabled={page <= 1}
-                        onClick={() => updateFilters({ page: page - 1 })}
+                        disabled={result.page <= 1}
+                        onClick={() => updateFilters({ page: result.page - 1 })}
                     >
                         <ChevronLeft aria-hidden="true" className="h-4 w-4" /> {t('propicks.radarDca.previous')}
                     </Button>
@@ -495,7 +526,7 @@ export default function RadarDcaView() {
                     <Button
                         className="min-h-[44px]"
                         disabled={!result.has_more}
-                        onClick={() => updateFilters({ page: page + 1 })}
+                        onClick={() => updateFilters({ page: result.page + 1 })}
                     >
                         {t('propicks.radarDca.next')} <ChevronRight aria-hidden="true" className="h-4 w-4" />
                     </Button>
