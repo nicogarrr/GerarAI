@@ -1132,7 +1132,11 @@ def resolve_fair_values(
             if derived >= live_missing_limit:
                 break
             company_id = int(company.id)
-            if out[company_id].get("value") is not None:
+            current = out[company_id]
+            # Misma regla que el single-ticker: una lectura publicable y
+            # vigente ya es la canónica; derivar solo rellena ausencias o
+            # mejora orientativas/caducadas, nunca crea una cifra rival.
+            if current.get("value") is not None and current.get("publishable") and not current.get("stale"):
                 continue
             derived += 1
             try:
@@ -1143,7 +1147,10 @@ def resolve_fair_values(
                     company.ticker, exc_info=True,
                 )
                 continue
-            if live.get("value") is not None:
+            if live.get("value") is not None and (
+                current.get("value") is None
+                or (live.get("publishable") and not live.get("stale"))
+            ):
                 out[company_id] = live
     return out
 
@@ -1248,6 +1255,36 @@ def resolve_fair_value(
     thesis_displaced = thesis is not None and thesis_fresh and (
         thesis.inputs_fresh is False or thesis.model_current is False
     )
+    # Una sola cifra canónica: si la lectura PERSISTIDA (la que sirven el
+    # lote de cartera/watchlist/screener y el resumen) ya es publicable y
+    # vigente, el single-ticker sirve ESA, no un recálculo en vivo rival
+    # (UBER 188 en una pantalla frente a 160 en otra: dos corridas del
+    # motor con la misma etiqueta «valor justo»). El recálculo en vivo
+    # solo rellena o mejora una lectura ausente, orientativa o caducada,
+    # y esa lectura derivada queda en la caché compartida que el lote ya
+    # lee (``cached_live`` en ``resolve_fair_values``).
+    persisted_engine: Candidate | None = None
+    persisted_block: EngineBlock | None = None
+    if live and (not thesis_fresh or thesis_displaced):
+        persisted_gaps: dict[int, EngineGap] = {}
+        persisted_engines, persisted_blocks = persisted_engine_readings(
+            db, [int(company.id)], gaps=persisted_gaps
+        )
+        persisted_engine = persisted_engines.get(int(company.id))
+        persisted_block = persisted_blocks.get(int(company.id))
+        persisted_reading = choose(
+            thesis,
+            persisted_engine,
+            today=today,
+            engine_block=persisted_block,
+            absence=_no_candidate_reason(
+                thesis_gaps.get(int(company.id)),
+                persisted_gaps.get(int(company.id), EngineGap(kind=ENGINE_GAP_NO_RUN)),
+            ),
+        )
+        if persisted_reading.get("value") is not None and persisted_reading.get("publishable") and not persisted_reading.get("stale"):
+            persisted_reading["ticker"] = str(company.ticker).upper()
+            return _canonical_projection(persisted_reading, company, thesis, persisted_engine)
     if not thesis_fresh or thesis_displaced:
         if live:
             from app.services.valuation_service import ValuationService
@@ -1308,6 +1345,16 @@ def resolve_fair_value(
         engine_block=block,
         absence=_no_candidate_reason(thesis_gaps.get(int(company.id)), engine_gap),
     )
+    if reading.get("value") is None and persisted_engine is not None:
+        # El recálculo no dio cifra utilizable: no se esconde la lectura
+        # persistida que el lote sigue sirviendo (misma cifra en todas).
+        fallback = choose(
+            thesis, persisted_engine, today=today, engine_block=persisted_block,
+            absence=_no_candidate_reason(thesis_gaps.get(int(company.id)), engine_gap),
+        )
+        if fallback.get("value") is not None:
+            reading = fallback
+            engine = persisted_engine
     reading["ticker"] = str(company.ticker).upper()
     # ``decision_units`` se conserva por compatibilidad de la API, pero ya
     # no cambia la lectura: hay UNA sola proyección canónica (A21).
