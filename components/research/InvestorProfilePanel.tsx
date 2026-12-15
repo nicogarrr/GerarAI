@@ -193,6 +193,20 @@ export function InvestorDiscoverPanel() {
         <h2 id="investor-discover-title" className="text-base font-semibold text-gray-100">
           {t('research.investorProfile.discoverTitle')}
         </h2>
+        {/* CTA de compartir: el interruptor vivia solo en Ajustes y desde
+            Comunidad no habia forma de llegar a el. Nace privado; abrirlo
+            solo expone simbolos y pesos, nunca importes. */}
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Link
+            href="/settings/perfil#perfil-inversor" prefetch={false}
+            className={primary} data-testid="share-portfolio-cta"
+          >
+            {t('research.investorProfile.shareCta')}
+          </Link>
+          <p className="min-w-0 flex-1 text-sm text-gray-400">
+            {t('research.investorProfile.shareNote')}
+          </p>
+        </div>
         {discover === null ? (
           <p className="mt-2 text-sm text-gray-400" role="status">
             {t('research.investorProfile.unavailable')}
