@@ -182,14 +182,18 @@ def test_dilucion_conserva_el_valor(rng):
 
 
 @pytest.mark.parametrize("rng", _casos(109), ids=lambda _: "")
-def test_escenarios_invariantes_a_la_escala_de_probabilidades(rng):
-    """E[V] = Σ (p_i/Σp)·V_i: multiplicar todas las p por k no cambia nada y
-    E[V] queda entre el mínimo y el máximo de los escenarios."""
-    escenarios = [Scenario(f"s{i}", rng.uniform(0.01, 5), rng.uniform(-50, 500)) for i in range(rng.randint(1, 6))]
-    k = rng.uniform(0.1, 100)
+def test_escenarios_con_reparto_que_suma_uno(rng):
+    """E[V] = Σ p_i·V_i con Σp = 1 (validación suma-1 unificada) y E[V]
+    queda entre el mínimo y el máximo de los escenarios. Un reparto que
+    no suma 1 se rechaza, no se renormaliza en silencio."""
+    pesos = [rng.uniform(0.01, 5) for _ in range(rng.randint(1, 6))]
+    total = sum(pesos)
+    escenarios = [Scenario(f"s{i}", p / total, rng.uniform(-50, 500)) for i, p in enumerate(pesos)]
     ev = probability_weighted_value(escenarios)["expected_value"]
-    escalado = probability_weighted_value([Scenario(s.name, s.probability * k, s.value_per_share) for s in escenarios])
-    assert escalado["expected_value"] == pytest.approx(ev)
+    with pytest.raises(ValueError):
+        probability_weighted_value(
+            [Scenario(s.name, s.probability * 0.5, s.value_per_share) for s in escenarios]
+        )
     valores = [s.value_per_share for s in escenarios]
     assert min(valores) - 1e-9 <= ev <= max(valores) + 1e-9
 
