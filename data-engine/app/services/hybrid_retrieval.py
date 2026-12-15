@@ -24,9 +24,12 @@ funciones de embedding lanzan ``FastembedUnavailable`` y el llamador
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import os
 import threading
+import time
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -75,6 +78,14 @@ _MODEL_CACHE: dict[tuple, object] = {}
 # mismo patron que RAGIndex.warm_fallback); clear_model_cache() lo resetea.
 _MODEL_FAILURES: dict[tuple, BaseException] = {}
 _MODEL_LOCK = threading.Lock()
+# Presencia de pesos en disco ya verificada (kind, modelo, caches) -> instante
+# monotono. Solo se cachea el "presente": la sonda de readiness tiene deadline
+# de 1 s y repetir el escaneo de disco en cada ronda (con la CPU saturada por
+# un backfill) la hacia vencer con error:TimeoutError y dejaba el hilo de la
+# sonda ocupado tras el deadline. El "ausente" NO se cachea: poblar la cache
+# (el arreglo de ops) se ve en la siguiente ronda sin reiniciar.
+_PRESENT_CACHE: dict[tuple, float] = {}
+_PRESENT_TTL_SECONDS = 60.0
 
 
 # La imagen hornea los modelos del carril caliente en /opt/hf/fastembed
@@ -219,10 +230,56 @@ def clear_model_cache() -> None:
     with _MODEL_LOCK:
         _MODEL_CACHE.clear()
         _MODEL_FAILURES.clear()
+        _PRESENT_CACHE.clear()
 
 
 class FastembedUnavailable(RuntimeError):
     """fastembed no esta instalado o no pudo cargarse (fallback a denso-only)."""
+
+
+class EmbeddingBusy(FastembedUnavailable):
+    """La puerta de inferencia densa esta saturada (transitorio, no averia).
+
+    Distinto del fallo de carga: NO debe disparar el circuit breaker
+    permanente de RAGIndex ni el fallback sentence-transformers (mas
+    pesado, agravaria la saturacion). El llamador degrada esta peticion
+    (sparse-only / lexico / sin resultados) y la siguiente reintenta.
+    """
+
+
+# Puerta de inferencia densa por proceso: sin cota, busquedas concurrentes
+# + ingest/backfill (miles de fragmentos) apilaban sesiones ONNX sobre la
+# misma CPU (cada una con sus hilos) y todo se enlentecia a la vez,
+# incluida la sonda de readiness. Dos en vuelo aprovechan la VM sin
+# sobre-suscribirla; el resto espera (documentos) o degrada (consultas).
+_EMBED_GATE = threading.BoundedSemaphore(2)
+# Una consulta (1 texto) no espera mas que esto por un hueco: pasado el
+# plazo degrada a sparse/lexico en vez de colgar la biblioteca detras de
+# un backfill. Los lotes de documentos esperan sin plazo (throughput).
+_EMBED_QUERY_WAIT_SECONDS = 3.0
+# Techo de lote efectivo: un batch_size enorme (o todos los chunks de un
+# documento en una llamada) retenia la puerta y la memoria; trocear y
+# soltar la puerta entre trozos deja intercalar consultas.
+_EMBED_MAX_BATCH = 32
+# Marca de "esto es una consulta" sin cambiar firmas que los tests mockean
+# (_dense_vectors de un solo argumento): el llamador de busqueda envuelve la
+# llamada y embed_dense aplica el fail-fast solo dentro del scope. Un
+# documento de un solo chunk (ultimo lote de un backfill) NO es consulta y
+# espera su hueco como el resto de documentos.
+_EMBED_QUERY_SCOPE: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "gerarai_embedding_query", default=False
+)
+
+
+@contextlib.contextmanager
+def embedding_query_scope():
+    """Las llamadas a embed_dense dentro degradan (EmbeddingBusy) en vez
+    de encolar detras de ingest/backfill si la puerta esta saturada."""
+    token = _EMBED_QUERY_SCOPE.set(True)
+    try:
+        yield
+    finally:
+        _EMBED_QUERY_SCOPE.reset(token)
 
 
 def fastembed_available() -> bool:
@@ -255,6 +312,17 @@ def _configured_cache_dirs() -> list[str]:
     return dirs
 
 
+# Presupuesto del escaneo de pesos: la sonda corre con deadline de 1 s en un
+# executor compartido; un os.walk(followlinks=True) sin cota sobre el volumen
+# de cache (blobs + snapshots de varios modelos, e5-large incluido) podia
+# pasarse del deadline con la CPU saturada y el hilo seguia ocupado despues,
+# encolando rondas siguientes. El layout HF/fastembed pone los pesos a
+# profundidad <=3 (models--*/snapshots/<hash>/<fichero>, o directo bajo
+# models--*/), asi que basta un barrido acotado en profundidad y entradas.
+_PAYLOAD_SCAN_MAX_DEPTH = 3
+_PAYLOAD_SCAN_MAX_ENTRIES = 512
+
+
 def _model_payload_present(model_dir: str, kind: str) -> bool:
     """True si el directorio del modelo contiene pesos utilizables.
 
@@ -262,18 +330,36 @@ def _model_payload_present(model_dir: str, kind: str) -> bool:
     ``models--*`` con refs y sin blobs. Denso y reranker exigen un
     ``.onnx`` no vacio; el sparse BM25 no lleva ONNX (tokenizer/vocab),
     asi que basta cualquier fichero no vacio bajo el snapshot. Los
-    snapshots de HF son symlinks a blobs: se sigue el enlace y un enlace
-    roto no cuenta.
+    snapshots de HF son symlinks a blobs: se sigue el enlace del fichero
+    (getsize) y un enlace roto no cuenta. Barrido acotado (ver
+    _PAYLOAD_SCAN_*): nunca recorre el arbol entero del volumen.
     """
-    for root, _dirs, files in os.walk(model_dir, followlinks=True):
-        for name in files:
-            if kind != "sparse" and not name.lower().endswith(".onnx"):
-                continue
-            try:
-                if os.path.getsize(os.path.join(root, name)) > 0:
-                    return True
-            except OSError:
-                continue
+    stack: list[tuple[str, int]] = [(model_dir, 0)]
+    scanned = 0
+    while stack:
+        current, depth = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    scanned += 1
+                    if scanned > _PAYLOAD_SCAN_MAX_ENTRIES:
+                        return False
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            if depth < _PAYLOAD_SCAN_MAX_DEPTH:
+                                stack.append((entry.path, depth + 1))
+                            continue
+                    except OSError:
+                        continue
+                    if kind != "sparse" and not entry.name.lower().endswith(".onnx"):
+                        continue
+                    try:
+                        if os.path.getsize(entry.path) > 0:
+                            return True
+                    except OSError:
+                        continue
+        except OSError:
+            continue
     return False
 
 
@@ -296,7 +382,12 @@ def embedding_models_status(required) -> str:
     ``embedding_model_missing``. Antes de esta sonda ese estado era
     invisible: readiness 7/7 con el RAG degradado en silencio.
     """
-    wanted = [(str(kind), str(model)) for kind, model in required if model]
+    # Dedupe: el llamador pide el mismo denso/sparse por cada carril
+    # encendido (legacy + conocimiento + noticias) y cada duplicado
+    # repetia el escaneo de disco dentro del deadline de 1 s.
+    wanted = list(
+        dict.fromkeys((str(kind), str(model)) for kind, model in required if model)
+    )
     if not wanted:
         return "ok"
     import importlib.util
@@ -309,6 +400,10 @@ def embedding_models_status(required) -> str:
             continue
         if any(key[0] == kind and key[2] == model for key in _MODEL_FAILURES):
             return "error:embedding_model_load_failed"
+        present_key = (kind, model, tuple(cache_dirs))
+        verified_at = _PRESENT_CACHE.get(present_key)
+        if verified_at is not None and time.monotonic() - verified_at < _PRESENT_TTL_SECONDS:
+            continue
         present = False
         for cache_dir in cache_dirs:
             # Todos los directorios que casan (exacto, canonico, alias):
@@ -322,6 +417,7 @@ def embedding_models_status(required) -> str:
                 break
         if not present:
             return "error:embedding_model_missing"
+        _PRESENT_CACHE[present_key] = time.monotonic()
     return "ok"
 
 
@@ -332,9 +428,11 @@ def embed_dense(
 ) -> list[list[float]]:
     """Embeddings densos normalizados via fastembed (ONNX CPU).
 
-    Lanza ``FastembedUnavailable`` si la dependencia falta, o el error
-    original si el modelo falla (el llamador decide degradar).
-    Procesa en lotes configurables (por defecto 5 fragmentos, VAL-PERF-005).
+    Lanza ``FastembedUnavailable`` si la dependencia falta, el error
+    original si el modelo falla (el llamador decide degradar), o
+    ``EmbeddingBusy`` si una consulta no consigue hueco en la puerta de
+    inferencia a tiempo. Procesa en lotes configurables (por defecto 5
+    fragmentos, VAL-PERF-005), soltando la puerta entre lotes.
     """
     try:
         from fastembed import TextEmbedding
@@ -343,8 +441,33 @@ def embed_dense(
             "fastembed is not installed; dense embeddings unavailable "
             f"(model={model!r}). Install fastembed to enable the ONNX backend."
         ) from exc
-    embedding = _cached_model("dense", TextEmbedding, model)
-    return [list(vector) for vector in embedding.embed(texts, batch_size=batch_size)]
+    if not texts:
+        return []
+    chunk = min(max(int(batch_size or 1), 1), _EMBED_MAX_BATCH)
+    is_query = _EMBED_QUERY_SCOPE.get()
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), chunk):
+        part = texts[start : start + chunk]
+        if is_query:
+            acquired = _EMBED_GATE.acquire(timeout=_EMBED_QUERY_WAIT_SECONDS)
+        else:
+            acquired = _EMBED_GATE.acquire()
+        if not acquired:
+            raise EmbeddingBusy(
+                "dense embedding gate saturated; degrade this request "
+                f"(model={model!r}) instead of queueing behind ingest/backfill"
+            )
+        try:
+            # La carga del modelo va DENTRO de la puerta: fuera, una
+            # consulta esperaria sin plazo en _MODEL_LOCK tras una carga
+            # lenta y el fail-fast no serviria de nada.
+            embedding = _cached_model("dense", TextEmbedding, model)
+            vectors.extend(
+                list(vector) for vector in embedding.embed(part, batch_size=len(part))
+            )
+        finally:
+            _EMBED_GATE.release()
+    return vectors
 
 
 @dataclass(frozen=True)
