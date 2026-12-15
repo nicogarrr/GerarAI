@@ -182,7 +182,9 @@
     "noChartShort": "Aún no hay dos valoraciones verificables enlazadas para dibujar la evolución.",
         "chartLoadError": "No se pudo cargar la serie de valoraciones. Reintenta en unos segundos.",
     "chartRange": "Datos del gráfico: {start} – {end} (última foto verificada).",
-    "chartCutoffMismatch": "La valoración de arriba es del {valuedAt}: las sesiones posteriores sin retorno verificado no se dibujan ni se prolongan."
+    "chartCutoffMismatch": "La valoración de arriba es del {valuedAt}: las sesiones posteriores sin retorno verificado no se dibujan ni se prolongan.",
+    "chartRangeValuation": "Datos del gráfico: {start} – {end} (último punto: valoración actual, la misma cifra que el resumen).",
+    "chartGap": "Sin fotos verificadas entre el {from} y el {to}: la línea se corta en ese hueco, no se interpola."
   },
   "glance": {
     "title": "De un vistazo",
