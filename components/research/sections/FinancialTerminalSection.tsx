@@ -95,7 +95,7 @@ function ProvenanceLine({ series, t, locale }: { series: FinancialTerminalData['
   return <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-400" data-testid="terminal-provenance">
     <span>{line}</span>
     <span>{published}</span>
-    {provenance.freshness === 'stale' ? <span className="font-medium text-amber-300">{t('research.terminalSection.provenanceStale')}</span> : null}
+    {provenance.freshness === 'stale' ? <span className="font-medium text-gray-300">{t('research.terminalSection.provenanceStale')}</span> : null}
   </p>;
 }
 
