@@ -816,20 +816,21 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const createSummary = createChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null) ? createChannelSummary : null;
     const createAllOff = !createChannelSummary.typeOnlyApp && channelsData !== null &&
         createChannelSummary.allKnown && !createChannelSummary.hasActiveOutbound;
-    // Canales DESCONOCIDOS tambien bloquean (vivo A12): tras el timeout de
-    // 10 s de la lectura de canales, channelsChecked pasa a true con
-    // channelsData null y «Crear alerta» se habilitaba sin saber por que
-    // canal llegaria el aviso (el dialogo avisaba con honestidad, pero el
-    // boton seguia habilitado). Lo mismo para «Guardar» en edicion.
+    // Sin canal externo activo (o sin poder comprobarlo) el alta NO se
+    // bloquea: «en la app» siempre entrega —el disparo queda en la
+    // bandeja— igual que ya pasaba con noticias/resultados (solo en la
+    // app por diseño). Bloquear dejaba «Crear alerta» deshabilitado sin
+    // salida para quien no tiene push/correo/Telegram configurados,
+    // aunque la alerta en la app es válida y útil. El resumen sigue
+    // diciendo con honestidad que ningún aviso externo llegará y enlaza
+    // a Canales de entrega para activarlo; eso es accionable, no un muro.
     const channelsUnknown = channelsChecked && channelsData === null;
-    const createBlocked = createAllOff || (!createChannelSummary.typeOnlyApp && (!channelsChecked || channelsUnknown));
     const editChannelSummary = editData ? summarizeAlertChannels(telegram, channelsData, editData.type) : null;
-    const editBlocked = editChannelSummary ? (!editChannelSummary.typeOnlyApp && (!channelsChecked || channelsUnknown)) : false;
     const editSummary = editChannelSummary && (editChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null)) ? editChannelSummary : null;
 
     const handleCreateAlert = async () => {
         if (!mayMutate()) return;
-        if (creating || createBlocked) return;
+        if (creating) return;
         setCreateError(null);
         try {
             const input = buildAlertInput(formData);
@@ -884,7 +885,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
 
     const handleUpdateAlert = async () => {
         if (!mayMutate()) return;
-        if (saving || editBlocked || !editing || !editData) return;
+        if (saving || !editing || !editData) return;
         setEditError(null);
         const input = buildAlertInput(editData);
         if (!input) return;
@@ -1307,7 +1308,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 summary={createSummary}
                                 loadError={channelsLoadError}
                                 alertType={formData.type}
-                                blocking={createAllOff}
+                                warnNoChannel={createAllOff}
                                 onGoToChannels={goToChannels}
                                 onRetryChannels={retryChannels}
                             />
@@ -1324,8 +1325,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                         size="sm"
                                         variant="outline"
                                         onClick={handleCreateAlert}
-                                        disabled={creating || createBlocked}
-                                        title={creating ? ti('alerts.disabledBusy') : createBlocked ? ti('alerts.form.channelsUnavailable') : undefined}
+                                        disabled={creating}
+                                        title={creating ? ti('alerts.disabledBusy') : undefined}
                                         className="mt-2 gap-2 border-gray-600/50 text-gray-300 hover:text-gray-200"
                                     >
                                         <RefreshCcw aria-hidden="true" className="h-4 w-4" />
@@ -1333,8 +1334,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     </Button>
                                 </div>
                             ) : null}
-                            <Button onClick={handleCreateAlert} disabled={creating || createBlocked} aria-busy={creating}
-                                aria-describedby={createBlocked ? 'alerts-create-channel-summary' : undefined}
+                            <Button onClick={handleCreateAlert} disabled={creating} aria-busy={creating}
+                                aria-describedby={createAllOff || channelsUnknown ? 'alerts-create-channel-summary' : undefined}
                                 title={creating ? ti('alerts.disabledBusy') : undefined}
                                 className="w-full min-h-[44px] text-sm">
                                 {ti('alerts.create')}
@@ -1372,7 +1373,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     summary={editSummary}
                                     loadError={channelsLoadError}
                                     alertType={editData.type}
-                                    blocking={false}
+                                    warnNoChannel={false}
                                     onGoToChannels={goToChannels}
                                     onRetryChannels={retryChannels}
                                 />
@@ -1398,9 +1399,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     <Button
                                         type="button"
                                         onClick={handleUpdateAlert}
-                                        disabled={saving || editBlocked}
+                                        disabled={saving}
                                         aria-busy={saving}
-                                        aria-describedby={editBlocked ? 'alerts-edit-channel-summary' : undefined}
+                                        aria-describedby={channelsUnknown ? 'alerts-edit-channel-summary' : undefined}
                                         title={saving ? ti('alerts.disabledBusy') : undefined}
                                         className="min-h-[44px] sm:min-h-0"
                                     >
