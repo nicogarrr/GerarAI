@@ -9,7 +9,7 @@ import type { components } from '@/lib/research/openapi.generated';
 export type SharedList = components['schemas']['SharedListOut'];
 export type FinancialGoal = components['schemas']['GoalOut'];
 
-type Result<T> = { ok: true; data: T } | { ok: false; message?: string; status?: 401 };
+type Result<T> = { ok: true; data: T } | { ok: false; message?: string; status?: number };
 
 async function run<T>(task: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -20,8 +20,8 @@ async function run<T>(task: () => Promise<T>): Promise<Result<T>> {
     // El motivo del motor viaja al usuario: compartir sin símbolos,
     // sin valores en cartera o con 50 listas activas no es un
     // «no disponible» genérico que no dice qué cambiar.
-    if (error instanceof AppError && error.statusCode < 500) {
-      return { ok: false, message: await backendMessageForRequest(error.message) };
+    if (error instanceof AppError && error.statusCode >= 400 && error.statusCode < 500 && error.code !== 'EXTERNAL_API_ERROR') {
+      return { ok: false, status: error.statusCode, message: await backendMessageForRequest(error.message) };
     }
     return { ok: false };
   }
@@ -69,9 +69,19 @@ export async function revokeSharedList(id: number) {
 }
 
 export async function copySharedList(token: string) {
-  return run(() => researchRequest<{ added: number; already: number; title: string }>(
-    `/api/community/lists/by-token/${encodeURIComponent(token)}/copy`,
-    { method: 'POST', retryOnRateLimit: false }));
+  return run(async () => {
+    if (typeof token !== 'string' || !/^gls_[A-Za-z0-9_-]{1,76}$/.test(token)) {
+      throw new AppError('404', 'INPUT', 404);
+    }
+    const data = await researchRequest<{ added: number; already: number; title: string }>(
+      `/api/community/lists/by-token/${encodeURIComponent(token)}/copy`,
+      { method: 'POST', retryOnRateLimit: false });
+    if (
+      !Number.isSafeInteger(data?.added) || data.added < 0
+      || !Number.isSafeInteger(data?.already) || data.already < 0
+    ) throw new Error('shared list copy');
+    return data;
+  });
 }
 
 export async function getFinancialGoals() {
