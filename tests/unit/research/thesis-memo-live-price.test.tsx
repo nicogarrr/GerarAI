@@ -32,6 +32,12 @@ describe('memorando: precio al generar junto al precio vivo', () => {
     expect(screen.getByText(/^hoy\s345,33\sUS\$$/)).toBeInTheDocument();
     expect(screen.queryByText('Precio del modelo')).not.toBeInTheDocument();
   });
+  it('sin precio guardado usa la cotización de la ficha fechada, no N/D habiendo precio', () => {
+    const sinPrecio = { ...thesis, current_price: null } as unknown as ResearchThesis;
+    render(<ThesisMemo thesis={sinPrecio} currency="USD" ticker="AAPL" model={{ publishable: true }} liveQuote={{ price: 345.33, kind: 'close', asOf: '2026-12-04' }} />);
+    expect(screen.getByText('345,33 US$')).toBeInTheDocument();
+    expect(screen.getByText(/^cierre .*345,33\sUS\$$/)).toBeInTheDocument();
+  });
   it('sin precio vivo no inventa ninguno', () => {
     render(<ThesisMemo thesis={thesis} currency="USD" ticker="AAPL" model={{ publishable: true }} liveQuote={null} />);
     expect(screen.getByText('Precio al generar')).toBeInTheDocument();
