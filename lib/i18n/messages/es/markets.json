@@ -14,6 +14,8 @@
             "materia": "Futuros de referencia en dólares (el gas TTF europeo, en euros; los agrícolas y el ganado, en centavos de dólar). Llegan con unos 10 minutos de retraso.",
             "divisa": "Tipo de cambio entre divisas, sin retraso apreciable."
         },
+        "fxPlain": "En lenguaje llano: EUR/USD 1,1734 USD significa que 1 euro vale 1,1734 dólares. La fecha y la hora junto a cada precio dicen de cuándo es el dato.",
+        "fxNext": "Siguiente paso: toca una pestaña para cambiar de grupo; no necesitas hacer nada más para consultar el precio.",
         "premarket": "premercado",
         "postmarket": "postmercado",
         "noQuote": "Sin cotización",
