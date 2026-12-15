@@ -17,6 +17,7 @@ import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-display';
 import { netWorthBreakdown, portfolioAsOf } from '@/lib/portfolio/cartera-canonical';
 import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
+import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
@@ -962,6 +963,12 @@ export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
 
 function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar, initialLayout, experienceChosen, news }: PersonalizedOverviewProps) {
     const t = useT();
+    // Densidad real por nivel en Inicio (mismo dato, distinta densidad):
+    // Simple ve total, ganancia y resumen llano sin desglose neto ni
+    // chips DCA/valor justo; Intermedio suma el desglose; Experto suma
+    // la cobertura de valor justo y no ve el «En llano» de la rampa.
+    const experienceMode = useExperienceMode();
+    const isSimple = experienceMode === 'principiante';
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
     const { formatDate, formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice } = useFormat();
     // Primera página sin N/D: hueco discreto, detalle en Cartera.
@@ -1236,7 +1243,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             es la de caja/posiciones (única declaración,
                             mezcla o ausencia incluidas); valuedAt es solo
                             cuándo se calculó, no la fecha de la foto. */}
-                        {portfolioSummary && breakdown && asOf ? (
+                        {!isSimple && portfolioSummary && breakdown && asOf ? (
                             <p className="-mt-1 min-w-0 break-words text-sm text-gray-500">
                                 <span className="block" data-testid="portfolio-net-worth-breakdown">
                                     {breakdown.hasDebt
@@ -1316,7 +1323,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                                 {/* Las señales solo se pintan cuando han llegado:
                                                     mientras cargaban, el chip DCA pintaba un «…»
                                                     solo y la línea se veía vacía. */}
-                                                {holdingSignals.signals !== null && !(holdingSignals.dcaFailed && holdingSignals.fairValuesFailed) ? (
+                                                {!isSimple && holdingSignals.signals !== null && !(holdingSignals.dcaFailed && holdingSignals.fairValuesFailed) ? (
                                                     <>
                                                         <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
                                                         <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
@@ -1339,7 +1346,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 {t('home.portfolio.weightScope')}
                             </p>
                         ) : null}
-                        {fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? (
+                        {experienceMode === 'avanzado' && fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? (
                             <p className="break-words text-sm text-gray-500" data-testid="home-fair-value-coverage">
                                 {t('portfolio.holdings.fairValueCoverage', { withFair: fairCoverage.withFairValue, total: fairCoverage.total })}
                                 {fairCoverage.indicative.length > 0
@@ -1742,6 +1749,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             {/* Encabezado: el h1 es el dato accionable del día, no un saludo. */}
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <h1 className="text-2xl font-bold tracking-tight break-words text-gray-100 sm:text-4xl">{t('home.overview.title')}</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                <ExperienceLevelLink />
                 <button
                     type="button"
                     aria-expanded={customizing}
@@ -1751,6 +1760,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                     <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
                     {t('home.customize.button')}
                 </button>
+                </div>
             </div>
 
             {!customizing && saveState === 'error' ? (
