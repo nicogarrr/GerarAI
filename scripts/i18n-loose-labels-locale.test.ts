@@ -42,7 +42,8 @@ test('stale listing banner follows the chosen language; Spanish keeps dd/mm/yyyy
 test('callers pass the translator', () => {
   const alerts = readFileSync('components/alerts/AlertsManager.tsx', 'utf8');
   assert.ok(!alerts.includes('.map(etiquetaCanal)'));
-  assert.ok(alerts.includes('etiquetaEstadoEntrega(status, ti)'));
+  // Forma vigente: el estado llega como literal ('failed', ti).
+  assert.ok(alerts.includes("etiquetaEstadoEntrega('failed', ti)"));
   assert.ok(readFileSync('app/(root)/portfolio/intelligence/page.tsx', 'utf8').includes('xirrUnavailableReason(data.performance.trace?.status, ti)'));
   assert.ok(readFileSync('components/research/ListingStaleBanner.tsx', 'utf8').includes('hasCurrentQuote(live, now), ti, formatDate)'));
 });

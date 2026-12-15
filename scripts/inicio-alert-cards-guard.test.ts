@@ -24,7 +24,9 @@ test('ni la URL ni el nombre del medio confirman el titular en Inicio', () => {
         triggeredAt: null, createdAt: '2026-12-14T11:00:00Z' };
     assert.equal(needsHeadlineReview(news), true);
     assert.equal(displaySeverity(news), 'medium');
-    assert.equal(displaySeverity({ ...news, publicSourceHeadline: 'Hecho comunicado' }), 'critical');
+    // Regla vigente (espejo del triaje del servidor): titular verificable =
+    // >=3 palabras + fecha válida + URL de artículo; si no, degrada.
+    assert.equal(displaySeverity({ ...news, publicSourceHeadline: 'Hecho relevante sobre resultados', triggeredAt: '2026-12-14T10:00:00Z' }), 'critical');
 });
 
 test('las noticias no llevan el desplegable de aviso original', () => {

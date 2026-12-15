@@ -19,7 +19,8 @@ test('library only constructs the selected panel on the server', () => {
 test('library keeps all URL tabs and the active panel value', () => {
   assert.ok(source.includes('value={activeTab}'));
   assert.ok(source.includes("['biblioteca', 'principios', 'subir'] as TabKey[]")); 
-  assert.ok(source.includes('documentReaderHref(document.id, documentOffset, searchQuery)'));
+  // Forma vigente: el href conserva también los filtros de la biblioteca.
+  assert.ok(source.includes('documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)'));
   assert.ok(source.includes('value={TABS.subir}'));
   assert.ok(source.includes('value={TABS.principios}'));
 });

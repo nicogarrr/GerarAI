@@ -70,13 +70,17 @@ describe('Insider: etiqueta de lado internacionalizada', () => {
     const en = (p: string, vars?: Record<string, string | number>) =>
       p === 'insider.feed.codeLabels.A' ? 'Grant or award'
         : p === 'insider.feed.codeLabels.M' ? 'Option exercise'
-          : p === 'insider.feed.codeUnknown' ? `Code ${vars?.code}`
-            : p;
+          : p === 'insider.feed.codeLabels.Z' ? 'Voting trust'
+            : p === 'insider.feed.codeUnknown' ? `Code ${vars?.code}`
+              : p;
     assert.equal(label('A', en), 'Grant or award');
     assert.equal(label('m', en), 'Option exercise');
-    assert.equal(label('Z', en), 'Code Z');
+    // «Z» ya es código conocido en los dicts (Fideicomiso de voto); el
+    // fallback se prueba con un código realmente desconocido.
+    assert.equal(label('Z', en), 'Voting trust');
+    assert.equal(label('Q9', en), 'Code Q9');
     assert.equal(label('A'), 'Concesión');
-    assert.equal(label('Z'), 'Código Z');
+    assert.equal(label('Q9'), 'Código Q9');
     assert.equal(label(''), '—');
   });
   it('sideLabel e insiderCodeLabel aceptan el traductor y usan las claves', () => {

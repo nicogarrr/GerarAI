@@ -42,7 +42,8 @@ const en = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/en/markets.json
 const GROUPS = ['indice', 'futuro', 'accion', 'materia', 'divisa'] as const;
 const DATE_ES = /\b\d{1,2}-[a-z]{3}-\d{4}\b/;
 const DATE_EN = /\b[A-Z][a-z]{2} \d{1,2}, \d{4}\b/;
-const JARGON_ES = /\bmedid[ao]\b|\bmedición\b|\bmuestra\b|603-609/i;
+// «muestra en» es el verbo (se muestra en Mercados), no la muestra medida.
+const JARGON_ES = /\bmedid[ao]\b|\bmedición\b|\bmuestra\b(?!\s+en\b)|603-609/i;
 const JARGON_EN = /\bmeasured\b|\bmeasurement\b|\bsample\b|603-609/i;
 const UNMEASURED_ES = /tiempo real|en directo|hora real/i;
 const UNMEASURED_EN = /real[- ]time|\blive\b/i;

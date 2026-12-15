@@ -34,7 +34,8 @@ describe('Calendario macro: el pie de 8-K refleja si hay extractos', () => {
   });
 
   it('la página usa la cobertura y distingue los tres textos en el diccionario', () => {
-    assert.match(page, /eightKExcerptCoverage\(digest\.items\)/);
+    // Forma vigente: variable local extraída.
+    assert.match(page, /eightKExcerptCoverage\(digestItems\)/);
     assert.ok(page.includes('calendar.macro.excerptsAll'));
     assert.equal(esMacro.excerptsAll, 'Extractos literales del 8-K, en inglés. Sin cifras recalculadas.');
     assert.ok(page.includes('calendar.macro.excerptsSome'));
