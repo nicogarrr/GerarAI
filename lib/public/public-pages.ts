@@ -1,0 +1,173 @@
+import type { Metadata } from 'next';
+
+/**
+ * Fuente única de las rutas públicas indexables y de su presentación SEO.
+ *
+ * Antes cada superficie declaraba su propia lista y se desincronizaron:
+ * /ejemplo y /estado declaraban `robots: index` pero no estaban en el
+ * sitemap, /precios y /ejemplo no estaban en el `allow` de robots.txt, y
+ * robots.txt no bloqueaba buena parte del árbol autenticado actual
+ * (/inicio, /comunidad, /mercados…) ni los enlaces compartidos con token
+ * (/l/, /t/). Sitemap y robots leen de aquí para no volver a divergir.
+ */
+export const INDEXABLE_PUBLIC_ROUTES = [
+    { path: '/', changeFrequency: 'weekly', priority: 0.9 },
+    { path: '/ejemplo', changeFrequency: 'monthly', priority: 0.6 },
+    { path: '/metodologia', changeFrequency: 'monthly', priority: 0.7 },
+    { path: '/help', changeFrequency: 'monthly', priority: 0.5 },
+    { path: '/estado', changeFrequency: 'daily', priority: 0.4 },
+] as const;
+
+/** /precios solo es indexable con la página comercial encendida. */
+export const PRICING_PUBLIC_ROUTE = {
+    path: '/precios',
+    changeFrequency: 'monthly',
+    priority: 0.8,
+} as const;
+
+/** Rutas que robots.txt permite rastrear (las legales van noindex en meta). */
+export const ROBOTS_ALLOWED_PUBLIC_ROUTES = [
+    '/',
+    '/ejemplo',
+    '/metodologia',
+    '/help',
+    '/estado',
+    '/precios',
+    '/privacidad',
+    '/terminos',
+    '/cookies',
+] as const;
+
+/**
+ * Árbol autenticado (`app/(root)`) y enlaces con token: nunca rastreables.
+ * La regla más específica gana sobre `allow: '/'`.
+ */
+export const ROBOTS_DISALLOWED_ROUTES = [
+    '/api/',
+    '/_next/',
+    // Acceso: formularios y ajustes de cuenta.
+    '/sign-in',
+    '/sign-up',
+    '/forgot-password',
+    '/reset-password',
+    '/security',
+    '/settings',
+    // Enlaces compartidos con token: contenido de un usuario concreto.
+    '/l/',
+    '/t/',
+    // Espacio de trabajo autenticado (grupo de rutas `(root)`).
+    '/inicio',
+    '/hoy',
+    '/research',
+    '/portfolio',
+    '/propicks',
+    '/screener',
+    '/screeners',
+    '/alerts',
+    '/insider',
+    '/knowledge',
+    '/knowledge-graph',
+    '/ownership',
+    '/corporate-actions',
+    '/calendar',
+    '/macro-calendar',
+    '/movers',
+    '/mercados',
+    '/temas',
+    '/taxes',
+    '/plan',
+    '/risk',
+    '/export',
+    '/watchlist',
+    '/stocks',
+    '/comparador',
+    '/comunidad',
+    '/cripto',
+    '/cuellos',
+    '/dca',
+    '/deals',
+    '/discover',
+    '/inversores',
+    '/moderacion',
+    '/paper-trading',
+    '/politicos',
+    '/recomendaciones',
+    '/search',
+    '/track-record',
+] as const;
+
+/**
+ * Metadatos completos de una página pública: título, descripción, canónico
+ * y tarjeta social (Open Graph + Twitter) de ESA página.
+ *
+ * Sin esto, cada subpágina heredaba la tarjeta genérica del layout raíz
+ * (título y descripción de la portada, sin URL propia): compartir
+ * /metodologia o /ejemplo enseñaba el texto de la landing.
+ */
+export function publicPageMetadata({
+    title,
+    description,
+    path,
+    locale,
+    indexable = true,
+}: {
+    title: string;
+    description: string;
+    path: string;
+    locale: string;
+    indexable?: boolean;
+}): Metadata {
+    const socialTitle = `${title} | GerarAI`;
+    return {
+        title,
+        description,
+        robots: { index: indexable, follow: indexable },
+        alternates: { canonical: path },
+        openGraph: {
+            type: 'website',
+            locale: locale === 'en' ? 'en_US' : 'es_ES',
+            siteName: 'GerarAI',
+            url: path,
+            title: socialTitle,
+            description,
+            images: [{ url: '/assets/og/cover.png', width: 1200, height: 630, alt: 'GerarAI' }],
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title: socialTitle,
+            description,
+            images: ['/assets/og/cover.png'],
+        },
+    };
+}
+
+/**
+ * CTA principal de una página pública según sesión y alta abierta.
+ *
+ * Con sesión nunca se invita a crear la cuenta que ya existe: el destino es
+ * el panel. Sin sesión, el texto distingue alta abierta («Crear mi cuenta»)
+ * de aprobación manual («Pedir acceso»), que es el modo vigente.
+ */
+export function resolvePublicCta({
+    signedIn,
+    signUpOpen,
+}: {
+    signedIn: boolean;
+    signUpOpen: boolean;
+}): { href: string; labelKey: 'landing.header.dashboard' | 'landing.hero.ctaStart' | 'landing.hero.ctaAccess' } {
+    if (signedIn) return { href: '/inicio', labelKey: 'landing.header.dashboard' };
+    return {
+        href: '/sign-up',
+        labelKey: signUpOpen ? 'landing.hero.ctaStart' : 'landing.hero.ctaAccess',
+    };
+}
+
+/**
+ * Páginas que ya llevan su aviso legal junto al contenido o al CTA: repetir
+ * el mismo aviso en el pie es el segundo disclaimer de la página.
+ */
+const PAGES_WITH_OWN_DISCLAIMER = new Set(['/', '/ejemplo', '/precios']);
+
+export function showPublicFooterDisclaimer(requestedPath: string): boolean {
+    return !PAGES_WITH_OWN_DISCLAIMER.has(requestedPath.split('?')[0]);
+}

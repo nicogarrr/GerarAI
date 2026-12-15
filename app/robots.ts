@@ -1,6 +1,10 @@
 import { MetadataRoute } from 'next';
 
 import { siteUrl } from '@/lib/config/site';
+import {
+  ROBOTS_ALLOWED_PUBLIC_ROUTES,
+  ROBOTS_DISALLOWED_ROUTES,
+} from '@/lib/public/public-pages';
 
 /**
  * Público y privado comparten origen, así que `Disallow: /` dejaría fuera
@@ -11,46 +15,18 @@ import { siteUrl } from '@/lib/config/site';
  * En Google manda la regla más específica, así que `disallow: '/research'`
  * gana sobre `allow: '/'` para esa ruta. `'/research'` cubre también
  * `/research/...` y sus subpáginas.
+ *
+ * Las listas viven en `lib/public/public-pages.ts`, compartidas con el
+ * sitemap: antes /ejemplo y /precios faltaban aquí y medio árbol
+ * autenticado actual (/inicio, /comunidad, /mercados…) no estaba bloqueado.
  */
-const DISALLOWED = [
-  '/api/',
-  '/_next/',
-  // Acceso: formularios y ajustes de cuenta.
-  '/sign-in',
-  '/sign-up',
-  '/forgot-password',
-  '/reset-password',
-  '/security',
-  '/settings',
-  // Espacio de trabajo autenticado (grupo de rutas `(root)`).
-  '/research',
-  '/portfolio',
-  '/propicks',
-  '/screener',
-  '/alerts',
-  '/insider',
-  '/knowledge',
-  '/knowledge-graph',
-  '/ownership',
-  '/corporate-actions',
-  '/calendar',
-  '/movers',
-  '/temas',
-  '/taxes',
-  '/plan',
-  '/risk',
-  '/export',
-  '/watchlist',
-  '/stocks',
-];
-
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/metodologia', '/help', '/privacidad', '/terminos', '/cookies', '/estado'],
-        disallow: DISALLOWED,
+        allow: [...ROBOTS_ALLOWED_PUBLIC_ROUTES],
+        disallow: [...ROBOTS_DISALLOWED_ROUTES],
       },
     ],
     sitemap: `${siteUrl()}/sitemap.xml`,
