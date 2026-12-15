@@ -101,6 +101,12 @@ export type NavItem = {
    * /discover siguen usando `labelKey`.
    */
   searchAliasKey?: TranslationKey;
+  /**
+   * Alias adicionales solo para el buscador, cuando el destino se busca por
+   * más de un nombre: Biblioteca es «Tesis» y también «Notas» (las notas
+   * personales viven ahí). Se suman a `searchAliasKey`.
+   */
+  searchAliasKeys?: TranslationKey[];
   /** Subárbol que navega desde este destino aunque su URL histórica sea hermana. */
   subtree?: string;
   children?: NavItem[];
@@ -298,7 +304,10 @@ export const ROUTE_CATALOG: NavSection[] = [
         hub: '/research',
         // «Tesis» es como se busca el archivo de tesis/documentos: sin alias
         // la paleta solo devolvía empresas homónimas y ninguna sección.
+        // «Notas» igual: las notas personales viven en Biblioteca y sin
+        // alias la paleta ofrecía abrir la ficha del pseudo-símbolo NOTAS.
         searchAliasKey: 'nav.subroutes.tesis',
+        searchAliasKeys: ['knowledge.documentTypes.personalNote'],
         // Sin hijo /knowledge-graph en el catálogo: el Grafo se re-enlazó
         // en A22 solo desde las pestañas de Biblioteca (KnowledgeHubTabs)
         // y no se duplica en menú ni buscador. La coherencia de hub,
