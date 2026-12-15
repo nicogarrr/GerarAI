@@ -125,6 +125,17 @@ export function ScrollPreserver() {
         const onPopState = () => {
             // La URL ya es la de destino: vuelca cualquier escritura pendiente.
             flushPendingWrite();
+            const { pathname: nextPath, search: nextSearch } = window.location;
+            const query = new URLSearchParams(nextSearch).toString();
+            const nextKey = query ? `${nextPath}?${query}` : nextPath;
+            // Atrás/adelante entre anclas no cambia la clave observada por
+            // Next. El navegador gestiona el ancla; no dejamos pendiente un
+            // salto que se aplicaría a la siguiente navegación normal.
+            if (nextKey === navKeyRef.current) {
+                if (popPendingRef.current && !cancelRestoreRef.current) trackingRef.current = true;
+                popPendingRef.current = false;
+                return;
+            }
             trackingRef.current = false;
             popPendingRef.current = true;
         };
