@@ -8,6 +8,11 @@ import {
   irrStatusKey,
   type ShareholderIrrResponse,
 } from '@/lib/research/shareholder-irr';
+import { crossEngineReconciliation } from '@/lib/research/valuation-calibration';
+import {
+  displayProbabilitiesPercent,
+  probabilitiesFootToExpected,
+} from '@/lib/research/scenario-probabilities';
 
 /**
  * Valoracion por TIR del accionista (GET /api/companies/{ticker}/shareholder-irr).
@@ -25,7 +30,20 @@ const PROBABILITY_CHOICE_KEYS: Record<string, 'research.shareholderIrr.probabili
   sesgo_alcista: 'research.shareholderIrr.probabilityChoice.sesgo_alcista',
 };
 
-export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: ShareholderIrrResponse | null; locale?: Locale }) {
+const CROSS_ENGINE_KEYS: Record<'aligned' | 'review' | 'conflict',
+  'research.shareholderIrr.crossEngine.aligned' | 'research.shareholderIrr.crossEngine.review' | 'research.shareholderIrr.crossEngine.conflict'> = {
+  aligned: 'research.shareholderIrr.crossEngine.aligned',
+  review: 'research.shareholderIrr.crossEngine.review',
+  conflict: 'research.shareholderIrr.crossEngine.conflict',
+};
+
+export type IrrCanonicalFairValue = {
+  value: number | null;
+  currency?: string | null;
+  label?: string | null;
+} | null;
+
+export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFairValue = null }: { data: ShareholderIrrResponse | null; locale?: Locale; canonicalFairValue?: IrrCanonicalFairValue }) {
   const t = createTranslator(locale);
   if (!data) {
     return <p className="text-sm text-gray-400">{t('research.shareholderIrr.noData')}</p>;
@@ -41,20 +59,56 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: S
     );
   }
   const sensitivity = data.sensitivity;
+  // Probabilidades visibles: enteros que suman 100 exacto (uniforme 1/3
+  // pintaba 33,33 % x3 = 99,99 %) y solo si Σ p·valor reproduce el
+  // ponderado publicado; si no cuadra (corrida antigua), se omiten.
+  const probabilitiesFoot = probabilitiesFootToExpected(
+    data.probabilities?.values,
+    data.value_per_share,
+    data.weighted_value_per_share,
+  );
+  const shownProbabilities = probabilitiesFoot
+    ? displayProbabilitiesPercent(data.probabilities?.values)
+    : null;
+  // Puente con el valor justo canónico: una sola cifra oficial en la
+  // ficha; este motor es lectura de escenarios, no un rival sin rotular.
+  const irrCurrency = data.starting_point?.currency ?? null;
+  const canonicalCurrency = canonicalFairValue?.currency ?? null;
+  const crossEngine = crossEngineReconciliation({
+    canonicalValue: canonicalFairValue?.value,
+    secondaryValue: data.weighted_value_per_share,
+    sameCurrencyAndBasis: !(irrCurrency && canonicalCurrency && irrCurrency !== canonicalCurrency),
+  });
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm text-gray-200">{t('research.shareholderIrr.weighted')}</span>
         <span className="text-xl tabular-nums text-teal-300">{formatPlain(data.weighted_value_per_share, locale)}</span>
       </div>
+      <p className="text-xs leading-5 text-gray-500" data-testid="irr-weighted-note">
+        {t('research.shareholderIrr.weightedNote')}
+      </p>
+      {crossEngine.state !== 'unknown' && canonicalFairValue?.value ? (
+        <p
+          className={`text-xs leading-5 ${crossEngine.state === 'conflict' ? 'text-amber-300' : 'text-gray-400'}`}
+          data-testid="irr-cross-engine-reconciliation"
+          data-state={crossEngine.state}
+        >
+          {t(CROSS_ENGINE_KEYS[crossEngine.state], {
+            canonical: formatPlain(canonicalFairValue.value, locale),
+            weighted: formatPlain(data.weighted_value_per_share, locale),
+            gap: formatPct((crossEngine.gap ?? 0) * 100, locale),
+          })}
+        </p>
+      ) : null}
       {data.value_per_share ? (
         <ul className="space-y-2">
           {IRR_SCENARIOS.map((scenario) => (
             <li key={scenario} className="flex items-center justify-between gap-3 rounded-lg border border-gray-800 p-3">
               <span className="text-sm text-gray-200">
                 {t(irrScenarioKey(scenario))}
-                {data.probabilities?.values[scenario] !== undefined ? (
-                  <span className="text-gray-400"> · {t('research.shareholderIrr.probability', { pct: formatPct(data.probabilities.values[scenario] * 100, locale) })}</span>
+                {shownProbabilities ? (
+                  <span className="text-gray-400"> · {t('research.shareholderIrr.probability', { pct: `${shownProbabilities[scenario]} %` })}</span>
                 ) : null}
               </span>
               <span className="shrink-0 text-sm tabular-nums text-gray-100">{formatPlain(data.value_per_share?.[scenario], locale)}</span>
