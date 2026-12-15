@@ -80,6 +80,75 @@ describe('thesis job lifecycle without any model call', () => {
     it('offers a deliberate anchored refresh only after this session succeeds', async () => {
         m.poll.mockResolvedValue(job('succeeded', { result: { version: 9, status: 'draft_failed_audit' } })); await mount({ emptyCopy: 'No thesis yet' }); await act(async () => { fireEvent.click(screen.getByRole('button')); }); expect(screen.queryByText('No thesis yet')).not.toBeInTheDocument(); expect(screen.queryByRole('button')).not.toBeInTheDocument(); const link = screen.getByRole('link', { name: 'View thesis v9' }); expect(link).toHaveAttribute('href', '/research/A%2FB?view=thesis'); expect(m.refresh).not.toHaveBeenCalled(); fireEvent.click(link); expect(m.refresh).toHaveBeenCalledOnce(); expect(m.scroll).toHaveBeenCalledWith('tesis-actual'); expect(screen.getByText(/9.*audit/i)).toBeInTheDocument();
     });
+    it.each([
+        ['no_citable_sources', 'No se encontraron fuentes que se pudieran citar.'],
+        ['internal_attempt_limit', 'No se completó la búsqueda de fuentes.'],
+        ['check_unavailable', 'No se pudo comprobar si la búsqueda de fuentes estaba disponible.'],
+    ])('explica FCF N/D en el recibo nuevo ES (%s), sin declarar publicación', async (code, message) => {
+        m.start.mockResolvedValue(job('queued', { ticker: 'FIXTURE' }));
+        m.poll.mockResolvedValue(job('succeeded', { ticker: 'FIXTURE', result: { thesis_version_id: 70, version: 9, status: 'insufficient_data', input_diagnostics: { normalized_fcf_or_fcf_margin: code } } }));
+        render(<LocaleProvider locale="es"><ThesisGenerateButton ticker="FIXTURE" /></LocaleProvider>);
+        await act(async () => {});
+        await act(async () => { fireEvent.click(screen.getByRole('button')); });
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent('Margen FCF normalizado: N/D.');
+        expect(status).toHaveTextContent(message);
+        expect(status).not.toHaveTextContent(code);
+        expect(status).not.toHaveTextContent(/publicada|proveedor|OpenCode/i);
+        expect(screen.getByRole('link', { name: 'Ver tesis v9' })).toHaveAttribute('href', '/research/FIXTURE?view=thesis');
+        expect(m.start).toHaveBeenCalledTimes(1);
+        expect(m.refresh).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['es', 'insufficient_data', undefined, 'FIXTURE', 70],
+        ['es', 'insufficient_data', 'fixture private text', 'FIXTURE', 70],
+        ['es', 'final', 'no_citable_sources', 'FIXTURE', 70],
+        ['en', 'insufficient_data', 'no_citable_sources', 'FIXTURE', 70],
+        ['es', 'insufficient_data', 'no_citable_sources', 'OTHER', 70],
+        ['es', 'insufficient_data', 'no_citable_sources', 'FIXTURE', 0],
+    ] as const)('conserva el recibo genérico sin diagnóstico aplicable (%s, %s, %s, %s, %s)', async (locale, status, reason, ticker, id) => {
+        m.start.mockResolvedValue(job('queued', { ticker: 'FIXTURE' }));
+        m.poll.mockResolvedValue(job('succeeded', { ticker, result: { thesis_version_id: id, version: 9, status, input_diagnostics: reason ? { normalized_fcf_or_fcf_margin: reason } : undefined } }));
+        render(<LocaleProvider locale={locale}><ThesisGenerateButton ticker="FIXTURE" /></LocaleProvider>);
+        await act(async () => {});
+        await act(async () => { fireEvent.click(screen.getByRole('button')); });
+        expect(screen.getByRole('status')).not.toHaveTextContent(/Margen FCF|fixture private text|no_citable_sources/);
+        expect(screen.getByRole('link', { name: /(?:Ver|View) tesis?|View thesis/i })).toBeInTheDocument();
+    });
+
+    it('keeps a same-ticker focus recovery generic when the ID differs from the start acknowledgement', async () => {
+        m.start.mockResolvedValue(job('queued', { ticker: 'FIXTURE' }));
+        m.poll.mockResolvedValue(job('succeeded', { ticker: 'FIXTURE', result: { thesis_version_id: 70, version: 9, status: 'insufficient_data', input_diagnostics: { normalized_fcf_or_fcf_margin: 'no_citable_sources' } } }));
+        render(<LocaleProvider locale="es"><ThesisGenerateButton ticker="FIXTURE" /></LocaleProvider>);
+        await act(async () => {});
+        await act(async () => { fireEvent.click(screen.getByRole('button')); });
+        expect(screen.getByRole('status')).toHaveTextContent('No se encontraron fuentes que se pudieran citar.');
+        m.latest.mockResolvedValue(job('succeeded', { id: 72, ticker: 'FIXTURE', result: { thesis_version_id: 80, version: 10, status: 'insufficient_data', input_diagnostics: { normalized_fcf_or_fcf_margin: 'check_unavailable' } } }));
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(screen.getByRole('link', { name: 'Ver tesis v10' })).toBeInTheDocument();
+        expect(screen.getByRole('status')).not.toHaveTextContent(/Margen FCF|No se pudo comprobar|No se encontraron fuentes/);
+        expect(m.start).toHaveBeenCalledTimes(1);
+        expect(m.poll).toHaveBeenCalledExactlyOnceWith(71);
+        expect(m.latest).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['lost', 'missing'] as const)('keeps a recovered terminal receipt generic without an acknowledged ID (%s)', async mode => {
+        const recovered = job('succeeded', { id: 72, ticker: 'FIXTURE', result: { thesis_version_id: 80, version: 10, status: 'insufficient_data', input_diagnostics: { normalized_fcf_or_fcf_margin: 'no_citable_sources' } } });
+        m.latest.mockResolvedValueOnce(null).mockResolvedValue(recovered);
+        if (mode === 'lost') m.start.mockRejectedValue(new Error('response lost'));
+        else m.start.mockResolvedValue({ ...recovered, id: undefined });
+        render(<LocaleProvider locale="es"><ThesisGenerateButton ticker="FIXTURE" /></LocaleProvider>);
+        await act(async () => {});
+        await act(async () => { fireEvent.click(screen.getByRole('button')); });
+        if (mode === 'missing') await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(screen.getByRole('link', { name: 'Ver tesis v10' })).toBeInTheDocument();
+        expect(screen.getByRole('status')).not.toHaveTextContent('Margen FCF');
+        expect(m.start).toHaveBeenCalledOnce();
+        expect(m.poll).not.toHaveBeenCalled();
+        expect(m.latest).toHaveBeenCalledTimes(mode === 'lost' ? 3 : 2);
+    });
+
     it('does not announce an old successful job as a freshly generated thesis', async () => {
         m.latest.mockResolvedValue(job('succeeded', { result: { version: 8 } })); await mount(); expect(screen.queryByRole('link', { name: /View thesis/i })).not.toBeInTheDocument(); expect(screen.getByRole('link', { name: 'Add evidence' })).toHaveAttribute('href', '/knowledge?tab=subir'); expect(screen.getByRole('button')).toBeEnabled(); expect(m.poll).not.toHaveBeenCalled(); expect(m.refresh).not.toHaveBeenCalled(); expect(m.scroll).not.toHaveBeenCalled();
     });

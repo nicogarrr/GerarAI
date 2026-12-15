@@ -20,6 +20,13 @@ const THESIS_STATUS_LABELS = {
     draft_failed_audit: 'research.thesisGenerate.status.failedAudit',
 } as const;
 
+// ES only until this receipt copy is approved for EN. Do not fall back to ES in EN.
+const FCF_RECEIPT_ES = {
+    no_citable_sources: 'No se encontraron fuentes que se pudieran citar.',
+    internal_attempt_limit: 'No se completó la búsqueda de fuentes.',
+    check_unavailable: 'No se pudo comprobar si la búsqueda de fuentes estaba disponible.',
+} as const;
+
 const POLL_MS = 3000;
 // 600 polls x 3 s = 30 min de espera continua por job. Sin corte, un job
 // atascado dejaba "Generando en segundo plano..." para siempre: pasado el
@@ -63,6 +70,15 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
     // undefined = no hubo click; null = se lanzó sin job previo conocido.
     const [previousJobIdAtStart, setPreviousJobIdAtStart] = useState<number | null | undefined>(undefined);
     const startedHere = previousJobIdAtStart !== undefined && job !== null && job.id !== previousJobIdAtStart;
+    const [confirmedStartId, setConfirmedStartId] = useState<number | null>(null);
+    // A completed job is not a published thesis. Read the diagnostic only from
+    // the exact job acknowledged by this start, not a newer job seen on focus.
+    const fcfReason = startedHere && confirmedStartId === job.id && job.status === 'succeeded' && job.ticker === ticker.toUpperCase() &&
+        job.result?.status === 'insufficient_data' && typeof job.result.thesis_version_id === 'number' &&
+        Number.isSafeInteger(job.result.thesis_version_id) && job.result.thesis_version_id > 0
+        ? job.result.input_diagnostics?.normalized_fcf_or_fcf_margin : null;
+    const fcfReasonLabel = locale === 'es' && typeof fcfReason === 'string' && Object.hasOwn(FCF_RECEIPT_ES, fcfReason)
+        ? FCF_RECEIPT_ES[fcfReason as keyof typeof FCF_RECEIPT_ES] : null;
 
     const active = job !== null && ['queued', 'running', 'retrying', 'dispatch_failed'].includes(job.status);
     const busy = recovering || starting || active;
@@ -186,9 +202,14 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
             const requestId = newRequestId();
             setStarting(true);
             setPreviousJobIdAtStart(job?.id ?? null);
+            setConfirmedStartId(null);
             setError(null);
             try {
-                setJob(await startThesisJob(ticker, true, requestId));
+                const ack = await startThesisJob(ticker, true, requestId);
+                if (Number.isSafeInteger(ack.id) && ack.id > 0 && ack.ticker === ticker.toUpperCase()) {
+                    setConfirmedStartId(ack.id);
+                }
+                setJob(ack);
             } catch {
                 // Enqueue may have committed before the connection dropped. Read
                 // it back rather than suggesting that another click is needed.
@@ -282,6 +303,11 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
                     >
                         {t('research.thesisGenerate.view', { version: job.result?.version ?? '?' })}
                     </Link>
+                    {fcfReasonLabel ? (
+                        <span className="mt-1 block text-gray-300">
+                            Margen FCF normalizado: N/D. {fcfReasonLabel}
+                        </span>
+                    ) : null}
                 </p>
             ) : null}
             {/* Con la IA bloqueada, el fallo antiguo no se pinta en rojo ni
