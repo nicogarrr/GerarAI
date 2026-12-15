@@ -280,9 +280,16 @@ const KNOWN_ORPHANS = {
   // (`settings.experience.options.${mode}`): el escaneo de literales no ve
   // las claves completas, pero se pintan en Ajustes.
   'settings.experience.options.principiante': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
-  'settings.experience.options.avanzado': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
+  'settings.experience.options.intermedio': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
+  'settings.experience.options.experto': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
   'settings.experience.hints.principiante': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
-  'settings.experience.hints.avanzado': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
+  'settings.experience.hints.intermedio': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
+  'settings.experience.hints.experto': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
+  // TrackRecordCompanyList consume group_* por plantilla (`group_${value}`).
+  'research.trackRecordPage.group_all': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
+  'research.trackRecordPage.group_mature': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
+  'research.trackRecordPage.group_partial': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
+  'research.trackRecordPage.group_pending': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
   // global-error se monta sin provider: consume errors.globalError.* leyendo
   // el diccionario del area directamente (no puede pasar por t()).
   'errors.globalError.title': 'consumida en app/global-error.tsx por acceso directo al diccionario (sin provider)',
