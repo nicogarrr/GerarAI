@@ -31,6 +31,16 @@ describe('ThesisDecisionCard', () => {
         expect(link).toHaveAttribute('href', '/track-record');
     });
 
+    it('el título se anuncia una sola vez: heading sin landmark region que lo repita (QA 15-dic-2026)', () => {
+        // La tarjeta era <section aria-label="Resumen de decisión"> con el h3
+        // homónimo dentro: el árbol de accesibilidad leía el título dos veces
+        // y el QA en prod lo reportó como «Resumen de decisión repetido».
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+        expect(screen.getByRole('heading', { name: 'Resumen de decisión' })).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Resumen de decisión' })).toBeNull();
+        expect(screen.getAllByRole('heading', { name: 'Resumen de decisión' })).toHaveLength(1);
+    });
+
     it('el veredicto lleva junto el aviso de investigación (no asesoramiento) y la fecha es de generación, no de revisión', () => {
         render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
         const card = screen.getByTestId('thesis-decision-card');

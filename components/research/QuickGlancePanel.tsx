@@ -451,10 +451,13 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // valor justo publicable» con su motivo también es información.
   if (!rows.length && !fairValue) return null;
   return (
-    <aside aria-label={t('research.glance.title')} className="surface-card h-fit rounded-xl border border-gray-700/60 bg-surface-1 p-4">
+    // div, no <aside aria-label>: el landmark complementary nombrado con el
+    // MISMO texto que el h2 anunciaba «Vistazo rápido» dos veces (misma
+    // clase de duplicado que «Resumen de decisión», QA 15-dic-2026).
+    <div className="surface-card h-fit rounded-xl border border-gray-700/60 bg-surface-1 p-4">
       <h2 className="text-sm font-semibold text-gray-200">{t('research.glance.title')}</h2>
       <FairValueCard compact liveCurrency={liveCurrency} livePrice={livePrice} locale={locale} reading={fairValue} ticker={ticker} />
       {rows.length ? <ul className="mt-1">{rows}</ul> : null}
-    </aside>
+    </div>
   );
 }
