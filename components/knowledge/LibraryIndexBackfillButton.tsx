@@ -5,15 +5,18 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Play } from 'lucide-react';
 
 import { backfillLibraryIndex } from '@/lib/actions/research-tools.actions';
+import { drainLibraryBackfill } from '@/lib/knowledge/backfill-loop';
 import { useFormat, useT } from '@/lib/i18n/client';
 
 /**
  * Botón del aviso «fragmentos pendientes» de Biblioteca.
  *
  * Antes el aviso contaba los pendientes sin ninguna salida en la app: la
- * única reparación era un script de operador. Cada pulsación indexa un
- * lote acotado en el backend (sin borrar lo ya buscable) y dice cuántos
- * quedan; si quedan, el botón sigue ahí para el siguiente lote.
+ * única reparación era un script de operador. Cada pulsación drena el
+ * backlog lote a lote (backend acotado, sin borrar lo ya buscable) hasta
+ * vaciarlo o hasta que un lote no progresa, enseñando el avance; con
+ * miles de pendientes un solo lote por clic dejaba el aviso vivo tras
+ * una docena de pulsaciones.
  */
 export function LibraryIndexBackfillButton() {
     const t = useT();
@@ -26,19 +29,20 @@ export function LibraryIndexBackfillButton() {
         if (running) return;
         setRunning(true);
         setMessage(null);
-        try {
-            const result = await backfillLibraryIndex();
-            if (result.ok) {
-                setMessage(t('knowledge.indexBackfillDone', {
-                    indexed: f.formatNumber(result.chunksIndexed),
-                    remaining: f.formatNumber(result.chunksMissingAfter),
-                }));
-                // Los totales de la página se recalculan en servidor.
-                router.refresh();
-            } else {
-                setMessage(t('knowledge.indexBackfillError'));
-            }
-        } catch {
+        const result = await drainLibraryBackfill(backfillLibraryIndex, (indexed, remaining) => {
+            setMessage(t('knowledge.indexBackfillDone', {
+                indexed: f.formatNumber(indexed),
+                remaining: f.formatNumber(remaining),
+            }));
+        });
+        if (result.ok || result.chunksIndexed > 0) {
+            setMessage(t('knowledge.indexBackfillDone', {
+                indexed: f.formatNumber(result.chunksIndexed),
+                remaining: f.formatNumber(result.chunksMissingAfter ?? 0),
+            }));
+            // Los totales de la página se recalculan en servidor.
+            router.refresh();
+        } else {
             setMessage(t('knowledge.indexBackfillError'));
         }
         setRunning(false);
