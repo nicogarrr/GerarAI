@@ -20,6 +20,7 @@ import { partitionSettledRefreshes } from '@/lib/portfolio/refresh-settled';
 import { importRejection, type ImportRejection } from '@/lib/portfolio/import-rejection';
 import { transactionCurrencyCode } from '@/lib/portfolio/transaction-currency';
 import { ledgerRejection } from '@/lib/portfolio/ledger-rejection';
+import { unverifiedCostBasis, type UnverifiedCostBasis } from '@/lib/portfolio/cartera-canonical';
 import { requestLocale } from '@/lib/research/backend-error-locale';
 import { transactionFiltersQuery, type TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
@@ -105,6 +106,19 @@ export type PortfolioHolding = {
     avgPriceUnverified?: number | null;
     nativeCostUnverified?: number | null;
     nativeGainUnverified?: number | null;
+    /**
+     * Procedencia de esa estimación (cost_unverified.basis del backend):
+     * `trades_ledger` = derivada de las operaciones reales importadas;
+     * `stored_snapshot` = extracto IBKR con unidad verificada. Viaja con
+     * la cifra para etiquetarla como lo que es; antes se descartaba en
+     * este mapeo y todo salía «sin verificar» a secas, igual el coste
+     * calculado desde tus compras que el del extracto en revisión.
+     */
+    costUnverifiedBasis?: UnverifiedCostBasis | null;
+    /** Divisa declarada de la estimación (no se asume la nativa). */
+    costUnverifiedCurrency?: string | null;
+    /** Acciones que cubre el ledger del que se derivó, si aplica. */
+    costUnverifiedTradesQuantity?: number | null;
     /** G/P en base partida: efecto precio y efecto divisa (suman la G/P). */
     priceEffect?: number | null;
     fxEffect?: number | null;
@@ -411,6 +425,13 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             avgPriceUnverified: position.cost_unverified?.average_cost ?? null,
             nativeCostUnverified: position.cost_unverified?.cost_basis_native ?? null,
             nativeGainUnverified: position.cost_unverified?.unrealized_pnl_native ?? null,
+            // Procedencia opcional del contrato: si un backend anterior
+            // no la manda, queda null y la etiqueta es la genérica.
+            costUnverifiedBasis: unverifiedCostBasis(
+                (position.cost_unverified as { basis?: unknown } | null | undefined)?.basis,
+            ),
+            costUnverifiedCurrency: (position.cost_unverified as { currency?: string | null } | null | undefined)?.currency ?? null,
+            costUnverifiedTradesQuantity: (position.cost_unverified as { trades_quantity?: number | null } | null | undefined)?.trades_quantity ?? null,
             priceEffect: position.pnl_price_effect_base ?? null,
             fxEffect: position.pnl_fx_effect_base ?? null,
             valueMissing: position.market_value_base === null,
@@ -522,6 +543,20 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
             quoteMissing: rows.some((item) => item.quoteMissing),
             valuationHold: rows.find((item) => item.valuationHold)?.valuationHold ?? null,
             costReviewMessage: rows.find((item) => item.costReviewMessage)?.costReviewMessage ?? null,
+            // La estimación sin verificar agregada solo existe si TODAS
+            // las filas la traen con la misma procedencia y divisa: el
+            // spread heredaba la de la primera fila como si fuera el
+            // total de la posición agregada.
+            avgPriceUnverified: null,
+            nativeCostUnverified: sumKnown((item) => item.nativeCostUnverified ?? null),
+            nativeGainUnverified: sumKnown((item) => item.nativeGainUnverified ?? null),
+            costUnverifiedBasis: rows.every((item) => item.costUnverifiedBasis && item.costUnverifiedBasis === rows[0].costUnverifiedBasis)
+                ? rows[0].costUnverifiedBasis ?? null
+                : null,
+            costUnverifiedCurrency: rows.every((item) => item.costUnverifiedCurrency && item.costUnverifiedCurrency === rows[0].costUnverifiedCurrency)
+                ? rows[0].costUnverifiedCurrency ?? null
+                : null,
+            costUnverifiedTradesQuantity: sumKnown((item) => item.costUnverifiedTradesQuantity ?? null),
             asOf: rows.map((item) => item.asOf).filter(Boolean).sort()[0] ?? first.asOf ?? null,
         };
         if (rows.length > 1) {
@@ -534,6 +569,10 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
             const sameCurrency = rows.every((item) => item.nativeCurrency === first.nativeCurrency);
             holding.avgPrice = sameCurrency && holding.quantity > 0 && rows.every((item) => item.avgPrice !== null)
                 ? rows.reduce((sum, item) => sum + (item.avgPrice as number) * item.quantity, 0) / holding.quantity
+                : null;
+            holding.avgPriceUnverified = holding.costUnverifiedBasis && holding.quantity > 0
+                && rows.every((item) => item.avgPriceUnverified !== null && item.avgPriceUnverified !== undefined)
+                ? rows.reduce((sum, item) => sum + (item.avgPriceUnverified as number) * item.quantity, 0) / holding.quantity
                 : null;
         }
         // Misma regla que el donut de cartera: el coste pendiente de
