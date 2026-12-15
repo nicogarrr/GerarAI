@@ -28,11 +28,15 @@ def upgrade() -> None:
             "community_thesis_publications",
             sa.Column("forked_from_publication_id", sa.Integer(), nullable=True),
         )
-        op.create_foreign_key(
-            "fk_community_thesis_forked_from",
-            "community_thesis_publications", "community_thesis_publications",
-            ["forked_from_publication_id"], ["id"], ondelete="SET NULL",
-        )
+        # SQLite no soporta ALTER de constraints (gate smoke): la FK
+        # solo se crea en Postgres, que es el motor de produccion.
+        if bind.dialect.name != "sqlite":
+            op.create_foreign_key(
+                "fk_community_thesis_forked_from",
+                "community_thesis_publications",
+                "community_thesis_publications",
+                ["forked_from_publication_id"], ["id"], ondelete="SET NULL",
+            )
         op.create_index(
             "ix_community_thesis_forked_from",
             "community_thesis_publications", ["forked_from_publication_id"],
@@ -108,7 +112,9 @@ def downgrade() -> None:
     if "forked_from_publication_id" in columns:
         op.drop_index("ix_community_thesis_forked_from",
                       table_name="community_thesis_publications")
-        op.drop_constraint("fk_community_thesis_forked_from",
-                           "community_thesis_publications", type_="foreignkey")
+        if bind.dialect.name != "sqlite":
+            op.drop_constraint("fk_community_thesis_forked_from",
+                               "community_thesis_publications",
+                               type_="foreignkey")
         op.drop_column("community_thesis_publications",
                        "forked_from_publication_id")
