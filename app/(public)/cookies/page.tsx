@@ -1,19 +1,22 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata } from '@/lib/public/public-pages';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getT();
-    return {
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    // Texto pendiente de validación jurídica por el titular: no se indexa,
+    // pero la tarjeta social sí es la de esta página, no la de la portada.
+    return publicPageMetadata({
         title: t('landing.cookies.metaTitle'),
         description: t('landing.cookies.metaDescription'),
-        // Texto pendiente de validación jurídica por el titular: no se indexa.
-        robots: { index: false, follow: false },
-        alternates: { canonical: '/cookies' },
-    };
+        path: '/cookies',
+        locale,
+        indexable: false,
+    });
 }
 
 export default async function CookiesPage() {
