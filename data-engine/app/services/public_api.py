@@ -37,6 +37,7 @@ from app.models.entities import (
     ValuationOutput,
     WatchItem,
 )
+from app.schemas.public_v1 import PublicWatchlistResponse
 
 SCOPES = (
     "research:read",
@@ -590,7 +591,7 @@ _ERROR_SCHEMA = {
 }
 
 
-def _op(summary: str, scope: str | None, params: list | None = None) -> dict:
+def _op(summary: str, scope: str | None, params: list | None = None, *, success_schema: str | None = None) -> dict:
     op: dict = {
         "summary": summary,
         "responses": {
@@ -605,6 +606,10 @@ def _op(summary: str, scope: str | None, params: list | None = None) -> dict:
                     "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
         },
     }
+    if success_schema:
+        op["responses"]["200"]["content"] = {"application/json": {"schema": {
+            "$ref": f"#/components/schemas/{success_schema}",
+        }}}
     if scope:
         op["x-required-scope"] = scope
     if scope or summary.startswith("Clave actual"):
@@ -626,6 +631,8 @@ def openapi_document() -> dict:
         "description": "Usa raw para importar OpenAPI directamente; sin raw se conserva {data, meta}.",
     }])
     discovery["responses"]["200"]["description"] = "Documento OpenAPI 3.1 (format=raw) o envoltorio {data, meta}"
+    watchlist_response = PublicWatchlistResponse.model_json_schema(ref_template="#/components/schemas/{model}")
+    watchlist_schemas = watchlist_response.pop("$defs", {})
     return {
         "openapi": "3.1.0",
         "info": {
@@ -648,7 +655,7 @@ def openapi_document() -> dict:
                                    "También se acepta la cabecera X-API-Key.",
                 }
             },
-            "schemas": {"Error": _ERROR_SCHEMA},
+            "schemas": {"Error": _ERROR_SCHEMA, **watchlist_schemas, "PublicWatchlistResponse": watchlist_response},
         },
         "paths": {
             "/api/v1/openapi.json": {"get": discovery},
@@ -684,7 +691,7 @@ def openapi_document() -> dict:
                         "default": WATCHLIST_PAGE_LIMIT}},
                     {"name": "offset", "in": "query", "schema": {
                         "type": "integer", "minimum": 0, "default": 0}},
-                ])},
+                ], success_schema="PublicWatchlistResponse")},
             "/api/v1/screener/screens": {"get": _op(
                 "Screeners guardados del dueño de la clave", "screener:read")},
             "/api/v1/screener/screens/{screen_id}/matches": {"get": _op(
