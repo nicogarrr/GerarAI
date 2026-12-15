@@ -115,4 +115,25 @@ describe('estados del panel de mercados en directo', () => {
         expect(container.textContent).toContain('NYSE');
         expect(container.textContent).toContain('acción');
     });
+
+    it('sin fecha del proveedor: ni precio ni cambio se pintan como actuales', async () => {
+        const { container } = render(
+            <LiveMarketsPanel
+                initial={panel([
+                    quote('EURUSD=X', {
+                        nameKey: 'eurusdx', kind: 'divisa', unit: 'cruz', decimals: 4,
+                        price: 1.0754, change: 0.0021, changePercent: 0.2, timestamp: null,
+                    }),
+                ], 'divisa')}
+            />,
+        );
+        await act(async () => {
+            fireEvent.mouseDown(screen.getByRole('tab', { name: 'Divisas' }));
+            fireEvent.click(screen.getByRole('tab', { name: 'Divisas' }));
+        });
+        // El precio sin as-of ya se ocultaba; el +0,20 % suelto no.
+        expect(container.textContent).not.toContain('1,0754');
+        expect(container.textContent).not.toContain('0,20');
+        expect(container.textContent).toContain('Sin fecha del proveedor');
+    });
 });
