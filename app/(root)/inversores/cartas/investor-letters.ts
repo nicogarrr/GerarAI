@@ -1,4 +1,4 @@
-import { authorKey, titleYear, type LetterDoc } from "./letters";
+import { authorKey, dedupeLetters, titleYear, type LetterDoc } from "./letters";
 
 // Explicit identities only. No substring matching (Munger is not Buffett).
 const AUTHORS: Record<string, string[]> = {
@@ -39,7 +39,9 @@ export function investorLetters(
 ): LetterDoc[] {
   if (!isLetterInvestor(slug)) return [];
   const aliases = new Set(AUTHORS[slug].map(authorKey));
-  return documents
+  // Misma deduplicación que la lista de cartas: la ficha del inversor
+  // no puede contar dos veces la misma carta (auditoría 9fb0e4cc).
+  return dedupeLetters(documents)
     .filter(
       (doc) =>
         doc.document_type === "fund_letter" &&
