@@ -118,8 +118,8 @@ export interface Recommendation {
     plausible?: boolean | null;
   } | null;
   price: number | null;
-  /** Fecha de sesión del precio si la API la declara (hoy el motor la
-   *  guarda pero no la serializa: ausente = no declarada, nunca inventada). */
+  /** Fecha de sesión del precio si la API la declara (ausente/null = no
+   *  declarada, nunca inventada). */
   price_as_of?: string | null;
   /** Fecha de la tesis si la API la declara. */
   thesis_as_of?: string | null;
