@@ -279,7 +279,9 @@ _US_STATE_ABBR = (
 _PLACE_SUFFIX = (
     r"(?:city council|town council|school district|police(?: department)?|"
     r"fire department|mayor|town hall|city hall|high school|public library|"
-    r"ayuntamiento|alcalde|polic[ií]a local)"
+    r"ayuntamiento|alcalde|polic[ií]a local|area|residents?|students?|voters?|"
+    r"homeowners?|neighbou?rhood|community|schools?|downtown|"
+    r"vecinos|estudiantes|barrio|comunidad)"
 )
 
 
@@ -295,7 +297,14 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
         # Abreviatura solo en mayúsculas: «Brookfield, WI» sí; «…, in» no.
         out = re.sub(rf"\b{t}\s*,\s*(?-i:{_US_STATE_ABBR})\b", " ", out)
         out = re.sub(rf"\b{t}\s+(?:{_US_STATES})\b", " ", out, flags=re.IGNORECASE)
-        out = re.sub(rf"\b{t}\s+{_PLACE_SUFFIX}\b", " ", out, flags=re.IGNORECASE)
+        # Formas locales habituales que escapaban: «Brookfield, Wis.»,
+        # «Brookfield (Wisconsin)», «Brookfield, Waukesha County»,
+        # «downtown Brookfield», «Brookfield residents/students/area».
+        out = re.sub(rf"\b{t}\s*,\s*(?:Wis|Wisc)\.?\b", " ", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{t}\s*\(\s*(?:{_US_STATES})\s*\)", " ", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{t}\s*,\s*[A-Z][\w'-]+(?:\s+[A-Z][\w'-]+)?\s+County\b", " ", out)
+        out = re.sub(rf"\bdowntown\s+{t}\b", " ", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{t}(?:-area|\s+{_PLACE_SUFFIX})\b", " ", out, flags=re.IGNORECASE)
     return out
 
 
@@ -429,6 +438,22 @@ _STRONG_FINANCIAL_SIGNAL = re.compile(
     r"|\b(?:sube|baja|cae|repunta|desploma)\w*\s+(?:un\s+)?\d",
     re.IGNORECASE,
 )
+# En el resumen solo rescata una señal material ESPECÍFICA (hecho de la
+# empresa/macro). El boilerplate genérico del agregador («shares»,
+# «stock», «analyst», «quarter» en la coletilla) rescataba reseñas y
+# sucesos que citaban a la empresa: eso no es señal, es plantilla.
+_MATERIAL_SUMMARY_SIGNAL = re.compile(
+    r"\b(?:earnings|revenue|sales|profit|loss|guidance|dividend|buyback|"
+    r"units sold|subscribers?|market share|acquisition|merger|takeover|"
+    r"layoffs?|job cuts|lawsuit|antitrust|regulat\w*|investigat\w*|fine|"
+    r"recall|production|plant|factory|supply|shutdown|halt\w*|outage|"
+    r"breach|hack\w*|fed|federal reserve|inflation|interest rates?|"
+    r"resultados|ingresos|ventas|beneficio|p[eé]rdidas|dividendo|"
+    r"suscriptores|cuota de mercado|adquisici[oó]n|fusi[oó]n|despidos|"
+    r"demanda|multa|investigaci[oó]n|producci[oó]n|f[aá]brica|suministro|"
+    r"parada|ca[ií]da del servicio|brecha|regulaci[oó]n|inflaci[oó]n)\b",
+    re.IGNORECASE,
+)
 # La muerte de un directivo sí es material; la de un tercero asociado, no.
 _EXECUTIVE_SUBJECT = re.compile(
     r"\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|"
@@ -441,7 +466,8 @@ _NONFINANCIAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:review|rese[ñn]a|an[aá]lisis|gameplay|walkthrough|gu[ií]a de juego)\b[^.]{0,80}"
             r"\b(?:game|videojuego|videogame|xbox|playstation|nintendo|dlc|skin|trailer|tr[aá]iler|"
-            r"episode|episodio|season|temporada|movie|film|pel[ií]cula|series|serie)\b"
+            r"episode|episodio|season|temporada|movie|film|pel[ií]cula|series|serie|"
+            r"restaurant|restaurante|hotel|book|libro|album|[aá]lbum|concert|concierto)\b"
             r"|\b(?:game|videojuego|videogame|xbox|playstation|nintendo)\b[^.]{0,80}"
             r"\b(?:review|rese[ñn]a|gameplay|walkthrough|trailer|tr[aá]iler|dlc|skin)\b"
             r"|\b(?:best|mejores)\s+(?:\w+\s+){0,3}(?:games|videojuegos)\b",
@@ -453,7 +479,9 @@ _NONFINANCIAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|diet|dieta|"
             r"fashion|moda|celebrity|famos[oa]s?|wedding|boda|divorce|divorcio|"
-            r"career (?:advice|coach|tips)|consejos de carrera|work-life balance|"
+            r"career (?:advice|coach|tips|expert|change|pivot)|indispensable at work|"
+            r"r[eé]sum[eé]|consejos de carrera|work-life balance|red carpet|alfombra roja|"
+            r"dating|relationship advice|wellness tips|"
             r"conciliaci[oó]n|salary negotiation|job interview|entrevista de trabajo|"
             r"travel tips|consejos de viaje|gift guide|gu[ií]a de regalos)\b",
             re.IGNORECASE,
@@ -464,8 +492,10 @@ _NONFINANCIAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:dies|died|killed|dead|death|shooting|shot|murder\w*|crash\w*|accident|"
             r"fire|flood|earthquake|hurricane|tragedy|victims?|injured|hospitali[sz]ed|"
+            r"stabbing|robbery|burglary|kidnapping|overdose|suicide|drowning|missing person|"
             r"muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|incendio|"
-            r"inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|heridos?|hospitalizad\w*)\b",
+            r"inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|heridos?|hospitalizad\w*|"
+            r"apu[ñn]alamiento|atraco|robo|secuestro|sobredosis|suicidio|ahogamiento|desaparecid[oa])\b",
             re.IGNORECASE,
         ),
     ),
@@ -482,7 +512,13 @@ def nonfinancial_noise_reason(
     la reseña o el suceso a secas, no, aunque citen a la empresa.
     """
     text = f"{headline or ''} {summary or ''}".strip()
-    if not text or _STRONG_FINANCIAL_SIGNAL.search(text):
+    if not text:
+        return None
+    # Rescate: señal fuerte en el TITULAR, o hecho material específico en
+    # el resumen. El boilerplate genérico del resumen no rescata.
+    if _STRONG_FINANCIAL_SIGNAL.search(headline or ""):
+        return None
+    if summary and _MATERIAL_SUMMARY_SIGNAL.search(summary):
         return None
     for reason, pattern in _NONFINANCIAL_PATTERNS:
         if pattern.search(text):
@@ -492,33 +528,72 @@ def nonfinancial_noise_reason(
     return None
 
 
+LOW_QUALITY_SOURCE_MAX_MATERIALITY = 4.0
+SOCIAL_SOURCE_MAX_MATERIALITY = 2.0
+
+
+def _source_quality_cap(
+    source_tier: str | None, source_trust_score: float | None,
+) -> float | None:
+    """Techo por calidad de fuente (source_hierarchy_service).
+
+    Una fuente social/desconocida/bootstrap no puede pintar materialidad
+    alta/crítica (>=7) aunque el score heredado sea 9: sin procedencia
+    fiable no hay hecho material afirmable. Tier 1-5 no se capa; sin
+    tier ni trust conocidos no se inventa un cap (filas legacy).
+    """
+    tier = (source_tier or "").strip().lower()
+    if tier.startswith("tier_8") or tier == "tier_8_social":
+        return SOCIAL_SOURCE_MAX_MATERIALITY
+    if tier.startswith(("tier_6", "tier_7")) or tier == "tier_unknown":
+        return LOW_QUALITY_SOURCE_MAX_MATERIALITY
+    if source_trust_score is not None:
+        try:
+            trust = float(source_trust_score)
+        except (TypeError, ValueError):
+            return None
+        if trust < 0.3:
+            return SOCIAL_SOURCE_MAX_MATERIALITY
+        if trust < 0.5:
+            return LOW_QUALITY_SOURCE_MAX_MATERIALITY
+    return None
+
+
 def effective_materiality(
     score: float | None, *, headline: str | None, summary: str | None = None,
-    source: str | None = None,
+    source: str | None = None, source_tier: str | None = None,
+    source_trust_score: float | None = None,
 ) -> float | None:
-    """Materialidad servida: clickbait/ruido cap 2; genérica de mercado, <crítico."""
+    """Materialidad servida: clickbait/ruido cap 2; genérica de mercado,
+    <crítico; fuente de baja calidad, nunca alta/crítica."""
     if score is None:
         return None
+    result = float(score)
     if is_promotional_noise(headline=headline, text=summary or "", source=source):
-        return min(float(score), float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
-    if nonfinancial_noise_reason(headline=headline, summary=summary):
-        return min(float(score), float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
-    if is_generic_market_headline(headline):
-        return min(float(score), GENERIC_MARKET_MAX_MATERIALITY)
-    return float(score)
+        result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
+    elif nonfinancial_noise_reason(headline=headline, summary=summary):
+        result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
+    elif is_generic_market_headline(headline):
+        result = min(result, GENERIC_MARKET_MAX_MATERIALITY)
+    cap = _source_quality_cap(source_tier, source_trust_score)
+    if cap is not None:
+        result = min(result, cap)
+    return result
 
 
 def news_display_rank_key(
     materiality: float | None, when, event_id: int = 0,
 ) -> tuple:
-    """Orden de Noticias/«Para ti»/ficha: temporal estricto (hora, id).
+    """Orden de Noticias/«Para ti»/ficha: hora + materialidad coherentes.
 
-    Auditoría 2026-12-15: no ordenaba por hora —un crítico de ayer
-    encabezaba sobre lo de hoy y dentro del día mandaba el score—.
-    La materialidad se etiqueta en la fila, no reordena el feed: quien
-    abre Noticias espera lo último primero y poder fiarse de la hora.
-    ``materiality`` se conserva en la firma por los llamadores.
+    Auditoría 2026-12-15: un crítico de ayer encabezaba sobre lo de hoy
+    y dentro del día mandaba el score. Ahora manda la hora en cubos de
+    una hora —lo de ayer nunca supera a lo de hoy por score— y DENTRO
+    de la misma hora ordena la materialidad efectiva (ya capeada por
+    ruido/fuente) antes que el minuto exacto: a igualdad de cubo y
+    materialidad, lo más reciente primero y el id desempata.
     """
-    del materiality
     stamp = when.timestamp() if when is not None else 0.0
-    return (stamp, event_id)
+    hour_bucket = int(stamp // 3600)
+    score = float(materiality) if materiality is not None else 0.0
+    return (hour_bucket, score, stamp, event_id)
