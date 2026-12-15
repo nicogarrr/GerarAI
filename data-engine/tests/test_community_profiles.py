@@ -1,0 +1,252 @@
+"""Perfil inversor opt-in: cartera pública, seguir y copiar sin órdenes."""
+import importlib.util
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.api.routes.community_profiles import router
+from app.api.routes.shared_lists import router as lists_router
+from app.core import auth, database
+from app.models import Company, Portfolio, Position, Tenant, ThesisVersion
+from app.services import privacy_service as privacy
+from tests.auth_helpers import auth_settings, bound_headers
+
+SECRET = "community-profiles-test-secret"  # noqa: S105 - secreto de test, no real
+
+
+@pytest.fixture
+def sessions(monkeypatch):
+    eng = sa.create_engine("sqlite://", poolclass=StaticPool,
+                           connect_args={"check_same_thread": False})
+    with eng.connect() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+    database.Base.metadata.create_all(eng)
+    factory = sessionmaker(bind=eng, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(database, "SessionLocal", factory)
+    monkeypatch.setattr(privacy, "SessionLocal", factory)
+    monkeypatch.setattr(privacy, "engine", eng)
+    monkeypatch.setattr(auth, "get_settings",
+                        lambda: auth_settings(strict=True, secret=SECRET))
+    with factory() as db:
+        nvda = Company(ticker="NVDA", name="NVIDIA", exchange="NASDAQ",
+                       company_type="operating", valuation_model="standard_dcf")
+        msft = Company(ticker="MSFT", name="Microsoft", exchange="NASDAQ",
+                       company_type="operating", valuation_model="standard_dcf")
+        db.add_all([nvda, msft])
+        db.commit()
+    yield factory
+    eng.dispose()
+
+
+@pytest.fixture
+def api(sessions):
+    app = FastAPI()
+    app.include_router(router, prefix="/api/community")
+    app.include_router(lists_router, prefix="/api/community")
+    with TestClient(app) as client:
+        def request(path, data=None, actor="account-a", *, alias="luz_3",
+                    method=None):
+            method = method or ("GET" if data is None else "POST")
+            body = json.dumps(data).encode() if data is not None else b""
+            headers = bound_headers(SECRET, actor, actor, method=method,
+                                    path=path, body=body)
+            if alias:
+                headers["X-CavaAI-Username"] = alias
+                headers["X-CavaAI-Username-Signature"] = auth.sign_username_identity(
+                    SECRET, tenant_id=actor, user_id=actor,
+                    timestamp=headers["X-CavaAI-Timestamp"],
+                    nonce=headers["X-CavaAI-Nonce"], username=alias)
+            if data is not None:
+                headers["Content-Type"] = "application/json"
+            return client.request(method, path, headers=headers, content=body)
+        yield request
+
+
+def _seed(api, sessions):
+    """Cartera y tesis de account-a (luz_3); MSFT solo borrador."""
+    api("/api/community/profile/me")
+    with sessions() as db:
+        tenant = db.scalar(sa.select(Tenant).where(Tenant.external_id == "account-a"))
+        nvda = db.scalar(sa.select(Company).where(Company.ticker == "NVDA"))
+        msft = db.scalar(sa.select(Company).where(Company.ticker == "MSFT"))
+        portfolio = Portfolio(tenant_id=tenant.id, name="Main")
+        db.add(portfolio)
+        db.flush()
+        db.add_all([
+            Position(tenant_id=tenant.id, portfolio_id=portfolio.id,
+                     company_id=nvda.id, quantity=Decimal("10"),
+                     market_value_base=Decimal("7500")),
+            Position(tenant_id=tenant.id, portfolio_id=portfolio.id,
+                     company_id=msft.id, quantity=Decimal("5"),
+                     market_value_base=Decimal("2500")),
+            ThesisVersion(tenant_id=tenant.id, company_id=nvda.id, version=3,
+                          status="published", thesis_markdown="t",
+                          executive_summary="s", rating="buy"),
+            ThesisVersion(tenant_id=tenant.id, company_id=msft.id, version=1,
+                          status="draft", thesis_markdown="t",
+                          executive_summary="s"),
+        ])
+        db.commit()
+        return tenant.id
+
+
+def _opt_in(api, *, profile=True, portfolio=True):
+    return api("/api/community/profile/me",
+               {"bio": "Calidad a largo plazo", "profile_public": profile,
+                "portfolio_public": portfolio}, method="PUT")
+
+
+def test_private_by_default_no_profile_no_portfolio(api, sessions):
+    _seed(api, sessions)
+    settings = api("/api/community/profile/me").json()
+    assert settings == {"username": "luz_3", "bio": "", "profile_public": False,
+                        "portfolio_public": False, "exists": False}
+    # Sin opt-in: ni perfil, ni descubrimiento, ni copia. Mismo 404 que no existe.
+    assert api("/api/community/profiles/luz_3", actor="account-b",
+               alias="norte").status_code == 404
+    assert api("/api/community/profiles/no_existe", actor="account-b",
+               alias="norte").status_code == 404
+    assert api("/api/community/profiles", actor="account-b",
+               alias="norte").json() == {"profiles": []}
+    assert api("/api/community/profiles/luz_3/copy-portfolio", {},
+               actor="account-b", alias="norte").status_code == 404
+    assert api("/api/community/profiles/luz_3/follow", {},
+               actor="account-b", alias="norte").status_code == 404
+
+
+def test_opt_in_profile_links_thesis_and_live_weights_only(api, sessions):
+    _seed(api, sessions)
+    # Cartera abierta pero perfil cerrado: sigue sin verse nada.
+    assert _opt_in(api, profile=False, portfolio=True).status_code == 200
+    assert api("/api/community/profiles/luz_3", actor="account-b",
+               alias="norte").status_code == 404
+    assert _opt_in(api).status_code == 200
+    profile = api("/api/community/profiles/luz_3", actor="account-b", alias="norte")
+    assert profile.status_code == 200, profile.text
+    payload = profile.json()
+    assert payload["username"] == "luz_3" and payload["mine"] is False
+    assert payload["portfolio"]["items"] == [
+        {"symbol": "NVDA", "company": "NVIDIA", "weight_pct": 75.0},
+        {"symbol": "MSFT", "company": "Microsoft", "weight_pct": 25.0},
+    ]
+    assert "7500" not in profile.text and "quantity" not in profile.text
+    # Solo tesis publicadas: el borrador de MSFT no sale.
+    assert [(t["ticker"], t["version"]) for t in payload["theses"]] == [("NVDA", 3)]
+    discover = api("/api/community/profiles", actor="account-b", alias="norte")
+    assert [p["username"] for p in discover.json()["profiles"]] == ["luz_3"]
+    assert discover.json()["profiles"][0]["portfolio_public"] is True
+
+
+def test_profile_without_portfolio_opt_in_hides_weights(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api, profile=True, portfolio=False)
+    payload = api("/api/community/profiles/luz_3", actor="account-b",
+                  alias="norte").json()
+    assert payload["portfolio"] is None and payload["portfolio_public"] is False
+    assert api("/api/community/profiles/luz_3/copy-portfolio", {},
+               actor="account-b", alias="norte").status_code == 404
+
+
+def test_follow_unfollow_and_following_list(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    assert api("/api/community/profiles/luz_3/follow", {}).status_code == 422
+    followed = api("/api/community/profiles/luz_3/follow", {},
+                   actor="account-b", alias="norte")
+    assert followed.json() == {"followed": True, "author": "luz_3"}
+    again = api("/api/community/profiles/luz_3/follow", {},
+                actor="account-b", alias="norte")
+    assert again.json()["followed"] is True  # idempotente
+    payload = api("/api/community/profiles/luz_3", actor="account-b",
+                  alias="norte").json()
+    assert payload["following"] is True and payload["followers"] == 1
+    following = api("/api/community/profiles/following", actor="account-b",
+                    alias="norte").json()
+    assert [p["username"] for p in following["profiles"]] == ["luz_3"]
+    unfollowed = api("/api/community/profiles/luz_3/follow", actor="account-b",
+                     alias="norte", method="DELETE")
+    assert unfollowed.json() == {"followed": False}
+    assert api("/api/community/profiles/following", actor="account-b",
+               alias="norte").json() == {"profiles": []}
+    # Dejar de seguir lo inexistente: mismo 200, sin oráculo.
+    assert api("/api/community/profiles/no_existe/follow", actor="account-b",
+               alias="norte", method="DELETE").status_code == 200
+
+
+def test_copy_portfolio_watchlist_weights_no_orders(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    copied = api("/api/community/profiles/luz_3/copy-portfolio", {},
+                 actor="account-b", alias="norte")
+    assert copied.status_code == 200, copied.text
+    payload = copied.json()
+    assert payload["added"] == 2 and payload["already"] == 0
+    assert payload["orders_placed"] is False
+    assert [i["weight_pct"] for i in payload["items"]] == [75.0, 25.0]
+    again = api("/api/community/profiles/luz_3/copy-portfolio", {},
+                actor="account-b", alias="norte").json()
+    assert again["added"] == 0 and again["already"] == 2
+    # Copiar no crea posiciones en la cartera de quien copia.
+    with sessions() as db:
+        tenant_b = db.scalar(sa.select(Tenant).where(Tenant.external_id == "account-b"))
+        count = db.scalar(sa.select(sa.func.count(Position.id)).where(
+            Position.tenant_id == tenant_b.id))
+        assert count == 0
+
+
+def test_closing_profile_hides_everything_immediately(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    api("/api/community/profiles/luz_3/follow", {}, actor="account-b", alias="norte")
+    _opt_in(api, profile=False, portfolio=False)
+    assert api("/api/community/profiles/luz_3", actor="account-b",
+               alias="norte").status_code == 404
+    assert api("/api/community/profiles/following", actor="account-b",
+               alias="norte").json() == {"profiles": []}
+    assert api("/api/community/profiles/luz_3/copy-portfolio", {},
+               actor="account-b", alias="norte").status_code == 404
+
+
+def test_settings_require_username_and_export_includes_profile(api, sessions):
+    _seed(api, sessions)
+    assert api("/api/community/profile/me", {"profile_public": True},
+               alias=None, method="PUT").status_code == 403
+    _opt_in(api)
+    with sessions() as db:
+        tenant = db.scalar(sa.select(Tenant).where(Tenant.external_id == "account-a"))
+        db.info["tenant_id"] = tenant.id
+        data = privacy.PrivacyService().export_account(db)
+    assert data["community_profiles"][0]["username"] == "luz_3"
+    assert data["community_profiles"][0]["portfolio_public"] is True
+
+
+def test_migration_0191_additive_and_non_destructive():
+    path = (Path(__file__).resolve().parents[1] / "alembic" / "versions"
+            / "0191_perfil_inversor.py")
+    spec = importlib.util.spec_from_file_location("mig0191", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    eng = sa.create_engine("sqlite://", poolclass=StaticPool,
+                           connect_args={"check_same_thread": False})
+    with eng.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE tenants (id INTEGER PRIMARY KEY)")
+        ctx = MigrationContext.configure(conn)
+        with Operations.context(ctx):
+            module.upgrade()
+            module.upgrade()  # idempotente sobre BD ya creada por init_db
+            assert "community_profiles" in sa.inspect(conn).get_table_names()
+            columns = {c["name"]: c for c in
+                       sa.inspect(conn).get_columns("community_profiles")}
+            assert {"profile_public", "portfolio_public"} <= set(columns)
+            module.downgrade()
+            assert "community_profiles" not in sa.inspect(conn).get_table_names()
+    eng.dispose()

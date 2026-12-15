@@ -4,6 +4,7 @@ import { Bell, BellOff, Compass, MessageCircle, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
 import { CommunityTheses } from '@/components/research/CommunityTheses';
+import { InvestorDiscoverPanel, investorProfileHref } from '@/components/research/InvestorProfilePanel';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
@@ -608,7 +609,13 @@ export default async function CommunityHubPage() {
                 {hub.data.leaders.map((leader) => (
                   <li key={leader.author}
                     className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-gray-800 px-4 py-3">
-                    <span className="text-sm font-semibold text-teal-300">@{leader.author}
+                    <span className="text-sm font-semibold text-teal-300">
+                      <Link
+                        href={investorProfileHref(leader.author)} prefetch={false}
+                        className="inline-flex min-h-11 items-center hover:text-teal-200"
+                      >
+                        @{leader.author}
+                      </Link>
                       {leader.mine && (
                         <span className="ml-2 font-normal text-gray-400">
                           {t('research.community.you')}
@@ -658,6 +665,8 @@ export default async function CommunityHubPage() {
         ) : <p className="mt-3 text-sm text-gray-500">{t('knowledge.communityThesesEmpty')}</p>}
         <Link className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
       </section>
+
+      <InvestorDiscoverPanel />
 
       <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
 

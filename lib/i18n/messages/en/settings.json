@@ -423,8 +423,8 @@
   "privacyDefaults": {
     "title": "Private by default",
     "description": "Your profile, portfolio and Community activity start private. Nothing is shared until you publish it.",
-    "profile": "Profile: private. Your username only appears if you post in Community.",
-    "portfolio": "Portfolio: private. There is no public portfolio and it is never shared by default.",
+    "profile": "Profile: private by default. It only opens if you enable your investor profile; then other members see your published theses and community lists.",
+    "portfolio": "Portfolio: private by default. It is only visible if you open the public portfolio in your profile, and only with symbols and weights, never amounts.",
     "community": "Community: you only publish if you choose a username and post; shared lists start as a revocable link, outside the shared library."
   },
   "apiKeys": {

@@ -41,6 +41,7 @@ from app.models import (
     CommunityThesisAdoption,
     CommunityThesisCorrection,
     CommunityThesisEntitlement,
+    CommunityProfile,
     CommunityThesisPublication,
     CriptoPaperTrade,
     CustomMetricDefinition,
@@ -294,6 +295,8 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # P6: listas compartibles/carteras modelo (sin token_hash: sensible) y
     # objetivos financieros declarados por el titular.
     ("shared_lists", SharedList),
+    # Perfil inversor opt-in: viaja con el titular; sin secretos.
+    ("community_profiles", CommunityProfile),
     ("financial_goals", FinancialGoal),
     # Comunidad de tesis (0189): publicaciones, adopciones y derechos del
     # titular; las correcciones citan fragmentos de su tesis, asi que

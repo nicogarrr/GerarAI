@@ -19,3 +19,13 @@ describe('privado por defecto', () => {
         expect(panel).toContain("useState<'link' | 'community'>('link')");
     });
 });
+
+describe('perfil inversor opt-in', () => {
+    it('los interruptores del panel nacen apagados', () => {
+        const panel = readFileSync(
+            join(process.cwd(), 'components/research/InvestorProfilePanel.tsx'), 'utf8');
+        expect(panel).toContain('useState(false)');
+        expect(panel).not.toContain('profile_public: true');
+        expect(panel).not.toContain('portfolio_public: true');
+    });
+});
