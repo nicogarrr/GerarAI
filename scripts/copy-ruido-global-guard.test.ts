@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
+import ts from 'typescript';
 
 const ROOT = process.cwd();
 
@@ -33,20 +34,45 @@ function tsxFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const PATTERNS: Array<{ name: string; re: RegExp; fix: string }> = [
+function hasRawCountInterpolation(text: string): boolean {
+  // El mismo campo puede ser un número en una estructura interna y estar
+  // formateado al llegar al usuario. Solo cuenta el valor que recibe t()/ti().
+  if (!/\b(?:calls|tokens|rpd)\s*:/.test(text)) return false;
+  const source = ts.createSourceFile('guard.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let found = false;
+  function visit(node: ts.Node): void {
+    if (found) return;
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && /^(?:t|ti)$/.test(node.expression.text)) {
+      const values = node.arguments[1];
+      if (values && ts.isObjectLiteralExpression(values)) {
+        found = values.properties.some((property) =>
+          ts.isPropertyAssignment(property)
+          && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))
+          && /^(?:calls|tokens|rpd)$/.test(property.name.text)
+          && /^(?:leg\.|Math\.max\s*\()/.test(property.initializer.getText(source)),
+        );
+      }
+    }
+    if (!found) ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return found;
+}
+
+const PATTERNS: Array<{ name: string; matches: (text: string) => boolean; fix: string }> = [
   {
     name: 'porcentaje pegado a mano',
-    re: /\{[A-Za-z]*[Pp]ercent\}%|\$\{value\}%/,
+    matches: (text) => /\{[A-Za-z]*[Pp]ercent\}%|\$\{value\}%/.test(text),
     fix: 'usa formatPercent/formatNumber con el locale (es: «90 %», en: «90%»)',
   },
   {
     name: 'conteo crudo sin separador de miles',
-    re: /\b(?:calls|tokens|rpd):\s*(?:leg\.|Math\.max)/,
+    matches: hasRawCountInterpolation,
     fix: 'pasa el conteo por formatNumber(..., locale) antes de interpolarlo',
   },
   {
     name: 'etiqueta humanizada desde código interno',
-    re: /\.replace\(\/_\/g,\s*' '\)/,
+    matches: (text) => /\.replace\(\/_\/g,\s*' '\)/.test(text),
     fix: 'mapea el código a una clave i18n; desconocido = etiqueta genérica traducida',
   },
 ];
@@ -58,22 +84,24 @@ describe('ruido global de copy/formato', () => {
       "t('x', { calls: leg.today.calls, tokens: leg.today.tokens })",
       "const label = code.replace(/_/g, ' ');",
     ].join('\n');
-    for (const { re } of PATTERNS) assert.match(bad, re);
+    for (const { name, matches } of PATTERNS) assert.ok(matches(bad), name);
     const good = [
       '<span>{formatPercent(weeklyPercent, { fromRatio: false, digits: 0 }, undefined, locale)}</span>',
       '<div style={{ width: `${Math.min(100, weeklyPercent)}%` }} />',
+      "const aggregate = { calls: leg.today.calls, tokens: leg.today.tokens };",
       "t('x', { calls: formatNumber(leg.today.calls, { maximumFractionDigits: 0 }, undefined, locale) })",
       "const label = t('labels.eventTypes.unknown');",
     ].join('\n');
-    for (const { re } of PATTERNS) assert.doesNotMatch(good, re);
+    for (const { name, matches } of PATTERNS) assert.ok(!matches(good), name);
+    assert.ok(hasRawCountInterpolation("ti('x', { rpd: Math.max(...limits) })"));
   });
 
   it('ningún .tsx de app/components reintroduce el patrón', () => {
     const offenders: string[] = [];
     for (const file of ['app', 'components'].flatMap((dir) => tsxFiles(join(ROOT, dir)))) {
       const text = readFileSync(file, 'utf8');
-      for (const { name, re, fix } of PATTERNS) {
-        if (re.test(text)) offenders.push(`${relative(ROOT, file)}: ${name} — ${fix}`);
+      for (const { name, matches, fix } of PATTERNS) {
+        if (matches(text)) offenders.push(`${relative(ROOT, file)}: ${name} — ${fix}`);
       }
     }
     assert.deepEqual(offenders, [], offenders.join('\n'));
