@@ -317,3 +317,66 @@ def test_canonical_payments_keep_measured_amounts(db: Session):
     assert payment["amount_native"] == 10.0
     assert payment["amount_base"] == 10.0
     assert "ambiguous" not in payment
+
+
+def test_cash_action_with_surrounding_spaces_is_still_cash():
+    """« dividend » histórico: sin strip, el fiscal lo veía por substring
+    pero is_cash_action decía que no era caja y la fila ambigua entraba
+    en agregados sin marca de revisión."""
+    from types import SimpleNamespace
+
+    assert is_cash_action(" dividend ")
+    assert is_cash_action("WITHHOLDING")
+    row = SimpleNamespace(action=" dividend ", quantity=Decimal("100"), price=Decimal("0.25"))
+    assert is_cash_action(row.action)
+
+
+def test_non_finite_cash_amount_is_ambiguous_not_a_figure():
+    """Un importe NaN/inf histórico no puede envenenar los totales ni salir
+    como cifra: la fila queda ambigua (revisión) y _money devuelve None."""
+    from types import SimpleNamespace
+
+    from app.services.tax_report_service import _money, cash_quantity_is_canonical
+
+    for bad in (Decimal("NaN"), Decimal("Infinity"), "basura"):
+        row = SimpleNamespace(quantity=Decimal("1"), price=bad)
+        assert not cash_amount(row).is_finite()
+        assert cash_quantity_is_canonical(row) is False
+    assert _money(Decimal("NaN")) is None
+    ok = SimpleNamespace(quantity=Decimal("0"), price=Decimal("25"))
+    assert cash_quantity_is_canonical(ok) is True
+    assert cash_amount(ok) == Decimal("25")
+
+
+def test_fifo_currency_case_is_not_mixed_but_pence_are():
+    """Lote «usd» + venta «USD» es la misma divisa (antes: mixed_currency
+    y resultado N/D); lote GBp + venta GBP sigue siendo mezcla de unidades."""
+    from types import SimpleNamespace
+
+    from app.services.tax_report_service import replay_tax_fifo
+
+    def tx(action, qty, price, currency, day):
+        return SimpleNamespace(
+            action=action, quantity=Decimal(qty), price=Decimal(price),
+            fees=Decimal("0"), currency=currency, trade_date=day,
+            raw_payload={}, id=1,
+        )
+
+    rate = lambda currency, as_of: Decimal("0.9")  # noqa: E731
+    start, end = date(2026, 1, 1), date(2026, 12, 31)
+    _, sales = replay_tax_fifo(
+        [tx(" buy ", "10", "100", "usd", date(2026, 1, 5)),
+         tx("sell", "10", "120", "USD", date(2026, 6, 5))],
+        rate, start, end,
+    )
+    assert len(sales) == 1
+    assert sales[0]["mixed_currency"] is False
+    assert sales[0]["gain_base_raw"] == Decimal("180.0")
+
+    _, sales = replay_tax_fifo(
+        [tx("buy", "10", "10000", "GBp", date(2026, 1, 5)),
+         tx("sell", "10", "120", "GBP", date(2026, 6, 5))],
+        rate, start, end,
+    )
+    assert sales[0]["mixed_currency"] is True
+    assert sales[0]["gain_base_raw"] is None
