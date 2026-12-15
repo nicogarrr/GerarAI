@@ -1,12 +1,14 @@
 """Ramas de error de routes/alerts.py: 404 por id/ticker y 400 de transicion."""
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.api.routes import alerts as route
-from app.models.entities import Base, ResearchAlert
+from app.models.entities import Base, Company, ResearchAlert
 from app.schemas.api import ResearchAlertAction, ResearchAlertChannels
 
 
@@ -56,6 +58,73 @@ def test_snooze_without_future_date_is_400_and_leaves_status(db):
     assert exc.value.status_code == 400 and "future" in exc.value.detail
     db.refresh(alert)
     assert alert.status == "open"
+
+
+def test_dismiss_closes_every_copy_of_the_same_fact(db):
+    """Descartar el representante no deja copias que resuciten el aviso.
+
+    La bandeja pliega las copias del mismo hecho en un representante;
+    la acción solo cerraba esa fila y la siguiente copia abierta volvía
+    a enseñar el mismo aviso tras «Alerta descartada» (2026-12-15).
+    """
+    companies = []
+    for ticker in ("ASTS", "ASTS.MC"):
+        company = Company(ticker=ticker, name="AST SpaceMobile", exchange="NASDAQ",
+                          currency="USD", company_type="holding",
+                          valuation_model="unassigned")
+        db.add(company)
+        companies.append(company)
+    db.flush()
+    now = datetime.now(UTC)
+    headline = "AST SpaceMobile stock sees fair value cut as analysts weigh delays"
+
+    def news(key, *, company, alert_type="news_material_update", status="open",
+             metadata=None):
+        alert = ResearchAlert(
+            company_id=company.id, alert_type=alert_type, severity="high",
+            title=headline, message="m", fingerprint=f"fp-{key}",
+            channels=["in_app"], status=status, last_triggered_at=now,
+            metadata_=metadata or {},
+        )
+        db.add(alert)
+        return alert
+
+    representative = news("rep", company=companies[0], metadata={
+        "news_event_id": 7, "headline": headline,
+        "source_url": "https://example.com/rep",
+    })
+    # Misma noticia enlazada, otra URL y otro titular de agregador.
+    by_event = news("evento", company=companies[0], alert_type="tracked_news",
+                    metadata={"news_event_id": 7,
+                              "headline": "Analysts cut AST SpaceMobile fair value on delays",
+                              "source_url": "https://example.com/evento"})
+    # Sin enlace al evento: solo casa transitivamente por titular-día
+    # con la copia anterior, y vive en la fila Company con sufijo.
+    by_headline = news("titular", company=companies[1], alert_type="news",
+                       status="acknowledged", metadata={
+                           "headline": "Analysts cut AST SpaceMobile fair value on delays",
+                           "source_url": "https://example.com/titular"})
+    other_fact = news("otro", company=companies[0], metadata={
+        "news_event_id": 8, "headline": "AST SpaceMobile wins a new satellite contract",
+        "source_url": "https://example.com/otro"})
+    # Revisión direccional sobre el mismo titular: decisión distinta,
+    # no una copia; descartar el hecho no la cierra.
+    directional = news("direccional", company=companies[0],
+                       alert_type="news_potential_invalidation", metadata={
+                           "headline": headline,
+                           "source_url": "https://example.com/direccional"})
+    db.commit()
+
+    route.action_alert(representative.id, ResearchAlertAction(action="resolve"), db=db)
+
+    for alert in (representative, by_event, by_headline):
+        db.refresh(alert)
+        assert alert.status == "resolved"
+        assert alert.resolved_at is not None
+    db.refresh(other_fact)
+    db.refresh(directional)
+    assert other_fact.status == "open"
+    assert directional.status == "open"
 
 
 def test_channels_are_deduplicated_keeping_order(db):

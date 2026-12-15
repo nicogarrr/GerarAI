@@ -435,6 +435,31 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument();
     });
 
+    it('descartar no bloquea los demás botones mientras la bandeja se relee', async () => {
+        // 2026-12-15: tras «Alerta descartada» toda la lista quedaba en
+        // gris hasta que la relectura del historial entero respondía.
+        state.page = metadata(2);
+        api.getRecentTriggeredAlerts.mockResolvedValue([
+            triggeredItem,
+            { ...triggeredItem, id: 101, ticker: 'REST', title: 'REST supera 10' },
+        ]);
+        // La relectura tras descartar no llega nunca en este test.
+        api.fetchAlertInbox.mockReturnValue(new Promise(() => {}));
+        render(<AlertsManager />);
+
+        const dismissButtons = await screen.findAllByRole('button', { name: 'Descartar' });
+        expect(dismissButtons).toHaveLength(2);
+        fireEvent.click(dismissButtons[0]);
+
+        await waitFor(() => expect(api.actOnTriggeredAlert).toHaveBeenCalledWith(99, 'resolve'));
+        // La descartada sale ya de la bandeja, sin esperar a la relectura.
+        await waitFor(() => expect(screen.queryByRole('heading', { name: /AAPL/ })).toBeNull());
+        const remaining = screen.getByRole('button', { name: 'Descartar' });
+        expect(remaining).toBeEnabled();
+        fireEvent.click(remaining);
+        await waitFor(() => expect(api.actOnTriggeredAlert).toHaveBeenCalledWith(101, 'resolve'));
+    });
+
     it('abre el modal de análisis y muestra secciones, citas y datos faltantes', async () => {
         render(<AlertsManager />);
 
