@@ -38,10 +38,10 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
     filters: t('research.institutionalActivity.filters'),
   };
   const na = t('research.institutionalActivity.na');
-  const fmt = (v: number | null) => v === null ? na : new Intl.NumberFormat(intl, { maximumFractionDigits: 0 }).format(v);
+  const fmt = (v: number | null) => v === null ? na : new Intl.NumberFormat(intl, { maximumFractionDigits: 0, useGrouping: 'always' }).format(v);
   const formatters = createFormatters(locale);
   const money = (v: number | null) => v === null ? na : formatters.formatMarketCapUsd(v);
-  const day = (v: string | null | undefined) => v ? formatters.formatMarketDate(v) : na;
+  const day = (v: string | null | undefined) => v ? formatters.formatDateNumeric(v) : na;
   const href = (filter: ActivityFilter, page: number) => {
     const [path, search = ''] = baseHref.split('?');
     const query = new URLSearchParams(search.split('#')[0]);
@@ -69,9 +69,9 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
             </tr>)}</tbody>
           </table>
         </div> : <p role="status" className="text-sm text-gray-400">{t('research.institutionalActivity.empty')}</p>}
-        <nav aria-label={t('research.institutionalActivity.pages', { page: data.page, pages: Math.max(data.pages ?? 0, 1), total: data.total ?? 0 })} className="flex flex-wrap items-center gap-4 text-sm">
+        <nav aria-label={t('research.institutionalActivity.pages', { page: data.page, pages: Math.max(data.pages ?? 0, 1), total: formatters.formatNumber(data.total ?? 0, { maximumFractionDigits: 0 }) })} className="flex flex-wrap items-center gap-4 text-sm">
           {data.page > 1 ? <a className="text-teal-300" href={href(data.filter, data.page - 1)}>{t('research.institutionalActivity.prevPage')}</a> : null}
-          <span>{t('research.institutionalActivity.pages', { page: data.page, pages: Math.max(data.pages ?? 0, 1), total: data.total ?? 0 })}</span>
+          <span>{t('research.institutionalActivity.pages', { page: data.page, pages: Math.max(data.pages ?? 0, 1), total: formatters.formatNumber(data.total ?? 0, { maximumFractionDigits: 0 }) })}</span>
           {data.page < (data.pages ?? 0) ? <a className="text-teal-300" href={href(data.filter, data.page + 1)}>{t('research.institutionalActivity.nextPage')}</a> : null}
         </nav>
         <p className="text-xs text-gray-400">{t('research.institutionalActivity.basis')}</p>
