@@ -59,7 +59,7 @@ export function clearPrivateViewsOnSignOut(): void {
     invalidate();
 }
 
-export type PrivateView = 'alerts' | 'knowledge' | 'plan';
+export type PrivateView = 'alerts' | 'knowledge' | 'plan' | 'recommendations';
 export type PrivateViewScope = ReturnType<typeof createPrivateViewScope>;
 
 /** Created once by each authenticated shell. A revoked scope never reopens. */
