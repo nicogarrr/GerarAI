@@ -2025,11 +2025,32 @@ class ChatSynthesisService:
         """
         trace = baseline.llm_trace or {}
         out: dict = {}
-        if trace.get("retrieval_degraded"):
-            out["retrieval_degraded"] = list(trace["retrieval_degraded"])
-        if trace.get("retrieval_notes"):
-            out["retrieval_notes"] = list(trace["retrieval_notes"])
+        for key in ("retrieval_degraded", "retrieval_notes", "retrieval_abstained"):
+            if trace.get(key):
+                out[key] = list(trace[key])
+        if trace.get("retrieval_dropped_unverified"):
+            out["retrieval_dropped_unverified"] = trace["retrieval_dropped_unverified"]
         return out
+
+    @staticmethod
+    def retrieval_risk(degraded: list[str]) -> ChatRisk:
+        from app.core.i18n import current_language
+
+        en = current_language() == "en"
+        if all(leg.endswith("_abstained") for leg in degraded):
+            detail = (
+                "No library passages met the relevance and verification criteria."
+                if en
+                else "Ningún fragmento de la biblioteca cumplió los criterios de relevancia y verificación."
+            )
+        else:
+            suffix = f" ({', '.join(sorted(set(degraded)))})"
+            detail = (
+                f"Partial search: the document search could not be completed{suffix}. Relevant sources may be missing."
+                if en
+                else f"Búsqueda parcial: no se pudo completar la consulta de documentos{suffix}. Pueden faltar fuentes relevantes."
+            )
+        return ChatRisk(kind="retrieval_degraded", detail=detail)
 
     @staticmethod
     def _derived_risks(
@@ -2047,31 +2068,7 @@ class ChatSynthesisService:
         en = current_language() == "en"
         risks: list[ChatRisk] = []
         if degraded:
-            # Abstencion verificada (A21) no es una pata caida: corrio y
-            # ningun pasaje supero el corte; decir «no corrio» seria falso.
-            abstained_only = all(leg.endswith("_abstained") for leg in degraded)
-            if abstained_only:
-                detail = (
-                    "Verified library search abstained: no passage cleared "
-                    "the relevance cutoff, so this answer rests on "
-                    "unverified backup sources only."
-                    if en
-                    else "La busqueda verificada de la biblioteca se abstuvo: "
-                    "ningun pasaje supero el corte de relevancia, asi que la "
-                    "respuesta se apoya solo en fuentes de respaldo sin "
-                    "verificar por hash."
-                )
-            else:
-                detail = (
-                    "Partial search: part of the library index did not run "
-                    f"({', '.join(sorted(set(degraded)))}); the answer rests "
-                    "on the remaining sources only."
-                    if en
-                    else "Busqueda parcial: parte del indice de la biblioteca "
-                    f"no corrio ({', '.join(sorted(set(degraded)))}); la "
-                    "respuesta se apoya solo en las fuentes restantes."
-                )
-            risks.append(ChatRisk(kind="retrieval_degraded", detail=detail))
+            risks.append(ChatSynthesisService.retrieval_risk(degraded))
         if insufficient:
             risks.append(ChatRisk(
                 kind="insufficient_data",

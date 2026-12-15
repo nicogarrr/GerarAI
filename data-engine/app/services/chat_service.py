@@ -1594,37 +1594,14 @@ _INSIDER_SYNC_TIMEOUT_S = 22
 
 def _attach_retrieval_diagnostics(response: ChatResponse, diagnostics: dict) -> None:
     """Declara la busqueda parcial en trace + riesgo tipado (A20)."""
-    degraded = list(diagnostics.get("degraded") or [])
-    notes = list(diagnostics.get("notes") or [])
-    if not (degraded or notes or diagnostics.get("abstained")):
-        return
-    response.llm_trace = {
-        **(response.llm_trace or {}),
-        "retrieval_degraded": degraded,
-        "retrieval_notes": notes,
-        **(
-            {"retrieval_abstained": list(diagnostics["abstained"])}
-            if diagnostics.get("abstained")
-            else {}
-        ),
-    }
+    for key in ("degraded", "notes", "abstained"):
+        if diagnostics.get(key):
+            response.llm_trace[f"retrieval_{key}"] = list(dict.fromkeys(diagnostics[key]))
+    if diagnostics.get("dropped_unverified"):
+        response.llm_trace["retrieval_dropped_unverified"] = diagnostics["dropped_unverified"]
+    degraded = diagnostics.get("degraded")
     if degraded and not any(risk.kind == "retrieval_degraded" for risk in response.risks):
-        from app.schemas.api import ChatRisk
-
-        # Abstencion verificada (A21): corrio y se abstuvo, no «no corrio».
-        detail = (
-            "La busqueda verificada de la biblioteca se abstuvo: ningun "
-            "pasaje supero el corte de relevancia, asi que la respuesta se "
-            "apoya solo en fuentes de respaldo sin verificar por hash."
-            if all(leg.endswith("_abstained") for leg in degraded)
-            else "Busqueda parcial: parte del indice de la biblioteca no "
-            f"estuvo disponible ({', '.join(sorted(set(degraded)))}); la respuesta "
-            "se apoya solo en las fuentes restantes."
-        )
-        response.risks = [
-            *response.risks,
-            ChatRisk(kind="retrieval_degraded", detail=detail),
-        ]
+        response.risks = [*response.risks, ChatSynthesisService.retrieval_risk(degraded)]
 
 
 class ChatService:
@@ -1914,6 +1891,8 @@ class ChatService:
         question: str,
         company: Company | None,
         limit: int = 4,
+        *,
+        diagnostics: dict | None = None,
     ) -> list[dict]:
         # Kill-switch operativo del camino legacy: apagado salvo flag. La pata
         # v2 del RAG de conocimiento va por la frontera unificada y se rige
@@ -1928,6 +1907,7 @@ class ChatService:
                 ticker=company.ticker if company else None,
                 limit=limit,
                 tenant_id=db.info.get("tenant_id"),
+                raise_on_error=True,
             )
             tenant_id = db.info.get("tenant_id")
             if type(tenant_id) is not int or tenant_id <= 0:
@@ -1972,7 +1952,12 @@ class ChatService:
                     "url": document.source_url, "chunk_index": chunk.chunk_index,
                 })
             return rows
-        except Exception:
+        except Exception as exc:
+            if diagnostics is not None:
+                diagnostics.setdefault("degraded", []).append("company_documents")
+                diagnostics.setdefault("notes", []).append(
+                    f"company_documents no disponible ({type(exc).__name__})"
+                )
             return []
 
     # Contexto propio del usuario sobre la empresa (PR chat-posicion-1, Nico
@@ -5049,7 +5034,7 @@ class ChatService:
             claims = self._claims(db, company)
             news = self._recent_news(db, company)
             db_chunks = self._document_chunks(db, company, question)
-            rag_chunks = self._rag_chunks(db, question, company)
+            rag_chunks = self._rag_chunks(db, question, company, diagnostics=retrieval_diagnostics)
             # Notas, informes y tesis propias que el usuario subio con este
             # ticker: antes el chat de empresa no las leia nunca.
             seen_library = {item["id"] for item in library_context}

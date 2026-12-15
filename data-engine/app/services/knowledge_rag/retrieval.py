@@ -154,21 +154,13 @@ def search_knowledge(
         except Exception as exc:  # noqa: BLE001 - degradar a sparse-only
             leg_errors.append(exc)
             leg_notes.append(f"dense_unavailable:{type(exc).__name__}")
-            logger.warning(
-                "knowledge dense leg unavailable (%s: %s); sparse-only",
-                type(exc).__name__,
-                exc,
-            )
+            logger.warning("knowledge dense leg unavailable (%s)", type(exc).__name__)
         try:
             sparse_hits = store.search_sparse(embedder.sparse_query(q), flt, candidates)
         except Exception as exc:  # noqa: BLE001 - degradar a dense-only
             leg_errors.append(exc)
             leg_notes.append(f"sparse_unavailable:{type(exc).__name__}")
-            logger.warning(
-                "knowledge sparse leg unavailable (%s: %s); dense-only",
-                type(exc).__name__,
-                exc,
-            )
+            logger.warning("knowledge sparse leg unavailable (%s)", type(exc).__name__)
         if len(leg_errors) == 2:
             raise leg_errors[0]
         payloads.update({str(h.id): dict(h.payload or {}) for h in [*dense_hits, *sparse_hits]})
