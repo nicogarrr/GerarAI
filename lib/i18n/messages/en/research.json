@@ -2807,11 +2807,12 @@
     "draftPlain": "In plain terms: thesis v{version} is an unpublished draft. You can read it for guidance, but there is no publishable fair value yet and it will not publish itself. Next step: review it and approve it only if the valuation passes the gate; otherwise it will need regenerating when the Brain is available again."
   },
   "leanSeal": {
-    "title": "Arithmetic and logic verified, assumptions in plain sight",
+    "title": "Lean 4 · Scenario arithmetic",
     "hash": "Lean proof · SHA-256",
     "verifiedAt": "Verified on {date}",
     "proofLink": "View the proof (.lean)",
-    "note": "The seal covers that scenarios, probabilities and invalidation add up; not that the assumptions will come true."
+    "note": "Checks weights, order and expected value within half a cent. It does not verify quotes, assumptions or whether an invalidation was triggered.",
+    "legacyNote": "Historical proof with weights rounded to the nearest thousandth and amounts to cents. It does not verify quotes, assumptions or whether an invalidation was triggered."
   },
   "rivalAssumptions": {
     "title": "Experts' rival assumptions",
