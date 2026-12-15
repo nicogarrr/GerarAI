@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Scale, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import {
@@ -26,6 +26,27 @@ export default function CompareTray() {
     const t = useT();
     const pathname = usePathname();
     const [stocks, setStocks] = useState<SavedStock[]>([]);
+    const trayRef = useRef<HTMLDivElement>(null);
+    const visible = stocks.length > 0 && pathname !== '/comparador';
+
+    useLayoutEffect(() => {
+        const tray = trayRef.current;
+        if (!visible || !tray) return;
+        const rootStyle = document.documentElement.style;
+        const syncHeight = () => {
+            rootStyle.setProperty('--compare-tray-h', `${Math.ceil(tray.getBoundingClientRect().height)}px`);
+        };
+        syncHeight();
+        // Las pastillas pueden pasar a otra fila con el ancho o la letra.
+        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncHeight);
+        observer?.observe(tray, { box: 'border-box' });
+        if (!observer) window.addEventListener('resize', syncHeight);
+        return () => {
+            observer?.disconnect();
+            if (!observer) window.removeEventListener('resize', syncHeight);
+            rootStyle.removeProperty('--compare-tray-h');
+        };
+    }, [visible, stocks.length]);
 
     useEffect(() => {
         const sync = () => setStocks(loadCompareStocks());
@@ -42,11 +63,12 @@ export default function CompareTray() {
         };
     }, []);
 
-    if (stocks.length === 0 || pathname === "/comparador") return null;
+    if (!visible) return null;
 
     const symbols = stocks.map((stock) => stock.symbol).join(", ");
     return (
         <div
+            ref={trayRef}
             data-compare-tray
             role="region"
             aria-label={t("ui.compare.trayLabel", { symbols })}
