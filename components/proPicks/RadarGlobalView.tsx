@@ -5,7 +5,7 @@ import { AlertTriangle, ExternalLink, Loader2, Radar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { InfoTip } from '@/components/ui/info-tip';
-import { useFormat, useLocale, useT } from '@/lib/i18n/client';
+import { useFormat, useT } from '@/lib/i18n/client';
 import { getRadarCandidates, type RadarCandidate, type RadarResult } from '@/lib/actions/propicks-radar.actions';
 
 const REGION_PRESETS = [
@@ -30,8 +30,7 @@ function YieldValue({ candidate }: { candidate: RadarCandidate }) {
 
 export default function RadarGlobalView() {
     const t = useT();
-    const locale = useLocale();
-    const { formatNumber } = useFormat();
+    const { formatNumber, formatUserDateTime } = useFormat();
     const [preset, setPreset] = useState('global');
     const [result, setResult] = useState<RadarResult | null>(null);
     const [loading, setLoading] = useState(false);
@@ -121,7 +120,7 @@ export default function RadarGlobalView() {
             {result && (
                 <>
                     <p className="text-xs text-gray-500">
-                        {t('propicks.radar.generated', { date: new Date(result.generado_en).toLocaleString(locale === 'en' ? 'en-US' : 'es-ES'), regions: result.regiones.join(', ') || 'global' })}
+                        {t('propicks.radar.generated', { date: formatUserDateTime(result.generado_en), regions: result.regiones.join(', ') || 'global' })}
                     </p>
                     {result.candidatos.length === 0 ? (
                         <div className="space-y-1">
