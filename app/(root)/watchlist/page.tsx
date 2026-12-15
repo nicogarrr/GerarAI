@@ -6,7 +6,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import type { TrackedAnalysisStatus as AnalysisStatus } from '@/lib/tracked-analysis-status';
-import { changeDirection, changeToneClass, formatPriceChange } from '@/lib/format';
+import { changeDirection, changeToneClass, formatPriceChange, todayLocal } from '@/lib/format';
 import type { Metadata } from 'next';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -1028,7 +1028,10 @@ export default async function WatchlistPage({
                                                             high52w: range.high,
                                                             has52wHistory: has52WeekRangeHistory(monitor),
                                                             nextEarningsDate: monitor?.next_earnings_date,
-                                                            todayIso: new Date().toISOString().slice(0, 10),
+                                                            // «Hoy» del usuario (Europe/Madrid), como /calendar/resultados y la
+                                                            // tira de Inicio: con el día UTC la etiqueta iba un día por
+                                                            // detrás entre las 00:00 y la 01:00 (CET).
+                                                            todayIso: todayLocal(),
                                                         });
                                                         const rangePrice = (value: number) => monitored.currency ? formatPrice(value, monitored.currency) : formatNumber(value);
                                                         return <>{valueRankNote(monitored)}
@@ -1082,7 +1085,7 @@ export default async function WatchlistPage({
                                                 const provenance = stock.price === null || stock.priceKind !== 'live' ? null
                                                     : formatPriceProvenance({ source: stock.priceSource, timestamp: stock.priceTimestamp }, locale === 'en' ? 'en' : 'es');
                                                 const sessionDay = stock.priceAsOf?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
-                                                const sessionAgeDays = sessionDay ? Math.round((Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`) - Date.parse(`${sessionDay}T00:00:00Z`)) / 86_400_000) : null;
+                                                const sessionAgeDays = sessionDay ? Math.round((Date.parse(`${todayLocal()}T00:00:00Z`) - Date.parse(`${sessionDay}T00:00:00Z`)) / 86_400_000) : null;
                                                 const stale = stock.priceKind === 'close' && sessionAgeDays !== null && sessionAgeDays >= 4;
                                                 const parts = [
                                                     stock.priceKind === 'close' && stock.price !== null ? (stock.priceAsOf ? t('watchlist.page.closeOn', { date: formatMarketDate(stock.priceAsOf) }) : t('watchlist.page.closeUndated')) : null,
