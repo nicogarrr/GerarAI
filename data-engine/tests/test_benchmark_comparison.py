@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models.entities import Base, Company, MarketPrice
+from app.models.entities import FXRate, Base, Company, MarketPrice
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 
 
@@ -56,6 +56,21 @@ def _flat_prices(db: Session, company: Company, days: int, daily: float) -> None
     db.commit()
 
 
+def _fx_usd_eur(db: Session, *, start: date, days: int, rate: str = "0.85") -> None:
+    """Tipo EUR por USD (quote USD x rate = EUR), renovado cada 7 días."""
+    for offset in range(0, days + 7, 7):
+        db.add(
+            FXRate(
+                base_currency="EUR",
+                quote_currency="USD",
+                rate=Decimal(rate),
+                rate_date=start + timedelta(days=offset),
+                source="test",
+            )
+        )
+    db.commit()
+
+
 def test_missing_benchmark_is_honest(db):
     result = PortfolioIntelligenceService()._benchmark_comparison(
         db, {date(2026, 1, 1): 0.01}, date(2025, 1, 1)
@@ -78,6 +93,7 @@ def test_alpha_and_information_ratio_math(db):
     days = 61  # solape >= 60 sesiones (MIN_ANNUALIZATION_SESSIONS) para anualizar
     start = date(2026, 1, 1)
     _flat_prices(db, company, days + 1, 0.001)  # benchmark: +0.1%/day
+    _fx_usd_eur(db, start=start, days=days + 1)  # base EUR: SPY USD convertido
     # Portfolio: same dates, +0.2%/day => positive alpha.
     portfolio_returns = {start + timedelta(days=i): 0.002 for i in range(days)}
     result = PortfolioIntelligenceService()._benchmark_comparison(
@@ -88,6 +104,9 @@ def test_alpha_and_information_ratio_math(db):
     assert result["observations"] == days - 1
     assert result["benchmark_annualized"] == pytest.approx(1.001**252 - 1, rel=1e-6)
     assert result["portfolio_annualized"] == pytest.approx(1.002**252 - 1, rel=1e-6)
+    assert result["currency_converted"] is True
+    assert result["base_currency"] == "EUR"
+    assert result["native_currencies"] == ["USD"]
     assert result["alpha_annualized"] > 0
     # Constant active return => zero tracking error => information ratio null, not crash.
     assert result["tracking_error"] == pytest.approx(0.0, abs=1e-6)
@@ -103,9 +122,68 @@ def test_live_spy_series_is_used_without_master_row(db, monkeypatch):
     live = [SimpleNamespace(date=start + timedelta(days=i), adj_close=Decimal(str(100 * 1.001 ** i)))
             for i in range(61)]
     monkeypatch.setattr(svc, "_live_benchmark_prices", lambda cutoff: live)
+    _fx_usd_eur(db, start=start, days=61)
     portfolio = {start + timedelta(days=i): 0.002 for i in range(1, 61)}
     result = PortfolioIntelligenceService()._benchmark_comparison(db, portfolio, date(2025, 1, 1))
     assert result["status"] == "calculated"
     assert result["observations"] == 60
     assert result["alpha_annualized"] is not None
     assert db.scalar(__import__("sqlalchemy").select(Company).where(Company.ticker == "SPY")) is None
+
+
+def test_alpha_is_null_without_fx_to_convert_benchmark(db):
+    """Sin FX USD->EUR no hay alfa comparable: anualizados sí, alfa no."""
+    company = _spy(db)
+    days = 61
+    start = date(2026, 1, 1)
+    _flat_prices(db, company, days + 1, 0.001)
+    portfolio_returns = {start + timedelta(days=i): 0.002 for i in range(days)}
+    result = PortfolioIntelligenceService()._benchmark_comparison(
+        db, portfolio_returns, date(2025, 1, 1)
+    )
+    assert result["status"] == "calculated"
+    assert result["currency_converted"] is False
+    assert result["missing_fx_currencies"] == ["USD"]
+    assert result["benchmark_annualized"] is not None
+    assert result["alpha_annualized"] is None
+    assert result["tracking_error"] is None
+    assert result["information_ratio"] is None
+
+
+def test_benchmark_return_includes_fx_movement(db):
+    """SPY plano en USD + dólar que se aprecia: en EUR la referencia sube."""
+    company = _spy(db)
+    days = 61
+    start = date(2026, 1, 1)
+    _flat_prices(db, company, days + 1, 0.0)
+    # EUR por USD de 0,80 a 0,88 (+10 %) a mitad de la ventana.
+    _fx_usd_eur(db, start=start, days=30, rate="0.80")
+    db.add(
+        FXRate(
+            base_currency="EUR",
+            quote_currency="USD",
+            rate=Decimal("0.88"),
+            rate_date=start + timedelta(days=31),
+            source="test",
+        )
+    )
+    for offset in range(38, days + 7, 7):
+        db.add(
+            FXRate(
+                base_currency="EUR",
+                quote_currency="USD",
+                rate=Decimal("0.88"),
+                rate_date=start + timedelta(days=offset),
+                source="test",
+            )
+        )
+    db.commit()
+    portfolio_returns = {start + timedelta(days=i): 0.0 for i in range(days)}
+    result = PortfolioIntelligenceService()._benchmark_comparison(
+        db, portfolio_returns, date(2025, 1, 1)
+    )
+    assert result["currency_converted"] is True
+    # El retorno total en EUR recoge el +10 % de divisa (anualizado > 0),
+    # no el 0 % nativo en USD.
+    assert result["benchmark_twr"] == pytest.approx(0.10, rel=1e-6)
+    assert result["alpha_annualized"] < 0
