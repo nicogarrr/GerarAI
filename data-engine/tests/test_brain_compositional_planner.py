@@ -492,3 +492,32 @@ def test_company_signals_shorts_count_toward_has_any(db, monkeypatch, shorts_sta
 
     assert result.data["shorts"]["status"] == shorts_status
     assert result.data["status"] == expected
+
+
+@pytest.mark.parametrize("scope", ["any", "public", "private"])
+def test_planner_forwards_rag_corpus_and_cites_passage(db, monkeypatch, scope):
+    from app.services import brain_compositional_planner as planner
+    from app.services.unified_retrieval import RetrievedPassage, UnifiedResult
+
+    captured = {}
+    excerpt = "El margen de seguridad exige valorar el negocio con prudencia."
+
+    def fake_unified(question, **kwargs):
+        captured.update(kwargs)
+        return UnifiedResult(passages=[RetrievedPassage(
+            origin="knowledge_rag_v2", verified=True, verification="citation_hash",
+            text=excerpt, title="Carta sintética", label="kr:cbr15", page_number=2,
+        )])
+
+    monkeypatch.setattr(planner, "retrieve_unified", fake_unified)
+    registry = build_compositional_registry(db, expected_tenant_id="1", expected_user_id="u1")
+    ctx = ReadContext.from_user(tenant_id="1", user_id="u1")
+    call = ToolCall(id="cbr15", name="search_knowledge_rag", arguments={"query": "margen de seguridad", "corpus": scope})
+    result = asyncio.run(registry.execute(ctx, call))
+    assert captured["corpus_scope"] == scope
+    answer, sections, sources, _ = planner._format_tool_synthesis_es(
+        mode="consejo_gestores", question="margen de seguridad", results=[(call, result.data)],
+    )
+    assert excerpt in answer
+    assert sections[1].citations == ["knowledge_chunk:kr:cbr15"]
+    assert any(s["type"] == "knowledge_chunk" and s["id"] == "kr:cbr15" and s["page_number"] == 2 for s in sources)
