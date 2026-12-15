@@ -45,13 +45,18 @@ export class LastGoodStore<T> {
     }
 
     get(key: string, now: number = Date.now()): T | null {
+        return this.getEntry(key, now)?.value ?? null;
+    }
+
+    /** Último bueno CON su fecha: servirlo sin fechar lo hacía pasar por vigente. */
+    getEntry(key: string, now: number = Date.now()): { value: T; at: number } | null {
         const entry = this.entries.get(key);
         if (!entry) return null;
         if (now - entry.at > this.ttlMs) {
             this.entries.delete(key);
             return null;
         }
-        return entry.value;
+        return entry;
     }
 
     delete(key: string): void {
