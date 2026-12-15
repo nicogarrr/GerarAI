@@ -84,4 +84,19 @@ describe('«Nuestro acierto»', () => {
     expect(screen.queryByTestId('thesis-track-record-shared')).toBeNull();
     expect(second.container.textContent).not.toContain('Muestra compartida');
   });
+
+  it('extremos r63: mejor horizonte incoherente no se corona y error imposible es pendiente', () => {
+    const incoherent = {
+      ...ready,
+      horizons: {
+        '6M': { samples: 10, hits: 1, hit_rate: 0.9, median_abs_error: 0.2, median_signed_error: 0.15, touched_rate: 0.4 },
+        '12M': { samples: 4, hits: 3, hit_rate: 0.75, median_abs_error: 0.1, median_signed_error: -2, touched_rate: 0.5 },
+      },
+      best_horizon: '6M' as const,
+    };
+    render(<LocaleProvider locale="es"><ThesisTrackRecordCard data={incoherent} /></LocaleProvider>);
+    expect(screen.getByTestId('thesis-track-record-6M').textContent).not.toMatch(/90\s?%/);
+    expect(screen.getByTestId('thesis-track-record-12M').textContent).not.toMatch(/-200\s?%/);
+    expect(screen.getByTestId('thesis-track-record-best').textContent).toMatch(/Faltan muestras para elegir horizonte/);
+  });
 });
