@@ -55,6 +55,8 @@ describe('researchValuabilityReason: motivo exacto del índice', () => {
             expect(researchValuabilityReason({ ...good, valuation_summary: { status } })).toBe('valuation_not_publishable');
         }
         expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'partial' } })).toBe('valuable');
+        // Estado real del snapshot backend: final = publicable persistida.
+        expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'final' } })).toBe('valuable');
     });
 
     it('no cambia la semántica existente de researchValuability (ficha)', () => {
