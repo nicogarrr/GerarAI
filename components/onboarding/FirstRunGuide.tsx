@@ -58,7 +58,7 @@ export default function FirstRunGuide() {
                 {FIRST_RUN_ROUTE.map((step, index) => (
                     <li
                         key={step.key}
-                        className="flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-surface-2 p-3"
+                        className="grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 rounded-lg border border-gray-700/40 bg-surface-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
                     >
                         <span
                             aria-hidden="true"
@@ -66,7 +66,7 @@ export default function FirstRunGuide() {
                         >
                             {index + 1}
                         </span>
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0">
                             <p className="text-base font-medium leading-7 text-gray-100">
                                 {t(`home.firstRun.steps.${step.key}.title`)}
                             </p>
@@ -76,7 +76,7 @@ export default function FirstRunGuide() {
                         </div>
                         <Link
                             href={step.href}
-                            className="inline-flex min-h-[44px] shrink-0 items-center text-base font-medium text-teal-300 hover:text-teal-200"
+                            className="col-start-2 inline-flex min-h-11 min-w-11 items-center justify-self-start text-base font-medium text-teal-300 hover:text-teal-200 sm:col-start-auto"
                         >
                             {t(`home.firstRun.steps.${step.key}.cta`)}
                         </Link>
