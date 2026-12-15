@@ -5,6 +5,6 @@ lote que haya que publicar en otro hosting.
 
 El frontend de producción se construye en la VM Oracle con
 `docker-compose.frontend.yml` y lo sirve Caddy en
-`https://gerarai.duckdns.org`. Procedimiento:
+`https://gerarai.es`. Procedimiento:
 [frontend-oracle.md](frontend-oracle.md). El backend:
 [deployment.md](deployment.md).
