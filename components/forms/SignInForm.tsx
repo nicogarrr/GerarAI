@@ -191,7 +191,6 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
             <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                 <InputField
                     name="email"
-                    autoFocus
                     label={t('auth.signIn.emailLabel')}
                     placeholder={t('auth.signIn.emailPlaceholder')}
                     register={register}
