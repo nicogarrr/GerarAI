@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createFormatters, type Formatters } from '@/lib/format';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import { InfoTip } from '@/components/ui/info-tip';
+import { formatResearchMetric } from '@/lib/research/metric-value';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 /** Fallback español sin RequestScope (tests y render directo): el acceso es de main (lib/i18n/t). */
@@ -233,7 +234,12 @@ export function MoatClassificationPanel({ moat, ti = esT, locale = DEFAULT_LOCAL
 export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { moat: import('@/lib/actions/research.actions').ResearchMoat | null; ti?: TiFn; locale?: Locale }) {
   if (!moat?.score_version || !moat.aggregate) return null;
   const { aggregate } = moat;
-  const reasonByType = new Map((moat.unevaluated_moats ?? []).map((item) => [item.type, item.status_label || item.status]));
+  // Motivo de no puntuada: etiqueta conocida o genérico, nunca el token
+  // crudo del backend (status/status_label) en pantalla.
+  const reasonByType = new Map((moat.unevaluated_moats ?? []).map((item) => [item.type,
+    item.status === 'insufficient_evidence' || item.status === 'no_evidence'
+      ? ti('research.moat.method.reasonNoEvidence')
+      : ti('research.moat.method.notEvaluableShort')]));
   // Sin categorías evaluadas no se escribe «0 de N» como si fuera un
   // resultado (auditoría 6, hallazgo 16): es ausencia de dato y se dice así.
   const evaluatedCount = moat.categories_evaluated ?? aggregate.evaluated_categories.length;
@@ -252,7 +258,7 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
         <span className="font-semibold text-gray-100">{ti('research.moat.method.aggregate')}: </span>
         {aggregate.strength === null
           ? <span className="font-medium text-gray-300">{ti('research.moat.method.notEvaluableShort')}</span>
-          : <span className="text-gray-100">{aggregate.strength}/100</span>}
+          : <span className="text-gray-100">{ti('research.moat.method.strength', { value: aggregate.strength })}</span>}
       </p>
       <p className="mt-1 text-sm leading-6 text-gray-400">
         {evaluatedCount > 0 ? <>
@@ -262,10 +268,10 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
         </> : null}
       </p>
       {moat.inferred_context?.revenue ? <div className="mt-3 border-t border-gray-800 pt-3">
-        <p className="text-sm font-medium text-gray-200">{ti('research.moat.method.inferredTitle')} <span className="text-xs uppercase text-gray-500">INFERIDO</span></p>
+        <p className="text-sm font-medium text-gray-200">{ti('research.moat.method.inferredTitle')} <span className="text-xs uppercase text-gray-500">{ti('research.moat.method.inferredTag')}</span></p>
         <p className="mt-1 text-xs leading-5 text-gray-500">{ti('research.moat.method.inferredNote')}</p>
         <ul className="mt-2 space-y-1 text-sm text-gray-300">
-          <li>{ti('research.moat.method.revenue', { year: moat.inferred_context.revenue.fiscal_year })}: {new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { notation: 'compact', maximumFractionDigits: 1 }).format(moat.inferred_context.revenue.value)} {moat.inferred_context.revenue.unit}</li>
+          <li>{ti('research.moat.method.revenue', { year: moat.inferred_context.revenue.fiscal_year })}: {formatResearchMetric(moat.inferred_context.revenue.value, moat.inferred_context.revenue.unit, locale)}</li>
           {moat.inferred_context.operating_margin !== null ? <li>{ti('research.moat.method.operatingMargin')}: {new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'percent', maximumFractionDigits: 1 }).format(moat.inferred_context.operating_margin)}</li> : null}
           {moat.inferred_context.roe !== null ? <li>{ti('research.moat.method.roe')}: {new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'percent', maximumFractionDigits: 1 }).format(moat.inferred_context.roe)}</li> : null}
           <li className="text-gray-400">{ti('research.moat.method.tamLowerBound')}</li>
@@ -293,14 +299,14 @@ export function MoatChecklistPanel({ moat, ti = esT }: { moat: import('@/lib/act
     <h2 className="text-lg font-semibold text-gray-100">{ti('research.moat.checklist.title')}</h2>
     {moat.qualitative_checklist.map(item => <div className="min-w-0 rounded-lg border border-gray-800 p-3" key={item.id}>
       <h3 className="text-sm font-medium text-gray-200">{item.question}</h3>
-      {!item.excerpts.length ? <p className="mt-2 text-xs text-gray-500">{ti('research.moat.checklist.noEvidence')}</p> : <>
-        <p className="mt-1 text-xs text-gray-500">{ti('research.moat.checklist.related')}</p>
+      {!item.excerpts.length ? <p className="mt-2 text-xs text-gray-500">{ti('research.moat.checklist.noEvidence')}</p> : <details>
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-xs text-gray-400">{ti('research.moat.checklist.relatedCount', { count: item.excerpts.length })}</summary>
         {item.excerpts.map((excerpt, index) => <blockquote className="mt-3 border-l border-gray-700 pl-3 text-sm text-gray-300" key={index}>
           <p className="break-words">{excerpt.quote}</p>
           <a className="mt-1 block break-words text-xs text-teal-300 underline" href={excerpt.source_url} target="_blank" rel="noopener noreferrer">{excerpt.source_title}</a>
           <span className="text-xs text-gray-500">{ti(excerpt.relation === 'contradicts' ? 'research.moat.checklist.against' : excerpt.relation === 'supports' ? 'research.moat.checklist.for' : 'research.moat.checklist.unclassified')}</span>
         </blockquote>)}
-      </>}
+      </details>}
     </div>)}
   </section>;
 }
