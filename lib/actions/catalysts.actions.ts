@@ -42,7 +42,7 @@ export type CatalystCalendar = {
     stale_days?: string[];
 };
 
-/** GET /api/calendar/catalysts — catalizadores de posiciones y watchlist (14 días por defecto). */
+/** GET /api/calendar/catalysts — catalizadores de posiciones y watchlist (30 días por defecto). */
 export async function getCatalystCalendar(options?: { desde?: string; hasta?: string }): Promise<CatalystCalendar> {
     await requireAuthenticatedUser();
     const isoDay = /^\d{4}-\d{2}-\d{2}$/;
