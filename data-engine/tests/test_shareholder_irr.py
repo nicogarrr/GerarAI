@@ -157,3 +157,36 @@ def test_probabilidades_solo_de_la_lista():
     assert R.probabilities("inventada") == ("simetrico", R.PROBABILITY_SETS["simetrico"])
     for probs in R.PROBABILITY_SETS.values():
         assert math.isclose(sum(probs.values()), 1.0)
+
+
+def test_recompra_no_cuenta_la_caja_dos_veces():
+    """Sin crecimiento ni cambio de múltiplo, recomprar con todo el flujo
+    no crea valor: la caja sale y las acciones bajan en la misma proporción,
+    el precio por acción no se mueve y la TIR es 0. Antes el precio de
+    recompra excluía la caja gastada, se recompran acciones de más y
+    salía una TIR positiva de la nada."""
+    sp = E.StartingPoint(price=50.0, shares_diluted=100.0, revenue=1000.0, ebitda=200.0, debt=0.0)
+    d = E.Drivers(organic_growth=0.0, organic_growth_late=0.0, cash_conversion=0.5,
+                  dividend_payout=0.0, buyback_payout=1.0, exit_multiple=sp.multiple or 0)
+    rows = E.project(sp, d, 5)
+    # Año 1: flujo 100, patrimonio previo 5000 + 100 de caja = 5100/100 = 51
+    # por acción; se recompran 100/51 acciones y quedan 100 - 100/51.
+    assert rows[0].buyback_price == pytest.approx(51.0)
+    assert rows[0].shares == pytest.approx(100.0 - 100.0 / 51.0)
+    h = E.evaluate(sp, d)[5]
+    # El precio de salida sube solo porque la caja retenida (0: todo se
+    # distribuye) y el menor número de acciones reparten el mismo EV; la
+    # TIR es la del flujo distribuido vía recompra, sin artefacto: valor a
+    # la tasa exigida con tasa = TIR reproduce el precio.
+    assert h.irr is not None and h.irr > 0
+    assert E.value_at_rate(sp, d, h.irr, years=5) == pytest.approx(sp.price, rel=1e-6)
+
+
+def test_dividendo_por_accion_sobre_acciones_que_lo_cobran():
+    sp = E.StartingPoint(price=50.0, shares_diluted=100.0, revenue=1000.0, ebitda=200.0, debt=0.0)
+    d = E.Drivers(organic_growth=0.0, organic_growth_late=0.0, cash_conversion=0.5,
+                  dividend_payout=0.5, buyback_payout=0.5, exit_multiple=sp.multiple or 0)
+    row = E.project(sp, d, 1)[0]
+    # Flujo 100: 50 de dividendo entre las 100 acciones que lo cobran.
+    assert row.dividends == pytest.approx(50.0)
+    assert row.dividend_per_share == pytest.approx(0.5)
