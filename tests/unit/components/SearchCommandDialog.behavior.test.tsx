@@ -228,6 +228,22 @@ describe('buscador: búsqueda con debounce', () => {
         expect(m.search).toHaveBeenCalledTimes(1);
     });
 
+    it('limpiar con un toque vacía la consulta, vuelve a populares y devuelve el foco al campo', async () => {
+        mount({ initialStocks: [stock('AAPL')] });
+        type('MSFT');
+        const clear = screen.getByRole('button', { name: 'Limpiar búsqueda' });
+        expect(clear.className).toContain('size-11');
+        fireEvent.click(clear);
+        expect(input()).toHaveValue('');
+        expect(input()).toHaveFocus();
+        expect(screen.queryByRole('button', { name: 'Limpiar búsqueda' })).not.toBeInTheDocument();
+        expect(screen.getByText('AAPL Corp')).toBeInTheDocument();
+    });
+    it('estrella y comparador son objetivos táctiles de 44px', () => {
+        mount({ initialStocks: [stock('AAPL')] });
+        expect(screen.getByRole('button', { name: /favorito/i }).className).toContain('h-11 w-11');
+        expect(screen.getByRole('button', { name: /comparador/i }).className).toContain('h-11 w-11');
+    });
     it('cerrar el diálogo resetea el texto y vuelve a las populares', async () => {
         m.search.mockResolvedValue({ status: 'ok', stocks: [stock('ONE')] });
         const view = mount({ initialStocks: [stock('AAPL')] });
