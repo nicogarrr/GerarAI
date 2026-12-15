@@ -23,6 +23,16 @@ const ACTIONS: Record<string, string> = {
   concesion: "Concesión",
   ejercicio: "Ejercicio",
   retencion: "Retención",
+  conversion: "Conversión de derivado",
+  disposicion_emisor: "Disposición al emisor",
+  expiracion: "Expiración de derivado",
+  discrecional: "Transacción discrecional",
+  swap: "Swap de equity",
+  adquisicion_menor: "Adquisición menor",
+  opa: "Disposición por OPA",
+  declaracion_anticipada: "Declaración anticipada voluntaria",
+  herencia: "Herencia",
+  fideicomiso_voto: "Fideicomiso de voto",
 };
 
 const ACTIONS_EN: Record<string, string> = {
@@ -39,6 +49,16 @@ const ACTIONS_EN: Record<string, string> = {
   concesion: "Grant",
   ejercicio: "Exercise",
   retencion: "Tax withholding",
+  conversion: "Derivative conversion",
+  disposicion_emisor: "Disposition to the issuer",
+  expiracion: "Derivative expiration",
+  discrecional: "Discretionary transaction",
+  swap: "Equity swap",
+  adquisicion_menor: "Small acquisition",
+  opa: "Tender offer disposition",
+  declaracion_anticipada: "Voluntary early report",
+  herencia: "Inheritance",
+  fideicomiso_voto: "Voting trust",
 };
 
 export function Datum({
