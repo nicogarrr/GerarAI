@@ -36,7 +36,8 @@ test('cartas: Howard Marks no sale dos veces y la suma de autores es el total', 
 
 test('cartas: la cabecera anuncia el total y el autor elegido lleva su cuenta', () => {
     const page = read('app/(root)/inversores/cartas/page.tsx');
-    assert.match(page, /countTotal', \{ count: totalLetters \}/);
+    // Forma vigente: la cuenta pasa por el formateador count().
+    assert.match(page, /countTotal', \{ count: count\(totalLetters\) \}/);
     assert.match(page, /authorName\(selected\.name\)\} · \{t\('investors\.letters\.count'/);
     assert.ok(!page.includes("letters.authors')} · {t('investors.letters.count'"), 'el total ya no es la cuenta del seleccionado');
 });

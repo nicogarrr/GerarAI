@@ -51,6 +51,9 @@ test('ninguna superficie pinta el method del agregado ni .confidence en crudo (f
   for (const file of SURFACES) {
     const src = readFileSync(file, 'utf8');
     for (const match of src.matchAll(/\{\s*(?:[A-Za-z_$][\w$.?]*\.confidence|(?:aggregate|moat|score)\.method)\s*\}/g)) {
+      // Excepción documentada: `ct` es el diccionario i18n — `{ct.confidence}`
+      // pinta la ETIQUETA traducida («Confianza»), no el código crudo.
+      if (match[0] === '{ct.confidence}') continue;
       offenders.push(`${file}: ${match[0]}`);
     }
   }

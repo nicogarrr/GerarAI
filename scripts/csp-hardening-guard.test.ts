@@ -70,13 +70,18 @@ test('el middleware genera el nonce por petición y fija la CSP en petición y r
 });
 
 test('el único script inline del layout raíz es la captura pre-hidratación, con nonce CSP', () => {
-    // SW registration sigue siendo componente cliente. El único <script>
-    // inline sancionado es EARLY_OPEN_CAPTURE_JS (lib/early-open.ts: constante
-    // sin datos de usuario), servido con el nonce por petición del middleware;
-    // su posición la vigila scripts/early-open-script-placement-guard.test.ts.
+    // SW registration sigue siendo componente cliente. Los únicos <script>
+    // inline sancionados son EARLY_OPEN_CAPTURE_JS (lib/early-open.ts) y
+    // ACCESSIBILITY_EARLY_SCRIPT (lib/ui/accessibility-preferences.ts): ambos
+    // constantes estáticas sin datos de usuario (la segunda lee las
+    // preferencias de accesibilidad de localStorage antes de la hidratación),
+    // servidos con el nonce por petición del middleware.
     const root = readFileSync('app/layout.tsx', 'utf8');
     const inline = root.match(/<script[\s\S]*?\/>/g) ?? [];
-    assert.deepEqual(inline, ['<script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />']);
+    assert.deepEqual(inline, [
+      '<script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />',
+      '<script nonce={nonce} dangerouslySetInnerHTML={{ __html: ACCESSIBILITY_EARLY_SCRIPT }} />',
+    ]);
 });
 
 async function headerFor(key: string): Promise<string | undefined> {

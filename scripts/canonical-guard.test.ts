@@ -24,6 +24,10 @@ describe('canonico por ruta', () => {
     it('cada pagina publica indexable declara su canonico', () => {
         assert.match(landing, /alternates:\s*\{\s*canonical:\s*'\/'\s*\}/);
         assert.match(metodologia, /alternates:\s*\{\s*canonical:\s*'\/metodologia'\s*\}/);
-        assert.match(help, /alternates:\s*\{\s*canonical:\s*'\/help'\s*\}/);
+        // Forma vigente: el canónico lo declara el helper publicPageMetadata
+        // (alternates.canonical = path) con la ruta de cada página.
+        assert.match(help, /publicPageMetadata\(\{[\s\S]*?path: '\/help'/);
+        const helper = readFileSync('lib/public/public-pages.ts', 'utf8');
+        assert.match(helper, /alternates: \{ canonical: path \}/);
     });
 });
