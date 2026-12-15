@@ -8,7 +8,7 @@ from datetime import date
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -379,3 +379,19 @@ def test_documents_page_filters_by_type_and_language_before_pagination(library_d
     assert theses["items"] == []
     assert theses["total"] == 0
     assert theses["library_total"] == 3
+
+
+def test_shared_chunk_response_omits_private_locators_and_metadata(library_db: Session):
+    chunk = library_db.scalar(select(KnowledgeChunk).where(KnowledgeChunk.knowledge_document_id == 1)
+                              .execution_options(include_all_tenants=True))
+    chunk.source_locator = {"storage_uri": "synthetic-private-object", "page": 2}
+    chunk.metadata_ = {"parser_debug": "synthetic-private-debug"}
+    library_db.commit()
+    path = "/api/knowledge/documents/1/chunks"
+    shared = _client_req(library_db, "GET", path).json()[0]
+    assert shared["content"] == chunk.content
+    assert shared["source_locator"] == {} and shared["metadata"] == {}
+    library_db.info["tenant_id"] = 1
+    own = _client_req(library_db, "GET", path).json()[0]
+    assert own["source_locator"]["storage_uri"] == "synthetic-private-object"
+    assert own["metadata"]["parser_debug"] == "synthetic-private-debug"
