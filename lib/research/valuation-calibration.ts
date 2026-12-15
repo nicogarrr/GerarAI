@@ -123,3 +123,47 @@ export function dcfReverseAgreement(input: {
   const state = dcfSignal !== 0 && reverseSignal !== 0 ? 'aligned' : 'partial';
   return { state, direction, confidence: 'normal', valueGap, growthGap };
 }
+
+export type CrossEngineReconciliation = {
+  state: 'aligned' | 'review' | 'conflict' | 'unknown';
+  /** Valor del motor secundario / valor justo canónico; null sin comparables. */
+  ratio: number | null;
+  /** (secundario − canónico) / canónico; null sin comparables. */
+  gap: number | null;
+  confidence: 'normal' | 'low' | null;
+};
+
+/**
+ * Reconciliación entre motores (auditoría 15-dic-2026, caso UBER): el
+ * ponderado del motor TIR (~50) convivía en la ficha con el valor justo
+ * canónico DCF (~160) sin puente: dos «valores justos» rivales y el lector
+ * no sabía cuál manda. Regla general, sin excepciones por ticker: el
+ * canónico (tesis vigente > motor publicable, fair_value_service) es la
+ * única cifra oficial de ficha/Inicio/cartera/watchlist/screener; el
+ * secundario es una lectura de escenarios a la tasa exigida. Dentro de
+ * ±25 % se declara acuerdo; entre 25 % y 2x/0,5x, diferencia a revisar;
+ * fuera de [0,5x, 2x] (la misma banda «revisar» de fairValueBand) hay
+ * conflicto declarado y confianza baja: nunca se promedian ni se elige
+ * en silencio. Sin misma divisa/base por acción no hay comparación.
+ */
+export const CROSS_ENGINE_ALIGNED_RATIO = { low: 0.8, high: 1.25 } as const;
+
+export function crossEngineReconciliation(input: {
+  canonicalValue?: number | null;
+  secondaryValue?: number | null;
+  sameCurrencyAndBasis?: boolean;
+}): CrossEngineReconciliation {
+  const { canonicalValue, secondaryValue, sameCurrencyAndBasis } = input;
+  if (!finitePositive(canonicalValue) || !finitePositive(secondaryValue) || sameCurrencyAndBasis === false) {
+    return { state: 'unknown', ratio: null, gap: null, confidence: null };
+  }
+  const ratio = secondaryValue / canonicalValue;
+  const gap = ratio - 1;
+  if (ratio < FAIR_VALUE_REVIEW_RATIO.low || ratio > FAIR_VALUE_REVIEW_RATIO.high) {
+    return { state: 'conflict', ratio, gap, confidence: 'low' };
+  }
+  if (ratio >= CROSS_ENGINE_ALIGNED_RATIO.low && ratio <= CROSS_ENGINE_ALIGNED_RATIO.high) {
+    return { state: 'aligned', ratio, gap, confidence: 'normal' };
+  }
+  return { state: 'review', ratio, gap, confidence: 'normal' };
+}
