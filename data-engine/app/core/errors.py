@@ -17,6 +17,7 @@ import uuid
 from app.core.log_redaction import (
     _BEARER_RE,
     _HEADER_RE,
+    _OWN_TOKEN_RE,
     _mask,
     mask_userinfo,
     redact_structured,
@@ -76,6 +77,10 @@ def _redact_extra(text: str) -> str:
     text = _BEARER_RE.sub(lambda m: m.group(1) + " [REDACTED]", text)
     text = _HEADER_RE.sub(_mask, text)
     text = _JWT_RE.sub("[REDACTED]", text)
+    # BPS-02/03: tokens propios (gerar_live_/gts_/gls_) tambien en el
+    # redactado de errores, no solo en el filtro de logs: la ruta de un
+    # enlace publico viaja en transaction/error_events.
+    text = _OWN_TOKEN_RE.sub("[REDACTED]", text)
     text = _AWS_KEY_RE.sub("[REDACTED]", text)
     return _EMAIL_RE.sub("[EMAIL]", text)
 
