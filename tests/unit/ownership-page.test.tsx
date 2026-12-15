@@ -374,3 +374,13 @@ describe('página de participaciones: enlaces simétricos entre las dos tablas',
         expect(links).toContain('/ownership?cik=0001350694&filas=todas');
     });
 });
+
+it('shows a retry notice after a manager read error without hiding the successful panel', async () => {
+    getManagerHoldings.mockResolvedValue(holdingsWith('2026-11-10T17:30:00+00:00'));
+    getManagerChanges.mockRejectedValue(new Error('internal detail'));
+    render(await OwnershipPage({ searchParams: Promise.resolve({ cik: '0001067983' }) }));
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudieron cargar los datos');
+    expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/ownership?cik=0001067983');
+    expect(screen.getByText(/Datos obtenidos el/)).toBeInTheDocument();
+    expect(screen.queryByText(/internal detail/)).toBeNull();
+});

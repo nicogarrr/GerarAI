@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
 import { ExternalLink, FileText } from 'lucide-react';
 
@@ -135,28 +136,29 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
 
     let holdings: ManagerHoldings | null = null;
     let changes: ManagerChanges | null = null;
+    let managerReadFailed = false;
     let holdingsCapped = false;
     let visibleHoldingsRows: ManagerHoldings['holdings'] = [];
     let changesCapped = false;
     let visibleChangeRows: ManagerChanges['changes'] = [];
     if (view === 'gestor' && activeCik) {
-        const [holdingsRead, changesRead] = await Promise.all([
-            getManagerHoldings(activeCik).then(
-                (value) => ({ value, error: null as unknown }),
-                (error: unknown) => ({ value: null, error }),
-            ),
-            getManagerChanges(activeCik).then(
-                (value) => ({ value, error: null as unknown }),
-                (error: unknown) => ({ value: null, error }),
-            ),
+        const [holdingsRead, changesRead] = await Promise.allSettled([
+            getManagerHoldings(activeCik),
+            getManagerChanges(activeCik),
         ]);
-        const readError = holdingsRead.error ?? changesRead.error;
+        const readErrors = [holdingsRead, changesRead].flatMap((read) =>
+            read.status === 'rejected' ? [read.reason] : [],
+        );
+        for (const error of readErrors) unstable_rethrow(error);
+        managerReadFailed = readErrors.length > 0;
+        holdings = holdingsRead.status === 'fulfilled' ? holdingsRead.value : null;
+        changes = changesRead.status === 'fulfilled' ? changesRead.value : null;
 
         // El informe llega «tal como se declaró» (sin orden garantizado): la
         // vista acotada muestra las mayores por valor declarado (nulos al
         // final); la completa (?filas=todas) conserva el orden del filing.
-        if (holdingsRead.value) {
-            const allRows = holdingsRead.value.holdings;
+        if (holdings) {
+            const allRows = holdings.holdings;
             holdingsCapped = filas !== 'todas' && allRows.length > HOLDINGS_INITIAL_CAP;
             visibleHoldingsRows = holdingsCapped
                 ? [...allRows]
@@ -164,10 +166,10 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                       .slice(0, HOLDINGS_INITIAL_CAP)
                 : allRows;
         }
-        if (changesRead.value) {
+        if (changes) {
             // La tabla ya excluye «sin cambio»; el cap ordena por variación
             // absoluta de valor declarado (desconocidas al final, estables).
-            const moves = changesRead.value.changes.filter((c) => c.change !== 'unchanged');
+            const moves = changes.changes.filter((c) => c.change !== 'unchanged');
             changesCapped = cambios !== 'todos' && moves.length > CHANGES_INITIAL_CAP;
             visibleChangeRows = changesCapped
                 ? [...moves]
@@ -177,11 +179,9 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
         }
         // Mismo backend para las tres lecturas: si alguna cae, el 13F entero no
         // es fiable y se dice, en vez de pintar tablas a medias como vacías.
-        if (readError && isBackendUnavailableError(readError)) {
+        if (readErrors.some(isBackendUnavailableError)) {
             return <BackendOffline feature={t('ownership.page.feature')} retryHref={activeHref} />;
         }
-        holdings = holdingsRead.value;
-        changes = changesRead.value;
     }
 
     const allLimitations = [...new Set([...limitations, ...(changes?.limitations ?? [])])];
@@ -236,6 +236,14 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                 </section>
             )}
 
+            {managerReadFailed ? (
+                <section role="alert" className="rounded-xl border border-gray-800 bg-surface-1 p-5 text-sm text-gray-400">
+                    <h2 className="font-semibold text-gray-100">{t('ui.dataState.errorTitle')}</h2>
+                    <Link className="mt-2 inline-flex min-h-11 items-center text-teal-300" href={activeHref}>
+                        {t('common.actions.retry')}
+                    </Link>
+                </section>
+            ) : null}
             {view === 'gestor' && activeCik && holdings ? (
                 holdings.status !== 'unavailable' ? (
                     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
