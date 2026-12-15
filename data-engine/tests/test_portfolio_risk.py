@@ -159,8 +159,18 @@ def test_mensajes_de_alerta_en_espanol():
     result = calculate_portfolio_risk(positions, [{"currency": "USD", "balance": -5.0}])
 
     mensajes = [a["message"] for a in result["alerts"]]
-    assert "AAA supera el 20 % de peso en la cartera" in mensajes
-    assert "AAA es pre-FCF y supera el 10 % de peso en la cartera" in mensajes
+    # La alerta declara también el peso sobre el patrimonio neto
+    # (neto 85: AAA 60 = 70,6 % del neto, no solo «supera el 20 %»).
+    assert any(
+        m.startswith("AAA supera el 20 % de peso en la cartera")
+        and "70,6 % de tu patrimonio neto" in m
+        for m in mensajes
+    )
+    assert any(
+        m.startswith("AAA es pre-FCF y supera el 10 % de peso en la cartera")
+        and "70,6 % de tu patrimonio neto" in m
+        for m in mensajes
+    )
     assert "El saldo de caja en USD es negativo" in mensajes
     assert not any(" exceeds " in m or " is negative" in m for m in mensajes)
 
