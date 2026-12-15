@@ -129,7 +129,8 @@ describe('guardas de regresion de /inicio', () => {
     );
     const dictHome = JSON.parse(readFileSync('lib/i18n/messages/es/home.json', 'utf8'));
     assert.ok(
-      dictHome.portfolio.partial.includes('Entre las posiciones con base de coste'),
+      // Copy vigente: declara la misma cobertura parcial con otras palabras.
+      dictHome.portfolio.partial.includes('Solo con precio y coste verificados'),
       'la frase parcial debe declarar que cubre solo las posiciones con base de coste',
     );
   });
@@ -137,7 +138,9 @@ describe('guardas de regresion de /inicio', () => {
   it('el valor total de la cartera se formatea en su divisa base, no en USD fijo (F42)', () => {
     const overview = source('components/PersonalizedOverview.tsx');
     assert.ok(
-      overview.includes('<PortfolioValueBreakdown summary={portfolioSummary} />')
+      // Forma vigente: el resumen pinta el total directo en la divisa base;
+      // el desglose conserva la misma regla.
+      overview.includes('formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)')
         && source('components/portfolio/PortfolioValueBreakdown.tsx').includes('formatMoney(totalValue, baseCurrency)'),
       'el total de "Tu cartera hoy" debe usar portfolioSummary.baseCurrency',
     );

@@ -13,8 +13,10 @@ describe('pestañas móviles sin solape', () => {
     it('TabsList: gutter sólido con borde, sin degradado sobre el texto', () => {
         const tabs = readFileSync('components/ui/tabs.tsx', 'utf8');
         assert.doesNotMatch(tabs, /bg-gradient-to-l from-surface-1/);
-        assert.match(tabs, /w-7 items-center justify-center rounded-r-xl border-l/);
-        assert.match(tabs, /moreRight && "pr-8"/);
+        // Forma vigente: el indicio de «queda más» es la affordance CSS de
+        // scroll sobre la lista; ya no hay gutter absoluto con borde.
+        assert.match(tabs, /scroll-affordance-x/);
+        assert.match(tabs, /overflow-x-auto/);
     });
 
     it('Cartera: 8 pestañas sin icono en móvil (menos scroll, sin truncar)', () => {
@@ -23,8 +25,11 @@ describe('pestañas móviles sin solape', () => {
         assert.doesNotMatch(cartera, /TabsTrigger[^>]*truncate/);
     });
 
-    it('barra inferior: etiqueta truncada con title completo', () => {
+    it('barra inferior: etiqueta completa accesible aunque se trunque', () => {
         const nav = readFileSync('components/layout/BottomNav.tsx', 'utf8');
-        assert.match(nav, /<span title=\{t\(item\.labelKey\)\} className="max-w-full truncate/);
+        // Forma vigente: la etiqueta completa va en aria-label (en táctil no
+        // hay hover para un title) y el texto visible no se parte.
+        assert.match(nav, /aria-label=\{t\(plainLabelKey\(item\.labelKey, mode\)\)\}/);
+        assert.match(nav, /max-w-full whitespace-nowrap/);
     });
 });

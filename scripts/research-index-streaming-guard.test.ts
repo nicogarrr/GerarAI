@@ -12,15 +12,18 @@ test('la página no espera datos: el índice va en una sección async hija', () 
   assert.ok(!page.includes('getResearchDashboard('), 'la página no espera el dashboard');
   assert.ok(!page.includes('await getResearchCompanySnapshots('), 'la página no espera los snapshots');
   const section = src.slice(src.indexOf('async function ResearchIndexSection'));
-  assert.match(section, /await ssr\.measure\('dashboard', \(\) => getResearchDashboard\(\)\)/);
-  assert.match(section, /await ssr\.measure\('snapshots-(classify|visible)', \(\) => loadSnapshots\(/);
+  // Forma vigente: un reintento en servidor antes de declarar el motor caído.
+  assert.match(section, /await ssr\.measure\('dashboard', \(\) =>\s*retryOnceOnUnavailable\(getResearchDashboard, isBackendUnavailableError\)/);
+  assert.match(section, /ssr\.measure\('snapshots-classify', async \(\) =>/);
+  assert.match(section, /await ssr\.measure\('snapshots-visible', \(\) => loadSnapshots\(/);
   assert.match(src.slice(src.indexOf('async function loadSnapshots')), /readSnapshotBatches\(unique, SNAPSHOT_BATCH_SIZE, fetchInBatches,/);
 });
 
 test('cabecera y Panel fuera de Suspense con skeleton de tarjetas', () => {
   const page = src.slice(src.indexOf('export default async function ResearchPage'));
   assert.ok(page.indexOf('<PageHeader') < page.indexOf('<Suspense'), 'PageHeader antes del Suspense');
-  assert.match(page, /skeleton=\{<ResearchIndexSkeleton \/>\}/);
+  // Forma vigente: el skeleton recibe el traductor.
+  assert.match(page, /skeleton=\{<ResearchIndexSkeleton t=\{t\} \/>\}/);
   assert.match(page, /<ResearchIndexSection query=\{query\} requestedPage=\{requestedPage\} scope=\{scope\} sort=\{sort\} \/>/);
   assert.ok(page.indexOf("title={t('research.registryTitle')}") < page.indexOf('<Suspense'), 'Panel antes del Suspense');
 });
