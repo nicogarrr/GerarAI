@@ -15,7 +15,7 @@ export type ThesisJobPhase = components['schemas']['ThesisJobPhaseOut'];
  *  front (el worker escribe thesis_version_id/version/status) porque el payload
  *  completo es libre en el backend. */
 export type ThesisJobStatus = Omit<components['schemas']['ThesisJobStatusOut'], 'result'> & {
-    result?: { thesis_version_id?: number; version?: number; status?: string; evidence_degraded?: boolean } | null;
+    result?: { thesis_version_id?: number; version?: number; status?: string; evidence_degraded?: boolean; input_diagnostics?: { normalized_fcf_or_fcf_margin?: unknown } | null } | null;
 };
 
 /** POST /api/thesis/generate-async — encola generación en segundo plano (202).
