@@ -310,3 +310,41 @@ test('config: override válido respeta orígenes registrados y la clave nueva no
     assert.equal(loadConfig(env, 'https://gerarai.es').apiKey, null);
     assert.equal(loadConfig(env, 'https://fixture.invalid').sessionCookie, null);
 });
+
+
+test('run: valoración v1 parcial conserva el JSON y devuelve código 1', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'sintetica' };
+    const lines = [];
+    const fetchImpl = async (url) => new URL(url).pathname.includes('/MSFT/')
+        ? Response.json({ data: { ticker: 'MSFT', thesis: { base_value: 500 } }, meta: {} })
+        : Response.json({ error: { code: 'forbidden_scope', message: 'Sin permiso' } }, { status: 403 });
+    const code = await run(['compare', 'MSFT', 'NVDA', '--json'], { env, fetchImpl, out: (line) => lines.push(line) });
+    assert.equal(code, 1);
+    const data = JSON.parse(lines.join('\n'));
+    assert.equal(data.MSFT.thesis.base_value, 500);
+    assert.match(data.NVDA.error, /403.*Sin permiso/);
+});
+
+test('run: valoración v1 sin datos por error HTTP no devuelve éxito', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'sintetica' };
+    const lines = [];
+    const fetchImpl = async () => Response.json({ error: { code: 'unauthorized' } }, { status: 401 });
+    const code = await run(['valuation', 'MSFT'], { env, fetchImpl, out: (line) => lines.push(line) });
+    assert.equal(code, 1);
+    assert.match(lines.join('\n'), /MSFT.*401/);
+});
+
+
+test('run: conserva --version y la valoración por modelo sin tesis de #9400', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'sintetica' };
+    const lines = [];
+    const out = (value) => lines.push(value);
+    assert.equal(await run(['--version'], { env, out }), 0);
+    assert.match(lines.join('\n'), /^\d+\.\d+\.\d+$/);
+    lines.length = 0;
+    const fetchImpl = async () => Response.json({ data: {
+        ticker: 'MSFT', model_outputs: [{ scenario: 'central', value_per_share: 331 }],
+    }, meta: {} });
+    assert.equal(await run(['valuation', 'MSFT'], { env, fetchImpl, out }), 0);
+    assert.match(lines.join('\n'), /MSFT.*331/);
+});

@@ -43,7 +43,9 @@ gerarai alerts
 gerarai search nvidia
 ```
 
-Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`).
+Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`). Con API v1, `valuation` y
+`compare` conservan los resultados y errores por ticker; salen con código `1`
+si alguna consulta falla.
 
 ## Autenticación: API key (recomendada) o sesión
 

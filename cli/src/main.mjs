@@ -130,8 +130,8 @@ export async function run(argv, { env = process.env, out = console.log, err = co
             promptSecret,
             client: createClient(config, { timeoutMs, ...(fetchImpl ? { fetchImpl } : {}) }),
         };
-        await handler(ctx, rest, flags);
-        return process.exitCode ?? 0;
+        const status = await handler(ctx, rest, flags);
+        return status ?? process.exitCode ?? 0;
     } catch (error) {
         if (error instanceof SilentExit) return 0;
         if (error instanceof CliError || error instanceof ConfigError) {
