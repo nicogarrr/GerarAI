@@ -494,7 +494,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         } finally { if (!stale()) setLoading(false); }
     }
 
-    async function handleSend(question?: string, handoffSeq?: number) {
+    async function handleSend(question?: string, handoffSeq?: number, retryFocusFrom?: HTMLButtonElement) {
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
         if (readingSources || !text || loading || preflightPending.current) return;
@@ -537,6 +537,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
 
         if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
         const userMsg = text;
+        // Move focus before hiding the keyboard-activated retry; never steal
+        // it if the user moved elsewhere while availability was being checked.
+        if (retryFocusFrom && document.activeElement === retryFocusFrom) inputRef.current?.focus();
         setLastQuestion(userMsg);
         setRetryQuestion(null);
         const history = messages.filter(isHistoryTurn).map(({ role, content }) => ({ role, content }));
@@ -615,7 +618,19 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (stale()) return;
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, viewLabel: view && typeof result.context?.view_used === 'boolean' && viewSnapshot ? viewSnapshot : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [], toolTrace: result.toolTrace ?? [] }]);
+                const reply: BrainMessage = {
+                    role: 'assistant', content: result.message, citations: sanitizePortfolioChatCitations(result.citations),
+                    viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined,
+                    viewLabel: view && typeof result.context?.view_used === 'boolean' && viewSnapshot ? viewSnapshot : undefined,
+                    experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary,
+                    proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets),
+                    confidence: result.confidence ?? null, risks: result.risks ?? [], toolTrace: result.toolTrace ?? [],
+                };
+                if (!hasVisibleAssistantReply(reply)) {
+                    recover(t('brain.panel.responseError'));
+                    return;
+                }
+                setMessages(prev => [...prev, reply]);
             } else if (result.rateLimited && result.quotaExhausted && typeof availability.recordQuotaPause === 'function') {
                 availability.recordQuotaPause(result.retryAfterSeconds, result.quotaResetsAt);
                 recover(); // El pie ya muestra la causa y la renovación: no repetirlas en una burbuja.
@@ -662,10 +677,11 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         handledAutoSendSeq.current = openDetail.seq;
         if (input === raw) void handleSendRef.current(raw, openDetail.seq);
     }, [availability.checking, handoffReadySeq, input, loading, openDetail, preflightRevision]);
-    const handleRetry = useCallback(() => {
+    const handleRetry = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
         if (!lastQuestion || loading) return;
         setTimedOut(false);
-        void handleSendRef.current(lastQuestion);
+        // Keyboard/assistive activation; pointer retry does not open a mobile keyboard.
+        void handleSendRef.current(lastQuestion, undefined, event.detail === 0 ? event.currentTarget : undefined);
     }, [lastQuestion, loading, setTimedOut]);
 
     // Panel: lateral derecho a toda altura en escritorio; hoja sobre la
@@ -847,7 +863,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     <BrainSources citations={sourceIndex.entries} entryIds={sourceIndex.ids} ariaLabel={t('brain.sources.conversationAria')} />
                     {retryQuestion && !loading && !timedOut && !availabilityBlocksSend && (
                         <div className="flex justify-start">
-                            <Button type="button" onClick={handleRetry} className="min-h-11 bg-indigo-600 hover:bg-indigo-500">
+                            <Button type="button" onClick={handleRetry} className="min-h-11">
                                 {t('brain.panel.retry')}
                             </Button>
                         </div>
@@ -1125,6 +1141,11 @@ function conversationCitations(messages: BrainMessage[], prefix: string) {
     return { byMessage, entries, ids };
 }
 
+function hasVisibleAssistantReply(message: BrainMessage): boolean {
+    return Boolean(message.content.trim() || message.guide || message.library || message.experts?.length ||
+        message.citations?.length || message.proposedActions?.length);
+}
+
 /**
  * Un mensaje del chat. Memoizado: teclear en el campo de mensaje cambia el
  * estado del panel en cada pulsación, y antes eso volvía a parsear y pintar
@@ -1146,7 +1167,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
     // una burbuja oscura vacía (auditoría 6, hallazgo 2). Solo se salta
     // cuando no hay nada que mostrar (ni texto, ni guía, ni biblioteca, ni
     // expertos, ni citas, ni acciones).
-    if (m.role === 'assistant' && !m.content.trim() && !m.guide && !m.library && !m.experts?.length && !m.citations?.length && !m.proposedActions?.length) return null;
+    if (m.role === 'assistant' && !hasVisibleAssistantReply(m)) return null;
     return (
         <div className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`flex items-start gap-2 max-w-[90%] ${m.role === 'user' ? 'flex-row-reverse' : ''}`}>
