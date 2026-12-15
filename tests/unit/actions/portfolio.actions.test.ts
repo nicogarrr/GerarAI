@@ -195,6 +195,25 @@ describe('getPortfolioSummary: dinero y suspensión de valoración', () => {
         expect(summary.quality).toBeNull(); // data-quality caída -> null, no rompe
     });
 
+    it('IAW-06: la G/P estimada por última venta no entra en ningún agregado (cartera mixta)', async () => {
+        // Regresión medida por el revisor: 1.000/100 verificada + 1.000/900
+        // estimada por última venta daba coste 2.000, G/P 1.000, +50 %,
+        // excluidas 0. La estimación vive solo en su fila, con marca.
+        seedSummary([
+            position({ ticker: 'REAL', market_value_base: 1100, cost_basis_base: 1000, unrealized_pnl_base: 100 }),
+            position({ ticker: 'EST', quote_missing: true, pnl_basis: 'last_sell', market_value_base: 1900, cost_basis_base: 1000, unrealized_pnl_base: 900 }),
+        ]);
+        const summary = await getPortfolioSummary('tenant-one');
+        expect(summary.holdings.find((h) => h.symbol === 'EST')?.pnlBasis).toBe('last_sell');
+        // La fila EST conserva su cifra estimada íntegra.
+        expect(summary.holdings.find((h) => h.symbol === 'EST')?.gainPercent).toBeCloseTo(90, 6);
+        // El agregado solo ve la posición verificada.
+        expect(summary.totalCost).toBe(1000);
+        expect(summary.totalGain).toBe(100);
+        expect(summary.totalGainPercent).toBeCloseTo(10, 6);
+        expect(summary.totalsExcluded).toBe(1);
+    });
+
     it('A3: una posición sin cotización real no entra en coste ni plusvalía totales', async () => {
         seedSummary([
             position(),

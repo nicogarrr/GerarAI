@@ -233,7 +233,8 @@
     "reviewAll": "Revisar tu cartera",
     "cachedAt": "Guardado de {time}",
     "shownScope": "Mostrando {n} de {total} posiciones.",
-    "weightScope": "Los % de cada posición son sobre el valor de las posiciones, sin caja."
+    "weightScope": "Los % de cada posición son sobre el valor de las posiciones, sin caja.",
+    "gainExcludedEstimate": "La G/P de la cartera solo incluye posiciones con cotización verificada; la estimación por última venta se muestra solo en cada fila."
   },
   "alerts": {
     "title": "Alertas",
