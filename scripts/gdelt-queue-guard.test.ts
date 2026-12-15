@@ -73,11 +73,12 @@ test('los jobs periodicos de ingesta llevan coalescencia contra re-encolados red
             `${actor} sin coalescencia`,
         );
     }
-    // El carril de alertas NO coalesce: evaluacion y entregas siempre corren.
-    for (const actor of ['evaluate_alert_rules', 'dispatch_tracked_news_alerts']) {
-        assert.doesNotMatch(
-            workers,
-            new RegExp(`@_coalesce_on_success\\([\\s\\S]{0,260}?\\)\\ndef ${actor}\\(`),
-        );
-    }
+    // Giro deliberado (15-dic-2026): el carril de alertas SÍ coalescenta.
+    // Invariantes que lo hacen seguro (si fallan, este guard debe fallar):
+    // ventana < cadencia del tick (evaluate cada 5 min, ventana 4; dispatch
+    // 12) y time_limit <= ventana: se suprime la pasada solapada, nunca se
+    // pierde una evaluación. Justificación en dramatiq_app.py.
+    assert.match(workers, /@_coalesce_on_success\("evaluate_alert_rules", 4 \* 60,/);
+    assert.match(workers, /@_coalesce_on_success\("dispatch_tracked_news_alerts", 12 \* 60,/);
+    assert.match(workers, /@dramatiq\.actor\(max_retries=1, queue_name=ALERT_QUEUE_NAME, time_limit=240_000\)/);
 });
