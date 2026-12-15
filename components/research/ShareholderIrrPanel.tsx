@@ -1,3 +1,4 @@
+import { formatPercent } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import {
@@ -108,7 +109,7 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
               <span className="text-sm text-gray-200">
                 {t(irrScenarioKey(scenario))}
                 {shownProbabilities ? (
-                  <span className="text-gray-400"> · {t('research.shareholderIrr.probability', { pct: `${shownProbabilities[scenario]} %` })}</span>
+                  <span className="text-gray-400"> · {t('research.shareholderIrr.probability', { pct: formatPercent(shownProbabilities[scenario], { fromRatio: false, digits: 0 }, undefined, locale) })}</span>
                 ) : null}
               </span>
               <span className="shrink-0 text-sm tabular-nums text-gray-100">{formatPlain(data.value_per_share?.[scenario], locale)}</span>

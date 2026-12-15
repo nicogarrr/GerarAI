@@ -157,6 +157,11 @@ const ALLOWED: Array<{ file: string; snippet: string; why: string }> = [
         why: "Mismo ejemplo hipotetico en USD declarado de OptionsLab, variante con signo.",
     },
     {
+        file: 'components/research/DecisionLedgerPanel.tsx',
+        snippet: "formatMoney(entry.benchmark_price_at_decision, 'USD'",
+        why: "El benchmark es SIEMPRE SPY por construccion (BENCHMARK_SYMBOL = \"SPY\" en data-engine/app/services/recommendation_history_service.py, pineado abajo): ETF en USD, y el backend marca currency_mismatch si el benchmark deja de ser USD. La divisa fija es contrato, no invencion.",
+    },
+    {
         file: 'components/portfolio/EditTransactionDialog.tsx',
         snippet: "transaction.currency || 'USD'",
         why: "Semilla del SELECTOR de moneda del formulario de edición (editable por el usuario entre 9 divisas), no un importe pintado.",
@@ -200,6 +205,11 @@ describe('honestidad de divisa (todo el front, no una lista de componentes)', ()
             }
         }
         assert.deepEqual(offences, [], `divisas inventadas:\n  ${offences.join('\n  ')}`);
+    });
+
+    it('el benchmark del libro de decisiones sigue siendo SPY (si cambia, la excepción USD debe revisarse)', () => {
+        const service = readFileSync(join(root, 'data-engine/app/services/recommendation_history_service.py'), 'utf8');
+        assert.match(service, /BENCHMARK_SYMBOL = "SPY"/);
     });
 
     it('cada permitido sigue existiendo y justificándose (sin permisos zombis)', () => {
