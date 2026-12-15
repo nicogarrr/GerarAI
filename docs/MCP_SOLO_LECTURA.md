@@ -10,6 +10,19 @@ watchlist, alertas, DCA, métricas y cartera de la cuenta autorizada.
 
 Investigación, no asesoramiento financiero.
 
+## Autoservicio con tu clave API (recomendado)
+
+Crea tu clave en **Ajustes → Claves API** (la misma de la API pública v1,
+`gerar_live_...`) eligiendo scopes, y úsala como `Authorization: Bearer
+<clave>` o `X-API-Key`. La clave manda: solo se anuncian las herramientas
+de tus scopes y solo sobre datos de tu cuenta — `research:read` (maestro,
+moat, noticias, métricas…), `valuation:read` (valoración y DCA),
+`thesis:read` (tesis e historial), `watchlist:read` (watchlist y
+alertas), `screener:read` (screeners) y `portfolio:read` (cartera,
+efectivo y plan; márcalo a propósito). Revocar la clave corta el MCP al
+instante. El token de operador queda solo como mantenimiento del maestro:
+ya no concede cuenta ni cartera de un tenant fijo.
+
 ## Instalación en 1 clic
 
 Genera los enlaces y snippets para tu cliente (sin filtrar la clave salvo

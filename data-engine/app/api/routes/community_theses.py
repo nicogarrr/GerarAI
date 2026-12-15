@@ -116,3 +116,40 @@ def checkout(publication_id: int, db: Session = Depends(get_db)) -> dict:
 @router.post("/{publication_id}/corrections/check")
 def corrections_check(publication_id: int, db: Session = Depends(get_db)) -> dict:
     return _call(service.check_corrections, db, publication_id)
+
+
+class CommentCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=2000)
+
+
+@router.get("/notifications")
+def notifications(limit: int = 50, db: Session = Depends(get_db)) -> dict:
+    return _call(service.notifications, db, limit=limit)
+
+
+@router.get("/{publication_id}/comments")
+def comments(publication_id: int, limit: int = 100,
+             db: Session = Depends(get_db)) -> dict:
+    return _call(service.list_comments, db, publication_id, limit=limit)
+
+
+@router.post("/{publication_id}/comments")
+def create_comment(publication_id: int, payload: CommentCreate,
+                   db: Session = Depends(get_db)) -> dict:
+    return _call(service.create_comment, db, publication_id, payload.body)
+
+
+@router.delete("/{publication_id}/comments/{comment_id}")
+def delete_comment(publication_id: int, comment_id: int,
+                   db: Session = Depends(get_db)) -> dict:
+    return _call(service.delete_comment, db, publication_id, comment_id)
+
+
+@router.post("/{publication_id}/like")
+def like(publication_id: int, db: Session = Depends(get_db)) -> dict:
+    return _call(service.toggle_like, db, publication_id)
+
+
+@router.post("/{publication_id}/fork")
+def fork(publication_id: int, db: Session = Depends(get_db)) -> dict:
+    return _call(service.fork, db, publication_id)

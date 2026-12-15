@@ -1,20 +1,21 @@
 """POST /api/mcp: servidor MCP de solo lectura, apagado por defecto.
 
-Fail-closed en cada capa:
-- Sin MCP_SOLO_LECTURA_ENABLED responde 404, como si no existiera.
-- Encendido sin token propio de al menos 32 caracteres responde 503.
-- Token Bearer incorrecto o ausente responde 401 (comparacion constante).
-- Origen de navegador no declarado responde 403 (rebinding DNS).
-- Limite de ritmo por IP y huella del token; cuerpo maximo 64 KB.
-- Solo POST: no hay flujo SSE ni metodos mutantes que enrutar.
+Autoservicio: cualquier usuario crea su clave API en Ajustes (la misma de
+la API pública v1, ``gerar_live_...``) y la usa aquí como Bearer o
+X-API-Key. La clave manda: solo se anuncian las herramientas cuyo scope
+tenga (research/valuation/thesis/watchlist/screener/portfolio:read) y
+solo sobre datos del tenant dueño de la clave. El cliente nunca elige
+tenant ni puede pedir datos de otra cuenta.
 
-La cartera exige un segundo permiso en servidor
-(MCP_SOLO_LECTURA_CARTERA_ENABLED + MCP_SOLO_LECTURA_CARTERA_TENANT_ID) y los
-datos de cuenta (tesis, valoracion, moat, noticias, watchlist, alertas,
-DCA, metricas...) otro (MCP_SOLO_LECTURA_CUENTA_ENABLED +
-MCP_SOLO_LECTURA_CUENTA_TENANT_ID): sin ellos, esas herramientas ni se
-anuncian ni responden. El cliente nunca elige tenant ni puede pedir datos
-de otra cuenta. La clave se acepta como Bearer o como X-API-Key.
+El token de operador (MCP_SOLO_LECTURA_TOKEN) queda como acceso de
+mantenimiento al maestro de empresas: ya NO concede cuenta ni cartera de
+un tenant fijo declarado en servidor (las variables *_TENANT_ID dejan de
+usarse en esta ruta).
+
+Fail-closed: sin MCP_SOLO_LECTURA_ENABLED responde 404; clave ausente o
+inválida 401; origen de navegador no declarado 403 (rebinding DNS);
+límite de ritmo por IP y clave (el de la fila de la clave de usuario);
+cuerpo máximo 64 KB; solo POST.
 """
 
 from __future__ import annotations
@@ -67,57 +68,24 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
                 del _rate_hits[stale]
 
 
-def _declared_tenant(settings, flag: str, tenant_field: str) -> int | None:
-    if not getattr(settings, flag, False):
-        return None
-    tenant_id = getattr(settings, tenant_field, None)
-    return tenant_id if isinstance(tenant_id, int) and tenant_id > 0 else None
-
-
-def _portfolio_tenant(settings) -> int | None:
-    return _declared_tenant(
-        settings, "mcp_solo_lectura_cartera_enabled",
-        "mcp_solo_lectura_cartera_tenant_id",
-    )
-
-
-def _account_tenant(settings) -> int | None:
-    return _declared_tenant(
-        settings, "mcp_solo_lectura_cuenta_enabled",
-        "mcp_solo_lectura_cuenta_tenant_id",
-    )
-
-
 @router.post("/api/mcp", include_in_schema=False)
 async def mcp_endpoint(request: Request) -> Response:
     settings = get_settings()
     if not getattr(settings, "mcp_solo_lectura_enabled", False):
         raise HTTPException(404, "No encontrado")
-    token = getattr(settings, "mcp_solo_lectura_token", None)
-    if not token or len(token) < _MIN_TOKEN_LENGTH:
-        raise HTTPException(503, "Servidor MCP sin token configurado")
-
     origin = request.headers.get("origin")
     allowed_origin = getattr(settings, "mcp_solo_lectura_allowed_origin", None)
     if origin and origin != allowed_origin:
         raise HTTPException(403, "Origen no autorizado")
 
     authorization = request.headers.get("authorization", "")
-    # Bearer o X-API-Key: el mismo secreto, dos cabeceras que los clientes
-    # MCP saben mandar (Claude/Cursor usan Bearer; otros, X-API-Key).
-    presented = authorization[7:] if authorization.lower().startswith("bearer ") else ""
+    presented = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
     if not presented:
-        presented = request.headers.get("x-api-key", "")
-    if not presented or not hmac.compare_digest(presented.encode(), token.encode()):
-        raise HTTPException(401, "Clave API no valida: manda Authorization: Bearer <clave> o X-API-Key: <clave>")
-
-    # Misma IP real que la API pública v1: detrás del relay Next (proxy de
-    # la allowlist) la XFF que el relay reenvía separa el cubo por cliente;
-    # un peer fuera de la allowlist no puede rotar su cubo falsificándola.
-    client_ip = public_client_ip(request, settings)
-    fingerprint = hashlib.sha256(token.encode()).hexdigest()[:16]
-    limit = getattr(settings, "mcp_solo_lectura_rate_limit_per_minute", 60)
-    _enforce_rate_limit(f"{client_ip}:{fingerprint}", int(limit))
+        presented = request.headers.get("x-api-key", "").strip()
+    if not presented:
+        raise HTTPException(
+            401, "Crea tu clave API en Ajustes y mándala como "
+                 "Authorization: Bearer <clave> o X-API-Key: <clave>")
 
     body = await request.body()
     if len(body) > MAX_BODY_BYTES:
@@ -130,22 +98,48 @@ async def mcp_endpoint(request: Request) -> Response:
             status_code=400,
         )
     if isinstance(message, list):
-        # Sin lotes: cada peticion se autentica, se limita y se audita sola.
         return JSONResponse(
-            {
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {"code": -32600, "message": "Peticiones por lote no admitidas"},
-            },
+            {"jsonrpc": "2.0", "id": None,
+             "error": {"code": -32600, "message": "Peticiones por lote no admitidas"}},
             status_code=400,
         )
+
+    client_ip = public_client_ip(request, settings)
+    operator_token = (getattr(settings, "mcp_solo_lectura_token", "") or "").strip()
     with SessionLocal() as db:
-        registro = service.build_registry(
-            db,
-            portfolio_tenant_id=_portfolio_tenant(settings),
-            account_tenant_id=_account_tenant(settings),
-        )
-        # Flag y token ya comprobados arriba: el despacho no relee el entorno.
+        if presented.startswith("gerar_live_"):
+            # Clave de usuario: scopes y tenant salen de su fila, nunca del
+            # cliente. Revocada/caducada/inválida: 401 genérico.
+            from app.services import public_api
+
+            try:
+                key = public_api.authenticate(db, presented)
+            except public_api.PublicApiError:
+                raise HTTPException(
+                    401, "Clave API no válida, revocada o caducada. "
+                         "Crea una nueva en Ajustes.") from None
+            scopes = set(key.scopes or [])
+            _enforce_rate_limit(
+                f"{client_ip}:{key.prefix}",
+                int(key.rate_limit_per_minute or 60))
+            registro = service.build_registry(
+                db,
+                portfolio_tenant_id=key.tenant_id if "portfolio:read" in scopes else None,
+                account_tenant_id=key.tenant_id,
+                scopes=scopes,
+            )
+        elif (len(operator_token) >= _MIN_TOKEN_LENGTH
+              and hmac.compare_digest(presented.encode(), operator_token.encode())):
+            # Mantenimiento del operador: solo maestro, sin tenant fijo.
+            fingerprint = hashlib.sha256(operator_token.encode()).hexdigest()[:16]
+            limit = getattr(settings, "mcp_solo_lectura_rate_limit_per_minute", 60)
+            _enforce_rate_limit(f"{client_ip}:{fingerprint}", int(limit))
+            registro = service.build_registry(
+                db, portfolio_tenant_id=None, account_tenant_id=None)
+        else:
+            raise HTTPException(
+                401, "Clave API no válida: crea la tuya en Ajustes y mándala "
+                     "como Authorization: Bearer <clave> o X-API-Key: <clave>")
         response = despachar(registro, message, activado=True)
     if response is None:
         return Response(status_code=202)
