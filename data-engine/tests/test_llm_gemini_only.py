@@ -192,3 +192,32 @@ def test_gemini_only_headline_translation_never_pins_opencode(monkeypatch) -> No
     assert model is None
     assert set(getattr(provider, "member_names", [provider.name])) == {"gemini"}
     assert all("opencode.ai" not in h for h in _hosts(provider))
+
+
+import pytest
+
+
+@pytest.mark.parametrize("feature", ["chat", "thesis", "analysis", "debate"])
+def test_real_quota_pause_still_reports_pause(monkeypatch, feature) -> None:
+    """Sin candidato libre la pausa por cuota sigue siendo pausa (fail-fast).
+
+    Mismo contrato en las cuatro rutas, con breakers locales como única
+    lectura: sin proveedor real ni lector de cuota de Go.
+    """
+    import time
+
+    from app.llm import base
+    from app.services.llm_availability import availability
+
+    for model in GEMINI_ONLY_MODELS:
+        monkeypatch.setitem(
+            base._interactive_quota_breaker,
+            ("gemini", model),
+            time.monotonic() + 3600,
+        )
+    result = availability(feature, _settings())  # type: ignore[arg-type]
+    assert result["state"] == "paused"
+    assert result["can_start"] is False
+    assert result["reason"] == "quota"
+    assert result["provider"] == "gemini"
+    assert result["resets_at"] is None

@@ -46,16 +46,16 @@ describe('AI readiness before the user sends anything', () => {
         expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
         expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled();
     });
-    it('Cerebro fail-fast: degradado con cuota agotada conocida dice pausa y fecha, sin respaldo ni reintento inútil', async () => {
-        m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'fallback', resets_at: '2999-12-25T00:00:00Z' });
+    it('Cerebro: degradado con respaldo activo NO dice pausa; nombra el proveedor, no inventa renovación y deja enviar (bug 2026-12-15)', async () => {
+        // Cadena Gemini única: el backend no lee la cuota de Go y devuelve
+        // resets_at=null en las cuatro rutas; la UI no debe mostrar fecha.
+        m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'quota', resets_at: null, provider: 'gemini' });
         render(<Demo failFastQuota />);
         const state = await screen.findByTestId('ai-availability-state');
-        await waitFor(() => expect(state).toHaveTextContent(/IA en pausa/));
-        expect(state).toHaveTextContent(/Cuota del proveedor de IA agotada/);
-        expect(state).toHaveTextContent(/La cuota se renueva el/);
-        expect(state).toHaveTextContent(/25 dic/);
-        expect(state.textContent).not.toMatch(/respaldo|incompleta/);
-        expect(screen.queryByRole('button', { name: 'Volver a comprobar' })).toBeNull();
+        await waitFor(() => expect(state).toHaveTextContent(/responderá Gemini como respaldo/));
+        expect(state.textContent).not.toMatch(/IA en pausa/);
+        expect(state.textContent).not.toMatch(/La cuota se renueva el/);
+        expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled();
     });
     it('sin fecha de renovación conocida cae al fallback de espera del breaker', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null });
@@ -315,13 +315,12 @@ describe('cuota larga y avisos no idénticos (14-dic-2026)', () => {
             expect(m.get).toHaveBeenCalledTimes(2);
         } finally { vi.useRealTimers(); }
     });
-    it('bloqueo de cuota en pausa y en degradado con la misma renovación: un solo aviso, el de pausa', async () => {
-        const resets_at = '2999-12-25T00:00:00Z';
-        m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'fallback', resets_at });
+    it('el mismo degradado en dos superficies: un solo aviso, sin pausa ni renovación inventada', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'quota', resets_at: null, provider: 'gemini' });
         render(<><Demo /><Demo failFastQuota dedupePriority={1} /></>);
-        await waitFor(() => expect(screen.getAllByText(/IA en pausa/)).toHaveLength(1));
-        expect(screen.queryByText(/IA limitada/)).not.toBeInTheDocument();
-        expect(screen.getAllByText(/25 dic/)).toHaveLength(1);
+        await waitFor(() => expect(screen.getAllByText(/IA limitada/)).toHaveLength(1));
+        expect(screen.queryByText(/IA en pausa/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/La cuota se renueva el/)).not.toBeInTheDocument();
     });
     it('dos pausas con distinta espera visible no se tapan entre sí', async () => {
         m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null })
