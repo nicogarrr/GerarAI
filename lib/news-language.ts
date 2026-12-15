@@ -10,13 +10,15 @@
 const WORD_L = String.raw`(?<![\p{L}\p{N}_])`;
 const WORD_R = String.raw`(?![\p{L}\p{N}_])`;
 const NON_LATIN = /[\u0370-\u03ff\u0400-\u052f\u0600-\u06ff\u0900-\u097f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-const ENGLISH_MARK = new RegExp(WORD_L + '(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in)' + WORD_R, 'iu');
+const ENGLISH_MARK = new RegExp(WORD_L + '(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in|unveils|launches|signs|wins|beats|misses|tops|plunges|soars|jumps|slides|drops|gains|rises|appoints|acquires|expands|agrees|deal|partnership|subsidiary|chief|executive|quarterly|forecast|guidance|dividend|buyback|stake|new)' + WORD_R, 'iu');
 const SPANISH_MARK = new RegExp(WORD_L + '(el|la|los|las|una?|de|del|que|en|para|por|con|sus|más|años?|empresa|acciones|según|tras|sobre|está|están|han|será|anuncia|sube|baja|informa)' + WORD_R + '|[áéíóúñ]|[¿¡]', 'iu');
 const TITLE_CASE_WORD = new RegExp(WORD_L + '[A-ZÁÉÍÓÚÑ][a-záéíóúñü]{2,}' + WORD_R, 'gu');
 
+const NEW_PLACE = /\bNew\s+(?:York|Jersey|Mexico|Hampshire|Orleans|Delhi|Zealand|England)\b/g;
+
 export function isTranslatable(text: string): boolean {
     if (NON_LATIN.test(text)) return true;
-    if (ENGLISH_MARK.test(text)) return true;
+    if (ENGLISH_MARK.test(text.replace(NEW_PLACE, ' '))) return true;
     if (SPANISH_MARK.test(text)) return false;
     TITLE_CASE_WORD.lastIndex = 0;
     return (text.match(TITLE_CASE_WORD) ?? []).length >= 3;
@@ -30,7 +32,7 @@ export function isTranslatable(text: string): boolean {
  */
 export function headlineLanguage(text: string): 'en' | null {
     if (SPANISH_MARK.test(text)) return null;
-    return ENGLISH_MARK.test(text) ? 'en' : null;
+    return ENGLISH_MARK.test(text.replace(NEW_PLACE, ' ')) ? 'en' : null;
 }
 
 /**
@@ -40,5 +42,7 @@ export function headlineLanguage(text: string): 'en' | null {
  * etiquetado EN. Espejo de translation_still_english en el backend.
  */
 export function hasEnglishMarks(text: string): boolean {
-    return ENGLISH_MARK.test(text);
+    // «New York» no es traducción parcial; «new» suelto sí marca
+    // («presenta new AI model»). Espejo de translation_still_english.
+    return ENGLISH_MARK.test(text.replace(NEW_PLACE, ' '));
 }
