@@ -13,7 +13,7 @@ es 0. Sin tipo de hoy o sin coste en base no se inventa nada: None.
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 
 def split_unrealized_pnl(
@@ -25,9 +25,16 @@ def split_unrealized_pnl(
     """(efecto_precio_base, efecto_divisa_base) o (None, None) si falta algo."""
     if unrealized_native is None or unrealized_base is None or fx_rate_now is None:
         return None, None
-    rate = Decimal(str(fx_rate_now))
-    if rate <= 0:
+    try:
+        rate = Decimal(str(fx_rate_now))
+        native = Decimal(str(unrealized_native))
+        base = Decimal(str(unrealized_base))
+    except InvalidOperation:
         return None, None
-    price_effect = Decimal(str(unrealized_native)) * rate
-    fx_effect = Decimal(str(unrealized_base)) - price_effect
+    # NaN no es <= 0: sin esta guarda el reparto salia NaN y la suma
+    # precio+divisa dejaba de cuadrar con la G/P en base.
+    if not (rate.is_finite() and native.is_finite() and base.is_finite()) or rate <= 0:
+        return None, None
+    price_effect = native * rate
+    fx_effect = base - price_effect
     return float(price_effect), float(fx_effect)

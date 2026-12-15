@@ -151,13 +151,16 @@ def derived_cost_from_trades(
             cost += qty * price + fees
         elif trade.action == "sell":
             sold = abs(qty)
-            if quantity <= 0:
+            if quantity <= 0 or sold > quantity:
+                # Sobreventa: el ledger no reconstruye la posicion (falta
+                # una compra o sobra una venta). Antes se reseteaba a cero
+                # y las compras posteriores derivaban un coste como si el
+                # historial cuadrara: cifra a cifra, eso es inventar.
                 return None
             average = cost / quantity
             quantity -= sold
             cost -= average * sold
-            if quantity <= 0:
-                quantity = Decimal("0")
+            if quantity == 0:
                 cost = Decimal("0")
         elif trade.action == "split":
             # Semántica de quantity en splits no verificada en este
@@ -268,7 +271,13 @@ def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, di
         trades = [t for t in by_company[p.company_id]
                   if t.portfolio_id == p.portfolio_id and t.trade_date <= _cost_date(p)]
         derived = derived_cost_from_trades(trades, p.currency)
-        if derived is not None:
+        # El coste derivado solo es el coste DE ESTA posicion si la
+        # cantidad que reconstruye el ledger es la de la posicion: con
+        # otra cantidad seria el coste de otra tenencia presentado como
+        # suyo (la G/P latente no cuadraria cifra a cifra).
+        if derived is not None and abs(
+            Decimal(str(derived["trades_quantity"])) - p.quantity
+        ) <= QUANTITY_TOLERANCE:
             review["cost_derived"] = derived
     return result
 
