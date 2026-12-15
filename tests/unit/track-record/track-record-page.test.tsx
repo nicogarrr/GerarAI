@@ -248,3 +248,20 @@ describe('i18n: emptyTitle ajenos intactos', () => {
         }
     });
 });
+
+describe('extremos r62: duplicados y conteos imposibles', () => {
+    it('asts/ASTS cuenta una vez y hits>samples se lee N/D', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            tickers: [
+                { ticker: 'ASTS', best_horizon_reason: 'x', horizons: { '6M': stats(2, 5, 2.5), '12M': stats(0) } },
+                { ticker: 'asts', best_horizon_reason: 'x', horizons: { '6M': stats(2, 5, 2.5), '12M': stats(0) } },
+            ],
+        });
+        const markup = await html();
+        expect(markup.match(/href="\/research\/ASTS"/g)).toHaveLength(2); // pendiente + por empresa, no duplicadas
+        expect(markup).toContain('6M: N/D');
+        expect(markup).not.toContain('(5/2)');
+        expect(markup).not.toMatch(/250\s*%/);
+    });
+});

@@ -105,3 +105,43 @@ describe('plazo duro de carga', () => {
     ).resolves.toEqual({ status: 'error', error: boom });
   });
 });
+
+describe('extremos r62: fechas, cordura y duplicados', () => {
+  it('declaredIsoDate solo acepta días reales no futuros', async () => {
+    const { declaredIsoDate } = await import('@/lib/research/recommendations');
+    const now = new Date('2026-12-15T12:00:00Z');
+    expect(declaredIsoDate('2026-12-14', now)).toBe('2026-12-14');
+    expect(declaredIsoDate('2026-12-14T23:00:00Z', now)).toBe('2026-12-14');
+    expect(declaredIsoDate('2026-02-30', now)).toBeNull();
+    expect(declaredIsoDate('9999-01-01', now)).toBeNull();
+    expect(declaredIsoDate('ayer', now)).toBeNull();
+    expect(declaredIsoDate(20261214, now)).toBeNull();
+  });
+  it('fecha del valor justo futura cierra la puerta aunque stale=false', () => {
+    const row = rankingItem({ ...base, fair_value: { ...base.fair_value!, as_of: '9999-01-01' } });
+    expect(valuationDecisionGrade(row)).toBe(false);
+    expect(cappedValuationPoints(row)).toBe(0);
+    expect(effectiveVerdict(row)).toBe('vigilar');
+  });
+  it('confianza imposible o precio fechado en el futuro baja estudiar a vigilar', () => {
+    expect(effectiveVerdict(rankingItem({ ...base, confidence: 2 }))).toBe('vigilar');
+    expect(effectiveVerdict(rankingItem({ ...base, confidence: Number.NaN }))).toBe('vigilar');
+    expect(effectiveVerdict(rankingItem({ ...base, price_as_of: '9999-01-01' }))).toBe('vigilar');
+    expect(effectiveVerdict(rankingItem({ ...base, thesis_as_of: '2026-13-01' }))).toBe('vigilar');
+  });
+  it('puntuación imposible se lee sin puntuación, no manda en el ranking', () => {
+    expect(decisionScore(rankingItem({ ...base, score: 9999 }))).toBeNull();
+    expect(decisionScore(rankingItem({ ...base, score: Number.NaN }))).toBeNull();
+    expect(decisionScore(rankingItem({ ...base, score: -5 }))).toBeNull();
+    expect(decisionScore(rankingItem({ ...base, score_max: 0 }))).toBeNull();
+  });
+  it('el embudo no deja pasar un potencial fuera de banda hasta confianza', () => {
+    const row = rankingItem({ ...base, upside_pct: 26.06 });
+    const funnel = recommendationFunnel([row]);
+    expect(funnel).toMatchObject({ evaluated: 1, plausible: 1, upside: 0, score: 0, confidence: 0, study: 0 });
+  });
+  it('duplicados por capitalización cuentan una vez en el embudo', () => {
+    const funnel = recommendationFunnel([rankingItem(base), rankingItem({ ...base, ticker: 'acme' })]);
+    expect(funnel.evaluated).toBe(1);
+  });
+});

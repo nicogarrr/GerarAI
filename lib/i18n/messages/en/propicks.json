@@ -574,6 +574,7 @@
     "spyThrough": "SPY ({source}) with data through {date}.",
     "spyMissing": "The SPY series has no data yet: the vs-SPY columns will appear once it's ingested.",
     "loadError": "Couldn't load the picks track record.",
+    "loading": "Loading the picks track record…",
     "timeout": "The picks track record didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "measurementLimits": "Measurement limits",
     "showTable": "Show full table ({count} rows)",
@@ -587,6 +588,7 @@
     "proofNet": "With declared assumed costs ({version}: {bpsUsd} bps round trip in USD, {bpsNonUsd} bps non-USD incl. FX, {bpsSpy} bps SPY; not a broker tariff) the estimated net median is {net} and net excess {excessNet}. The headline figure is gross.",
     "proofFx": "Comparison in USD: each return is converted with the dated FX at its entry and exit; without dated FX it is not compared with SPY.",
     "proofNotComparable": "Without dated FX conversion no comparison with SPY is published: a local-currency return is not comparable with SPY in dollars.",
+    "proofIncoherent": "The summary received does not add up (impossible counts or rates), so no proof figure is published until the read is coherent.",
     "spyNoFx": "SPY — no dated FX, not comparable",
     "proofCohort": "{month}: {passed} passed of {universe} ({version}); {stale} with entry prices over 7 days old, {nonUsd} non-USD."
   },

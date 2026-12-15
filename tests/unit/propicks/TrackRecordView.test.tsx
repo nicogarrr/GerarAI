@@ -150,4 +150,17 @@ describe('ProPicks track record display',()=>{
   const dialog=await screen.findByRole('dialog',{name:help});
   expect(within(dialog).getByText(/Comparación en USD: cada retorno se convierte con el FX fechado/)).toBeVisible();
  });
+
+ it('extremos r62: carga visible, duplicados una vez y resumen incoherente sin cifras',async()=>{
+  let resolve!:(v:unknown)=>void;mocks.load.mockReturnValueOnce(new Promise(r=>resolve=r));
+  const {unmount}=render(<TrackRecordView/>);
+  expect(await screen.findByRole('status')).toHaveTextContent(/Cargando el histórico/);
+  const summary={currency:'USD',picks_total:2,picks_matured_90d:2,picks_measured_90d:5,picks_missing_outcome_90d:0,distinct_tickers_measured_90d:5,median_pct_90d:0.1,median_spy_pct_90d:0.02,median_excess_vs_spy_90d:0.08,share_beating_spy_90d:2,share_negative_90d:0,median_pct_90d_net_est:null,median_excess_vs_spy_90d_net_est:null};
+  await act(async()=>resolve(data([pick(),pick({ticker:'test'}),pick({ticker:'OTRO'})],{summary_90d:summary,benchmark:{symbol:'SPY',currency:'USD',fx_applied:true},avisos_pit:['Aviso.','Aviso.']})));
+  expect(await screen.findByText(/Ver tabla completa \(2 filas\)/)).toBeVisible();
+  expect(screen.getByText(/resumen recibido no cuadra/)).toBeVisible();
+  expect(screen.queryByText(/Mediana a 90 días/)).not.toBeInTheDocument();
+  expect(within(screen.getByRole('list',{name:'Límites de medición'})).getAllByRole('listitem')).toHaveLength(1);
+  unmount();
+ });
 });

@@ -574,6 +574,7 @@
     "spyThrough": "SPY ({source}) con datos hasta {date}.",
     "spyMissing": "Serie de SPY sin datos todavía: las columnas vs SPY saldrán cuando se ingiera.",
     "loadError": "No se pudo cargar el histórico de selecciones.",
+    "loading": "Cargando el histórico de selecciones…",
     "timeout": "El histórico de selecciones no respondió en 30 segundos. Puede ser un fallo temporal; reintenta.",
     "measurementLimits": "Límites de medición",
     "showTable": "Ver tabla completa ({count} filas)",
@@ -587,6 +588,7 @@
     "proofNet": "Con costes supuestos declarados ({version}: {bpsUsd} bps ida y vuelta en USD, {bpsNonUsd} bps fuera de USD incl. FX, {bpsSpy} bps SPY; no tarifa de broker) la mediana neta estimada es {net} y el exceso neto {excessNet}. La cifra principal es bruta.",
     "proofFx": "Comparación en USD: cada retorno se convierte con el FX fechado de su entrada y su salida; sin FX fechado no se compara con SPY.",
     "proofNotComparable": "Sin conversión FX fechada no se publica comparación con SPY: un retorno en divisa local no es comparable con SPY en dólares.",
+    "proofIncoherent": "El resumen recibido no cuadra (conteos o tasas imposibles), así que no se publica ninguna cifra de prueba hasta que la lectura sea coherente.",
     "spyNoFx": "SPY — sin FX fechado, no comparable",
     "proofCohort": "{month}: {passed} pasaron de {universe} ({version}); {stale} con precio de entrada de más de 7 días, {nonUsd} no-USD."
   },

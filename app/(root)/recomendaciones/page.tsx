@@ -18,6 +18,7 @@ import {
   RECOMMENDATIONS_PAGE_TIMEOUT_MS,
   RECOMMENDATIONS_PAGE_TIMEOUT_SECONDS,
   RECOMMENDATIONS_SERVER_DEADLINE_MS,
+  dedupeRankingItems,
   effectiveVerdict,
   rankingItem,
   recommendationFunnel,
@@ -142,16 +143,32 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
   // se recorta aquí y se dice en pantalla. Es un aviso distinto del de
   // fuentes caídas (universeIncomplete): uno es un tope de la consulta, el
   // otro un fallo de lectura.
-  const universe = [...new Set([...ctx.portfolioTickers, ...ctx.watchlistTickers])];
+  // Universo normalizado y sin duplicados: «aapl» en cartera y «AAPL» en
+  // watchlist es una empresa, no dos consultadas ni dos filas.
+  const normalize = (list: string[]) =>
+    [...new Set(list.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean))];
+  const portfolioTickers = normalize(ctx.portfolioTickers);
+  const watchlistTickers = normalize(ctx.watchlistTickers);
+  const universe = [...new Set([...portfolioTickers, ...watchlistTickers])];
   const tickers = universe.slice(0, 60);
   const truncatedOut = universe.length - tickers.length;
   const batch = await getRecommendations(tickers);
-  const items = Object.values(batch.items);
-  const rankedItems = items.map(rankingItem);
+  const requested = new Set(tickers);
+  const rankedItems = dedupeRankingItems(
+    Object.values(batch.items)
+      .map(rankingItem)
+      .filter((item) => requested.has(item.ticker.trim().toUpperCase()))
+      .map((item) => ({ ...item, ticker: item.ticker.trim().toUpperCase() })),
+  );
+  const items = rankedItems;
+  // Ausentes recalculados contra lo devuelto: ni duplicados ni una
+  // empresa a la vez en el ranking y en «sin recomendación».
+  const returned = new Set(rankedItems.map((item) => item.ticker));
+  const missing = tickers.filter((ticker) => !returned.has(ticker));
   const origins: Record<string, RecommendationOrigin> = {};
   for (const ticker of tickers) {
-    const inPortfolio = ctx.portfolioTickers.includes(ticker);
-    const inWatchlist = ctx.watchlistTickers.includes(ticker);
+    const inPortfolio = portfolioTickers.includes(ticker);
+    const inWatchlist = watchlistTickers.includes(ticker);
     origins[ticker] = inPortfolio && inWatchlist ? 'both' : inPortfolio ? 'portfolio' : 'watchlist';
   }
   // Conteos con el veredicto coherente (puerta + puntuación decisoria),
@@ -171,12 +188,12 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
   // respuesta o sin «estudiar») sin que el usuario tenga que adivinar qué
   // filtro lo dejó fuera.
   const universeCounts = t('recommendations.page.universeCounts', {
-    portfolio: ctx.portfolioTickers.length,
-    watchlist: ctx.watchlistTickers.length,
+    portfolio: portfolioTickers.length,
+    watchlist: watchlistTickers.length,
     universe: universe.length,
     requested: tickers.length,
     returned: items.length,
-    missing: batch.missing.length,
+    missing: missing.length,
   });
   const funnel = recommendationFunnel(rankedItems);
   return (
@@ -219,7 +236,7 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
           </p>
           <p className="mt-1 text-sm text-gray-400">
             {tickers.length > 0
-              ? t('recommendations.page.missingTickers', { tickers: (batch.missing.length > 0 ? batch.missing : tickers).join(', ') })
+              ? t('recommendations.page.missingTickers', { tickers: (missing.length > 0 ? missing : tickers).join(', ') })
               : incompleteSources.length > 0
                 ? t('recommendations.page.emptyIncompleteHint')
                 : t('recommendations.page.emptyHint')}
@@ -251,9 +268,9 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
           <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-universe-counts">
             {universeCounts}
           </p>
-          {batch.missing.length > 0 ? (
+          {missing.length > 0 ? (
             <p className="mt-1 text-sm text-gray-400">
-              {t('recommendations.page.missingTickers', { tickers: batch.missing.join(', ') })}
+              {t('recommendations.page.missingTickers', { tickers: missing.join(', ') })}
             </p>
           ) : null}
           {counts.estudiar === 0 ? (
@@ -275,7 +292,7 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
               snapshot={{
                 items: rankedItems,
                 origins,
-                missing: batch.missing,
+                missing,
                 fetchedAt: new Date().toISOString(),
               }}
             />

@@ -170,6 +170,51 @@ export function rankingItem(rec: Recommendation) {
 
 export type RankingItem = ReturnType<typeof rankingItem>;
 
+/**
+ * Fecha declarada utilizable (precio, valor justo, tesis): solo un día de
+ * calendario real `YYYY-MM-DD` (con hora opcional) no futuro —con un día de
+ * tolerancia por husos— se enseña o sostiene una puerta. Una fecha presente
+ * pero imposible («2026-02-30», «9999-01-01», texto libre) no es una fecha:
+ * se lee como no declarada, nunca se pinta tal cual ni da vigencia.
+ */
+export function declaredIsoDate(value: unknown, now: Date = new Date()): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(value.trim());
+  if (!match) return null;
+  const [, y, m, d] = match;
+  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  if (
+    date.getUTCFullYear() !== Number(y) ||
+    date.getUTCMonth() !== Number(m) - 1 ||
+    date.getUTCDate() !== Number(d) ||
+    Number(y) < 1990
+  ) return null;
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const limit = tomorrow.toISOString().slice(0, 10);
+  const iso = `${y}-${m}-${d}`;
+  return iso <= limit ? iso : null;
+}
+
+/** Una fecha presente pero inválida/futura cierra; ausente no inventa nada. */
+function declaredDateIsUsable(value: unknown): boolean {
+  return value === null || value === undefined || declaredIsoDate(value) !== null;
+}
+
+/**
+ * Sin duplicados por empresa: la misma compañía con otra capitalización
+ * («aapl»/«AAPL») o repetida por una respuesta antigua cuenta una vez en
+ * resumen, embudo, ranking y copia guardada. Gana la primera aparición.
+ */
+export function dedupeRankingItems(items: RankingItem[]): RankingItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = typeof item?.ticker === 'string' ? item.ticker.trim().toUpperCase() : '';
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Resumen de un horizonte vencido (GET /api/recommendations/history). */
 export interface RecommendationHorizonSummary {
   samples: number;
@@ -254,6 +299,9 @@ export function valuationDecisionGrade(
     rec.fair_value?.publishable === true &&
     rec.fair_value.stale === false &&
     rec.fair_value.plausible === true &&
+    // Fecha del valor justo presente pero imposible o futura: no hay
+    // vigencia que sostenga la puerta, aunque stale diga false.
+    declaredDateIsUsable(rec.fair_value.as_of) &&
     rec.upside_pct !== null &&
     Number.isFinite(rec.upside_pct) &&
     rec.upside_pct >= VALUATION_UPSIDE_BAND.min &&
@@ -265,16 +313,30 @@ export function valuationDecisionGrade(
  *  acotados por la curva de cordura si el potencial es extremo. */
 export function cappedValuationPoints(rec: RankingItem): number {
   if (!valuationDecisionGrade(rec)) return 0;
-  return Math.min(rec.score_components?.valoracion ?? 0, valuationPointsCap(rec.upside_pct));
+  const raw = rec.score_components?.valoracion ?? 0;
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(raw, valuationPointsCap(rec.upside_pct)));
 }
 
 /** Puntuación decisoria: sin los puntos de valoración tras la puerta
  *  cerrada ni el exceso sobre la curva de cordura (el motor ya puntúa así;
  *  esto corrige respuestas antiguas/cacheadas incoherentes). */
 export function decisionScore(rec: RankingItem): number | null {
-  if (rec.score === null) return null;
-  const excess = (rec.score_components?.valoracion ?? 0) - cappedValuationPoints(rec);
-  return Math.max(0, rec.score - Math.max(0, excess));
+  // Puntuación imposible (NaN, negativa, por encima del máximo o máximo
+  // inválido) no es una puntuación alta: es respuesta rota y se lee sin
+  // puntuación, no «9999/100» mandando en el ranking.
+  if (
+    rec.score === null ||
+    !Number.isFinite(rec.score) ||
+    !Number.isFinite(rec.score_max) ||
+    rec.score_max <= 0 ||
+    rec.score < 0 ||
+    rec.score > rec.score_max
+  ) return null;
+  const rawValuation = rec.score_components?.valoracion ?? 0;
+  const valuation = Number.isFinite(rawValuation) ? Math.max(0, rawValuation) : 0;
+  const excess = valuation - cappedValuationPoints(rec);
+  return Math.min(rec.score_max, Math.max(0, rec.score - Math.max(0, excess)));
 }
 
 /**
@@ -289,7 +351,13 @@ export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
   const holds =
     valuationDecisionGrade(rec) &&
     (decisionScore(rec) ?? -1) >= 65 &&
+    Number.isFinite(rec.confidence) &&
     rec.confidence >= 0.5 &&
+    rec.confidence <= 1 &&
+    // Precio/tesis fechados en el futuro o con fecha imposible no
+    // sostienen un «estudiar» de hoy.
+    declaredDateIsUsable(rec.price_as_of) &&
+    declaredDateIsUsable(rec.thesis_as_of) &&
     rec.upside_pct !== null &&
     rec.upside_pct >= 0.15;
   return holds ? 'estudiar' : 'vigilar';
@@ -312,13 +380,22 @@ export interface RecommendationFunnel {
  * superado los anteriores (publicable → vigente → plausible → potencial
  * ≥15 % → puntuación ≥65 → confianza ≥50 %).
  */
-export function recommendationFunnel(items: RankingItem[]): RecommendationFunnel {
+export function recommendationFunnel(rawItems: RankingItem[]): RecommendationFunnel {
+  const items = dedupeRankingItems(rawItems);
   const publishable = items.filter((r) => r.fair_value?.publishable === true && r.confidence_cap_reason !== 'not_publishable');
   const fresh = publishable.filter((r) => r.fair_value?.stale === false);
   const plausible = fresh.filter((r) => r.fair_value?.plausible === true);
-  const upside = plausible.filter((r) => r.upside_pct !== null && r.upside_pct >= 0.15);
+  // El paso de potencial es la puerta completa, no solo «≥15 %»: un
+  // +2.606 % o un tope de confianza incoherente no puede llegar al final
+  // del embudo y dejar un cero sin explicación (confianza N, estudiar 0).
+  const upside = plausible.filter(
+    (r) => valuationDecisionGrade(r) && r.upside_pct !== null && r.upside_pct >= 0.15,
+  );
   const score = upside.filter((r) => (decisionScore(r) ?? -1) >= 65);
-  const confidence = score.filter((r) => r.confidence >= 0.5);
+  const confidence = score.filter(
+    (r) => Number.isFinite(r.confidence) && r.confidence >= 0.5 && r.confidence <= 1 &&
+      declaredDateIsUsable(r.price_as_of) && declaredDateIsUsable(r.thesis_as_of),
+  );
   return {
     evaluated: items.length,
     publishable: publishable.length,

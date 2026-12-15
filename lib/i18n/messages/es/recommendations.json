@@ -63,6 +63,8 @@
     "noScore": "Sin puntuación",
     "priceAsOf": "precio a {date}",
     "priceDateMissing": "precio sin fecha de sesión declarada",
+    "thesisAsOf": "tesis a {date}",
+    "thesisDateMissing": "tesis sin fecha declarada",
     "scoreLabel": "Puntuación {score}/{max}",
     "valuationNotPlausible": "fuera de banda",
     "valuationNotPublishable": "sin publicar",
