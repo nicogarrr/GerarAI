@@ -12,6 +12,8 @@ import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
 import { ExperienceModeProvider } from "@/components/ui/experience-mode";
 import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode, type ExperienceMode } from "@/lib/ui/experience-mode";
+import { resolveTextSize, TEXT_SIZE_COOKIE, type TextSize } from "@/lib/ui/text-size";
+import TextSizeSync from "@/components/ui/text-size-sync";
 import OnlineBanner from "@/components/OnlineBanner";
 import { ServiceStatusBanner } from "@/components/system/ServiceStatusBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -36,7 +38,7 @@ export const revalidate = 0;
 // muestra "No se pudo completar la respuesta". 60 s es el maximo del plan Hobby.
 export const maxDuration = 60;
 
-async function getLayoutUser(): Promise<User & { experienceMode: ExperienceMode | null }> {
+async function getLayoutUser(): Promise<User & { experienceMode: ExperienceMode | null; textSize: TextSize | null }> {
     try {
         const user = await requireAuthenticatedUser();
         return {
@@ -44,6 +46,7 @@ async function getLayoutUser(): Promise<User & { experienceMode: ExperienceMode 
             name: user.name ?? user.email ?? 'Usuario',
             email: user.email ?? '',
             experienceMode: user.experienceMode ?? null,
+            textSize: user.textSize ?? null,
         };
     } catch (error) {
         // Cuenta pending/rejected con sesión viva: pantalla de estado honesta.
@@ -71,13 +74,14 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // resto de la sesion; el header se monta una sola vez igualmente.
     // Primera visita (sin cookie) = menu expandido. Solo se pliega cuando el
     // usuario lo eligio explicitamente ('1').
-    const { collapsed, experienceMode } = await ssr.measure('cookies', () => cookies().then(
+    const { collapsed, experienceMode, textSize } = await ssr.measure('cookies', () => cookies().then(
         (jar) => ({
             collapsed: jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1',
             // Manda la elección de la cuenta; la cookie es el respaldo
             // de este navegador. Sin elección en ninguno, Simple: es
             // el nivel efectivo y el que Perfil muestra marcado.
             experienceMode: resolveExperienceMode(user.experienceMode, jar.get(EXPERIENCE_MODE_COOKIE)?.value),
+            textSize: resolveTextSize(user.textSize, jar.get(TEXT_SIZE_COOKIE)?.value),
         }),
     ));
     const requestHeaders = await headers();
@@ -89,6 +93,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
 
     return (
         <ExperienceModeProvider mode={experienceMode}>
+        <TextSizeSync size={textSize} />
         <div data-brain-owner={user.id} data-experience-mode={experienceMode} className="flex min-h-dvh flex-col text-gray-300">
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
 
