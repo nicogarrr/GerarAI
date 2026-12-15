@@ -12,6 +12,8 @@ import React, {useState} from "react";
 import {useT} from "@/lib/i18n/client";
 import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {pendingStateFromSignInCode, type PendingAccountState} from "@/lib/auth/pending-account";
+import SocialSignInButtons from "@/components/auth/SocialSignInButtons";
+import type { OAuthProviderId } from "@/lib/auth/oauth-providers";
 
 type Props = {
     /** Solo se muestra el enlace de recuperación si el despliegue puede enviar correo. */
@@ -19,9 +21,13 @@ type Props = {
     publicSignUpOpen?: boolean;
     /** Ruta interna ya saneada (`safeInternalPath`) a la que volver tras entrar. */
     redirectTo?: string;
+    /** Proveedores OAuth configurados en el servidor; vacío = sin botones. */
+    oauthProviders?: readonly OAuthProviderId[];
+    /** Código de error del callback OAuth (`?error=`), si se volvió de uno. */
+    oauthError?: string;
 };
 
-const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirectTo = '/inicio' }: Props) => {
+const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirectTo = '/inicio', oauthProviders = [], oauthError }: Props) => {
     const t = useT();
     const router = useRouter()
     const [twoFactorRequired, setTwoFactorRequired] = useState(false);
@@ -172,6 +178,15 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                 según `isPublicSignUpOpen()` (servidor); el pie ya cambiaba el
                 enlace («Crear cuenta» / «Pedir acceso») pero nada lo decía. */}
             <p className="mb-7 text-sm leading-6 text-gray-500">{t(publicSignUpOpen ? 'auth.signIn.accessOpen' : 'auth.signIn.accessClosed')}</p>
+
+            {oauthError ? (
+                <div role="alert" className="mb-6 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                    <p className="font-medium">{t('auth.social.errorTitle')}</p>
+                    <p className="mt-1">{t(oauthError === 'account_not_linked' ? 'auth.social.errorNotLinked' : oauthError === 'email_not_verified' ? 'auth.social.errorEmailNotVerified' : 'auth.social.errorGeneric')}</p>
+                </div>
+            ) : null}
+
+            <SocialSignInButtons providers={oauthProviders} callbackURL={redirectTo} />
 
             <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                 <InputField
