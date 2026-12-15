@@ -20,6 +20,9 @@ const m = vi.hoisted(() => ({
     approvalFindOne: vi.fn(),
     attemptFind: vi.fn(),
     userFindOne: vi.fn(),
+    billingFindOne: vi.fn(),
+    sessionFind: vi.fn(),
+    accountFind: vi.fn(),
 }));
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
@@ -44,6 +47,9 @@ vi.mock('@/database/models/account-approval.model', () => ({
 vi.mock('@/database/models/signup-gate.model', () => ({
     SignupAttempt: { deleteMany: m.attemptDelete, find: m.attemptFind },
 }));
+vi.mock('@/database/models/billing-subscription.model', () => ({
+    BillingSubscription: { findOne: m.billingFindOne },
+}));
 vi.mock('@/lib/auth/signup-gate', () => ({
     emailMailboxKey: (email: string) => `mb:${email}`,
 }));
@@ -60,13 +66,19 @@ beforeEach(() => {
     m.requireUser.mockResolvedValue(USER);
     m.callAuth.mockResolvedValue({});
     m.identity.mockResolvedValue({ 'x-research-user': 'u1' });
-    m.connect.mockResolvedValue({ connection: { db: { collection: () => ({ findOne: m.userFindOne }) } } });
+    m.connect.mockResolvedValue({ connection: { db: { collection: (name: string) => (
+        name === 'session' ? { find: m.sessionFind }
+        : name === 'account' ? { find: m.accountFind }
+        : { findOne: m.userFindOne }) } } });
     const lean = (value: unknown) => ({ lean: async () => value });
     m.demoAccountFindOne.mockImplementation(() => lean({ _id: 'd1', userId: 'u1', cashEUR: 90000 }));
     m.demoTradeFind.mockImplementation(() => lean([{ _id: 't1', userId: 'u1', symbol: 'ACME' }]));
     m.accessFindOne.mockImplementation(() => lean({ _id: 'a1', email: 'nico@example.com', ipHash: 'hash-secreto' }));
     m.approvalFindOne.mockImplementation(() => lean({ _id: 'ap1', userId: 'u1', decision: 'approved', claimId: 'claim-secreto' }));
     m.attemptFind.mockImplementation(() => lean([{ _id: 's1', userId: 'u1', outcome: 'approved', reason: 'auto', ipHash: 'ip-secreto', mailboxKey: 'mb-secreto' }]));
+    m.billingFindOne.mockImplementation(() => lean({ _id: 'b1', userId: 'u1', plan: 'pro', status: 'active', stripeCustomerId: 'cus-secreto', stripeSubscriptionId: 'sub-secreto', lastEventId: 'evt-secreto' }));
+    m.sessionFind.mockReturnValue({ toArray: async () => [{ _id: 's1', ipAddress: '1.2.3.4', userAgent: 'UA' }] });
+    m.accountFind.mockReturnValue({ toArray: async () => [{ _id: 'a1', providerId: 'google' }] });
     m.userFindOne.mockResolvedValue({ _id: 'u1', username: 'nico', termsVersion: 'sha256:abc', legalAcceptedAt: '2026-01-01' });
     m.approvalDelete.mockResolvedValue({});
     m.attemptDelete.mockResolvedValue({});
@@ -208,6 +220,11 @@ describe('exportAccountData', () => {
         expect(r.content).not.toContain('claim-secreto');
         expect(r.content).not.toContain('ip-secreto');
         expect(r.content).not.toContain('mb-secreto');
+        expect(parsed.billingSubscription).toMatchObject({ plan: 'pro', status: 'active' });
+        expect(parsed.sessions[0]).toMatchObject({ ipAddress: '1.2.3.4' });
+        expect(parsed.linkedAccounts[0]).toMatchObject({ providerId: 'google' });
+        expect(r.content).not.toContain('cus-secreto');
+        expect(r.content).not.toContain('sub-secreto');
         expect(m.identity).toHaveBeenCalledWith({ method: 'GET', path: '/api/privacy/export' });
     });
     it('si la sesión falla usa el usuario autenticado como perfil mínimo', async () => {
