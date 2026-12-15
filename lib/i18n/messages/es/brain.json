@@ -294,6 +294,7 @@
     "off": "IA desactivada para esta función. Puedes seguir viendo los datos guardados.",
     "paused": "IA en pausa.",
     "degraded": "IA limitada: se usará un respaldo y la respuesta puede quedar incompleta.",
+    "degradedWithProvider": "IA limitada: responderá {provider} como respaldo y la respuesta puede quedar incompleta.",
     "unverified": "IA configurada. Si el proveedor no responde, verás datos con fuente o secciones N/D, no un análisis completo.",
     "wait": "Vuelve en {seconds} s.",
     "waitMinute": "Vuelve en 1 minuto.",
