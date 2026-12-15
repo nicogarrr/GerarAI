@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Briefcase, Gauge } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -385,14 +385,21 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
     const t = useT();
     const f = useFormat();
     const [dashboard, setDashboard] = useState(initialDashboard);
+    const [refreshFailed, setRefreshFailed] = useState(false);
     // Sincroniza el snapshot si el servidor revalida: ajuste durante el
     // render, no efecto con setState síncrono.
     const [prevInitial, setPrevInitial] = useState(initialDashboard);
     if (prevInitial !== initialDashboard) {
         setPrevInitial(initialDashboard);
         setDashboard(initialDashboard);
+        setRefreshFailed(false);
     }
 
+    const activeSnapshot = useRef({ generation: 0, dashboard: initialDashboard });
+    const inFlight = useRef<{ generation: number; promise: Promise<DataRecord | null> } | null>(null);
+    useLayoutEffect(() => {
+        activeSnapshot.current = { generation: activeSnapshot.current.generation + 1, dashboard: initialDashboard };
+    }, [initialDashboard]);
     const refreshRef = useRef<(() => Promise<unknown>) | null>(null);
     useEffect(() => {
         if (!autoRefreshMinutes) return;
@@ -401,14 +408,34 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
         }, autoRefreshMinutes * 60_000);
         return () => window.clearInterval(timer);
     }, [autoRefreshMinutes]);
-    const refreshDashboard = async () => {
-        // Una única respuesta actualiza resumen, alertas, posiciones y divisa.
-        // Si falla, no sustituimos el snapshot anterior por datos vacíos.
-        const next = await getRiskDashboard();
-        setDashboard(next);
-        return humanizeRiskDashboard(t, f, headlineRecord(next));
+    const refreshDashboard = () => {
+        const { generation } = activeSnapshot.current;
+        if (inFlight.current?.generation === generation) return inFlight.current.promise;
+        const currentSummary = () => humanizeRiskDashboard(t, f, headlineRecord(activeSnapshot.current.dashboard));
+        const promise = getRiskDashboard().then((next) => {
+            // RecordDetail updates from this callback as well as its props.
+            // A superseded read must return the current summary, not null.
+            if (activeSnapshot.current.generation !== generation) return currentSummary();
+            const summary = humanizeRiskDashboard(t, f, headlineRecord(next));
+            activeSnapshot.current.dashboard = next;
+            setDashboard(next);
+            setRefreshFailed(false);
+            return summary;
+        }).catch((error: unknown) => {
+            if (activeSnapshot.current.generation !== generation) return currentSummary();
+            // The previous calculation remains visible when a current read fails.
+            setRefreshFailed(true);
+            throw error;
+        }).finally(() => {
+            if (inFlight.current?.promise === promise) inFlight.current = null;
+        });
+        inFlight.current = { generation, promise };
+        return promise;
     };
     useEffect(() => { refreshRef.current = refreshDashboard; });
+    const dataAsOf = typeof dashboard?.data_as_of === 'string'
+        ? f.formatUserDateTime(dashboard.data_as_of, undefined, '')
+        : '';
     const positions = extractPositions(dashboard);
     const alerts = extractAlerts(dashboard);
     // El servicio excluye las posiciones sin FX o en suspenso antes de
@@ -433,8 +460,11 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
 
     return (
         <div className="grid gap-6">
-
-
+            {refreshFailed && (
+                <p data-testid="risk-refresh-failed" role="status" className="rounded-xl border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-300">
+                    {t('ui.system.failedDetail')}{dataAsOf ? ` ${t('risk.labels.dataAsOf')}: ${dataAsOf}.` : ''}
+                </p>
+            )}
             <Card>
                 <CardHeader className="border-b border-gray-700/50 pb-4">
                     <div className="flex items-center gap-3">
