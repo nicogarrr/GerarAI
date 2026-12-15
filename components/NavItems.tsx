@@ -4,6 +4,7 @@ import IntentLink from '@/components/layout/IntentLink'
 import {usePathname, useSearchParams} from 'next/navigation'
 import {isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem} from '@/lib/constants'
 import {useT} from '@/lib/i18n/client'
+import {useExperienceMode} from '@/components/ui/experience-mode'
 import {ChevronDown, CircleHelp} from 'lucide-react'
 import {useState} from 'react'
 
@@ -16,6 +17,9 @@ const NavItems = () => {
     const pathname = usePathname()
     const search = useSearchParams()
     const t = useT()
+    // Simple: filas de 48 px e iconos de 20 px (antes 44/16 en los tres
+    // niveles: el nivel no se notaba en la navegacion).
+    const simple = useExperienceMode() === 'principiante'
     // Mismo acordeón que el Sidebar: un solo hub abierto (el de la ruta),
     // siete destinos a la vista en vez de 30+ filas planas en el cajón.
     const [hubOverride, setHubOverride] = useState<{path: string; hub: string | null} | null>(null)
@@ -54,9 +58,9 @@ const NavItems = () => {
                 <IntentLink
                     href="/help"
                     aria-current={pathname === '/help' ? 'page' : undefined}
-                    className={classes(pathname === '/help', 'text-base')}
+                    className={classes(pathname === '/help', 'text-base', false, simple)}
                 >
-                    <CircleHelp aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <CircleHelp aria-hidden="true" className={`${simple ? 'h-5 w-5' : 'h-4 w-4'} shrink-0`} />
                     <span className="truncate">{t('nav.items.ayuda')}</span>
                 </IntentLink>
             </li>
@@ -77,6 +81,7 @@ function ItemLink({item, pathname, search, open, onToggle}: {
     onToggle: () => void
 }) {
     const t = useT()
+    const simple = useExperienceMode() === 'principiante'
     const active = isNavItemActive(pathname, item.href, search)
     const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href, search))
     const childrenId = `drawer-hub-${item.href.replace(/[^a-z0-9]+/gi, '-')}`
@@ -87,9 +92,9 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                 <IntentLink
                     href={item.href}
                     aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href, search))}
-                    className={`${classes(active, 'text-base', branchActive)} min-w-0 flex-1`}
+                    className={`${classes(active, 'text-base', branchActive, simple)} min-w-0 flex-1`}
                 >
-                    {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                    {item.icon && <item.icon aria-hidden="true" className={`${simple ? 'h-5 w-5' : 'h-4 w-4'} shrink-0`} />}
                     <span className="truncate">{t(item.labelKey)}</span>
                 </IntentLink>
                 {item.children && (
@@ -99,9 +104,9 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                         aria-expanded={open}
                         aria-controls={childrenId}
                         aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', {name: t(item.labelKey)})}
-                        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-800/70 hover:text-teal-300"
+                        className={`flex ${simple ? 'min-h-12 min-w-12' : 'min-h-11 min-w-11'} shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-800/70 hover:text-teal-300`}
                     >
-                        <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                        <ChevronDown aria-hidden="true" className={`${simple ? 'h-5 w-5' : 'h-4 w-4'} transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
                 )}
             </div>
@@ -114,7 +119,7 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                                 <IntentLink
                                     href={child.href}
                                     aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href, search))}
-                                    className={classes(childActive, 'text-base')}
+                                    className={classes(childActive, 'text-base', false, simple)}
                                 >
                                     <span className="truncate">{t(child.labelKey)}</span>
                                 </IntentLink>
@@ -128,9 +133,11 @@ function ItemLink({item, pathname, search, open, onToggle}: {
 }
 
 /** Mismo tratamiento activo que en desktop: barra teal, no solo un fondo. */
-function classes(active: boolean, size = 'text-base', branch = false) {
+function classes(active: boolean, size = 'text-base', branch = false, simple = false) {
     return [
-        'relative flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 transition-colors',
+        simple
+            ? 'relative flex min-h-12 items-center gap-3 rounded-lg px-3 py-2.5 transition-colors'
+            : 'relative flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 transition-colors',
         size,
         active
             ? 'bg-gray-800/70 text-gray-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-400'
