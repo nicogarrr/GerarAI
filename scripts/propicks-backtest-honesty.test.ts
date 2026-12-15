@@ -11,6 +11,12 @@ test('el backtest dice qué mide y qué no', () => {
   assert.ok(view.includes('No mide la selección de calidad y valor de ProPicks'));
 });
 
+test('la base USD/FX y el bruto antes de costes se declaran junto a las cifras', () => {
+  assert.ok(view.includes('Base: USD sin conversión FX'));
+  assert.ok(view.includes('Bruto en USD, sin FX, antes de costes'));
+  assert.ok(view.includes('SPY precio buy & hold sin costes'));
+});
+
 test('la metodología declara sesgo de supervivencia, muestra corta y snapshots', () => {
   assert.ok(view.includes('Sesgo de supervivencia'));
   assert.ok(view.includes('Muestra corta'));
