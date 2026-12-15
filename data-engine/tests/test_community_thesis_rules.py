@@ -8,7 +8,9 @@ from app.services.community_thesis_rules import (
     can_see_in_feed,
     correction_fingerprint,
     extract_per_claims,
+    looks_like_ticker,
     per_correction_needed,
+    validate_community_ticker,
     validate_visibility_price,
 )
 
@@ -84,3 +86,18 @@ def test_extract_per_claim_excerpts_cita_la_frase():
             "El dividendo también ayuda.")
     claims = extract_per_claim_excerpts(text)
     assert claims == [(8.0, "Hoy cotiza a un PER de 8x, barato para su foso.")]
+
+
+def test_ticker_inventado_o_nombre_no_se_guarda_como_empresa():
+    # «ZZZZNOPE» y el nombre de la empresa no son símbolos: antes se
+    # guardaban tal cual y la tesis quedaba ligada a una empresa falsa.
+    for raw in ("ZZZZNOPE", "Apple Inc", "AAPL US", "¡AAPL!"):
+        assert not looks_like_ticker(raw)
+        with pytest.raises(ValueError, match="no parece un símbolo"):
+            validate_community_ticker(raw)
+    for raw, expected in ((" san.mc ", "SAN.MC"), ("BRK.B", "BRK.B"),
+                          ("NOVO-B.CO", "NOVO-B.CO"), ("^IBEX", "^IBEX"),
+                          ("BTC-USD", "BTC-USD"), ("EURUSD=X", "EURUSD=X")):
+        assert validate_community_ticker(raw) == expected
+    assert validate_community_ticker("") is None
+    assert validate_community_ticker(None) is None
