@@ -112,10 +112,11 @@ describe('Finanzas: evolución de márgenes', () => {
     expect(cell).not.toHaveTextContent('N/A pp');
   });
 
-  it('conserva el motivo cuando no hay cierres calculables', () => {
+  it('sin cierres calculables muestra la nota localizada, no la prosa cruda del backend', () => {
     render(<MarginTrendPanel data={{ ...fixture(), series: [], note: 'Sin informes' }} />);
     expect(screen.getByText(/Sin márgenes calculables/)).toBeInTheDocument();
-    expect(screen.getByText('Sin informes')).toBeInTheDocument();
+    expect(screen.queryByText('Sin informes')).not.toBeInTheDocument();
+    expect(screen.getByText(/Margen = beneficio \/ ingresos/)).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });
