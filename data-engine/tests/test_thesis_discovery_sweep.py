@@ -357,6 +357,7 @@ def test_segunda_empresa_inditex_barrido_generico_y_hueco_declarado():
 
 def test_sin_fuentes_ingeridas_la_puerta_rotula_borrador_incompleto(monkeypatch):
     monkeypatch.setattr(thesis_memo, "discovery_sweep_enabled", lambda: True)
+    monkeypatch.setattr(thesis_memo, "professional_standard_enabled", lambda: False)
     db, company, thesis = _db({"ticker": "ASTS", "name": "AST SpaceMobile"})
     # La evidencia de la afirmación de la fixture sí es fuente ingerida;
     # se retira para dejar la empresa sin nada barrido.
@@ -389,6 +390,7 @@ def test_sin_fuentes_ingeridas_la_puerta_rotula_borrador_incompleto(monkeypatch)
 
 def test_con_barrido_el_memo_integra_hechos_con_cita(monkeypatch):
     monkeypatch.setattr(thesis_memo, "discovery_sweep_enabled", lambda: True)
+    monkeypatch.setattr(thesis_memo, "professional_standard_enabled", lambda: False)
     db, company, thesis = _asts_db()
     memo = build_memo_markdown(
         db, company, thesis, include_position=True, pdf_metadata=True
@@ -413,6 +415,9 @@ def test_flag_apagado_memo_y_prompt_identicos(monkeypatch):
         lambda: SimpleNamespace(thesis_discovery_sweep_enabled=False),
     )
     assert thesis_discovery_sweep.discovery_sweep_enabled() is False
+    monkeypatch.setattr(thesis_memo, "discovery_sweep_enabled", lambda: False)
+    monkeypatch.setattr(thesis_memo, "professional_standard_enabled", lambda: False)
+    monkeypatch.setattr(thesis_memo, "completeness_gate_enabled", lambda: False)
     db, company, thesis = _asts_db()
     memo = build_memo_markdown(
         db, company, thesis, include_position=True, pdf_metadata=True
