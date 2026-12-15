@@ -521,3 +521,22 @@ def test_delete_is_soft_recomment_revives_and_moderated_stays_blocked(engine):
     with pytest.raises(tc.CommentError) as exc:
         tc.create_comment(_s(engine, 1, username="autor"), "PLTR", "Otra opinion valida.")
     assert exc.value.status_code == 409
+
+
+def test_edit_returns_only_current_likes_on_this_comment_including_a_real_zero(engine):
+    from app.services import thesis_social
+
+    _setup(engine)
+    owner = _s(engine, 1)
+    mine = tc.create_comment(owner, "PLTR", GOOD)
+    other = tc.create_comment(_s(engine, 2), "PLTR", "Mi hipótesis de ingresos es más moderada.")
+    thesis_social.toggle_comment_like(_s(engine, 3), other["id"])
+    for voter, expected in ((2, 1), (3, 2), (3, 1), (2, 0)):
+        thesis_social.toggle_comment_like(_s(engine, voter), mine["id"])
+        response = routes.thesis_comment_edit("PLTR", routes.CommentIn(body=f"Revisión {expected}: {GOOD}"), owner)
+        assert response["like_count"] == expected
+        assert response["like_count_verified"] is True
+        assert response["my_like"] is False
+        assert "tenant_id" not in response and "user_id" not in response
+        current = next(c for c in tc.list_comments(owner, "PLTR")["comments"] if c["mine"])
+        assert response["like_count"] == current["like_count"]
