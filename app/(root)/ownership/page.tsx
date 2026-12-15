@@ -26,7 +26,7 @@ type TranslationKey = Parameters<TranslateFn>[0];
 import SyncButton from './SyncButton';
 import { MostBought } from './_components/MostBought';
 import { Overlap } from './_components/Overlap';
-import { holdingsVerificationNote, holdingTypeLabel, ownershipManagerName } from '@/lib/ownership-display';
+import { holdingClassLabel, holdingsVerificationNote, holdingTypeLabel, ownershipManagerName } from '@/lib/ownership-display';
 import { ownershipLimitations, ownershipNote } from '@/lib/research/ownership-display';
 
 const CHANGE_LABELS = {
@@ -277,7 +277,7 @@ export default async function OwnershipPage({ searchParams }: PageProps) {
                                                     <Badge className="ml-2" variant="outline">{t('ownership.page.amendment')}</Badge>
                                                 ) : null}
                                             </th>
-                                            <td className="block text-gray-400 md:table-cell md:py-3"><span className="block text-xs text-gray-400 md:hidden">{t('ownership.page.col.class')}</span>{row.title_of_class || NA}</td>
+                                            <td className="block text-gray-400 md:table-cell md:py-3"><span className="block text-xs text-gray-400 md:hidden">{t('ownership.page.col.class')}</span>{holdingClassLabel(row.title_of_class, fmt.locale) ?? NA}</td>
                                             <td className="block whitespace-nowrap font-mono text-xs text-gray-400 md:table-cell md:py-3"><span className="block text-xs text-gray-400 md:hidden">CUSIP</span>{row.cusip ?? NA}</td>
                                             <td className="block whitespace-nowrap tabular-nums text-gray-200 md:table-cell md:py-3 md:text-right"><span className="block text-xs font-normal text-gray-400 tabular-nums md:hidden">{t('ownership.page.col.value')}</span>{formatValueUsd(row.value_usd_thousands, holdings.report_date, fmt)}</td>
                                             <td className="block whitespace-nowrap tabular-nums text-gray-400 md:table-cell md:py-3 md:text-right"><span className="block text-xs font-normal text-gray-400 tabular-nums md:hidden">{t('ownership.page.col.shares')}</span>{formatShares(row.shares, fmt)}</td>
