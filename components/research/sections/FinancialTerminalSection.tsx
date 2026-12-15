@@ -41,9 +41,9 @@ function AnnualClosesComparison({ series, t }: { series: FinancialTerminalData['
   const comparison = precedingThreeAnnualCloses(series);
   if (!comparison) return null;
   return <p className="mt-2 text-sm tabular-nums text-gray-300" data-testid="terminal-preceding-annual-closes">
-    {t('research.terminalSection.precedingAnnualCloses', {
-      year: comparison.year, first: String(comparison.from), last: String(comparison.to),
-      value: formatProvenanceValue(comparison.value, comparison.unit, 'es'),
+    {t('research.ttm.basisFy')} {comparison.year}: {formatProvenanceValue(comparison.value, comparison.unit, 'es')}
+    {' · '}{t('research.terminalSection.summaryStats', {
+      years: 3, from: String(comparison.from), to: String(comparison.to),
       mean: formatProvenanceValue(comparison.mean, comparison.unit, 'es'),
     })}
   </p>;
