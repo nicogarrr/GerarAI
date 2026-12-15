@@ -88,6 +88,23 @@ def _ticker_of(db: Session, company_id: int) -> str:
     return company.ticker if company else ""
 
 
+def _company_id_of_ticker(db: Session, ticker: str) -> int:
+    """Empresa por ticker sin exigir tesis publicada hoy.
+
+    Deshacer (quitar de una coleccion, dejar de seguir actualizaciones) no
+    puede depender de que la tesis siga publicada: si el autor la retira,
+    el seguidor quedaba atascado sin forma de salir. Solo la empresa tiene
+    que existir; un ticker desconocido sigue siendo 404.
+    """
+    company = db.scalar(
+        select(Company).where(func.upper(Company.ticker) == ticker.strip().upper())
+        .execution_options(include_all_tenants=True)
+    )
+    if company is None:
+        raise SocialError(404, "No hay tesis publicada.")
+    return company.id
+
+
 def _clean_text(value: object, *, max_len: int, label: str, required: bool = True) -> str:
     if not isinstance(value, str):
         raise SocialError(422, f"{label} debe ser texto.")
@@ -241,11 +258,11 @@ def add_to_collection(db: Session, ticker: str, collection_id: int) -> dict:
 def remove_from_collection(db: Session, ticker: str, collection_id: int) -> dict:
     tenant_id, user_id = _identity(db)
     collection = _own_collection(db, collection_id, tenant_id, user_id)
-    thesis = _thesis(db, ticker)
+    company_id = _company_id_of_ticker(db, ticker)
     db.execute(
         delete(ThesisCollectionItem).where(
             ThesisCollectionItem.collection_id == collection.id,
-            ThesisCollectionItem.company_id == thesis.company_id,
+            ThesisCollectionItem.company_id == company_id,
         ).execution_options(include_all_tenants=True)
     )
     db.commit()
@@ -291,16 +308,16 @@ def subscribe(db: Session, ticker: str) -> dict:
 
 def unsubscribe(db: Session, ticker: str) -> dict:
     tenant_id, user_id = _identity(db)
-    thesis = _thesis(db, ticker)
+    company_id = _company_id_of_ticker(db, ticker)
     db.execute(
         delete(ThesisSubscription).where(
             ThesisSubscription.tenant_id == tenant_id,
             ThesisSubscription.user_id == user_id,
-            ThesisSubscription.company_id == thesis.company_id,
+            ThesisSubscription.company_id == company_id,
         ).execution_options(include_all_tenants=True)
     )
     db.commit()
-    return {"subscribed": False, "ticker": _ticker_of(db, thesis.company_id)}
+    return {"subscribed": False, "ticker": _ticker_of(db, company_id)}
 
 
 def _notify(db: Session, user_id: str, *, kind: str, dedup_key: str, title: str,
@@ -481,18 +498,32 @@ def list_notifications(db: Session) -> dict:
             ThesisSocialNotification.read_at.is_(None),
         ).execution_options(include_all_tenants=True)
     ) or 0
-    return {
-        "unread": int(unread),
-        "notifications": [
-            {
-                "id": row.id, "kind": row.kind, "title": row.title, "body": row.body,
-                "ticker": _ticker_of(db, row.company_id) if row.company_id else None,
-                "thesis_version_id": row.thesis_version_id,
-                "read": row.read_at is not None, "created_at": row.created_at,
-            }
-            for row in rows
-        ],
-    }
+    notifications = []
+    for row in rows:
+        title, body = row.title, row.body
+        # Moderacion/privacidad: el aviso materializado copia el texto del
+        # comentario o el resumen de la version. Si despues se oculta,
+        # retira o despublica, la bandeja no puede seguir ensenandolo.
+        if row.kind == "author_comment" and row.dedup_key.startswith("author_comment:"):
+            comment_id = row.dedup_key.split(":", 1)[1]
+            comment = db.get(ThesisComment, int(comment_id),
+                             execution_options={"include_all_tenants": True}) \
+                if comment_id.isdigit() else None
+            if comment is None or comment.status != "visible":
+                title, body = "Un comentario que seguías ya no está disponible", ""
+        elif row.kind in ("thesis_update", "author_thesis") \
+                and row.thesis_version_id is not None:
+            version = db.get(ThesisVersion, row.thesis_version_id,
+                             execution_options={"include_all_tenants": True})
+            if version is None or version.status != "published":
+                title, body = "Una tesis que seguías ya no está publicada", ""
+        notifications.append({
+            "id": row.id, "kind": row.kind, "title": title, "body": body,
+            "ticker": _ticker_of(db, row.company_id) if row.company_id else None,
+            "thesis_version_id": row.thesis_version_id,
+            "read": row.read_at is not None, "created_at": row.created_at,
+        })
+    return {"unread": int(unread), "notifications": notifications}
 
 
 def mark_notifications_read(db: Session, notification_id: int | None = None) -> dict:
