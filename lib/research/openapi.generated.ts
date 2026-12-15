@@ -48043,6 +48043,7 @@ export interface operations {
                 published?: boolean;
                 draft?: boolean;
                 pdf?: boolean;
+                draft_version?: number | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

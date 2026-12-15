@@ -167479,6 +167479,24 @@
             }
           },
           {
+            "in": "query",
+            "name": "draft_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Draft Version"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,

@@ -15,15 +15,28 @@ async function getHandler(
 ) {
   await requireAuthenticatedUser();
   const { ticker } = await params;
-  const draft = request.nextUrl.searchParams.get('draft') === '1';
+  const search = request.nextUrl.searchParams;
+  const draft = search.get('draft') === '1';
+  const rawVersions = search.getAll('draft_version');
+  const rawVersion = rawVersions[0];
+  if (rawVersions.length > 1 || (rawVersion !== undefined &&
+    (!draft || search.getAll('draft').length !== 1 || !/^[1-9]\d{0,9}$/.test(rawVersion) || Number(rawVersion) > 2_147_483_647))) {
+    return NextResponse.json({ error: 'Versión de borrador no válida' }, { status: 400 });
+  }
+  const draftVersion = rawVersion === undefined ? null : Number(rawVersion);
   const memo = await fetchMemoMarkdown({
     tickerRaw: ticker,
     // pdf=1: el backend incrusta los metadatos de portada (KPIs/escenarios).
-    query: draft ? 'draft=1&pdf=1' : 'published=1&pdf=1',
+    query: draftVersion !== null ? `draft=1&pdf=1&draft_version=${draftVersion}` : draft ? 'draft=1&pdf=1' : 'published=1&pdf=1',
     notFoundError: draft ? 'Aún no hay ninguna tesis de este ticker' : 'Aún no hay ninguna tesis publicada de este ticker',
     unavailableError: 'PDF no disponible',
   });
   if (!memo.ok) return memo.response;
+  // Un backend anterior puede ignorar el parámetro. No conviertas «último»
+  // en el PDF nombrado sin el recibo del memo exacto.
+  if (draftVersion !== null && memo.draftVersion !== String(draftVersion)) {
+    return NextResponse.json({ error: 'No se pudo verificar la versión del borrador. Actualiza la ficha.' }, { status: 409 });
+  }
   const markdown = memo.markdown;
   const englishMemo = markdown.startsWith('# Thesis memo');
   // Informe completo: portada con KPIs/escenarios e indice con paginas reales.
@@ -33,7 +46,7 @@ async function getHandler(
     locale: englishMemo ? 'en' : 'es',
   });
   // «Versión N» (castellano) o «Version N» (memo en inglés, Ajustes).
-  const version = markdown.match(/^Versi[oó]n (\d+)/m)?.[1];
+  const version = draftVersion ?? markdown.match(/^Versi[oó]n (\d+)/m)?.[1];
   // Memo en inglés (Ajustes): el nombre del fichero también («thesis-…-draft»).
   const english = markdown.startsWith('# Thesis memo');
   const prefix = english ? 'thesis' : 'tesis';

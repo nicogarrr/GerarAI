@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.core.new_account_quota import enforce_new_account_thesis_quota
+from app.core.tenancy import session_tenant_id
 from app.core.ui_errors import ui_error
 from app.models import Claim, ClaimEvidence, ThesisDiff, ThesisSection, ThesisVersion
 from app.schemas import ThesisGenerateRequest, ThesisGraphOut, ThesisOut
@@ -962,6 +963,7 @@ def thesis_memo(
     draft: bool = Query(False),
     pdf: bool = Query(False),
     db: Session = Depends(get_db),
+    draft_version: Annotated[int | None, Query(ge=1, le=2_147_483_647)] = None,
 ) -> PlainTextResponse:
     """Memo Markdown descargable de la ultima tesis persistida.
 
@@ -976,7 +978,24 @@ def thesis_memo(
     el maquetador PDF del frontend (no van en el .md que descarga el usuario).
     """
     service = ThesisService()
-    if published:
+    company = None
+    if draft_version is not None:
+        if not draft or published:
+            raise HTTPException(status_code=400, detail="draft_version requires draft mode")
+        tenant_id = session_tenant_id(db)
+        company = resolve_company(db, ticker) if tenant_id is not None else None
+        thesis = db.scalar(
+            select(ThesisVersion).where(
+                ThesisVersion.tenant_id == tenant_id,
+                ThesisVersion.company_id == company.id,
+                ThesisVersion.version == draft_version,
+            )
+        ) if company else None
+        if not thesis:
+            raise HTTPException(status_code=404, detail="Draft version not found")
+        if thesis.status == "published":
+            raise HTTPException(status_code=409, detail="Requested version is no longer a draft")
+    elif published:
         company = resolve_company(db, ticker)
         thesis = (
             db.scalar(
@@ -997,7 +1016,7 @@ def thesis_memo(
         thesis = service.latest(db, ticker)
     if not thesis:
         raise HTTPException(status_code=404, detail="No thesis for ticker")
-    company = resolve_company(db, ticker)
+    company = company or resolve_company(db, ticker)
     latest_data_at = service.data_freshness(db, thesis.company_id, as_of=thesis.updated_at)
     stale = latest_data_at is not None and latest_data_at > thesis.updated_at
     from app.core.i18n import generation_language
@@ -1010,13 +1029,10 @@ def thesis_memo(
         include_position=True, include_expert_panel=True, pdf_metadata=pdf,
     )
     prefix = "thesis" if language == "en" else "tesis"
-    return PlainTextResponse(
-        markdown,
-        media_type="text/markdown; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{prefix}-{company.ticker.lower()}-v{thesis.version}.md"'
-        },
-    )
+    headers = {"Content-Disposition": f'attachment; filename="{prefix}-{company.ticker.lower()}-v{thesis.version}.md"'}
+    if draft_version is not None:
+        headers["X-Thesis-Draft-Version"] = str(thesis.version)
+    return PlainTextResponse(markdown, media_type="text/markdown; charset=utf-8", headers=headers)
 
 
 def _audio_context(db: Session, ticker: str, version: int | None = None) -> tuple[str, str]:
