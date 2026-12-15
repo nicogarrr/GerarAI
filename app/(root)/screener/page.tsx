@@ -30,6 +30,7 @@ import FollowButton from '@/components/screener/FollowButton';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
 import { exploreSortHref, parseExploreSort, sortExploreRows, type ExploreSortKey } from '@/lib/screener-explore-sort';
+import { filterCompanyRows } from '@/lib/screener-table-search';
 import { summarizeScreenerFreshness } from '@/lib/screener-freshness';
 import { companyDisplayName } from '@/lib/company-display';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
@@ -180,7 +181,7 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
   );
 }
 
-export default async function ScreenerPage({ searchParams }: { searchParams?: Promise<ScreenersQuery & { sector?: string; vista?: string; tab?: string; orden?: string; dir?: string }> }) {
+export default async function ScreenerPage({ searchParams }: { searchParams?: Promise<ScreenersQuery & { sector?: string; vista?: string; tab?: string; orden?: string; dir?: string; q?: string | string[] }> }) {
   const t = await getT();
   const locale = await getLocale();
   const fmt = await getFormat();
@@ -189,7 +190,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // screener; ?tab=filtros (o un filtro en la URL) muestra el workspace de
   // «Mis filtros» que antes vivia en /screeners.
   const showFiltros =
-    params?.tab === 'filtros' || params?.left !== undefined || params?.right !== undefined || params?.ranking !== undefined;
+    params?.tab === 'filtros' || params?.left !== undefined || params?.right !== undefined || params?.ranking !== undefined || params?.universo !== undefined;
   if (showFiltros) {
     return (
       <ScreenersWorkspace
@@ -199,6 +200,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
           right: params?.right,
           ranking: params?.ranking,
           direction: params?.direction,
+          universo: params?.universo,
           pagina: params?.pagina,
         })}
       />
@@ -250,6 +252,9 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     getWatchlistState(),
   ]);
   const followed = new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()));
+  // Buscador dentro de la tabla Empresas (?q=): filtra las filas cargadas
+  // del sector por ticker/nombre; el sector y el orden se conservan.
+  const tableQuery = (Array.isArray(params?.q) ? params.q[0] : params?.q)?.trim().slice(0, 80) ?? '';
   const {
     rows,
     refreshing: screenerRefreshing,
@@ -269,33 +274,36 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // mayoría vieja con una fila fresca se declaraba sin aviso de dato
   // antiguo; y las filas en vivo (timestamp, sin priceDate) no contaban
   // como fechadas ni aportaban fuente a la cabecera.
+  const visibleRows = filterCompanyRows(rows, tableQuery);
   const freshness = summarizeScreenerFreshness(
-    rows.map((row) => ({ ...row, sourceLabel: priceSourceLabel(row.priceSource) })),
+    visibleRows.map((row) => ({ ...row, sourceLabel: priceSourceLabel(row.priceSource) })),
   );
-  const sortedRows = sortExploreRows(rows.map((row, i) => ({ ...row, evidence: freshness.observations[i] })), exploreSort);
+  const sortedRows = sortExploreRows(visibleRows.map((row, i) => ({ ...row, evidence: freshness.observations[i] })), exploreSort);
   const tablePriceDate = freshness.modalDate;
   // Only a source present on every displayed row may stand for the table.
-  const tablePriceSource = freshness.modalSourceCount === rows.length ? freshness.modalSource : null;
+  const tablePriceSource = freshness.modalSourceCount === visibleRows.length ? freshness.modalSource : null;
   const sourceCounts = new Map<string, number>();
-  for (const row of rows) {
+  for (const row of visibleRows) {
     const source = priceSourceLabel(row.priceSource);
     if (source) sourceCounts.set(source, (sourceCounts.get(source) ?? 0) + 1);
   }
   const sourceCount = (source: string, count: number) =>
-    `${source} (${fmt.formatNumber(count)}/${fmt.formatNumber(rows.length)})`;
+    `${source} (${fmt.formatNumber(count)}/${fmt.formatNumber(visibleRows.length)})`;
   const priceSources = [...sourceCounts].map(([source, count]) => sourceCount(source, count));
-  const unknownSources = rows.length - [...sourceCounts.values()].reduce((total, n) => total + n, 0);
+  const unknownSources = visibleRows.length - [...sourceCounts.values()].reduce((total, n) => total + n, 0);
   if (unknownSources > 0) priceSources.push(sourceCount(t('ui.dataState.sourceUnknown'), unknownSources));
   const sourceSummary = tablePriceSource ?? (sourceCounts.size > 0 ? priceSources.join(' · ') : null);
   const knownUniverse = universeSize !== null && Number.isSafeInteger(universeSize) && universeSize > 0;
   // The legacy EN string describes this denominator as sector-specific. Until
   // it can be revised, show only the count of results in EN, not that denominator.
-  const shown = fmt.formatNumber(rows.length);
+  const shown = fmt.formatNumber(visibleRows.length);
   const coverage = backendDown
     ? `${t('screener.coverage')}: ${naFor(locale)}`
-    : rows.length === 0 && screenerRefreshing
-      ? `${t('screener.coverage')}: ${t('common.states.loading')}`
-      : knownUniverse && locale === 'es'
+    : tableQuery
+      ? t('screener.tableSearchResults', { shown, total: fmt.formatNumber(rows.length), query: tableQuery })
+      : rows.length === 0 && screenerRefreshing
+        ? `${t('screener.coverage')}: ${t('common.states.loading')}`
+        : knownUniverse && locale === 'es'
         ? t('screener.shownOfUniverse', { shown, count: fmt.formatNumber(universeSize) })
         : `${t('screener.resultsTitle')}: ${shown}${knownUniverse ? '' : ` · ${t('screener.coverage')}: ${naFor(locale)}`}`;
   const oldestPriceDate = freshness.oldestDate;
@@ -309,12 +317,15 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     ? `${row.marketCapSource}|${row.marketCapAsOf ?? ''}` : null);
   const modalCapNote = modeOf(rows.map(capNoteOf));
   const uniformCapNote = modalCapNote ? modalCapNote.split('|') : null;
-  const allCurrencyMissing = rows.length > 0 && rows.every((row) => !isValidCurrencyCode(row.currency));
+  const allCurrencyMissing = visibleRows.length > 0 && visibleRows.every((row) => !isValidCurrencyCode(row.currency));
   // Solo se trasladan el sector y el orden validados. Un reintento no
   // debe devolver la lista en otro orden sin que el usuario lo pida.
   const sectorHref = `/screener?sector=${encodeURIComponent(sector)}`;
   const orderQuery = exploreSort ? `orden=${exploreSort.key}&dir=${exploreSort.dir}` : undefined;
-  const retryHref = orderQuery ? `${sectorHref}&${orderQuery}` : sectorHref;
+  const searchQuery = tableQuery ? `q=${encodeURIComponent(tableQuery)}` : undefined;
+  const extraQuery = [orderQuery, searchQuery].filter(Boolean).join('&') || undefined;
+  const retryHref = extraQuery ? `${sectorHref}&${extraQuery}` : sectorHref;
+  const clearSearchHref = orderQuery ? `${sectorHref}&${orderQuery}` : sectorHref;
   const sortColumnLabels: Record<ExploreSortKey, string> = {
     ticker: 'Ticker',
     precio: t('screener.colPrice'),
@@ -334,7 +345,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         aria-sort={active ? (exploreSort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
       >
         <Link
-          href={exploreSortHref(sector, exploreSort, key)}
+          href={`${exploreSortHref(sector, exploreSort, key)}${searchQuery ? `&${searchQuery}` : ''}`}
           scroll={false}
           aria-label={t('screener.sortByColumn', { column: sortColumnLabels[key] })}
           className={`inline-flex min-h-[44px] items-center gap-1 hover:text-teal-300 ${active ? 'text-teal-300' : ''}`}
@@ -393,10 +404,30 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
 
       <div aria-label={t('screener.filtersAria')} className="surface-card flex min-w-0 flex-col gap-2 rounded-lg border border-gray-700/60 bg-surface-1 p-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <VistaTabs vista={vista} />
+        <form action="/screener" method="get" role="search" aria-label={t('screener.tableSearchLabel')} className="flex min-w-0 flex-wrap items-center gap-2">
+          <input type="hidden" name="sector" value={sector} />
+          {exploreSort ? <input type="hidden" name="orden" value={exploreSort.key} /> : null}
+          {exploreSort ? <input type="hidden" name="dir" value={exploreSort.dir} /> : null}
+          <label className="sr-only" htmlFor="screener-table-search">{t('screener.tableSearchLabel')}</label>
+          <input
+            id="screener-table-search"
+            name="q"
+            type="search"
+            defaultValue={tableQuery}
+            placeholder={t('screener.tableSearchPlaceholder')}
+            className="h-11 min-w-0 flex-1 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:w-56 sm:flex-none"
+          />
+          <Button type="submit" variant="outline" size="sm" className="min-h-11">{t('screener.tableSearchSubmit')}</Button>
+          {tableQuery ? (
+            <Link href={clearSearchHref} scroll={false} className="inline-flex min-h-11 items-center px-2 text-sm text-teal-300">
+              {t('screener.tableSearchClear')}
+            </Link>
+          ) : null}
+        </form>
         <SectorSelect
           options={SECTORES.map((s) => ({ value: s.en, label: sectorEs(s.en, locale) }))}
           value={sector}
-          extraQuery={orderQuery}
+          extraQuery={extraQuery}
         />
       </div>
 
@@ -417,7 +448,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   {(Object.keys(sortColumnLabels) as ExploreSortKey[]).map((key) => (
                     <Link
                       key={key}
-                      href={exploreSortHref(sector, exploreSort, key)}
+                      href={`${exploreSortHref(sector, exploreSort, key)}${searchQuery ? `&${searchQuery}` : ''}`}
                       scroll={false}
                       aria-current={exploreSort?.key === key ? 'true' : undefined}
                       aria-label={t('screener.sortByColumn', { column: sortColumnLabels[key] })}
@@ -429,14 +460,14 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   ))}
                 </div>
                 {exploreSort ? (
-                  <Link href={sectorHref} scroll={false} className="inline-flex min-h-11 items-center px-2 text-sm text-teal-300">
+                  <Link href={searchQuery ? `${sectorHref}&${searchQuery}` : sectorHref} scroll={false} className="inline-flex min-h-11 items-center px-2 text-sm text-teal-300">
                     {t('screener.clearSelection')}
                   </Link>
                 ) : null}
               </details>
             ) : null}
             {exploreSort && rows.length > 0 ? (
-              <p className="mt-1 text-sm text-gray-400">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: rows.length })}</p>
+              <p className="mt-1 text-sm text-gray-400">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: visibleRows.length })}</p>
             ) : null}
             {/* Principiante: qué es esta tabla y siguiente paso, en llano.
                 Detalle experto tras desplegable de 44 px, misma pantalla. */}
@@ -450,7 +481,17 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
             ) : null}
           </CardHeader>
           <CardContent className="min-w-0 px-3 sm:px-6">
-            {rows.length === 0 ? (
+            {rows.length > 0 && visibleRows.length === 0 ? (
+              <DataState
+                kind="empty"
+                description={t('screener.tableSearchNoMatch', { query: tableQuery })}
+                action={(
+                  <Button asChild variant="outline" className="min-h-[44px] px-6">
+                    <Link href={clearSearchHref}>{t('screener.tableSearchClear')}</Link>
+                  </Button>
+                )}
+              />
+            ) : rows.length === 0 ? (
               backendDown ? (
               /* Estado uniforme de error (P2.8): mismo reintento en línea,
                * sin tirar el resto de la página (filtros, índices). */
@@ -515,7 +556,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                     ? t('screener.capProvenance', { source: uniformCapNote[0], date: formatMarketDate(uniformCapNote[1], undefined, undefined, locale) })
                     : uniformCapNote[0]}
                 </p>
-              ) : rows.some((row) => row.marketCap != null && row.marketCap > 0) ? (
+              ) : visibleRows.some((row) => row.marketCap != null && row.marketCap > 0) ? (
                 <p className="mb-2 text-sm text-gray-400">{t('screener.capProvenanceUnknown')}</p>
               ) : null}
               {allCurrencyMissing ? (
@@ -705,7 +746,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       </Card>
 
 
-    <ValuationSummaryGrid quotes={rows.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency ?? null }))} />
+    <ValuationSummaryGrid quotes={visibleRows.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency ?? null }))} />
     </main>
   );
 }

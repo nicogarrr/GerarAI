@@ -30,6 +30,8 @@ from app.services.screener_service import (
     CustomMetricService,
     SafeFormula,
     ScreenerService,
+    normalize_screen_universe,
+    screen_universe,
 )
 
 router = APIRouter()
@@ -56,12 +58,14 @@ class ScreenCreate(BaseModel):
     ranking_formula: str | None = Field(default=None, max_length=1000)
     ranking_direction: Literal["asc", "desc"] = "desc"
     alerts_enabled: bool = True
+    universe: Literal["all", "watchlist"] = "all"
 
 
 class AdHocScreen(BaseModel):
     criteria: list[Criterion] = Field(min_length=1, max_length=30)
     ranking_formula: str | None = Field(default=None, max_length=1000)
     ranking_direction: Literal["asc", "desc"] = "desc"
+    universe: Literal["all", "watchlist"] = "all"
 
 
 def _metric_payload(row: CustomMetricDefinition) -> dict[str, Any]:
@@ -110,6 +114,7 @@ def _screen_payload(row: SavedScreen, *, new_matches_today: int = 0) -> dict[str
         "ranking_formula": row.ranking_formula,
         "ranking_direction": row.ranking_direction,
         "alerts_enabled": row.alerts_enabled,
+        "universe": screen_universe(row),
         "active": row.active,
         "last_run_at": row.last_run_at,
         "created_at": row.created_at,
@@ -154,6 +159,7 @@ def create_screen(payload: ScreenCreate, db: Session = Depends(get_db)) -> dict:
             ranking_formula=payload.ranking_formula,
             ranking_direction=payload.ranking_direction,
             alerts_enabled=payload.alerts_enabled,
+            universe=payload.universe,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -184,6 +190,12 @@ def update_screen(screen_id: int, payload: ScreenCreate, db: Session = Depends(g
     screen.ranking_formula = payload.ranking_formula.strip() if payload.ranking_formula else None
     screen.ranking_direction = payload.ranking_direction
     screen.alerts_enabled = payload.alerts_enabled
+    # Dict nuevo: mutar el JSON en sitio no lo detecta SQLAlchemy y el
+    # universo se perdería al guardar (las alertas volverían a todo).
+    screen.metadata_ = {
+        **(screen.metadata_ or {}),
+        "universe": normalize_screen_universe(payload.universe),
+    }
     try:
         db.commit()
     except IntegrityError as exc:
@@ -326,6 +338,7 @@ def run_ad_hoc_screen(payload: AdHocScreen, db: Session = Depends(get_db)) -> di
             criteria=[item.model_dump() for item in payload.criteria],
             ranking_formula=payload.ranking_formula,
             ranking_direction=payload.ranking_direction,
+            universe=payload.universe,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

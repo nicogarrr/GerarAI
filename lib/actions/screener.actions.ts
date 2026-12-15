@@ -284,7 +284,7 @@ export type { EngineScreenRow, EngineScreenResult } from '@/lib/screener-types';
 /** POST /api/screeners/run — filtro ad-hoc contra el motor (trazable). */
 export async function runScreenerEngine(
   criteria: EngineCriterion[],
-  options?: { rankingFormula?: string; rankingDirection?: 'asc' | 'desc' },
+  options?: { rankingFormula?: string; rankingDirection?: 'asc' | 'desc'; universe?: 'all' | 'watchlist' },
 ): Promise<EngineScreenResult> {
   await requireAuthenticatedUser();
   if (!criteria.length) throw new Error('Define al menos un criterio para ejecutar el motor');
@@ -294,6 +294,7 @@ export async function runScreenerEngine(
       criteria,
       ranking_formula: options?.rankingFormula ?? null,
       ranking_direction: options?.rankingDirection ?? 'desc',
+      universe: options?.universe === 'watchlist' ? 'watchlist' : 'all',
     }),
   });
 }

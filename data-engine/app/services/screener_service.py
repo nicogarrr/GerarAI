@@ -31,6 +31,7 @@ from app.models import (
     FinancialFact,
     SavedScreen,
     SavedScreenMatch,
+    WatchItem,
 )
 from app.services.cross_sectional_scoring import composite_scores
 from app.services.metric_plausibility import is_extraordinary
@@ -51,6 +52,28 @@ _FACT_WINDOW_ORDER: tuple[Any, ...] = (
 )
 
 DUPLICATE_SCREEN_NAME = "Ya existe un filtro con ese nombre"
+# Universo del screener: todo el motor o solo Seguimiento (watchlist del
+# tenant). Se persiste en SavedScreen.metadata_["universe"] para no exigir
+# migración; run_saved lo lee, así las alertas (market refresh y corrida
+# manual) evalúan el mismo universo que se guardó, nunca todo el motor.
+SCREEN_UNIVERSES = ("all", "watchlist")
+
+
+def normalize_screen_universe(value: object) -> str:
+    """Universo válido o ValueError; None/"" = todo el universo (compat)."""
+    if value is None or value == "":
+        return "all"
+    if value in SCREEN_UNIVERSES:
+        return str(value)
+    raise ValueError("universe must be all or watchlist")
+
+
+def screen_universe(screen: SavedScreen) -> str:
+    """Universo guardado; un valor corrupto cae a "all" antes que romper
+    las alertas de un filtro antiguo (los guardados antes de esta opción
+    no llevan la clave y son de todo el universo)."""
+    raw = (screen.metadata_ or {}).get("universe")
+    return raw if raw in SCREEN_UNIVERSES else "all"
 SCREEN_NAME_MAX = 240
 
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]{1,159}$")
@@ -363,6 +386,7 @@ class ScreenerService:
         ranking_formula: str | None,
         ranking_direction: str,
         alerts_enabled: bool,
+        universe: str = "all",
     ) -> SavedScreen:
         if not criteria:
             raise ValueError("El filtro necesita al menos un criterio")
@@ -375,6 +399,7 @@ class ScreenerService:
             SafeFormula(ranking_formula)
         if ranking_direction not in {"asc", "desc"}:
             raise ValueError("ranking_direction must be asc or desc")
+        universe = normalize_screen_universe(universe)
         screen = SavedScreen(
             name=clean_name,
             description=description.strip(),
@@ -383,7 +408,11 @@ class ScreenerService:
             ranking_direction=ranking_direction,
             alerts_enabled=alerts_enabled,
             active=True,
-            metadata_={"criteria_version": 1, "formula_engine": "safe_ast_v1"},
+            metadata_={
+                "criteria_version": 1,
+                "formula_engine": "safe_ast_v1",
+                "universe": universe,
+            },
         )
         db.add(screen)
         try:
@@ -456,6 +485,7 @@ class ScreenerService:
             criteria=screen.criteria,
             ranking_formula=screen.ranking_formula,
             ranking_direction=screen.ranking_direction,
+            universe=screen_universe(screen),
         )
         now = datetime.now(UTC)
         matched_ids = {row["company_id"] for row in response["results"] if row["matched"]}
@@ -504,12 +534,14 @@ class ScreenerService:
         criteria: list[dict[str, Any]],
         ranking_formula: str | None = None,
         ranking_direction: str = "desc",
+        universe: str = "all",
     ) -> dict[str, Any]:
         from time import perf_counter
 
         timings: dict[str, float] = {}
         t0 = perf_counter()
         normalized = [self._criterion(item) for item in criteria]
+        universe = normalize_screen_universe(universe)
         ranking = SafeFormula(ranking_formula) if ranking_formula else None
         definitions = CustomMetricService.active(db)
         timings["definitions"] = (perf_counter() - t0) * 1000
@@ -539,7 +571,22 @@ class ScreenerService:
         # problem.
         names_with_data: set[str] = set()
         t0 = perf_counter()
-        companies = list(db.scalars(select(Company).order_by(Company.ticker)).all())
+        companies_query = select(Company).order_by(Company.ticker)
+        if universe == "watchlist":
+            # Solo Seguimiento del tenant: símbolos normalizados como los
+            # guarda la watchlist (trim + mayúsculas); una watchlist vacía
+            # es un universo vacío honesto, no todo el motor.
+            symbols = {
+                symbol.strip().upper()
+                for symbol in db.scalars(
+                    select(WatchItem.symbol).where(*tenant_filters(db, WatchItem))
+                ).all()
+                if symbol and symbol.strip()
+            }
+            companies_query = companies_query.where(
+                func.upper(Company.ticker).in_(sorted(symbols))
+            )
+        companies = list(db.scalars(companies_query).all())
         timings["companies"] = (perf_counter() - t0) * 1000
         t0 = perf_counter()
         # Batch-fetch observations once: two queries per table instead of two
@@ -823,6 +870,7 @@ class ScreenerService:
             "criteria": normalized,
             "ranking_formula": ranking_formula,
             "ranking_direction": ranking_direction,
+            "universe": universe,
             "company_count": len(results),
             "match_count": sum(1 for row in results if row["matched"]),
             # Metrics the screen uses that NO company has data for. Empty when

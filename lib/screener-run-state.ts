@@ -18,9 +18,11 @@ export type ScreenRunQuery = {
     right?: string;
     ranking?: string;
     direction?: string;
+    /** Universo: 'watchlist' = solo Seguimiento; ausente/otro = todo. */
+    universo?: string;
 };
 
-const FILTER_KEYS = ['left', 'operator', 'right', 'ranking', 'direction'] as const;
+const FILTER_KEYS = ['left', 'operator', 'right', 'ranking', 'direction', 'universo'] as const;
 export type RawScreenRunQuery = Partial<Record<(typeof FILTER_KEYS)[number] | 'pagina', string | string[]>>;
 
 /** Duplicate keys are ambiguous, even when their values look identical. */
@@ -53,7 +55,7 @@ export function deriveScreenRunState(query: ScreenRunQuery): ScreenRunState {
     const hasAny = query.left !== undefined || query.right !== undefined || query.ranking !== undefined;
     // Prefill solo cuando `right` y `ranking` ni siquiera están en la URL:
     // `right=` vacío es un envío del formulario, no un chip del catálogo.
-    const isPrefill = hasLeft && query.right === undefined && query.ranking === undefined;
+    const isPrefill = hasLeft && query.right === undefined && query.ranking === undefined && query.universo === undefined;
     const attemptedRun = hasAny && !isPrefill;
     const incompleteRun = attemptedRun && (!hasLeft || !hasRight);
     return { attemptedRun, incompleteRun, isPrefill };

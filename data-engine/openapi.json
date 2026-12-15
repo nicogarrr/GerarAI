@@ -32,6 +32,15 @@
               }
             ],
             "title": "Ranking Formula"
+          },
+          "universe": {
+            "default": "all",
+            "enum": [
+              "all",
+              "watchlist"
+            ],
+            "title": "Universe",
+            "type": "string"
           }
         },
         "required": [
@@ -26545,6 +26554,15 @@
               }
             ],
             "title": "Ranking Formula"
+          },
+          "universe": {
+            "default": "all",
+            "enum": [
+              "all",
+              "watchlist"
+            ],
+            "title": "Universe",
+            "type": "string"
           }
         },
         "required": [
@@ -27009,6 +27027,15 @@
               }
             ],
             "title": "Ranking Formula"
+          },
+          "universe": {
+            "default": "all",
+            "enum": [
+              "all",
+              "watchlist"
+            ],
+            "title": "Universe",
+            "type": "string"
           }
         },
         "required": [

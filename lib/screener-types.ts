@@ -3,6 +3,9 @@
  *  pantallas guardadas (research-tools.actions), que antes copiaban los
  *  tipos campo a campo. */
 
+/** Universo del screener: todo el motor o solo Seguimiento (watchlist). */
+export type ScreenUniverse = 'all' | 'watchlist';
+
 export type ScreenCriterion = {
   left: string;
   operator: '>' | '>=' | '<' | '<=' | '==' | '!=';
@@ -53,6 +56,8 @@ export type ScreenResult = {
   criteria: ScreenCriterion[];
   ranking_formula: string | null;
   ranking_direction: string;
+  /** Universo evaluado; ausente en respuestas anteriores a la opción. */
+  universe?: ScreenUniverse;
   company_count: number;
   match_count: number;
   metrics_without_data?: string[];
@@ -64,6 +69,7 @@ export type EngineScreenResult = {
   criteria: ScreenCriterion[];
   ranking_formula: string | null;
   ranking_direction: string;
+  universe?: ScreenUniverse;
   company_count: number;
   match_count: number;
   new_match_company_ids?: number[];

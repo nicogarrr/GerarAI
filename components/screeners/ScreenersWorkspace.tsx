@@ -61,6 +61,26 @@ function rankingDirectionLabel(direction: string | null | undefined, t: Translat
   return direction?.trim() ?? '';
 }
 
+/** Selector de universo compartido: todo el motor o solo Seguimiento.
+ *  El mismo campo en ejecutar (GET ?universo=), crear y editar (POST
+ *  universe) para que el filtro no se pierda entre pantallas. */
+function UniverseSelect({ name, id, defaultValue, t }: {
+  name: string;
+  id: string;
+  defaultValue?: string;
+  t: TranslateFn;
+}) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor={id}>{t('screener.screens.universeLabel')}</label>
+      <select className="min-h-11 w-full rounded-md border border-gray-700 bg-black px-3 text-base text-gray-200 sm:text-sm" id={id} name={name} defaultValue={defaultValue === 'watchlist' ? 'watchlist' : 'all'}>
+        <option value="all">{t('screener.screens.universeAll')}</option>
+        <option value="watchlist">{t('screener.screens.universeWatchlist')}</option>
+      </select>
+    </div>
+  );
+}
+
 function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; page: number; pageHref: (target: number) => string; t: TranslateFn; fmt: Formatters }) {
   const { formatDate, formatNumber, formatPercent, na: NA } = fmt;
   const count = (value: number) => formatNumber(value, { maximumFractionDigits: 0 });
@@ -105,7 +125,7 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
   ]);
   return (
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
-      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportTableButtons title={t('screener.screens.resultsTitle')} headers={exportHeaders} rows={exportRows} filename="screener-results" labels={{ csv: t('screener.screens.exportCsv'), excel: t('screener.screens.exportExcel'), pdf: t('screener.screens.exportPdf') }} /></div> : null}</div>
+      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}{result.universe === 'watchlist' ? ` · ${t('screener.screens.universeWatchlist')}` : ''}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction, universe: result.universe }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportTableButtons title={t('screener.screens.resultsTitle')} headers={exportHeaders} rows={exportRows} filename="screener-results" labels={{ csv: t('screener.screens.exportCsv'), excel: t('screener.screens.exportExcel'), pdf: t('screener.screens.exportPdf') }} /></div> : null}</div>
       <p className="mb-3 max-w-prose text-sm text-gray-400">{t('screener.screens.scoreExplain')}</p>
       {matchedRows.length > 0 ? (
         <div className="mb-3">
@@ -223,7 +243,7 @@ async function SavedScreensSection({ savedPromise, retryHref }: {
     return <BackendOffline scopedRetry as="section" feature={t('screener.screens.savedTitle')} retryHref={retryHref} />;
   }
   return (
-    <div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
+    <div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}{screen.universe === 'watchlist' ? <Badge className="mt-1" variant="outline">{t('screener.screens.universeWatchlist')}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
         <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
           <MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
             <input type="hidden" name="screen_id" value={screen.id} />
@@ -239,6 +259,7 @@ async function SavedScreensSection({ savedPromise, retryHref }: {
               return <CriterionFields initialLeft={criterion?.left ?? ''} initialOperator={criterion?.operator ?? '>='} initialRight={criterion?.right ?? ''} key={index} number={index + 1} required={index === 0} suffix={index === 0 ? '' : `_${index + 1}`} />;
             })}</div>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)]"><FormulaField initial={screen.ranking_formula ?? ''} name="ranking_formula" title={t('screener.screens.rankMetric')} /><div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor={`saved-order-${screen.id}`}>{t('screener.screens.orderDirection')}</label><select className="min-h-11 w-full rounded-md border border-gray-700 bg-black px-3 text-base text-gray-200 sm:text-sm" id={`saved-order-${screen.id}`} name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></div></div>
+            <UniverseSelect name="universe" id={`saved-universe-${screen.id}`} defaultValue={screen.universe} t={t} />
             <label className="flex min-h-11 items-center gap-2 text-sm"><input className="size-5" type="checkbox" name="alerts_enabled" defaultChecked={screen.alerts_enabled} /> {t('screener.screens.notify')}</label>
             <Button type="submit" variant="outline">{t('screener.screens.saveChanges')}</Button>
           </MutationForm>
@@ -258,7 +279,7 @@ async function SavedScreensSection({ savedPromise, retryHref }: {
 }
 
 async function WorkspaceSections({ query, operator, incompleteRun, metricsPromise, run, retryHref }: {
-  query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string };
+  query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string; universo?: string };
   operator: ScreenCriterion['operator'];
   incompleteRun: boolean;
   metricsPromise: WorkspacePromise;
@@ -308,7 +329,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
         <form key={screenFormKey({ ...query, operator })} aria-label={t('screener.screens.adhocFormAria')} className="space-y-4" method="get">
           <input type="hidden" name="tab" value="filtros" />
           <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialLeft={query.left ?? ''} initialOperator={operator} initialRight={query.right ?? ''} required />
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"><RankingFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialDirection={query.direction} initialFormula={query.ranking} /><SubmitButton /></div>
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(180px,240px)_auto] md:items-end"><RankingFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialDirection={query.direction} initialFormula={query.ranking} /><UniverseSelect name="universo" id="adhoc-universe" defaultValue={query.universo} t={t} /><SubmitButton /></div>
         </form>
       </section>
 
@@ -335,6 +356,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
             </div>
             <div className="mt-4 space-y-4">{([['', true], ['_2', false], ['_3', false]] as const).map(([suffix, required], index) => <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} key={suffix || 'one'} number={index + 1} required={required} suffix={suffix} />)}</div>
             <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)]"><FormulaField availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} name="ranking_formula" title={t('screener.screens.rankMetric')} /><div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="saved-order">{t('screener.screens.orderDirection')}</label><select className="min-h-11 w-full rounded-md border border-gray-700 bg-black px-3 text-base text-gray-200 sm:text-sm" id="saved-order" name="ranking_direction" defaultValue="desc"><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></div></div>
+            <div className="mt-4"><UniverseSelect name="universe" id="screen-universe" t={t} /></div>
             <label className="mt-4 flex items-center gap-2 text-sm text-gray-300"><input name="alerts_enabled" type="checkbox" />{t('screener.screens.notify')}</label>
             <Button className="mt-4" type="submit"><Save aria-hidden="true" className="h-4 w-4" />{t('screener.screens.saveFilter')}</Button>
           </MutationForm>
@@ -365,7 +387,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
   const requestedPage = Number.isInteger(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
   const resultsPageHref = (target: number) => {
     const params = new URLSearchParams();
-    for (const key of ['left', 'operator', 'right', 'ranking', 'direction'] as const) {
+    for (const key of ['left', 'operator', 'right', 'ranking', 'direction', 'universo'] as const) {
       const value = query[key];
       if (value) params.set(key, value);
     }
@@ -394,6 +416,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
     right: query.right ?? '',
     rankingFormula: query.ranking,
     rankingDirection: query.direction === 'asc' ? 'asc' : 'desc',
+    universe: query.universo === 'watchlist' ? 'watchlist' : 'all',
   }) : null;
 
   // La cabecera y el layout pintan en el primer chunk; los datos del backend
