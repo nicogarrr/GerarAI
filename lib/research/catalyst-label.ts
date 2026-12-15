@@ -2,6 +2,7 @@ import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { repairMojibake } from '@/lib/research/thesis-text';
 import { translateMessage } from '@/lib/i18n/translate';
+import { todayLocal } from '@/lib/format';
 
 /**
  * thesis_service._catalysts manda la etiqueta del catalizador de resultados en
@@ -30,7 +31,7 @@ export function catalystDate(item: unknown): string | null {
  * historia, y no se mezcla entre los próximos. Los fechados futuros van en
  * orden cronológico; los sin fecha, después, en su orden original.
  */
-export function upcomingCatalysts<T>(items: readonly T[] | null | undefined, today = new Date().toISOString().slice(0, 10)): T[] {
+export function upcomingCatalysts<T>(items: readonly T[] | null | undefined, today = todayLocal()): T[] {
   return (items ?? [])
     .map((item, index) => ({ item, index, date: catalystDate(item) }))
     .filter(({ date }) => date === null || date >= today)
