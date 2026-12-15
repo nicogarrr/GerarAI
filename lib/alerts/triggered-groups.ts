@@ -96,7 +96,7 @@ const OPPORTUNITY_PREFIXES = [
 // «qué saber de la bolsa»—, y badge y lista no cuadraban. El servidor
 // sigue siendo la autoridad del conteo; esto evita re-pintar la copia.
 const GENERIC_NEWS = /\b(?:stock market|wall street|market)\s+(?:today|wrap|recap|update|live)\b|\bstocks?\s+(?:to watch|making the biggest moves|in focus)\b|\bwhat to know\b[^.]{0,60}\b(?:market|stocks?|wall street)\b|\b(?:dow|s&p(?:\s?500)?|nasdaq|ibex(?:\s?35)?|stocks?|shares?)\s+(?:rises?|rose|falls?|fell|closes?|closed|opens?|opened|edges?|slips?|gains?|drops?|dropped|climbs?|sinks?|sube|baja|cae|cierra|abre)\b|\b(?:parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|celebrity|famos[oa]s?|wedding|boda|divorce|divorcio|gift guide|gu[ií]a de regalos|career (?:advice|coach|tips|expert|change|pivot)|indispensable at work|work-life balance|salary negotiation|red carpet|alfombra roja|dating|relationship advice)\b|\b(?:review|rese[ñn]a|gameplay)\b[^.]{0,80}\b(?:game|videojuego|videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler|movie|pel[ií]cula|restaurant|restaurante)\b|\b(?:dies|died|killed|dead|death|shooting|shot|murder\w*|crash\w*|accident|fire|flood|earthquake|hurricane|tragedy|victims?|injured|stabbing|robbery|kidnapping|overdose|suicide|drowning|muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|incendio|inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|heridos?|atraco|secuestro|sobredosis|suicidio|ahogamiento)\b|\b(?:bolsa|mercado|wall street|ibex(?:\s?35)?)\s+(?:hoy|en directo|al cierre|a la apertura)\b|\b(?:cierre|apertura)\s+de\s+(?:la bolsa|wall street|los mercados?)\b|\b(?:valores|acciones)\s+(?:a seguir|a vigilar|que seguir)\b|\bqu[eé]\s+saber\b[^.]{0,60}\b(?:bolsa|mercado|acciones)\b|\b(?:best|top)\s+(?:stocks?|acciones)\s+(?:to buy|para comprar|now|ahora)\b|\bstocks?\s+to buy now\b|\bacciones\s+para comprar ahora\b|\bwhy\s+[^.]{0,60}\bstock\s+is\s+(?:rising|falling|up|down)\b|\bpor qu[eé]\s+(?:sube|baja|cae)\s+[^.]{0,40}\bhoy\b/i;
-const MATERIAL_EVENT = /\b(?:earnings|revenue|guidance|merger|acquisition|takeover|bankruptcy|lawsuit|antitrust|fda|approval|dividend|buyback|layoffs?|recall|investigat\w*|resign\w*|appoint\w*|contract|resultados|ingresos|beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|dimite|dimisi[oó]n|nombramiento|contrato|multa|investigaci[oó]n|fed|federal reserve|central bank|rate (?:cut|hike)|interest rates?|inflation|cpi|payrolls|gdp|tariffs?|recession|bce|tipos de inter[eé]s|inflaci[oó]n|aranceles|recesi[oó]n)\b/i;
+const MATERIAL_EVENT = /\b(?:earnings|revenue|guidance|merger|acquisition|takeover|bankruptcy|lawsuit|antitrust|fda|approval|dividend|buyback|layoffs?|recall|investigat\w*|resign\w*|contract|resultados|ingresos|beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|dimite|dimisi[oó]n|contrato|multa|investigaci[oó]n|fed|federal reserve|central bank|rate (?:cut|hike)|interest rates?|inflation|cpi|payrolls|gdp|tariffs?|recession|bce|tipos de inter[eé]s|inflaci[oó]n|aranceles|recesi[oó]n)\b/i;
 // La muerte de un directivo sí es hecho material (mismo criterio que
 // alert_triage._generic_news): no se degrada por la rama de suceso.
 const EXECUTIVE_DEATH = /\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|fundador|presidente|consejero delegado)\b/i;
@@ -105,6 +105,20 @@ const DEATH = /\b(?:dies|died|death|muere|fallece)\b/i;
 function isGenericNews(headlineText: string): boolean {
   if (!GENERIC_NEWS.test(headlineText) || MATERIAL_EVENT.test(headlineText)) return false;
   return !(EXECUTIVE_DEATH.test(headlineText) && DEATH.test(headlineText));
+}
+
+// Hecho rutinario de empresa (seminario/webinar, campaña antifraude,
+// nombramiento, lanzamiento, premio, patrocinio): información, no
+// urgencia. Espejo de alert_triage._ROUTINE_NEWS/_ROUTINE_OVERRIDE: si
+// la lista lo pintara crítica y la campana lo contara media, badge y
+// lista dejarían de cuadrar. El hecho grave en el mismo titular
+// (dimisión, investigación/acusación, retraso/retirada, resultados…)
+// sí puede encabezar.
+const ROUTINE_NEWS = /\b(?:seminar|webinar|conference|congress|symposium|summit|workshop|seminario|congreso|jornada|jornadas|conferencia|foro|simposio|cumbre|anti[- ]?fraud (?:awareness|campaign|seminar|webinar|conference|week)|campaña antifraude|semana antifraude|appoint(?:s|ed|ment|ments)?|nombramiento|nombra(?:do|da|miento)?|designa(?:do|da|ción)?|launch(?:es|ed|ing)?|lanzamiento|lanza|presenta (?:su |el |la )?(?:nuevo|nueva)|unveil(?:s|ed)?|introduc(?:es|ed|ing)|award(?:s|ed)?|premio|galardón|sponsor(?:s|ed|ship)?|patrocin\w*|anniversary|aniversario|inaugur\w*)\b/i;
+const ROUTINE_OVERRIDE = /\b(?:resign\w*|dimite|dimisi[oó]n|fired|sacked|despid\w*|under investigation|investigation into|investigated for|investigada? por|acusad\w*|charged with|indicted|fraud charges?|lawsuit|demanda|delay(?:s|ed)?|retras\w*|cancel\w*|recall|retirada|banned|prohib\w*|earnings|guidance|merger|acquisition|takeover|bankruptcy|quiebra|fusi[oó]n|adquisici[oó]n|resultados|dividend|dividendo|layoffs?|multa|fine[ds]?|sanción|dies|died|death|muere|fallece)\b/i;
+
+function isRoutineNews(headlineText: string): boolean {
+  return ROUTINE_NEWS.test(headlineText) && !ROUTINE_OVERRIDE.test(headlineText);
 }
 
 function capMedium(severity: string): string {
@@ -149,7 +163,8 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
     return capMedium(item.severity);
   }
   const headlineText = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? item.title ?? '';
-  if (triggeredFamily(item.alert_type) === 'news' && isGenericNews(headlineText)) {
+  if (triggeredFamily(item.alert_type) === 'news'
+    && (isGenericNews(headlineText) || isRoutineNews(headlineText))) {
     return capMedium(item.severity);
   }
   // Crítica/alta genérica de cualquier tipo (revisión de tesis, etc.) sin
