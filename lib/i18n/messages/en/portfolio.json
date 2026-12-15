@@ -800,7 +800,9 @@
     "rebuildError": "The history could not be rebuilt. Try again in a few seconds.",
     "rebuildRetry": "Retry",
     "summaryLineShort": "{observations} · Best day {best} · Worst day {worst}",
-    "historyProgress": "Verified history: {n} of {min} sessions for Sharpe and maximum drawdown."
+    "historyProgress": "Verified history: {n} of {min} sessions for Sharpe and maximum drawdown.",
+    "twrrAnnualizedLabel": "Annualized TWRR (management)",
+    "twrrTramoLabel": "TWRR for the period (management)"
   },
   "navChart": {
     "help": "The direction compares the last visible value with the first. Deposits and withdrawals also change the balance. This chart does not measure your investment return.",
