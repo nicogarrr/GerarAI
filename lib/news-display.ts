@@ -82,6 +82,11 @@ export type NewsDedupeEvent = {
     url?: string | null;
     original_headline?: string | null;
     headline_translation?: { text?: string | null } | null;
+    /** Ticker/fuente del evento, solo para normalizar la clave: la misma
+     *  historia sindicada llega como «ASTS: …», «… - Reuters» y «…» y sin
+     *  esto salía tres veces en la ficha. */
+    ticker?: string | null;
+    source?: string | null;
 };
 
 function headlineKey(value: string | null | undefined): string {
@@ -104,8 +109,17 @@ function headlineKey(value: string | null | undefined): string {
  *  - `u:` URL sin parámetros. */
 export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
     const keys: string[] = [];
+    const tickerKey = headlineKey(event.ticker);
+    const sourceKey = headlineKey(event.source);
     for (const value of [event.title, event.original_headline, event.headline_translation?.text]) {
-        const title = headlineKey(value);
+        let title = headlineKey(value);
+        if (!title) continue;
+        // Prefijo ticker y sufijo fuente son envoltorio del proveedor, no
+        // identidad de la historia (stripLeadingTicker/stripSourceSuffix
+        // ya los quitan al pintar). Solo se recortan si coinciden con el
+        // ticker/fuente declarados del propio evento.
+        if (tickerKey && title.startsWith(`${tickerKey} `)) title = title.slice(tickerKey.length + 1);
+        if (sourceKey && title.endsWith(` ${sourceKey}`)) title = title.slice(0, -(sourceKey.length + 1));
         if (title) keys.push(`t:${title}`);
     }
     if (event.url) {
