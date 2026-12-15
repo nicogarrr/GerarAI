@@ -166,6 +166,7 @@ def _startup_fire_time(
     now: datetime | None = None,
     *,
     last_run_at: datetime | None = None,
+    heartbeat_unknown: bool = False,
 ) -> datetime | None:
     seconds = _interval_seconds(trigger_args)
     if seconds <= 0:
@@ -196,6 +197,14 @@ def _startup_fire_time(
             low, high = LONG_INTERVAL_CATCHUP_JITTER_SECONDS
             return base + timedelta(seconds=random.uniform(low, high))
     elif seconds > STARTUP_FIRE_MAX_INTERVAL_SECONDS:
+        if heartbeat_unknown:
+            # Latido ilegible (Redis aun sin listo al arrancar) no es "sin
+            # latido": la cadencia es desconocida y esperar otro intervalo
+            # entero repite la famelica de news_refresh si los deploys son
+            # mas frecuentes que la cadencia. Una corrida escalonada con
+            # actores coalescidos cuesta como mucho un duplicado.
+            low, high = LONG_INTERVAL_CATCHUP_JITTER_SECONDS
+            return base + timedelta(seconds=random.uniform(low, high))
         # Sin latido no hay cadencia que preservar: los largos pesados o
         # limitados por la fuente no disparan en el primer arranque.
         return None
@@ -338,10 +347,14 @@ def _register(scheduler: BlockingScheduler, func, trigger: str, *, job_id: str, 
             if catchup is not None:
                 trigger_args["next_run_time"] = catchup
     if trigger == "interval" and "next_run_time" not in trigger_args:
-        # Latido del job (fail-open: sin latido legible, adelanto clasico).
-        from app.services.scheduler_heartbeat import last_run as _last_run
+        # Latido del job (fail-open): ausencia conocida conserva el
+        # comportamiento clasico; ilegibilidad adelanta los largos.
+        from app.services.scheduler_heartbeat import last_run_state
 
-        first = _startup_fire_time(trigger_args, last_run_at=_last_run(job_id))
+        seen, reliable = last_run_state(job_id)
+        first = _startup_fire_time(
+            trigger_args, last_run_at=seen, heartbeat_unknown=not reliable
+        )
         if first is not None:
             trigger_args["next_run_time"] = first
     # Un misfire_grace_time explicito en el registro gana al defecto:
