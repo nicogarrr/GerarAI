@@ -49,7 +49,13 @@ def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
     tasas y bisecta. Con flujos mixtos puede haber varias raíces: se
     devuelve la menor mayor que -100 %, que es la lectura conservadora.
     """
-    flows = [(day, float(amount)) for day, amount in cashflows if amount]
+    flows = [
+        (day, float(amount)) for day, amount in cashflows
+        if amount and math.isfinite(float(amount))
+    ]
+    if len(flows) != sum(1 for _, amount in cashflows if amount):
+        # Un flujo NaN/infinito no es un cero: sin raiz afirmable.
+        return None
     if len(flows) < 2:
         return None
     flows.sort(key=lambda item: item[0])
@@ -119,6 +125,18 @@ def performance_from_segment(
     if len(segment) < 2 or not returns:
         result["reason"] = "sin_tramo_continuo"
         return result
+    if len(returns) not in (len(segment) - 1, len(segment)):
+        # TWRR de un tramo y flujos de otro no son comparables: el
+        # timing saldria de restar periodos distintos.
+        result["reason"] = "retornos_desalineados"
+        return result
+    if any(not math.isfinite(float(ret)) for ret in returns):
+        result["reason"] = "retorno_no_finito"
+        return result
+    dates = [row.snapshot_date for row in segment]
+    if any(later <= earlier for earlier, later in zip(dates, dates[1:])):
+        result["reason"] = "fechas_no_crecientes"
+        return result
 
     if len(segment) == len(returns):
         # Sin foto base: el primer retorno encadena contra una foto que no
@@ -171,6 +189,9 @@ def performance_from_segment(
     net_flow = 0.0
     for row in segment[1:]:
         flow = float(row.net_external_flow_base or 0)
+        if not math.isfinite(flow):
+            result["reason"] = "flujo_no_finito"
+            return result
         net_flow += flow
         if flow:
             flows.append((row.snapshot_date, -flow))
