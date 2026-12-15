@@ -33,9 +33,23 @@ def ingest_knowledge_source(
     from app.core.config import get_settings
     from app.services.knowledge_rag.jobs import run_ingest_job
 
+    # CBR-02: las exportaciones internas despachan con user_id=None (no hay
+    # usuario detras); _session lo rechazaba y la fuente quedaba queued para
+    # siempre. Principal de servicio acotado al tenant de la fuente.
+    effective_user = user_id or (f"service:tenant:{tenant_id}" if tenant_id is not None else None)
     try:
-        db = _session(tenant_id, user_id)
+        db = _session(tenant_id, effective_user)
     except Exception as exc:
+        # Error permanente de sesion: la fuente pasa a failed con motivo,
+        # nunca queued eterno sin error visible.
+        try:
+            from app.core.database import SessionLocal
+            from app.services.knowledge_rag.ingest import mark_failed
+
+            with SessionLocal() as plain:
+                mark_failed(plain, source_id, f"{type(exc).__name__}: {exc}")
+        except Exception:
+            pass
         # Un ValueError permanente de sesion no debe reventar crudo: sin esta
         # captura dramatiq lo reintentaba y lo mandaba a dead-letter sin
         # registro estructurado (mismo contrato que refresh_thesis_track_record).
