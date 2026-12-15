@@ -40,9 +40,16 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
     if (!stats) return false;
     if (!Number.isInteger(stats.samples) || stats.samples <= 0) return false;
     if (!Number.isInteger(stats.hits) || stats.hits < 0 || stats.hits > stats.samples) return false;
-    // Tasa coherente con hits/denominador entero <= samples (el motor
-    // excluye muestras sin dirección del denominador).
-    if (stats.hit_rate !== null) {
+    const scored = stats.direction_samples;
+    if (scored != null) {
+      // El motor redondea a cuatro decimales. No inferir el denominador
+      // invirtiendo la tasa redondeada, que puede ser ambigua.
+      if (!Number.isInteger(scored) || scored < stats.hits || scored > stats.samples) return false;
+      if (scored === 0 ? stats.hit_rate !== null :
+        stats.hit_rate == null || !Number.isFinite(stats.hit_rate) || stats.hit_rate < 0 || stats.hit_rate > 1 ||
+        Math.abs(stats.hit_rate - stats.hits / scored) > 0.00005 + Number.EPSILON) return false;
+    } else if (stats.hit_rate !== null) {
+      // Payload anterior: validación conocida, sin publicar un denominador.
       if (!Number.isFinite(stats.hit_rate) || stats.hit_rate < 0 || stats.hit_rate > 1) return false;
       if (stats.hits === 0 && stats.hit_rate !== 0) return false;
       if (stats.hits > 0) {
@@ -105,6 +112,7 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
             {HORIZONS.map((h) => {
               const stats: HorizonStats | undefined = data.horizons?.[h];
               const best = bestHorizon === h;
+              const scored = stats?.direction_samples;
               return (
                 <div key={h} className={best ? 'min-w-0 rounded-xl border border-teal-500/40 bg-surface-2/50 p-3.5' : 'min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/30 p-3.5'} data-testid={`thesis-track-record-${h}`}>
                   <dt className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-gray-500">
@@ -115,7 +123,9 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
                     <dd className="mt-1 text-sm text-gray-400">{t('ui.thesisTrackRecord.horizonPending')}</dd>
                   ) : (
                     <dd className="mt-1 space-y-0.5 text-sm text-gray-200">
-                      <p><span className="font-medium tabular-nums text-gray-100">{pct(stats.hit_rate)}</span> {t('ui.thesisTrackRecord.hitRate', { hits: stats.hits, samples: stats.samples })}</p>
+                      <p><span className="font-medium tabular-nums text-gray-100">{pct(stats.hit_rate)}</span> {scored != null && scored > 0
+                        ? t('ui.thesisTrackRecord.hitRate', { hits: stats.hits, samples: scored })
+                        : t('research.analystHistory.statDirection')}</p>
                       <p><span className="tabular-nums">{pct(stats.median_signed_error, true)}</span> {t('ui.thesisTrackRecord.medianError')}</p>
                       <p><span className="tabular-nums">{pct(stats.touched_rate)}</span> {t('ui.thesisTrackRecord.touched')}</p>
                     </dd>

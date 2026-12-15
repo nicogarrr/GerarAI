@@ -24,6 +24,8 @@ router = APIRouter()
 class TrackRecordHorizonOut(BaseModel):
     samples: int
     hits: int
+    # Observaciones con direccion evaluable: denominador real de hit_rate.
+    direction_samples: int | None = None
     hit_rate: float | None = None
     median_abs_error: float | None = None
     median_signed_error: float | None = None

@@ -596,6 +596,10 @@ def _summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "samples": len(samples),
         "hits": n_hits,
+        # Denominador exacto de la tasa de acierto: solo observaciones con
+        # direccion evaluable (bool real). Distinto de ``samples`` (todas las
+        # maduras) para que la UI no imprima un "x de N" inventado.
+        "direction_samples": len(hits),
         "hit_rate": round(n_hits / len(hits), 4) if hits else None,
         "median_abs_error": round(statistics.median(abs_errors), 4) if abs_errors else None,
         "median_signed_error": round(statistics.median(signed), 4) if signed else None,

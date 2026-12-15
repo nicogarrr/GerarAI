@@ -33103,6 +33103,17 @@
       },
       "TrackRecordHorizonOut": {
         "properties": {
+          "direction_samples": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Samples"
+          },
           "hit_rate": {
             "anyOf": [
               {
