@@ -179,3 +179,51 @@ def test_ingest_file_endpoint_runs_sync_ingestion_off_the_loop_thread(monkeypatc
     assert result == {"status": "ok"}
     assert captured["thread"] is not loop_thread
     assert captured["has_running_loop"] is False
+
+
+def test_confirmed_gemini_only_records_tokens_without_consuming_euro_budget(
+    session_factory, monkeypatch,
+):
+    from sqlalchemy import select
+
+    from app.core.config import Settings
+    from app.services import budget
+
+    settings = Settings(
+        llm_provider="gemini",
+        gemini_api_key="test-only",
+        gemini_free_plan_confirmed=True,
+    )
+    monkeypatch.setattr(budget, "get_settings", lambda: settings)
+    controller = BudgetController()
+    db = _session_for(session_factory, 1)
+    models = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
+    for model in models:
+        assert controller.estimate_cost_eur(model, 300, 200) == 0.0
+        controller.record(db, model, "test", 0.02, 500, commit=False)
+    for row in db.new:
+        row.tenant_id = 1
+    db.commit()
+    rows = db.scalars(select(BudgetUsage)).all()
+    assert {row.model for row in rows} == set(models)
+    assert all(row.cost_eur == 0 and row.token_count == 500 for row in rows)
+    assert controller.current_usage(db)["daily_cost_eur"] == 0.0
+
+    # Existing EUR usage does not block traffic routed to the free-only cascade.
+    _seed_budget(db, 1, str(settings.llm_daily_cap_eur + 1))
+    assert controller.can_spend(db, 0.02)
+    assert controller.estimate_cost_eur("gemini-unknown", 300, 200) > 0
+    assert controller.estimate_cost_eur("deepseek-v4-flash", 300, 200) > 0
+
+
+def test_gemini_without_plan_confirmation_keeps_planning_rates(monkeypatch):
+    from app.core.config import Settings
+    from app.services import budget
+
+    settings = Settings(
+        llm_provider="gemini",
+        gemini_api_key="test-only",
+        gemini_free_plan_confirmed=False,
+    )
+    monkeypatch.setattr(budget, "get_settings", lambda: settings)
+    assert BudgetController.estimate_cost_eur("gemini-3.5-flash-lite", 300, 200) > 0
