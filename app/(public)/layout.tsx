@@ -1,11 +1,10 @@
-import { readSessionWhenCookies } from "@/lib/anonymous-session";
+import { isPublicSignedIn } from "@/lib/auth/public-session";
 import { publicSans } from "@/lib/public-fonts";
 import { publicEditorial } from "@/lib/public-fonts-editorial";
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import React from 'react';
 import { headers } from 'next/headers';
-import { getAuth } from '@/lib/better-auth/auth';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import PublicShell from '@/components/layout/PublicShell';
 import { Button } from '@/components/ui/button';
@@ -50,16 +49,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // E2E_AUTH_BYPASS se acepta que no haya sesion real. El `.catch` importa:
     // si Mongo no responde, estas paginas deben seguir leyendose. Una caida de
     // base de datos no puede convertir estas paginas en un 500.
-    const browserTestBypass = process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
-    let signedIn = false;
-    if (!browserTestBypass) {
-        const requestHeaders = await headers();
-        const session = await readSessionWhenCookies(requestHeaders, async () => {
-            const auth = await getAuth().catch(() => null);
-            return auth ? auth.api.getSession({ headers: requestHeaders }).catch(() => null) : null;
-        });
-        signedIn = Boolean(session?.user);
-    }
+    const signedIn = await isPublicSignedIn();
 
     const t = await getT();
     // La landing ya lleva su aviso legal en el hero, antes del CTA: repetirlo
