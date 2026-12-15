@@ -120,6 +120,7 @@ def search_knowledge(
 ) -> SearchResult:
     if not query.strip():
         raise ValueError("query is empty")
+    flt = build_filter(tenant_id, filters or SearchFilters())
     # CBR-05 fail-closed: sin gate efectivo (umbral denso <= 0 y sin umbral
     # de rerank) no se devuelven citas literales pero irrelevantes con
     # abstain=false; se abstiene con nota visible.
@@ -137,7 +138,6 @@ def search_knowledge(
         v = " ".join(variant.split())
         if v and v.casefold() not in {q.casefold() for q in queries}:
             queries.append(v)
-    flt = build_filter(tenant_id, filters or SearchFilters())
     payloads: dict[str, dict] = {}
     per_query: list[list[FusedHit]] = []
     leg_notes: list[str] = []
