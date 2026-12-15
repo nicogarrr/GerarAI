@@ -502,3 +502,34 @@ def test_legacy_adr_record_without_a_ratio_cannot_return_ordinary_value_as_canon
         assert reading['share_basis'] is None
         assert reading['currency'] is None
         assert 'no está verificada' in reading['reason']
+
+
+def test_batch_live_missing_derives_labelled_value_only_when_asked(db, monkeypatch):
+    """Cartera 1/7: el lote solo servía lo persistido. Con live_missing se
+    deriva en vivo, etiquetado, hasta el límite; sin pedirlo, no se calcula."""
+    missing_a = _company(db, "MISS1")
+    missing_b = _company(db, "MISS2")
+    db.commit()
+    calls = []
+
+    class FakeValuation:
+        def value_company(self, _db, company):
+            calls.append(company.ticker)
+            return {"expected_value": 42.0, "publishable": False,
+                    "value_currency": "USD", "value_per_share_basis": "ordinary_share"}
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", FakeValuation)
+
+    plain = fvs.resolve_fair_values(db, [missing_a, missing_b])
+    assert plain[missing_a.id]["value"] is None
+    assert calls == []
+
+    derived = fvs.resolve_fair_values(
+        db, [missing_a, missing_b], live_missing_limit=1)
+    assert derived[missing_a.id]["value"] == 42.0
+    # Derivado, no promocionado: orientativo y no publicable.
+    assert derived[missing_a.id]["source"] == "motor_orientativo"
+    assert derived[missing_a.id]["publishable"] is False
+    # El límite manda: la segunda ausencia queda declarada, sin derivar.
+    assert derived[missing_b.id]["value"] is None
+    assert calls == ["MISS1"]
