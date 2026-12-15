@@ -13,9 +13,15 @@ import { getTrackRecord, type TrackRecordPick, type TrackRecordResponse } from '
 const signedClass = (v: number) => (v > 0 ? 'text-green-400' : v < 0 ? 'text-red-400' : 'text-gray-300');
 
 /** Presupuesto de la lectura del histórico: la acción usa la lectura rápida
-    del backend (hasta 17 s en el peor caso: 8 s + reintento de 8 s). 30 s lo
-    cubre con margen, como GemsView/DeepValueView. */
-const TRACK_RECORD_LOAD_TIMEOUT_MS = 30_000;
+    del backend (presupuesto frío de 30 s, sin reintento; ver client.ts).
+    35 s lo cubre con margen de transporte. */
+const TRACK_RECORD_LOAD_TIMEOUT_MS = 35_000;
+
+/** Filas pintadas de entrada: con 855 selecciones, montar la tabla entera
+    (aunque el <details> esté cerrado, las filas viven en el DOM) repetía
+    cientos de N/D/«—» y castigaba móvil. Se pinta una página y el resto
+    se pide con el botón; el conteo total sigue en el resumen. */
+const TRACK_RECORD_PAGE_ROWS = 50;
 
 /**
  * Acota la espera de una acción de servidor: si la acción se queda colgada
@@ -56,6 +62,15 @@ function PctWithSpy({ value, valueUsd, spy, currency }: {
     const spyValue = finite(spy);
     const comparable = usdValue ?? ((currency ?? '').toUpperCase() === 'USD' ? localValue : null);
     const shown = comparable ?? localValue;
+    // Sin retorno ni SPY no hay dos huecos que rotular: un solo «—» por
+    // celda, no «— / SPY —» repetido en cientos de filas.
+    if (shown === null && spyValue === null) {
+        return (
+            <div className="text-right tabular-nums">
+                <span className="text-gray-500">—</span>
+            </div>
+        );
+    }
     return (
         <div className="text-right tabular-nums">
             <span className={shown === null ? 'text-gray-500' : signedClass(shown)}>{pct(shown, formatPercent)}</span>
@@ -76,11 +91,13 @@ function PctWithSpy({ value, valueUsd, spy, currency }: {
 function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: boolean }) {
     const t = useT();
     const { formatMarketDate, formatPrice, na } = useFormat();
-    // Sin divisa válida el importe no tiene unidad verificable: N/D con motivo, nunca el número pelado ni un símbolo vacío.
+    // Sin divisa válida el importe no tiene unidad verificable: N/D, nunca
+    // el número pelado ni un símbolo vacío. El motivo se dice una vez
+    // sobre la tabla, no «N/D (divisa no declarada)» en cada celda.
     const undeclared = !isValidCurrencyCode(pick.currency);
-    const money = (value: number) => (!Number.isFinite(value) || value <= 0
+    const money = (value: number) => (!Number.isFinite(value) || value <= 0 || undeclared
         ? na
-        : undeclared ? `${na} (${t('propicks.trackRecord.currencyUndeclared')})` : formatPrice(value, pick.currency as string));
+        : formatPrice(value, pick.currency as string));
     const salio = pick.status === 'salio';
     return (
         <tr className="border-b border-gray-800/80 text-sm text-gray-300 transition-colors hover:bg-surface-2/40">
@@ -284,10 +301,11 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
 
 export default function TrackRecordView() {
     const t = useT();
-    const { formatMarketDate, formatNumber } = useFormat();
+    const { formatDateTime, formatMarketDate, formatNumber } = useFormat();
     const [data, setData] = useState<TrackRecordResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    const [visibleRows, setVisibleRows] = useState(TRACK_RECORD_PAGE_ROWS);
     // Generación de carga: una respuesta vieja (cambio de idioma, doble
     // montaje) no pisa a la nueva ni apaga su «cargando».
     const loadGeneration = useRef(0);
@@ -299,6 +317,7 @@ export default function TrackRecordView() {
         const current = () => loadGeneration.current === generation;
         setLoading(true);
         setError(null);
+        setVisibleRows(TRACK_RECORD_PAGE_ROWS);
         // Tras un fallo, la tabla, el horizonte y el rótulo anteriores no son
         // el resultado de Actualizar. Tampoco deben reaparecer al reintentar.
         function fail(message: string) {
@@ -362,6 +381,11 @@ export default function TrackRecordView() {
         data!.picks.every((pick) => pick.pct_90d === null || pick.pct_90d === undefined || !Number.isFinite(pick.pct_90d));
     // La primera fecha en que la columna tendrá datos es la más temprana
     // válida, no la de la primera fila (la tabla va de reciente a antiguo).
+    const generatedAt = typeof data?.generated_at === 'string' && data.generated_at
+        ? formatDateTime(data.generated_at)
+        : null;
+    const hasUndeclaredCurrency = (data?.picks ?? []).some(
+        (pick) => !isValidCurrencyCode(pick.currency));
     const horizonDate = (data?.picks ?? [])
         .map((pick) => pick.horizon_date)
         .filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date))
@@ -418,6 +442,12 @@ export default function TrackRecordView() {
                 </p>
             )}
 
+            {data && !error && generatedAt && (
+                <p className="mt-2 text-sm text-gray-400" data-testid="track-record-generated-at">
+                    {t('propicks.trackRecord.generatedAt', { date: generatedAt })}
+                </p>
+            )}
+
             {allHorizonPending && horizonDate && (
                 <p className="mt-4 text-sm text-gray-400">
                     {t('propicks.trackRecord.horizonAllPending', { date: formatMarketDate(horizonDate) })}
@@ -449,12 +479,29 @@ export default function TrackRecordView() {
                             </tr>
                         </thead>
                         <tbody>
-                            {data.picks.map((pick) => (
+                            {data.picks.slice(0, visibleRows).map((pick) => (
                                 <PickRow key={`${pick.ticker.trim().toUpperCase()}-${pick.entry_month}`} pick={pick} showHorizon={!allHorizonPending} />
                             ))}
                         </tbody>
                     </table>
                 </OverflowScrollRegion>
+                    {hasUndeclaredCurrency && (
+                        <p className="mt-2 text-sm text-gray-400">
+                            {t('propicks.trackRecord.currencyUndeclaredNote')}
+                        </p>
+                    )}
+                    {visibleRows < data.picks.length && (
+                        <Button
+                            className="mt-3 h-11"
+                            onClick={() => setVisibleRows((rows) => rows + TRACK_RECORD_PAGE_ROWS)}
+                            variant="outline"
+                        >
+                            {t('propicks.trackRecord.showMoreRows', {
+                                shown: formatNumber(Math.min(visibleRows, data.picks.length), { maximumFractionDigits: 0 }),
+                                total: formatNumber(data.picks.length, { maximumFractionDigits: 0 }),
+                            })}
+                        </Button>
+                    )}
                     {data.spy.available && data.spy.latest_date && (
                         <p className="mt-2 text-sm text-gray-400">
                             {t('propicks.trackRecord.spyThrough', { source: data.spy.source, date: formatMarketDate(data.spy.latest_date) })}
