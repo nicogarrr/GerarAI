@@ -161,3 +161,28 @@ def test_fuente_fuera_de_precios_no_degrada_el_agregado(registry):
     reg.sources["alpha_vantage"].state = dsh.CircuitState.OPEN
     reg.sources["alpha_vantage"].last_checked_at = "2026-12-15T23:52:00+00:00"
     assert reg.overall_status() == "healthy"
+
+
+def test_recuperacion_rapida_reemplaza_el_fallo_compartido_sin_esperar_otro_tick(registry, monkeypatch):
+    reg, fake = registry
+    now = time.time()
+    monkeypatch.setattr(dsh.time, "time", lambda: now)
+    for key in ("yahoo_finance", "ecb", "stooq"):
+        reg.record_success(key)
+    assert reg._shared_status() == "healthy"
+
+    # Tres fallos abren el circuito. Una consulta que ya estaba en vuelo
+    # termina bien unos segundos después: la recuperación es una transición,
+    # no el latido repetido de una fuente que ya estaba sana.
+    for _ in range(reg.sources["yahoo_finance"].failure_threshold):
+        reg.record_failure("yahoo_finance", "timeout")
+    assert reg._shared_status() == "degraded"
+    now += 10
+    reg.record_success("yahoo_finance")
+    assert reg._shared_status() == reg.overall_status() == "healthy"
+
+    # Se conserva el throttle para los éxitos repetidos.
+    published = fake.hash["yahoo_finance"]
+    now += 1
+    reg.record_success("yahoo_finance")
+    assert fake.hash["yahoo_finance"] == published
