@@ -511,3 +511,73 @@ def test_publisher_moderation_keeps_tombstone_but_no_public_content(db):
     as_user(db, 2, "reader", "marco")
     assert service.delete_comment(db, pub_id, comment["id"])["deleted"]
     assert db.get(CommunityThesisComment, comment["id"], execution_options={"include_all_tenants": True}) is None
+
+
+def test_like_and_fork_read_the_current_source_under_a_transaction_lock(db, monkeypatch):
+    from sqlalchemy.dialects import postgresql
+
+    original = db.scalar
+    statements = []
+
+    def observe(statement, *args, **kwargs):
+        statements.append((statement.compile(dialect=postgresql.dialect()).string,
+                           statement.get_execution_options()))
+        return original(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "scalar", observe)
+    as_user(db, 2, "reader", "marco")
+    pub_id = db.info["public_id"]
+    for operate in (service.toggle_like, service.fork):
+        statements.clear()
+        operate(db, pub_id)
+        sql, options = statements[0]
+        assert "FOR UPDATE OF community_thesis_publications" in sql
+        assert options["populate_existing"] is True
+
+
+def test_external_activity_alerts_are_deduped_and_recipient_throttled(db, monkeypatch):
+    from app.services import web_push
+
+    pushed = []
+    monkeypatch.setattr(service, "_channel_opt_ins", lambda *_: {"email": False, "push": True})
+    monkeypatch.setattr(web_push, "send_community_payload", lambda *a, **kw: pushed.append(kw))
+    class RedisGate:
+        keys = {}
+        now = 0
+
+        def eval(self, script, numkeys, cooldown, dedup, seconds, dedup_seconds):
+            assert numkeys == 2 and seconds < dedup_seconds
+            assert "redis.call('SET'" in script
+            if any(self.keys.get(k, 0) > self.now for k in (cooldown, dedup)):
+                return 0
+            self.keys.update({cooldown: self.now + seconds, dedup: self.now + dedup_seconds})
+            return 1
+
+    gate = RedisGate()
+    monkeypatch.setattr(service, "redis_client_with_backoff", lambda *_a, **_kw: gate, raising=False)
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    service.toggle_like(db, pub_id)
+    service.toggle_like(db, pub_id)
+    gate.now += 70
+    service.toggle_like(db, pub_id)
+    service.create_comment(db, pub_id, "Una nota")
+    as_user(db, 3, "reader-two", "otro")
+    service.create_comment(db, pub_id, "Otra nota")
+    assert len(pushed) == 2
+    as_user(db, 1, "author", "luz")
+    assert len(service.notifications(db)["items"]) == 3
+
+
+def test_unavailable_notification_gate_keeps_in_app_activity(db, monkeypatch):
+    from app.services import web_push
+
+    pushed = []
+    monkeypatch.setattr(service, "_channel_opt_ins", lambda *_: {"email": False, "push": True})
+    monkeypatch.setattr(web_push, "send_community_payload", lambda *a, **kw: pushed.append(kw))
+    monkeypatch.setattr(service, "redis_client_with_backoff", lambda *_a, **_kw: None, raising=False)
+    as_user(db, 2, "reader", "marco")
+    service.create_comment(db, db.info["public_id"], "Nota sin Redis")
+    assert pushed == []
+    as_user(db, 1, "author", "luz")
+    assert len(service.notifications(db)["items"]) == 1
