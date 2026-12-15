@@ -154,6 +154,23 @@ export async function uploadCommunityThesis(
   });
 }
 
+export async function uploadCommunityThesisVersion(
+  id: number,
+  formData: FormData,
+): Promise<CommunityThesisActionResult> {
+  return run(async () => {
+    const file = formData.get('file');
+    if (!(file instanceof File) || file.size === 0) {
+      throw new AppError('Elige el archivo de la nueva versión.', 'INPUT', 422);
+    }
+    await researchRequest(
+      `${BASE}/${encodeURIComponent(String(id))}/version`,
+      { method: 'POST', body: formData, timeoutMs: 50_000 },
+    );
+    return undefined;
+  });
+}
+
 const post = (id: number, suffix: string) => () =>
   researchRequest(`${BASE}/${encodeURIComponent(String(id))}${suffix}`, { method: 'POST' });
 
