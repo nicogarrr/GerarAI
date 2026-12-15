@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { DocumentFreshness } from '@/components/knowledge/DocumentFreshness';
 import { PageHeader } from '@/components/ui/page-header';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
+import { splitKnowledgeCollections } from '@/lib/knowledge/collection-counts';
 import { readCachedKnowledgeLibrary, type CachedKnowledgeLibrary } from '@/lib/knowledge/knowledge-cache';
 import { formatDate, formatNumber, formatPercent } from '@/lib/format';
 import { etiquetaValor } from '@/lib/labels';
@@ -98,6 +99,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
   if (!checked) return null;
   if (!snapshot) return <>{fallback}</>;
 
+  const { nonEmpty, empty } = splitKnowledgeCollections(snapshot.collections);
   const documentNames = new Map(snapshot.documents.map((document) => [document.id, document.title]));
   const documentEnd = snapshot.documentOffset + snapshot.documents.length;
   const principleEnd = snapshot.principleOffset + snapshot.principles.length;
@@ -115,9 +117,9 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
         retryLabel={t('common.actions.retry')}
       />
 
-      <section aria-label={t('knowledge.statsAria')} className="grid grid-cols-3 gap-2 sm:gap-4">
+      <section aria-label={t('knowledge.statsAria')} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 sm:gap-4">
         {[
-          { label: t('knowledge.stats.collections'), value: snapshot.collections.length },
+          { label: t('knowledge.stats.collections'), value: nonEmpty.length },
           { label: t('knowledge.stats.documents'), value: snapshot.documentTotal },
           { label: t('knowledge.stats.pendingApproval'), value: snapshot.proposedTotal },
         ].map((stat) => (
@@ -182,9 +184,9 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
 
       <section className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
         <h2 className="mb-3 font-semibold tracking-tight text-gray-100">{t('knowledge.stats.collections')}</h2>
-        {snapshot.collections.length ? (
+        {nonEmpty.length ? (
           <ul className="grid gap-2 sm:grid-cols-2">
-            {snapshot.collections.map((collection) => (
+            {nonEmpty.map((collection) => (
               <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
                 <span>
                   <span className="font-medium text-gray-200">{collection.name}</span>
@@ -193,7 +195,21 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-gray-500">{t('knowledge.noCollections')}</p>}
+        ) : <p className="text-sm text-gray-500">{t(empty.length ? 'knowledge.noCollectionsWithDocs' : 'knowledge.noCollections')}</p>}
+        {empty.length ? (
+          <details className="mt-3">
+            <summary className="min-h-12 cursor-pointer break-words py-3 text-base text-gray-400">
+              {t(empty.length === 1 ? 'knowledge.emptyCollections.one' : 'knowledge.emptyCollections.other', { count: empty.length })}
+            </summary>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {empty.map((collection) => (
+                <li className="break-words rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm text-gray-200" key={collection.id}>
+                  {collection.name}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </section>
 
       {snapshot.principles.length || snapshot.principleTotal > 0 ? (
