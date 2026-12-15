@@ -440,7 +440,7 @@
     "pendingSampleTitle": "Muestra pendiente de verificar",
     "pendingSampleBody": "Decisiones en seguimiento: {count}. Aún no cumplen 30, 90 o 365 días y no cuentan como acierto ni como fallo.",
     "pendingSampleShowing": "Se muestran {shown} de {total}.",
-    "verifiedCounts": "{days} d: verificadas {verified} de {total} · pendientes {pending}",
+    "verifiedCounts": "{days} d: {verified} verificadas + {pending} pendientes + {unverifiable} no verificables (sin precio para comprobarlas) = {total} decisiones",
     "horizonPending": "{days} d: pendiente hasta el {date}",
     "horizonUnverifiable": "{days} d: no verificable"
   },
