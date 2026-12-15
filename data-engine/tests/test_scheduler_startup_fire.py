@@ -100,3 +100,24 @@ def test_real_apscheduler_runs_the_job_at_startup_and_again_per_interval():
         scheduler.shutdown(wait=False)
     assert len(calls) >= 2, calls
     assert calls[1] - calls[0] >= 1.5
+
+
+def test_startup_fire_respects_recent_heartbeat():
+    """Anti-manada: si el job corrio dentro de su cadencia, el reinicio
+    (deploy) no lo re-dispara en 30-300 s; toca en ultima corrida +
+    intervalo (con escalonado corto), como si no hubiera reinicio."""
+    now = datetime(2026, 12, 15, 9, 32, tzinfo=UTC)
+    last = now - timedelta(minutes=2)
+    first = sched._startup_fire_time({"minutes": 15}, now, last_run_at=last)
+    due = last + timedelta(minutes=15)
+    assert due <= first <= due + timedelta(seconds=60)
+
+
+def test_startup_fire_still_covers_real_gap():
+    """Sin latido o con la cadencia vencida durante la parada, el adelanto
+    clasico de arranque se mantiene (no se pierde el tick)."""
+    now = datetime(2026, 12, 15, 9, 32, tzinfo=UTC)
+    overdue = now - timedelta(hours=2)
+    for last in (None, overdue):
+        first = sched._startup_fire_time({"minutes": 15}, now, last_run_at=last)
+        assert now < first <= now + timedelta(seconds=300)
