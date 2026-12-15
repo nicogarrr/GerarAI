@@ -85,6 +85,13 @@ export function RecommendationsCachedView({
                 {t('recommendations.page.summaryLow')} · {counts.sin_base}{' '}
                 {t('recommendations.page.summaryNoBase')}
             </p>
+            <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-universe-counts">
+                {t('recommendations.page.cachedCounts', {
+                    requested: snapshot.items.length + snapshot.missing.length,
+                    returned: snapshot.items.length,
+                    missing: snapshot.missing.length,
+                })}
+            </p>
             <RecommendationsRanking items={snapshot.items} origins={snapshot.origins} />
             {snapshot.missing.length > 0 ? (
                 <p className="mt-4 text-sm text-gray-400">
