@@ -22,6 +22,22 @@ const BLOCKED_LAYER_STATUSES = new Set(['insufficient_data', 'blocked', 'preview
 const NO_VALUATION_STATUSES = new Set(['', 'missing', 'empty', 'not_generated']);
 const PUBLISHED_VALUATION_STATUSES = new Set(['ok', 'partial']);
 
+/**
+ * Regla ÚNICA de valoración publicable en la ficha (auditoría MSFT
+ * 15-dic-2026): `partial` publicable en cobertura/valor canónico pero
+ * «no publicable» en la vista de valoración era la contradicción. Manda
+ * el flag del backend cuando viene; el estado solo bloquea si no es
+ * ok/partial. Toda superficie decide con esta función, no con su propio
+ * `status !== 'ok'`.
+ */
+export function valuationIsPublishable(
+  status: string | null | undefined,
+  publishable?: boolean | null,
+): boolean {
+  if (publishable === false) return false;
+  return PUBLISHED_VALUATION_STATUSES.has((status ?? '').trim().toLowerCase());
+}
+
 /** Coverage counts stored layers. It never establishes valuation quality. */
 export function researchValuability(snapshot: ResearchValuabilitySnapshot): string {
   const thesis = snapshot.latest_thesis;
@@ -66,7 +82,7 @@ export function researchValuabilityReason(snapshot: ResearchValuabilitySnapshot)
   if (!model.publishable || BLOCKED_LAYER_STATUSES.has(model.status)) return 'model_not_publishable';
   const valuationStatus = (snapshot.valuation_summary?.status ?? '').trim().toLowerCase();
   if (NO_VALUATION_STATUSES.has(valuationStatus)) return 'no_valuation';
-  if (!PUBLISHED_VALUATION_STATUSES.has(valuationStatus)) return 'valuation_not_publishable';
+  if (!valuationIsPublishable(valuationStatus)) return 'valuation_not_publishable';
   return 'valuable';
 }
 
