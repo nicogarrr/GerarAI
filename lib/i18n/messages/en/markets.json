@@ -12,7 +12,7 @@
             "futuro": "Futures on US indices and US Treasury debt, in points. They arrive about 10 minutes delayed.",
             "accion": "A selection of IBEX 35, Spanish continuous-market and major European stocks (Paris, Frankfurt, Amsterdam, London, Milan, Helsinki, Stockholm and Copenhagen); it is not a volume ranking. The delay varies by exchange according to Yahoo's published estimates: about 15 minutes in Spain, Paris, Xetra and Amsterdam, and about 20 minutes in London and Milan; in Helsinki, Stockholm and Copenhagen Yahoo publishes immediate data and the row timestamp is the reference. Check the timestamp on each quote, which is the source of truth: it may still show the previous close when the market opens. London stocks are quoted in pence (GBp); Stockholm stocks in Swedish krona and Copenhagen stocks in Danish krone.",
             "materia": "Benchmark futures in dollars (European TTF gas, in euros; agriculturals and livestock, in US cents). They arrive about 10 minutes delayed.",
-            "divisa": "Exchange rate between currencies, with no appreciable delay."
+            "divisa": "Exchange rate between currencies, with no appreciable delay in session. Portfolio conversion uses the ECB rate for each balance or position date, so it can differ when the dates differ: each row states its date."
         },
         "fxPlain": "In plain terms: EUR/USD 1.1734 USD means 1 euro is worth 1.1734 dollars. The date and time next to each price say how old the figure is.",
         "fxNext": "Next step: tap a tab to change group; you do not need to do anything else to check the price.",
@@ -25,6 +25,8 @@
         "expectedImmediate": "Yahoo publishes immediate data for this venue",
         "delayUnpublished": "Delay not published",
         "noTime": "time unknown",
+        "changeBase": "vs {date} close",
+        "undatedPrice": "No provider date: not shown as a current price",
         "updatedAt": "Updated at {time} (Madrid time) · Yahoo Finance",
         "lastFailed": " · the last update failed; retrying every minute",
         "refresh": "Refresh now",
@@ -327,10 +329,7 @@
         "paperClosed": "Closed",
         "paperAvgPnl": "Average PnL",
         "paperWinRate": "Win rate",
-        "paperNoData": "N/D",
-        "marketCounts": "{withData} of {total} coins with Kraken data{without}",
-        "marketCountsWithout": " · {count} with no data",
-        "signalsCounts": "{vigentes} live signals of {total} recorded · Kraken and OKX sources"
+        "paperNoData": "N/D"
     },
     "horizon": {
         "title": "Shortcuts for your horizon",
@@ -426,11 +425,7 @@
             "plan": "Plan",
             "dca": "DCA",
             "taxes": "Taxes"
-        },
-        "mixedAsOf": "Different dates per indicator: from {earliest} to {latest}. Each row carries its own; this is not a single-day snapshot.",
-        "fxConversion": "At this reference rate: €100 = ${eur100} · $100 = €{usd100}. This is the ECB daily reference; the intraday EUR/USD in the Currencies tab may differ.",
-        "officialMacroCounts": "{indicators} indicators from {sources} official sources",
-        "officialMacroSourceCounts": "{count} indicators"
+        }
     },
     "hoy": {
         "metaTitle": "Today",
@@ -456,9 +451,7 @@
         "sesion": "Session of {date} (Madrid time): only indices from that session are included",
         "otraSesion": "{count} indices from another session are left out of the median",
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
-        "verMercados": "See all markets",
-        "planosDetalle": "Up {suben} · down {bajan} · unchanged {planos} · measured {medidos}",
-        "fuente": "Source: Yahoo Finance quotes, the same as in Markets."
+        "verMercados": "See all markets"
     },
     "resumenes": {
         "metaTitle": "Session briefings",
@@ -495,11 +488,7 @@
         "iaVuelve": "It returns on {date}.",
         "iaError": "The write-up could not be generated. Please try again later.",
         "iaFuentes": "Sources cited: {count}",
-        "verHoy": "See today's pulse",
-        "llano": "In plain terms: {tono}. {suben} of {medidos} indices are up and the session median is {mediana}. The full detail is right below, one tap away.",
-        "verDetalle": "See full detail",
-        "sesion": "Session of {date} (Madrid time)",
-        "otraSesion": "{count} indices from another session are left out"
+        "verHoy": "See today's pulse"
     },
     "provenance": {
         "label": "Price time and source",
