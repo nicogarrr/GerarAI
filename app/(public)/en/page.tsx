@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 export const metadata: Metadata = publicPageMetadata({
     title: 'GerarAI in English: investment research with traceable sources',
     description:
-        'GerarAI keeps company evidence, valuation, versioned investment theses and portfolio decisions together. Free beta, access by request. Try the public demo without an account.',
+        'GerarAI, at gerarai.es, keeps company evidence, valuation, versioned theses and portfolio decisions together, with a thesis community, a public API and a no-account demo. Free beta, access by request.',
     path: '/en',
     locale: 'en',
 });
@@ -44,15 +44,27 @@ const CATEGORIES = [
     },
     {
         title: 'Portfolio, watchlist & alerts',
-        body: 'Broker-statement import with reconciliation, one reconciled figure for what you own and what it is worth, watchlists, DCA tracking and alerts that reopen only on new evidence.',
+        body: 'Broker-statement import with reconciliation, one reconciled figure for what you own and what it is worth, watchlists, DCA tracking and alerts inside the app that reopen only on new evidence; no external alert channel is configured yet.',
     },
     {
         title: 'News & filings, tied to your theses',
         body: 'Filings (SEC/EDGAR and other public sources) and news are woven into the company page and the thesis milestones, with source and date on each item.',
     },
     {
-        title: 'AI research copilot with citations',
-        body: 'Answers grounded in your portfolio, theses and knowledge library, with citations you can open. When the model provider quota runs out, it says so instead of inventing an answer.',
+        title: 'Brain powered by Gemini, with citations',
+        body: 'Answers grounded in your portfolio, theses and knowledge library, with citations you can open. The Brain uses Gemini as the platform provider, and when its quota runs out it says so clearly.',
+    },
+    {
+        title: 'Thesis community',
+        body: 'Upload your thesis as private, public or paid (the paid option is prepared, with no charges yet). Adopt other authors\' theses into your Brain, create your own copy, comment, like and follow authors.',
+    },
+    {
+        title: 'Public portfolio and detail levels',
+        body: 'Share your portfolio only if you turn it on, and then only position weights, never amounts. Choose Simple, Intermediate or Expert, and adjust the text size; both are saved.',
+    },
+    {
+        title: 'API, MCP and CLI',
+        body: 'A public API at gerarai.es/api/v1, a read-only MCP server with 36 tools depending on your permissions, and a terminal CLI available from the repository; it is not on npm yet.',
     },
 ] as const;
 
@@ -80,7 +92,7 @@ export default function EnglishLandingPage() {
                         <Badge className="border-teal-700/60 text-teal-200" variant="outline">
                             Free beta · access by request
                         </Badge>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-sm text-gray-400">
                             No card required · no billing enabled
                         </span>
                     </div>
@@ -172,12 +184,18 @@ export default function EnglishLandingPage() {
                         </Link>
                         <Link
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                            href="/developers"
+                        >
+                            API, MCP and CLI documentation
+                        </Link>
+                        <Link
+                            className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
                             href="/"
                         >
                             Versión en español
                         </Link>
                     </div>
-                    <p className="mt-6 max-w-2xl text-xs leading-5 text-gray-500">
+                    <p className="mt-6 max-w-2xl text-sm leading-6 text-gray-400">
                         GerarAI is a research tool, not a broker and not financial advice:
                         it places no orders and makes no promise of returns. Market data
                         may be delayed, incomplete or wrong, and AI-generated text can

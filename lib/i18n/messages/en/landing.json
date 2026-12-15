@@ -26,17 +26,18 @@
   },
   "hero": {
     "metaTitle": "Fundamental investment Research OS with traceable sources",
-    "metaDescription": "GerarAI turns company research into traceable, versioned theses: every claim keeps its source and every outcome reviews your forecast.",
+    "metaDescription": "GerarAI, at gerarai.es, turns company research into traceable, versioned theses, with a thesis community, a public API and a no-account demo.",
     "ogTitle": "GerarAI: company research with traceable sources and versioned theses",
     "ogDescription": "Every claim keeps its source, every thesis has a version and every outcome checks your forecast. Public methodology.",
     "kicker": "Evidence-led investing, whatever your horizon",
     "titlePre": "",
     "titleHighlight": "Traceable",
     "titlePost": " theses that get checked against reality",
-    "subtitle": "Every claim keeps its document and its date, and every thesis has a version. If a data point is unavailable, GerarAI labels it as such.",
+    "subtitle": "Every claim keeps its document and its date, and every thesis has a version. Thesis community, public API and a no-account demo, at gerarai.es.",
     "ctaStart": "Create my account",
     "ctaAccess": "Request access",
     "ctaMethodology": "See the methodology",
+    "ctaDemo": "See the public demo",
     "shotDesktopAlt": "GerarAI company page: price with its source, change and evolution chart",
     "shotTabletAlt": "GerarAI on tablet: the same company page adapted to a medium screen",
     "shotMobileAlt": "GerarAI on mobile: price and chart from the company page",
@@ -68,7 +69,7 @@
       },
       "alerts": {
         "title": "Alerts you understand",
-        "body": "Alerts for price moves, earnings, official filings and directors buying or selling; in the app or by email."
+        "body": "Alerts for price moves, earnings, official filings and directors buying or selling, inside the app; no external alert channel is configured yet."
       },
       "discovery": {
         "title": "Opportunity discovery",
@@ -76,7 +77,7 @@
       },
       "library": {
         "title": "Library and Brain",
-        "body": "Upload books, letters or notes and ask with sources. Doctrine is kept separate from company data."
+        "body": "Upload books, letters or notes and ask the Brain, powered by Gemini, with sources. Doctrine is kept separate from company data."
       }
     },
     "transparency": {
@@ -97,6 +98,39 @@
       "body": "Intraday, short, medium or long term: GerarAI adapts to your profile with candles and alerts for the day to day, theses and valuation for the long run, and the same sourced evidence for everyone. Market data may be delayed depending on the source; the app shows the timestamp and delay of every price.",
       "methodology": "See what is inside",
       "note": "Accounts are approved manually, in batches and with no guaranteed timeframe: we email you."
+    }
+  },
+  "whatsNew": {
+    "kicker": "What's new",
+    "title": "New in GerarAI",
+    "subtitle": "A thesis community, an optional public portfolio, detail levels and developer access, on the same sourced evidence.",
+    "features": {
+      "community": {
+        "title": "Thesis community",
+        "body": "Upload your thesis and choose private, public or paid; the paid option is prepared, with no charges yet. Adopt other authors' theses into your Brain, create your own copy, comment, like and follow the authors you care about."
+      },
+      "publicPortfolio": {
+        "title": "Public portfolio, only if you choose",
+        "body": "Turn it on explicitly and it shows only each position's weight, never amounts. It is off by default."
+      },
+      "levels": {
+        "title": "Your level, your text size",
+        "body": "Choose Simple, Intermediate or Expert when you create your account and change it from your profile: the same data at a different density. Text size is adjustable too, and it is saved."
+      },
+      "brain": {
+        "title": "Brain powered by Gemini",
+        "body": "Ask about your portfolio, your theses and your library and get the answer with its sources. The Brain uses Gemini as the platform provider."
+      },
+      "developers": {
+        "title": "API, MCP and CLI",
+        "body": "A public API at gerarai.es/api/v1, a read-only MCP server with 36 tools depending on your permissions, and a CLI for your terminal, available from the repository; it is not on npm yet.",
+        "cta": "Read the developer documentation"
+      },
+      "demo": {
+        "title": "Public demo at gerarai.es",
+        "body": "Open a company page built from public data without creating an account, then decide whether to request access.",
+        "cta": "Open the demo"
+      }
     }
   },
   "journey": {
@@ -661,7 +695,7 @@
       },
       "valuation": {
         "title": "Company valuation",
-        "body": "This example shows free cash and margins calculated from the annual report, but it does not estimate what the company is worth: that would need assumptions, and none are invented here."
+        "body": "This example shows free cash and margins calculated from the annual report, but it does not estimate what the company is worth: that would need assumptions, which are not introduced here."
       },
       "thesis": {
         "title": "Investment thesis",

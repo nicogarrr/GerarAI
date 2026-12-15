@@ -26,17 +26,18 @@
   },
   "hero": {
     "metaTitle": "Research OS de inversión fundamental con fuentes trazables",
-    "metaDescription": "GerarAI convierte el research de una empresa en tesis trazables y versionadas: cada afirmación conserva su fuente y cada resultado revisa tu previsión.",
+    "metaDescription": "GerarAI, en gerarai.es, convierte el research de una empresa en tesis trazables y versionadas, con comunidad de tesis, API pública y demo sin cuenta.",
     "ogTitle": "GerarAI: research de empresas con fuentes trazables y tesis versionadas",
     "ogDescription": "Cada afirmación conserva su fuente, cada tesis tiene versión y cada resultado contrasta tu previsión. Metodología pública.",
     "kicker": "Inversión con evidencia, sea cual sea tu plazo",
     "titlePre": "Tesis ",
     "titleHighlight": "trazables",
     "titlePost": " que se revisan contra la realidad",
-    "subtitle": "Cada afirmación conserva su documento y su fecha, y cada tesis tiene versión. Si un dato no está disponible, GerarAI lo indica como tal.",
+    "subtitle": "Cada afirmación conserva su documento y su fecha, y cada tesis tiene versión. Comunidad de tesis, API pública y demo sin cuenta, en gerarai.es.",
     "ctaStart": "Crear mi cuenta",
     "ctaAccess": "Pedir acceso",
     "ctaMethodology": "Ver la metodología",
+    "ctaDemo": "Ver la demo pública",
     "shotDesktopAlt": "Ficha de empresa de GerarAI: precio con su fuente, variación y gráfico de evolución",
     "shotTabletAlt": "GerarAI en tablet: la misma ficha adaptada a pantalla mediana",
     "shotMobileAlt": "GerarAI en móvil: precio y gráfico de la ficha de empresa",
@@ -68,7 +69,7 @@
       },
       "alerts": {
         "title": "Alertas que entiendes",
-        "body": "Avisos de precio, resultados, documentos oficiales y compras o ventas de directivos; en la app o por email."
+        "body": "Avisos de precio, resultados, documentos oficiales y compras o ventas de directivos, dentro de la app; el canal externo de alertas aún no está configurado."
       },
       "discovery": {
         "title": "Descubrimiento de oportunidades",
@@ -76,7 +77,7 @@
       },
       "library": {
         "title": "Biblioteca y Cerebro",
-        "body": "Sube libros, cartas o notas y pregunta con fuentes. La doctrina se separa de los datos de empresas."
+        "body": "Sube libros, cartas o notas y pregunta al Cerebro, con Gemini y con fuentes. La doctrina se separa de los datos de empresas."
       }
     },
     "transparency": {
@@ -97,6 +98,39 @@
       "body": "Intradía, corto, medio o largo plazo: GerarAI se adapta a tu perfil con velas y alertas para el día a día, tesis y valoración para el largo, y la misma evidencia con fuente para todos. Los datos de mercado pueden llegar con retraso según la fuente; la app muestra la hora de cada precio y su retraso.",
       "methodology": "Ver qué hay dentro",
       "note": "El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email."
+    }
+  },
+  "whatsNew": {
+    "kicker": "Novedades",
+    "title": "Lo nuevo en GerarAI",
+    "subtitle": "Comunidad de tesis, cartera pública opcional, niveles de detalle y acceso para desarrolladores, sobre la misma evidencia con fuente.",
+    "features": {
+      "community": {
+        "title": "Comunidad de tesis",
+        "body": "Sube tu tesis y elige si es privada, pública o de pago; esta última está preparada, todavía sin cobros. Adopta tesis de otros autores en tu Cerebro, crea tu copia propia, comenta, marca «me gusta» y sigue a los autores que te interesen."
+      },
+      "publicPortfolio": {
+        "title": "Cartera pública, solo si quieres",
+        "body": "Se activa de forma expresa y muestra solo el peso de cada posición, nunca los importes. Está desactivada por defecto."
+      },
+      "levels": {
+        "title": "A tu nivel y con tu letra",
+        "body": "Elige Simple, Intermedio o Experto al crear la cuenta y cámbialo desde tu perfil: los mismos datos con distinta densidad. El tamaño de letra también se ajusta y queda guardado."
+      },
+      "brain": {
+        "title": "Cerebro con Gemini",
+        "body": "Pregunta sobre tu cartera, tus tesis y tu biblioteca y recibe la respuesta con sus fuentes. El Cerebro usa Gemini como proveedor de la plataforma."
+      },
+      "developers": {
+        "title": "API, MCP y CLI",
+        "body": "API pública en gerarai.es/api/v1, servidor MCP de solo lectura con 36 herramientas según tus permisos y una CLI para la terminal, disponible desde el repositorio; todavía no está en npm.",
+        "cta": "Ver la documentación para desarrolladores"
+      },
+      "demo": {
+        "title": "Demo pública en gerarai.es",
+        "body": "Consulta una ficha de empresa con datos públicos sin crear cuenta y decide después si pides acceso.",
+        "cta": "Abrir la demo"
+      }
     }
   },
   "journey": {
@@ -661,7 +695,7 @@
       },
       "valuation": {
         "title": "Valoración de la empresa",
-        "body": "Esta muestra enseña el dinero libre y los márgenes calculados desde el informe anual, pero no estima cuánto vale la empresa: eso exigiría supuestos que aquí no se inventan."
+        "body": "Esta muestra enseña el dinero libre y los márgenes calculados desde el informe anual, pero no estima cuánto vale la empresa: eso exigiría supuestos que aquí no se introducen."
       },
       "thesis": {
         "title": "Tesis de inversión",
