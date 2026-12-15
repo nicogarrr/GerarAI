@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import Link from "next/link";
 import { type LetterDoc } from "../cartas/letters";
 import { Pagination, paginate } from "./Pagination";
@@ -21,6 +22,10 @@ export async function InvestorLetters({
   const { na, formatMarketDate } = await getFormat();
   const letters = investorLetters(slug, documents);
   const paged = paginate(letters, pagina, 12);
+  const sources = publicLetters.flatMap((source) => {
+    const href = safeHttpUrl(source.url);
+    return href ? [{ ...source, href }] : [];
+  });
   return (
     <>
     <section
@@ -45,32 +50,35 @@ export async function InvestorLetters({
         </p>
       ) : (
         <ul className="divide-y divide-gray-800">
-          {paged.items.map((letter) => (
-            <li
-              className="flex flex-wrap justify-between gap-2 py-3"
-              key={letter.id}
-            >
-              <Link
-                className="inline-flex min-h-11 min-w-0 items-center break-words text-sm text-gray-200 hover:text-teal-300"
-                href={`/inversores/cartas/${letter.id}?inversor=${encodeURIComponent(slug)}`}
+          {paged.items.map((letter) => {
+            const sourceHref = safeHttpUrl(letter.source_url);
+            return (
+              <li
+                className="flex flex-wrap justify-between gap-2 py-3"
+                key={letter.id}
               >
-                {letter.title}
-              </Link>
-              <span className="text-xs text-gray-500">
-                {letter.publication_date ? formatMarketDate(letter.publication_date) : na}
-                {letter.source_url ? <a className="ml-3 inline-flex min-h-11 items-center text-teal-300" href={letter.source_url} target="_blank" rel="noreferrer">{t('investors.investorLetters.originalSource')}</a> : <span> · {t('investors.investorLetters.sourceNa')}</span>}
-              </span>
-            </li>
-          ))}
+                <Link
+                  className="inline-flex min-h-11 min-w-0 items-center break-words text-sm text-gray-200 hover:text-teal-300"
+                  href={`/inversores/cartas/${letter.id}?inversor=${encodeURIComponent(slug)}`}
+                >
+                  {letter.title}
+                </Link>
+                <span className="text-xs text-gray-500">
+                  {letter.publication_date ? formatMarketDate(letter.publication_date) : na}
+                  {sourceHref ? <a className="ml-3 inline-flex min-h-11 items-center text-teal-300" href={sourceHref} target="_blank" rel="noreferrer">{t('investors.investorLetters.originalSource')}</a> : <span> · {t('investors.investorLetters.sourceNa')}</span>}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
       <Pagination basePath={`/inversores/${slug}`} page={paged.page} total={paged.total} params={{ vista: "cartas" }} />
     </section>
-    {publicLetters.length > 0 ? <section aria-labelledby="investor-public-sources-title" className="flex flex-col gap-3 border-t border-gray-800 pt-6">
+    {sources.length > 0 ? <section aria-labelledby="investor-public-sources-title" className="flex flex-col gap-3 border-t border-gray-800 pt-6">
       <h2 id="investor-public-sources-title" className="text-xl font-semibold text-gray-100">{t('investors.investorLetters.publicSources')}</h2>
       <ul className="divide-y divide-gray-800">
-        {publicLetters.map((source) => <li key={source.url} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
-          <a className="text-teal-300" href={source.url} target="_blank" rel="noreferrer">{source.title} · {t('investors.investorLetters.originalSource')}</a>
+        {sources.map((source) => <li key={source.url} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+          <a className="text-teal-300" href={source.href} target="_blank" rel="noreferrer">{source.title} · {t('investors.investorLetters.originalSource')}</a>
           <span className="text-xs text-gray-500">{source.date ? formatMarketDate(source.date) : na}</span>
         </li>)}
       </ul>

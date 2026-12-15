@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { PublicProfile } from '@/lib/actions/investors.actions';
 import { getT } from '@/lib/i18n/server';
 
@@ -7,6 +8,10 @@ const LINK = 'text-gray-300 underline-offset-2 hover:underline';
 export async function PublicProfileSection({ profile }: { profile: PublicProfile }) {
     const t = await getT();
     const { vehicle } = profile;
+    const letters = profile.letters.flatMap((letter) => {
+        const href = safeHttpUrl(letter.url);
+        return href ? [{ ...letter, href }] : [];
+    });
     return (
         <div className="flex flex-col gap-10">
             <section className="flex flex-col gap-2 rounded-2xl border border-gray-800 bg-surface-1 p-6">
@@ -38,13 +43,13 @@ export async function PublicProfileSection({ profile }: { profile: PublicProfile
                 <p className="text-sm text-gray-500">{profile.holdings_note}</p>
             </section>
 
-            {profile.letters.length > 0 ? (
+            {letters.length > 0 ? (
                 <section className="flex flex-col gap-3">
                     <h2 className="text-xl font-semibold text-gray-100">{t('investors.investorLetters.publicSources')}</h2>
                     <ul className="flex flex-col divide-y divide-gray-900">
-                        {profile.letters.map((letter) => (
+                        {letters.map((letter) => (
                             <li className="py-2 text-sm" key={letter.url}>
-                                <a className={LINK} href={letter.url} rel="noreferrer" target="_blank">
+                                <a className={LINK} href={letter.href} rel="noreferrer" target="_blank">
                                     {letter.title}
                                 </a>
                             </li>

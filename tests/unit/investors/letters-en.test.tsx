@@ -40,6 +40,36 @@ describe('RM-22: fechas de cartas del inversor localizadas', () => {
 });
 
 describe('Cartas de inversores en inglés', () => {
+    it('conserva las cartas pero no enlaza un origen sin HTTP(S) absoluto', async () => {
+        mocks.locale = 'en';
+        mocks.letters.mockResolvedValue([letter(1, 'Letter 1977', null, { source_url: '/misplaced.pdf' })]);
+        const { unmount } = render(await LettersPage({ searchParams: Promise.resolve({}) }));
+        expect(screen.getByRole('link', { name: 'Letter 1977' })).toHaveAttribute('href', '/inversores/cartas/1');
+        expect(document.querySelector('a[href="/misplaced.pdf"]')).toBeNull();
+        unmount();
+        mocks.document.mockResolvedValue(letter(1, 'Letter 1977', null, { source_url: 'mailto:source@example.test' }));
+        mocks.chunks.mockResolvedValue({ items: [], total: 0 });
+        render(await LetterReaderPage({ params: Promise.resolve({ id: '1' }), searchParams: Promise.resolve({}) }));
+        expect(screen.getByRole('heading', { name: 'Letter 1977' })).toBeTruthy();
+        expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+    });
+
+    it('en la ficha conserva enlaces HTTPS públicos y trata el resto como no enlazable', async () => {
+        mocks.locale = 'en';
+        render(await InvestorLetters({
+            slug: 'buffett',
+            documents: [letter(9, 'Indexed letter', 'Warren Buffett', { source_url: '/old.pdf' })],
+            publicLetters: [
+                { title: 'Verified source', date: '', url: 'https://x.test/carta' },
+                { title: 'Unlinked source', date: '', url: '//x.test/carta' },
+            ],
+        }));
+        expect(screen.getByRole('link', { name: 'Indexed letter' })).toBeTruthy();
+        expect(screen.getByRole('link', { name: /Verified source/ })).toHaveAttribute('href', 'https://x.test/carta');
+        expect(screen.queryByRole('link', { name: /Unlinked source/ })).toBeNull();
+        expect(document.querySelector('a[href="/old.pdf"]')).toBeNull();
+    });
+
     it('la lista de cartas sale en inglés, también el grupo sin autor', async () => {
         mocks.locale = 'en';
         mocks.letters.mockResolvedValue([letter(1, 'Carta 1977', null), letter(2, 'Otra 2001', null, { source_url: 'https://x.test/a.pdf' })]);

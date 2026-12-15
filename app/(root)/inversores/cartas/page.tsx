@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -99,6 +100,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                         <ul className="flex flex-col divide-y divide-gray-900">
                             {paged.items.map((letter) => {
                                 const year = titleYear(letter.title);
+                                const sourceHref = safeHttpUrl(letter.source_url);
                                 return (
                                     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3" key={letter.id}>
                                         {/* Un solo enlace por carta: el título ya abre el
@@ -106,8 +108,8 @@ export default async function LettersPage({ searchParams }: PageProps) {
                                             duplicado para ratón, teclado y lector de pantalla. */}
                                         <Link className="inline-flex min-h-11 min-w-0 items-center text-sm text-gray-200 hover:text-teal-200 hover:underline" href={`/inversores/cartas/${letter.id}`}>{letter.title}</Link>
                                         <span className="flex items-center gap-4">
-                                            {letter.source_url ? (
-                                                <a className={LINK} href={letter.source_url} rel="noreferrer" target="_blank">
+                                            {sourceHref ? (
+                                                <a className={LINK} href={sourceHref} rel="noreferrer" target="_blank">
                                                     {t('investors.letters.originalPdf')}
                                                 </a>
                                             ) : (
