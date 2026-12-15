@@ -78,7 +78,7 @@ def _paused(p, model):
     return (max(0, math.ceil(until - now)), reason)
 
 
-def _global_quota_wait_seconds() -> int:
+def _global_quota_wait_seconds(provider_names=None) -> int:
     """Espera única de cuota para todas las funciones.
 
     La cuota es de la cuenta del proveedor, no de la función: chat, tesis,
@@ -90,13 +90,18 @@ def _global_quota_wait_seconds() -> int:
     proceso: «al menos» ese tiempo hasta que el cupo pueda volver. Solo
     cuota/pago: un rate limit corto (origin, 120 s) sigue siendo por
     función y no infla la espera de nadie.
+
+    Con ``provider_names`` la espera se acota a los proveedores de la
+    cadena activa: un breaker viejo de OpenCode Go no debe inflar la
+    espera ni degradar una cadena Gemini único que responde.
     """
     now = time.monotonic()
     remaining = [until - now
                  for store in (base._interactive_quota_breaker,
                                base._free_quota_breaker,
                                base._payment_required_breaker)
-                 for until in store.values()]
+                 for key, until in store.items()
+                 if provider_names is None or key[0] in provider_names]
     return max(0, math.ceil(max(remaining))) if remaining else 0
 
 
@@ -120,10 +125,25 @@ def availability(feature: Feature, settings=None):
               # cae al fallback de espera del breaker («al menos N horas»).
               # availability() es solo local y nunca la consulta: la rellena
               # GET /llm/availability a partir de la caché de /llm/usage.
-              'resets_at': None}
+              'resets_at': None,
+              # Proveedor que respondería ahora (primer candidato no
+              # pausado); la UI lo nombra en degradado («responderá Gemini
+              # como respaldo») en vez de bloquear por la cuota de otro.
+              'provider': None}
     if not candidates:
         return result
     states = [_paused(leaf, model) for leaf, model in candidates]
+    provider_names = {leaf.name for leaf, _model in candidates}
+    # La familia OpenCode comparte cuenta/cuota entre sus alias (chat usa
+    # opencode-go-subscription, tesis opencode-go): la espera se unifica
+    # dentro de la familia, pero nunca se mezcla con Gemini/Groq.
+    if provider_names & {'opencode-go', 'opencode-go-subscription', 'opencode-free'}:
+        provider_names |= {'opencode-go', 'opencode-go-subscription', 'opencode-free'}
+    active = next(
+        (leaf.name for (leaf, _model), state in zip(candidates, states) if state[0] <= 0),
+        candidates[0][0].name,
+    )
+    result = {**result, 'provider': active}
     open_states = [s for s in states if s[0] > 0]
     if len(open_states) == len(states):
         seconds, reason = min(open_states)
@@ -132,7 +152,7 @@ def availability(feature: Feature, settings=None):
             # global, ficha por ticker, tesis, debate) ven la misma espera
             # para el mismo bloqueo de cuota. Sin esto, el mínimo por
             # función diverge según cuándo se fijó cada breaker.
-            seconds = max(seconds, _global_quota_wait_seconds())
+            seconds = max(seconds, _global_quota_wait_seconds(provider_names))
         return {**result, 'state': 'paused', 'reason': reason, 'retry_after_seconds': seconds}
     quota_open = [s for s in open_states if s[1] in ('quota', 'payment')]
     if quota_open:
@@ -140,7 +160,7 @@ def availability(feature: Feature, settings=None):
         # igual que en pausa. Sin esto el panel solo decía «degradado»
         # genérico y no avisaba de la cuota agotada ni de su renovación
         # (el endpoint adjunta resets_at sobre este estado).
-        seconds = max(max(s[0] for s in quota_open), _global_quota_wait_seconds())
+        seconds = max(max(s[0] for s in quota_open), _global_quota_wait_seconds(provider_names))
         return {**result, 'state': 'degraded', 'can_start': True,
                 'reason': quota_open[0][1], 'retry_after_seconds': seconds}
     return {**result, 'state': 'degraded' if open_states else 'unverified',
