@@ -116,6 +116,11 @@ export async function uploadCommunityThesis(
       { strictPrice: true },
     );
     if (!visibility.ok) throw new AppError(visibility.error, 'INPUT', 422);
+    if (visibility.value.visibility !== 'private'
+        && String(formData.get('share_confirm') ?? '') !== '1') {
+      throw new AppError('Confirma que quieres compartirla con la comunidad.', 'INPUT', 422);
+    }
+    formData.delete('share_confirm');
     formData.set('visibility', visibility.value.visibility);
     formData.delete('price_eur');
     if (visibility.value.priceCents != null) {
@@ -203,6 +208,10 @@ export async function updateCommunityThesisVisibility(
       String(formData.get('price_eur') ?? ''),
     );
     if (!visibility.ok) throw new AppError(visibility.error, 'INPUT', 422);
+    if (visibility.value.visibility !== 'private'
+        && String(formData.get('share_confirm') ?? '') !== '1') {
+      throw new AppError('Confirma que quieres compartirla con la comunidad.', 'INPUT', 422);
+    }
     await researchRequest(`${BASE}/${encodeURIComponent(String(id))}/visibility`, {
       method: 'PATCH',
       body: jsonBody({
