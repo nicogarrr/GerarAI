@@ -77,6 +77,8 @@
     "next": "Siguiente",
     "noData": "sin datos",
     "noDataTimedOut": "sin datos: la lectura tardó más de 3 s, recarga",
+    "slotUnavailable": "Este dato no llegó a tiempo.",
+    "slotRetry": "Reintentar",
     "noDataQuoteTimedOut": "sin precio: la cotización no llegó a tiempo, recarga",
     "closeOn": "Cierre {date}",
     "priceTimeMadrid": "Hora de Madrid",
