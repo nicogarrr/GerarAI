@@ -34,7 +34,7 @@
 - **Valoración determinista**: motores por tipo de empresa con traza de cálculo, DCF inverso, margen de seguridad y potencial rotulados con su fórmula, Piotroski y Altman Z, y puerta de publicación del valor justo. Cuando un supuesto procede de inferencia sobre datos reales, la procedencia se declara donde la cifra decide.
 - **Tesis vivas**: narrativa completa —empresa, historia, dirección, producto, clientes, competencia, situación actual, finanzas, foso, escenarios, riesgos, hitos y decisión— versionada, con citas exactas y PDF legible.
 - **Recomendaciones validadas**: seguimiento frente a SPY con intervalos de confianza del 95 %, panel histórico de acierto (n, empresas distintas y calibración) y screener con precios fechados, fuente declarada y tarjetas de valoración compactas.
-- **Cerebro y expertos**: respuestas con citas sobre cartera, tesis y biblioteca; panel de expertos cuyo veredicto persiste como borrador de tesis. En producción el Cerebro usa **Gemini como único proveedor** (sin OpenCode Go hasta nuevo aviso), con degradación explícita cuando la cuota se agota. Clave propia (BYOK) para quien despliega su copia.
+- **Cerebro y expertos**: respuestas con citas sobre cartera, tesis y biblioteca; panel de expertos cuyo veredicto persiste como borrador de tesis. En producción el Cerebro usa **OpenCode Go con DeepSeek V4.1 Flash** como primario (chat, fondo, expertos y tesis), con OpenCode free y Gemini como respaldos gratuitos y degradación explícita cuando la cuota se agota. Clave propia (BYOK) para quien despliega su copia.
 
 ### Estrategia, laboratorio y fuentes
 
@@ -128,7 +128,7 @@ Con esta configuración no hay trabajos programados ni generación con IA. Algun
 
 ### B. Web y API en contenedores
 
-Configura en el `.env` de la raíz el Cerebro con Gemini, el único proveedor en producción: `LLM_PROVIDER=gemini`, tu `GEMINI_API_KEY` y `GEMINI_FREE_PLAN_CONFIRMED=true` (clave de un proyecto sin facturación). OpenCode Go no se usa hasta nuevo aviso. Desde la raíz:
+Configura en el `.env` de la raíz el Cerebro con OpenCode Go, el primario en producción: `LLM_PROVIDER=opencode-go`, tu `OPENCODE_GO_API_KEY` y `OPENCODE_GO_MODEL=deepseek-v4.1-flash`. Gemini queda como respaldo gratuito opcional con `GEMINI_API_KEY` y `GEMINI_FREE_PLAN_CONFIRMED=true` (clave de un proyecto sin facturación). Desde la raíz:
 
 ```bash
 docker compose config --quiet
@@ -141,7 +141,7 @@ Compose inicia también las dependencias, incluido PostgreSQL. El [contenedor de
 ### Comprobar el arranque
 
 - `http://127.0.0.1:8000/health/live` indica si la API responde. **No confirma que haya datos ni que funcione la IA.**
-- `http://127.0.0.1:8000/health/ready` comprueba, entre otras cosas, la base de datos y la configuración del modelo. Sin clave de Gemini configurada devuelve **503** y `checks.llm` indica el motivo. En la opción A puedes seguir probando la interfaz. En la B esto bloquea el inicio de la web: revisa la configuración y repite el arranque.
+- `http://127.0.0.1:8000/health/ready` comprueba, entre otras cosas, la base de datos y la configuración del modelo. Sin clave de OpenCode Go configurada devuelve **503** y `checks.llm` indica el motivo. En la opción A puedes seguir probando la interfaz. En la B esto bloquea el inicio de la web: revisa la configuración y repite el arranque.
 - Para detener el entorno, usa `Ctrl+C` en los procesos locales y `docker compose stop` desde la raíz. Los volúmenes se conservan.
 
 ## Configuración
