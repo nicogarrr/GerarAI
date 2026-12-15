@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
     getPortfolioSummary: vi.fn(),
     getUserAlerts: vi.fn(),
     getRecentTriggeredAlerts: vi.fn(),
+    getAlertBacklogSummary: vi.fn(),
     getTelegramStatus: vi.fn(),
     getTelegramSubscriptions: vi.fn(),
     getEmailAlertStatus: vi.fn(),
@@ -18,7 +19,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: h.getPortfolioSummary }));
-vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts }));
+vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts, getAlertBacklogSummary: h.getAlertBacklogSummary }));
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: h.getTelegramStatus, getTelegramSubscriptions: h.getTelegramSubscriptions }));
 vi.mock('@/lib/actions/email-alerts.actions', () => ({ getEmailAlertStatus: h.getEmailAlertStatus }));
 vi.mock('@/lib/actions/push.actions', () => ({ getPushStatus: h.getPushStatus }));
@@ -42,6 +43,7 @@ beforeEach(() => {
     h.getTelegramSubscriptions.mockResolvedValue([]);
     h.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
     h.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
+    h.getAlertBacklogSummary.mockResolvedValue({ openFacts: 0, actionRequired: 0 });
 });
 
 describe('GET /api/home/portfolio', () => {
@@ -86,7 +88,9 @@ describe('GET /api/home/alerts', () => {
         expect(body.error).toBeNull();
         expect(body.data.total).toBe(7);
         expect(body.data.rules.map((r: { _id: string }) => r._id)).toEqual(['r0', 'r1', 'r2']);
-        expect(Object.keys(body.data).sort()).toEqual(['channels', 'rules', 'total', 'triggered']);
+        // `backlog` es contrato vigente de la ruta (conteos de bandeja);
+        // el guard de tamaño de abajo sigue cubriendo el recorte de reglas.
+        expect(Object.keys(body.data).sort()).toEqual(['backlog', 'channels', 'rules', 'total', 'triggered']);
         expect(JSON.stringify(body).length).toBeLessThan(JSON.stringify({ data: { rules }, error: null }).length);
     });
 
@@ -126,7 +130,7 @@ describe('GET /api/home/alerts', () => {
     it('un fallo deja listas vacías con clave de error', async () => {
         h.getUserAlerts.mockRejectedValue(new Error('500 del backend'));
         const body = await (await alertsGET()).json();
-        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [], channels: null }, error: 'ui.sectionError.server' });
+        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [], channels: null, backlog: null }, error: 'ui.sectionError.server' });
     });
 });
 
