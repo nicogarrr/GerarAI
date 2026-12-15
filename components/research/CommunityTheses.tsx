@@ -168,17 +168,22 @@ export async function CommunityTheses(
         resetOnSuccess
         successMessage={t('research.communityTheses.uploaded')}
       >
+        <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
+          {t('research.communityTheses.fileLabel')}
+          <FileUploadInputLazy
+            accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
+            className="w-full"
+            name="file"
+            required
+          />
+        </label>
         <label className="grid gap-1 text-sm text-gray-300">
           {t('research.communityTheses.titleLabel')}
-          <input className={INPUT} maxLength={400} name="title" required />
+          <input autoComplete="off" className={INPUT} maxLength={400} minLength={2} name="title" required />
         </label>
         <label className="grid gap-1 text-sm text-gray-300">
           {t('research.communityTheses.tickerLabel')}
-          <input autoCapitalize="characters" className={`${INPUT} uppercase`} maxLength={32} name="ticker" placeholder="AAPL" />
-        </label>
-        <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
-          {t('research.communityTheses.summaryLabel')}
-          <textarea className="min-h-[72px] w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm" maxLength={2000} name="summary" />
+          <input autoCapitalize="characters" autoComplete="off" className={`${INPUT} uppercase`} maxLength={16} name="ticker" pattern="\^?[A-Za-z0-9]{1,6}([.\-][A-Za-z0-9]{1,4}){0,2}(=[A-Za-z])?" placeholder="AAPL" spellCheck={false} title="AAPL, SAN.MC" />
         </label>
         <label className="grid gap-1 text-sm text-gray-300">
           {t('research.communityTheses.visibilityLabel')}
@@ -190,16 +195,11 @@ export async function CommunityTheses(
         </label>
         <label className="grid gap-1 text-sm text-gray-300">
           {t('research.communityTheses.priceLabel')}
-          <input className={INPUT} inputMode="decimal" name="price_eur" placeholder="9,00" />
+          <input autoComplete="off" className={INPUT} inputMode="decimal" name="price_eur" pattern="(?:[0-9]+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)" placeholder="9,00" />
         </label>
         <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
-          {t('research.communityTheses.fileLabel')}
-          <FileUploadInputLazy
-            accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
-            className="w-full"
-            name="file"
-            required
-          />
+          {t('research.communityTheses.summaryLabel')}
+          <textarea className="min-h-[72px] w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm" maxLength={2000} name="summary" />
         </label>
         <button className={`${BUTTON} sm:col-span-2 sm:w-fit`} type="submit">
           {t('research.communityTheses.upload')}
@@ -381,9 +381,12 @@ export async function CommunityTheses(
                     {t('research.communityTheses.priceLabel')}
                     <input
                       className={INPUT}
-                      defaultValue={thesis.price_cents != null ? String(thesis.price_cents / 100) : ''}
+                      autoComplete="off"
+                      defaultValue={thesis.price_cents != null ? String(thesis.price_cents / 100).replace('.', ',') : ''}
                       inputMode="decimal"
                       name="price_eur"
+                      pattern="(?:[0-9]+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)"
+                      placeholder="9,00"
                     />
                   </label>
                   <button className={QUIET} type="submit">{t('research.communityTheses.save')}</button>

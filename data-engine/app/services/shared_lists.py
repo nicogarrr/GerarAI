@@ -34,6 +34,7 @@ from app.models import (
     WatchItem,
 )
 from app.services import thesis_comments as community
+from app.services.community_thesis_rules import looks_like_ticker
 from app.services.position_value import position_base_value
 from app.services.thesis_comments import CommentError
 from app.valuation.currency import normalize_currency
@@ -163,6 +164,18 @@ def create(db: Session, kind: str, title: str, description: str,
     items = _watchlist_items(db) if kind == "watchlist" else _model_items(db)
     if not items:
         raise CommentError(422, "No hay símbolos que compartir todavía.")
+    if kind == "watchlist":
+        # Un símbolo inventado en tu watchlist («ZZZZNOPE») no se
+        # comparte a la comunidad ni acaba en la watchlist de quien
+        # copie la lista: se dice cuál es para que lo quites.
+        invalid = [item["symbol"] for item in items
+                   if not looks_like_ticker(item["symbol"])]
+        if invalid:
+            shown = ", ".join(invalid[:5])
+            raise CommentError(
+                422, f"Tu lista contiene símbolos que no parecen tickers: "
+                     f"{shown}. Quítalos de tu lista de seguimiento y "
+                     f"vuelve a compartirla.")
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
     row = SharedList(user_id=user_id, author_username=username, kind=kind,
                      title=title, description=description,
@@ -239,7 +252,9 @@ def copy_to_watchlist(db: Session, token: str) -> dict:
     symbols = []
     for item in row.items or []:
         symbol = str(item.get("symbol") or "").strip().upper()
-        if symbol and symbol not in symbols:
+        # Listas antiguas con símbolos inventados: no se copian a la
+        # watchlist de nadie.
+        if symbol and looks_like_ticker(symbol) and symbol not in symbols:
             symbols.append(symbol)
     # Insensible a mayúsculas: seguir «nvda» ya es seguir NVDA, no un alta.
     existing = {symbol.upper()

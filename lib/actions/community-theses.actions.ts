@@ -4,6 +4,12 @@ import { revalidatePath } from 'next/cache';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
+import {
+  normalizeCommunityTicker,
+  resolveVisibilityPrice,
+  validateThesisFile,
+  validateThesisTitle,
+} from '@/lib/research/community-thesis-input';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
 import type { components } from '@/lib/research/openapi.generated';
@@ -91,22 +97,33 @@ export async function uploadCommunityThesis(
   formData: FormData,
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
+    // Todo se valida aquí, con el motivo exacto, antes de subir el
+    // archivo: sin archivo, ticker inventado, de pago sin precio o
+    // precio «1.000,50» no pueden fallar tras el viaje al motor.
     const file = formData.get('file');
-    if (!(file instanceof File) || file.size === 0) {
-      throw new AppError('Elige el archivo de tu tesis.', 'INPUT', 422);
-    }
-    const priceEur = String(formData.get('price_eur') ?? '').trim().replace(',', '.');
+    const fileCheck = validateThesisFile(file instanceof File ? file : null);
+    if (!fileCheck.ok) throw new AppError(fileCheck.error, 'INPUT', 422);
+    const title = validateThesisTitle(String(formData.get('title') ?? ''));
+    if (!title.ok) throw new AppError(title.error, 'INPUT', 422);
+    formData.set('title', title.value);
+    const ticker = normalizeCommunityTicker(String(formData.get('ticker') ?? ''));
+    if (!ticker.ok) throw new AppError(ticker.error, 'INPUT', 422);
+    if (ticker.value) formData.set('ticker', ticker.value);
+    else formData.delete('ticker');
+    const visibility = resolveVisibilityPrice(
+      String(formData.get('visibility') ?? 'private'),
+      String(formData.get('price_eur') ?? ''),
+      { strictPrice: true },
+    );
+    if (!visibility.ok) throw new AppError(visibility.error, 'INPUT', 422);
+    formData.set('visibility', visibility.value.visibility);
     formData.delete('price_eur');
-    if (priceEur) {
-      const cents = Math.round(Number(priceEur) * 100);
-      if (!Number.isFinite(cents) || cents <= 0) {
-        throw new AppError('El precio debe ser mayor que cero.', 'INPUT', 422);
-      }
-      formData.set('price_cents', String(cents));
+    if (visibility.value.priceCents != null) {
+      formData.set('price_cents', String(visibility.value.priceCents));
+    } else {
+      formData.delete('price_cents');
     }
-    for (const key of ['ticker', 'summary']) {
-      if (!String(formData.get(key) ?? '').trim()) formData.delete(key);
-    }
+    if (!String(formData.get('summary') ?? '').trim()) formData.delete('summary');
     await researchRequest(`${BASE}/upload`, { method: 'POST', body: formData, timeoutMs: 50_000 });
     return undefined;
   });
@@ -118,9 +135,11 @@ export async function uploadCommunityThesisVersion(
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
     const file = formData.get('file');
-    if (!(file instanceof File) || file.size === 0) {
-      throw new AppError('Elige el archivo de la nueva versión.', 'INPUT', 422);
-    }
+    const fileCheck = validateThesisFile(
+      file instanceof File ? file : null,
+      'Elige el archivo de la nueva versión.',
+    );
+    if (!fileCheck.ok) throw new AppError(fileCheck.error, 'INPUT', 422);
     await researchRequest(
       `${BASE}/${encodeURIComponent(String(id))}/version`,
       { method: 'POST', body: formData, timeoutMs: 50_000 },
@@ -177,12 +196,18 @@ export async function updateCommunityThesisVisibility(
   formData: FormData,
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
-    const priceEur = String(formData.get('price_eur') ?? '').trim().replace(',', '.');
+    // Misma validación que al subir: antes «abc» viajaba como NaN y
+    // el motor respondía que faltaba el precio que sí habías escrito.
+    const visibility = resolveVisibilityPrice(
+      String(formData.get('visibility') ?? 'private'),
+      String(formData.get('price_eur') ?? ''),
+    );
+    if (!visibility.ok) throw new AppError(visibility.error, 'INPUT', 422);
     await researchRequest(`${BASE}/${encodeURIComponent(String(id))}/visibility`, {
       method: 'PATCH',
       body: jsonBody({
-        visibility: String(formData.get('visibility') ?? 'private'),
-        price_cents: priceEur ? Math.round(Number(priceEur) * 100) : null,
+        visibility: visibility.value.visibility,
+        price_cents: visibility.value.priceCents,
       }),
     });
     return undefined;

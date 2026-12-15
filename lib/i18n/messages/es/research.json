@@ -3686,6 +3686,8 @@
     "bioLabel": "Descripción (opcional)",
     "profilePublic": "Perfil público para miembros",
     "portfolioPublic": "Cartera pública (símbolos y pesos en vivo)",
+    "shareCta": "Compartir mi cartera (símbolos y pesos, sin importes)",
+    "shareNote": "Nace privada: tú decides si abres tu perfil y tu cartera. Otros miembros solo verían símbolos y pesos en %, nunca importes ni cantidades.",
     "save": "Guardar",
     "saved": "Guardado. Puedes cerrarlo cuando quieras.",
     "unavailable": "El perfil inversor no está disponible ahora.",

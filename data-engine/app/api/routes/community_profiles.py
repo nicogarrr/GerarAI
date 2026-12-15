@@ -131,12 +131,14 @@ def investor_profile(username: str, db: Session = Depends(get_db)) -> dict:
     return _run(service.get_profile, db, username)
 
 
-@router.post("/profiles/{username}/follow", response_model=FollowOut)
+@router.post("/profiles/{username}/follow", response_model=FollowOut,
+             response_model_exclude_none=True)
 def follow_investor(username: str, db: Session = Depends(get_db)) -> dict:
     return _run(service.follow, db, username)
 
 
-@router.delete("/profiles/{username}/follow", response_model=FollowOut)
+@router.delete("/profiles/{username}/follow", response_model=FollowOut,
+               response_model_exclude_none=True)
 def unfollow_investor(username: str, db: Session = Depends(get_db)) -> dict:
     return _run(service.unfollow, db, username)
 
