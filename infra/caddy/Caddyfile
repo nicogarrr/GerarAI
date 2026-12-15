@@ -45,12 +45,26 @@
 }
 
 # Legacy DuckDNS (enlace en un tuit no editable, orden de Nicolas
-# 2026-12-15): 301 ruta a ruta al canonico conservando path y query.
+# 2026-12-15): aviso breve legible y redireccion automatica a los 6 s
+# al canonico conservando path y query ({uri}); boton para ir ya.
 # Solo lectura: un POST de API/webhook no se convierte en GET; responde
 # 410 visible. www.gerarai.es es CNAME a este host pero llega con su
 # propio Host y lo sirve el bloque frontend, sin bucle.
 gerarai.duckdns.org {
 	@lectura method GET HEAD
-	redir @lectura https://gerarai.es{uri} permanent
+	header @lectura Content-Type "text/html; charset=utf-8"
+	respond @lectura <<HTML 200
+		<!doctype html><html lang="es"><head><meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta http-equiv="refresh" content="6;url=https://gerarai.es{uri}">
+		<title>GerarAI ahora es gerarai.es</title>
+		<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0f14;color:#e8edf2;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;box-sizing:border-box}main{max-width:520px;text-align:center}h1{font-size:28px;line-height:1.2;margin:0 0 12px}p{color:#aeb9c4;line-height:1.55;margin:0 0 24px}a{display:inline-block;background:#e8edf2;color:#0b0f14;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px}small{display:block;margin-top:16px;color:#7d8894}</style>
+		</head><body><main>
+		<h1>Nos hemos hecho con gerarai.es</h1>
+		<p>Hemos comprado el dominio <strong>gerarai.es</strong>: ya puedes visitarnos ahí. Te llevamos a la misma página en unos segundos.</p>
+		<a href="https://gerarai.es{uri}">Ir a gerarai.es</a>
+		<small>gerarai.duckdns.org dejará de ser la dirección principal.</small>
+		</main></body></html>
+		HTML
 	respond "GerarAI se ha mudado a https://gerarai.es" 410
 }
