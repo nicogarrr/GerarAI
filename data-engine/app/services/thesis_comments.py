@@ -300,7 +300,10 @@ def create_comment(db: Session, ticker: str, body: object) -> dict:
         raise CommentError(404, "No hay tesis publicada para comentar.")
     if not _holds_position(db, thesis.company_id):
         raise CommentError(403, "Solo comentan quienes tienen posicion en esta empresa.")
-    if _own(db, thesis.id, tenant_id, user_id) is not None:
+    own = _own(db, thesis.id, tenant_id, user_id)
+    if own is not None and not (own.status == "removed" and own.hidden_reason == "author"):
+        # Visible, oculto por reportes o retirado por el propietario: una
+        # sola intervencion por version, sin reescribirla tras moderarla.
         raise CommentError(409, "Ya comentaste esta version de la tesis.")
     since = _now() - timedelta(days=1)
     recent = db.scalar(
@@ -309,8 +312,25 @@ def create_comment(db: Session, ticker: str, body: object) -> dict:
             ThesisComment.created_at >= since,
         ).execution_options(include_all_tenants=True)
     ) or 0
-    if recent >= MAX_NEW_COMMENTS_PER_DAY:
+    if recent >= MAX_NEW_COMMENTS_PER_DAY and (
+            own is None or _aware(own.created_at) < since):
+        # Revivir una fila de hoy ya conto en el tope; una antigua cuenta
+        # como alta de hoy.
         raise CommentError(429, "Demasiados comentarios hoy.")
+    if own is not None:
+        # Recomentar tras borrar lo propio revive la misma fila (el tope
+        # diario ya conto su alta y el ancla de seguimiento no se rompe),
+        # pero sin heredar likes ni reportes del texto anterior.
+        db.execute(delete(ThesisCommentLike).where(
+            ThesisCommentLike.comment_id == own.id).execution_options(include_all_tenants=True))
+        db.execute(delete(ThesisCommentReport).where(
+            ThesisCommentReport.comment_id == own.id).execution_options(include_all_tenants=True))
+        own.body, own.status, own.hidden_reason = text, "visible", None
+        own.author_username = db.info.get("username")
+        own.edited_at = None
+        own.created_at = _now()  # ventana de edicion y avisos desde el nuevo texto
+        db.commit()
+        return _item(own, mine=True)
     # El gate de arriba garantiza username no vacío: se congela en la fila.
     row = ThesisComment(thesis_version_id=thesis.id, company_id=thesis.company_id, user_id=user_id, body=text,
                         author_username=db.info.get("username"))
@@ -330,6 +350,10 @@ def edit_comment(db: Session, ticker: str, body: object) -> dict:
     row = _own(db, thesis.id, tenant_id, user_id) if thesis else None
     if row is None or row.status == "removed":
         raise CommentError(404, "No tienes comentario en esta tesis.")
+    if row.status != "visible":
+        # Oculto por reportes: no se reescribe mientras lo revisa el
+        # propietario; el texto reportado es el que tiene que ver.
+        raise CommentError(409, "Tu comentario esta en revision y no se puede editar.")
     if _now() - _aware(row.created_at) > EDIT_WINDOW:
         raise CommentError(409, "Ya no se puede editar (10 minutos).")
     row.body, row.edited_at = text, _now()
@@ -341,10 +365,19 @@ def delete_comment(db: Session, ticker: str) -> dict:
     tenant_id, user_id = _identity(db)
     thesis = votable_thesis(db, ticker)
     row = _own(db, thesis.id, tenant_id, user_id) if thesis else None
-    if row is not None:
-        db.delete(row)
+    if row is not None and row.status != "removed":
+        # Borrado suave con el texto fuera: el borrado duro devolvia el
+        # cupo diario, rompia el ancla de quien seguia al autor desde ese
+        # comentario (follow atascado) y borraba likes/reportes en cascada.
+        # Si estaba oculto por reportes, el motivo se conserva: recomentar
+        # no puede resucitar una intervencion ya moderada.
+        row.body = ""
+        if row.status == "visible":
+            row.hidden_reason = "author"
+        row.status = "removed"
         db.commit()
-    return {"deleted": row is not None}
+        return {"deleted": True}
+    return {"deleted": False}
 
 
 def report_comment(db: Session, comment_id: int, reason: str) -> dict:
@@ -352,7 +385,8 @@ def report_comment(db: Session, comment_id: int, reason: str) -> dict:
     if reason not in REPORT_REASONS:
         raise CommentError(422, "Motivo no valido.")
     row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
-    if row is None or row.status == "removed":
+    if row is None or row.status != "visible":
+        # Oculto o retirado: mismo 404 que inexistente, sin oraculo de ids.
         raise CommentError(404, "Comentario no encontrado.")
     if row.tenant_id == tenant_id:
         raise CommentError(403, "No puedes reportar comentarios de tu propio tenant.")
