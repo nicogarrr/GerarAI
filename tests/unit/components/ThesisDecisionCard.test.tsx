@@ -204,7 +204,10 @@ describe('ThesisDecisionCard: un solo precio actual por ficha', () => {
         const card = screen.getByTestId('thesis-decision-card');
         expect(card).not.toHaveTextContent('Precio actual');
         expect(card).toHaveTextContent(/430,00/);
-        expect(screen.getByText('Margen de seguridad').closest('div')).toHaveTextContent('N/D');
+        // Sin par vivo comparable, la celda no dice N/D mientras la nota
+        // calcula: muestra el margen fechado de la tesis con su rótulo.
+        expect(screen.getByText(/Margen al/).closest('div')).not.toHaveTextContent('N/D');
+        expect(screen.queryByTestId('thesis-decision-snapshot-note')).not.toBeInTheDocument();
     });
 });
 
@@ -214,6 +217,21 @@ describe('coherencia precio/catalizadores (15-dic-2026)', () => {
         const card = screen.getByTestId('thesis-decision-card');
         expect(card).not.toHaveTextContent(/precio incompleto/i);
         expect(card).toHaveTextContent(/100,00/);
+    });
+
+    it('canónico publicable pero antiguo no compite como valor actual ni da margen vivo', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es"
+            livePrice={{ price: 100, currency: 'USD', label: 'Precio actual' }}
+            canonicalFairValue={{ value: 999, currency: 'USD', share_basis: 'ordinary_share', label: 'tesis antigua', publishable: true, stale: true, as_of: '2025-01-01', source: 'tesis', thesis_version: 1, rule: 'tesis_antigua', reason: null }} />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).not.toHaveTextContent(/999/);
+        expect(card).toHaveTextContent(/120,00/);
+    });
+
+    it('«precio incompleto» sin ningún precio en la tarjeta no se suprime por el valor canónico', () => {
+        render(<ThesisDecisionCard thesis={{ ...thesis, rating: 'incomplete_price', decision_valuation: null }} model={{ publishable: true }} currency="USD" locale="es"
+            canonicalFairValue={{ value: 120, currency: 'USD', share_basis: 'ordinary_share', label: 'motor', publishable: true, stale: false, as_of: '2026-12-01', source: 'motor', thesis_version: null, rule: 'motor_publicable', reason: null }} />);
+        expect(screen.getByTestId('thesis-decision-card')).toHaveTextContent(/precio incompleto/i);
     });
 
     it('un catalizador pasado no se mezcla entre los próximos', () => {
