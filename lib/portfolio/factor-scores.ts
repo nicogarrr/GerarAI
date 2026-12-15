@@ -44,8 +44,12 @@ function finite(value: number | null): value is number {
 export function deriveFactorScores(inputs: FactorScoreInputs): FactorScores {
     const counts = [inputs.observations, inputs.snapshots]
         .filter((n): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0);
-    const sessions = counts.length === 2 ? Math.min(counts[0], counts[1]) : null;
-    // Sin conteo verificado no hay encogimiento que declarar: null.
+    // Datos parciales: con un solo conteo verificado las bandas se calculan
+    // con ese conteo y van etiquetadas provisionales (antes un conteo
+    // ausente anulaba las tres bandas pese a tener métricas reales).
+    // Sin ningún conteo no hay encogimiento que declarar: null.
+    const sessions = counts.length > 0 ? Math.min(...counts) : null;
+    const partialCount = counts.length === 1;
     if (sessions === null || sessions < 2) {
         return { quality: null, growth: null, value: null, provisional: false, sessions };
     }
@@ -71,7 +75,8 @@ export function deriveFactorScores(inputs: FactorScoreInputs): FactorScores {
         quality,
         growth,
         value,
-        provisional: confidence < 1 && (quality !== null || growth !== null || value !== null),
+        provisional: (confidence < 1 || partialCount)
+            && (quality !== null || growth !== null || value !== null),
         sessions,
     };
 }
