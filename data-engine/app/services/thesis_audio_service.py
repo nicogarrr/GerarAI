@@ -127,10 +127,19 @@ def status_info(key: str) -> dict:
         body = resp.json()
     except (httpx.HTTPError, ValueError):
         return {"state": "unavailable"}
-    state = str(body.get("state") or "missing")
-    info = {"state": "error" if state.startswith("error") else state}
-    if body.get("generated_at"):
-        info["generated_at"] = str(body["generated_at"])
+    # Only the sidecar's explicit response can confirm missing audio. An
+    # empty/unknown response must not offer to start another synthesis.
+    state = body.get("state") if isinstance(body, dict) else None
+    if not isinstance(state, str):
+        return {"state": "unavailable"}
+    if state.startswith("error:") and state[6:].isidentifier():
+        state = "error"
+    if state not in {"ready", "pending", "missing", "error", "unavailable"}:
+        return {"state": "unavailable"}
+    info = {"state": state}
+    generated_at = body.get("generated_at")
+    if state == "ready" and isinstance(generated_at, str) and generated_at:
+        info["generated_at"] = generated_at
     return info
 
 

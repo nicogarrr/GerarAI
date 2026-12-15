@@ -20,14 +20,19 @@ describe('audio de tesis', () => {
         assert.ok(!player.includes('speechSynthesis'));
         assert.ok(!player.includes('ningún texto sale'));
     });
-    it('estados claros: sin audio no hay reproductor; pending se consulta; error reintenta', () => {
+    it('estados claros: pending sondea; lectura no confirmada reconsulta por GET', () => {
         assert.match(player, /state === 'ready' \?/);
         assert.match(player, /t\('research\.thesisAudio\.generating'\)/);
         assert.match(audioEs.generating, /Generando audio…/);
         assert.match(player, /setTimeout\(tick, 5000\)/);
         assert.match(player, /t\('research\.thesisAudio\.failed'\)/);
         assert.match(audioEs.failed, /No se pudo generar el audio\./);
-        assert.match(player, /onError=\{\(\) => setState\('error'\)\}/);
+        assert.match(player, /onError=\{\(\) => setState\('unverified'\)\}/);
+        const recheck = player.slice(player.indexOf('function checkStatus()'), player.indexOf('async function generate()'));
+        assert.match(recheck, /setPollCycle/);
+        assert.doesNotMatch(recheck, /POST|generate\(/);
+        assert.match(player, /fetch\(`\$\{base\}\/status\$\{query\}`/);
+        assert.match(player, /onClick=\{checkStatus\}/);
     });
     it('va arriba de la vista de tesis, con la última PUBLICADA (no el borrador) y antes de la tesis actual', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
