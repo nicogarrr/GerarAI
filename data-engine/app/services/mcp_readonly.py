@@ -831,6 +831,15 @@ def get_investment_plan(db: Session, tenant_id: int, arguments: dict) -> dict:
         for r in rows], "note": _DISCLAIMER}
 
 
+def get_propicks(db: Session, tenant_id: int, arguments: dict) -> dict:
+    """Selección ProPicks vigente: mismo payload que la API pública v1."""
+    if set(arguments) - {"limit"}:
+        raise _invalid("La herramienta solo admite limit")
+    from app.services.public_api import propicks_payload
+
+    return propicks_payload(db, tenant_id, _limit(arguments, default=20, maximum=100))
+
+
 def get_portfolio_summary(db: Session, tenant_id: int) -> dict:
     """Resumen de cartera del tenant autorizado en servidor, sin costes."""
     rows = db.execute(
@@ -902,7 +911,7 @@ def build_registry(
     account_tenant_id: int | None = None,
     scopes: set[str] | None = None,
 ) -> RegistroMCP:
-    """36 herramientas con maestro + cuenta + cartera habilitados.
+    """37 herramientas con maestro + cuenta + cartera habilitados.
 
     Sin permiso de cuenta solo se anuncian las 11 del maestro; sin permiso
     de cartera no existen consultar_cartera ni consultar_efectivo. Con
@@ -1023,6 +1032,13 @@ def build_registry(
             lambda args: get_peers(db, tenant, args), _TICKER_LIMIT_SCHEMA)
         add("consultar_insiders", "Operaciones de insiders registradas (Form 4). Solo lectura.",
             lambda args: get_insiders(db, tenant, args), _TICKER_LIMIT_SCHEMA)
+        add("consultar_propicks",
+            "Seleccion ProPicks vigente: run, fecha, aptas ordenadas por rank "
+            "con score y metricas. shared=true si es la seleccion publica de "
+            "otro workspace porque tu cuenta aun no tiene run util. Solo lectura.",
+            lambda args: get_propicks(db, tenant, args),
+            _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100,
+                               "default": 20}}, []))
         add("consultar_plan_inversion", "Plan de inversion activo y asignacion objetivo. Solo lectura.",
             lambda args: get_investment_plan(db, tenant, args), _NO_ARGS_SCHEMA)
 
