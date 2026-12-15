@@ -82,7 +82,7 @@ const ALERTAS_RADAR: Record<string, string> = {
 
 function Seccion({ titulo, children, nota }: { titulo: string; children: React.ReactNode; nota?: string }) {
     return (
-        <section className="rounded-xl border border-gray-800 bg-gray-900/40 p-5">
+        <section className="min-w-0 rounded-xl border border-gray-800 bg-gray-900/40 p-4 sm:p-5">
             <h2 className="text-lg font-semibold text-gray-100">{titulo}</h2>
             {nota ? <p className="mt-1 text-sm text-gray-400">{nota}</p> : null}
             <div className="mt-4">{children}</div>
@@ -183,7 +183,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
     const pct = (v: number | null) => (v === null ? t('portfolio.laboratorio.sinDatos') : formatPercent(v));
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
             {guardado ? <p role="status" className="text-sm text-gray-400">{guardado}</p> : null}
 
             <Seccion
@@ -194,8 +194,8 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                     <SinDatos texto={t('portfolio.laboratorio.gemeloSinDatos')} />
                 ) : (
                     <>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
+                        <div className="-mx-4 overflow-x-auto px-4 [overscroll-behavior-x:contain] sm:mx-0 sm:px-0">
+                            <table className="w-full min-w-[34rem] text-sm">
                                 <thead>
                                     <tr className="text-left text-gray-400">
                                         <th className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colEmpresa')}</th>
@@ -216,7 +216,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                                 <td className="py-2 pr-3">
                                                     <input
                                                         aria-label={t('portfolio.laboratorio.objetivoAria', { ticker: p.ticker })}
-                                                        className="w-20 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                                                        className="min-h-11 w-20 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                                                         inputMode="decimal"
                                                         placeholder="—"
                                                         defaultValue={p.pesoObjetivo !== undefined ? String(Math.round(p.pesoObjetivo * 1000) / 10) : ''}
@@ -275,7 +275,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
             >
                 <div className="grid gap-4 sm:grid-cols-2">
                     {[informeActual, informeAnterior].map((informe) => (
-                        <div key={informe.mes} className="rounded-lg border border-gray-800 p-4 text-sm text-gray-300">
+                        <div key={informe.mes} className="rounded-lg border border-gray-800 p-3 sm:p-4 text-sm text-gray-300">
                             <p className="font-medium text-gray-100">{informe.mes}</p>
                             {informe.estado === 'sin_datos' ? (
                                 <SinDatos texto={t('portfolio.laboratorio.informeSinDatos')} />
@@ -304,7 +304,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                             <label className="flex flex-col gap-1 text-gray-400">
                                 {t('portfolio.laboratorio.empresa')}
                                 <select
-                                    className="rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                                    className="min-h-11 max-w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                                     value={serieElegida?.ticker ?? ''}
                                     onChange={(e) => setTickerSimulador(e.target.value)}
                                 >
@@ -315,14 +315,14 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                 {t('portfolio.laboratorio.aportacion')}
                                 <input
                                     type="number" min={1} value={aportacion}
-                                    className="w-28 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                                    className="min-h-11 w-28 max-w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                                     onChange={(e) => setAportacion(Math.max(0, Number(e.target.value) || 0))}
                                 />
                             </label>
                             <label className="flex flex-col gap-1 text-gray-400">
                                 {t('portfolio.laboratorio.cada')}
                                 <select
-                                    className="rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                                    className="min-h-11 max-w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                                     value={cadaDias}
                                     onChange={(e) => setCadaDias(Number(e.target.value))}
                                 >
@@ -373,8 +373,8 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                 key={ticker}
                                 href={`/portfolio/laboratorio?empresa=${encodeURIComponent(ticker)}`}
                                 className={ticker === props.empresa?.ticker
-                                    ? 'rounded-full bg-gray-100 px-3 py-1 font-medium text-gray-900'
-                                    : 'rounded-full border border-gray-700 px-3 py-1 text-gray-300'}
+                                    ? 'inline-flex min-h-11 items-center rounded-full bg-gray-100 px-3 py-1 font-medium text-gray-900'
+                                    : 'inline-flex min-h-11 items-center rounded-full border border-gray-700 px-3 py-1 text-gray-300'}
                             >
                                 {ticker}
                             </Link>
@@ -385,7 +385,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                     <SinDatos texto={t('portfolio.laboratorio.empresaSinDatos')} />
                 ) : (
                     <div className="grid gap-4 md:grid-cols-3 text-sm text-gray-300">
-                        <div className="rounded-lg border border-gray-800 p-4">
+                        <div className="rounded-lg border border-gray-800 p-3 sm:p-4">
                             <p className="font-medium text-gray-100">{t('portfolio.laboratorio.radarTitle', { ticker: props.empresa.ticker })}</p>
                             {radar && radar.estado === 'ok' ? (
                                 <>
@@ -403,7 +403,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                 <SinDatos texto={t('portfolio.laboratorio.radarSinDatos', { n: radar?.factoresConDato ?? 0 })} />
                             )}
                         </div>
-                        <div className="rounded-lg border border-gray-800 p-4">
+                        <div className="rounded-lg border border-gray-800 p-3 sm:p-4">
                             <p className="font-medium text-gray-100">{t('portfolio.laboratorio.expectTitle')}</p>
                             {expectativas && expectativas.estado === 'ok' ? (
                                 <>
@@ -415,7 +415,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                         {t('portfolio.laboratorio.tasa')}
                                         <input
                                             type="number" min={4} max={20} step={0.5} value={tasa}
-                                            className="w-20 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                                            className="min-h-11 w-20 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                                             onChange={(e) => setTasa(Number(e.target.value) || 9)}
                                         />
                                     </label>
@@ -424,7 +424,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                 <SinDatos texto={t('portfolio.laboratorio.expectSinDatos')} />
                             )}
                         </div>
-                        <div className="rounded-lg border border-gray-800 p-4">
+                        <div className="rounded-lg border border-gray-800 p-3 sm:p-4">
                             <p className="font-medium text-gray-100">{t('portfolio.laboratorio.criticoTitle')}</p>
                             {critica && critica.estado === 'ok' ? (
                                 <>
@@ -485,7 +485,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                     <>
                                         <button
                                             type="button"
-                                            className="rounded border border-gray-700 px-2 py-0.5 text-gray-200"
+                                            className="inline-flex min-h-11 items-center rounded border border-gray-700 px-3 py-0.5 text-gray-200"
                                             onClick={() => void guardar({
                                                 ...estado,
                                                 diario: estado.diario.map((d) => d.id === e.id ? { ...d, acierto: true } : d),
@@ -493,7 +493,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                                         >{t('portfolio.laboratorio.acerto')}</button>
                                         <button
                                             type="button"
-                                            className="rounded border border-gray-700 px-2 py-0.5 text-gray-200"
+                                            className="inline-flex min-h-11 items-center rounded border border-gray-700 px-3 py-0.5 text-gray-200"
                                             onClick={() => void guardar({
                                                 ...estado,
                                                 diario: estado.diario.map((d) => d.id === e.id ? { ...d, acierto: false } : d),
@@ -529,7 +529,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                         <input
                             value={nuevoTicker} onChange={(e) => setNuevoTicker(e.target.value)}
                             placeholder="MSFT" required
-                            className="w-28 rounded border border-gray-700 bg-gray-900 px-2 py-1 uppercase text-gray-100"
+                            className="min-h-11 w-28 max-w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base uppercase text-gray-100 sm:text-sm"
                         />
                     </label>
                     <label className="flex flex-col gap-1 text-gray-400">
@@ -537,7 +537,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                         <select
                             value={nuevaAccion}
                             onChange={(e) => setNuevaAccion(e.target.value as EntradaDiario['accion'])}
-                            className="rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                            className="min-h-11 max-w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                         >
                             <option value="comprar">{t('portfolio.laboratorio.comprar')}</option>
                             <option value="vender">{t('portfolio.laboratorio.vender')}</option>
@@ -550,7 +550,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                         <input
                             type="number" min={0} max={100} value={nuevaConfianza}
                             onChange={(e) => setNuevaConfianza(Number(e.target.value) || 0)}
-                            className="w-24 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                            className="min-h-11 w-24 max-w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                         />
                     </label>
                     <label className="flex flex-col gap-1 text-gray-400">
@@ -560,10 +560,10 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                             pattern="\d{2}/\d{2}/\d{4}" value={nuevaRevision}
                             aria-invalid={nuevaRevision !== '' && revisionIso(nuevaRevision) === null}
                             onChange={(e) => setNuevaRevision(e.target.value)}
-                            className="w-32 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-100"
+                            className="min-h-11 w-32 max-w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-base text-gray-100 sm:text-sm"
                         />
                     </label>
-                    <button type="submit" className="rounded bg-gray-100 px-3 py-1.5 font-medium text-gray-900">
+                    <button type="submit" className="inline-flex min-h-11 items-center rounded bg-gray-100 px-4 py-1.5 font-medium text-gray-900">
                         {t('portfolio.laboratorio.anotar')}
                     </button>
                 </form>
@@ -578,7 +578,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                     value={consulta}
                     onChange={(e) => setConsulta(e.target.value)}
                     placeholder={t('portfolio.laboratorio.biblioPlaceholder')}
-                    className="w-full max-w-md rounded border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-gray-100"
+                    className="min-h-11 w-full max-w-md rounded border border-gray-700 bg-gray-900 px-3 py-2 text-base text-gray-100 sm:text-sm"
                 />
                 {consulta.trim() ? (
                     resultadosBiblioteca.length > 0 ? (
@@ -598,7 +598,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
 {duplicados.length > 0
                         ? t('portfolio.laboratorio.biblioDuplicados', { n: duplicados.length })
                         : t('portfolio.laboratorio.biblioSinDuplicados')}{' '}
-                    <Link href="/knowledge" className="text-gray-200 underline">{t('portfolio.laboratorio.biblioAbrir')}</Link>
+                    <Link href="/knowledge" className="inline-flex min-h-11 items-center text-gray-200 underline">{t('portfolio.laboratorio.biblioAbrir')}</Link>
                 </p>
             </Seccion>
         </div>

@@ -1,10 +1,8 @@
-import { readSessionWhenCookies } from "@/lib/anonymous-session";
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import PublicLanding, { generateMetadata as landingGenerateMetadata } from '@/components/landing/PublicLanding';
-import { getAuth } from '@/lib/better-auth/auth';
+import { getPublicSession } from '@/lib/auth/public-session';
 import { landingTargetForSession } from '@/lib/public/landing-target';
 import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { metadataBaseUrl } from '@/lib/config/site';
@@ -39,20 +37,14 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function LandingPage() {
-    // Mismo criterio que el layout publico: con E2E_AUTH_BYPASS la landing
-    // sigue siendo alcanzable en los tests de navegador.
-    const browserTestBypass =
-        process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
-    if (!browserTestBypass) {
-        const requestHeaders = await headers();
-        const session = await readSessionWhenCookies(requestHeaders, async () => {
-            const auth = await getAuth().catch(() => null);
-            return auth ? auth.api.getSession({ headers: requestHeaders }).catch(() => null) : null;
-        });
-        const target = landingTargetForSession(Boolean(session?.user));
-        if (target) redirect(target);
-    }
-    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    // Sesión compartida con el shell público (una sola validación por
+    // petición, ver lib/auth/public-session.ts) y en paralelo con el
+    // i18n: en serie, la validación contra la DB esperaba al diccionario
+    // y al revés, sumando al TTFB en frío. Con E2E_AUTH_BYPASS la sesión
+    // resuelve null y la landing sigue alcanzable en los tests.
+    const [session, t, locale] = await Promise.all([getPublicSession(), getT(), getLocale()]);
+    const target = landingTargetForSession(Boolean(session?.user));
+    if (target) redirect(target);
     const structuredData = serializeStructuredData(buildLandingStructuredData({
         baseUrl: metadataBaseUrl(),
         description: t('landing.hero.metaDescription'),

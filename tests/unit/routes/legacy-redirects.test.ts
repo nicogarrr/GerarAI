@@ -23,6 +23,30 @@ describe('legacyRedirect', () => {
         expect(legacyRedirect('/methodology')).toBe('/metodologia');
     });
 
+    it('alias en español tecleados aterrizan en su página real', () => {
+        expect(legacyRedirect('/cartera')).toBe('/portfolio');
+        expect(legacyRedirect('/explorar')).toBe('/discover');
+        expect(legacyRedirect('/laboratorio')).toBe('/portfolio/laboratorio');
+        expect(legacyRedirect('/cartera/')).toBe('/portfolio');
+        // Los destinos no se redirigen a sí mismos.
+        expect(legacyRedirect('/portfolio')).toBeNull();
+        expect(legacyRedirect('/discover')).toBeNull();
+        expect(legacyRedirect('/portfolio/laboratorio')).toBeNull();
+    });
+
+    it('los alias en español conservan la query del destino', () => {
+        expect(legacyRedirect('/laboratorio', '?empresa=MSFT')).toBe('/portfolio/laboratorio?empresa=MSFT');
+        expect(legacyRedirect('/explorar', '?vista=subidas')).toBe('/discover?vista=subidas');
+        expect(legacyRedirect('/cartera', '?tab=resumen')).toBe('/portfolio?tab=resumen');
+        expect(legacyRedirect('/cartera', '')).toBe('/portfolio');
+        expect(legacyRedirect('/cartera', '?')).toBe('/portfolio');
+    });
+
+    it('el resto de rutas históricas sigue descartando la query', () => {
+        expect(legacyRedirect('/login', '?next=%2Finicio')).toBe('/sign-in');
+        expect(legacyRedirect('/movers', '?vista=caidas')).toBe('/screener?vista=subidas');
+    });
+
     it('no redirige rutas reales ni segmentos inseguros', () => {
         expect(legacyRedirect('/research/AAPL')).toBeNull();
         expect(legacyRedirect('/inversores/warren-buffett')).toBeNull();
