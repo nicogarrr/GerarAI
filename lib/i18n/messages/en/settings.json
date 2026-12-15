@@ -362,20 +362,28 @@
     "invalid": "Invalid horizon."
   },
   "experience": {
-    "failed": "Could not save this mode. Check cookie permissions and try again.",
-    "title": "Experience mode",
-    "description": "Beginner explains every figure in plain language and folds technical detail away. Advanced shows everything up front.",
+    "failed": "Could not save this level. Check your connection and cookie permissions and try again.",
+    "title": "Detail level",
+    "description": "Choose how much context accompanies each figure. You can change it whenever you like.",
     "options": {
-      "principiante": "Beginner",
-      "avanzado": "Advanced"
+      "principiante": "Simple",
+      "intermedio": "Intermediate",
+      "avanzado": "Expert"
     },
     "hints": {
-      "principiante": "You will see plain explanations next to each figure, with its source and date, and technical detail will be one tap away.",
-      "avanzado": "You will see technical detail up front, without repeated basic explanations."
+      "principiante": "Plain-language explanations next to each figure. Technical detail stays one tap away.",
+      "intermedio": "No repeated basic explanations. Technical detail stays one tap away.",
+      "avanzado": "All technical detail up front, without basic explanations."
     },
-    "note": "Neither mode hides modules, data or figures: it only changes how much context accompanies each figure. It is saved in this browser.",
+    "note": "No level hides or changes modules, data or figures: they are the same in all three. Only how much context accompanies them changes, and whether detail starts open or folded. Your choice is saved to your account.",
     "applying": "Applying…",
-    "saved": "Mode saved."
+    "saved": "Level saved to your account.",
+    "savedBrowserOnly": "Saved only in this browser: it could not be saved to your account. On another device you will need to choose again.",
+    "invalid": "Invalid level.",
+    "onboardingTitle": "How do you want to see the information?",
+    "onboardingBody": "Choose a level to get started. It does not change the data or the figures, only how much each thing is explained.",
+    "onboardingSaved": "{level} level saved.",
+    "changeLater": "You can change it whenever you like in Settings > Profile."
   },
   "sourcesHealth": {
     "link": "Sources",
