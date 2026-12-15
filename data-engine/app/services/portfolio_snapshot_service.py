@@ -19,7 +19,7 @@ from app.models import (
     PositionDailySnapshot,
     Transaction,
 )
-from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
 
 
 class _CashAggregate(NamedTuple):
@@ -203,6 +203,7 @@ class PortfolioSnapshotService:
             quote_currencies={position.currency for position in positions},
             base_currency=portfolio.base_currency,
             as_of=snapshot_date,
+            max_age_days=MAX_FX_AGE_DAYS,
         )
         for position in positions:
             native = position.quantity * position.market_price
@@ -228,6 +229,7 @@ class PortfolioSnapshotService:
             quote_currencies={cash.currency for cash in cash_rows},
             base_currency=portfolio.base_currency,
             as_of=snapshot_date,
+            max_age_days=MAX_FX_AGE_DAYS,
         )
         cash_carried_forward: list[dict[str, Any]] = []
         cash_stale_forward: list[dict[str, Any]] = []
