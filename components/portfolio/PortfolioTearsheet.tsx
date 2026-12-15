@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Gauge, TrendingDown, Target } from 'lucide-react';
 import type { PortfolioTearsheet } from '@/lib/actions/portfolio.actions';
 import { useT, useFormat } from '@/lib/i18n/client';
-import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
+import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, riskHistoryProgress, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import TwrRebuildSection from '@/components/portfolio/TwrRebuildSection';
 import { InfoTip } from '@/components/ui/info-tip';
 
@@ -103,6 +103,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
     // 100,00 %» con 2 sesiones de historial.
     const verifiedSnapshotCount = verifiedRiskCount(tearsheet.trace?.n_snapshots);
     const enoughHistory = hasEnoughRiskHistoryForTearsheet(metrics.n_observations, verifiedSnapshotCount);
+    const historyProgress = riskHistoryProgress(metrics.n_observations, verifiedSnapshotCount);
     const items = [
         { label: 'Sharpe', value: formatMetric(metrics.sharpe), icon: Gauge, color: sharpeColor },
         { label: ti('portfolio.tearsheet.maxDrawdown'), value: formatRatioPercent(metrics.max_drawdown), icon: TrendingDown, color: 'text-orange-400' },
@@ -167,20 +168,20 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
                                 ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
                                 : ti('portfolio.tearsheetExtra.insufficientNote', { n: verifiedSnapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
                         </p>
-                        {verifiedSnapshotCount !== null && (
+                        {historyProgress !== null && (
                             <div className="mt-2" data-testid="tearsheet-history-progress">
                                 <div
                                     className="h-1.5 overflow-hidden rounded-full bg-gray-800"
                                     role="progressbar"
-                                    aria-valuenow={Math.min(verifiedSnapshotCount, MIN_SESSIONS_FOR_RISK_STATS)}
+                                    aria-valuenow={historyProgress}
                                     aria-valuemin={0}
                                     aria-valuemax={MIN_SESSIONS_FOR_RISK_STATS}
-                                    aria-label={ti('portfolio.tearsheetExtra.historyProgress', { n: Math.min(verifiedSnapshotCount, MIN_SESSIONS_FOR_RISK_STATS), min: MIN_SESSIONS_FOR_RISK_STATS })}
+                                    aria-label={ti('portfolio.tearsheetExtra.historyProgress', { n: historyProgress, min: MIN_SESSIONS_FOR_RISK_STATS })}
                                 >
-                                    <div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.min(100, (verifiedSnapshotCount / MIN_SESSIONS_FOR_RISK_STATS) * 100)}%` }} />
+                                    <div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.min(100, (historyProgress / MIN_SESSIONS_FOR_RISK_STATS) * 100)}%` }} />
                                 </div>
                                 <p className="mt-1 text-sm text-gray-400">
-                                    {ti('portfolio.tearsheetExtra.historyProgress', { n: Math.min(verifiedSnapshotCount, MIN_SESSIONS_FOR_RISK_STATS), min: MIN_SESSIONS_FOR_RISK_STATS })}
+                                    {ti('portfolio.tearsheetExtra.historyProgress', { n: historyProgress, min: MIN_SESSIONS_FOR_RISK_STATS })}
                                 </p>
                             </div>
                         )}
