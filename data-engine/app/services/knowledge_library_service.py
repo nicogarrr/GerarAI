@@ -2441,6 +2441,7 @@ class KnowledgeLibraryService:
         )
         if not isinstance(shared_doc, KnowledgeDocument) or not is_publicly_shareable_knowledge_doc(shared_doc):
             return None
+        owner = shared_doc.tenant_id == session_tenant_id(db)
         chunks = db.scalars(
             select(KnowledgeChunk)
             .where(KnowledgeChunk.knowledge_document_id == document_id)
@@ -2458,8 +2459,8 @@ class KnowledgeLibraryService:
                 "page_number": chunk.page_number,
                 "section_title": chunk.section_title,
                 "token_count": chunk.token_count,
-                "source_locator": chunk.source_locator,
-                "metadata": chunk.metadata_,
+                "source_locator": chunk.source_locator if owner else {},
+                "metadata": chunk.metadata_ if owner else {},
             }
             for chunk in chunks
         ]
