@@ -97,7 +97,9 @@ function SignalLine({ signal, children }: { signal: InsiderFeedSignal; children?
             ) : null}
             {children}
             <span className="tabular-nums text-gray-300">{signalAmountText(t, f, signal)}</span>
-            <span className="text-gray-500">{signal.date ? f.formatDate(signal.date) : signal.window_start ? t('insider.feed.sinceDate', { date: f.formatDate(signal.window_start) }) : '—'}</span>
+            <span className="text-gray-500">{signal.window_start && signal.date && signal.window_start.slice(0, 10) !== signal.date.slice(0, 10)
+                ? t('insider.feed.clusterRange', { from: f.formatDate(signal.window_start), to: f.formatDate(signal.date) })
+                : signal.date ? f.formatDate(signal.date) : signal.window_start ? t('insider.feed.sinceDate', { date: f.formatDate(signal.window_start) }) : '—'}</span>
         </li>
     );
 }
@@ -226,7 +228,11 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
     // La misma compra no se pinta dos veces por calificar en dos secciones.
     const csuiteBuys = dedupeSignals(feed.c_suite_buys, new Set(bigBuys.map(signalKey)));
     const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
-    const latestTxDate = latestInsiderDate(
+    // Frescura del motor (toda la ventana deduplicada, sin filtro por lado ni
+    // límite de filas); derivarla de las secciones visibles capadas declaraba
+    // una fecha más antigua que la real. Respaldo para respuestas en caché
+    // anteriores a estos campos: el máximo visible, como antes.
+    const latestTxDate = feed.latest_transaction_date?.slice(0, 10) ?? latestInsiderDate(
         [
             ...transactions.map((tx) => tx.date),
             ...clusters.map((signal) => signal.date),
@@ -235,8 +241,12 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
         ],
         todayIso,
     );
-    const latestAgeDays = latestTxDate
-        ? Math.floor((Date.parse(todayIso) - Date.parse(latestTxDate)) / 86_400_000)
+    const latestFilingDate = feed.latest_filing_date?.slice(0, 10) ?? null;
+    // El aviso de antigüedad se mide contra cuándo se supo (filing), no
+    // contra cuándo se operó: un Form 4 puede llegar 2 días hábiles después.
+    const freshnessDate = latestFilingDate ?? latestTxDate;
+    const latestAgeDays = freshnessDate
+        ? Math.floor((Date.parse(todayIso) - Date.parse(freshnessDate)) / 86_400_000)
         : null;
     const txPages = Math.max(1, Math.ceil(transactions.length / FEED_PAGE_SIZE));
     const currentTxPage = Math.min(txPage, txPages);
@@ -252,8 +262,10 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
                 {[
                     [t('insider.feed.statBuys'), `${f.formatNumber(totals.buy_count, { maximumFractionDigits: 0 })} · ${typeof totals.buy_value === 'number' ? f.formatMarketCapUsd(totals.buy_value) : '—'}`],
                     [t('insider.feed.statSells'), `${f.formatNumber(totals.sell_count, { maximumFractionDigits: 0 })} · ${typeof totals.sell_value === 'number' ? f.formatMarketCapUsd(totals.sell_value) : '—'}`],
-                    [t('insider.feed.statClusters'), f.formatNumber(clusters.length, { maximumFractionDigits: 0 })],
-                    [t('insider.feed.statCsuite'), f.formatNumber(csuiteBuys.length, { maximumFractionDigits: 0 })],
+                    // Conteos del motor antes de capar/deduplicar secciones:
+                    // la lista visible (10/20) no es el total del periodo.
+                    [t('insider.feed.statClusters'), f.formatNumber(totals.clusters_count ?? clusters.length, { maximumFractionDigits: 0 })],
+                    [t('insider.feed.statCsuite'), f.formatNumber(totals.c_suite_buys_count ?? csuiteBuys.length, { maximumFractionDigits: 0 })],
                 ].map(([label, value]) => (
                     <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={label}>
                         <dt className="text-xs text-gray-500">{label}</dt>
@@ -309,6 +321,9 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
                 {latestTxDate ? (
                     <p className={`mt-1 text-sm ${latestAgeDays !== null && latestAgeDays > 4 ? 'font-medium text-amber-300' : 'text-gray-400'}`} role={latestAgeDays !== null && latestAgeDays > 4 ? 'status' : undefined}>
                         {t('insider.feed.latestOperation', { date: f.formatDate(latestTxDate) })}
+                        {latestFilingDate && latestFilingDate !== latestTxDate
+                            ? ` ${t('insider.feed.latestFiling', { date: f.formatDate(latestFilingDate) })}`
+                            : ''}
                         {latestAgeDays !== null && latestAgeDays > 4 ? ` ${t('insider.feed.latestStale')}` : ''}
                     </p>
                 ) : null}
