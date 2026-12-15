@@ -169,7 +169,7 @@ services:
       - ALERT_EMAIL_TO=${ALERT_EMAIL_TO:-}
       - DCA_ALERTS_ENABLED=${DCA_ALERTS_ENABLED:-true}
       - DCA_ALERT_MIN_LEVEL=${DCA_ALERT_MIN_LEVEL:-2}
-      - DCA_ALERT_TRIMS=${DCA_ALERT_TRIMS:-false}
+      - DCA_ALERT_TRIMS=${DCA_ALERT_TRIMS:-true}
       - DCA_ALERT_CHANNELS=${DCA_ALERT_CHANNELS:-in_app,email}
       # --- RAG vectorial: solo mapeo, los flags viven documentados aqui ---
       # Sin =1 no hay ingesta/busqueda/chat vectorial (degradacion a SQL).
@@ -257,7 +257,7 @@ services:
       - ALERT_EMAIL_TO=${ALERT_EMAIL_TO:-}
       - DCA_ALERTS_ENABLED=${DCA_ALERTS_ENABLED:-true}
       - DCA_ALERT_MIN_LEVEL=${DCA_ALERT_MIN_LEVEL:-2}
-      - DCA_ALERT_TRIMS=${DCA_ALERT_TRIMS:-false}
+      - DCA_ALERT_TRIMS=${DCA_ALERT_TRIMS:-true}
       - DCA_ALERT_CHANNELS=${DCA_ALERT_CHANNELS:-in_app,email}
       # Ingesta vectorial (document_ingestion_service): sin =1 no indexa Qdrant.
       - CAVAAI_ENABLE_VECTOR_INGEST=${CAVAAI_ENABLE_VECTOR_INGEST:-0}
