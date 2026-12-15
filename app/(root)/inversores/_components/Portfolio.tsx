@@ -8,6 +8,7 @@ import { createFormatters } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { getLocale, getT } from "@/lib/i18n/server";
 import type { TranslationKey } from "@/lib/i18n/t";
+import { ownKey } from "@/lib/i18n/own-key";
 import { Pagination, paginate } from "./Pagination";
 import { periodLabel } from "./format";
 
@@ -164,7 +165,7 @@ export async function Portfolio({
               <div className="flex flex-wrap justify-between gap-2">
                 <h3 className="text-sm text-gray-100">{row.issuer}</h3>
                 <span className="text-sm text-gray-400">
-                  {t(ACTION_KEYS[row.action] ?? ACTION_KEYS.otro)} · {periodLabel(row.date, locale)}
+                  {t(ownKey(ACTION_KEYS, row.action) ?? ACTION_KEYS.otro)} · {periodLabel(row.date, locale)}
                 </span>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">

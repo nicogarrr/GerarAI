@@ -14,6 +14,7 @@ import { t, type TranslationKey } from '@/lib/i18n/t';
 // Fallback es para llamadas antiguas sin traductor (helpers puros); los
 // componentes pasan su ti del idioma activo.
 const esT: TranslateFn = t;
+import { ownKey } from '@/lib/i18n/own-key';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { Pager } from '@/components/research/Pager';
 import { normalizeVisibleFormat } from '@/lib/format';
@@ -53,7 +54,7 @@ const KEY_LABEL_KEYS: Record<string, TranslationKey> = {
 
 /** `target_pct` -> `target pct`: la clave interna no se muestra como snake_case. */
 function humanizeKey(key: string, ti: TranslateFn = esT): string {
-    const labelKey = KEY_LABEL_KEYS[key];
+    const labelKey = ownKey(KEY_LABEL_KEYS, key);
     return labelKey ? ti(labelKey) : key.replaceAll('_', ' ').trim();
 }
 
