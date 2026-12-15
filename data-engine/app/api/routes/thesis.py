@@ -413,6 +413,123 @@ class ModerateIn(BaseModel):
     action: str = Field(max_length=20)
 
 
+
+def _social_call(fn: str, db: Session, *args) -> dict:
+    from app.services import thesis_social
+
+    try:
+        return getattr(thesis_social, fn)(db, *args)
+    except thesis_social.VoteError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+class CollectionIn(BaseModel):
+    name: str = Field(max_length=200)
+    description: str = Field(default="", max_length=1000)
+    visibility: str = Field(default="private", max_length=20)
+
+
+class CollectionItemIn(BaseModel):
+    collection_id: int
+
+
+class ProposalIn(BaseModel):
+    title: str = Field(max_length=300)
+    body: str = Field(max_length=4000)
+    section_key: str | None = Field(default=None, max_length=80)
+
+
+class ProposalDecisionIn(BaseModel):
+    action: str = Field(max_length=20)
+    note: str = Field(default="", max_length=1000)
+
+
+# Social de tesis (colecciones, suscripciones/notificaciones, fork,
+# propuestas, likes): rutas fijas antes que /{ticker}/... .
+@router.get("/social/overview")
+def thesis_social_overview(db: Session = Depends(get_db)) -> dict:
+    return _social_call("social_overview", db)
+
+
+@router.get("/social/collections")
+def thesis_social_collections(db: Session = Depends(get_db)) -> dict:
+    return _social_call("list_collections", db)
+
+
+@router.post("/social/collections", status_code=201)
+def thesis_social_collection_create(payload: CollectionIn, db: Session = Depends(get_db)) -> dict:
+    return _social_call("create_collection", db, payload.name, payload.description, payload.visibility)
+
+
+@router.delete("/social/collections/{collection_id}")
+def thesis_social_collection_delete(collection_id: int, db: Session = Depends(get_db)) -> dict:
+    return _social_call("delete_collection", db, collection_id)
+
+
+@router.get("/social/notifications")
+def thesis_social_notifications(db: Session = Depends(get_db)) -> dict:
+    return _social_call("list_notifications", db)
+
+
+@router.post("/social/notifications/read")
+def thesis_social_notifications_read(db: Session = Depends(get_db)) -> dict:
+    return _social_call("mark_notifications_read", db)
+
+
+@router.post("/social/notifications/{notification_id}/read")
+def thesis_social_notification_read(notification_id: int, db: Session = Depends(get_db)) -> dict:
+    return _social_call("mark_notifications_read", db, notification_id)
+
+
+@router.post("/proposals/{proposal_id}/decision")
+def thesis_proposal_decision(proposal_id: int, payload: ProposalDecisionIn,
+                             db: Session = Depends(get_db)) -> dict:
+    return _social_call("decide_proposal", db, proposal_id, payload.action, payload.note)
+
+
+@router.post("/comments/{comment_id}/like")
+def thesis_comment_like(comment_id: int, db: Session = Depends(get_db)) -> dict:
+    return _social_call("toggle_comment_like", db, comment_id)
+
+
+@router.get("/{ticker}/social")
+def thesis_social_state(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _social_call("social_state", db, ticker)
+
+
+@router.post("/{ticker}/social/collection-item")
+def thesis_social_collection_add(ticker: str, payload: CollectionItemIn,
+                                 db: Session = Depends(get_db)) -> dict:
+    return _social_call("add_to_collection", db, ticker, payload.collection_id)
+
+
+@router.delete("/{ticker}/social/collection-item/{collection_id}")
+def thesis_social_collection_remove(ticker: str, collection_id: int,
+                                    db: Session = Depends(get_db)) -> dict:
+    return _social_call("remove_from_collection", db, ticker, collection_id)
+
+
+@router.put("/{ticker}/social/subscription")
+def thesis_social_subscribe(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _social_call("subscribe", db, ticker)
+
+
+@router.delete("/{ticker}/social/subscription")
+def thesis_social_unsubscribe(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _social_call("unsubscribe", db, ticker)
+
+
+@router.post("/{ticker}/social/fork", status_code=201)
+def thesis_social_fork(ticker: str, db: Session = Depends(get_db)) -> dict:
+    return _social_call("fork_thesis", db, ticker)
+
+
+@router.post("/{ticker}/social/proposals", status_code=201)
+def thesis_social_proposal_create(ticker: str, payload: ProposalIn,
+                                  db: Session = Depends(get_db)) -> dict:
+    return _social_call("create_proposal", db, ticker, payload.title, payload.body, payload.section_key)
+
+
 # Rutas fijas antes que /{ticker}/...: «comments» no es un ticker.
 @router.get("/comments/review")
 def thesis_comments_review(db: Session = Depends(get_db)) -> dict:

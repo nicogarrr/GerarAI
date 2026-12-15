@@ -1,0 +1,210 @@
+"""Social de tesis: colecciones, suscripciones/notificaciones, fork,
+propuestas de mejora y likes. Comentarios/votos/seguir autores ya tenian
+sus tests; aqui se prueba lo nuevo y su aislamiento entre tenants."""
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+
+from app.models.entities import Base, Tenant, ThesisVersion
+from app.services import thesis_comments as tc
+from app.services import thesis_social as ts
+
+_CO = ("INSERT INTO companies (ticker, name, exchange, currency, sector, industry, company_type,"
+       " valuation_model, special_sources, special_risks, factor_tags, created_at, updated_at)"
+       " VALUES ('{t}','{t}','NASDAQ','USD','Tech','Software','operating','standard_dcf',"
+       "'[]','[]','[]','2026-11-09 00:00:00','2026-11-09 00:00:00')")
+
+
+@pytest.fixture
+def engine():
+    eng = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(eng)
+    with eng.connect() as conn:
+        conn.execute(text(_CO.format(t="PLTR")))
+        conn.execute(text(_CO.format(t="MSFT")))
+        conn.commit()
+    with Session(eng) as db:
+        db.add_all([Tenant(external_id=f"t{i}", name=f"t{i}") for i in range(1, 5)])
+        db.commit()
+    yield eng
+    eng.dispose()
+
+
+def _s(engine, tenant, user="u", username="inversor_1"):
+    db = Session(engine)
+    db.info["tenant_id"], db.info["user_id"] = tenant, user
+    if username is not None:
+        db.info["username"] = username
+    return db
+
+
+def _publish(engine, tenant=1, company=1, version=1, status="published", summary="Resumen"):
+    with Session(engine) as db:
+        db.info["tenant_id"] = tenant
+        row = ThesisVersion(company_id=company, version=version, status=status,
+                            thesis_markdown="Texto de la tesis", executive_summary=summary)
+        db.add(row)
+        db.commit()
+        return row.id
+
+
+def test_collections_create_add_remove_and_public_listing(engine):
+    _publish(engine)
+    db = _s(engine, 2, username="ana")
+    created = ts.create_collection(db, "Calidad", "Tesis solidas", "public")
+    assert created["visibility"] == "public" and created["items"] == []
+    added = ts.add_to_collection(db, "PLTR", created["id"])
+    assert [item["ticker"] for item in added["items"]] == ["PLTR"]
+    # Idempotente y visible como publica para otro tenant, sin datos del autor.
+    ts.add_to_collection(db, "PLTR", created["id"])
+    other = ts.list_collections(_s(engine, 3))
+    assert other["collections"] == []
+    assert other["public_collections"][0]["name"] == "Calidad"
+    assert "tenant_id" not in str(other)
+    removed = ts.remove_from_collection(db, "PLTR", created["id"])
+    assert removed["items"] == []
+    with pytest.raises(ts.SocialError) as exc:
+        ts.create_collection(db, "Calidad")
+    assert exc.value.status_code == 409
+    # Otro tenant no puede borrar ni usar la coleccion ajena.
+    with pytest.raises(ts.SocialError) as exc:
+        ts.delete_collection(_s(engine, 3), created["id"])
+    assert exc.value.status_code == 404
+    assert ts.delete_collection(db, created["id"])["deleted"] is True
+
+
+def test_subscription_notifies_only_new_published_versions(engine):
+    _publish(engine, version=1)
+    db = _s(engine, 2)
+    assert ts.subscribe(db, "PLTR")["subscribed"] is True
+    assert ts.list_notifications(db)["notifications"] == []
+    # Un borrador nuevo no avisa; la siguiente publicada si, una sola vez.
+    _publish(engine, version=2, status="draft")
+    assert ts.list_notifications(db)["unread"] == 0
+    _publish(engine, version=3, summary="Version nueva con mas evidencia")
+    out = ts.list_notifications(db)
+    assert out["unread"] == 1
+    assert out["notifications"][0]["kind"] == "thesis_update"
+    assert out["notifications"][0]["ticker"] == "PLTR"
+    assert ts.list_notifications(db)["unread"] == 1  # dedup al releer
+    assert ts.mark_notifications_read(db)["marked_read"] == 1
+    assert ts.list_notifications(db)["unread"] == 0
+    assert ts.unsubscribe(db, "PLTR")["subscribed"] is False
+
+
+def test_followed_author_comment_notifies(engine):
+    _publish(engine)
+    # Autor titular comenta; el seguidor lo sigue y luego hay comentario nuevo
+    # en otra empresa: la bandeja lo materializa.
+    from app.models.entities import Portfolio, Position
+    for tenant in (2, 3):
+        db = _s(engine, tenant)
+        pf = Portfolio(name="Main")
+        db.add(pf)
+        db.flush()
+        db.add(Position(portfolio_id=pf.id, company_id=1, quantity=10))
+        db.add(Position(portfolio_id=pf.id, company_id=2, quantity=10))
+        db.commit()
+        db.close()
+    comment = tc.create_comment(_s(engine, 3, username="autor"),
+                                "PLTR", "Tesis razonable con margen defendible.")
+    follower = _s(engine, 2, username="seguidor")
+    tc.follow_comment_author(follower, comment["id"])
+    _publish(engine, company=2)
+    tc.create_comment(_s(engine, 3, username="autor"),
+                      "MSFT", "La recompra sostiene el beneficio por accion.")
+    out = ts.list_notifications(follower)
+    kinds = [n["kind"] for n in out["notifications"]]
+    assert kinds == ["author_comment"]
+    assert out["notifications"][0]["ticker"] == "MSFT"
+
+
+def test_fork_creates_own_draft_with_provenance_and_is_idempotent(engine):
+    source_id = _publish(engine, version=2)
+    db = _s(engine, 2)
+    out = ts.fork_thesis(db, "PLTR")
+    assert out["forked"] is True and out["status"] == "draft" and out["source_version"] == 2
+    again = ts.fork_thesis(db, "PLTR")
+    assert again["already"] is True
+    assert again["fork_thesis_version_id"] == out["fork_thesis_version_id"]
+    with Session(engine) as check:
+        check.info["tenant_id"] = 2
+        draft = check.get(ThesisVersion, out["fork_thesis_version_id"])
+        assert draft.status == "draft" and draft.tenant_id == 2
+        assert "Fork de la tesis publicada v2" in draft.thesis_markdown
+        assert draft.id != source_id
+    state = ts.social_state(db, "PLTR")
+    assert state["fork"]["source_version"] == 2
+    assert state["history"][0]["forks"] == 1
+
+
+def test_proposal_lifecycle_only_owner_decides_and_both_notified(engine):
+    _publish(engine)
+    proposer = _s(engine, 2, username="ana")
+    proposal = ts.create_proposal(proposer, "PLTR", "Falta el riesgo de cliente",
+                                  "La tesis no cuantifica la concentracion en el mayor cliente.")
+    assert proposal["status"] == "pending" and proposal["mine"] is True
+    with pytest.raises(ts.SocialError) as exc:
+        ts.create_proposal(proposer, "PLTR", "Otra", "Segunda pendiente.")
+    assert exc.value.status_code == 409
+    # Un tercero ni la ve en el estado ni puede decidirla.
+    third = ts.social_state(_s(engine, 3), "PLTR")
+    assert third["proposals"] == []
+    with pytest.raises(ts.SocialError) as exc:
+        ts.decide_proposal(_s(engine, 3), proposal["id"], "accept")
+    assert exc.value.status_code == 404
+    owner = _s(engine, 1, username="dueno")
+    inbox = ts.list_notifications(owner)
+    assert [n["kind"] for n in inbox["notifications"]] == ["proposal_received"]
+    decided = ts.decide_proposal(owner, proposal["id"], "accept", "Entra en la v2")
+    assert decided["status"] == "accepted"
+    out = ts.list_notifications(proposer)
+    assert [n["kind"] for n in out["notifications"]] == ["proposal_decided"]
+    with pytest.raises(ts.SocialError) as exc:
+        ts.decide_proposal(owner, proposal["id"], "reject")
+    assert exc.value.status_code == 409
+
+
+def test_proposal_requires_username_and_rejects_personal_data(engine):
+    _publish(engine)
+    with pytest.raises(ts.SocialError) as exc:
+        ts.create_proposal(_s(engine, 2, username=None), "PLTR", "Titulo", "Cuerpo valido.")
+    assert exc.value.status_code == 403
+    with pytest.raises(ts.SocialError) as exc:
+        ts.create_proposal(_s(engine, 2), "PLTR", "Titulo", "Escribeme a ana@example.com")
+    assert exc.value.status_code == 422
+
+
+def test_comment_like_toggle_and_no_self_like(engine):
+    _publish(engine)
+    from app.models.entities import Portfolio, Position
+    for tenant in (2, 3):
+        db = _s(engine, tenant)
+        pf = Portfolio(name="Main")
+        db.add(pf)
+        db.flush()
+        db.add(Position(portfolio_id=pf.id, company_id=1, quantity=10))
+        db.commit()
+        db.close()
+    comment = tc.create_comment(_s(engine, 3, username="autor"),
+                                "PLTR", "Tesis razonable con margen defendible.")
+    liker = _s(engine, 2, username="ana")
+    assert ts.toggle_comment_like(liker, comment["id"]) == {
+        "comment_id": comment["id"], "liked": True, "like_count": 1}
+    listed = tc.list_comments(liker, "PLTR")
+    assert listed["comments"][0]["like_count"] == 1
+    assert listed["comments"][0]["my_like"] is True
+    assert ts.toggle_comment_like(liker, comment["id"])["liked"] is False
+    with pytest.raises(ts.SocialError) as exc:
+        ts.toggle_comment_like(_s(engine, 3, username="autor"), comment["id"])
+    assert exc.value.status_code == 422
+
+
+def test_social_state_history_counts_per_version(engine):
+    _publish(engine, version=1)
+    _publish(engine, version=2)
+    state = ts.social_state(_s(engine, 2), "PLTR")
+    assert state["version"] == 2 and state["subscribed"] is False
+    assert [row["version"] for row in state["history"]] == [2, 1]
+    assert state["history"][0]["current"] is True
+    assert state["history"][1]["current"] is False

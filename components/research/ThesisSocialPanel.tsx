@@ -1,0 +1,337 @@
+'use client';
+
+import { useState } from 'react';
+import { Bell, BellRing, Bookmark, BookmarkCheck, GitFork, History, Lightbulb } from 'lucide-react';
+import { useFormat, useT } from '@/lib/i18n/client';
+import {
+  addThesisToCollection,
+  createThesisCollection,
+  createThesisProposal,
+  decideThesisProposal,
+  forkThesis,
+  removeThesisFromCollection,
+  subscribeThesisUpdates,
+  unsubscribeThesisUpdates,
+  type ThesisProposal,
+  type ThesisSocialState,
+} from '@/lib/actions/thesis-social.actions';
+
+const CHIP = 'flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium disabled:opacity-50';
+const CHIP_OFF = 'border-gray-700 text-gray-200 hover:border-gray-500';
+const CHIP_ON = 'border-teal-600 bg-teal-950/40 text-teal-200';
+const INPUT = 'min-h-11 w-full rounded-lg border border-gray-700 bg-transparent px-3 text-sm text-gray-100';
+
+/**
+ * Social de la tesis publicada: seguir actualizaciones, guardarla en
+ * colecciones, fork a borrador propio, propuestas de mejora e historial
+ * de versiones con su actividad. Comentarios, voto y seguir autores van
+ * en ThesisCommunityCard, justo encima.
+ */
+export function ThesisSocialPanel({
+  ticker,
+  state,
+}: {
+  ticker: string;
+  state: ThesisSocialState | null;
+}) {
+  const t = useT();
+  const fmt = useFormat();
+  const [subscribed, setSubscribed] = useState(state?.subscribed === true);
+  const [collections, setCollections] = useState(state?.collections ?? []);
+  const [fork, setFork] = useState(state?.fork ?? null);
+  const [proposals, setProposals] = useState<ThesisProposal[]>(state?.proposals ?? []);
+  const [newCollection, setNewCollection] = useState('');
+  const [makePublic, setMakePublic] = useState(false);
+  const [proposalTitle, setProposalTitle] = useState('');
+  const [proposalBody, setProposalBody] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  if (!state || typeof state.version !== 'number' || !Array.isArray(state.history)) return null;
+
+  const run = async (call: () => Promise<{ ok: boolean; status?: number | null; message?: string }>) => {
+    if (pending) return false;
+    setPending(true);
+    setError(null);
+    const result = await call();
+    if (!result.ok) {
+      setError(result.status === 401 ? t('ui.thesisSocial.signIn') : (result.message ?? null));
+    }
+    setPending(false);
+    return result.ok;
+  };
+
+  const toggleSubscription = () => run(async () => {
+    const result = subscribed
+      ? await unsubscribeThesisUpdates(ticker)
+      : await subscribeThesisUpdates(ticker);
+    if (result.ok) setSubscribed(result.data.subscribed);
+    return result;
+  });
+
+  const toggleCollection = (id: number, contains: boolean) => run(async () => {
+    const result = contains
+      ? await removeThesisFromCollection(ticker, id)
+      : await addThesisToCollection(ticker, id);
+    if (result.ok) {
+      setCollections((prev) => prev.map((row) => (row.id === id ? { ...row, contains: !contains } : row)));
+    }
+    return result;
+  });
+
+  const createCollection = () => run(async () => {
+    const name = newCollection.trim();
+    if (!name) return { ok: false, message: t('ui.thesisSocial.collectionName') };
+    const result = await createThesisCollection(name, '', makePublic ? 'public' : 'private');
+    if (result.ok) {
+      const added = await addThesisToCollection(ticker, result.data.id);
+      setCollections((prev) => [...prev, {
+        id: result.data.id, name: result.data.name,
+        visibility: result.data.visibility, contains: added.ok,
+      }]);
+      setNewCollection('');
+      setMakePublic(false);
+      if (!added.ok) return added;
+    }
+    return result;
+  });
+
+  const doFork = () => run(async () => {
+    const result = await forkThesis(ticker);
+    if (result.ok) {
+      setFork({
+        fork_thesis_version_id: result.data.fork_thesis_version_id,
+        source_version: result.data.source_version,
+      });
+      setNotice(t('ui.thesisSocial.forked', { version: result.data.source_version }));
+    }
+    return result;
+  });
+
+  const sendProposal = () => run(async () => {
+    const result = await createThesisProposal(ticker, proposalTitle.trim(), proposalBody.trim());
+    if (result.ok) {
+      setProposals((prev) => [result.data, ...prev]);
+      setProposalTitle('');
+      setProposalBody('');
+    }
+    return result;
+  });
+
+  const decide = (id: number, action: 'accept' | 'reject') => run(async () => {
+    const result = await decideThesisProposal(id, action, '');
+    if (result.ok) {
+      setProposals((prev) => prev.map((row) => (row.id === id ? result.data : row)));
+    }
+    return result;
+  });
+
+  const statusLabel = (status: string) => status === 'accepted'
+    ? t('ui.thesisSocial.proposalAccepted')
+    : status === 'rejected'
+      ? t('ui.thesisSocial.proposalRejected')
+      : t('ui.thesisSocial.proposalPending');
+
+  return (
+    <section aria-labelledby="thesis-social-title" className="mt-6 rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="thesis-social">
+      <h3 id="thesis-social-title" className="text-sm font-semibold text-gray-100">
+        {t('ui.thesisSocial.title')}
+      </h3>
+      {error ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
+      {notice ? <p className="mt-2 text-sm text-teal-300" role="status">{notice}</p> : null}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          aria-pressed={subscribed}
+          disabled={pending}
+          onClick={toggleSubscription}
+          className={`${CHIP} ${subscribed ? CHIP_ON : CHIP_OFF}`}
+          data-testid="thesis-social-subscribe"
+        >
+          {subscribed ? <BellRing aria-hidden="true" className="h-4 w-4" /> : <Bell aria-hidden="true" className="h-4 w-4" />}
+          {subscribed ? t('ui.thesisSocial.subscribed') : t('ui.thesisSocial.subscribe')}
+        </button>
+        <button
+          type="button"
+          disabled={pending || fork !== null}
+          onClick={doFork}
+          className={`${CHIP} ${fork ? CHIP_ON : CHIP_OFF}`}
+          data-testid="thesis-social-fork"
+        >
+          <GitFork aria-hidden="true" className="h-4 w-4" />
+          {fork
+            ? t('ui.thesisSocial.forkExists', { version: fork.source_version })
+            : t('ui.thesisSocial.fork')}
+        </button>
+      </div>
+
+      <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-social-collections">
+        <p className="text-xs text-gray-500">{t('ui.thesisSocial.collections')}</p>
+        {collections.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-400">{t('ui.thesisSocial.noCollections')}</p>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {collections.map((collection) => (
+              <button
+                key={collection.id}
+                type="button"
+                aria-pressed={collection.contains}
+                aria-label={collection.contains
+                  ? t('ui.thesisSocial.removeFrom', { name: collection.name })
+                  : `${t('ui.thesisSocial.saveTo')} ${collection.name}`}
+                disabled={pending}
+                onClick={() => toggleCollection(collection.id, collection.contains)}
+                className={`${CHIP} ${collection.contains ? CHIP_ON : CHIP_OFF}`}
+                data-testid={`thesis-social-collection-${collection.id}`}
+              >
+                {collection.contains
+                  ? <BookmarkCheck aria-hidden="true" className="h-4 w-4" />
+                  : <Bookmark aria-hidden="true" className="h-4 w-4" />}
+                {collection.contains
+                  ? t('ui.thesisSocial.savedIn', { name: collection.name })
+                  : collection.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label htmlFor="thesis-social-new-collection" className="sr-only">
+            {t('ui.thesisSocial.collectionName')}
+          </label>
+          <input
+            id="thesis-social-new-collection"
+            type="text"
+            value={newCollection}
+            maxLength={80}
+            onChange={(event) => setNewCollection(event.target.value)}
+            placeholder={t('ui.thesisSocial.collectionName')}
+            className={`${INPUT} max-w-xs`}
+          />
+          <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
+            <input
+              type="checkbox"
+              checked={makePublic}
+              onChange={(event) => setMakePublic(event.target.checked)}
+              className="h-4 w-4"
+            />
+            {t('ui.thesisSocial.makePublic')}
+          </label>
+          <button
+            type="button"
+            disabled={pending || !newCollection.trim()}
+            onClick={createCollection}
+            className={`${CHIP} ${CHIP_OFF}`}
+            data-testid="thesis-social-create-collection"
+          >
+            {t('ui.thesisSocial.createCollection')}
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-social-proposals">
+        <p className="flex items-center gap-2 text-xs text-gray-500">
+          <Lightbulb aria-hidden="true" className="h-4 w-4" />
+          {t('ui.thesisSocial.proposals')}
+        </p>
+        {proposals.length > 0 ? (
+          <ul className="mt-2 space-y-3">
+            {proposals.map((proposal) => (
+              <li key={proposal.id} className="rounded-lg border border-gray-800/70 p-3" data-testid={`thesis-proposal-${proposal.id}`}>
+                <p className="text-sm font-medium text-gray-100">
+                  {proposal.title}
+                  <span className="ml-2 text-xs text-gray-400">
+                    {statusLabel(proposal.status)} · {proposal.author}
+                  </span>
+                </p>
+                <p className="mt-1 whitespace-pre-line text-sm text-gray-300">{proposal.body}</p>
+                {proposal.decision_note ? (
+                  <p className="mt-1 text-xs text-gray-500">{proposal.decision_note}</p>
+                ) : null}
+                {proposal.can_decide && proposal.status === 'pending' ? (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => decide(proposal.id, 'accept')}
+                      className={`${CHIP} ${CHIP_ON}`}
+                      data-testid={`thesis-proposal-accept-${proposal.id}`}
+                    >
+                      {t('ui.thesisSocial.accept')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => decide(proposal.id, 'reject')}
+                      className={`${CHIP} ${CHIP_OFF}`}
+                      data-testid={`thesis-proposal-reject-${proposal.id}`}
+                    >
+                      {t('ui.thesisSocial.reject')}
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="mt-3 space-y-2">
+          <label htmlFor="thesis-proposal-title" className="sr-only">{t('ui.thesisSocial.proposalTitle')}</label>
+          <input
+            id="thesis-proposal-title"
+            type="text"
+            value={proposalTitle}
+            maxLength={120}
+            onChange={(event) => setProposalTitle(event.target.value)}
+            placeholder={t('ui.thesisSocial.proposalTitle')}
+            className={INPUT}
+          />
+          <label htmlFor="thesis-proposal-body" className="sr-only">{t('ui.thesisSocial.propose')}</label>
+          <textarea
+            id="thesis-proposal-body"
+            value={proposalBody}
+            maxLength={2000}
+            rows={3}
+            onChange={(event) => setProposalBody(event.target.value)}
+            placeholder={t('ui.thesisSocial.proposalBody')}
+            className="w-full rounded-lg border border-gray-700 bg-transparent px-3 py-2 text-sm text-gray-100"
+          />
+          <button
+            type="button"
+            disabled={pending || !proposalTitle.trim() || !proposalBody.trim()}
+            onClick={sendProposal}
+            className={`${CHIP} ${CHIP_OFF}`}
+            data-testid="thesis-social-send-proposal"
+          >
+            {t('ui.thesisSocial.sendProposal')}
+          </button>
+        </div>
+      </div>
+
+      {state.history.length > 0 ? (
+        <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-social-history">
+          <p className="flex items-center gap-2 text-xs text-gray-500">
+            <History aria-hidden="true" className="h-4 w-4" />
+            {t('ui.thesisSocial.history')}
+          </p>
+          <ul className="mt-2 space-y-1">
+            {state.history.map((row) => (
+              <li key={row.thesis_version_id} className="flex flex-wrap items-baseline gap-x-2 text-sm text-gray-300">
+                <span>
+                  {t('ui.thesisSocial.historyRow', {
+                    version: row.version, votes: row.votes, comments: row.comments,
+                    forks: row.forks, proposals: row.proposals,
+                  })}
+                </span>
+                <span className="text-xs text-gray-500">
+                  {fmt.formatMarketDate(row.created_at, { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                  {row.current ? ` · ${t('ui.thesisSocial.current')}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
