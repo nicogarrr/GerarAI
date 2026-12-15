@@ -213,6 +213,18 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE,
         ),
     ),
+    # Brecha de curiosidad (auditoría 2026-12-15): promete el desenlace sin
+    # decir el hecho; no es crónica aunque cite a la empresa.
+    (
+        "curiosity_gap_clickbait",
+        re.compile(
+            r"\besto es lo que (?:pasar[aá]|ocurrir[aá]|suceder[aá])\b"
+            r"|\bnadie (?:se lo )?esperaba\b|\blo que nadie te cuenta\b"
+            r"|\bno te lo vas a creer\b|\bte sorprender[aá]\b"
+            r"|\bwhat happens next will\b|\bthis is what will happen to\b[^.?!]{0,40}\bstock\b",
+            re.IGNORECASE,
+        ),
+    ),
     (
         "price_reach_prediction",
         re.compile(
@@ -600,7 +612,18 @@ _CONSUMER_NOISE = re.compile(
     r"|\bvuelos\s+baratos\b|\bofertas\s+de\s+(?:vuelos|viajes|hoteles)\b"
     r"|\bdescuentos\s+en\b|\brebajas\s+de\b"
     r"|\b(?:home|house|apartment)\s+for\s+sale\b|\bhouse\s+tour\b"
-    r"|\b(?:piso|casa|vivienda)\s+en\s+venta\b",
+    r"|\b(?:piso|casa|vivienda)\s+en\s+venta\b"
+    # Deporte sin resultado: previa, alineaciones, dónde verlo y mercado de
+    # fichajes del club patrocinado no son noticia de la empresa.
+    r"|\b(?:alineaciones?|previa del partido|d[oó]nde ver el partido|horario y d[oó]nde ver)\b"
+    r"|\b(?:match preview|starting lineups?|how to watch the (?:game|match))\b"
+    r"|\bfichaje\b|\btransfer (?:news|rumours?|rumors?)\b"
+    # Tiempo sin hecho operativo: alertas y temperaturas de la ciudad de la
+    # sede. Un cierre de planta por tormenta rescata por _HARD_MATERIAL_SIGNAL.
+    r"|\balerta (?:amarilla|naranja|roja)\b[^.]{0,40}\b(?:lluvia|nieve|viento|calor|tormentas?)\b"
+    r"|\bola de (?:calor|fr[ií]o)\b|\btemperaturas?\b[^.]{0,30}\bgrados\b|\bAEMET\b"
+    r"|\b(?:heat wave|winter storm) warning\b"
+    r"|\b(?:rain|snow) expected\b[^.]{0,30}\b(?:weekend|today|tomorrow)\b",
     re.IGNORECASE,
 )
 _HARD_MATERIAL_SIGNAL = re.compile(

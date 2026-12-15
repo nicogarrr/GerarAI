@@ -59,7 +59,8 @@
     "summaryReview": "{n} requieren revisar (acción corporativa o plazo).",
     "summaryReviewOne": "1 requiere revisar (acción corporativa o plazo).",
     "summaryNoAction": "Nada requiere acción inmediata.",
-    "summaryNext": "Próximo: {ticker}, {type}, {date}."
+    "summaryNext": "Próximo: {ticker}, {type}, {date}.",
+    "countScope": "· {held} en cartera · {watchlist} en watchlist"
   },
   "earnings": {
     "offlineFeature": "Calendario de resultados",

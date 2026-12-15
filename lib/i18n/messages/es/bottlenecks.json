@@ -41,7 +41,8 @@
     "page": "Página {page}",
     "detectedStale": "Detectado · señal antigua",
     "evidenceNoDate": "sin fecha",
-    "summaryStale": "y {stale} con señal antigua."
+    "summaryStale": "y {stale} con señal antigua.",
+    "staleSignal": "Última señal hace {days} días: escasez sin confirmar recientemente"
   },
   "themeNames": {
     "semiconductors": "Semiconductores",

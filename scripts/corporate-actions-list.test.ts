@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 // @ts-expect-error Node strip-types requires explicit extension.
-import { countPendingCorporateActions, dedupeCorporateActions, isHistoricalCorporateAction, sortCorporateActions } from '../lib/research/corporate-actions-list.ts';
+import { corporateActionsHeaderCounts, countPendingCorporateActions, dedupeCorporateActions, isHistoricalCorporateAction, sortCorporateActions } from '../lib/research/corporate-actions-list.ts';
 
 test('split duplicado: una fila por evento, manda la aplicada', () => {
     const pending = { id: 1, ticker: 'AAA', action_type: 'split', effective_date: '2026-06-01', ratio: 4, applied: false };
@@ -63,4 +63,16 @@ test('pendientes de aplicar: ni dividendos, ni históricos, ni ajenos, ni aplica
         { action_type: 'split', in_portfolio: true, applied: true },
     ];
     assert.equal(countPendingCorporateActions(rows), 1);
+});
+
+test('cabecera cuadra con la tabla: 13 en cartera, 1 visible y 12 históricos', () => {
+    const rows = [
+        { ticker: 'AAA', in_portfolio: true, historical: false },
+        ...Array.from({ length: 12 }, () => ({ ticker: 'AAA', in_portfolio: true, historical: true, applied: false })),
+        { ticker: 'BBB', in_portfolio: false, historical: true, applied: false },
+        { ticker: 'CCC', no_position: true },
+    ];
+    assert.deepEqual(corporateActionsHeaderCounts(rows), { visible: 1, historicalHidden: 12, total: 15 });
+    assert.deepEqual(corporateActionsHeaderCounts(rows, 'AAA'), { visible: 1, historicalHidden: 12, total: 15 });
+    assert.deepEqual(corporateActionsHeaderCounts(rows, 'CCC'), { visible: 1, historicalHidden: 0, total: 15 });
 });

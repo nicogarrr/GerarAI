@@ -20,7 +20,7 @@ import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import type { Locale } from '@/lib/i18n/locale';
 import { bottleneckReasoningText, bottleneckText } from '@/lib/research/bottleneck-text';
-import { isStaleSignal, staleHypothesisAgeDays } from '@/lib/research/bottleneck-freshness';
+import { ageDays, isStaleSignal, staleHypothesisAgeDays } from '@/lib/research/bottleneck-freshness';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -68,6 +68,9 @@ function SignalCard({ signal, minSources, t, fmt, today }: { signal: Awaited<Ret
                un mismo editor no detectan). El contador lo hace visible. */
             t('bottlenecks.page.sourcesShort', { n: signal.n_sources, min: minSources })}
       </p>
+      {stale ? (() => { const days = ageDays(signal.last_seen, today); return days !== null && days > 0 ? (
+        <p role="status" className="mt-1 text-xs font-medium text-gray-400">{t('bottlenecks.page.staleSignal', { days: fmt.formatNumber(days, { maximumFractionDigits: 0 }) })}</p>
+      ) : null; })() : null}
       {signal.evidence?.length ? (
         <details className="mt-3 text-xs">
           <summary className="min-h-11 cursor-pointer py-3 text-teal-300">{t('bottlenecks.page.showEvidence', { n: signal.evidence.length })}</summary>
