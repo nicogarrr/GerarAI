@@ -17,6 +17,30 @@ PAYWALL_PREPARED = "prepared_no_charge"
 MAX_PRICE_CENTS = 100_000  # 1.000 EUR: tope de cordura hasta que haya pagos reales.
 PER_TOLERANCE = 0.15  # 15 % de desviación antes de marcar el PER como erróneo.
 
+# Misma forma que el frontend (lib/research/ticker-shape.ts): hasta 6
+# caracteres y sufijo de mercado/clase (SAN.MC, BRK.B, BTC-USD) o
+# índice/par de Yahoo (^IBEX, EURUSD=X); clase+mercado (NOVO-B.CO). «ZZZZNOPE» o «Apple Inc» no
+# son símbolos: guardarlos tal cual creaba tesis y listas compartidas
+# de una empresa que no existe, sin avisar a nadie.
+_TICKER_SHAPE_RE = re.compile(r"^\^?[A-Z0-9]{1,6}([.\-][A-Z0-9]{1,4}){0,2}(=[A-Z])?$")
+
+
+def looks_like_ticker(value: str | None) -> bool:
+    return bool(_TICKER_SHAPE_RE.match((value or "").strip().upper()))
+
+
+def validate_community_ticker(value: str | None) -> str | None:
+    """Ticker opcional de una tesis de comunidad, normalizado o error claro."""
+    ticker = (value or "").strip().upper()
+    if not ticker:
+        return None
+    if not looks_like_ticker(ticker):
+        raise ValueError(
+            f"«{(value or '').strip()}» no parece un símbolo bursátil. "
+            "Escribe el ticker, no el nombre de la empresa: por ejemplo "
+            "AAPL o SAN.MC, o déjalo vacío.")
+    return ticker
+
 _PER_RE = re.compile(
     r"\b(?:PER|P\s*/\s*E|price[- ]to[- ]earnings)\b"
     # Año de referencia opcional («PER 2025E de 18x», «PER en 2024 era de
