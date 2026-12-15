@@ -386,7 +386,7 @@ export function formatMoneyCompact(
   if (locale === 'en') {
     // Peniques: Intl leía «GBp» como libras («£1.20B», x100); cifra y «p».
     if (isPence(currency)) {
-      return `${formatCompact(parsed, { maximumFractionDigits: 2, ...options }, fallback, locale)}\u00a0p`;
+      return `${formatCompact(parsed, { maximumFractionDigits: 2, ...options }, fallback, locale)} p`;
     }
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -397,7 +397,7 @@ export function formatMoneyCompact(
       ...options,
     }).format(parsed);
   }
-  return `${formatCompact(parsed, { maximumFractionDigits: 2, ...options }, fallback, locale)}\u00a0${currencySymbolEs(currency, locale)}`;
+  return `${formatCompact(parsed, { maximumFractionDigits: 2, ...options }, fallback, locale)} ${currencySymbolEs(currency, locale)}`;
 }
 
 /**
@@ -500,6 +500,24 @@ export function formatDate(
   const date = toDate(value);
   if (!date) return fallback ?? naFor(locale);
   return new Intl.DateTimeFormat(intlLocale(locale), options).format(date);
+}
+
+/**
+ * Fecha numérica dd/mm/aaaa (es-ES; en orden local en inglés) para tablas y
+ * vencimientos: sin mes en texto ni ambigüedad de orden. Un YYYY-MM-DD es
+ * día de calendario literal, como en formatUserDate.
+ */
+export function formatDateNumeric(
+  value: string | number | Date | null | undefined,
+  fallback?: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  return formatUserDate(
+    value,
+    { day: '2-digit', month: '2-digit', year: 'numeric' },
+    fallback,
+    locale,
+  );
 }
 
 /** Cadena de solo fecha `YYYY-MM-DD`: dia de calendario, no instante. */
@@ -816,6 +834,7 @@ export type Formatters = {
   formatCount: (value: number, singular: string, pluralForm: string) => string;
   currencySymbol: (currency: string) => string;
   formatDate: (value: FormatDateInput, options?: Intl.DateTimeFormatOptions, fallback?: string) => string;
+  formatDateNumeric: (value: FormatDateInput, fallback?: string) => string;
   formatMarketDate: (value: FormatDateInput, options?: Intl.DateTimeFormatOptions, fallback?: string) => string;
   formatUserDate: (value: FormatDateInput, options?: Intl.DateTimeFormatOptions, fallback?: string) => string;
   formatDateTime: (value: FormatDateInput, options?: Intl.DateTimeFormatOptions, fallback?: string) => string;
@@ -849,6 +868,7 @@ export function createFormatters(locale: Locale = DEFAULT_LOCALE): Formatters {
     formatCount: (value, singular, pluralForm) => formatCountEs(value, singular, pluralForm, locale),
     currencySymbol: (currency) => currencySymbolEs(currency, locale),
     formatDate: (value, options, fallback) => formatDate(value, options, fallback, locale),
+    formatDateNumeric: (value, fallback) => formatDateNumeric(value, fallback, locale),
     formatMarketDate: (value, options, fallback) => formatMarketDate(value, options, fallback, locale),
     formatUserDate: (value, options, fallback) => formatUserDate(value, options, fallback, locale),
     formatDateTime: (value, options, fallback) => formatDateTime(value, options, fallback, locale),
