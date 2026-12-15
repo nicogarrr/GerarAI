@@ -22,8 +22,10 @@ export function reverseBaseRateMissing(check: BaseRateCheck | null | undefined, 
 export type HealthEvidence = { fact_id: number; metric: string; value: number; unit: string; period_end: string; source_url: string; source_type: string };
 export type FinancialHealth = {
   status: string; reason?: string; period_end?: string; notice: string;
+  /** 'early_revenue': aún sin ingresos relevantes; Piotroski/Altman se leen con ese contexto. */
+  context?: string;
   piotroski: { score: number | null; evaluated: number; total: number; partial?: boolean; methodology_url: string; signals: { id: string; label: string; formula: string; point: number | null; missing_input: string | null; evidence: HealthEvidence[] }[] };
-  altman: { status: string; score: number | null; variant: string; reason?: string; methodology_url: string; evidence?: HealthEvidence[] };
+  altman: { status: string; score: number | null; variant: string; reason?: string; methodology_url: string; evidence?: HealthEvidence[]; context?: string };
 };
 export type ValuationSummary = {
   ticker: string;
@@ -138,6 +140,7 @@ const SUMMARY_EN: Record<string, string> = {
   'Sin ejercicios anuales con fuente': 'No sourced annual fiscal years',
   'Ejercicio desactualizado o fechas incoherentes': 'Outdated fiscal year or inconsistent dates',
   'Indicadores contables, no recomendación ni probabilidad de quiebra.': 'Accounting indicators, not a recommendation or a probability of bankruptcy.',
+  'Indicadores contables, no recomendación ni probabilidad de quiebra. Empresa aún sin ingresos relevantes: estas notas castigan las pérdidas y las reservas negativas propias de esta etapa aunque tenga caja; míralas junto a su caja, su deuda y su financiación, no como una probabilidad de quiebra.': 'Accounting indicators, not a recommendation or a probability of bankruptcy. Company with no relevant revenue yet: these scores penalise the losses and negative retained earnings of this stage even when there is cash; read them alongside its cash, debt and funding, not as a probability of bankruptcy.',
   'Modelo fundamental persistido': 'Saved fundamental model',
   'Sin valor justo': 'No fair value',
   'Motor de valoración': 'Valuation engine',
@@ -162,15 +165,15 @@ export function valuationSummaryText(text: string, locale: 'es' | 'en' = 'es'): 
 
 /** Señales Piotroski (financial_health.py) por id estable: etiqueta y fórmula en inglés. */
 const PIOTROSKI_EN: Record<string, { label: string; formula: string }> = {
-  roa: { label: 'Return on assets is positive', formula: 'Net income(t) / Assets(t-1) > 0' },
-  cfo: { label: 'Operating cash flow is positive', formula: 'Operating cash flow(t) / Assets(t-1) > 0' },
-  delta_roa: { label: 'Return on assets improves', formula: 'ROA(t) > ROA(t-1)  (ROA = Net income / Prior-year assets)' },
-  accrual: { label: 'Operating cash exceeds earnings', formula: 'Operating cash flow(t) / Assets(t-1) > ROA(t)' },
-  leverage: { label: 'Long-term leverage falls', formula: 'Long-term debt(t) / Average assets(t) < Long-term debt(t-1) / Average assets(t-1)' },
-  liquidity: { label: 'Current ratio improves', formula: 'Current assets(t) / Current liabilities(t) > Current assets(t-1) / Current liabilities(t-1)' },
-  issuance: { label: 'No common equity issued', formula: 'Common shares issued(t) = 0 (explicit data point)' },
-  margin: { label: 'Gross margin improves', formula: 'Gross profit(t) / Revenue(t) > Gross profit(t-1) / Revenue(t-1)' },
-  turnover: { label: 'Asset turnover improves', formula: 'Revenue(t) / Assets(t-1) > Revenue(t-1) / Assets(t-2)' },
+  roa: { label: 'Makes money from what it owns', formula: 'Adds 1 point if net income for the year is positive relative to its assets' },
+  cfo: { label: 'Its activity generates cash', formula: 'Adds 1 point if operating cash flow for the year is positive' },
+  delta_roa: { label: 'Earns more than last year', formula: 'Adds 1 point if return on assets improves versus the prior year' },
+  accrual: { label: 'Cash backs up the earnings', formula: 'Adds 1 point if more operating cash comes in than reported earnings (quality earnings, not just accounting)' },
+  leverage: { label: 'Owes less long term', formula: 'Adds 1 point if long-term debt weighs less on its assets than last year' },
+  liquidity: { label: 'Can pay near-term bills more comfortably', formula: 'Adds 1 point if short-term assets cover short-term debts better than last year' },
+  issuance: { label: 'Has not issued new shares', formula: 'Adds 1 point if it issued no common shares during the year (explicit filing data; issuing dilutes shareholders)' },
+  margin: { label: 'Gross margin improves', formula: 'Adds 1 point if each euro sold leaves more gross profit than last year' },
+  turnover: { label: 'Sells more with what it owns', formula: 'Adds 1 point if sales per euro of assets improve versus the prior year' },
 };
 
 export function piotroskiSignalText(signal: { id: string; label: string; formula: string }, locale: 'es' | 'en' = 'es'): { label: string; formula: string } {
