@@ -1,0 +1,24 @@
+# Opt-in only. Load LAST, after the verified deployment Compose files.
+# The seal can fail without blocking publication. Never enable the gate here.
+x-lean-env: &lean-env
+  THESIS_LEAN_SEAL_ENABLED: "true"
+  THESIS_LEAN_GATE_ENABLED: "false"
+  THESIS_LEAN_BIN: /opt/gerarai-lean/bin/lean
+
+x-lean-runtime: &lean-runtime
+  type: bind
+  source: ${GERARAI_LEAN_ROOT:?Set the absolute path of the verified Lean ARM64 runtime}
+  target: /opt/gerarai-lean
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  backend:
+    environment: *lean-env
+    volumes:
+      - *lean-runtime
+  worker-thesis:
+    environment: *lean-env
+    volumes:
+      - *lean-runtime
