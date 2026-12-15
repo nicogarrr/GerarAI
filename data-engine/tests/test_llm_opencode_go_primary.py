@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.llm.chat_provider import (
     GEMINI_MODEL,
     GEMINI_MODEL_2,
+    GEMINI_MODELS,
     GO_SUBSCRIPTION_MODEL,
     GO_SUBSCRIPTION_PROVIDER,
     OPENCODE_FREE_PROVIDER,
