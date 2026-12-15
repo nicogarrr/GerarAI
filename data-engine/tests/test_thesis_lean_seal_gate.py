@@ -5,7 +5,8 @@ contrato acordado (from_thesis_version / generate_lean_source /
 verify_lean_source / seal_payload / publication_gate_decision): aquí se
 prueba el cableado en ``apply_approval_decision`` —único punto de
 publicación—, el bloque aditivo del memo y el endpoint de descarga, sin
-compilar Lean de verdad (eso lo prueba el núcleo).
+requerir Lean. La matriz final también recorre aprobación y descarga
+con el compilador real cuando está disponible.
 """
 
 from __future__ import annotations
@@ -244,4 +245,100 @@ def test_endpoint_lean_409_si_el_fuente_no_coincide_con_el_sello(db):
     db.commit()
     with pytest.raises(HTTPException) as exc:
         thesis_lean_file(company.ticker, db=db)
+    assert exc.value.status_code == 409
+
+
+@pytest.mark.parametrize("digest", ["0" * 32, "0" * 63, "0" * 65, "g" * 64, "sha"])
+def test_digest_must_be_full_sha256(digest):
+    seal = {"sha256": digest}
+    assert lean_seal_of(SimpleNamespace(valuation_basis={"lean_seal": seal})) is None
+    assert lean_seal_lines(seal) == []
+
+
+def test_seal_not_for_this_thesis_version_is_hidden():
+    thesis = SimpleNamespace(version=3, valuation_basis={"lean_seal": {"sha256": SHA, "version": 2}})
+    assert lean_seal_of(thesis) is None
+
+
+def _actual_core(monkeypatch, *, gate):
+    monkeypatch.setattr(
+        approval, "get_settings",
+        lambda: SimpleNamespace(thesis_lean_seal_enabled=True, thesis_lean_gate_enabled=gate),
+    )
+
+
+def test_optional_compilation_cannot_certify_unrepresentable_amounts(db, monkeypatch):
+    _company, thesis = _thesis(db, valuation_basis={"engine_version": "x"})
+    _actual_core(monkeypatch, gate=False)
+    out = {}
+    row = approval.apply_approval_decision(db, thesis.id, approval.DECISION_APPROVE, via="api", out=out)
+    assert row.status == "published"
+    assert row.valuation_basis == {"engine_version": "x"}
+    assert out["lean_seal"]["status"] == "not_sealed"
+    assert out["lean_seal"]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("weights", "values", "target", "python_quality", "lean_accepts"),
+    [
+        ((.25, .50, .25), (40, 50, 60), 50, True, True),
+        ((.2504, .4992, .2504), (40, 50, 60), 50, True, True),
+        ((.2504, .50, .2504), (40, 50, 60), 50, True, False),
+        ((.25, .50, .25), (40, 50, 60), 50.02, True, False),
+        ((.25, .50, .25), (60, 50, 40), 50, False, False),
+        ((.25, .50, .20), (40, 50, 60), 47, False, False),
+    ],
+)
+def test_real_approval_and_download_vs_python_consistency(
+    db, monkeypatch, weights, values, target, python_quality, lean_accepts,
+):
+    from app.api.routes.thesis import thesis_lean_file
+    from app.schemas.api import ThesisOut
+    from app.services.thesis_lean import lean_binary
+    from app.services.thesis_professional_standard import _consistency_block
+
+    if not lean_binary():
+        pytest.skip("Lean no instalado")
+
+    company, thesis = _thesis(db, valuation_basis={"currency": "EUR"})
+    thesis.bear_value, thesis.base_value, thesis.bull_value = values
+    thesis.scenario_probabilities = dict(zip(("bear", "base", "bull"), weights, strict=True))
+    thesis.expected_value = target
+    db.commit()
+    db.refresh(thesis)
+    # La aprobación normal revisa elegibilidad; la rúbrica Python de
+    # calidad calcula consistencia con tolerancias propias, no es la puerta.
+    approval._assert_approvable(db, thesis)
+    assert _consistency_block(thesis).present is python_quality
+    _actual_core(monkeypatch, gate=True)
+    out = {}
+    if not lean_accepts:
+        with pytest.raises(ValueError, match="puerta Lean"):
+            approval.apply_approval_decision(db, thesis.id, approval.DECISION_APPROVE, via="api", out=out)
+        db.rollback()
+        assert thesis.status == "final" and lean_seal_of(thesis) is None
+        assert "decide" in out["lean_seal"]["reason"]
+        return
+
+    row = approval.apply_approval_decision(db, thesis.id, approval.DECISION_APPROVE, via="api", out=out)
+    seal = lean_seal_of(row)
+    assert seal and row.status == "published"
+    assert ThesisOut.model_validate(row).valuation_basis["lean_seal"] == seal
+    response = thesis_lean_file(company.ticker, db=db, sha256=seal["sha256"])
+    assert hashlib.sha256(response.body).hexdigest() == seal["sha256"]
+    assert response.headers["x-lean-sha256"] == seal["sha256"]
+    assert "theorem escenarios_ordenados" in response.body.decode()
+    assert "theorem invalidacion_" not in response.body.decode()
+    assert "activado una invalidación" in build_memo_markdown(db, company, row)
+    with pytest.raises(HTTPException) as exc:
+        thesis_lean_file(company.ticker, db=db, sha256="0" * 64)
+    assert exc.value.status_code == 409
+    row.expected_value = target + 1
+    db.commit()
+    assert lean_seal_of(row) is None
+    assert "lean_seal" not in ThesisOut.model_validate(row).valuation_basis
+    assert "lean_seal" in row.valuation_basis  # leer no modifica la versión guardada
+    assert "## Sello Lean 4" not in build_memo_markdown(db, company, row)
+    with pytest.raises(HTTPException) as exc:
+        thesis_lean_file(company.ticker, db=db, sha256=seal["sha256"])
     assert exc.value.status_code == 409

@@ -1,12 +1,9 @@
 """Sello Lean 4 de una tesis publicada (Fases 1-3, tras flag apagado).
 
-Genera un fichero Lean 4 (sin Mathlib, solo nucleo) desde la estructura de
-tesis ya persistida (escenarios, probabilidades, esperado, reglas de
-invalidacion medibles, version) y lo compila como job al publicar, nunca en
-el camino del usuario. Si compila, la tesis puede llevar el sello
-«aritmetica y logica verificadas, supuestos a la vista»: Lean prueba la
-coherencia interna (probabilidades suman 100 %, esperado cuadra al medio
-centimo, invalidacion se deriva), NO que los supuestos sean verdaderos.
+La aprobación compila el fichero de forma síncrona si se activa uno de
+los dos flags. El sello solo cubre la aritmética de los escenarios
+persistidos: pesos, orden y esperado. Ni el precio de mercado, ni los
+supuestos ni el cumplimiento de una regla se validan contra el mundo real.
 
 Fase 2 (flag propio): una version que no compila no se publica.
 Fase 3: cada experto puede formalizar su conjunto rival de supuestos; el
@@ -33,10 +30,15 @@ from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-SEAL_LABEL_ES = "Aritmética y lógica verificadas, supuestos a la vista"
-SEAL_LABEL_EN = "Arithmetic and logic verified, assumptions in plain sight"
-LEAN_TIMEOUT_SECONDS = 120  # job al publicar; ~0,7 s CPU, pared mayor bajo carga
+SEAL_LABEL_ES = "Aritmética de escenarios verificada con Lean 4"
+SEAL_LABEL_EN = "Scenario arithmetic verified with Lean 4"
+LEAN_TIMEOUT_SECONDS = 120
+PROOF_SCHEMA = 2
+_WEIGHT_SCALE = 10**18  # denominador común; no se renormaliza ni se redondea
+_MONEY_SCALE = 10_000  # Numeric(20, 4) de ThesisVersion
+_FLOAT_SLACK = 1_000  # 10^-15 sobre un peso 1, solo para floats de JSON
 _OPERATORS = {">", "<", ">=", "<=", "==", "!="}
 _SAFE = re.compile(r"[^A-Za-z0-9_]")
 
@@ -44,8 +46,9 @@ _SAFE = re.compile(r"[^A-Za-z0-9_]")
 @dataclass(frozen=True)
 class LeanScenario:
     name: str
-    value_cents: int
-    prob_permil: int
+    # Se conserva la API de céntimos/por mil, sin truncar subunidades.
+    value_cents: int | Decimal
+    prob_permil: int | Decimal
 
 
 @dataclass(frozen=True)
@@ -61,15 +64,17 @@ class LeanThesisInput:
     ticker: str
     version: int
     currency: str
-    price_cents: int | None
+    price_cents: int | Decimal | None
     scenarios: tuple[LeanScenario, ...]
-    expected_cents: int
+    expected_cents: int | Decimal
     invalidation_rules: tuple[LeanInvalidationRule, ...] = ()
     hypothesis: str = ""
     evidence_identity: str = ""
+    float_roundoff: bool = False
 
     def canonical(self) -> dict[str, Any]:
         return {
+            **({"float_roundoff": True} if self.float_roundoff else {}),
             "ticker": self.ticker,
             "version": self.version,
             "currency": self.currency,
@@ -98,14 +103,14 @@ class LeanVerification:
 def evidence_identity(inp: LeanThesisInput) -> str:
     """Identidad estable de la evidencia: misma tesis, misma identidad.
 
-    El aviso cerrado no reaparece con la misma evidencia por construccion:
-    la refutacion depende solo de estos campos y su hash.
+    Las cifras y reglas identifican el material formalizado. El hash por sí
+    solo no prueba que las hipótesis sean verdaderas ni que una regla se active.
     """
-    raw = json.dumps(inp.canonical(), sort_keys=True, separators=(",", ":")).encode()
+    raw = json.dumps(inp.canonical(), default=str, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(raw).hexdigest()
 
 
-def _cents(value: Any) -> int | None:
+def _archive_cents(value: Any) -> int | None:
     if value is None or isinstance(value, bool):
         return None
     try:
@@ -117,7 +122,7 @@ def _cents(value: Any) -> int | None:
     return int((dec * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def _permil(value: Any) -> int | None:
+def _archive_permil(value: Any) -> int | None:
     if value is None or isinstance(value, bool):
         return None
     try:
@@ -132,20 +137,73 @@ def _permil(value: Any) -> int | None:
     return int((dec * 1000).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def from_thesis_version(thesis: Any, ticker: str) -> LeanThesisInput | None:
-    """Entrada Lean desde la tesis persistida; None si falta lo minimo.
+def _exact(value: Any, *, places: int, maximum: int) -> Decimal | None:
+    """Limita la escala antes de multiplicar. Nunca redondea un valor aceptado."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = Decimal(str(value))
+        if not number.is_finite() or number.copy_abs() > maximum:
+            return None
+        fixed = number.quantize(Decimal(1).scaleb(-places))
+    except (InvalidOperation, ValueError):
+        return None
+    return fixed if fixed == number else None
 
-    Sin escenarios completos, probabilidades o esperado no hay sello:
-    nunca se inventa una cifra para que compile.
-    """
+
+def _compact(value: Decimal) -> int | Decimal:
+    return int(value) if value == int(value) else value.normalize()
+
+
+def _cents(value: Any) -> int | Decimal | None:
+    number = _exact(value, places=4, maximum=10**16)
+    return _compact(number * 100) if number is not None else None
+
+
+def _weights(probs: dict) -> tuple[dict[str, int | Decimal], bool] | None:
+    """Una unidad para los tres pesos. Un 1 junto a 49 y 50 significa 1 %."""
+    parsed: dict[str, Decimal] = {}
+    for key in ("bear", "base", "bull"):
+        value = _exact(probs.get(key), places=18, maximum=100)
+        if value is None or value < 0:
+            return None
+        parsed[key] = value
+    percent = any(value > 1 for value in parsed.values())
+    weights: dict[str, int | Decimal] = {}
+    for key, value in parsed.items():
+        units = value * (_WEIGHT_SCALE // 100 if percent else _WEIGHT_SCALE)
+        if units != int(units):
+            return None
+        weights[key] = _compact(value * (10 if percent else 1000))
+    # No aplicamos tolerancia a decimales aportados como texto. Para los
+    # modelos que calculan con float, la cota también se prueba en Lean.
+    roundoff = (
+        all(isinstance(probs[key], (int, float)) for key in weights)
+        and any(isinstance(probs[key], float) for key in weights)
+        and sum(weights.values()) != 1000
+    )
+    return weights, roundoff
+
+
+def from_thesis_version(thesis: Any, ticker: str) -> LeanThesisInput | None:
+    """Solo acepta las cifras persistidas que la plantilla puede representar."""
+    return _read_input(thesis, ticker, archive=False)
+
+
+def _read_input(thesis: Any, ticker: str, *, archive: bool) -> LeanThesisInput | None:
     probs = thesis.scenario_probabilities if isinstance(thesis.scenario_probabilities, dict) else {}
+    parsed = None if archive else _weights(probs)
+    if not archive and parsed is None:
+        return None
+    cents_of = _archive_cents if archive else _cents
     scenarios = []
     for name, value in (("bear", thesis.bear_value), ("base", thesis.base_value), ("bull", thesis.bull_value)):
-        cents, permil = _cents(value), _permil(probs.get(name))
+        cents = cents_of(value)
+        permil = _archive_permil(probs.get(name)) if parsed is None else parsed[0][name]
         if cents is None or permil is None:
             return None
         scenarios.append(LeanScenario(name, cents, permil))
-    expected = _cents(thesis.expected_value)
+    expected = cents_of(thesis.expected_value)
     if expected is None:
         return None
     rules = []
@@ -161,6 +219,8 @@ def from_thesis_version(thesis: Any, ticker: str) -> LeanThesisInput | None:
             continue
         if not threshold.is_finite():
             continue
+        if not archive and _exact(threshold, places=4, maximum=10**16) is None:
+            continue
         rules.append(LeanInvalidationRule(
             metric, operator,
             int((threshold * 10000).quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
@@ -170,8 +230,9 @@ def from_thesis_version(thesis: Any, ticker: str) -> LeanThesisInput | None:
     inp = LeanThesisInput(
         ticker=ticker,
         version=int(thesis.version or 1),
-        currency=str(basis.get("currency") or "EUR"),
-        price_cents=_cents(thesis.current_price),
+        currency=str(basis.get("currency") or ("EUR" if archive else "")),
+        price_cents=cents_of(thesis.current_price),
+        float_roundoff=parsed[1] if parsed is not None else False,
         scenarios=tuple(scenarios),
         expected_cents=expected,
         invalidation_rules=tuple(rules),
@@ -198,8 +259,8 @@ def _namespace(ticker: str, version: int, suffix: str = "") -> str:
     return f"GerarAI.{base}.v{version}{suffix}"
 
 
-def generate_lean_source(inp: LeanThesisInput) -> str:
-    """Fichero Lean 4 generado: plantilla fija, solo cambian los numeros."""
+def _archived_lines(inp: LeanThesisInput) -> list[str]:
+    """Plantilla v1 congelada. Solo para descargar pruebas históricas ya selladas."""
     ident = inp.evidence_identity or evidence_identity(inp)
     lines = [
         "/-",
@@ -260,6 +321,101 @@ def generate_lean_source(inp: LeanThesisInput) -> str:
             "theorem breakeven (p : Int) (h : p ≤ esperadoPersistidoCent) :",
             "    ¬ (esperadoPersistidoCent < p) := by omega",
         ]
+    return lines
+
+
+def _units(value: int | Decimal, scale: int) -> int:
+    result = Decimal(value) * scale
+    if not result.is_finite() or result != int(result):
+        raise ValueError("precisión no representable en Lean")
+    return int(result)
+
+
+def _scenario_lines(inp: LeanThesisInput) -> list[str]:
+    """Plantilla v2: enteros de punto fijo para los importes y pesos reales."""
+    ident = inp.evidence_identity or evidence_identity(inp)
+    lines = [
+        "/-",
+        f"  Tesis {_lean_comment(inp.ticker)} v{inp.version}. Aritmética de escenarios (v2).",
+        "  No acredita hipótesis, cotizaciones ni eventos de invalidación.",
+        f"  Identidad de evidencia: {ident}",
+        "-/",
+        f"namespace {_namespace(inp.ticker, inp.version)}",
+        "",
+        "structure Escenario where",
+        "  valorDiezMilesimas : Int",
+        "  peso : Nat",
+        "deriving Repr",
+        "",
+        f"def escalaPeso : Int := {_WEIGHT_SCALE}",
+        "def contribucion (e : Escenario) : Int := (e.peso : Int) * e.valorDiezMilesimas",
+        "def ponderado (es : List Escenario) : Int :=",
+        "  es.foldr (fun e acc => contribucion e + acc) 0",
+        "def sumaProb (es : List Escenario) : Int :=",
+        "  es.foldr (fun e acc => (e.peso : Int) + acc) 0",
+        "",
+    ]
+    for scenario in inp.scenarios:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", scenario.name):
+            raise ValueError("nombre de escenario no válido para Lean")
+        amount = _units(scenario.value_cents, _MONEY_SCALE // 100)
+        weight = _units(scenario.prob_permil, _WEIGHT_SCALE // 1000)
+        lines.append(f"def {scenario.name} : Escenario := ⟨{amount}, {weight}⟩")
+    names = ", ".join(s.name for s in inp.scenarios)
+    expected = _units(inp.expected_cents, _MONEY_SCALE // 100)
+    prob_check = (
+        f"(sumaProb escenarios - escalaPeso).natAbs ≤ {_FLOAT_SLACK}"
+        if inp.float_roundoff else "sumaProb escenarios = escalaPeso"
+    )
+    lines += [
+        f"def escenarios : List Escenario := [{names}]",
+        f"def esperadoPersistido : Int := {expected}",
+        f"def identidadEvidencia : String := {_lean_string(ident)}",
+        "",
+        f"theorem probabilidades_suman : {prob_check} := by decide",
+        "",
+        "/-- Tolerancia: medio céntimo, sin redondear cada escenario. -/",
+        "theorem esperado_cuadra :",
+        "    (ponderado escenarios - escalaPeso * esperadoPersistido).natAbs",
+        f"      ≤ {(_MONEY_SCALE // 200) * _WEIGHT_SCALE} := by decide",
+        "",
+        "theorem contribuciones_suman :",
+        "    " + " + ".join(f"contribucion {s.name}" for s in inp.scenarios)
+        + " = ponderado escenarios := by decide",
+    ]
+    if len(inp.scenarios) == 3:
+        lines += [
+            "",
+            "theorem escenarios_ordenados :",
+            "    bear.valorDiezMilesimas ≤ base.valorDiezMilesimas ∧",
+            "    base.valorDiezMilesimas ≤ bull.valorDiezMilesimas := by decide",
+        ]
+    if inp.price_cents is not None:
+        price = _units(inp.price_cents, _MONEY_SCALE // 100)
+        lines += [
+            "",
+            f"def precioPersistido : Int := {price}",
+            "/-- Diferencia aritmética, no una cotización en tiempo real. -/",
+            f"theorem diferencia_precio : esperadoPersistido - precioPersistido = {expected - price} := by decide",
+        ]
+    return lines
+
+
+def generate_lean_source(inp: LeanThesisInput) -> str:
+    return _render(inp, archive=False)
+
+
+def regenerate_sealed_source(thesis: Any, ticker: str, seal: dict) -> str | None:
+    """Solo para descarga: la ruta además comprueba los bytes contra el SHA."""
+    schema = seal.get("proof_schema", 1)
+    if schema not in (1, PROOF_SCHEMA):
+        return None
+    inp = _read_input(thesis, ticker, archive=schema == 1)
+    return _render(inp, archive=schema == 1) if inp is not None else None
+
+
+def _render(inp: LeanThesisInput, *, archive: bool) -> str:
+    lines = _archived_lines(inp) if archive else _scenario_lines(inp)
     for i, rule in enumerate(inp.invalidation_rules):
         # En Lean «!=» es Bool, no Prop: la desigualdad es negacion de la igualdad.
         if rule.operator == "!=":
@@ -273,9 +429,13 @@ def generate_lean_source(inp: LeanThesisInput) -> str:
             f"/-- Invalidacion {i}: {_lean_comment(rule.metric)} {rule.operator} umbral"
             + (f" — {_lean_comment(rule.description)}" if rule.description else "") + ". -/",
             f"def regla{i} (observado : Int) : Prop := {prop}",
-            f"theorem invalidacion_{i} (observado : Int) (h : regla{i} observado) :",
-            f"    {prop} := h",
         ]
+        # V2 conserva la definición, sin fingir que hay una observación.
+        if archive:
+            lines += [
+                f"theorem invalidacion_{i} (observado : Int) (h : regla{i} observado) :",
+                f"    {prop} := h",
+            ]
     lines += ["", f"end {_namespace(inp.ticker, inp.version)}", ""]
     return "\n".join(lines)
 
@@ -306,8 +466,9 @@ def generate_rival_source(inp: LeanThesisInput, expert: str,
 
 def lean_binary() -> str | None:
     env = os.environ.get("THESIS_LEAN_BIN")
-    if env and Path(env).exists():
-        return env
+    if env:
+        configured = Path(env).absolute()
+        return str(configured) if configured.is_file() and os.access(configured, os.X_OK) else None
     found = shutil.which("lean")
     if found:
         return found
@@ -322,13 +483,15 @@ def verify_lean_source(source: str, timeout: int = LEAN_TIMEOUT_SECONDS) -> Lean
     if binary is None:
         return LeanVerification(False, digest, "Lean no instalado en este entorno (sin sello).")
     start = time.monotonic()
-    version = None
     try:
-        version = subprocess.run(
+        probe = subprocess.run(
             [binary, "--version"], capture_output=True, text=True, timeout=10, check=False,
-        ).stdout.strip().splitlines()[0]
+        )
+        version = probe.stdout.strip().splitlines()[0] if probe.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired, IndexError):
-        version = None
+        version = ""
+    if not version.startswith("Lean (version 4."):
+        return LeanVerification(False, digest, "No se pudo identificar el compilador Lean 4.")
     with tempfile.TemporaryDirectory(prefix="gerarai-lean-") as tmp:
         path = Path(tmp) / "Tesis.lean"
         path.write_text(source, encoding="utf-8")
@@ -354,7 +517,14 @@ def seal_payload(inp: LeanThesisInput, verification: LeanVerification) -> dict[s
     """Sello solo si compilo; si no, None y el motivo queda interno."""
     if not verification.compiled:
         return None
+    if inp.evidence_identity and inp.evidence_identity != evidence_identity(inp):
+        raise ValueError("la identidad no corresponde a esta tesis")
+    if verification.sha256 != hashlib.sha256(generate_lean_source(inp).encode()).hexdigest():
+        raise ValueError("la prueba compilada no corresponde a esta tesis")
     return {
+        "proof_schema": PROOF_SCHEMA,
+        "proof_url": f"/api/thesis/{quote(inp.ticker, safe='')}/lean?sha256={verification.sha256}",
+        "probability_tolerance": "1e-15" if inp.float_roundoff else "0",
         "label_es": SEAL_LABEL_ES,
         "label_en": SEAL_LABEL_EN,
         "sha256": verification.sha256,
@@ -376,7 +546,7 @@ def publication_gate_decision(
         return True, None
     reason = verification.error if verification else "sin verificacion Lean"
     return False, (
-        "La tesis no supera la verificacion Lean (aritmetica/logica) y la "
+        "La tesis no supera la verificacion Lean de escenarios y la "
         f"puerta de publicacion esta activa: {reason}"
     )
 

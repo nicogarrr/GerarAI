@@ -288,7 +288,9 @@ def thesis_epub(ticker: str, db: Session = Depends(get_db)) -> Response:
 
 
 @router.get("/{ticker}/lean")
-def thesis_lean_file(ticker: str, db: Session = Depends(get_db)) -> Response:
+def thesis_lean_file(
+    ticker: str, db: Session = Depends(get_db), sha256: str | None = None,
+) -> Response:
     """Descarga el fichero Lean 4 sellado de la última tesis del ticker.
 
     Solo existe si la versión lleva sello persistido
@@ -318,7 +320,7 @@ def thesis_lean_file(ticker: str, db: Session = Depends(get_db)) -> Response:
         if company
         else None
     )
-    seal = lean_seal_of(thesis) if thesis is not None else None
+    seal = lean_seal_of(thesis, for_download=True) if thesis is not None else None
     if company is None or thesis is None or seal is None:
         raise HTTPException(
             status_code=404,
@@ -329,13 +331,16 @@ def thesis_lean_file(ticker: str, db: Session = Depends(get_db)) -> Response:
             status_code=404,
             detail="No hay sello Lean 4 para la última tesis de este ticker",
         )
-    source = seal_source(seal)
+    # Una ficha abierta antes de una nueva publicación no debe descargar
+    # otra prueba. Sin el parámetro sigue disponible la ruta histórica.
+    if sha256 is not None and sha256.lower() != seal_sha256(seal):
+        raise HTTPException(status_code=409, detail="El sello solicitado no es el de la última tesis")
+    source = seal_source(seal) if seal.get("proof_schema", 1) == 1 else None
     if source is None:
         try:
             from app.services import thesis_lean
 
-            inp = thesis_lean.from_thesis_version(thesis, company.ticker)
-            source = thesis_lean.generate_lean_source(inp) if inp is not None else None
+            source = thesis_lean.regenerate_sealed_source(thesis, company.ticker, seal)
         except Exception as exc:
             raise HTTPException(
                 status_code=409,

@@ -7,13 +7,14 @@ clave ``lean_seal`` de ``valuation_basis`` (JSON, sin migración). Este
 módulo es el único lector de esa clave para memo, PDF y el endpoint de
 descarga, para que las tres superficies digan lo mismo.
 
-Honestidad del sello: Lean verifica la aritmética y la lógica de la tesis
-(escenarios que suman, esperado que cuadra, invalidación derivada), NO que
-los supuestos sean verdaderos. El texto visible lo dice así, nunca
-«tesis probada verdadera».
+Se verifica la aritmética de los escenarios, no el cumplimiento de
+condiciones ni la validez de los datos o supuestos.
 """
 
 from __future__ import annotations
+
+import hashlib
+import re
 
 LEAN_SEAL_KEY = "lean_seal"
 
@@ -25,7 +26,7 @@ _COMPILED_AT_KEYS = ("compiled_at", "sealed_at", "verified_at", "created_at")
 _SOURCE_KEYS = ("source", "lean_source")
 
 
-def lean_seal_of(thesis: object) -> dict | None:
+def lean_seal_of(thesis: object, *, for_download: bool = False) -> dict | None:
     """Sello persistido de la versión, o None si no hay sello válido.
 
     Un sello sin hash no es un sello comprobable: se trata como ausente
@@ -40,6 +41,33 @@ def lean_seal_of(thesis: object) -> dict | None:
         return None
     if not seal_sha256(seal):
         return None
+    version = seal.get("version")
+    # Los sellos históricos pueden llevar la versión de Lean como texto.
+    if isinstance(version, (int, float)) and (
+        type(version) is not int or version < 1 or version != getattr(thesis, "version", None)
+    ):
+        return None
+    if seal.get("proof_schema", 1) not in (1, 2):
+        return None
+    if seal.get("proof_schema") == 2:
+        if type(version) is not int or not _first_str(seal, ("ticker",)):
+            return None
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", _first_str(seal, ("evidence_identity",)) or ""):
+            return None
+        # Descargar comprueba los bytes con el ticker resuelto en la ruta y
+        # devuelve 409 si difieren. Ficha, memo y PDF no muestran en ese
+        # caso un sello obsoleto. No se recompila al leer.
+        if not for_download:
+            from app.services.thesis_lean import from_thesis_version, generate_lean_source
+
+            try:
+                inp = from_thesis_version(thesis, seal["ticker"])
+                if inp is None or inp.evidence_identity != seal["evidence_identity"]:
+                    return None
+                if hashlib.sha256(generate_lean_source(inp).encode()).hexdigest() != seal_sha256(seal):
+                    return None
+            except (ArithmeticError, AttributeError, TypeError, ValueError):
+                return None
     return seal
 
 
@@ -52,7 +80,8 @@ def _first_str(seal: dict, keys: tuple[str, ...]) -> str | None:
 
 
 def seal_sha256(seal: dict) -> str | None:
-    return _first_str(seal, _SHA_KEYS)
+    digest = _first_str(seal, _SHA_KEYS)
+    return digest.lower() if digest and re.fullmatch(r"[a-fA-F0-9]{64}", digest) else None
 
 
 def seal_lean_version(seal: dict) -> str | None:
@@ -77,15 +106,18 @@ def lean_seal_lines(seal: dict, *, en: bool = False) -> list[str]:
     Solo datos persistidos en el sello: hash, versión de Lean y fecha de
     compilación si constan. Sin inventar ninguno.
     """
-    sha = seal_sha256(seal) or ""
+    sha = seal_sha256(seal)
+    if not sha:
+        return []
+    legacy = seal.get("proof_schema", 1) == 1
     version = seal_lean_version(seal)
     compiled_at = seal_compiled_at(seal)
     if en:
         lines = [
-            "Lean 4 seal: the arithmetic and logic of this thesis "
-            "(scenarios, expected value, invalidation) were formalised in "
-            "Lean 4 and the file compiled. It does not prove the "
-            "assumptions are true.",
+            "Lean 4 seal: scenario order, weights and weighted value "
+            + ("using figures rounded to cents and weights rounded to permille. " if legacy else
+               "(half-cent tolerance; floating-point weight tolerance up to 1e-15). ")
+            + "It does not verify market data, assumptions or whether an invalidation was triggered.",
             f"SHA-256 of the .lean file: {sha}",
         ]
         if version:
@@ -94,10 +126,11 @@ def lean_seal_lines(seal: dict, *, en: bool = False) -> list[str]:
             lines.append(f"Compiled at: {compiled_at}")
         return lines
     lines = [
-        "Sello Lean 4: la aritmética y la lógica de esta tesis "
-        "(escenarios, valor esperado e invalidación) se formalizaron en "
-        "Lean 4 y el fichero compiló. No prueba que los supuestos sean "
-        "verdaderos.",
+        "Sello Lean 4: orden, pesos y valor ponderado de los escenarios "
+        + ("con importes redondeados al céntimo y pesos al por mil. " if legacy else
+           "(tolerancia de medio céntimo; hasta 1e-15 en la suma de pesos de coma flotante). ")
+        + "No prueba que los supuestos sean verdaderos, que las cotizaciones sean correctas "
+        "ni que se haya activado una invalidación.",
         f"SHA-256 del fichero .lean: {sha}",
     ]
     if version:
