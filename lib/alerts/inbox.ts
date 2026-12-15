@@ -10,6 +10,9 @@ export type AlertInboxMeta = {
     limit: number;
     priorityOnly: boolean;
     openCount: OpenAlertsCount;
+    /** Fecha de la proyección del motor; stale = copia fechada en refresco. */
+    asOf: string | null;
+    stale: boolean;
 };
 
 export type AlertInbox = {
@@ -23,13 +26,16 @@ export function inboxSize(page: AlertInboxMeta): number {
 
 export function parseInboxPage(value: unknown, length: number): AlertInboxMeta | null {
     if (!value || typeof value !== 'object') return null;
-    const { total, offset, limit, priority_only: priorityOnly, open_count } = value as Record<string, unknown>;
+    const { total, offset, limit, priority_only: priorityOnly, open_count, as_of: asOf, stale } = value as Record<string, unknown>;
     const openCount = parseOpenAlertsCount(open_count);
     if (!openCount || typeof priorityOnly !== 'boolean'
         || typeof total !== 'number' || !Number.isSafeInteger(total) || total < openCount.open
         || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0
         || typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return null;
-    const page = { total, offset, limit, priorityOnly, openCount };
+    // Motor anterior sin fechar: asOf null y stale false, sin inventar fecha.
+    if ((asOf !== undefined && asOf !== null && (typeof asOf !== 'string' || Number.isNaN(Date.parse(asOf))))
+        || (stale !== undefined && typeof stale !== 'boolean')) return null;
+    const page = { total, offset, limit, priorityOnly, openCount, asOf: typeof asOf === 'string' ? asOf : null, stale: stale === true };
     const size = inboxSize(page);
     if (offset > Math.max(0, size - 1) || length !== Math.min(limit, size - offset)) return null;
     return page;
