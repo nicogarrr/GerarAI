@@ -28,10 +28,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import redact_secrets
+from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact
 from app.services.connectors.official_fx import OFFICIAL_FEEDS
-from app.core.local_date import local_today
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, TAX_CURRENCY, PortfolioFXService
 from app.valuation.currency import normalize_currency, reporting_currencies
 
