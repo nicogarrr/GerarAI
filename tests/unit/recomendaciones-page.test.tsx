@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   locale: 'es' as 'es' | 'en',
   portfolioTickers: [] as string[],
   watchlistTickers: [] as string[],
+  items: {} as Record<string, unknown>,
+  unavailable: false,
 }));
 
 vi.mock('@/lib/i18n/server', async () => {
@@ -29,11 +31,12 @@ vi.mock('@/lib/actions/ticker-context.actions', () => ({
     availability: { portfolio: true, watchlist: true },
   }),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/recommendations.actions', () => ({
   getRecommendations: async (tickers: string[]) => ({
-    items: {},
-    missing: tickers,
-    unavailable: false,
+    items: h.items,
+    missing: tickers.filter((ticker) => !(ticker in h.items)),
+    unavailable: h.unavailable,
   }),
   getRecommendationsHistory: async () => ({ history: null, unavailable: true }),
 }));
@@ -52,13 +55,15 @@ beforeEach(() => {
   h.locale = 'es';
   h.portfolioTickers = [];
   h.watchlistTickers = [];
+  h.items = {};
+  h.unavailable = false;
 });
 
 describe('aviso de universo truncado al tope de 60', () => {
   it('con 61 empresas avisa «Se muestran 60 de 61» sin mezclarlo con fuentes caídas', async () => {
     h.portfolioTickers = Array.from({ length: 61 }, (_, i) => `T${String(i).padStart(2, '0')}`);
     render(await RecomendacionesPage());
-    const notice = screen.getByTestId('recommendations-truncated');
+    const notice = await screen.findByTestId('recommendations-truncated');
     expect(squash(notice.textContent ?? '')).toContain('Se muestran 60 de 61 empresas');
     expect(screen.queryByText(/La lista puede estar incompleta/)).toBeNull();
   });
@@ -66,6 +71,7 @@ describe('aviso de universo truncado al tope de 60', () => {
   it('con 60 o menos no aparece', async () => {
     h.portfolioTickers = ['AAA', 'BBB'];
     render(await RecomendacionesPage());
+    await screen.findByTestId('recommendations-universe-counts');
     expect(screen.queryByTestId('recommendations-truncated')).toBeNull();
   });
 
@@ -73,14 +79,14 @@ describe('aviso de universo truncado al tope de 60', () => {
     h.locale = 'en';
     h.portfolioTickers = Array.from({ length: 61 }, (_, i) => `T${String(i).padStart(2, '0')}`);
     render(await RecomendacionesPage());
-    expect(squash(screen.getByTestId('recommendations-truncated').textContent ?? '')).toContain('Showing 60 of 61 companies');
+    expect(squash((await screen.findByTestId('recommendations-truncated')).textContent ?? '')).toContain('Showing 60 of 61 companies');
   });
 });
 
 describe('estado vacío (A14)', () => {
   it('sin cartera ni watchlist enlaza a «Cartera» (no «Resumen») y a Watchlist', async () => {
     render(await RecomendacionesPage());
-    expect(screen.getByRole('link', { name: 'Cartera' })).toHaveAttribute('href', '/portfolio');
+    expect(await screen.findByRole('link', { name: 'Cartera' })).toHaveAttribute('href', '/portfolio');
     expect(screen.queryByRole('link', { name: 'Resumen' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Watchlist' })).toHaveAttribute('href', '/watchlist');
     const info = screen.getByRole('button', { name: /Más información: Recomendaciones/ });
@@ -88,5 +94,44 @@ describe('estado vacío (A14)', () => {
     fireEvent.click(info);
     expect(info).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'ProPicks' })).toHaveAttribute('href', '/propicks');
+  });
+});
+
+describe('cero explicado (auditoría 4f)', () => {
+  const rec = (ticker: string, fair: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 70, score_max: 100,
+    confidence: 0.8, score_components: { valoracion: 0 },
+    confidence_blocks_present: [], confidence_blocks_total: 10,
+    confidence_cap: null, confidence_cap_reason: null, upside_pct: null,
+    fair_value: { value: 266, currency: 'EUR', source: 'motor', rule: 'motor_orientativo',
+      stale: false, publishable: false, as_of: null, thesis_version: null, reason: null,
+      plausible: true, ...fair },
+    price: 100, what: 'x', why: [], risks: [], invalidators: [], sources: [],
+    missing_data: [], disabled_sources: [], disclaimer: 'Not financial advice.', language: 'es',
+    ...extra,
+  });
+
+  it('0 para estudiar pinta el embudo por filtro', async () => {
+    h.portfolioTickers = ['ORIE', 'STAL', 'LOWU'];
+    h.items = {
+      ORIE: rec('ORIE', {}),
+      STAL: rec('STAL', { publishable: true, stale: true }),
+      LOWU: rec('LOWU', { publishable: true }, { upside_pct: 0.1, score: 90, confidence: 0.9 }),
+    };
+    render(await RecomendacionesPage());
+    const funnel = await screen.findByTestId('recommendations-funnel-zero');
+    expect(squash(funnel.textContent ?? '')).toContain(
+      '3 evaluadas → 2 con valor publicable → 1 vigente → 1 plausible → 0 con potencial',
+    );
+  });
+
+  it('sin respuesta del motor: conteos del universo y reintento, no un cero mudo', async () => {
+    h.portfolioTickers = ['AAA'];
+    h.watchlistTickers = ['BBB', 'CCC'];
+    h.unavailable = true;
+    render(await RecomendacionesPage());
+    const box = await screen.findByTestId('recommendations-unavailable');
+    expect(squash(box.textContent ?? '')).toContain('1 en cartera · 2 en watchlist · 3 únicas · 3 consultadas · 0 con recomendación');
+    expect(screen.getByRole('button', { name: /Reintentar/ })).toBeTruthy();
   });
 });
