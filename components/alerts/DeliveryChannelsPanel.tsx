@@ -312,7 +312,7 @@ export default function DeliveryChannelsPanel() {
                                 : ti('alerts.deliveryChannels.presetButton')}
                         </Button>
                         {telegramLoadError && !presetBusy ? (
-                            <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.presetNeedsChannels')}</p>
+                            <p className="text-sm text-gray-300">{ti('alerts.deliveryChannels.presetNeedsChannels')}</p>
                         ) : channelsData && !anyChannelReady && !presetBusy && !allServerOff ? (
                             <p role="status" className="text-sm text-gray-300" data-testid="channels-next-step">
                                 {ti('alerts.deliveryChannels.presetNextStep', { blockers: blockers.join(' · ') })}
