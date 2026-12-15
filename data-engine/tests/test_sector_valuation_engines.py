@@ -95,7 +95,7 @@ def test_bank_insurer_and_reit_use_dedicated_fact_driven_engines():
             assert result["trace"]["engine"] == expected_engine
             assert result["base_value"] > 0
             assert result["trace"]["fact_ids"]
-            assert result["trace"]["probability_method"] == "source_confidence_plus_company_quality"
+            assert result["trace"]["probability_method"] == "source_confidence_symmetric_tails"
     finally:
         if company_ids:
             db.execute(delete(FinancialFact).where(FinancialFact.company_id.in_(company_ids)))
