@@ -1237,7 +1237,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def apply_statement_timeout_default(self) -> Self:
-        """Techo SQL de 60 s por defecto en el proceso HTTP, no en workers.
+        """Techo SQL de 20 s en el proceso HTTP, no en workers.
 
         El backend HTTP es el unico servicio con WORKERS_ENABLED=false (el
         scheduler corre aparte); workers y scheduler lo dejan en true.
@@ -1247,8 +1247,17 @@ class Settings(BaseSettings):
         via de escape del operador) se respeta siempre, y los workers sin
         declarar siguen sin techo para sus backfills >60 s.
         """
-        if "db_statement_timeout_ms" not in self.model_fields_set and not self.workers_enabled:
-            self.db_statement_timeout_ms = 60_000
+        if not self.workers_enabled:
+            if "db_statement_timeout_ms" not in self.model_fields_set:
+                self.db_statement_timeout_ms = 20_000
+            elif self.db_statement_timeout_ms > 20_000:
+                # Un compose viejo que declare 60000 no reabre el techo:
+                # medido 2026-12-15, consultas/retenciones de ~100 s con
+                # el cliente web ya en timeout (8/15 s) apilaban reintentos
+                # sobre el pool. 20 s = presupuesto global del cliente
+                # (15 s) + margen; un 0 explicito sigue siendo la via de
+                # escape del operador.
+                self.db_statement_timeout_ms = 20_000
         return self
 
     @model_validator(mode="after")
@@ -1263,8 +1272,34 @@ class Settings(BaseSettings):
         declarar conservan 30 s (sus tareas pueden esperar conexion) y un
         valor explicito del operador se respeta siempre.
         """
-        if "db_pool_timeout" not in self.model_fields_set and not self.workers_enabled:
-            self.db_pool_timeout = 5.0
+        if not self.workers_enabled:
+            if "db_pool_timeout" not in self.model_fields_set:
+                self.db_pool_timeout = 5.0
+            elif self.db_pool_timeout > 5.0:
+                # El compose de produccion declara DB_POOL_TIMEOUT=30 en el
+                # backend (medido 2026-12-15 en el contenedor): respetar el
+                # explicito anulaba el fail-fast y cada peticion sin
+                # conexion retenia su hilo 30 s tras el timeout del
+                # cliente. En HTTP el techo es 5 s venga de donde venga;
+                # un valor menor explicito se respeta.
+                self.db_pool_timeout = 5.0
+        return self
+
+    @model_validator(mode="after")
+    def apply_idle_in_transaction_cap(self) -> Self:
+        """Idle-in-transaction HTTP acotado a 30 s (workers: 120 s).
+
+        Medido 2026-12-15: 6 transacciones idle-in-transaction con
+        antiguedad de hasta 96 s (calculo Python entre consultas de
+        /alerts/open-count, backend al 101 % de CPU y Postgres al
+        0,01 %): el techo de 120 s dejaba retener la conexion casi
+        hasta el doble del umbral de pool_pressure de readiness
+        (60 s). En HTTP ninguna transaccion legitima espera 30 s
+        entre consultas; si espera red/LLM debe soltar la conexion
+        antes. Un 0 explicito sigue siendo la via de escape.
+        """
+        if not self.workers_enabled and self.idle_in_transaction_session_timeout_ms > 30_000:
+            self.idle_in_transaction_session_timeout_ms = 30_000
         return self
 
     @model_validator(mode="after")
