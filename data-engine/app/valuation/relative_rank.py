@@ -34,8 +34,12 @@ from app.core.cache import PEER_RATIOS_PREFIX, PEER_RATIOS_TTL, cached, tenant_f
 from app.core.tenancy import tenant_filters
 
 MIN_PEERS = 30
-#: Cocientes valor/precio fuera de este rango son datos rotos (unidades, splits), no comparables.
+#: Cocientes valor/precio fuera de este rango son datos rotos (unidades,
+#: splits). El cociente extremo sí se sirve para etiquetarlo orientativo.
 RATIO_BOUNDS = (0.02, 50.0)
+#: Pero como comparable no entra: fuera de la banda de cordura 0,2x-5x un
+#: 8-12x o un 0,12x desplazaba los quintiles de las demás empresas.
+PEER_RATIO_BOUNDS = (0.2, 5.0)
 EVIDENCE_PATH = Path(__file__).resolve().parents[1] / "data" / "value_rank_evidence.json"
 
 
@@ -192,7 +196,7 @@ def engine_peer_ratios(db: Session) -> dict[int, float]:
             "base_value": base,
         }
         ratio = _ratio(listed_value(payload, fallback=payload), price)
-        if ratio is not None:
+        if ratio is not None and PEER_RATIO_BOUNDS[0] <= ratio <= PEER_RATIO_BOUNDS[1]:
             out[int(company_id)] = ratio
     return out
 
