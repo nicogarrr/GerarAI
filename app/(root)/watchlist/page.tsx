@@ -1,6 +1,7 @@
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
-import ValuationSummaryGrid, { type SummaryQuote } from '@/components/research/ValuationSummaryGrid';
+import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
+import { watchlistSummaryQuotes } from '@/lib/watchlist/summary-quotes';
 import { InfoTip } from '@/components/ui/info-tip';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
@@ -189,13 +190,13 @@ async function MonitorStockStream({ promise, render }: { promise: Promise<Monito
     return <>{render(await promise)}</>;
 }
 
-async function DatedValuationGrid({ stocks, promise, quotes }: { stocks: WatchlistEntryData[]; promise: Promise<DatedMap>; quotes?: SummaryQuote[] }) {
+async function DatedValuationGrid({ stocks, promise, render }: { stocks: WatchlistStock[]; promise: Promise<DatedMap>; render: (stocks: WatchlistStock[]) => ReactNode }) {
     const dated = await promise.catch((): DatedMap => ({}));
-    const datedBySymbol = new Map(stocks.map((s) => applyDated(s, dated)).map((s) => [s.symbol.trim().toUpperCase(), s]));
-    return <ValuationSummaryGrid quotes={(quotes ?? stocks.map((s) => ({ symbol: s.symbol, price: s.price, currency: s.currency }))).map((q) => {
-        const datedStock = datedBySymbol.get(q.symbol.trim().toUpperCase());
-        return datedStock && q.price === null ? { ...q, price: datedStock.price, currency: datedStock.currency } : q;
-    })} />;
+    // Las tarjetas se componen con las MISMAS filas datadas que la tabla
+    // (applyDated entero: precio y divisa). Antes solo se parcheaba el
+    // precio si era null y el override de valor justo ya venía calculado
+    // con el precio sin datar: margen de tarjeta y de fila podían diferir.
+    return <>{render(stocks.map((stock) => applyDated(stock, dated)))}</>;
 }
 
 // Página corta (móvil primero): 12 filas por página. Con 20 la lista se
@@ -775,26 +776,11 @@ export default async function WatchlistPage({
     };
 
     // Tarjetas de análisis con el MISMO valor justo del monitor que la
-    // fila y la cabecera (override), no otra lectura que pueda diferir.
-    const summaryQuotes = (stocks: WatchlistStock[], data: MonitorData) => stocks.map((stock) => {
-        const monitor = (data.items[stock.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike;
-        const reading = fairValueReading(monitor, stock.price, stock.currency);
-        return {
-            symbol: stock.symbol,
-            price: stock.price,
-            currency: stock.currency,
-            fairValue: monitor ? {
-                value: reading.value,
-                publishable: reading.kind === 'publishable',
-                stale: reading.stale,
-                currency: reading.currency,
-                label: reading.label ?? '',
-                asOf: reading.asOf,
-                reason: reading.reason,
-                source: reading.source,
-            } : undefined,
-        };
-    });
+    // fila y la cabecera (override siempre, también en N/D: sin él la
+    // tarjeta caía a otra lectura y contradecía la tabla). Lógica pura en
+    // lib/watchlist/summary-quotes.
+    const summaryQuotes = (stocks: WatchlistStock[], data: MonitorData) =>
+        watchlistSummaryQuotes(stocks, { items: data.items as Record<string, ValuationMonitorLike>, unavailable: data.unavailable }, t('watchlist.page.overview.unavailable'));
 
     // Los Suspense de abajo hacen streaming despues: esto cubre solo lo que bloquea el primer byte.
     const ssrLine = ssr.line('/watchlist', null);
@@ -1267,7 +1253,7 @@ export default async function WatchlistPage({
                         <Suspense fallback={<p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
                             <StocksStream promise={entriesStocksPromise} render={(stocks) => monitorEl((data) => (
                                 <Suspense fallback={<p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
-                                    <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} quotes={summaryQuotes(stocks, data)} />
+                                    <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} render={(datedStocks) => <ValuationSummaryGrid quotes={summaryQuotes(datedStocks, data)} />} />
                                 </Suspense>
                             ))} />
                         </Suspense>
