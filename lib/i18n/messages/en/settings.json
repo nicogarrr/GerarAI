@@ -400,5 +400,21 @@
     "brakeMinutes": "{provider}: paused by the provider rate limit, about {minutes} min",
     "uncheckedTitle": "Not checked yet ({count})",
     "uncheckedNote": "Some sources are only queried when you ask the Brain (for example, the Bank of England and the Bundesbank): until then they show as unchecked, not healthy."
+  },
+  "textSize": {
+    "title": "Text size",
+    "description": "Choose the text size for the whole app. It is saved to your account and adds to your browser zoom.",
+    "options": {
+      "pequena": "Small",
+      "normal": "Normal",
+      "grande": "Large",
+      "muy-grande": "Extra large"
+    },
+    "note": "Changes text and buttons across the app, without changing data or figures. You can change it any time.",
+    "applying": "Applying…",
+    "saved": "Text size saved to your account.",
+    "savedBrowserOnly": "Saved only in this browser: it could not be saved to your account.",
+    "failed": "The text size could not be saved. Check your connection and try again.",
+    "invalid": "Invalid text size."
   }
 }
