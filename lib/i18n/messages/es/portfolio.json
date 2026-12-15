@@ -1539,6 +1539,7 @@
     "biblioBuscar": "Buscar en la biblioteca",
     "biblioPlaceholder": "Ej.: carta, Numantia, MSFT…",
     "biblioSinResultados": "Sin coincidencias en los documentos cargados.",
+    "biblioMostrando": "Mostrando {mostrados} de {total} coincidencias en los documentos cargados.",
     "biblioDuplicados": "{n} grupos de documentos duplicados exactos entre los cargados.",
     "biblioSinDuplicados": "Sin duplicados exactos entre los documentos cargados.",
     "biblioAbrir": "Abrir la Biblioteca"
