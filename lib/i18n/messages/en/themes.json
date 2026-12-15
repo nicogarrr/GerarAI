@@ -5,7 +5,7 @@
     "title": "Themes",
     "feature": "Themes",
     "brainQuestion": "Analyse the {name} theme{metrics}: what is moving it, which companies in the basket stand out and what you would watch.",
-    "brainMetrics": " ({metrics}, simple average of {n} stocks)",
+    "brainMetrics": " ({metrics}, simple average of the stocks with data)",
     "badge": {
       "turnUp": "Turning up",
       "turnDown": "Turning down",
@@ -32,6 +32,7 @@
     "intraday": "Intraday as of {date}",
     "close": "Close of {date}",
     "noDate": "Data date not available",
+    "m1Window": "1M: {from} → {to}",
     "partial": " · partial data",
     "stale": " · recalculating: showing the latest calculated version",
     "methodSimpleAverage": "simple average",
@@ -40,6 +41,7 @@
       "basket": "Each theme is a curated basket; its return is the simple (equal-weight) average of the stocks with data.",
       "fixed": "Baskets are fixed, hand-curated lists (there is no reliable free source for membership), biased towards US stocks and with survivorship bias: it is today's basket, not the historical one. Some stocks appear in more than one basket (e.g. GOOGL in 3), so themes are not independent of each other.",
       "threshold": "A theme only publishes a metric if at least 70% of its stocks have data.",
+      "window": "1M compares the close of the stated session with the last close from one month earlier (dates in the footer); YTD, with the last close of the previous year. A stock with no close in that session or no close from one month earlier does not count towards the metric: sessions are not mixed.",
       "labels": "Hot: the top 3 in the chosen order. Turning: YTD and 1M with opposite signs and a meaningful 1M; a turn replaces Hot.",
       "contributes": "Contributes: weight × the stock's return, in percentage points."
     }
