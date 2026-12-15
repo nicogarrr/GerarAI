@@ -53,7 +53,8 @@
     "typeDividendEx": "Ex-dividendo",
     "typeDividendPayment": "Pago de dividendo",
     "typeFilingDeadline": "Plazo 10-Q/10-K",
-    "typeCorporateAction": "Acción corporativa"
+    "typeCorporateAction": "Acción corporativa",
+    "countScope": "· {held} en cartera · {watchlist} en watchlist"
   },
   "earnings": {
     "offlineFeature": "Calendario de resultados",
