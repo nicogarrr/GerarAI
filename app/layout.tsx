@@ -6,6 +6,7 @@ import InstallPromptBanner from "@/components/pwa/InstallPromptBanner";
 import ClientErrorListeners from "@/components/errors/ClientErrorListeners";
 import AnalyticsBeacon from "@/components/analytics/AnalyticsBeacon";
 import { EARLY_OPEN_CAPTURE_JS } from "@/lib/early-open";
+import { ACCESSIBILITY_EARLY_SCRIPT } from "@/lib/ui/accessibility-preferences";
 import { APPLE_SPLASH_IMAGES } from "@/lib/pwa/apple-splash";
 import { LocaleProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -107,6 +108,8 @@ export default async function RootLayout({
       <body className="font-sans antialiased" suppressHydrationWarning>
         {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- script estatico de captura pre-hidratacion: constante controlada de lib/early-open.ts, sin datos de usuario ni de terceros; el nonce CSP lo autoriza en cada peticion. Va en el layout RAIZ: este no se remonta en navegaciones cliente, asi que React nunca lo renderiza en cliente (el error "Encountered a script tag" y su omision silenciosa solo ocurren al montar un arbol nuevo); llega siempre en el HTML inicial, que es donde corre. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />
+        {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- script estatico de preferencias de lectura/tacto antes de pintar: constante controlada de lib/ui/accessibility-preferences.ts, sin datos de usuario ni de terceros (solo lee la clave propia de localStorage y valida cada valor contra la lista cerrada); el nonce CSP lo autoriza en cada peticion. Sin esto la pagina naceria con la letra normal y saltaria al hidratar. Va en el layout RAIZ por el mismo motivo que el script anterior. */}
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ACCESSIBILITY_EARLY_SCRIPT }} />
         <LocaleProvider locale={locale}>{children}</LocaleProvider>
         <LazyToaster />
         {/* Service worker (app shell + fallback offline). Solo en build de
