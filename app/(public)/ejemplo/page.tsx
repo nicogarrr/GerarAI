@@ -11,6 +11,8 @@ import {
     MSFT_DEMO_10Q_FILED,
     MSFT_DEMO_10Q_URL,
     MSFT_DEMO_COMPANY,
+    MSFT_DEMO_DERIVED,
+    MSFT_DEMO_DILUTED_SHARES,
     MSFT_DEMO_FIGURES,
     MSFT_DEMO_FILING_INDEX_URL,
     MSFT_DEMO_SHARES,
@@ -32,10 +34,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const OFFICIAL_CHIP = 'border-teal-800/70 bg-teal-950/40 text-teal-300';
 const NO_DATA_CHIP = 'border-gray-700 bg-surface-2/80 text-gray-400';
+const CALCULATED_CHIP = 'border-sky-800/70 bg-sky-950/40 text-sky-300';
 
 /** Clave del dato -> clave i18n completa (tipada: una etiqueta sin traducción falla en typecheck). */
 const FIGURE_LABEL_KEYS: Record<string, TranslationKey> = {
     revenue: 'landing.demoExample.figures.revenue',
+    grossProfit: 'landing.demoExample.figures.grossProfit',
     operatingIncome: 'landing.demoExample.figures.operatingIncome',
     netIncome: 'landing.demoExample.figures.netIncome',
     operatingCashFlow: 'landing.demoExample.figures.operatingCashFlow',
@@ -66,6 +70,15 @@ export default async function PublicExamplePage() {
             title: t('landing.demoExample.unavailable.thesis.title'),
             body: t('landing.demoExample.unavailable.thesis.body'),
         },
+    ];
+
+    const derived = MSFT_DEMO_DERIVED;
+    const figureByKey = (labelKey: string) => MSFT_DEMO_FIGURES.find((figure) => figure.labelKey === labelKey);
+    const margins = [
+        { key: 'gross', label: t('landing.demoExample.marginGross'), value: derived.margins.gross },
+        { key: 'operating', label: t('landing.demoExample.marginOperating'), value: derived.margins.operating },
+        { key: 'net', label: t('landing.demoExample.marginNet'), value: derived.margins.net },
+        { key: 'freeCashFlow', label: t('landing.demoExample.marginFreeCashFlow'), value: derived.margins.freeCashFlow },
     ];
 
     return (
@@ -167,6 +180,45 @@ export default async function PublicExamplePage() {
                                 </li>
                             );
                         })}
+                        <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-figure="dilutedShares">
+                            <div className="flex items-start justify-between gap-3">
+                                <p className="text-sm font-medium text-gray-400">
+                                    {t('landing.demoExample.dilutedSharesTitle')}
+                                </p>
+                                <span
+                                    className={cn(
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        OFFICIAL_CHIP,
+                                    )}
+                                >
+                                    {t('landing.demoExample.officialTag')}
+                                </span>
+                            </div>
+                            <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
+                                {t('landing.demoExample.dilutedSharesValue', {
+                                    value: f.formatNumber(MSFT_DEMO_DILUTED_SHARES.valueMillions, { useGrouping: 'always', maximumFractionDigits: 0 }, f.na),
+                                })}
+                            </p>
+                            <p className="mt-1 text-xs text-gray-400">
+                                {t('landing.demoExample.dilutedSharesNote', {
+                                    date: f.formatUserDate(MSFT_DEMO_DILUTED_SHARES.filed, { dateStyle: 'long' }, f.na),
+                                    start: f.formatUserDate(MSFT_DEMO_DILUTED_SHARES.periodStart, { dateStyle: 'medium' }, f.na),
+                                    end: f.formatUserDate(MSFT_DEMO_DILUTED_SHARES.periodEnd, { dateStyle: 'medium' }, f.na),
+                                })}
+                            </p>
+                            <p className="mt-1 break-all font-mono text-xs text-gray-400">
+                                {t('landing.demoExample.conceptLabel', { concept: MSFT_DEMO_DILUTED_SHARES.concept })}
+                            </p>
+                            <a
+                                className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
+                                href={MSFT_DEMO_DILUTED_SHARES.sourceUrl}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                {t('landing.demoExample.sourceLink')}
+                                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                            </a>
+                        </li>
                         <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-figure="shares">
                             <div className="flex items-start justify-between gap-3">
                                 <p className="text-sm font-medium text-gray-400">
@@ -182,13 +234,19 @@ export default async function PublicExamplePage() {
                                 </span>
                             </div>
                             <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
-                                {f.formatNumber(MSFT_DEMO_SHARES.value, { useGrouping: 'always', maximumFractionDigits: 0 }, f.na)}
+                                {t('landing.demoExample.sharesValue', {
+                                    value: f.formatNumber(MSFT_DEMO_SHARES.value, { useGrouping: 'always', maximumFractionDigits: 0 }, f.na),
+                                })}
                             </p>
                             <p className="mt-1 text-xs text-gray-400">
                                 {t('landing.demoExample.sharesNote', {
                                     date: f.formatUserDate(MSFT_DEMO_SHARES.filed, { dateStyle: 'long' }, f.na),
                                     asOf: f.formatUserDate(MSFT_DEMO_SHARES.asOf, { dateStyle: 'long' }, f.na),
+                                    millions: f.formatNumber(MSFT_DEMO_SHARES.value / 1_000_000, { maximumFractionDigits: 1 }, f.na),
                                 })}
+                            </p>
+                            <p className="mt-1 break-all font-mono text-xs text-gray-400">
+                                {t('landing.demoExample.conceptLabel', { concept: MSFT_DEMO_SHARES.concept })}
                             </p>
                             <a
                                 className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
@@ -201,6 +259,87 @@ export default async function PublicExamplePage() {
                             </a>
                         </li>
                     </ul>
+                </section>
+
+                <section aria-label={t('landing.demoExample.derivedTitle')} className="mt-10">
+                    <h2 className="text-xl font-semibold text-gray-100">
+                        {t('landing.demoExample.derivedTitle')}
+                    </h2>
+                    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
+                        {t('landing.demoExample.derivedIntro')}
+                    </p>
+                    <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-derived="freeCashFlow">
+                            <div className="flex items-start justify-between gap-3">
+                                <p className="text-sm font-medium text-gray-400">
+                                    {t('landing.demoExample.freeCashFlow')}
+                                </p>
+                                <span
+                                    className={cn(
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        CALCULATED_CHIP,
+                                    )}
+                                >
+                                    {t('landing.demoExample.calculatedTag')}
+                                </span>
+                            </div>
+                            <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
+                                {f.formatMoney(derived.freeCashFlow, company.currency, { maximumFractionDigits: 0 }, f.na)}
+                            </p>
+                            <p className="mt-1 text-xs leading-5 text-gray-400">
+                                {t('landing.demoExample.freeCashFlowFormula', {
+                                    operatingCashFlow: f.formatMoney(figureByKey('operatingCashFlow')?.value, company.currency, { maximumFractionDigits: 0 }, f.na),
+                                    capex: f.formatMoney(figureByKey('capex')?.value, company.currency, { maximumFractionDigits: 0 }, f.na),
+                                    start: f.formatUserDate(derived.periodStart, { dateStyle: 'medium' }, f.na),
+                                    end: f.formatUserDate(derived.periodEnd, { dateStyle: 'medium' }, f.na),
+                                })}
+                            </p>
+                        </li>
+                        <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-derived="freeCashFlowPerDilutedShare">
+                            <div className="flex items-start justify-between gap-3">
+                                <p className="text-sm font-medium text-gray-400">
+                                    {t('landing.demoExample.freeCashFlowPerDilutedShare')}
+                                </p>
+                                <span
+                                    className={cn(
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        CALCULATED_CHIP,
+                                    )}
+                                >
+                                    {t('landing.demoExample.calculatedTag')}
+                                </span>
+                            </div>
+                            <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
+                                {f.formatMoney(derived.freeCashFlowPerDilutedShare, company.currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, f.na)}
+                            </p>
+                            <p className="mt-1 text-xs leading-5 text-gray-400">
+                                {t('landing.demoExample.perDilutedShareNote')}
+                            </p>
+                        </li>
+                    </ul>
+                    <h3 className="mt-6 text-base font-semibold text-gray-100">
+                        {t('landing.demoExample.marginsTitle')}
+                    </h3>
+                    <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {margins.map((margin) => (
+                            <li
+                                className="rounded-xl border border-gray-800 bg-surface-1 p-4"
+                                data-demo-margin={margin.key}
+                                key={margin.key}
+                            >
+                                <p className="text-sm font-medium text-gray-400">{margin.label}</p>
+                                <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100">
+                                    {f.formatPercent(margin.value, { digits: 1 }, f.na)}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-3 text-xs leading-5 text-gray-400">
+                        {t('landing.demoExample.marginsNote')}
+                    </p>
+                    <p className="mt-2 text-xs leading-5 text-gray-400">
+                        {t('landing.demoExample.dcfNote')}
+                    </p>
                 </section>
 
                 <section aria-label={t('landing.demoExample.unavailableTitle')} className="mt-10">
