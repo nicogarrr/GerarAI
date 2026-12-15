@@ -7,6 +7,7 @@ import {
     excludeShownGuideNews,
     newsDedupeKeys,
     newsDisplayTitle,
+    sortNewsChronological,
     stripLeadingTicker,
     stripSourceSuffix,
     untokenizeHeadline,
@@ -189,5 +190,42 @@ describe('excludeShownGuideNews', () => {
         const guide = [{ id: 1, title: 'NVIDIA presenta resultados', source_url: 'https://example.com/nvda' }];
         expect(excludeShownGuideNews(guide, [])).toEqual(guide);
         expect(excludeShownGuideNews([], [{ title: 'X', url: 'https://example.com/x' }])).toEqual([]);
+    });
+});
+
+describe('orden cronológico y agrupación de reescrituras', () => {
+    it('ordena por fecha descendente, no por materialidad', () => {
+        const events = [
+            { title: 'hace 14 min', date: '2026-12-15T12:11:00Z' },
+            { title: 'hace 29 min', date: '2026-12-15T11:56:00Z' },
+            { title: 'hace 37 min', date: '2026-12-15T11:48:00Z' },
+            { title: 'hace 51 min', date: '2026-12-15T11:34:00Z' },
+            { title: 'hace 39 min', date: '2026-12-15T11:46:00Z' },
+        ];
+        expect(sortNewsChronological(events).map((e) => e.title)).toEqual([
+            'hace 14 min', 'hace 29 min', 'hace 37 min', 'hace 39 min', 'hace 51 min',
+        ]);
+    });
+
+    it('agrupa la misma historia BN reescrita y suma cobertura', () => {
+        const a = {
+            title: 'Brookfield Corporation raises quarterly dividend to shareholders',
+            ticker: 'BN', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-15T12:00:00Z', coverage_count: null, coverage: null,
+        };
+        const b = {
+            title: 'Brookfield raises quarterly dividend for shareholders',
+            ticker: 'BN.TO', source: 'MarketWatch', url: 'https://b.example/2',
+            date: '2026-12-15T11:30:00Z', coverage_count: null, coverage: null,
+        };
+        const c = {
+            title: 'Brookfield sells office tower in downtown Toronto',
+            ticker: 'BN', source: 'Reuters', url: 'https://a.example/3',
+            date: '2026-12-15T11:00:00Z', coverage_count: null, coverage: null,
+        };
+        const out = dedupeNewsEvents([a, b, c]);
+        expect(out).toHaveLength(2);
+        expect(out[0].coverage_count).toBe(2);
+        expect(out[0].coverage?.[0].source).toBe('MarketWatch');
     });
 });
