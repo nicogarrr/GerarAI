@@ -1,3 +1,5 @@
+import { legacySectionFallback } from '@/lib/research/research-views';
+
 /**
  * Un ticker con sufijo de mercado (SAN.MC, ASML.AS, AENA.MC) es la misma
  * empresa que su ticker base cuando el backend lo resuelve a ese base
@@ -20,4 +22,22 @@ export function canonicalRedirectTicker(requested: string, resolved: string | nu
     const dot = req.lastIndexOf('.');
     if (dot <= 0) return null;
     return req.slice(0, dot) === res ? res : null;
+}
+
+// Solo los parámetros de navegación que lee la ficha. Los valores repetidos
+// llegan como arrays en Next y no forman parte de su contrato de valores únicos.
+const COMPANY_QUERY_KEYS = [
+    'view', 'docPage', 'docTitle', 'chat', 'pagina', 'ia_status', 'ia_page',
+    'metrics', 'years', 'periodicity', 'sotp',
+] as const;
+
+export function canonicalResearchCompanyHref(ticker: string, query: Record<string, unknown>): string {
+    const search = new URLSearchParams();
+    for (const key of COMPANY_QUERY_KEYS) {
+        const value = query[key];
+        if (typeof value === 'string') search.set(key, value);
+    }
+    const section = legacySectionFallback(typeof query.section === 'string' ? query.section : null);
+    if (section) search.set('section', section);
+    return `/research/${encodeURIComponent(ticker)}${search.size ? `?${search}` : ''}`;
 }

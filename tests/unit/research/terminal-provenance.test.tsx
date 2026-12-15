@@ -120,7 +120,10 @@ describe('FinancialTerminalSection procedencia', () => {
     const rows = screen.getAllByRole('row');
     expect(rows[1].textContent).toContain('Ejercicio 2025');
     expect(screen.getByTestId('terminal-provenance').textContent).toContain('Último periodo: Ejercicio 2025');
-    expect(screen.getByTestId('terminal-history-preset-20')).toHaveAttribute('href', '?view=finanzas&years=20&periodicity=annual&metrics=revenue');
+    const form = screen.getByRole('form', { name: 'Configurar el terminal financiero' }) as HTMLFormElement;
+    expect(form).toHaveAttribute('action', '#terminal');
+    expect(new FormData(form).get('view')).toBe('valoracion');
+    expect(screen.getByTestId('terminal-history-preset-20')).toHaveAttribute('href', '?view=valoracion&years=20&periodicity=annual&metrics=revenue#terminal');
     expect(screen.getByTestId('terminal-history-preset-10')).toHaveAttribute('aria-current', 'true');
   });
 });

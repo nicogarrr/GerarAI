@@ -65,7 +65,7 @@ import { drainRejection } from '@/lib/research/drain-rejection';
 import { cache, Suspense, type ComponentProps, type CSSProperties } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
+import { canonicalRedirectTicker, canonicalResearchCompanyHref } from '@/lib/research/canonical-ticker';
 import { adrBasis, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
 import {
   ArrowLeft,
@@ -987,7 +987,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // (SAN): misma empresa, ficha canonica unica en vez de una ficha N/D.
   const canonical = canonicalRedirectTicker(ticker, snapshot?.company.ticker);
   if (canonical) {
-    redirect(`/research/${encodeURIComponent(canonical)}${query.view ? `?view=${encodeURIComponent(query.view)}` : ''}`);
+    redirect(canonicalResearchCompanyHref(canonical, query));
   }
   if (!snapshot) {
     // F286: snapshot null tiene procedencia EXACTA: el frontend solo devuelve
