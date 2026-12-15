@@ -17,7 +17,9 @@ export type ForumHubPost = components['schemas']['ForumHubPost'];
 export type ForumHub = components['schemas']['ForumHub'] & {
   followed_recent?: ForumHubPost[];
 };
-export type ForumPost = components['schemas']['ForumPost'];
+// followed llega con el seguimiento de autores del foro; un motor
+// anterior no lo trae y el botón nace en «Seguir» sin romper el feed.
+export type ForumPost = components['schemas']['ForumPost'] & { followed?: boolean };
 export type ForumPreview = components['schemas']['ForumPreview'];
 type Review = components['schemas']['ForumReview'];
 type Vote = components['schemas']['ForumVoteResult'];
@@ -140,6 +142,22 @@ export async function toggleHelpfulCompanyPost(ticker: string, id: number) {
   return run<Vote>(async () => {
     if (!validId(id)) throw new AppError('post', 'INPUT', 404);
     return researchRequest<Vote>(`${url(ticker)}/${id}/helpful`, { method: 'POST' });
+  });
+}
+
+/** Seguir/dejar de seguir al autor de un comentario del foro. Anclado al
+ * comentario: el alias puede reasignarse y no identifica el perfil. */
+export async function followForumAuthor(ticker: string, id: number) {
+  return run<{ followed: boolean; author?: string }>(async () => {
+    if (!validId(id)) throw new AppError('post', 'INPUT', 404);
+    return researchRequest(`${url(ticker)}/${id}/follow`, { method: 'POST', retryOnRateLimit: false });
+  });
+}
+
+export async function unfollowForumAuthor(ticker: string, id: number) {
+  return run<{ followed: boolean }>(async () => {
+    if (!validId(id)) throw new AppError('post', 'INPUT', 404);
+    return researchRequest(`${url(ticker)}/${id}/follow`, { method: 'DELETE' });
   });
 }
 
