@@ -107,7 +107,7 @@
     },
     "item9": {
       "question": "¿Cuánto cuesta? ¿Qué planes hay?",
-      "answer": "Hoy GerarAI es una beta gratuita por invitación y no se cobra nada. Los planes previstos (Gratis, Núcleo y Pro) están en la página de precios, preparados pero no activos: cuando el cobro se active se avisará con antelación."
+      "answer": "Hoy GerarAI está en beta gratuita, con acceso aprobado manualmente: no cobraremos durante la beta ni pedimos tarjeta. Cuando salga la app final tampoco será open source."
     }
   },
   "login": {
