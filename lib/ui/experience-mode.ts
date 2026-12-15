@@ -1,34 +1,78 @@
 /**
- * Modo de experiencia de la interfaz: «principiante» o «avanzado».
+ * Nivel de detalle de la interfaz: «Simple», «Intermedio» o «Experto».
  *
- * Compartido por el layout servidor (lee la cookie y pinta el modo en el
- * primer render, sin parpadeo) y por el selector de Ajustes (escribe la
- * cookie y pide re-render, como el idioma y la barra lateral).
+ * Valores guardados (cuenta y cookie): `principiante` (= Simple),
+ * `intermedio` y `avanzado` (= Experto). Se conservan los valores
+ * históricos para no perder la elección de quien ya la tenía guardada;
+ * al leer se aceptan también los alias visibles `simple` y `experto`.
  *
- * Qué cambia el modo — y qué no:
- * - Principiante: las explicaciones en lenguaje llano se ven sin tocar
- *   nada y el detalle técnico queda plegado tras un toque.
- * - Avanzado: el detalle técnico se ve de entrada y no se repiten las
- *   explicaciones básicas.
- * - Ningún módulo, dato ni cifra se oculta en ninguno de los dos modos:
- *   solo cambia cuánto contexto acompaña a cada dato.
+ * Persistencia: la elección se guarda en la cuenta (campo
+ * `experienceMode` del documento de usuario, como el horizonte) y se
+ * refleja en la cookie `gerarai_experience_mode` de este navegador. Al
+ * pintar manda la cuenta; la cookie es el respaldo de este navegador.
+ * Sin elección en ninguno de los dos sitios el modo es «avanzado»
+ * (Experto), el comportamiento histórico: nadie pierde detalle por no
+ * haber elegido, y a quien está en su alta «Primeros pasos» le ofrece
+ * elegir antes de seguir.
  *
- * Sin cookie el modo es «avanzado»: es el comportamiento que la app ha
- * tenido siempre, así que nadie pierde detalle por no haber elegido.
+ * Qué cambia el nivel — y qué no:
+ * - Simple: explicaciones en lenguaje llano junto a cada dato y el
+ *   detalle técnico plegado tras un toque grande.
+ * - Intermedio: sin explicaciones básicas repetidas; el detalle
+ *   técnico sigue a un toque, en la misma pantalla.
+ * - Experto: el detalle técnico se ve de entrada.
+ * - Ningún módulo, dato ni cifra se oculta ni cambia en ningún nivel:
+ *   las cifras son las mismas; solo cambia cuánto contexto las
+ *   acompaña y si el detalle viene abierto o plegado.
  */
 export const EXPERIENCE_MODE_COOKIE = 'gerarai_experience_mode';
 
-export type ExperienceMode = 'principiante' | 'avanzado';
+export type ExperienceMode = 'principiante' | 'intermedio' | 'avanzado';
 
-export const EXPERIENCE_MODES: readonly ExperienceMode[] = ['principiante', 'avanzado'];
+export const EXPERIENCE_MODES: readonly ExperienceMode[] = ['principiante', 'intermedio', 'avanzado'];
 
 export const DEFAULT_EXPERIENCE_MODE: ExperienceMode = 'avanzado';
 
 export function isExperienceMode(value: unknown): value is ExperienceMode {
-  return value === 'principiante' || value === 'avanzado';
+  return value === 'principiante' || value === 'intermedio' || value === 'avanzado';
 }
 
-/** Valor de cookie (o cualquier entrada) -> modo válido, fail-safe. */
+/**
+ * Elección guardada (cuenta o cookie) -> modo, o null si no hay elección
+ * válida. Null es información: significa «todavía no ha elegido» y es lo
+ * que hace que el onboarding ofrezca la elección en el primer uso.
+ * Acepta los alias visibles: `simple` = principiante, `experto` = avanzado.
+ */
+export function parseExperienceModeChoice(value: unknown): ExperienceMode | null {
+  if (value === 'simple') return 'principiante';
+  if (value === 'experto') return 'avanzado';
+  return isExperienceMode(value) ? value : null;
+}
+
+/** Valor guardado (o cualquier entrada) -> modo válido, fail-safe. */
 export function parseExperienceMode(value: string | null | undefined): ExperienceMode {
-  return isExperienceMode(value) ? value : DEFAULT_EXPERIENCE_MODE;
+  return parseExperienceModeChoice(value) ?? DEFAULT_EXPERIENCE_MODE;
+}
+
+/**
+ * Modo efectivo al pintar: manda la elección de la cuenta (sigue al
+ * usuario entre dispositivos); si la cuenta no tiene elección, la de la
+ * cookie de este navegador; si ninguna, el modo histórico.
+ */
+export function resolveExperienceMode(
+  account: unknown,
+  cookie: string | null | undefined,
+): ExperienceMode {
+  return parseExperienceModeChoice(account)
+    ?? parseExperienceModeChoice(cookie)
+    ?? DEFAULT_EXPERIENCE_MODE;
+}
+
+/** ¿Ya eligió nivel en la cuenta o en este navegador? */
+export function hasExperienceModeChoice(
+  account: unknown,
+  cookie: string | null | undefined,
+): boolean {
+  return parseExperienceModeChoice(account) !== null
+    || parseExperienceModeChoice(cookie) !== null;
 }
