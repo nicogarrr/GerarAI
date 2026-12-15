@@ -62,6 +62,7 @@ async function sessionProfile(fallback: {
             preferredIndustry: (user?.preferredIndustry as string | undefined) ?? null,
             tradingHorizon: (user?.tradingHorizon as string | undefined) ?? null,
             experienceMode: (user?.experienceMode as string | undefined) ?? null,
+            textSize: (user?.textSize as string | undefined) ?? null,
             benchmarkPreference: (user?.benchmarkPreference as string | undefined) ?? null,
             homeLayout: (user?.homeLayout as string | undefined) ?? null,
             savedStocks: (user?.savedStocks as string | undefined) ?? null,
