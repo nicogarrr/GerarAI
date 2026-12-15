@@ -245,11 +245,11 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   // Una sola búsqueda: el mismo ?q= busca por título/autor/ticker (arriba,
   // getKnowledgeLibrary) Y dentro del texto (motor universal, /search). Si el
   // motor de texto falla, la lista por título sigue pintando: nunca un crash
-  // de página por la segunda búsqueda. La lógica del motor no se toca (UX-9).
+  // de página por la segunda búsqueda. Los filtros valen para ambos bloques.
   let textSearch: Awaited<ReturnType<typeof searchResearchLibrary>> | null = null;
   if (searchQuery) {
     try {
-      textSearch = await searchResearchLibrary({ query: searchQuery });
+      textSearch = await searchResearchLibrary({ query: searchQuery, docType, docLang });
     } catch (error) {
       console.error('[knowledge] text search failed, title search still shown', error);
     }

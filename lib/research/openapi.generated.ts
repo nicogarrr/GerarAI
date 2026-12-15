@@ -21981,6 +21981,10 @@ export interface components {
             date_from?: string | null;
             /** Date To */
             date_to?: string | null;
+            /** Document Language */
+            document_language?: ("es" | "en") | null;
+            /** Document Types */
+            document_types?: string[];
             /** Entity Types */
             entity_types?: string[];
             /**

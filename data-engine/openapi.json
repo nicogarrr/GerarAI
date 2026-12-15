@@ -34026,6 +34026,30 @@
             ],
             "title": "Date To"
           },
+          "document_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "es",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Language"
+          },
+          "document_types": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Document Types",
+            "type": "array",
+            "uniqueItems": true
+          },
           "entity_types": {
             "items": {
               "type": "string"

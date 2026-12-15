@@ -362,6 +362,7 @@ class RAGIndex:
         ("ticker", "keyword"),
         ("entity_type", "keyword"),
         ("public_shared", "bool"),
+        ("knowledge_document_id", "integer"),
     )
 
     def _ensure_payload_indexes(self, client: QdrantClient, collection: str) -> None:
@@ -929,6 +930,7 @@ class RAGIndex:
         entity_type: str | None = None,
         *,
         include_public: bool = False,
+        knowledge_document_ids: list[int] | None = None,
     ):
         """Filtro de busqueda: privado por defecto, tenant OR publico si se pide.
 
@@ -936,7 +938,7 @@ class RAGIndex:
         ``public_shared=True`` (OR); sin el flag el tenant sigue en ``must`` y
         ningun punto de otro tenant puede colarse.
         """
-        from qdrant_client.models import FieldCondition, Filter, MatchValue
+        from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
         conditions: list[Any] = []
         should: list[Any] = []
         if ticker:
@@ -965,6 +967,10 @@ class RAGIndex:
             conditions.append(
                 FieldCondition(key="entity_type", match=MatchValue(value=entity_type))
             )
+        if knowledge_document_ids is not None:
+            conditions.append(FieldCondition(
+                key="knowledge_document_id", match=MatchAny(any=knowledge_document_ids),
+            ))
         return Filter(must=conditions, should=should or None) if (conditions or should) else None
 
     def _reranker_model(self) -> str:
@@ -1040,6 +1046,7 @@ class RAGIndex:
         entity_type: str | None = None,
         include_public: bool = False,
         raise_on_error: bool = False,
+        knowledge_document_ids: list[int] | None = None,
     ) -> list[dict]:
         """Busqueda semantica densa (default, contrato intacto) o hibrida RRF.
 
@@ -1061,7 +1068,7 @@ class RAGIndex:
         frontera unificada o el contexto de tesis): una caida de Qdrant no
         debe ser indistinguible de "sin evidencia".
         """
-        if tenant_id is None and not include_public:
+        if knowledge_document_ids == [] or (tenant_id is None and not include_public):
             return []
         try:
             from app.services.hybrid_retrieval import embedding_query_scope
@@ -1071,7 +1078,8 @@ class RAGIndex:
             client = self.client()
             self._ensure_collection(client)
             query_filter = self._query_filter(
-                ticker, tenant_id, entity_type, include_public=include_public
+                ticker, tenant_id, entity_type, include_public=include_public,
+                knowledge_document_ids=knowledge_document_ids,
             )
             reranker = self._reranker_model()
             take = (

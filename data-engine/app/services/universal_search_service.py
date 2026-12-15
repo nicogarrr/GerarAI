@@ -103,6 +103,8 @@ class UniversalSearchService:
         ticker: str | None = None,
         entity_types: set[str] | None = None,
         source_types: set[str] | None = None,
+        document_types: set[str] | None = None,
+        document_language: str | None = None,
         collection_id: int | None = None,
         statuses: set[str] | None = None,
         date_from: date | None = None,
@@ -123,12 +125,21 @@ class UniversalSearchService:
             if company is None:
                 return self._not_found(query, include_vector)
 
+        # Cuando hay filtros de Biblioteca, solo una fila con documento
+        # de Biblioteca (fragmento o principio) puede satisfacerlos.
+        knowledge_document_filters = []
+        if document_types:
+            knowledge_document_filters.append(KnowledgeDocument.document_type.in_(document_types))
+        if document_language:
+            knowledge_document_filters.append(func.lower(KnowledgeDocument.language) == document_language)
+
         candidates = self._candidates(
             db,
             query,
             company=company,
             entity_types=entity_types,
             collection_id=collection_id,
+            knowledge_document_filters=knowledge_document_filters,
         )
         candidates = [
             item
@@ -162,13 +173,27 @@ class UniversalSearchService:
                 # "available" con cero filas: indistinguible de "sin
                 # evidencia". Con raise_on_error=True la caída llega aquí
                 # y se marca unavailable:<tipo> con modo lexical_only.
-                vector_rows = RAGIndex().search(
-                    query,
-                    ticker=company.ticker if company else None,
-                    limit=max(limit * 3, 30),
-                    tenant_id=tenant_id,
-                    raise_on_error=True,
-                )
+                vector_filters: dict[str, Any] = {}
+                if knowledge_document_filters:
+                    # Los puntos existentes ya traen knowledge_document_id.
+                    # Usar la selección canónica SQL permite filtrar denso y
+                    # sparse antes del top-K sin reindexar por idioma.
+                    allowed = select(KnowledgeDocument.id).where(
+                        KnowledgeDocument.tenant_id == tenant_id, *knowledge_document_filters,
+                    )
+                    if collection_id is not None:
+                        allowed = allowed.where(KnowledgeDocument.collection_id == collection_id)
+                    matched_ids = list(db.scalars(allowed))
+                    vector_filters = {"entity_type": "knowledge_chunk", "knowledge_document_ids": matched_ids}
+                if not knowledge_document_filters or vector_filters["knowledge_document_ids"]:
+                    vector_rows = RAGIndex().search(
+                        query,
+                        ticker=company.ticker if company else None,
+                        limit=max(limit * 3, 30),
+                        tenant_id=tenant_id,
+                        raise_on_error=True,
+                        **vector_filters,
+                    )
             except Exception as exc:  # pragma: no cover - external boundary
                 vector_status = f"unavailable:{type(exc).__name__}"
                 vector_rows = []
@@ -183,6 +208,7 @@ class UniversalSearchService:
             company=company,
             entity_types=entity_types,
             collection_id=collection_id,
+            knowledge_document_filters=knowledge_document_filters,
         ):
             if item.key in known_keys:
                 continue
@@ -262,6 +288,8 @@ class UniversalSearchService:
                 "ticker": company.ticker if company else None,
                 "entity_types": sorted(entity_types) if entity_types else [],
                 "source_types": sorted(source_types) if source_types else [],
+                "document_types": sorted(document_types) if document_types else [],
+                "document_language": document_language,
                 "collection_id": collection_id,
                 "statuses": sorted(statuses) if statuses else [],
                 "date_from": date_from,
@@ -345,10 +373,11 @@ class UniversalSearchService:
         company: Company | None,
         entity_types: set[str] | None,
         collection_id: int | None,
+        knowledge_document_filters: list[Any],
     ) -> list[SearchCandidate]:
         result: list[SearchCandidate] = []
         company_id = company.id if company else None
-        if collection_id is None:
+        if collection_id is None and not knowledge_document_filters:
             result.extend(self._company_corpus(db, query, company_id, entity_types))
         result.extend(
             self._knowledge_corpus(
@@ -357,6 +386,7 @@ class UniversalSearchService:
                 company_id,
                 entity_types,
                 collection_id=collection_id,
+                knowledge_document_filters=knowledge_document_filters,
             )
         )
         return result
@@ -369,6 +399,7 @@ class UniversalSearchService:
         company: Company | None,
         entity_types: set[str] | None,
         collection_id: int | None,
+        knowledge_document_filters: list[Any] | None = None,
     ) -> list[SearchCandidate]:
         """Load canonical SQL records for Qdrant hits not returned by FTS."""
         ids_by_type: dict[str, set[int]] = {
@@ -387,7 +418,7 @@ class UniversalSearchService:
 
         hydrated: list[SearchCandidate] = []
         document_ids = ids_by_type["document_chunk"]
-        if document_ids and collection_id is None:
+        if document_ids and collection_id is None and not knowledge_document_filters:
             statement = (
                 select(DocumentChunk, Document, Company)
                 .join(Document, DocumentChunk.document_id == Document.id)
@@ -429,7 +460,7 @@ class UniversalSearchService:
                     KnowledgeCollection,
                     KnowledgeDocument.collection_id == KnowledgeCollection.id,
                 )
-                .where(KnowledgeChunk.id.in_(knowledge_ids))
+                .where(KnowledgeChunk.id.in_(knowledge_ids), *(knowledge_document_filters or []))
             )
             if collection_id is not None:
                 statement = statement.where(KnowledgeDocument.collection_id == collection_id)
@@ -686,6 +717,7 @@ class UniversalSearchService:
         entity_types: set[str] | None,
         *,
         collection_id: int | None,
+        knowledge_document_filters: list[Any],
     ) -> Iterable[SearchCandidate]:
         result: list[SearchCandidate] = []
         if self._allowed("knowledge_chunk", entity_types):
@@ -700,6 +732,7 @@ class UniversalSearchService:
                     KnowledgeDocument.collection_id == KnowledgeCollection.id,
                 )
             )
+            statement = statement.where(*knowledge_document_filters)
             if collection_id is not None:
                 statement = statement.where(KnowledgeDocument.collection_id == collection_id)
             statement = self._fts(statement, KnowledgeChunk.content, query, db).limit(300)
@@ -724,8 +757,12 @@ class UniversalSearchService:
                         },
                     )
                 )
-        result.extend(self._principle_candidates(db, query, company_id, entity_types, collection_id))
-        result.extend(self._case_candidates(db, query, company_id, entity_types, collection_id))
+        result.extend(self._principle_candidates(
+            db, query, company_id, entity_types, collection_id,
+            knowledge_document_filters=knowledge_document_filters,
+        ))
+        if not knowledge_document_filters:
+            result.extend(self._case_candidates(db, query, company_id, entity_types, collection_id))
         return result
 
     def _principle_candidates(
@@ -735,6 +772,8 @@ class UniversalSearchService:
         company_id: int | None,
         entity_types: set[str] | None,
         collection_id: int | None,
+        *,
+        knowledge_document_filters: list[Any] | None = None,
     ) -> list[SearchCandidate]:
         if not self._allowed("investment_principle", entity_types):
             return []
@@ -749,6 +788,8 @@ class UniversalSearchService:
                 InvestmentPrinciple.collection_id == KnowledgeCollection.id,
             )
         )
+        if knowledge_document_filters:
+            statement = statement.where(*knowledge_document_filters)
         if collection_id is not None:
             statement = statement.where(InvestmentPrinciple.collection_id == collection_id)
         if company_id is not None:
