@@ -103,7 +103,9 @@ def test_pagination_20_per_page_and_counts(client):
     assert page1["counts_by_level"] == {"4": 3, "3": 7, "1": 15}
     # Cobertura honesta: la inválida cuenta aparte; NOSNAP no está evaluada.
     assert page1["coverage"] == {"universe": 27, "evaluated": 26, "ok": 25, "invalid": 1,
-                                        "stale": 0, "implausible": 0}
+                                        "stale": 0, "implausible": 0,
+                                        "latest_scan_date": "2026-10-30",
+                                        "latest_price_date": "2026-10-29"}
     assert page1["excluded"] == {"quality": None, "implausible": 0}
     row = page1["items"][0]
     assert row["formula_version"] == FORMULA_VERSION
@@ -185,11 +187,13 @@ def test_stale_scan_is_not_an_opportunity(client, db_session):
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
     assert res["total"] == 25
     assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1,
-                               "stale": 1, "implausible": 0}
+                               "stale": 1, "implausible": 0,
+                               "latest_scan_date": "2026-10-30",
+                               "latest_price_date": "2026-10-29"}
 
 
 def test_snapshot_at_three_days_is_still_fresh(client, db_session):
-    # Frontera de la regla (>3 días): a los 3 días exactos sigue vigente.
+    # Frontera de la regla (>3 sesiones laborables): sigue vigente.
     payload = _payload(2)
     payload["price_date"] = payload["current"]["signal_date"] = "2026-10-28"
     save_snapshot(db_session, 99, payload, now=datetime(2026, 10, 28, 22, 0, tzinfo=UTC))
@@ -200,13 +204,16 @@ def test_snapshot_at_three_days_is_still_fresh(client, db_session):
 
 
 def test_recent_scan_does_not_refresh_a_six_day_old_close(client, db_session):
-    # Consulta del 31, corrida del 28 y cierre del 25: cada salto satisface
-    # la ventana de tres días, pero el cierre ya tiene seis días.
+    # Consulta del 31, corrida del 28 y cierre del 25: el cierre tiene
+    # 5 sesiones laborables, fuera de la ventana de tres.
     payload = _payload(4)
     payload["price_date"] = payload["current"]["signal_date"] = "2026-10-25"
     save_snapshot(db_session, 99, payload, now=NOW - timedelta(days=2))
     res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
-    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1, "stale": 1, "implausible": 0}
+    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1,
+                               "stale": 1, "implausible": 0,
+                               "latest_scan_date": "2026-10-30",
+                               "latest_price_date": "2026-10-29"}
     assert res["total"] == res["counts_by_level"]["4"] == 3
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
 
