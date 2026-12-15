@@ -978,15 +978,27 @@ def _projection_meta(entry, *, stale: bool) -> dict:
 
 
 def _store_projection(key, fingerprint, computed_at_ts, representatives, compute_s, generation):
+    """Guarda la copia solo si la generacion sigue vigente (atomico).
+
+    La comprobacion y la escritura van bajo el mismo guard: antes el
+    refresco de fondo comprobaba la generacion, soltaba el guard y luego
+    guardaba, y una accion del usuario en esa ventana (ack/resolve/snooze)
+    quedaba resucitada por la copia vieja. Devuelve si guardo.
+
+    La poda por tamano solo limpia copias y backoffs: limpiar locks o
+    inflight con hilos dentro creaba dos locks para la misma clave
+    (doble triaje) o permitia un segundo refresco concurrente.
+    """
     with _projection_guard:
+        if _projection_generations.get(key, 0) != generation:
+            return False
         if len(_projection_cache) > 32 and key not in _projection_cache:
             _projection_cache.clear()
-            _projection_locks.clear()
-            _projection_inflight.clear()
             _projection_retry_after.clear()
         _projection_cache[key] = (
             fingerprint, computed_at_ts, representatives, compute_s, generation,
         )
+        return True
 
 
 def _projection_session():
@@ -1013,16 +1025,14 @@ def _refresh_projection_background(key, tenant_id, cache_scope, generation) -> N
             compute_started = time.monotonic()
             representatives, _, _ = _compute_alert_projection(session, statement, now)
             compute_s = time.monotonic() - compute_started
-        with _projection_guard:
-            current_generation = _projection_generations.get(key, 0)
-        if current_generation != generation:
-            # Hubo una acción del usuario durante el refresco: su copia
-            # quirúrgica manda y la siguiente lectura relanza el refresco.
-            # Guardar esto podría resucitar la alerta ya reconocida.
-            return
-        _store_projection(
+        # Hubo una accion del usuario durante el refresco: su copia
+        # quirurgica manda y la siguiente lectura relanza el refresco.
+        # _store_projection comprueba la generacion y guarda bajo el
+        # mismo guard; guardar esto podria resucitar la ya reconocida.
+        if not _store_projection(
             key, fingerprint, now.timestamp(), representatives, compute_s, generation,
-        )
+        ):
+            return
         logger.info(
             "alerts projection refreshed in %.2fs (%d representatives)",
             time.monotonic() - started, len(representatives),
