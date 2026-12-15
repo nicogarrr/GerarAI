@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { run } = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock('@/lib/actions/screener-backtest.actions', () => ({ runScreenerBacktest: run }));
 
+import { LocaleProvider } from '@/lib/i18n/client';
 import ScreenerBacktestPanel from '@/components/screener/ScreenerBacktestPanel';
 import type { ScreenerBacktestResult } from '@/lib/actions/screener-backtest.actions';
 
@@ -14,7 +15,7 @@ const initial = {
 };
 const runButton = () => screen.getByRole('button', { name: 'Ejecutar backtest' });
 const threshold = () => screen.getByRole('textbox', { name: /Umbral/ });
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => { vi.resetAllMocks(); });
 
 describe('resultados del backtest ligados a sus parámetros', () => {
     it('editar una condición retira las cifras del cálculo anterior', async () => {
@@ -44,5 +45,48 @@ describe('resultados del backtest ligados a sus parámetros', () => {
         fireEvent.click(runButton());
         expect(await screen.findByRole('table')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+});
+
+
+describe('números decimales del backtest', () => {
+    it.each([
+        ['es', '0,10', '12,5', 'Ejecutar backtest', /Umbral/, /Coste por lado/],
+        ['en', '0.10', '12.5', 'Run backtest', /Threshold/, /Cost per side/],
+    ] as const)('envía lo escrito en %s sin cambiar el umbral ni convertir el coste en cero', async (locale, thresholdText, costText, runLabel, thresholdLabel, costLabel) => {
+        run.mockResolvedValueOnce(initial);
+        render(<LocaleProvider locale={locale}><ScreenerBacktestPanel /></LocaleProvider>);
+        fireEvent.change(screen.getByRole('textbox', { name: thresholdLabel }), { target: { value: thresholdText } });
+        fireEvent.change(screen.getByRole('textbox', { name: costLabel }), { target: { value: costText } });
+        fireEvent.click(screen.getByRole('button', { name: runLabel }));
+        expect(await screen.findByRole('table')).toBeInTheDocument();
+        const [request] = run.mock.calls[0];
+        expect(request.threshold).toBe(0.1);
+        expect(request.commissionBps + request.slippageBps).toBeCloseTo(12.5);
+    });
+
+    it.each([
+        ['', '15', 'Umbral'], ['0,10', '', 'Coste por lado'], ['0,10', '-1', 'Coste por lado'],
+        ['0,10', '1.234', 'Coste por lado'],
+    ])('no ejecuta entradas vacías o ambiguas: umbral %s, coste %s', (thresholdText, costText, invalid) => {
+        run.mockResolvedValueOnce(initial);
+        render(<ScreenerBacktestPanel />);
+        fireEvent.change(threshold(), { target: { value: thresholdText } });
+        fireEvent.change(screen.getByRole('textbox', { name: /Coste por lado/ }), { target: { value: costText } });
+        fireEvent.click(runButton());
+        const field = screen.getByRole('textbox', { name: new RegExp(invalid) });
+        expect(run).not.toHaveBeenCalled();
+        expect(field).toHaveFocus();
+        expect(field).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
+    });
+
+    it('respeta un cero expresamente introducido', async () => {
+        run.mockResolvedValueOnce(initial);
+        render(<ScreenerBacktestPanel />);
+        fireEvent.change(threshold(), { target: { value: '0' } });
+        fireEvent.change(screen.getByRole('textbox', { name: /Coste por lado/ }), { target: { value: '0' } });
+        fireEvent.click(runButton());
+        expect(await screen.findByRole('table')).toBeInTheDocument();
+        expect(run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ threshold: 0, commissionBps: 0, slippageBps: 0 }));
     });
 });

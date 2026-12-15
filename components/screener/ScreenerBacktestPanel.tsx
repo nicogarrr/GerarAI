@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useId, useRef, useState } from 'react';
+import { useFormat, useLocale, useT } from '@/lib/i18n/client';
+import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
 import {
     runScreenerBacktest,
     type ScreenerBacktestMetrics,
@@ -15,6 +16,13 @@ const METRICS = [
     { key: 'net_debt_to_ebitda', direction: 'asc' as const, operator: '<=' as const, threshold: 2 },
     { key: 'dividend_yield_ttm', direction: 'desc' as const, operator: '>=' as const, threshold: 0.02 },
 ];
+
+/** Decimal sin separadores de miles: 1.234 podría ser 1,234 o 1234. */
+function parseBacktestDecimal(input: string, locale: string): number | null {
+    const value = input.trim();
+    if (!/^-?(?:\d+|\d*[.,]\d+)$/.test(value) || /^-?[1-9]\d*[.,]\d{3}$/.test(value)) return null;
+    return parseLocalizedNumber(value, locale);
+}
 
 function Sparkline({ result }: { result: ScreenerBacktestResult }) {
     const points = result.curva;
@@ -45,14 +53,19 @@ function Sparkline({ result }: { result: ScreenerBacktestResult }) {
 export default function ScreenerBacktestPanel() {
     const t = useT();
     const locale = useLocale();
+    const { formatNumberForInput } = useFormat();
+    const validationId = useId();
+    const thresholdInput = useRef<HTMLInputElement>(null);
+    const costInput = useRef<HTMLInputElement>(null);
     const [metricKey, setMetricKey] = useState('roic');
-    const [threshold, setThreshold] = useState('0.10');
+    const [threshold, setThreshold] = useState(() => formatNumberForInput(METRICS[0].threshold));
     const [topN, setTopN] = useState('10');
     const [rebalance, setRebalance] = useState<'monthly' | 'quarterly'>('quarterly');
     const [costBps, setCostBps] = useState('15');
     const [years, setYears] = useState('10');
     const [pending, setPending] = useState(false);
     const [error, setError] = useState(false);
+    const [invalidInput, setInvalidInput] = useState<'threshold' | 'cost' | null>(null);
     const [result, setResult] = useState<ScreenerBacktestResult | null>(null);
 
     const metric = METRICS.find((m) => m.key === metricKey) ?? METRICS[0];
@@ -69,16 +82,28 @@ export default function ScreenerBacktestPanel() {
         v === null || v === undefined ? '—' : v.toFixed(2);
 
     async function run() {
-        setPending(true);
         setError(false);
         setResult(null);
+        setInvalidInput(null);
+        const thresholdValue = parseBacktestDecimal(threshold, locale);
+        const cost = parseBacktestDecimal(costBps, locale);
+        if (thresholdValue === null) {
+            setInvalidInput('threshold');
+            thresholdInput.current?.focus();
+            return;
+        }
+        if (cost === null || cost < 0) {
+            setInvalidInput('cost');
+            costInput.current?.focus();
+            return;
+        }
+        setPending(true);
         try {
-            const cost = Math.max(0, Number(costBps) || 0);
             setResult(
                 await runScreenerBacktest({
                     metric: metric.key,
                     operator: metric.operator,
-                    threshold: Number(threshold),
+                    threshold: thresholdValue,
                     rankingDirection: metric.direction,
                     topN: Math.min(50, Math.max(1, Number(topN) || 10)),
                     rebalance,
@@ -105,13 +130,19 @@ export default function ScreenerBacktestPanel() {
         'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-2 px-3 text-sm text-gray-100';
     const labelClass = 'block text-sm text-gray-400';
 
+    const validationNotice = (
+        <p id={validationId} role="alert" className="mt-1 text-sm text-red-400">
+            {t('errors.backend.validationError')}
+        </p>
+    );
+
     return (
         <section className="space-y-5">
             <p className="max-w-3xl text-sm text-gray-400">{t('screener.backtest.intro')}</p>
             <fieldset
                 className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"
                 disabled={pending}
-                onChange={() => { setResult(null); setError(false); }}
+                onChange={() => { setResult(null); setError(false); setInvalidInput(null); }}
             >
                 <label className={labelClass}>
                     {t('screener.backtest.metric')}
@@ -121,7 +152,7 @@ export default function ScreenerBacktestPanel() {
                         onChange={(e) => {
                             const next = METRICS.find((m) => m.key === e.target.value) ?? METRICS[0];
                             setMetricKey(next.key);
-                            setThreshold(String(next.threshold));
+                            setThreshold(formatNumberForInput(next.threshold));
                         }}
                     >
                         {METRICS.map((m) => (
@@ -131,10 +162,13 @@ export default function ScreenerBacktestPanel() {
                         ))}
                     </select>
                 </label>
-                <label className={labelClass}>
-                    {t('screener.backtest.threshold')}
-                    <input className={inputClass} inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
-                </label>
+                <div>
+                    <label className={labelClass}>
+                        {t('screener.backtest.threshold')}
+                        <input ref={thresholdInput} className={inputClass} inputMode="decimal" aria-invalid={invalidInput === 'threshold' || undefined} aria-describedby={invalidInput === 'threshold' ? validationId : undefined} value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+                    </label>
+                    {invalidInput === 'threshold' ? validationNotice : null}
+                </div>
                 <label className={labelClass}>
                     {t('screener.backtest.topN')}
                     <input className={inputClass} inputMode="numeric" value={topN} onChange={(e) => setTopN(e.target.value)} />
@@ -146,10 +180,13 @@ export default function ScreenerBacktestPanel() {
                         <option value="monthly">{t('screener.backtest.monthly')}</option>
                     </select>
                 </label>
-                <label className={labelClass}>
-                    {t('screener.backtest.costBps')}
-                    <input className={inputClass} inputMode="decimal" value={costBps} onChange={(e) => setCostBps(e.target.value)} />
-                </label>
+                <div>
+                    <label className={labelClass}>
+                        {t('screener.backtest.costBps')}
+                        <input ref={costInput} className={inputClass} inputMode="decimal" aria-invalid={invalidInput === 'cost' || undefined} aria-describedby={invalidInput === 'cost' ? validationId : undefined} value={costBps} onChange={(e) => setCostBps(e.target.value)} />
+                    </label>
+                    {invalidInput === 'cost' ? validationNotice : null}
+                </div>
                 <label className={labelClass}>
                     {t('screener.backtest.years')}
                     <input className={inputClass} inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} />
