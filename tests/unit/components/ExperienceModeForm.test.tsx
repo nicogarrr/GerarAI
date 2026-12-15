@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
+import { ExperienceModeProvider, HeaderExperienceLevel } from '@/components/ui/experience-mode';
 import { updateExperienceMode } from '@/lib/actions/experience-mode.actions';
 
 const refresh = vi.fn();
@@ -138,4 +139,16 @@ it('avisa cuando ni la cuenta ni la cookie guardan y permite reintentar', async 
     fireEvent.click(button);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(refresh).toHaveBeenCalled();
+});
+
+it('la cabecera se sincroniza al guardar el nivel, sin esperar al refresh', async () => {
+    render(
+        <ExperienceModeProvider mode="avanzado">
+            <HeaderExperienceLevel />
+            <ExperienceModeForm initial="avanzado" />
+        </ExperienceModeProvider>,
+    );
+    expect(screen.getByTestId('header-experience-level')).toHaveTextContent('Experto');
+    fireEvent.click(screen.getByRole('button', { name: /Intermedio/ }));
+    await waitFor(() => expect(screen.getByTestId('header-experience-level')).toHaveTextContent('Intermedio'));
 });
