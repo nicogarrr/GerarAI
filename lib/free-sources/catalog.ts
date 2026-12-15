@@ -146,10 +146,29 @@ export function parseFiscalDebt(payload: unknown): FreeIndicator | null {
     return { id: 'treasury-debt', labelKey: 'markets.horizon.treasuryDebt', value, unit: 'usd', date: r.record_date, source: 'US Treasury Fiscal Data' };
 }
 
-/** Frankfurter ruta BCE: { date, base, quote, rate } o { rates: { USD } }. */
-export function parseFrankfurterEurUsd(payload: unknown): FreeIndicator | null {
+/**
+ * Frankfurter ruta BCE: { date, base, quote, rate } o { rates: { USD } }.
+ *
+ * El par y la fecha se validan, no se asumen: si la fuente cambiara el
+ * sentido (USD/EUR ≈ 0,93) o sirviera una foto vieja, la cifra se
+ * pintaba como «EUR/USD referencia BCE» de hoy y no cuadraba con la
+ * conversión de cartera (auditoría 2026-12-15: 1,0754 frente a ≈1,176).
+ * Ventana de frescura de 7 días, la misma que acepta el backend para
+ * convertir (MAX_FX_AGE_DAYS: fines de semana y festivos TARGET); fuera
+ * de ella o con fecha futura no hay cifra, nunca un tipo caducado
+ * disfrazado de actual. `today` (día de Madrid) lo pasa el adaptador;
+ * sin él se usa el día UTC del proceso.
+ */
+export const ECB_EURUSD_MAX_AGE_DAYS = 7;
+
+export function parseFrankfurterEurUsd(payload: unknown, today?: string): FreeIndicator | null {
     const p = payload as Record<string, unknown> | null;
-    if (!p || typeof p.date !== 'string') return null;
+    if (!p || !fiscalDate(p.date)) return null;
+    if (p.base !== undefined && p.base !== 'EUR') return null;
+    if (p.quote !== undefined && p.quote !== 'USD') return null;
+    const reference = fiscalDate(today) ? today : new Date().toISOString().slice(0, 10);
+    const ageDays = (Date.parse(`${reference}T00:00:00Z`) - Date.parse(`${p.date}T00:00:00Z`)) / 86_400_000;
+    if (ageDays < 0 || ageDays > ECB_EURUSD_MAX_AGE_DAYS) return null;
     const direct = Number(p.rate);
     const nested = Number((p.rates as Record<string, unknown> | undefined)?.USD);
     const value = Number.isFinite(direct) && direct > 0 ? direct : nested;
