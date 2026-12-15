@@ -1,0 +1,27 @@
+{
+  "bin": {
+    "gerarai": "bin/gerarai.mjs"
+  },
+  "description": "CLI oficial de GerarAI (gerarai.es): cartera, watchlist, valoración, tesis, foso, noticias, screener y alertas desde la terminal.",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "gerarai",
+    "inversión",
+    "research",
+    "cli"
+  ],
+  "license": "AGPL-3.0-only",
+  "name": "@gerarai/cli",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
