@@ -30,9 +30,9 @@ from collections import deque
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import SessionLocal
-from app.core.rate_limit import public_client_ip
+from app.core.rate_limit import RateLimitBackendUnavailable, public_client_ip, record_mcp_hit
 from app.services import mcp_readonly as service
 from app.services.mcp_solo_lectura import despachar
 
@@ -47,12 +47,7 @@ _rate_hits: dict[str, deque[float]] = {}
 
 
 def _enforce_rate_limit(key: str, limit: int) -> None:
-    """Ventana deslizante por proceso.
-
-    shortcut: contador local por worker, no global en Redis; con varios
-    workers el limite efectivo es limite x workers. Revisar si el MCP pasa
-    a ser superficie publica con cuota contractual.
-    """
+    """Ventana local acotada para desarrollo y pruebas sin Redis."""
     now = time.monotonic()
     with _rate_lock:
         # Techo duro del mapa ANTES de insertar: con IPs/claves rotando,
@@ -78,6 +73,24 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
         hits.append(now)
 
 
+async def _check_budget(settings: Settings, key: str, limit: int) -> None:
+    if not settings.is_production:
+        _enforce_rate_limit(key, limit)
+        return
+    try:
+        count, retry_after = await record_mcp_hit(key, redis_url=settings.redis_url, limit=limit)
+    except RateLimitBackendUnavailable:
+        raise HTTPException(
+            503, "Servicio de límites temporalmente no disponible",
+            headers={"Retry-After": "60"},
+        ) from None
+    if count > limit:
+        raise HTTPException(
+            429, "Límite de peticiones alcanzado",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 @router.post("/api/mcp", include_in_schema=False)
 async def mcp_endpoint(request: Request) -> Response:
     settings = get_settings()
@@ -89,7 +102,8 @@ async def mcp_endpoint(request: Request) -> Response:
         raise HTTPException(403, "Origen no autorizado")
     # Presupuesto por IP antes de autenticar: los intentos con clave mala
     # también cuentan (antes solo contaban las claves válidas).
-    _enforce_rate_limit(f"ip:{public_client_ip(request, settings)}", 300)
+    client_ip = public_client_ip(request, settings)
+    await _check_budget(settings, f"ip:{client_ip}", 300)
 
     authorization = request.headers.get("authorization", "")
     presented = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
@@ -117,7 +131,6 @@ async def mcp_endpoint(request: Request) -> Response:
             status_code=400,
         )
 
-    client_ip = public_client_ip(request, settings)
     operator_token = (getattr(settings, "mcp_solo_lectura_token", "") or "").strip()
     with SessionLocal() as db:
         if presented.startswith("gerar_live_"):
@@ -132,8 +145,8 @@ async def mcp_endpoint(request: Request) -> Response:
                     401, "Clave API no válida, revocada o caducada. "
                          "Crea una nueva en Ajustes.") from None
             scopes = set(key.scopes or [])
-            _enforce_rate_limit(
-                f"{client_ip}:key:{key.id}",
+            await _check_budget(
+                settings, f"{client_ip}:key:{key.id}",
                 int(key.rate_limit_per_minute or 60))
             registro = service.build_registry(
                 db,
@@ -146,7 +159,7 @@ async def mcp_endpoint(request: Request) -> Response:
             # Mantenimiento del operador: solo maestro, sin tenant fijo.
             fingerprint = hashlib.sha256(operator_token.encode()).hexdigest()[:16]
             limit = getattr(settings, "mcp_solo_lectura_rate_limit_per_minute", 60)
-            _enforce_rate_limit(f"{client_ip}:{fingerprint}", int(limit))
+            await _check_budget(settings, f"{client_ip}:{fingerprint}", int(limit))
             registro = service.build_registry(
                 db, portfolio_tenant_id=None, account_tenant_id=None)
         else:

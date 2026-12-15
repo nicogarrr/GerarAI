@@ -28,6 +28,7 @@ TOKEN = "token-mcp-de-prueba-con-32-caracteres-minimo"
 
 def client(db, monkeypatch, **overrides):
     settings = SimpleNamespace(
+        is_production=False,
         mcp_solo_lectura_enabled=True,
         mcp_solo_lectura_token=TOKEN,
         mcp_solo_lectura_cartera_enabled=False,
@@ -154,15 +155,73 @@ def test_escritura_y_metodos_desconocidos_rechazados_sin_tocar_bd(db, monkeypatc
 
 
 
-def _user_key(db, scopes, *, tenant_id=1):
+def _user_key(db, scopes, *, tenant_id=1, rate_limit_per_minute=None):
     from app.services import public_api
 
     db.info.pop("tenant_id", None)
     _key, plain = public_api.create_key(
         db, tenant_id=tenant_id, user_id="owner", name="MCP test",
-        scopes=scopes)
+        scopes=scopes, rate_limit_per_minute=rate_limit_per_minute)
     db.info["tenant_id"] = 1
     return plain
+
+
+@pytest.mark.parametrize("user_key", [False, True])
+def test_mcp_production_shared_window_and_retry(db, monkeypatch, user_key):
+    """Otra instancia comparte el minuto y el 429 no aplaza la recuperación."""
+    from contextlib import asynccontextmanager
+
+    import fakeredis
+
+    from app.core import rate_limit, redis_client
+
+    server = fakeredis.FakeServer()
+
+    @asynccontextmanager
+    async def shared_store(_url):
+        async with fakeredis.FakeAsyncRedis(server=server) as store:
+            yield store
+
+    monkeypatch.setattr(redis_client, "short_async_redis", shared_store)
+    now = 1000.0
+    monkeypatch.setattr(rate_limit, "_now", lambda: now)
+    seed(db)
+    token = _user_key(db, ["research:read"], rate_limit_per_minute=1) if user_key else TOKEN
+    config = dict(
+        is_production=True,
+        redis_url="redis://mcp.invalid",
+        mcp_solo_lectura_rate_limit_per_minute=60 if user_key else 1,
+    )
+    with client(db, monkeypatch, **config) as first:
+        assert call(first, "ping", token=token).status_code == 200
+    now += 20
+    with client(db, monkeypatch, **config) as second:
+        limited = call(second, "ping", token=token)
+        assert limited.status_code == 429
+        assert limited.headers["Retry-After"] == "40"
+        now += 40
+        assert call(second, "ping", token=token).status_code == 200
+
+    # Solo se ven dos claves opacas: IP e IP + identificador de la credencial.
+    with fakeredis.FakeRedis(server=server) as store:
+        keys = store.keys()
+        assert len(keys) == 2
+        assert all(len(key.removeprefix(b"cavaai:rate:")) == 64 for key in keys)
+        assert sorted(store.zcard(key) for key in keys) == [1, 2]
+
+
+def test_mcp_production_counter_unavailable(db, monkeypatch):
+    from app.core import redis_client
+
+    def unavailable(_url):
+        raise ConnectionError("contador de prueba no disponible")
+
+    monkeypatch.setattr(redis_client, "short_async_redis", unavailable)
+    with client(db, monkeypatch, is_production=True, redis_url="redis://mcp.invalid") as c:
+        response = call(c, "ping")
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "60"
+    assert "contador de prueba" not in response.text
 
 
 def test_cartera_solo_con_scope_portfolio_y_sin_fuga_entre_tenants(db, monkeypatch):
@@ -354,6 +413,7 @@ def _raw_request(client_host, xff, body=b'{"jsonrpc":"2.0","id":1,"method":"ping
 
 def _settings_namespace(db, monkeypatch, **overrides):
     settings = SimpleNamespace(
+        is_production=False,
         mcp_solo_lectura_enabled=True,
         mcp_solo_lectura_token=TOKEN,
         mcp_solo_lectura_cartera_enabled=False,
