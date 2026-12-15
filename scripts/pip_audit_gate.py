@@ -226,7 +226,9 @@ def run_audit(
         if clock() >= deadline:
             print("pip-audit: total deadline exhausted", file=sys.stderr)
             return 1
-        report = inspect_report(result.stdout, ignored_pins=_ignored_pins)
+        # First compare the exit code to the unmodified report. Applying
+        # waivers here would hide a 0-with-advisories before checking expiry.
+        report = inspect_report(result.stdout)
         if report == "clean" and result.returncode == 0:
             if _base_only:
                 expected = Path(_requirements).read_text().splitlines()
@@ -247,7 +249,12 @@ def run_audit(
         # solo 0 o 1 son evidencia; un 2 con JSON "clean" sigue en rojo.
         # La caducidad solo vive en esta rama (_ignored_pins): la auditoria
         # estricta de data-engine nunca caduca.
-        if _ignored_pins and report == "clean" and result.returncode in (0, 1):
+        if (
+            _ignored_pins
+            and result.returncode == 1
+            and report == "vulnerable"
+            and inspect_report(result.stdout, ignored_pins=_ignored_pins) == "clean"
+        ):
             today = _today()
             if today > QA_AGENTS_IGNORED_PINS_REVIEW:
                 entries = ", ".join(
