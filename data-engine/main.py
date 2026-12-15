@@ -1045,13 +1045,15 @@ def _scheduler_heartbeat_status(last_runs: dict, *, now=None) -> str:
     """Traduce latidos a check: sin latido, ilegible, futuro o viejo degrada."""
     from datetime import UTC, datetime
 
+    from app.services.scheduler_heartbeat import HEARTBEAT_FUTURE_TOLERANCE
+
     current = now or datetime.now(UTC)
     for job_id, max_age in _SCHEDULER_HEARTBEAT_MAX_AGE_SECONDS.items():
         seen = last_runs.get(job_id)
         if seen is None:
             return f"error:heartbeat_missing_{job_id}"
-        age = (current - seen).total_seconds()
-        if age < -300 or age > max_age:
+        age = current - seen
+        if age < -HEARTBEAT_FUTURE_TOLERANCE or age.total_seconds() > max_age:
             return f"error:heartbeat_stale_{job_id}"
     return "ok"
 
