@@ -41,6 +41,7 @@
     "ask": "Preguntar a las cartas",
     "empty": "Todavía no hay cartas en la biblioteca.",
     "count": "{count} cartas",
+    "countTotal": "{count} cartas en total",
     "read": "Leer",
     "originalPdf": "PDF original",
     "noPdf": "Sin PDF original",
