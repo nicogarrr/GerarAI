@@ -39,7 +39,7 @@ def _quote(price=102.0):
 
 
 def test_flag_apagado_no_cambia_respuesta(monkeypatch):
-    monkeypatch.delenv("BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED", raising=False)
+    monkeypatch.setenv("BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED", "false")
     db, company = _db()
     assert official_close_contrast(db, company, _quote(), False) is None
 
