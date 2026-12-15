@@ -48,7 +48,11 @@
     "inconsistentCashRows": "Filas de caja inconsistentes",
     "zeroCostBuys": "Compras a coste 0",
     "ambiguousCash": "Tickers con caja ambigua",
-    "manualReview": "Revisión manual"
+    "manualReview": "Revisión manual",
+    "duplicateMovements": "Movimientos duplicados",
+    "pendingSplit": "Split pendiente de aplicar en",
+    "mixedCurrency": "Ventas con divisa mixta",
+    "unclassifiedRows": "Filas sin clasificar"
   },
   "values": {
     "noneM": "Ninguno",
@@ -92,7 +96,10 @@
   },
   "report": {
     "title": "Informe fiscal {year}",
-    "description": "Resumen orientativo del ejercicio"
+    "description": "Resumen orientativo del ejercicio",
+    "stateSaved": "guardado",
+    "stateStale": "desactualizado: regenéralo para recalcularlo",
+    "stateOnTheFly": "calculado al vuelo, aún no guardado"
   },
   "holdings": {
     "title": "Posiciones fiscales",
@@ -220,6 +227,8 @@
     "checkManualReview": "Revisión manual pendiente",
     "checkManualReviewIssues": "Requiere revisión ({count} puntos)",
     "checkManualReviewNoCount": "Requiere revisión (ver detalle del ejercicio)",
+    "checkDuplicates": "Movimientos duplicados",
+    "checkDuplicatesDetail": "{count} copias exactas fuera del cálculo: revísalas en el detalle",
     "checkInconsistentCash": "Caja inconsistente",
     "checkZeroCostBuys": "Compras sin coste registrado",
     "checkOverSell": "Ventas sin cobertura / coste desconocido",
@@ -367,7 +376,9 @@
         "caja": "Caja",
         "compras": "Compras",
         "doble_imposicion": "Doble imposición",
-        "intereses": "Intereses"
+        "intereses": "Intereses",
+        "duplicados": "Duplicados",
+        "sin_clasificar": "Sin clasificar"
       },
       "reasons": {
         "over_sell": "Vendes más de lo comprado según el libro: falta alguna compra o traspaso. El remanente se valora a coste cero, así que la ganancia no es fiable.",
@@ -375,7 +386,11 @@
         "cancelled_lot": "La venta puede depender de una compra anulada: no se puede fiar hasta revisar el lote.",
         "missing_fx": "Falta un tipo de cambio para convertir a EUR: el total afectado no se publica.",
         "ambiguous_cash": "Fila de caja ambigua (cantidad fuera de 0 o 1) sin resolver: el bloque no entra en los totales.",
-        "zero_cost_buys": "Compra registrada a coste cero: confirma que es correcta."
+        "zero_cost_buys": "Compra registrada a coste cero: confirma que es correcta.",
+        "pending_split": "Hay un split registrado sin aplicar: el coste FIFO puede estar en términos anteriores al split.",
+        "mixed_currency": "Los lotes consumidos están en otra divisa que la venta: coste y resultado quedan en N/D.",
+        "duplicate_movements": "Movimiento duplicado exacto de otro ya registrado: la copia no entra en el cálculo; bórrala o confirma que fueron dos operaciones reales.",
+        "unclassified_rows": "Fila que el motor fiscal no sabe clasificar: no entra en el informe hasta revisarla."
       },
       "notEvaluated": "Cola no evaluada: sin datos fiables de revisión manual."
     },
