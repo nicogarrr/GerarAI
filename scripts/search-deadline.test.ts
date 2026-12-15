@@ -56,7 +56,10 @@ test('local Spanish substring matches never suppress remote markets', () => {
     assert.ok(merged.some((row) => row.symbol === 'SAN'));
     assert.ok(merged.some((row) => row.symbol === 'SAN.MC'));
     const onlySubstring = mergeSpanishListings('NDER', searchSpanishListings('NDER'), remote);
-    assert.equal(onlySubstring[0].symbol, 'SAN');
+    // La coincidencia de texto va primero, pero no elimina los mercados remotos.
+    assert.deepEqual(onlySubstring.map(({ symbol }) => symbol), ['SAN.MC', 'SAN']);
+    const tied = [{ ...remote[0], symbol: 'OTH', name: 'Second remote' }, remote[0]];
+    assert.deepEqual(mergeSpanishListings('zzzq', [], tied).map(({ symbol }) => symbol), ['OTH', 'SAN']);
     const exactName = mergeSpanishListings('Inditex', searchSpanishListings('Inditex'), remote);
     assert.equal(exactName[0].symbol, 'ITX.MC');
     assert.equal(mergeSpanishListings('SAN', searchSpanishListings('SAN'), [...remote, ...remote]).filter((r) => r.symbol === 'SAN').length, 1);

@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-test('company results participate in cmdk selection before section shortcuts',()=>{
+test('company results take the default cmdk selection unless an exact route or command matches',()=>{
  const s=readFileSync('components/SearchCommand.tsx','utf8')+readFileSync('components/SearchCommandDialog.tsx','utf8');
  assert.ok(s.includes('value={`stock:${stock.symbol}`}'));
- // La seleccion por defecto se deriva en commandProps.value (comando exacto >
- // recientes > primer resultado > ticker directo), no se fija al llegar la
- // respuesta: el primer resultado de acciones es el Enter por defecto.
- assert.ok(s.includes('displayStocks[0] ? `stock:${displayStocks[0].symbol}`'));
- assert.ok(s.indexOf('value={`stock:${stock.symbol}`}') < s.indexOf('value={`ir ${label}`}'));
- assert.ok(s.includes('label: t(item.labelKey)'));
+ // El valor por defecto prioriza coincidencias exactas y, si no las hay,
+ // el primer valor visible de empresa antes de la ruta general.
+ assert.match(s, /value:selectedValue \|\| \(exactCommand \?[^\n]*exactNavItem \? `ir:\$\{exactNavItem\.item\.href\}`[^\n]*displayStocks\[0\] \? `stock:\$\{displayStocks\[0\]\.symbol\}`[^\n]*visibleRoutes\[0\]\?\.items\[0\]/);
+ assert.match(s, /routesFirst = Boolean\(exactNavItem\) && !exactCommand/);
+ assert.ok(s.includes('value={`ir:${item.href}`}'));
  assert.ok(s.includes('commandProps={{shouldFilter:false'));
  assert.ok(!s.includes('onClick={() => handleSelectStock'));
 });

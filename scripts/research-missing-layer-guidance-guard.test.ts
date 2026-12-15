@@ -36,7 +36,8 @@ test('F305: los tickers con sufijo de mercado se codifican en la ruta', () => {
 });
 
 test('F305: el aviso de la vista general enlaza capa a capa (no un solo enlace a documentos)', () => {
-    assert.match(page, /snapshot\.research_health\.missing\.map\(\(layer\)/);
+    assert.match(page, /const missing = snapshot\.research_health\.missing \?\? \[\]/);
+    assert.match(page, /missing\.map\(\(layer\)[\s\S]*?missingLayerAction\(ticker, layer, t\)[\s\S]*?href=\{action\.href\}/);
     assert.match(page, /missingLayerAction\(ticker, layer, t\)/);
     assert.match(page, /missingLayerLabel\(layer, t\)/);
 });
