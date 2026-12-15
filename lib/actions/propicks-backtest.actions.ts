@@ -32,8 +32,8 @@ export interface WalkForwardMonthRow {
     retBruto: number;
     /** Retorno % neto de costes de rotación (15pb por pata). */
     retNeto: number;
-    /** Retorno % de SPY en el mismo mes. */
-    spy: number;
+    /** Retorno % de SPY en el mismo mes; null si falta serie/precio (nunca 0 inventado). */
+    spy: number | null;
     /** Rotación % (fracción de la cartera reemplazada x 100). */
     turnover: number;
 }
@@ -53,8 +53,8 @@ export interface WalkForwardBacktestResult {
     retornoBruto: number;
     /** Retorno total % compuesto neto de costes. */
     retornoNeto: number;
-    /** Retorno total % de SPY (buy&hold mismo periodo). */
-    spy: number;
+    /** Retorno total % de SPY solo sobre meses con precio; null si ninguno. */
+    spy: number | null;
     sharpe: number;
     sortino: number;
     /** Máximo drawdown sobre la curva neta, en puntos y con signo (<= 0: -8,12 = caída del 8,12 %). */
@@ -75,6 +75,13 @@ export interface WalkForwardBacktestResult {
         benchmarkCostBps: 0;
         dividendsIncluded: false;
         taxesIncluded: false;
+        /** Cobertura declarada: meses comparados con SPY / omitidos y picks con precio. */
+        coverage: {
+            monthsCompared: number;
+            monthsOmitted: number;
+            picksPriced: number;
+            picksTotal: number;
+        };
     };
 }
 
@@ -208,6 +215,9 @@ export async function runWalkForwardBacktest(
         const spySeries = series.get('SPY') ?? null;
 
         const tablaMensual: WalkForwardMonthRow[] = [];
+        let monthsOmitted = 0;
+        let picksPriced = 0;
+        let picksTotal = 0;
         const snapshots: WalkForwardSnapshot[] = [];
         let prevPicks: string[] = [];
 
@@ -238,7 +248,7 @@ export async function runWalkForwardBacktest(
                 mom6.set(symbol, price1M / price6M - 1); // momentum 6-1M
                 prox.set(symbol, priceNow / peak52); // proximidad al máximo de 52 semanas
             }
-            if (mom12.size === 0) continue;
+            if (mom12.size === 0) { monthsOmitted++; continue; }
 
             const r12 = rankDesc(mom12);
             const r6 = rankDesc(mom6);
@@ -254,6 +264,7 @@ export async function runWalkForwardBacktest(
 
             // Retorno del mes siguiente por pick, con precios <= cada corte.
             const rets: number[] = [];
+            picksTotal += picks.length;
             for (const pick of picks) {
                 const s = series.get(pick.symbol);
                 if (!s) continue;
@@ -261,8 +272,9 @@ export async function runWalkForwardBacktest(
                 const exit = wfPriceAtOrBefore(s, nextMs);
                 if (entry === null || exit === null) continue;
                 rets.push(exit / entry - 1);
+                picksPriced++;
             }
-            if (rets.length === 0) continue;
+            if (rets.length === 0) { monthsOmitted++; continue; }
 
             const gross = wfMean(rets);
             const turnoverFrac = prevPicks.length === 0
@@ -271,7 +283,8 @@ export async function runWalkForwardBacktest(
             const cost = turnoverFrac * 2 * (WF_COST_BPS_PER_LEG / 10000);
             const net = gross - cost;
 
-            let spyRet = 0;
+            // RM-02: sin serie/precio de SPY el benchmark es null, no 0,00 %.
+            let spyRet: number | null = null;
             if (spySeries) {
                 const spyEntry = wfPriceAtOrBefore(spySeries, asOfMs);
                 const spyExit = wfPriceAtOrBefore(spySeries, nextMs);
@@ -287,7 +300,7 @@ export async function runWalkForwardBacktest(
                 picks: picks.map((p) => p.symbol),
                 retBruto: wfPct2(gross),
                 retNeto: wfPct2(net),
-                spy: wfPct2(spyRet),
+                spy: spyRet === null ? null : wfPct2(spyRet),
                 turnover: wfPct2(turnoverFrac),
             });
             prevPicks = picks.map((p) => p.symbol);
@@ -299,7 +312,7 @@ export async function runWalkForwardBacktest(
 
         const grossW = tablaMensual.map((r) => r.retBruto / 100);
         const netW = tablaMensual.map((r) => r.retNeto / 100);
-        const spyW = tablaMensual.map((r) => r.spy / 100);
+        const spyW = tablaMensual.flatMap((r) => (r.spy === null ? [] : [r.spy / 100]));
         const compound = (rs: number[]): number => rs.reduce((acc, r) => acc * (1 + r), 1) - 1;
 
         const netStd = wfStd(netW);
@@ -325,7 +338,7 @@ export async function runWalkForwardBacktest(
             turnover: wfPct2(wfMean(tablaMensual.map((r) => r.turnover / 100))),
             retornoBruto: wfPct2(compound(grossW)),
             retornoNeto: wfPct2(compound(netW)),
-            spy: wfPct2(compound(spyW)),
+            spy: spyW.length ? wfPct2(compound(spyW)) : null,
             sharpe: Math.round(sharpe * 100) / 100,
             sortino: Math.round(sortino * 100) / 100,
             // Convención firmada como el backend (_drawdown) y /portfolio/intelligence:
@@ -340,6 +353,12 @@ export async function runWalkForwardBacktest(
                 benchmarkCostBps: 0,
                 dividendsIncluded: false,
                 taxesIncluded: false,
+                coverage: {
+                    monthsCompared: spyW.length,
+                    monthsOmitted: monthsOmitted + (tablaMensual.length - spyW.length),
+                    picksPriced,
+                    picksTotal,
+                },
             },
         };
     } catch (error) {
