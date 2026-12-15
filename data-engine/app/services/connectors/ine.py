@@ -25,9 +25,10 @@ import math
 import os
 import re
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Callable
+from typing import Any
 
 REGISTRY_KEY = "ine"
 FLAG_ENV = "GERARAI_INE_MACRO_ENABLED"
