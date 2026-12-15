@@ -66,10 +66,10 @@ def test_disabled_does_nothing(factory):
     assert sigs(factory) == ["old"]
 
 
-def test_flags_are_off_and_dry_run_on_by_default():
+def test_flags_are_on_and_dry_run_on_by_default():
     from app.core.config import Settings
 
-    assert Settings.model_fields["error_events_retention_enabled"].default is False
+    assert Settings.model_fields["error_events_retention_enabled"].default is True
     assert Settings.model_fields["error_events_retention_dry_run"].default is True
 
 
