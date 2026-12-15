@@ -207,11 +207,14 @@ qué vía creó una fuente; los derechos declarados por sí solos no prueban pro
 
 ## Encendido gated (A17: eval primero, flag despues, rollback por flag)
 
-El encendido NO es solo `KNOWLEDGE_RAG_ENABLED=1`: con los umbrales por
-defecto de compose (`KNOWLEDGE_RAG_MIN_DENSE_SCORE=-0.12`, rerank `-0.0` sin
-modelo) no hay puerta de abstencion activa y la pata v2 responderia tambien
-fuera de corpus. Secuencia obligatoria, sin secretos nuevos (la eval es solo
-embeddings/retrieval locales, no gasta cuota LLM):
+El encendido no es solo `KNOWLEDGE_RAG_ENABLED=1`. Si no hay un umbral denso
+positivo o un reranker configurado con umbral finito, `/query` responde 503 y
+la frontera unificada marca v2 como no disponible antes de cargar modelos.
+Compose declara un suelo denso por defecto (0.12); ese valor por sí solo no certifica el piloto.
+Una puerta densa activa exige una puntuación densa válida por pasaje, incluso
+si sigue funcionando BM25. Una cita que pasa la verificación literal por hash
+no certifica relevancia. No elegir un umbral al azar: eval primero, flag después.
+La evaluación usa embeddings/retrieval locales y no gasta cuota LLM.
 
 1. **Verificar la coleccion y el reranker efectivo** en la VM:
    `GET /api/knowledge-rag/status` (con sesion): `collection_points > 0`,

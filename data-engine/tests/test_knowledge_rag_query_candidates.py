@@ -135,3 +135,49 @@ def test_default_rerank_threshold_is_disabled() -> None:
     settings = Settings(_env_file=None)
     assert settings.knowledge_rag_min_dense_score == 0.12
     assert settings.knowledge_rag_min_rerank_score is None
+
+
+@pytest.mark.parametrize("min_rerank_score", [None, 2.0])
+def test_query_refuses_disabled_relevance_before_search(db, monkeypatch, tmp_path, min_rerank_score):
+    client, captured = _client(
+        db, monkeypatch, tmp_path, candidates=100, min_dense_score=-0.12,
+        min_rerank_score=min_rerank_score,
+    )
+    response = client.post("/api/knowledge-rag/query", json={"query": "question"})
+    assert response.status_code == 503
+    assert "no active relevance gate" in response.json()["detail"]
+    assert captured == {}
+
+
+def test_unified_refuses_ungated_v2_and_keeps_fallback(monkeypatch):
+    from app.core import config
+    from app.services.knowledge_rag import runtime
+    from app.services.unified_retrieval import RetrievedPassage, retrieve_unified
+
+    settings = Settings(
+        _env_file=None, knowledge_rag_enabled=True, knowledge_rag_min_dense_score=-0.12,
+        knowledge_rag_min_rerank_score=2, knowledge_rag_reranker_model="",
+    )
+    monkeypatch.setattr(config, "get_settings", lambda: settings)
+
+    def unexpected_store(*args):
+        pytest.fail("v2 touched the index before verifying relevance configuration")
+
+    monkeypatch.setattr(runtime, "make_store", unexpected_store)
+    result = retrieve_unified(
+        "query", db=object(), tenant_id=1, include_lexical=False,
+        legacy_search=lambda *args: [RetrievedPassage(origin="legacy_vector", text="fallback")],
+    )
+    assert result.degraded == ["knowledge_rag_v2"]
+    assert result.origins == ["legacy_vector"]
+    assert any("no active relevance gate" in note for note in result.notes)
+
+
+def test_query_can_use_a_reranker_as_the_only_gate(db, monkeypatch, tmp_path):
+    client, captured = _client(
+        db, monkeypatch, tmp_path, candidates=100, min_dense_score=-0.12,
+        min_rerank_score=2.0, reranker_model="cross-encoder/test",
+    )
+    assert client.post("/api/knowledge-rag/query", json={"query": "question"}).status_code == 200
+    assert captured["min_dense_score"] <= 0
+    assert captured["min_rerank_score"] == 2.0

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from functools import lru_cache
+from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
@@ -264,7 +265,7 @@ def make_extractor(s: Settings) -> Extractor:
 
 
 def make_postprocessors(s: Settings, top_n: int) -> list[RerankPostprocessor]:
-    if not s.knowledge_rag_reranker_model:
+    if not (getattr(s, "knowledge_rag_reranker_model", "") or "").strip():
         return []
     from app.services.knowledge_rag.rerank import RerankPostprocessor
 
@@ -292,12 +293,33 @@ def effective_min_rerank_score(s: Settings) -> tuple[float | None, str | None]:
     umbral solo aplica cuando hay reranker.
     """
     threshold = getattr(s, "knowledge_rag_min_rerank_score", None)
-    if threshold is not None and not s.knowledge_rag_reranker_model:
+    if threshold is not None and not (getattr(s, "knowledge_rag_reranker_model", "") or "").strip():
         return None, (
             "rerank threshold skipped: no reranker model configured "
             f"(knowledge_rag_min_rerank_score={threshold})"
         )
     return threshold, None
+
+
+class KnowledgeRelevanceUnavailable(KnowledgeSearchUnavailable):
+    """La búsqueda no tiene ninguna puerta de relevancia activa."""
+
+
+def relevance_thresholds(s: Settings) -> tuple[float | None, float | None, str | None]:
+    from app.services.knowledge_rag.retrieval import DEFAULT_MIN_DENSE_SCORE
+
+    dense = float(getattr(s, "knowledge_rag_min_dense_score", DEFAULT_MIN_DENSE_SCORE))
+    rerank, note = effective_min_rerank_score(s)
+    if rerank is not None and not isfinite(rerank):
+        rerank, note = None, "rerank threshold skipped: score must be finite"
+    return (dense if isfinite(dense) and dense > 0 else None), rerank, note
+
+
+def require_relevance_thresholds(s: Settings) -> tuple[float, float | None, str | None]:
+    dense, rerank, note = relevance_thresholds(s)
+    if dense is None and rerank is None:
+        raise KnowledgeRelevanceUnavailable("Knowledge RAG search unavailable: no active relevance gate")
+    return dense or 0.0, rerank, note
 
 
 @lru_cache(maxsize=2)

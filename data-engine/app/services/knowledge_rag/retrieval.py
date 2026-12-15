@@ -91,18 +91,12 @@ def _passes_relevance_gate(
     *,
     min_dense_score: float,
     min_rerank_score: float | None,
-    dense_available: bool = True,
 ) -> bool:
     meta = node.node.metadata
-    # Sin pata densa (degradada: puerta saturada/modelo caido) el suelo
-    # denso no puede aplicarse: todos los hits sparse-only llevan
-    # dense_score None y la biblioteca devolveria cero resultados pese a
-    # tener BM25 sano. Con la pata densa viva se mantiene el suelo tal
-    # cual (un hit solo-sparse no entro en candidatos densos).
-    if min_dense_score > 0.0 and dense_available:
-        dense = meta.get("dense_score")
-        if dense is None or float(dense) < min_dense_score:
-            return False
+    # If a dense cutoff is active, missing/nonfinite dense scores are not
+    # evidence of relevance, even when the dense leg failed entirely.
+    if min_dense_score > 0.0 and not meets_rerank_threshold(meta.get("dense_score"), min_dense_score):
+        return False
     return meets_rerank_threshold(meta.get("rerank_score"), min_rerank_score)
 
 
@@ -147,7 +141,6 @@ def search_knowledge(
     payloads: dict[str, dict] = {}
     per_query: list[list[FusedHit]] = []
     leg_notes: list[str] = []
-    dense_available = True
     for q in queries:
         # Degradacion por pata: que el denso este saturado/caido no tumba
         # la biblioteca entera si BM25 responde, y viceversa. Solo si
@@ -159,7 +152,6 @@ def search_knowledge(
         try:
             dense_hits = store.search_dense(embedder.dense_query(q), flt, candidates)
         except Exception as exc:  # noqa: BLE001 - degradar a sparse-only
-            dense_available = False
             leg_errors.append(exc)
             leg_notes.append(f"dense_unavailable:{type(exc).__name__}")
             logger.warning(
@@ -227,7 +219,6 @@ def search_knowledge(
                 n,
                 min_dense_score=min_dense_score,
                 min_rerank_score=min_rerank_score,
-                dense_available=dense_available,
             )
         ]
     gated_all = bool(candidates_count and not nodes)
