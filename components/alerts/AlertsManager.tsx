@@ -17,7 +17,7 @@ import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import { ALERT_INBOX_REFRESH, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { inactiveChannelReasons, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
@@ -403,7 +403,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // dos lecturas ni tras un fallo. No inferir un cero de esas muestras.
     const previewOnly = !page && (pageBusy || inboxError || showingCache);
     const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(previewOnly ? triggered.filter(isActionable) : triggered);
-    const showInbox = !loading && (page !== null || distinctTriggered.length > 0);
+    const showInbox = page !== null || (!loading && distinctTriggered.length > 0);
     const triggeredView = page
         ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
         : triageTriggeredView(distinctTriggered, showAllTriggered);
@@ -470,6 +470,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
 
     /** Triaje sobre la muestra mientras el total llega: esa bandeja ya no vale. */
     const pendingInboxInvalidated = useRef(false);
+    /** Seq cuya bandeja exacta ya llegó por onInbox antes que el overview:
+     *  el retorno con la muestra no debe pisarla. */
+    const earlyInboxSeq = useRef<number | null>(null);
+    const earlyInboxRecent = useRef<TriggeredAlertDelivery[] | null>(null);
     const loadPageRef = useRef<(offset: number, priorityOnly: boolean, afterMutation?: boolean) => Promise<void>>(async () => {});
 
     const acceptPage = (next: AlertInboxMeta | null) => {
@@ -528,7 +532,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // El total requiere triar el historial completo y tarda: no
             // bloquea reglas, canales ni el triaje de la muestra. La bandeja
             // exacta llega por onInbox y solo entonces se afirma el total.
-            const { result, telegramStatus, recent, page: firstPage, inboxError: failed, inboxPending: pending } = await fetchAlertsOverview((preview) => {
+            const { result, telegramStatus, recent, page: firstPage, inboxError: failed, inboxPending: pending, inboxDelivered } = await fetchAlertsOverview((preview) => {
                 if (background || cachedShown || !activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
                 setAlerts(preview.result.alerts);
                 setTelegram(preview.telegramStatus);
@@ -556,6 +560,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     setInboxError(true);
                     failedPage.current = { offset: 0, priorityOnly: true };
                 } else {
+                    earlyInboxSeq.current = seq;
+                    earlyInboxRecent.current = arrival.recent;
                     setTriggered(arrival.recent);
                     acceptPage(arrival.page);
                     setInboxError(false);
@@ -573,7 +579,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 refreshInFlight.current = false;
                 setPageBusy(false);
             });
-            inboxPending = pending ?? false;
+            inboxPending = (pending ?? false) && !inboxDelivered;
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
             if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
@@ -609,10 +615,16 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             overviewAlerts = result.alerts;
             setTelegram(telegramStatus);
             setAlerts(result.alerts);
-            setTriggered(recent);
-            acceptPage(firstPage ?? null);
-            if (inboxPending) setPageBusy(true);
-            setInboxError(failed ?? false);
+            if (inboxDelivered && earlyInboxSeq.current === seq) {
+                // La bandeja exacta ya está pintada; la muestra del
+                // overview no la sustituye ni reabre el total.
+                setPageBusy(false);
+            } else {
+                setTriggered(recent);
+                acceptPage(firstPage ?? null);
+                if (inboxPending) setPageBusy(true);
+                setInboxError(failed ?? false);
+            }
             if (failed) failedPage.current = { offset: 0, priorityOnly: true };
             setShowAllTriggered(false);
             setCachedAt(null);
@@ -621,7 +633,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 // el último dato bueno.
                 const snapshot: CachedAlertsOverview = {
                     alerts: result.alerts,
-                    recent: recent.map((item) => ({
+                    recent: (inboxDelivered && earlyInboxSeq.current === seq && earlyInboxRecent.current
+                        ? earlyInboxRecent.current : recent).map((item) => ({
                         ...item,
                         deliveries: Object.fromEntries(Object.entries(item.deliveries).map(([key, delivery]) => [key, { status: delivery.status }])),
                     })),
@@ -1232,6 +1245,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const channelsNotice = showingCache ? null : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
             <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
                 <span>{ti(listChannelSummary.allServerOff ? 'alerts.form.noChannelServer' : 'alerts.form.noChannel')}</span>
+                <span className="text-gray-400">{inactiveChannelReasons(listChannelSummary).map((entry) => ti(entry.labelKey)).join(' · ')}</span>
                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                     {ti('alerts.form.goToChannels')}
                 </Link>
@@ -1574,7 +1588,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         {groupTriggeredAlerts(triggeredView.visible).map((group) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
-                              {group.ticker ?? ti('alerts.triggered.groupGeneral')}{' '}
+                              {group.ticker ?? ti('alerts.triggered.groupGeneral')}
+                              {group.ticker ? <span className="font-normal text-gray-400"> · {ti(group.alertType === 'news' ? 'alerts.triggered.groupFamily.news' : group.alertType === 'insider' ? 'alerts.triggered.groupFamily.insider' : group.alertType === 'filing' ? 'alerts.triggered.groupFamily.filing' : group.alertType === 'price' ? 'alerts.triggered.groupFamily.price' : 'alerts.triggered.groupFamily.other')}</span> : null}{' '}
                               <span className="font-normal text-gray-400">
                                 {([
                                     ['critical', 'alerts.triggered.groupSeverityCritical'],

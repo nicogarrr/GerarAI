@@ -42,14 +42,14 @@ describe('fetchAlertsOverview', () => {
     it('lanza ambas lecturas en paralelo y muestra reglas sin usar la muestra como total', async () => {
         let finish!: (response: Response) => void;
         const delayed = new Promise<Response>((resolve) => { finish = resolve; });
-        fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
-            .mockReturnValueOnce(delayed);
+        fetchMock.mockReturnValueOnce(delayed)
+            .mockResolvedValueOnce(jsonResponse({ data: sample, error: null }));
         const preview = vi.fn();
         const onInbox = vi.fn();
         const final = fetchAlertsOverview(preview, onInbox);
         expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-            '/api/alerts/overview',
             '/api/alerts/inbox?offset=0&priority_only=true',
+            '/api/alerts/overview',
         ]);
         // El total tarda: la página no espera a la bandeja para ser usable.
         expect(await final).toEqual({ ...sample, page: null, inboxPending: true });
@@ -62,17 +62,18 @@ describe('fetchAlertsOverview', () => {
 
     it('si termina antes el total, no intercala la muestra', async () => {
         const preview = vi.fn();
-        fetchMock.mockImplementationOnce(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 10));
-            return jsonResponse({ data: sample, error: null });
-        }).mockResolvedValueOnce(jsonResponse({ data: exact, error: null }));
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: exact, error: null }))
+            .mockImplementationOnce(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 10));
+                return jsonResponse({ data: sample, error: null });
+            });
         expect(await fetchAlertsOverview(preview)).toEqual({ ...overview, ...exact });
         expect(preview).not.toHaveBeenCalled();
     });
 
     it('si falla el recuento conserva la muestra, nunca inventa un total y no repite lecturas', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
-            .mockResolvedValueOnce(jsonResponse({}, 503));
+        fetchMock.mockResolvedValueOnce(jsonResponse({}, 503))
+            .mockResolvedValueOnce(jsonResponse({ data: sample, error: null }));
         const onInbox = vi.fn();
         const result = await fetchAlertsOverview(undefined, onInbox);
         if (result.inboxPending) {
@@ -84,8 +85,8 @@ describe('fetchAlertsOverview', () => {
     });
 
     it('si se retira el acceso, la lectura de la cuenta tampoco conserva la muestra', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
-            .mockResolvedValueOnce(jsonResponse({}, 403));
+        fetchMock.mockResolvedValueOnce(jsonResponse({}, 403))
+            .mockResolvedValueOnce(jsonResponse({ data: sample, error: null }));
         const onInbox = vi.fn();
         const result = await fetchAlertsOverview(undefined, onInbox).catch((e: Error) => e);
         if (result instanceof Error) {
@@ -96,8 +97,8 @@ describe('fetchAlertsOverview', () => {
     });
 
     it('el motor anterior puede etiquetar explícitamente una muestra sin totales', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ data: overview, error: null }))
-            .mockResolvedValueOnce(jsonResponse({ data: { recent: sample.recent, page: null }, error: null }));
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: { recent: sample.recent, page: null }, error: null }))
+            .mockResolvedValueOnce(jsonResponse({ data: overview, error: null }));
         const onInbox = vi.fn();
         const result = await fetchAlertsOverview(undefined, onInbox);
         if (result.inboxPending) {
@@ -108,12 +109,34 @@ describe('fetchAlertsOverview', () => {
     });
 
     it('error de sección, HTTP o resultado ausente lanza (error inline con reintento)', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ data: { result: null, telegramStatus: null, recent: [] }, error: 'ui.sectionError.network' }));
+        fetchMock.mockResolvedValueOnce(jsonResponse({}, 503))
+            .mockResolvedValueOnce(jsonResponse({ data: { result: null, telegramStatus: null, recent: [] }, error: 'ui.sectionError.network' }));
         await expect(fetchAlertsOverview()).rejects.toThrow();
-        fetchMock.mockResolvedValueOnce(jsonResponse({}, 500));
+        fetchMock.mockResolvedValueOnce(jsonResponse({}, 503))
+            .mockResolvedValueOnce(jsonResponse({}, 500));
         await expect(fetchAlertsOverview()).rejects.toThrow();
-        fetchMock.mockResolvedValueOnce(jsonResponse({ data: { result: null, telegramStatus: null, recent: [] }, error: null }));
+        fetchMock.mockResolvedValueOnce(jsonResponse({}, 503))
+            .mockResolvedValueOnce(jsonResponse({ data: { result: null, telegramStatus: null, recent: [] }, error: null }));
         await expect(fetchAlertsOverview()).rejects.toThrow();
+    });
+
+    it('la bandeja que llega antes que las reglas se pinta sin esperar al overview', async () => {
+        let finishOverview!: (response: Response) => void;
+        const delayedOverview = new Promise<Response>((resolve) => { finishOverview = resolve; });
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: exact, error: null }))
+            .mockReturnValueOnce(delayedOverview);
+        const preview = vi.fn();
+        const onInbox = vi.fn();
+        const final = fetchAlertsOverview(preview, onInbox);
+        // Motor degradado en reglas: la bandeja exacta ya se entrega.
+        await vi.waitFor(() => expect(onInbox).toHaveBeenCalledWith(exact));
+        expect(preview).not.toHaveBeenCalled();
+        finishOverview(jsonResponse({ data: sample, error: null }));
+        const result = await final;
+        expect(result.inboxDelivered).toBe(true);
+        expect(result.page).toBeNull();
+        expect(onInbox).toHaveBeenCalledTimes(1);
+        expect(preview).not.toHaveBeenCalled();
     });
 });
 

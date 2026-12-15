@@ -18,7 +18,7 @@ describe('groupTriggeredAlerts', () => {
       alert(5, 'low', 'MSFT'),
     ]);
     expect(groups.map((g) => g.key)).toEqual([
-      'ticker:NVDA', 'type:daily_digest', 'ticker:MSFT',
+      'ticker:NVDA:price', 'type:daily_digest', 'ticker:MSFT:price',
     ]);
     expect(groups[0].severity).toBe('critical');
     // La cabecera cuenta por severidad: una crítica no etiqueta todo el grupo.
@@ -254,5 +254,52 @@ describe('triageTriggeredView: lista triada por defecto', () => {
     expect(view.visible.map((i) => i.id)).toEqual([1, 2]);
     expect(view.hiddenCount).toBe(1);
     expect(triageTriggeredView([])).toEqual({ visible: [], hiddenCount: 0, actionableCount: 0 });
+  });
+});
+
+describe('severidad discriminante y agrupación empresa+tipo (c7)', () => {
+  it('oportunidad, genérica y ya triada nunca encabezan como crítica/alta', () => {
+    expect(displaySeverity(alert(1, 'critical', 'NVDA', 'valuation_level'))).toBe('medium');
+    expect(displaySeverity(alert(2, 'high', 'NVDA', 'dca_level'))).toBe('medium');
+    expect(displaySeverity({
+      ...alert(3, 'critical', 'NVDA', 'tracked_news'),
+      title: 'Noticia sobre NVDA: Bolsa hoy: los valores a seguir',
+      eventHeadline: 'Bolsa hoy: los valores a seguir',
+      sourceUrl: 'https://example.com/bolsa-hoy',
+    })).toBe('medium');
+    expect(displaySeverity({ ...alert(4, 'critical', 'NVDA', 'price'), status: 'resolved' })).toBe('medium');
+    expect(displaySeverity({ ...alert(5, 'high', 'NVDA', 'price'), status: 'acknowledged' })).toBe('medium');
+    // Con hecho material sí puede encabezar.
+    expect(displaySeverity({
+      ...alert(6, 'critical', 'NVDA', 'tracked_news'),
+      title: 'Noticia sobre NVDA: NVDA recorta su previsión de ingresos',
+      eventHeadline: 'NVDA recorta su previsión de ingresos',
+      sourceUrl: 'https://example.com/nvda-guidance',
+    })).toBe('critical');
+  });
+
+  it('agrupa por empresa y familia: noticia y precio no se mezclan', () => {
+    const groups = groupTriggeredAlerts([
+      alert(1, 'high', 'NVDA', 'tracked_news'),
+      alert(2, 'critical', 'NVDA', 'price_above'),
+      alert(3, 'medium', 'NVDA', 'news_material_update'),
+    ]);
+    expect(groups.map((g) => g.key)).toEqual(['ticker:NVDA:price', 'ticker:NVDA:news']);
+    expect(groups[1].items.map((i) => i.id)).toEqual([1, 3]);
+  });
+
+  it('pliega la sindicación: mismo titular y día, URL distinta por medio', () => {
+    const base = {
+      ...alert(1, 'high', 'NVDA', 'tracked_news'),
+      title: 'Noticia sobre NVDA: NVDA recorta su previsión anual de ingresos',
+      eventHeadline: 'NVDA recorta su previsión anual de ingresos',
+      eventForm: null, eventDate: '2026-12-14',
+    };
+    const result = dedupeTriggeredAlerts([
+      { ...base, sourceUrl: 'https://medio-a.example/nvda' },
+      { ...base, id: 2, sourceUrl: 'https://medio-b.example/otra-copia' },
+      { ...base, id: 3, eventDate: '2026-12-10', triggeredAt: '2026-12-10T10:00:00Z', sourceUrl: 'https://medio-a.example/nvda-vieja' },
+    ]);
+    expect(result.map((i) => i.id)).toEqual([1, 3]);
   });
 });

@@ -20,6 +20,7 @@ import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destina
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
+import { inactiveChannelReasons } from '@/lib/alerts/channel-status';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
@@ -1427,7 +1428,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     const alertsChannelsNotice = !alertsLoading && alertChannels && (alertsTotal > 0 || publishableTriggered.length > 0) ? (
         alertChannels.allKnown && !alertChannels.hasActiveOutbound ? (
             <div className="mb-3 rounded-lg border border-gray-600/40 bg-gray-500/10 p-3" role="alert" data-testid="home-alerts-no-channel">
-                <p className="text-sm text-gray-200">{t('alerts.form.noChannel')}</p>
+                <p className="text-sm text-gray-200">{t(alertChannels.allServerOff ? 'alerts.form.noChannelServer' : 'alerts.form.noChannel')}</p>
+                <p className="mt-1 text-sm text-gray-400">{inactiveChannelReasons(alertChannels).map((entry) => t(entry.labelKey)).join(' · ')}</p>
                 <IntentLink href="/alerts#canales-entrega" className="mt-1 inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline">
                     {t('alerts.form.goToChannels')}
                 </IntentLink>
@@ -1535,7 +1537,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         );
                     })}
                     <p className="text-sm text-gray-500">
-                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.evaluated')}`}
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('alerts.triggered.sampleScope')}`}
                     </p>
                 </div>
             ) : alertsTotal > 0 ? (

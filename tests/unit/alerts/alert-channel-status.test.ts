@@ -4,7 +4,7 @@ import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import type { PushStatus } from '@/lib/actions/push.actions';
 import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
 import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { inactiveChannelReasons, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 
 const telegramConfigured: TelegramStatus = {
     configured: true,
@@ -233,5 +233,30 @@ describe('summarizeAlertChannels', () => {
             'price_above',
         );
         expect(malformed.allServerOff).toBe(false);
+    });
+});
+
+describe('inactiveChannelReasons: motivo exacto por canal (c7)', () => {
+    it('sin ningún canal activo lista los tres motivos, sin fingir activación', () => {
+        const summary = summarizeAlertChannels(telegramOff, delivery({
+            emailStatus: emailStatus({ smtp: false }),
+            pushStatus: pushStatus({ enabled: false, devices: 0 }),
+        }), 'price_above');
+        expect(summary.hasActiveOutbound).toBe(false);
+        expect(inactiveChannelReasons(summary)).toEqual([
+            { channel: 'telegram', reason: 'server', labelKey: 'alerts.form.channelTelegramServerOff' },
+            { channel: 'email', reason: 'server', labelKey: 'alerts.email.serverOff' },
+            { channel: 'push', reason: 'server', labelKey: 'alerts.push.serverOff' },
+        ]);
+    });
+
+    it('un canal activo no se lista; los demás dicen su motivo', () => {
+        const summary = summarizeAlertChannels(telegramConfigured, delivery({
+            telegramSubs: [telegramSub('price_alert', true)],
+            emailStatus: emailStatus({ preferences: [] }),
+            pushStatus: pushStatus({ devices: 0 }),
+        }), 'price_above');
+        expect(inactiveChannelReasons(summary).map((entry) => entry.channel)).toEqual(['email', 'push']);
+        expect(inactiveChannelReasons(summary).map((entry) => entry.reason)).toEqual(['disabled', 'devices']);
     });
 });

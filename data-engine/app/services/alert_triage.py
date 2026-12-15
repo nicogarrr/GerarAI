@@ -39,7 +39,8 @@ usuario):
   (auditoría 2026-12-15: genéricas «críticas» inflaban la campana,
   que cambió de 40 a 59 sin hechos nuevos que lo explicaran).
 - Dedup real: mismo hecho disparado por varias reglas (misma empresa,
-  familia de alerta y URL fuente, o mismo titular normalizado) se pliega
+  familia de alerta y URL fuente, o mismo titular normalizado el mismo
+  día aunque cada medio enlace su copia) se pliega
   en un representante con ``grouped_count``. El badge y la lista cuentan
   representantes, así que ambos cuadran. En reglas de precio solo se
   pliegan copias de la misma regla, condición exacta y observación.
@@ -123,7 +124,17 @@ _GENERIC_NEWS = re.compile(
     r"stabbing|robbery|kidnapping|overdose|suicide|drowning|"
     r"muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|"
     r"incendio|inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|"
-    r"heridos?|atraco|secuestro|sobredosis|suicidio|ahogamiento)\b",
+    r"heridos?|atraco|secuestro|sobredosis|suicidio|ahogamiento)\b"
+    # Genérica en español y explicador promocional: contexto de mercado
+    # o «por qué sube hoy» sin hecho material no es crítica de empresa.
+    r"|\b(?:bolsa|mercado|wall street|ibex(?:\s?35)?)\s+(?:hoy|en directo|al cierre|a la apertura)\b"
+    r"|\b(?:cierre|apertura)\s+de\s+(?:la bolsa|wall street|los mercados?)\b"
+    r"|\b(?:valores|acciones)\s+(?:a seguir|a vigilar|que seguir)\b"
+    r"|\bqu[eé]\s+saber\b[^.]{0,60}\b(?:bolsa|mercado|acciones)\b"
+    r"|\b(?:best|top)\s+(?:stocks?|acciones)\s+(?:to buy|para comprar|now|ahora)\b"
+    r"|\bstocks?\s+to buy now\b|\bacciones\s+para comprar ahora\b"
+    r"|\bwhy\s+[^.]{0,60}\bstock\s+is\s+(?:rising|falling|up|down)\b"
+    r"|\bpor qu[eé]\s+(?:sube|baja|cae)\s+[^.]{0,40}\bhoy\b",
     re.IGNORECASE,
 )
 _MATERIAL_EVENT = re.compile(
@@ -372,7 +383,9 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
 
 def _family(alert_type: str) -> str:
     value = (alert_type or "").lower()
-    if value in TRIAGED_NEWS_TYPES:
+    if value in TRIAGED_NEWS_TYPES or value == "thesis_invalidation":
+        # La invalidación nace de la misma noticia: mismo hecho, misma
+        # familia a efectos de dedup y de genérica sin hecho material.
         return "news"
     if value.startswith("insider"):
         return "insider"
@@ -459,6 +472,19 @@ def dedup_key(row: TriageRow) -> tuple:
     # medio, ficha) y son un solo hecho, no uno por URL.
     if family == "news" and row.news_event_id is not None:
         return (company, "news", row.news_event_id)
+    # Sindicación: la misma historia republicada por varios medios trae
+    # URL distinta por copia; titular normalizado + empresa + día del
+    # hecho la identifica sin plegar una recurrencia de otro día. Las
+    # revisiones direccionales conservan familia propia: positiva e
+    # invalidación sobre el mismo titular son decisiones distintas.
+    if family == "news" and row.alert_type not in _DIRECTIONAL_REVIEWS:
+        headline = normalize_headline(_evidence_headline(row))
+        ticker = (row.ticker or "").strip().lower()
+        if ticker and headline.startswith(f"{ticker} "):
+            headline = headline[len(ticker) + 1:]
+        at = _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
+        if headline and len(headline.split()) >= 4 and at is not None:
+            return (company, "news", "headline-day", headline, at.date().isoformat())
     url = _canonical_url(row.source_url)
     if family in _PRICE_TYPES:
         if row.price_rule_event is not None:

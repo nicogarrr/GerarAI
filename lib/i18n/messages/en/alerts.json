@@ -176,6 +176,14 @@
     "groupSeverityMedium": "Medium",
     "groupSeverityLow": "Low",
     "groupGeneral": "General",
+    "groupFamily": {
+      "news": "News",
+      "insider": "Insiders",
+      "filing": "Filings",
+      "price": "Price",
+      "other": "Other alerts"
+    },
+    "sampleScope": "sample of the latest triggers; the total to review is in the Alerts inbox",
     "actionableCount": "{count} events to review",
     "actionableOne": "1 event to review",
     "reviewEmpty": "No alerts to review.",

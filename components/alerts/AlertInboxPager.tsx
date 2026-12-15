@@ -79,7 +79,7 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                 </nav>
             ) : null}
         </div>
-        {!priorityOnly && openCount.open > 0 ? (
+        {openCount.open > 0 ? (
             <p className="mt-2 text-sm tabular-nums text-gray-400" data-testid="triggered-severity-summary">
                 {t('alerts.triggered.globalSummary', {
                     count: formatNumber(openCount.open),
