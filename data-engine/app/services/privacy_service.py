@@ -115,6 +115,7 @@ from app.models import (
     ThesisImprovementProposal,
     ThesisInvestorFollow,
     ThesisNode,
+    ThesisOfficialFactSnapshot,
     ThesisProjectionYear,
     ThesisRealizedReturn,
     ThesisSection,
@@ -202,6 +203,9 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("watchlist", WatchItem),
     ("dca_alert_overrides", DcaAlertOverride),
     ("thesis_versions", ThesisVersion),
+    # Evidencia oficial congelada de cada versión. No es el catálogo de
+    # hechos vivos: reconstruirla hoy cambiaría el historial del titular.
+    ("thesis_official_fact_snapshots", ThesisOfficialFactSnapshot),
     ("thesis_sections", ThesisSection),
     ("thesis_votes", ThesisVote),
     ("company_posts", CompanyPost),
