@@ -14,7 +14,7 @@
 
 export const PROFILE_NAME_MAX = 100;
 export const PROFILE_FIELD_MAX = 64;
-export const PROFILE_FIELDS = ['country', 'investmentGoals', 'riskTolerance', 'preferredIndustry', 'tradingHorizon', 'experienceMode', 'benchmarkPreference', 'homeLayout'] as const;
+export const PROFILE_FIELDS = ['country', 'investmentGoals', 'riskTolerance', 'preferredIndustry', 'tradingHorizon', 'experienceMode', 'textSize', 'benchmarkPreference', 'homeLayout'] as const;
 // Favoritos/recientes/comparador sincronizados: spec de símbolos
 // (lib/search/saved-stocks-spec), más larga que un campo de perfil.
 export const SAVED_STOCKS_FIELD_MAX = 384;

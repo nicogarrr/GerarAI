@@ -14,7 +14,9 @@ import LanguageForm from '@/components/settings/LanguageForm';
 import UsernameForm from '@/components/settings/UsernameForm';
 import HorizonForm from '@/components/settings/HorizonForm';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
+import TextSizeForm from '@/components/settings/TextSizeForm';
 import { EXPERIENCE_MODE_COOKIE, parseExperienceModeChoice, resolveExperienceMode } from '@/lib/ui/experience-mode';
+import { parseTextSizeChoice, resolveTextSize, TEXT_SIZE_COOKIE } from '@/lib/ui/text-size';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -26,8 +28,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SettingsProfilePage() {
   let accountExperienceMode: string | null = null;
+  let accountTextSize: string | null = null;
   try {
-    accountExperienceMode = (await requireAuthenticatedUser()).experienceMode ?? null;
+    const accountUser = await requireAuthenticatedUser();
+    accountExperienceMode = accountUser.experienceMode ?? null;
+    accountTextSize = accountUser.textSize ?? null;
   } catch {
     return redirectToSignIn();
   }
@@ -46,8 +51,10 @@ export default async function SettingsProfilePage() {
   // sin elección en ninguno, Simple. Siempre hay un nivel marcado: el
   // mismo que está pintando Inicio y la ficha (antes ninguno salía
   // marcado aunque la app ya pintaba con un nivel efectivo).
-  const cookieExperienceMode = (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value ?? null;
+  const cookieJar = await cookies();
+  const cookieExperienceMode = cookieJar.get(EXPERIENCE_MODE_COOKIE)?.value ?? null;
   const experienceMode = resolveExperienceMode(accountExperienceMode, cookieExperienceMode);
+  const textSize = resolveTextSize(accountTextSize, cookieJar.get(TEXT_SIZE_COOKIE)?.value);
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
@@ -58,6 +65,9 @@ export default async function SettingsProfilePage() {
       </Panel>
       <Panel id="nivel" className="scroll-mt-24" title={t('settings.experience.title')} description={t('settings.experience.description')}>
         <ExperienceModeForm initial={experienceMode} accountChoice={parseExperienceModeChoice(accountExperienceMode)} />
+      </Panel>
+      <Panel id="letra" className="scroll-mt-24" title={t('settings.textSize.title')} description={t('settings.textSize.description')}>
+        <TextSizeForm initial={textSize} accountChoice={parseTextSizeChoice(accountTextSize)} />
       </Panel>
       <Panel id="username" className="scroll-mt-24" title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />

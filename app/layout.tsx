@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import LazyToaster from "@/components/ui/lazy-toaster";
 import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
 import InstallPromptBanner from "@/components/pwa/InstallPromptBanner";
@@ -12,6 +12,7 @@ import { LocaleProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { metadataBaseUrl } from "@/lib/config/site";
 import { publicSans } from "@/lib/public-fonts";
+import { resolveTextSize, TEXT_SIZE_COOKIE } from "@/lib/ui/text-size";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -103,8 +104,11 @@ export default async function RootLayout({
   // depende de la request.
   const locale = await getLocale();
   const nonce = (await headers()).get('x-nonce') ?? undefined;
+  // Tamaño de letra de este navegador (cookie); al entrar, la cuenta
+  // manda y TextSizeSync lo refleja aquí y en la cookie.
+  const textSize = resolveTextSize(null, (await cookies()).get(TEXT_SIZE_COOKIE)?.value);
   return (
-    <html lang={locale} className={`dark ${publicSans.variable}`} suppressHydrationWarning>
+    <html lang={locale} data-text-size={textSize} className={`dark ${publicSans.variable}`} suppressHydrationWarning>
       <body className="font-sans antialiased" suppressHydrationWarning>
         {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- script estatico de captura pre-hidratacion: constante controlada de lib/early-open.ts, sin datos de usuario ni de terceros; el nonce CSP lo autoriza en cada peticion. Va en el layout RAIZ: este no se remonta en navegaciones cliente, asi que React nunca lo renderiza en cliente (el error "Encountered a script tag" y su omision silenciosa solo ocurren al montar un arbol nuevo); llega siempre en el HTML inicial, que es donde corre. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />

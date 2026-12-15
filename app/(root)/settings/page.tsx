@@ -37,7 +37,7 @@ function HubCard({ href, title, description, status }: {
   return (
     <Link
       href={href}
-      className="group flex min-h-11 flex-col rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400 sm:p-6"
+      className="group flex min-h-12 flex-col rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400 sm:p-6"
     >
       <span className="flex items-center justify-between gap-3 text-lg font-semibold text-gray-100">{title}<span aria-hidden="true" className="text-xl leading-none text-gray-500 transition-colors group-hover:text-teal-300">›</span></span>
       <span className="mt-2 block text-base leading-relaxed text-gray-400">{description}</span>
@@ -143,6 +143,12 @@ export default async function SettingsPage() {
         href="/settings/perfil"
         title={t('settings.pages.profile.title')}
         description={t('settings.pages.profile.description')}
+        status={null}
+      />
+      <HubCard
+        href="/settings/perfil#letra"
+        title={t('settings.textSize.title')}
+        description={t('settings.textSize.description')}
         status={null}
       />
       <HubCard

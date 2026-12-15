@@ -44,6 +44,16 @@
  * que nadie consumia y que solo servian para sugerir un tema que no existe.
  * `.dark` es la unica fuente de verdad del tema.
  */
+/*
+ * Tamaño de letra elegido en Ajustes > Perfil (lib/ui/text-size).
+ * Porcentaje sobre la raíz, nunca píxeles: se suma al tamaño de
+ * fuente y al zoom que la persona ya tenga en su navegador.
+ */
+html[data-text-size='pequena'] { font-size: 94%; }
+html[data-text-size='normal'] { font-size: 100%; }
+html[data-text-size='grande'] { font-size: 113%; }
+html[data-text-size='muy-grande'] { font-size: 125%; }
+
 :root {
     --radius: 0.5rem;
 

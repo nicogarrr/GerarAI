@@ -400,5 +400,21 @@
     "brakeMinutes": "{provider}: en pausa por límite del proveedor, unos {minutes} min",
     "uncheckedTitle": "Sin comprobar todavía ({count})",
     "uncheckedNote": "Algunas fuentes solo se consultan cuando preguntas al Cerebro (por ejemplo, el Bank of England y el Bundesbank): hasta entonces figuran sin comprobar, no sanas."
+  },
+  "textSize": {
+    "title": "Tamaño de letra",
+    "description": "Elige el tamaño del texto de toda la aplicación. Se guarda en tu cuenta y se suma al zoom de tu navegador.",
+    "options": {
+      "pequena": "Pequeña",
+      "normal": "Normal",
+      "grande": "Grande",
+      "muy-grande": "Muy grande"
+    },
+    "note": "Cambia el texto y los botones de toda la aplicación, sin cambiar datos ni cifras. Puedes cambiarlo cuando quieras.",
+    "applying": "Aplicando…",
+    "saved": "Tamaño de letra guardado en tu cuenta.",
+    "savedBrowserOnly": "Guardado solo en este navegador: no se pudo guardar en tu cuenta.",
+    "failed": "No se pudo guardar el tamaño de letra. Comprueba tu conexión e inténtalo de nuevo.",
+    "invalid": "Tamaño de letra no válido."
   }
 }
