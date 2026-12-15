@@ -114,12 +114,16 @@ export function FairValueLine({
 }) {
     const ti = useT();
     const locale = useLocale();
+    const f = useFormat();
     if (signals === null) return <span className="text-xs text-gray-500">…</span>;
     if (failed) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const fair = signals.fairValues[symbol.toUpperCase()];
     if (!fair) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.noFairValueTitle')}>{ti('portfolio.holdingSignals.noFairValue')}</span>;
     const gap = fairValueGapPercent(price, priceCurrency, fair);
+    const plausibility = fair.plausibilityWarning;
+    const ratio = (value: number) => f.formatNumber(value, { maximumFractionDigits: 2 });
     return (
+        <div className="min-w-0">
         <CanonicalFairValueInline
             align="right"
             asOf={fair.asOf}
@@ -135,5 +139,17 @@ export function FairValueLine({
             value={fair.value}
             warnings={fair.warnings}
         />
+        {plausibility ? (
+            <p className="mt-0.5 text-right text-xs font-medium text-amber-300" title={plausibility.message} data-testid="fair-value-plausibility-warning">
+                {plausibility.ratioToPrice !== null && plausibility.band
+                    ? ti('portfolio.holdingSignals.plausibilityWarning', {
+                        ratio: ratio(plausibility.ratioToPrice),
+                        low: ratio(plausibility.band[0]),
+                        high: ratio(plausibility.band[1]),
+                    })
+                    : ti('portfolio.holdingSignals.plausibilityWarningGeneric')}
+            </p>
+        ) : null}
+        </div>
     );
 }
