@@ -44,6 +44,16 @@ describe('WatchlistRefreshButton', () => {
         expect(refresh).not.toHaveBeenCalled();
     });
 
+    it('al volver a la pestaña tras más de un minuto refresca al momento', () => {
+        setVisibility('hidden');
+        render(<WatchlistRefreshButton />);
+        act(() => vi.advanceTimersByTime(180_000));
+        expect(refresh).not.toHaveBeenCalled();
+        setVisibility('visible');
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(refresh).toHaveBeenCalledOnce();
+    });
+
     it('con la lectura en vuelo: botón deshabilitado, ocupado, texto de progreso y tamaño táctil', async () => {
         let settle!: () => void;
         refresh.mockReturnValue(new Promise<void>((done) => { settle = done; }));
