@@ -22,7 +22,7 @@ function persistExperience(mode: ExperienceMode) {
 }
 
 /**
- * Selector principiante/avanzado (Ajustes > Perfil). Escribe la cookie
+ * Selector principiante/intermedio/experto (Ajustes > Perfil). Escribe la cookie
  * `gerarai_experience_mode` y pide re-render al servidor, como el
  * idioma: el layout vuelve a pintar ya en el modo elegido.
  * Ningún modo oculta módulos ni datos: principiante explica en lenguaje
@@ -45,7 +45,7 @@ export default function ExperienceModeForm({ initial }: { initial: string | null
 
   return (
     <div data-testid="experience-mode-form">
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('settings.experience.title')}>
+      <div className="flex flex-wrap gap-3" role="group" aria-label={t('settings.experience.title')}>
         {EXPERIENCE_MODES.map((mode) => (
           <button
             key={mode}
@@ -54,17 +54,17 @@ export default function ExperienceModeForm({ initial }: { initial: string | null
             aria-pressed={current === mode}
             onClick={() => choose(mode)}
             className={current === mode
-              ? 'min-h-11 rounded-lg border border-teal-400 bg-teal-400/10 px-3 py-2 text-sm font-medium text-teal-200'
-              : 'min-h-11 rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-300 hover:border-gray-500'}
+              ? 'min-h-12 flex-1 rounded-lg border border-teal-400 bg-teal-400/10 px-4 py-3 text-base font-medium text-teal-200 sm:flex-none'
+              : 'min-h-12 flex-1 rounded-lg border border-gray-700 px-4 py-3 text-base text-gray-200 hover:border-gray-500 sm:flex-none'}
           >
             {t(`settings.experience.options.${mode}`)}
           </button>
         ))}
       </div>
-      <p className="mt-3 text-sm leading-6 text-gray-400">
+      <p className="mt-3 text-base leading-7 text-gray-300">
         {t(`settings.experience.hints.${current}`)}
       </p>
-      <p className="mt-2 text-sm leading-6 text-gray-500">{t('settings.experience.note')}</p>
+      <p className="mt-2 text-base leading-7 text-gray-400">{t('settings.experience.note')}</p>
       {saved === false ? <p role="alert" className="mt-2 text-sm text-gray-400">{t('settings.experience.failed')}</p> : null}
       {saved ? (
         <p className="mt-2 text-sm text-teal-300" role="status">
