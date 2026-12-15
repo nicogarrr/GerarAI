@@ -170,6 +170,8 @@ export interface InsiderFeedTransaction {
 
 export interface InsiderFeedSignal {
     ticker: string;
+    /** Nombre de la empresa emisora (Form 4); la fila lo pinta junto al ticker. */
+    issuer_name?: string | null;
     insider?: string | null;
     role?: string | null;
     officer_title?: string | null;
