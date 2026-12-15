@@ -62,7 +62,7 @@ describe('LlmUsagePanel', () => {
         const go = screen.getByTestId('llm-usage-opencode-go');
         expect(go.textContent).toContain('Cuota agotada');
         expect(go.textContent).toContain('Dato del proveedor');
-        expect(go.textContent).toContain('100%');
+        expect(go.textContent).toMatch(/100\s?%/);
         // Free: operativo, marcado como estimado, contadores propios.
         const free = screen.getByTestId('llm-usage-opencode-free');
         expect(free.textContent).toContain('Operativo');
@@ -134,7 +134,7 @@ describe('LegCard', () => {
         const { container } = render(<LegCard leg={mensual} />);
         expect(container.textContent).toContain('Cuota agotada');
         expect(container.textContent).not.toContain('Operativo');
-        expect(container.textContent).toContain('100%');
+        expect(container.textContent).toMatch(/100\s?%/);
     });
 
     it('sin cuota del proveedor no inventa barras de porcentaje', () => {

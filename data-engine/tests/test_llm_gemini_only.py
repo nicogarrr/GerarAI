@@ -260,3 +260,41 @@ def test_gemini_only_translates_rag_query_and_analyzes_second_order(monkeypatch)
 
     asyncio.run(run())
     assert calls == [("generativelanguage.googleapis.com", GEMINI_ONLY_MODELS[0])] * 2
+
+
+def test_llm_settings_match_the_gemini_chain_even_without_go(monkeypatch) -> None:
+    from sqlalchemy.orm import Session
+
+    from app.api.routes import settings as routes
+
+    settings = _settings(opencode_go_api_key=None, opencode_go_model="not-the-chat-model")
+    monkeypatch.setattr(routes, "get_settings", lambda: settings)
+    with Session() as db:
+        view = routes.LLMSettingsResponse.model_validate(routes.get_llm_settings(db))
+
+    assert view.provider == "gemini"
+    assert (view.model, view.fallback_model) == GEMINI_ONLY_MODELS
+    assert view.reasoning_effort == "low"
+    assert view.configured and view.api_key_configured
+    assert view.api_key_last4 is None
+
+
+def test_go_credentials_cannot_enable_gemini_in_settings(monkeypatch) -> None:
+    from sqlalchemy.orm import Session
+
+    from app.api.routes import settings as routes
+
+    for config, has_key in (
+        (_settings(gemini_api_key=None), False),
+        (_settings(gemini_free_plan_confirmed=False), True),
+        (_settings(llm_enabled=False), True),
+    ):
+        monkeypatch.setattr(routes, "get_settings", lambda config=config: config)
+        with Session() as db:
+            view = routes.LLMSettingsResponse.model_validate(routes.get_llm_settings(db))
+
+        assert view.provider == "gemini"
+        assert view.status == "disabled"
+        assert not view.configured and not view.enabled
+        assert view.api_key_configured is has_key
+        assert view.model is None and view.fallback_model is None

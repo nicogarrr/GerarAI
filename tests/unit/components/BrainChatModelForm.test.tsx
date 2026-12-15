@@ -12,41 +12,39 @@ beforeEach(() => {
     window.localStorage.clear();
 });
 
-describe('Ajustes > LLM: preferencia "Modelo del chat general"', () => {
-    it('arranca en el modelo por defecto y guarda la elección en local', () => {
+describe('Ajustes > IA: la ruta de chat no es un selector de promociones', () => {
+    it('no ofrece una promoción caducada al abrir ajustes', () => {
         show();
-        const select = screen.getByRole('combobox', { name: 'Modelo del chat general' });
-        expect(select).toHaveValue('');
-        fireEvent.change(select, { target: { value: 'hy4-flash-free' } });
-        expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBe('hy4-flash-free');
-        expect(select).toHaveValue('hy4-flash-free');
+        expect(screen.getByRole('heading', { name: 'Modelo del chat general' })).toBeVisible();
+        expect(screen.queryByRole('combobox')).toBeNull();
+        expect(screen.queryByText(/Hy4/)).toBeNull();
+        expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBeNull();
     });
 
-    it('volver al defecto borra la clave', () => {
+    it('solo retira la preferencia obsoleta al elegir explícitamente la ruta disponible', () => {
+        window.localStorage.setItem(BRAIN_CHAT_MODEL_KEY, 'hy4-flash-free');
+        show('gemini-3.5-flash-lite');
+        expect(screen.getByRole('status')).toHaveTextContent(/promoción de Hy4 Flash terminó/);
+        expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBe('hy4-flash-free');
+        fireEvent.click(screen.getByRole('button', { name: /Usar la ruta indicada/ }));
+        expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBeNull();
+        expect(screen.queryByText(/Hy4/)).toBeNull();
+    });
+
+    it('no retira la preferencia si no se ha confirmado una ruta', () => {
         window.localStorage.setItem(BRAIN_CHAT_MODEL_KEY, 'hy4-flash-free');
         show();
-        const select = screen.getByRole('combobox', { name: 'Modelo del chat general' });
-        expect(select).toHaveValue('hy4-flash-free');
-        fireEvent.change(select, { target: { value: '' } });
-        expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBeNull();
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBe('hy4-flash-free');
     });
 
-    it('ignora valores ajenos en el select', () => {
-        show();
-        const select = screen.getByRole('combobox', { name: 'Modelo del chat general' });
-        fireEvent.change(select, { target: { value: 'otro-modelo' } });
-        expect(select).toHaveValue('');
-        expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBeNull();
-    });
-
-    it('muestra el modelo real configurado en el servidor', () => {
+    it('muestra la ruta comunicada y deja un enlace al formulario cuando existe', () => {
         show('deepseek-v4.1-flash');
-        expect(screen.getByRole('combobox', { name: 'Modelo del chat general' }))
-            .toHaveDisplayValue('Modelo del servidor: deepseek-v4.1-flash');
+        expect(screen.getByText('Ruta del chat: deepseek-v4.1-flash')).toBeVisible();
         expect(screen.getByRole('link', { name: 'Configurar proveedor y modelo' })).toHaveAttribute('href', '#llm');
     });
 
-    it('sin sección de IA: sin enlace a #llm y con el motivo visible (a9-ux P3)', () => {
+    it('sin sección de IA: sin enlace a #llm y con el motivo visible', () => {
         show(undefined, false);
         expect(screen.queryByRole('link', { name: 'Configurar proveedor y modelo' })).not.toBeInTheDocument();
         expect(screen.getByText(/no está disponible ahora mismo/)).toBeInTheDocument();

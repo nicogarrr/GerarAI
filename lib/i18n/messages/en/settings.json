@@ -21,9 +21,9 @@
     "ai": {
       "title": "AI",
       "description": "AI model, your own key, and the platform quota status.",
-      "quotaExhausted": "Quota exhausted on {label}: no quota until {date}. The Brain will use the next model in the chain, or wait for renewal.",
-      "quotaExhaustedNoDate": "Quota exhausted on {label}. The Brain will use the next model in the chain.",
-      "quotaAlmostOut": "Weekly quota for {label} at {percent}%: almost exhausted. If it runs out, the Brain will move to the next model in the chain.",
+      "quotaExhausted": "Quota reached for {label} until {date}.",
+      "quotaExhaustedNoDate": "Quota reached for {label}.",
+      "quotaAlmostOut": "You have used {percent}% of one of the quotas for {label}.",
       "advancedTitle": "Advanced provider and model settings",
       "advancedHint": "Provider URL, model and reasoning effort. Only change this if you know which provider and model you want: a mistake here leaves the app without AI."
     },
@@ -279,10 +279,14 @@
       "generatedAt": "Updated {date}"
     },
     "chatModelLabel": "General chat model",
-    "chatModelDefault": "Current brain (default)",
-    "chatModelServer": "Server model: {model}",
-    "chatModelHy4": "Hy4 Flash (free)",
-    "chatModelHint": "The server model is selected in “AI model”.",
+    "chatModelDefault": "No available chat route could be confirmed.",
+    "chatModelServer": "Chat route: {model}",
+    "chatModelHy4": "The Hy4 Flash promotion has ended. Your previous preference is still saved. No other model was selected for you.",
+    "chatModelHint": "Availability may change with provider quotas.",
+    "chatModelReset": "Use the route shown in this browser",
+    "chatModelResetFailed": "Could not update your browser preference. Check local storage.",
+    "storedOnly": "Saved settings, not active. Chat uses only the platform’s Gemini, not your key.",
+    "useWhenAvailable": "Use these settings if personal keys are enabled again",
     "chatModelManage": "Configure provider and model",
     "chatModelManageUnavailable": "Provider and model settings aren't available right now: the AI section couldn't be loaded."
   },

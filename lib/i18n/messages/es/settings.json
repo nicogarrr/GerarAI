@@ -21,9 +21,9 @@
     "ai": {
       "title": "IA",
       "description": "Modelo de IA, tu clave propia y el estado de la cuota de la plataforma.",
-      "quotaExhausted": "Cuota agotada en {label}: sin cuota hasta {date}. El Cerebro usará el siguiente modelo de la cadena, o espera a que se renueve.",
-      "quotaExhaustedNoDate": "Cuota agotada en {label}. El Cerebro usará el siguiente modelo de la cadena.",
-      "quotaAlmostOut": "Cuota semanal de {label} al {percent} %: casi agotada. Si se agota, el Cerebro pasará al siguiente modelo de la cadena.",
+      "quotaExhausted": "Cuota agotada en {label} hasta {date}.",
+      "quotaExhaustedNoDate": "Cuota agotada en {label}.",
+      "quotaAlmostOut": "Has usado el {percent} % de una de las cuotas de {label}.",
       "advancedTitle": "Configuración avanzada del proveedor y del modelo",
       "advancedHint": "URL del proveedor, modelo y esfuerzo de razonamiento. Solo toca esto si sabes qué proveedor y modelo quieres usar: un error aquí deja sin IA a la app."
     },
@@ -279,10 +279,14 @@
       "generatedAt": "Actualizado {date}"
     },
     "chatModelLabel": "Modelo del chat general",
-    "chatModelDefault": "Cerebro actual (predeterminado)",
-    "chatModelServer": "Modelo del servidor: {model}",
-    "chatModelHy4": "Hy4 Flash (gratuito)",
-    "chatModelHint": "El modelo del servidor se elige en «Modelo de IA».",
+    "chatModelDefault": "No se ha podido confirmar una ruta disponible para el chat.",
+    "chatModelServer": "Ruta del chat: {model}",
+    "chatModelHy4": "La promoción de Hy4 Flash terminó. Tu preferencia anterior sigue guardada. No se ha elegido otro modelo por ti.",
+    "chatModelHint": "La disponibilidad puede cambiar según la cuota del proveedor.",
+    "chatModelReset": "Usar la ruta indicada en este navegador",
+    "chatModelResetFailed": "No se pudo cambiar la preferencia del navegador. Revisa el almacenamiento local.",
+    "storedOnly": "Configuración guardada, no activa. El chat usa solo Gemini de la plataforma, no tu clave.",
+    "useWhenAvailable": "Usar esta configuración si se vuelve a permitir una clave propia",
     "chatModelManage": "Configurar proveedor y modelo",
     "chatModelManageUnavailable": "La configuración de proveedor y modelo no está disponible ahora mismo: no se pudo cargar la sección de IA."
   },

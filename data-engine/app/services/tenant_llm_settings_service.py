@@ -291,15 +291,28 @@ def _platform_view(settings: Settings, db: Session) -> dict:
     from app.llm.readiness import llm_configuration_issue
 
     configured = llm_configuration_issue(settings) is None
-    key_configured = bool((settings.opencode_go_api_key or "").strip())
+    if settings.gemini_only:
+        # Misma pareja y esfuerzo que _gemini_only; una clave Go residual
+        # no configura Gemini, ni sus modelos son candidatos de esta ruta.
+        from app.llm.factory import GEMINI_ONLY_MODELS
+
+        model, secondary_model = GEMINI_ONLY_MODELS
+        fallback = secondary_model if configured else None
+        effort = "low"
+        key_configured = bool((settings.gemini_api_key or "").strip())
+    else:
+        model = settings.opencode_go_model
+        fallback = settings.opencode_go_fallback_model or None
+        effort = settings.opencode_go_reasoning_effort
+        key_configured = bool((settings.opencode_go_api_key or "").strip())
     return {
         "source": "platform",
         "status": "platform" if configured else "disabled",
         "provider": settings.llm_provider or "opencode-go",
         "base_url": None,
-        "model": settings.opencode_go_model if configured else None,
-        "fallback_model": settings.opencode_go_fallback_model or None,
-        "reasoning_effort": settings.opencode_go_reasoning_effort,
+        "model": model if configured else None,
+        "fallback_model": fallback,
+        "reasoning_effort": effort,
         "enabled": configured,
         "configured": configured,
         "api_key_configured": key_configured,
