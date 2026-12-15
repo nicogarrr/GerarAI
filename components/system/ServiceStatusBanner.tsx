@@ -1,6 +1,6 @@
 'use client';
 
-import { Info, RefreshCw } from 'lucide-react';
+import { Info, RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -8,6 +8,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import type { BackendStatus } from '@/lib/system/backend-status-probe';
 
 const POLL_MS = 60_000;
+const DISMISS_KEY = 'gerarai:service-banner-dismissed';
 const CHECK_TIMEOUT_MS = 5_000;
 
 type Labels = { degraded: string; unknown: string; details: string };
@@ -78,6 +79,9 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   const [failedAt, setFailedAt] = useState<number | null>(null);
   const [providersOnly, setProvidersOnly] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [dismissed, setDismissed] = useState<string | null>(() => {
+    try { return window.sessionStorage.getItem(DISMISS_KEY); } catch { return null; }
+  });
   const pending = useRef<AbortController | null>(null);
 
   const check = useCallback(async () => {
@@ -111,10 +115,25 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     };
   }, [check]);
 
-  const message = status === 'degraded' && providersOnly ? t('ui.system.providersDegraded')
+  // Aviso de limitaciones cerrable por sesión: un degradado de
+  // proveedores puede durar horas (cuota/freno) y la banda en cada
+  // pantalla se volvía ruido permanente; /estado sigue mostrando el
+  // componente y cada pantalla declara la fecha de su dato. La firma
+  // distingue el tipo de aviso: si empeora a caída (o cambia de
+  // degradado genérico a proveedores) vuelve a pintarse. Una caída
+  // real no se puede cerrar.
+  const signature = status === 'degraded' ? `degraded:${providersOnly ? 'providers' : 'generic'}`
+    : status === 'unknown' ? 'unknown' : null;
+  const message = signature !== null && dismissed === signature ? null
+    : status === 'degraded' && providersOnly ? t('ui.system.providersDegraded')
     : status === 'degraded' ? degraded
     : status === 'unknown' ? unknown
       : status === 'down' ? t('ui.system.maintenanceBanner') : null;
+  const dismiss = () => {
+    if (signature === null) return;
+    setDismissed(signature);
+    try { window.sessionStorage.setItem(DISMISS_KEY, signature); } catch { /* sin storage, vale para esta visita */ }
+  };
 
   // :has reacciona al montar/desmontar BackendOffline durante la navegación
   // sin esperar al próximo sondeo. La región viva existe antes del aviso.
@@ -150,6 +169,17 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
             <RefreshCw aria-hidden="true" className={checking ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
             <span className="sr-only md:not-sr-only">{t('common.actions.retry')}</span>
           </button>
+          {signature !== null && (
+            <button
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-gray-300 hover:bg-gray-700 focus-visible:outline-offset-[-2px]"
+              title={t('common.actions.close')}
+              aria-label={t('common.actions.close')}
+              onClick={dismiss}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          )}
         </>
       )}
     </div>
