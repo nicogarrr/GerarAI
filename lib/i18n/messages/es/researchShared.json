@@ -157,7 +157,7 @@
   },
   "missingMetricLabels": {
     "revenueCagr": "Crecimiento anualizado de ingresos",
-    "spreadCfroiWacc": "Spread CFROI–WACC",
+    "spreadCfroiWacc": "Rentabilidad del capital menos su coste",
     "netDebtAtTargetValue": "deuda neta en la fecha del valor objetivo",
     "totalDebtOrCompleteComponents": "deuda total o todos sus componentes",
     "costOfDebt": "coste de la deuda",
