@@ -4,6 +4,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
 import { isCashBurn } from '@/lib/research/cash-burn';
+import { modelIsPublishable } from '@/lib/research/coverage-state';
 import { LeanSealBadge } from '@/components/research/LeanSealBadge';
 
 export type ThesisTextVersion = {
@@ -14,7 +15,7 @@ export type ThesisTextVersion = {
 
 /** Publication alone does not establish that persisted valuation prose is usable.
  * Uses the shared published-only rule, matching the research page. */
-export function canShowThesisText(thesis: ThesisTextVersion, model: { publishable: boolean } | null | undefined): boolean {
+export function canShowThesisText(thesis: ThesisTextVersion, model: { publishable: boolean; status?: string | null } | null | undefined): boolean {
   // Quema de caja: el resumen ES el veredicto del motor (dato reportado, sin cifras de valoración),
   // así que no depende de que el modelo sea publicable ni de que la tesis esté publicada.
   if (isCashBurn(thesis.status)) return true;
@@ -22,18 +23,18 @@ export function canShowThesisText(thesis: ThesisTextVersion, model: { publishabl
     // Una tesis publicada por otro tenant ya pasó la puerta con SU modelo; el
     // workspace actual no tiene por qué conservar una copia. Solo se retiene
     // si un modelo presente dice explícitamente que no es publicable.
-    if (thesis.shared === true) return model == null || model.publishable !== false;
+    if (thesis.shared === true) return model == null || modelIsPublishable(model);
     // Publicada local: sigue exigiendo el modelo publicable (fail-closed).
-    return model?.publishable === true;
+    return modelIsPublishable(model);
   }
   // `final` ya pasó la auditoría de generación. Se muestra con marca de agua
   // («auditada, pendiente de publicación») para no esconder el análisis; un
   // modelo explícitamente no publicable sigue reteniéndola.
-  if (thesis.status === 'final') return model == null || model.publishable === true;
+  if (thesis.status === 'final') return model == null || modelIsPublishable(model);
   return false;
 }
 
-export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean } | null | undefined; locale?: Locale }) {
+export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean; status?: string | null } | null | undefined; locale?: Locale }) {
   const t = createTranslator(locale);
   const generated = formatGeneratedDate(thesis.created_at, undefined, locale);
   const reason = !thesisIsPublic(thesis.status)
@@ -48,7 +49,7 @@ export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: {
   </p>;
 }
 
-export function ThesisSummary({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean } | null | undefined; locale?: Locale }) {
+export function ThesisSummary({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean; status?: string | null } | null | undefined; locale?: Locale }) {
   if (!canShowThesisText(thesis, model)) return <WithheldThesisText thesis={thesis} model={model} locale={locale} />;
   return <>
     <p className="mt-3 line-clamp-3 text-sm leading-6 text-gray-300 md:line-clamp-none">{cleanThesisText(thesis.executive_summary)}</p>

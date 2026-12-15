@@ -21,21 +21,40 @@ export type ResearchValuabilitySnapshot = {
 const BLOCKED_LAYER_STATUSES = new Set(['insufficient_data', 'blocked', 'preview_only']);
 const NO_VALUATION_STATUSES = new Set(['', 'missing', 'empty', 'not_generated']);
 const PUBLISHED_VALUATION_STATUSES = new Set(['ok', 'partial']);
+/** Estados que vetan aunque el flag diga publicable: no hay cifra que publicar. */
+const HARD_BLOCKED_STATUSES = new Set([...BLOCKED_LAYER_STATUSES, ...NO_VALUATION_STATUSES]);
 
 /**
  * Regla ÚNICA de valoración publicable en la ficha (auditoría MSFT
- * 15-dic-2026): `partial` publicable en cobertura/valor canónico pero
- * «no publicable» en la vista de valoración era la contradicción. Manda
- * el flag del backend cuando viene; el estado solo bloquea si no es
- * ok/partial. Toda superficie decide con esta función, no con su propio
- * `status !== 'ok'`.
+ * 15-dic-2026, 5ab72dc7): la cabecera leía solo el flag («Modelo
+ * publicable») y la vista de valoración exigía además estado ok/partial
+ * («no publicable») para la MISMA empresa. Una sola decisión:
+ * - flag `false` veta siempre;
+ * - estado duro (blocked/insufficient_data/preview_only/sin generar) veta
+ *   aunque el flag venga a true (flag rancio);
+ * - flag `true` con cualquier otro estado (partial, stale, degradado o
+ *   sin estado) publica: es la decisión del backend y todas las
+ *   superficies la leen igual;
+ * - sin flag, solo publica estado ok/partial.
+ * Toda superficie decide con esta función (o `modelIsPublishable`), nunca
+ * con `model.publishable` crudo ni con su propio `status !== 'ok'`.
  */
 export function valuationIsPublishable(
   status: string | null | undefined,
   publishable?: boolean | null,
 ): boolean {
   if (publishable === false) return false;
-  return PUBLISHED_VALUATION_STATUSES.has((status ?? '').trim().toLowerCase());
+  const normalized = (status ?? '').trim().toLowerCase();
+  if (HARD_BLOCKED_STATUSES.has(normalized) && normalized !== '') return false;
+  if (publishable === true) return true;
+  return PUBLISHED_VALUATION_STATUSES.has(normalized);
+}
+
+/** La misma regla para el resumen del modelo (`model_summary` o modelo completo). */
+export function modelIsPublishable(
+  model: { status?: string | null; publishable?: boolean | null } | null | undefined,
+): boolean {
+  return !!model && valuationIsPublishable(model.status, model.publishable);
 }
 
 /** Coverage counts stored layers. It never establishes valuation quality. */
@@ -46,7 +65,7 @@ export function researchValuability(snapshot: ResearchValuabilitySnapshot): stri
   // 'missing_mandatory_drivers' ya no bloquea (27/10/2026): un KPI operativo sin
   // dato se declara «sin dato (motivo)» y no impide valorar con los inputs centrales.
   if (!thesis || !model || BLOCKED_LAYER_STATUSES.has(thesis.status) || BLOCKED_LAYER_STATUSES.has(model.status) ||
-      BLOCKED_LAYER_STATUSES.has(snapshot.valuation_summary.status) || !model.publishable) {
+      BLOCKED_LAYER_STATUSES.has(snapshot.valuation_summary.status) || !modelIsPublishable(model)) {
     return NOT_VALUABLE;
   }
   return 'Revisar tesis y supuestos';
@@ -79,7 +98,7 @@ export function researchValuabilityReason(snapshot: ResearchValuabilitySnapshot)
   if (!thesisIsPublic(thesis.status)) return 'thesis_not_published';
   const model = snapshot.model_summary;
   if (!model) return 'no_model';
-  if (!model.publishable || BLOCKED_LAYER_STATUSES.has(model.status)) return 'model_not_publishable';
+  if (!modelIsPublishable(model)) return 'model_not_publishable';
   const valuationStatus = (snapshot.valuation_summary?.status ?? '').trim().toLowerCase();
   if (NO_VALUATION_STATUSES.has(valuationStatus)) return 'no_valuation';
   if (!valuationIsPublishable(valuationStatus)) return 'valuation_not_publishable';

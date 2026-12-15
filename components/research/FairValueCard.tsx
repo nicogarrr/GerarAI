@@ -81,9 +81,9 @@ export function FairValueCard({
   const money = (value: number) => reading.currency && isValidCurrencyCode(reading.currency)
     ? formatPrice(value, reading.currency)
     : formatNumber(value, { maximumFractionDigits: 2 });
-  // Margen con la MISMA definición que la tarjeta de decisión
-  // ((valor − precio) / valor), redondeado a entero: un decimal aquí
-  // fingiría una precisión que la estimación no tiene.
+  // Margen con la MISMA definición y el MISMO redondeo (1 decimal) que el
+  // resumen de valoración y la tesis: entero aquí daba «+19 %» junto al
+  // «18,6 %» del bloque vecino para la misma cifra (auditoría 5ab72dc7).
   // Misma banda 0,2x-5x que la tarjeta compacta (safetyMargin): fuera de
   // ella el margen no se publica (AMD -779,5 % en la ficha, PRM +96 %);
   // dentro, por debajo de -100 % se acota a «≤ -100 %» (CRM -128 %).
@@ -147,7 +147,7 @@ export function FairValueCard({
         <p className="mt-1 text-base font-semibold tabular-nums text-gray-100" data-testid="fair-value-margin">
           {t('research.fairValueCard.marginVsPrice', {
             price: money(livePrice),
-            pct: `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value, { digits: 0, signDisplay: 'always' })}`,
+            pct: `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value, { digits: 1, signDisplay: 'always' })}`,
           })}
           {priceObservation ? <span className="block text-sm font-normal text-gray-400">{priceObservation}</span> : null}
         </p>
