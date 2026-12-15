@@ -78,7 +78,7 @@ export function ThesisSummary({ thesis, model, locale = DEFAULT_LOCALE }: { thes
   const draft = isReadableDraftThesis(thesis) && !canShowThesisFigures(thesis, model);
   return <>
     {draft ? (
-      <p role="note" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-6 text-gray-200">
+      <p role="note" className="mt-3 rounded-lg border border-gray-700/60 bg-surface-1 p-3 text-sm leading-6 text-gray-200">
         {t('research.thesisWithheld.draftPlain', { version: thesis.version })}
       </p>
     ) : null}
