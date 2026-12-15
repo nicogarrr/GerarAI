@@ -344,10 +344,14 @@ const SCENARIOS = {
 } as const;
 type Name = keyof typeof SCENARIOS;
 
+// Vista completa serializada (todos los bloques visibles), para los tests
+// que ejercitan bloques que el layout por defecto oculta a propósito.
+const COMPLETE_LAYOUT = 'v1:completa:tmpsalcwon:';
+
 async function renderHome(name: Name, locale: 'es' | 'en', overrides?: {
     items?: Record<string, unknown>[];
     summary?: Record<string, unknown>;
-}) {
+}, initialLayout?: string) {
     h.requireAuthenticatedUser.mockResolvedValue({ id: 'u1' });
     h.researchRequest.mockImplementation(async (path: string) => {
         if (path.startsWith('/api/portfolio/positions')) {
@@ -359,7 +363,7 @@ async function renderHome(name: Name, locale: 'es' | 'en', overrides?: {
         if (path === '/api/portfolio/summary') return { ...SCENARIOS[name].summary, ...overrides?.summary };
         throw new Error(`sin datos para ${path}`);
     });
-    const view = render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" /></LocaleProvider>);
+    const view = render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" initialLayout={initialLayout ?? null} /></LocaleProvider>);
     await waitFor(() => expect(screen.queryAllByText(/Cargando|Loading/u)).toHaveLength(0));
     await waitFor(() => expect(view.container.querySelector('[aria-busy="true"]')).toBeNull());
     return (view.container.textContent ?? '').replace(/\s+/g, ' ');
@@ -376,7 +380,9 @@ describe('inicio en estados límite (datos reales del backend)', () => {
     });
 
     it.each(['empty', 'sold', 'dividend_only'] as const)('%s: sin posiciones abiertas, primeros pasos', async (name) => {
-        const text = await renderHome(name, 'es');
+        // El layout por defecto oculta onboarding y watchlist (diseño); quien
+        // prueba esos bloques pasa un layout explícito que los muestra.
+        const text = await renderHome(name, 'es', undefined, COMPLETE_LAYOUT);
         expect(text).toContain('Primeros pasos');
         expect(text).not.toContain('Ganancia/Pérdida');
     });
@@ -499,7 +505,7 @@ describe('inicio en estados límite (datos reales del backend)', () => {
     });
 
     it('en inglés, el botón de la watchlist vacía también', async () => {
-        const text = await renderHome('empty', 'en');
+        const text = await renderHome('empty', 'en', undefined, COMPLETE_LAYOUT);
         expect(text).toContain('Add companies');
         expect(text).not.toContain('Añadir empresas');
     });
