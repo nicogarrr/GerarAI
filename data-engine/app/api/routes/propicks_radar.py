@@ -28,10 +28,12 @@ from app.core.tenancy import tenant_filters
 from app.models import Company, Position, WatchItem
 from app.services.propicks_dca_radar import (
     PAGE_SIZE,
+    extreme_drawdown,
     implausible_adjusted_price,
     is_penny_stock,
     page_candidates,
     radar_day,
+    summarize_quality_reasons,
 )
 from app.services.propicks_radar_job import universe_company_ids
 from app.services.propicks_radar_quality import quality_for_companies
@@ -153,6 +155,10 @@ def _overlay_suggested(db: Session, items: list[dict]) -> None:
             amounts[str(row.get("ticker") or "").upper()] = float(amount)
     currency = split.get("currency")
     for item in items:
+        if item.get("extreme_drawdown"):
+            # Caída extrema: ningún importe sugerido la presenta como
+            # aportación ordinaria; primero hay que entender el desplome.
+            continue
         amount = amounts.get(str(item.get("ticker") or "").upper())
         if amount is not None:
             item["suggested_amount"] = amount
@@ -221,6 +227,13 @@ def list_radar_opportunities(
             invalid += 1
             continue
         current = payload.get("current") or {}
+        # Nivel ausente/corrupto: no es una oportunidad listable y, si se
+        # listaba, counts_by_level no sumaba el total (faltaban filas en
+        # la distribución). Cuenta como inválida, como el resto de
+        # señales no publicables.
+        if type(current.get("level")) is not int or current["level"] not in (-2, -1, 1, 2, 3, 4):
+            invalid += 1
+            continue
         confirmed = payload.get("confirmed") or {}
         zone = current.get("zone") or {}
         metrics = current.get("metrics") or {}
@@ -250,6 +263,9 @@ def list_radar_opportunities(
             "scan_date": signal["scan_date"],
             "quality": None,
         })
+        # Extrema verificada (>=80 %): marcada para la vista; el orden ya
+        # la pone detrás de las ordinarias y no lleva importe sugerido.
+        rows[-1]["extreme_drawdown"] = extreme_drawdown(rows[-1])
 
     # Puerta de precio ajustado plausible, siempre activa: una caída
     # >=95% desde el máximo (99-100% en producción) encabezaba el ranking
@@ -267,9 +283,18 @@ def list_radar_opportunities(
 
     # Cobertura GLOBAL del universo: se calcula antes de los filtros y no
     # cambia con ellos (el tamaño filtrado está en ``total``).
+    universe_ids = set(universe_company_ids(db))
+    universe = len(universe_ids)
+    evaluated_in_universe = sum(1 for s_ in signals if s_["company_id"] in universe_ids)
     coverage = {
-        "universe": len(universe_company_ids(db)),
+        "universe": universe,
         "evaluated": len(signals),
+        # Partición exacta del universo: evaluadas que siguen en el
+        # universo + sin evaluar = universo. Las señales de empresas que
+        # ya no están en el universo se cuentan aparte; sin estos dos
+        # cajones, «1.000 en el universo» y las evaluadas no cuadraban.
+        "not_evaluated": universe - evaluated_in_universe,
+        "outside_universe": len(signals) - evaluated_in_universe,
         "ok": len(rows),
         "invalid": invalid,
         "stale": stale,
@@ -297,12 +322,19 @@ def list_radar_opportunities(
         rows = [r for r in rows
                 if needle in str(r["ticker"] or "").casefold()
                 or needle in str(r["name"] or "").casefold()]
+    # Conteo por paso de filtro: cada paso resta lo suyo y la cadena
+    # cuadra (vigentes -> sector -> calidad -> fuera de cartera -> nivel).
+    filter_counts: dict[str, int | None] = {
+        "current": len(rows), "after_sector": None, "after_quality": None,
+        "after_outside_tracked": None, "total": None,
+    }
     if sector:
         # Sin distinción de mayúsculas/espacios: un sector tecleado en la
         # URL («technology») dejaba la lista vacía pese a haber candidatos
         # del sector, y el vacío se atribuía a los filtros en general.
         wanted = sector.strip().casefold()
         rows = [r for r in rows if (r["sector"] or "").strip().casefold() == wanted]
+    filter_counts["after_sector"] = len(rows)
     # Overlay de calidad (datos de tenant, solo en lectura; NUNCA entra en
     # los snapshots públicos). Es la parte cara de la lectura (fundamentales,
     # liquidez y métricas por empresa): calcularlo para todo el barrido
@@ -317,12 +349,16 @@ def list_radar_opportunities(
     # dentro del sector.
     quality_base: int | None = None
     quality_fallback = False
+    quality_summary: dict | None = None
     if quality == "clear":
         verdicts = quality_for_companies(db, [r["_company_id"] for r in rows], as_of=as_of)
         for row in rows:
             row["quality"] = verdicts.get(row["_company_id"])
         before_quality = len(rows)
         quality_base = before_quality
+        # Desglose por motivo: «todas fuera por calidad» sin decir si es
+        # liquidez, FCF, capitalización o dato ausente no explica nada.
+        quality_summary = summarize_quality_reasons([r["quality"] for r in rows])
         passed_rows = [r for r in rows if (r["quality"] or {}).get("passed")]
         quality_excluded = before_quality - len(passed_rows)
         # Sin repliegue: si el filtro excluye a todas (786 en producción),
@@ -330,6 +366,7 @@ def list_radar_opportunities(
         # que se estaba viendo. La lista queda vacía y la vista lo explica
         # con los conteos (excluded.quality) y la acción de quitar el filtro.
         rows = passed_rows
+    filter_counts["after_quality"] = len(rows) if quality == "clear" else None
     tracked = _tracked_symbols(db) if outside_tracked else None
     counts_by_level: dict[str, int] = {}
     eligible_rows = [r for r in rows if tracked is None or r["ticker"].upper() not in tracked]
@@ -339,7 +376,9 @@ def list_radar_opportunities(
         if type(row["level"]) is int and row["level"] in (-2, -1, 1, 2, 3, 4):
             key = str(row["level"])
             counts_by_level[key] = counts_by_level.get(key, 0) + 1
+    filter_counts["after_outside_tracked"] = len(eligible_rows) if tracked is not None else None
     paged = page_candidates(rows, page=page, level=level, outside_tracked=tracked)
+    filter_counts["total"] = paged["total"]
     if quality != "clear":
         verdicts = quality_for_companies(
             db, [r["_company_id"] for r in paged["items"]], as_of=as_of)
@@ -368,5 +407,9 @@ def list_radar_opportunities(
         "excluded": {"quality": quality_excluded, "quality_base": quality_base,
                      "implausible": implausible,
                      "penny": penny,
-                     "quality_fallback": quality_fallback},
+                     "quality_fallback": quality_fallback,
+                     # evaluated/passed/excluded forman partición; by_reason
+                     # cuenta empresas por motivo (puede sumar más).
+                     "quality_summary": quality_summary},
+        "filter_counts": filter_counts,
     }
