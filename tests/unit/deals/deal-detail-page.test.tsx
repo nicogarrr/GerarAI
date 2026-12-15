@@ -105,13 +105,13 @@ describe('/deals/[id]', () => {
     });
 
     it('deal inexistente: 404', async () => {
-        getPublicDeal.mockResolvedValue(null);
+        getPublicDeal.mockResolvedValue({ status: 'not_found' });
         await expect(DealPage({ params: params('7') })).rejects.toThrow('NOT_FOUND');
         expect(getPublicDeal).toHaveBeenCalledWith(7);
     });
 
     it('deal vigente: cabecera, ganancia, condiciones (financiación no aplica), riesgo y fuentes', async () => {
-        getPublicDeal.mockResolvedValue(dealCompleto);
+        getPublicDeal.mockResolvedValue({ status: 'ok', deal: dealCompleto });
         render(await DealPage({ params: params('7') }));
         expect(screen.getByRole('heading', { name: /Objetivo SA \(OBJ\)/ })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'discover.deals.back' })).toHaveAttribute(
@@ -133,7 +133,7 @@ describe('/deals/[id]', () => {
     });
 
     it('deal sin precios: sin ganancia inventada y con el riesgo genérico honesto', async () => {
-        getPublicDeal.mockResolvedValue(dealMinimo);
+        getPublicDeal.mockResolvedValue({ status: 'ok', deal: dealMinimo });
         render(await DealPage({ params: params('7') }));
         expect(screen.getByRole('heading', { name: /OBJ/ })).toBeInTheDocument();
         expect(screen.getAllByText('discover.deals.noPrice').length).toBeGreaterThan(0);
