@@ -8,14 +8,14 @@ import { markdownComponents } from '@/components/research/ThesisMarkdown';
 import { type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
 import { type CitedPoint } from '@/lib/knowledge/analysis';
 import { useT } from '@/lib/i18n/client';
-import { libraryText } from '@/lib/knowledge/library-text';
+import { libraryEmptyCopy, libraryNotice, libraryText } from '@/lib/knowledge/library-text';
 
 type Citation = LibraryAnswer['answers'][number]['citation'];
 
 function citationLine(t: ReturnType<typeof useT>, cite: Citation) {
   // Un autor vacío o solo espacios es una fuente sin autor declarado: se dice,
   // nunca se pinta un hueco con el separador colgado (" · Carta 1984 · ...").
-  const parts = [cite.author?.trim() ? cite.author : t('brain.library.unregisteredAuthor'), cite.title];
+  const parts = [cite.author?.trim() || t('brain.library.unregisteredAuthor'), cite.title];
   if (cite.page_number !== null) parts.push(t('brain.library.pageN', { n: cite.page_number }));
   parts.push(t('brain.library.chunkN', { n: cite.chunk_index + 1 }));
   if (cite.publication_date) parts.push(cite.publication_date);
@@ -67,10 +67,11 @@ export function BrainLibraryAnswer({ result }: { result: LibraryAnswer }) {
   // Respuesta sin datos: sin mensaje, análisis ni fragmentos. Sin un copy
   // propio el panel solo pintaba la nota «solo texto» y el usuario no sabía
   // que la biblioteca no tenía nada sobre su pregunta.
-  const empty = !result.message && !result.analysis && result.answers.length === 0;
+  const notice = libraryNotice(result.message, t);
+  const empty = !notice && !result.analysis && result.answers.length === 0;
   return <div className="flex flex-col gap-4">
-    {empty && <p role="status" className="text-sm text-gray-400">{t('brain.library.noData')}</p>}
-    {result.message && <p className="text-sm text-gray-400">{libraryText(result.message, t)}</p>}
+    {empty && <p role="status" className="text-sm text-gray-400">{libraryEmptyCopy(result.status, t)}</p>}
+    {notice && <p className="text-sm text-gray-400">{notice}</p>}
     {result.retrieval === 'solo_texto' && <p className="text-xs text-gray-500">{t('brain.library.textOnlyNote')}</p>}
     <Analysis result={result} />
     {result.answers.map((answer, index) => <article key={`${answer.citation.chunk_id}-${index}`} className="min-w-0 border-t border-gray-800 pt-3">

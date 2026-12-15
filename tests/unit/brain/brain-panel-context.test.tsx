@@ -19,6 +19,8 @@ vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction:
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
 import { openBrain, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
 import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
+import { LocaleProvider } from '@/lib/i18n/client';
+import type { Locale } from '@/lib/i18n/locale';
 import { brainStorageKey } from '@/lib/brain/conversation';
 
 const open = async () => {
@@ -27,13 +29,13 @@ const open = async () => {
 };
 
 // Doctrine pages supply both the route context and the page's LibraryChat marker.
-async function openDoctrine(path: string, knowledge: KnowledgeBrainContext, question?: string) {
+async function openDoctrine(path: string, knowledge: KnowledgeBrainContext, question?: string, locale: Locale = 'es') {
     pathname = path;
-    render(<><LibraryChat {...knowledge} label="Abrir biblioteca (fixture)" /><GlobalBrain userId="u1" /></>);
+    render(<LocaleProvider locale={locale}><LibraryChat {...knowledge} label="Abrir biblioteca (fixture)" /><GlobalBrain userId="u1" /></LocaleProvider>);
     await act(async () => {});
     if (question) act(() => openBrain({ knowledge, question }));
     else fireEvent.click(screen.getByRole('button', { name: 'Abrir biblioteca (fixture)' }));
-    return screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
+    return screen.findByRole('dialog', { name: locale === 'es' ? 'Cerebro GerarAI' : 'GerarAI Brain' }, { timeout: 10000 });
 }
 
 const writeText = vi.fn();
@@ -188,4 +190,24 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
         expect(screen.getByText('punto uno').tagName).toBe('LI');
         expect(screen.getByText('conclusión').tagName).toBe('STRONG');
     });
+    it('copies the known Library notice in the same language as the displayed answer', async () => {
+        askKnowledge.mockResolvedValue({ answers: [], retrieval: 'solo_texto', status: 'sin_datos',
+            message: 'No hay fragmentos de la biblioteca para esta pregunta.' });
+        await openDoctrine('/knowledge', { scope: 'library' }, 'Synthetic question', 'en');
+        fireEvent.click(screen.getByRole('button', { name: 'Send question' }));
+        const shown = 'There are no library passages for this question.';
+        expect(await screen.findByText(shown)).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(shown));
+    });
+
+    it('does not copy whitespace in place of the existing no-data notice', async () => {
+        askKnowledge.mockResolvedValue({ answers: [], retrieval: 'solo_texto', status: 'sin_datos', message: ' \n ' });
+        await openDoctrine('/knowledge', { scope: 'library' }, 'Pregunta fixture');
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        expect(await screen.findByText('La biblioteca no tiene datos sobre eso.')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('La biblioteca no tiene datos sobre eso.'));
+    });
+
 });
