@@ -10,7 +10,7 @@
  */
 
 import { rangeDistances } from './performance';
-import { FAIR_VALUE_RATIO_BAND, fairValueBand } from '@/lib/research/valuation-calibration';
+import { EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES, FAIR_VALUE_RATIO_BAND, fairValueBand, isExtremeNonPublishable } from '@/lib/research/valuation-calibration';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 
 /** Lo mínimo del monitor que necesita el resumen (subconjunto estructural). */
@@ -97,6 +97,9 @@ export type FairValueReading = {
         enseña como orientación con aviso, nunca con margen ni ordenando
         el ranking decisorio (margen null la manda al final). */
     extreme: boolean;
+    /** Extremo no publicable en cuarentena: sin cifra ni ratio, con motivo.
+        Dentro de banda el orientativo sigue visible etiquetado. */
+    quarantined: boolean;
     /** Cifra caducada: visible con fecha, sin margen ni juicio decisorio. */
     stale: boolean;
     source: 'tesis' | 'motor' | 'motor_orientativo' | null;
@@ -115,7 +118,7 @@ export function fairValueReading(
         ? monitor.fair_value : null;
     if (!monitor || value === null) {
         return {
-            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, ratio: null, sanity: 'unknown', extreme: false, stale: monitor?.fair_value_stale === true,
+            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, ratio: null, sanity: 'unknown', extreme: false, quarantined: false, stale: monitor?.fair_value_stale === true,
             source: monitor?.fair_value_source ?? null, label: monitor?.fair_value_label ?? null,
             asOf: monitor?.fair_value_as_of ?? null, reason: monitor?.fair_value_reason ?? null,
         };
@@ -130,6 +133,20 @@ export function fairValueReading(
         ? monitor.fair_value_ratio : null;
     const ratio = rowRatio(price ?? null, priceCurrency ?? null, value, currency) ?? backendRatio;
     const extreme = fairValueBand(ratio) === 'extreme';
+    // Cuarentena general: extremo + no publicable no se enseña como número
+    // (ni el ratio preciso, que se lee como señal), en fila, tarjeta,
+    // cabecera y comparador. El motivo sustituye a la cifra; el backend
+    // aplica la misma regla en la lectura canónica.
+    if (isExtremeNonPublishable(monitor.fair_value_publishable, ratio)) {
+        return {
+            kind: 'none', value: null, currency, margin: null, ratio: null,
+            sanity: 'extreme', extreme: true, quarantined: true,
+            stale: monitor.fair_value_stale === true,
+            source: monitor.fair_value_source, label: monitor.fair_value_label,
+            asOf: monitor.fair_value_as_of ?? null,
+            reason: EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES,
+        };
+    }
     return {
         // Extremo = orientativo siempre, aunque la fuente lo declare
         // publicable: se enseña la cifra con aviso, sin margen ni potencial.
@@ -143,6 +160,7 @@ export function fairValueReading(
         ratio,
         sanity: fairValueBand(ratio),
         extreme,
+        quarantined: false,
         stale: monitor.fair_value_stale === true,
         source: monitor.fair_value_source,
         label: monitor.fair_value_label,
@@ -163,7 +181,7 @@ export type ValuationBreakdown = {
     /** Valor justo publicable sin lado comparable (p. ej. sin precio): hay
         cifra en la fila, pero no entra en sobre/infravalorados. */
     valuedNoSide: number;
-    /** Subconjunto de valuedNoSide/indicative fuera de la banda 0,2x-5x. */
+    /** Fuera de la banda 0,2x-5x: subconjunto de valuedNoSide/indicative, más los extremos no publicables en cuarentena (en unrated). */
     extreme: number;
     /** Subconjunto con cifra caducada: sin juicio sobre/infra. */
     stale: number;
@@ -217,13 +235,15 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         // un lado heredado: su fila los pinta como orientación sin margen.
         const reading = fairValueReading(monitor, null, null);
         const extreme = reading.extreme;
+        // El extremo en cuarentena cuenta como extremo y como sin
+        // valoración (con su motivo), nunca como orientativo cubierto.
+        if (extreme) breakdown.extreme += 1;
         if (reading.kind === 'none' || !monitor) {
             breakdown.unrated += 1;
-            const reason = monitor?.fair_value_reason?.trim() || null;
+            const reason = reading.reason?.trim() || monitor?.fair_value_reason?.trim() || null;
             reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
             continue;
         }
-        if (extreme) breakdown.extreme += 1;
         if (reading.stale) breakdown.stale += 1;
         if (monitor.fair_value_source === 'tesis') breakdown.byThesis += 1;
         else breakdown.byEngine += 1;
