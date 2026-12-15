@@ -149,7 +149,7 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
                   <Link
                     href={`/research/${encodeURIComponent(notification.ticker)}/${notification.kind === 'forum_reply' || notification.kind === 'author_forum_post' ? 'foro' : 'tesis'}`}
                     prefetch={false}
-                    className="inline-flex min-h-11 items-center hover:text-teal-200 [overflow-wrap:anywhere]"
+                    className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200 [overflow-wrap:anywhere]"
                   >
                     {notification.title}
                   </Link>
