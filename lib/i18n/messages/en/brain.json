@@ -191,6 +191,8 @@
     "noDirectAction": "No direct action in the panel",
     "libraryTickerLabel": "Filter by company (ticker)",
     "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
+    "expiredModel": "Hy4 is no longer available. Your question won’t be sent to another model unless you choose one.",
+    "changeModel": "Review chat model (new tab)",
     "sendDisabledEmpty": "Type a question to send it.",
     "knowledgePausedNote": "Synthesis unavailable (quota paused): you will receive the literal library passages with their citations.",
     "libraryAlternative": "Search Library without AI",

@@ -24,6 +24,14 @@ it('omits model by default and forwards only explicitly allowed selection',async
  expect(availability).toHaveBeenCalledTimes(1);
  expect(availability).toHaveBeenCalledWith('chat');
 });
+it('keeps a legacy explicit Hy4 429 separate from the default provider quota', async () => {
+  availability.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota' });
+  request.mockRejectedValueOnce(new AppError('internal-only', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 180 }));
+  const result = await chatWithPortfolio('Consulta', 'u1', null, [], 'hy4-flash-free');
+  expect(result).toMatchObject({ rateLimited: true, quotaExhausted: false, retryAfterSeconds: 180 });
+  expect(availability).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledOnce();
+});
 it('rejects forged models, short questions and other users before a backend request',async()=>{
  await expect(chatWithPortfolio('Consulta','other')).rejects.toThrow();
  await expect(chatWithPortfolio('  ','u1')).rejects.toThrow();
