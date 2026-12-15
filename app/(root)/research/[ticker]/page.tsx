@@ -464,11 +464,14 @@ async function OverviewThesisMobileCard({
 }) {
   const resolved = await read;
   if (resolved.state !== 'ok') return null;
+  // Una sola tarjeta en el DOM (responsive: compacta <xl, completa
+  // >=xl). Antes habia dos copias montadas, xl:hidden en cabecera y
+  // hidden xl:block en el panel, con cifras y enlaces duplicados.
   return (
-    <div className="xl:hidden">
-      <Suspense fallback={<ThesisDecisionCard compact currency={currency} locale={locale} model={model} thesis={resolved.thesis} ticker={ticker} />}>
+    <div>
+      <Suspense fallback={<ThesisDecisionCard responsive currency={currency} locale={locale} model={model} thesis={resolved.thesis} ticker={ticker} />}>
         <LiveThesisDecisionCard
-          compact
+          responsive
           currency={currency}
           fairValue={fairValue}
           locale={locale}
@@ -1302,15 +1305,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   </p>
                 ) : null}
                 <ThesisSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} locale={locale} />
-                {/* La decisión completa solo en escritorio: por debajo de xl la
-                    cabecera ya pinta la tarjeta compacta (xl:hidden) con los
-                    mismos datos; sin este tope el usuario móvil veía la
-                    decisión dos veces en la misma pantalla (A12). */}
-                <div className="hidden xl:block">
-                  <Suspense fallback={<ThesisDecisionCard thesis={overviewThesis.thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
-                    <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={overviewThesis.thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
-                  </Suspense>
-                </div>
+                {/* La tarjeta de decision vive una sola vez en la cabecera
+                    (responsive); aqui no se monta la copia de escritorio. */}
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*
                       Leer la tesis es la acción principal de una ficha (por eso
