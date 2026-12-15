@@ -463,7 +463,7 @@ class SOTPEngine(ValuationEngine):
                     if getattr(discount_fact, "source_type", None) == "SOTP_METHODOLOGY"
                     else "financial_facts"
                 ),
-                "probability_method": "source_confidence_plus_holding_discount",
+                "probability_method": "source_confidence_plus_downside_risk",
                 "evidence_confidence": evidence_confidence,
                 "missing_optional_segments": missing_segments,
                 "segments_valued": [segment["name"] for segment in segments],
@@ -627,7 +627,7 @@ class SOTPEngine(ValuationEngine):
                     },
                     "holding_discount_base": discount,
                     "holding_discount_source": discount_source,
-                    "probability_method": "source_confidence_plus_holding_discount",
+                    "probability_method": "source_confidence_plus_downside_risk",
                     "evidence_confidence": evidence_confidence,
                     "scenarios": scenario_results,
                     "weighted": weighted["trace"],
