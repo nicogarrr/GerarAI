@@ -25,8 +25,8 @@ from __future__ import annotations
 
 import math
 import threading
-from bisect import bisect_right
 import time
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
