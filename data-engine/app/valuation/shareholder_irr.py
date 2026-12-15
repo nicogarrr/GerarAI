@@ -206,13 +206,24 @@ def project(sp: StartingPoint, d: Drivers, years: int = 10) -> list[YearRow]:
 
 def irr(cashflows: Sequence[float]) -> float | None:
     """TIR anual por bisección (determinista). cashflows[0] es la compra (negativa)."""
+    if len(cashflows) < 2 or not all(math.isfinite(cf) for cf in cashflows):
+        return None  # sin flujos (o con NaN/inf) no hay TIR: antes [] daba ≈ -99 %
+
     def npv(r: float) -> float:
         return sum(cf / (1 + r) ** i for i, cf in enumerate(cashflows))
 
-    if cashflows and cashflows[0] < 0 and all(cf <= 0 for cf in cashflows[1:]):
+    if cashflows[0] < 0 and all(cf <= 0 for cf in cashflows[1:]):
         return -1.0  # no se recupera nada: pérdida total (no hay tasa que iguale el VAN a cero)
     lo, hi = -0.99, 3.0
     f_lo, f_hi = npv(lo), npv(hi)
+    # Una TIR > 300 % (escenario alcista de una pre-ingresos: 10x en 5 años
+    # es 58 %, pero 100x en 5 años es 151 % y en 2 años 900 %) quedaba fuera
+    # del bracket fijo y devolvía None, que weighted() propaga a todo el
+    # escenario. Se ensancha el extremo hasta cambiar de signo o agotar un
+    # techo absurdo (1e6 = 100.000.000 % anual).
+    while f_lo * f_hi > 0 and hi < 1e6:
+        hi = hi * 4 + 1
+        f_hi = npv(hi)
     if f_lo * f_hi > 0:
         return None
     for _ in range(200):
