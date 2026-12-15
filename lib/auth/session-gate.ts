@@ -48,6 +48,8 @@ const PUBLIC_PATHS = new Set([
     // mismo criterio que /ejemplo, datos de muestra etiquetados.
     '/en',
     '/demo',
+    // Documentación pública; los handlers de API conservan su autenticación.
+    '/developers',
     '/forgot-password',
     '/reset-password',
     // RFC 9116: el canal de reporte responsable se lee sin sesion.

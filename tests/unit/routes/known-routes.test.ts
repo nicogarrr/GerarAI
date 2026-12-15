@@ -35,7 +35,7 @@ describe('registro de rutas conocidas (404 real, no 307 a sign-in)', () => {
     });
 
     it('las rutas autenticadas conocidas siguen protegidas, también dinámicas', () => {
-        for (const path of ['/inicio', '/portfolio', '/settings', '/research/AAPL', '/research/AAPL/tesis', '/deals/123', '/stocks/AAPL', '/screeners/abc']) {
+        for (const path of ['/inicio', '/portfolio', '/settings', '/research/AAPL', '/research/AAPL/tesis', '/deals/123', '/stocks/AAPL', '/screeners/abc', '/screener/backtest']) {
             expect(isKnownRoute(path), path).toBe(true);
             expect(requiresSession(path), path).toBe(true);
         }
@@ -50,9 +50,11 @@ describe('registro de rutas conocidas (404 real, no 307 a sign-in)', () => {
         expect(requiresSession('/track-record')).toBe(true);
     });
 
-    it('el ejemplo público no exige sesión ni abre Research privado', () => {
+    it('el ejemplo y la documentación pública no exigen sesión ni abren Research privado', () => {
         expect(isKnownRoute('/ejemplo')).toBe(true);
         expect(requiresSession('/ejemplo')).toBe(false);
+        expect(isKnownRoute('/developers')).toBe(true);
+        expect(requiresSession('/developers')).toBe(false);
         expect(requiresSession('/research/MSFT')).toBe(true);
     });
 
