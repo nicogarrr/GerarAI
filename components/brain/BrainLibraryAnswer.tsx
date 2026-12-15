@@ -17,20 +17,24 @@ function citationLine(t: ReturnType<typeof useT>, cite: Citation) {
   // nunca se pinta un hueco con el separador colgado (" · Carta 1984 · ...").
   const parts = [cite.author?.trim() || t('brain.library.unregisteredAuthor'), cite.title];
   if (cite.page_number !== null) parts.push(t('brain.library.pageN', { n: cite.page_number }));
-  parts.push(t('brain.library.chunkN', { n: cite.chunk_index + 1 }));
+  if (cite.chunk_index !== null) parts.push(t('brain.library.chunkN', { n: cite.chunk_index + 1 }));
   if (cite.publication_date) parts.push(cite.publication_date);
   return parts.join(' · ');
 }
 
 function links(t: ReturnType<typeof useT>, cite: Citation) {
-  const version = Number.isSafeInteger(cite.thesis_version_id) && cite.thesis_version_id! > 0 ? `&thesis=${cite.thesis_version_id}` : '';
-  const reader = cite.document_type === 'fund_letter' ? `/inversores/cartas/${cite.document_id}?pagina=${Math.floor(cite.chunk_index / 8) + 1}#chunk-${cite.chunk_id}` : `/knowledge?document=${cite.document_id}${version}&chunk=${cite.chunk_id}&index=${cite.chunk_index}#chunk-${cite.chunk_id}`;
+  let reader: string | null = null;
+  if (cite.source_kind !== 'knowledge_rag_v2') {
+    const version = Number.isSafeInteger(cite.thesis_version_id) && cite.thesis_version_id! > 0 ? `&thesis=${cite.thesis_version_id}` : '';
+    reader = cite.document_type === 'fund_letter' ? `/inversores/cartas/${cite.document_id}?pagina=${Math.floor(cite.chunk_index / 8) + 1}#chunk-${cite.chunk_id}` : `/knowledge?document=${cite.document_id}${version}&chunk=${cite.chunk_id}&index=${cite.chunk_index}#chunk-${cite.chunk_id}`;
+  }
   const original = cite.source_url && /^https?:\/\//i.test(cite.source_url) ? `${cite.source_url}${cite.source_url.includes('#') || cite.page_number === null ? '' : `#page=${cite.page_number}`}` : null;
-  return <div className="mt-2 flex flex-wrap gap-4 text-sm text-teal-300 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center"><Link href={reader} prefetch={false} onClick={(event) => {
+  if (!reader && !original) return null;
+  return <div className="mt-2 flex flex-wrap gap-4 text-sm text-teal-300 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">{reader && <Link href={reader} prefetch={false} onClick={(event) => {
     if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
       event.currentTarget.closest('dialog')?.close();
     }
-  }}>{t('brain.library.viewChunk')}</Link>{original && <a href={original} target="_blank" rel="noreferrer">{t('brain.library.original')}</a>}</div>;
+  }}>{t('brain.library.viewChunk')}</Link>}{original && <a href={original} target="_blank" rel="noreferrer">{t('brain.library.original')}</a>}</div>;
 }
 
 function Cited({ point }: { point: CitedPoint }) {

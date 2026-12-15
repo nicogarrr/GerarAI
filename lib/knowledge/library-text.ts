@@ -46,7 +46,7 @@ export function libraryAnswerToText(answer: LibraryAnswer, t: TranslateFn): stri
   }, analysisLabels(t)) : (answer.answers ?? []).map(({ text, citation }) => {
     const source = [citation.author?.trim() || t('brain.library.unregisteredAuthor'), citation.title];
     if (citation.page_number !== null) source.push(t('brain.library.pageN', { n: citation.page_number }));
-    source.push(t('brain.library.chunkN', { n: citation.chunk_index + 1 }));
+    if (citation.chunk_index !== null) source.push(t('brain.library.chunkN', { n: citation.chunk_index + 1 }));
     if (citation.publication_date) source.push(citation.publication_date);
     return [text, `«${citation.quote}» (${source.join(' · ')})`].filter(Boolean).join('\n');
   }).join('\n\n');

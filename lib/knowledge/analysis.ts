@@ -2,11 +2,14 @@
 
 import type { TranslateFn } from '../i18n/translate.ts';
 
-export type AnalysisCitation = {
-  chunk_id: number; document_id: number; title: string; author: string | null;
-  page_number: number | null; chunk_index: number; quote: string;
+type CitationText = {
+  title: string; author: string | null; page_number: number | null; quote: string;
   source_url: string | null; publication_date: string | null; document_type: string;
 };
+export type AnalysisCitation = CitationText & (
+  | { source_kind?: undefined; chunk_id: number; document_id: number; chunk_index: number; thesis_version_id?: number }
+  | { source_kind: 'knowledge_rag_v2'; source_id: number; chunk_id: string; document_id: null; chunk_index: null }
+);
 export type CitedPoint = { text: string; nombre?: string; citation: AnalysisCitation };
 export type LibraryAnalysis = {
   tesis: CitedPoint[];

@@ -441,3 +441,51 @@ def test_semantic_own_branch_requires_document_in_requesting_tenant(monkeypatch)
     ])
     rows, _ = retrieve(db, "repurchases", scope="library")
     assert [chunk.id for chunk, _ in rows] == [legit_id]
+
+
+def test_library_chat_prefers_v2_with_legacy_disabled(monkeypatch):
+    from app.services import knowledge_chat
+    from app.services import unified_retrieval as unified
+
+    db = setup_library()
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_CHAT", "0")
+    monkeypatch.setattr(knowledge_chat, "get_settings", lambda: SimpleNamespace(knowledge_rag_enabled=True))
+
+    def v2(question, **kwargs):
+        assert kwargs["tenant_id"] == 1
+        assert kwargs["filters"].doc_types == ("letter",)
+        assert kwargs["filters"].authors == ("Buffett",)
+        assert kwargs["filters"].ticker == "BRK.B"
+        assert kwargs["legacy_search"](question, 1, 6) == []
+        return unified.UnifiedResult(passages=[unified.RetrievedPassage(
+            origin="knowledge_rag_v2", text="Repurchases can add value at sensible prices.",
+            title="Verified letter", author="Buffett", label="kr:test-point", verified=True,
+            verification="citation_hash", source_id=27, point_id="test-point", page_number=3,
+            source_uri="https://example.test/letter.pdf", doc_type="letter",
+        )])
+
+    monkeypatch.setattr(unified, "retrieve_unified", v2)
+    resp = asyncio.run(ask_library(db, "Repurchases", author="Buffett", ticker="BRK.B", provider=Provider()))
+    assert resp["status"] == "ok"
+    assert resp["retrieval"] == "knowledge_rag_v2"
+    citation = resp["answers"][0]["citation"]
+    assert citation["source_kind"] == "knowledge_rag_v2"
+    assert citation["source_id"] == 27 and citation["chunk_id"] == "test-point"
+    assert citation["document_id"] is None
+    assert citation["source_url"] == "https://example.test/letter.pdf#page=3"
+
+
+def test_library_chat_does_not_broaden_a_pinned_document(monkeypatch):
+    from app.services import knowledge_chat
+    from app.services import unified_retrieval as unified
+
+    db = setup_library()
+    monkeypatch.setattr(knowledge_chat, "get_settings", lambda: SimpleNamespace(knowledge_rag_enabled=True))
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("a pinned source must not search the whole v2 index")
+
+    monkeypatch.setattr(unified, "retrieve_unified", unexpected)
+    resp = asyncio.run(ask_library(db, "Repurchases", document_id=1, provider=Provider()))
+    assert resp["status"] == "ok"
+    assert [a["citation"]["document_id"] for a in resp["answers"]] == [1]
