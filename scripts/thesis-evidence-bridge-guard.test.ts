@@ -30,7 +30,10 @@ const emptyState = (() => {
 
 describe('puente tesis → evidencia (hallazgo de accesibilidad/findability)', () => {
     it('la ruta de subida es la real del CTA de /knowledge', () => {
-        assert.match(KNOWLEDGE, /href="\/knowledge\?tab=subir"/);
+        // Forma vigente: el href se construye desde el mapa TABS; la ruta de
+        // subida sigue siendo /knowledge?tab=subir.
+        assert.match(KNOWLEDGE, /subir: 'subir'/);
+        assert.match(KNOWLEDGE, /\/knowledge\?tab=\$\{key\}/);
     });
 
     it('la ficha ofrece «Aportar evidencia» junto al botón de generar', () => {
@@ -46,13 +49,16 @@ describe('puente tesis → evidencia (hallazgo de accesibilidad/findability)', (
         assert.match(BTN, /const requestId = newRequestId\(\);/);
         assert.match(BTN, /function newRequestId\(\): string\s*\{[\s\S]*?crypto\.randomUUID\(\)[\s\S]*?Date\.now\(\)[\s\S]*?Math\.random\(\)/);
         assert.match(BTN, /startThesisJob\(ticker, true, requestId\)/);
-        assert.match(BTN, /disabled=\{busy \|\| !availability\.canStart\}/);
+        // Forma vigente: canStart = availability.canStart && !quotaBlocked
+        // (freno de cuota); nunca se bloquea por falta de evidencia.
+        assert.match(BTN, /disabled=\{busy \|\| !canStart\}/);
         assert.doesNotMatch(BTN, /disabled=\{[^}]*(evidence|document)/i);
     });
 
     it('el estado vacío de tesis ofrece el enlace y la explicación', () => {
-        assert.match(emptyState, /href="\/knowledge\?tab=subir"/);
-        assert.match(emptyState, /t\('research\.thesisGenerate\.addEvidence'\)/);
+        // Forma vigente: subida de tesis propia con el ticker preseleccionado.
+        assert.match(emptyState, /href=\{`\/knowledge\?tab=subir&type=own_thesis&ticker=\$\{encoded\}`\}/);
+        assert.match(emptyState, /t\('research\.thesisGenerate\.uploadOwnThesis'\)/);
         assert.match(emptyState, /t\('research\.thesisGenerate\.evidenceHint'\)/);
         assert.match(emptyState, /t\('research\.thesisDoc\.generateFirst'\)/, 'conserva «generar la primera»');
     });

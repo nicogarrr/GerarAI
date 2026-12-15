@@ -29,7 +29,7 @@ describe('Flujo de dinero dentro del detalle de cada tema', () => {
     assert.ok(pagina.includes('const flow = await getMoneyFlow(themeId);'), 'solo entonces pide el detalle');
     assert.ok(pagina.includes('<ThemeFlowUnavailable />'), 'la tarjeta monta el estado N/D');
     assert.match(flujoTexto, /Flujo de dinero N\/D: el backend declara este flujo pero no lo ha devuelto/);
-    assert.match(flujoTexto, /Sin importes en lugar de inventarlos/);
+    assert.match(flujoTexto, /No se muestran importes/);
     assert.ok(flujo.includes("t('themes.flow.unavailable')"));
   });
 
@@ -41,7 +41,10 @@ describe('Flujo de dinero dentro del detalle de cada tema', () => {
 
   it('la estimación de terceros se distingue visualmente del dato reportado', () => {
     assert.ok(flujo.includes("kind === 'estimacion_terceros'"));
-    assert.ok(flujo.includes('text-amber-300'), 'ámbar para terceros');
+    // #8830 neutralizó el ámbar: la estimación de terceros se distingue con
+    // sufijo textual (« · estimación de terceros») y gris frente a teal.
+    assert.ok(flujoTexto.includes('estimación de terceros'), 'sufijo textual para terceros');
+    assert.ok(flujo.includes("thirdParty ? 'text-gray-400' : 'text-teal-300'"), 'gris para terceros, teal para reportado');
     assert.ok(flujoTexto.includes('Quién gasta · reportado'));
     assert.ok(flujoTexto.includes('estimación de terceros'));
   });

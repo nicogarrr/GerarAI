@@ -26,7 +26,7 @@ function SourceLink({ source }: { source: FlowSource }) {
     );
   }
   return (
-    <span className={source.kind === 'estimacion_terceros' ? 'text-gray-400' : 'text-gray-400'}>
+    <span className="text-gray-400">
       {source.label}
     </span>
   );
@@ -35,7 +35,8 @@ function SourceLink({ source }: { source: FlowSource }) {
 /**
  * Flujo de dinero del tema, dentro del detalle de la cesta (decisión de Nico,
  * 2026-10-20: «entra en temas que ya tenemos»). Verde/teal = dato reportado
- * con fuente oficial enlazable; ámbar = estimación de terceros atribuida.
+ * con fuente oficial enlazable; la estimación de terceros se distingue con
+ * sufijo textual y gris frente a teal (#8830 neutralizó el ámbar).
  * Sin importes inventados: donde no hay fuente gratuita del reparto, se
  * muestra la razón declarada y N/D.
  */

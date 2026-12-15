@@ -125,7 +125,8 @@ describe('ficha en una fila de tres pestañas: mapeo de vistas', () => {
 
     it('el resumen conserva el acceso al modelo completo en su ancla canónica', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-        assert.match(page, /\?view=valoracion#modelo`\}[^>]*>\{snapshot\.model_summary\.publishable \? t\('research\.fichaModelPublishable'\) : t\('research\.fichaModelBlocked'\)\}/, 'el estado sigue enlazando al modelo');
+        // Forma vigente: el corte publishable vive en el helper (coverage-state.ts).
+        assert.match(page, /\?view=valoracion#modelo`\}[^>]*>\{valuationIsPublishable\(snapshot\.model_summary\.status, snapshot\.model_summary\.publishable\) \? t\('research\.fichaModelPublishable'\) : t\('research\.fichaModelBlocked'\)\}/, 'el estado sigue enlazando al modelo');
         const modelStart = page.indexOf('const buildModelSection');
         const modelEnd = page.indexOf('const buildMarketOpportunitySection', modelStart);
         assert.ok(modelStart > 0 && modelEnd > modelStart, 'sección Modelo identificada');
@@ -137,12 +138,15 @@ describe('ficha en una fila de tres pestañas: mapeo de vistas', () => {
         assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).model.title, 'Modelo fundamental a largo plazo');
         assert.match(richPanel, /model\.horizon_years/, 'conserva el horizonte');
         assert.match(richPanel, /frameworkLabel\(model\.framework\.label\)/, 'conserva el framework');
-        assert.match(richPanel, /model\.publishable/, 'conserva el estado publicable');
+        // Forma vigente: variable local via modelIsPublishable(model).
+        assert.match(richPanel, /modelIsPublishable\(model\)/, 'conserva el estado publicable');
     });
 
     it('los paneles del resumen van plegados por defecto en móvil (feedback Nico)', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-        const expectedTitles = { fichaFinancialQuality: 'Calidad financiera según la empresa', fichaLatestChanges: 'Últimos cambios', fichaWhereNext: 'Por dónde seguir' };
+        // «Por dónde seguir» se retiró a propósito del overview (sus seis
+        // destinos viven en la ficha integral; comentario en page.tsx).
+        const expectedTitles = { fichaFinancialQuality: 'Calidad financiera según la empresa', fichaLatestChanges: 'Últimos cambios' };
         const ES = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
         for (const [key, title] of Object.entries(expectedTitles)) {
             assert.equal(ES[key], title, `clave ${key} conserva el título visible`);
