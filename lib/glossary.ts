@@ -17,6 +17,7 @@ import type { TranslateFn } from './i18n/translate.ts';
 export type GlossaryKey =
   | 'dcf'
   | 'wacc'
+  | 'cfroi'
   | 'reverse_dcf'
   | 'moat'
   | 'margen_seguridad'
