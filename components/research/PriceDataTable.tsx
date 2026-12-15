@@ -43,7 +43,7 @@ function ObservationPage({ bars, currency, hourly }: Observations) {
     }
     return <>
         {bars.length > PAGE_SIZE && (
-            <select className="my-1 min-h-11 max-w-full rounded-lg border border-gray-700 bg-surface-1 px-2 text-sm text-gray-200"
+            <select className="my-1 min-h-11 max-w-full rounded-lg border border-gray-700 bg-surface-1 px-2 text-base text-gray-200 sm:text-sm"
                 aria-label={t('research.chart.tableRange')} value={page} onChange={(e) => setPage(Number(e.target.value))}>
                 {Array.from({ length: Math.ceil(bars.length / PAGE_SIZE) }, (_, index) => {
                     const last = bars.length - index * PAGE_SIZE - 1;
