@@ -26,7 +26,39 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-eng \
     tesseract-ocr-spa \
+    zstd \
     && rm -rf /var/lib/apt/lists/*
+
+# Lean 4.36.0 oficial, minimo para el sello opcional de tesis (sin Mathlib,
+# sin Lake): bin/lean + librerias compartidas + oleans de Init. Medido en la
+# VM ARM64 el 2026-12-16: 604 MB podado frente a 3,1 GB completo; compila la
+# plantilla v2 en ~0,4 s y rechaza pesos que suman 100,08 %. La capa va antes
+# de COPY para que la cache la reutilice entre despliegues. Checksum = digest
+# oficial del asset en GitHub (leanprover/lean4 v4.36.0). Sin puerta: si Lean
+# falla, la tesis se publica sin sello (THESIS_LEAN_GATE_ENABLED=false).
+ARG TARGETARCH
+ENV THESIS_LEAN_BIN=/opt/lean/bin/lean
+RUN set -eu; \
+    arch="${TARGETARCH:-$(uname -m)}"; \
+    case "$arch" in \
+      arm64|aarch64) asset="lean-4.36.0-linux_aarch64.tar.zst"; sha="35471998152191ef809418ce5bf61f8fc5f209e5e3be05b48bdc4949fdb3e726" ;; \
+      amd64|x86_64) asset="lean-4.36.0-linux.tar.zst"; sha="2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb" ;; \
+      *) echo "arquitectura sin Lean oficial: $arch" >&2; exit 1 ;; \
+    esac; \
+    python -c "import hashlib,sys,urllib.request; url='https://releases.lean-lang.org/lean4/v4.36.0/'+sys.argv[1]; data=urllib.request.urlopen(url, timeout=300).read(); assert hashlib.sha256(data).hexdigest()==sys.argv[2], 'checksum Lean'; open('/tmp/lean.tar.zst','wb').write(data)" "$asset" "$sha"; \
+    mkdir -p /tmp/lean-src /opt/lean/bin /opt/lean/lib/lean; \
+    zstd -dc /tmp/lean.tar.zst | tar -xf - -C /tmp/lean-src --strip-components=1; \
+    cp /tmp/lean-src/bin/lean /opt/lean/bin/lean; \
+    for lib in /tmp/lean-src/lib/lean/*.so*; do case "$lib" in *libLake*) ;; *) cp "$lib" /opt/lean/lib/lean/ ;; esac; done; \
+    cp /tmp/lean-src/lib/lean/Init.olean /tmp/lean-src/lib/lean/Init.olean.private /tmp/lean-src/lib/lean/Init.olean.server /opt/lean/lib/lean/; \
+    mkdir -p /opt/lean/lib/lean/Init; \
+    (cd /tmp/lean-src/lib/lean/Init && find . -type f \( -name '*.olean' -o -name '*.olean.private' -o -name '*.olean.server' \) -exec cp --parents {} /opt/lean/lib/lean/Init/ \;); \
+    rm -rf /tmp/lean-src /tmp/lean.tar.zst; \
+    chmod -R a+rX /opt/lean; \
+    /opt/lean/bin/lean --version | grep -q "Lean (version 4.36.0"; \
+    printf 'theorem t : 25 + 50 + 25 = 100 := by decide\n' > /tmp/lean-smoke.lean; \
+    /opt/lean/bin/lean /tmp/lean-smoke.lean; \
+    rm -f /tmp/lean-smoke.lean
 
 COPY requirements.txt .
 
