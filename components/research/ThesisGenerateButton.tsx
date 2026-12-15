@@ -20,11 +20,12 @@ const THESIS_STATUS_LABELS = {
     draft_failed_audit: 'research.thesisGenerate.status.failedAudit',
 } as const;
 
-// ES only until this receipt copy is approved for EN. Do not fall back to ES in EN.
-const FCF_RECEIPT_ES = {
-    no_citable_sources: 'No se encontraron fuentes que se pudieran citar.',
-    internal_attempt_limit: 'No se completó la búsqueda de fuentes.',
-    check_unavailable: 'No se pudo comprobar si la búsqueda de fuentes estaba disponible.',
+// Receipt copy lives in the dictionary, but is only shown in ES until the
+// EN wording is approved: in EN nothing is shown (no ES fallback).
+const FCF_RECEIPT_KEYS = {
+    no_citable_sources: 'research.thesisGenerate.fcfReceipt.noCitableSources',
+    internal_attempt_limit: 'research.thesisGenerate.fcfReceipt.internalAttemptLimit',
+    check_unavailable: 'research.thesisGenerate.fcfReceipt.checkUnavailable',
 } as const;
 
 const POLL_MS = 3000;
@@ -77,8 +78,8 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
         job.result?.status === 'insufficient_data' && typeof job.result.thesis_version_id === 'number' &&
         Number.isSafeInteger(job.result.thesis_version_id) && job.result.thesis_version_id > 0
         ? job.result.input_diagnostics?.normalized_fcf_or_fcf_margin : null;
-    const fcfReasonLabel = locale === 'es' && typeof fcfReason === 'string' && Object.hasOwn(FCF_RECEIPT_ES, fcfReason)
-        ? FCF_RECEIPT_ES[fcfReason as keyof typeof FCF_RECEIPT_ES] : null;
+    const fcfReasonLabel = locale === 'es' && typeof fcfReason === 'string' && Object.hasOwn(FCF_RECEIPT_KEYS, fcfReason)
+        ? t(FCF_RECEIPT_KEYS[fcfReason as keyof typeof FCF_RECEIPT_KEYS]) : null;
 
     const active = job !== null && ['queued', 'running', 'retrying', 'dispatch_failed'].includes(job.status);
     const busy = recovering || starting || active;
