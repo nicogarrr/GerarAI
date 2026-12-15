@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -66,6 +67,7 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
     }
 
     const year = titleYear(letter.title);
+    const sourceHref = safeHttpUrl(letter.source_url);
     const author = letter.author?.trim() || null;
     // Seguir leyendo sin volver a la lista: carta anterior/siguiente del mismo
     // autor. Es un extra: si falla la lista de cartas, la carta se lee igual.
@@ -96,8 +98,8 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
                         ? t('investors.letters.publishedOn', { date: letter.publication_date })
                         : `${t('investors.letters.noPublicationDate')}${year ? ` · ${t('investors.letters.titleSays', { year })}` : ''}`}
                 </p>
-                {letter.source_url ? (
-                    <a className={LINK} href={letter.source_url} rel="noreferrer" target="_blank">
+                {sourceHref ? (
+                    <a className={LINK} href={sourceHref} rel="noreferrer" target="_blank">
                         {t('investors.reader.openPdf')}
                     </a>
                 ) : (
