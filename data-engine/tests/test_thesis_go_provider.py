@@ -26,12 +26,32 @@ def _request() -> LLMRequest:
 
 
 def test_flag_disabled_devuelve_provider_global_previo() -> None:
-    # Comportamiento anterior intacto: misma factoría global, misma config.
+    # Primario global Go intacto; con clave Go el respaldo free (auto) se
+    # arma detras en secuencia, nunca en carrera ni como primario.
+    from app.llm.chat_provider import SequentialFallbackProvider
+
     provider = create_thesis_narrative_provider(
         _settings(thesis_go_enabled=False, opencode_go_api_key="k"))
+    assert isinstance(provider, SequentialFallbackProvider)
+    assert isinstance(provider.primary, OpenAICompatibleProvider)
+    assert provider.primary.name == "opencode-go"
+    assert provider.primary._base_url == "https://opencode.ai/inference/go/openai/v1"  # noqa: SLF001
+    assert provider.primary.model_router.resolve(_request()) == "deepseek-v4.1-flash"
+    assert provider.backup is not None
+    assert provider.backup.name == "opencode-free"
+    assert provider.backup_models == ("deepseek-v4.1-flash-free",)
+    # Sin clave/confirmacion Gemini no entra ni como ultimo respaldo.
+    assert provider.backup2 is None
+
+
+def test_flag_disabled_sin_respaldos_devuelve_primario_solo() -> None:
+    provider = create_thesis_narrative_provider(_settings(
+        thesis_go_enabled=False,
+        opencode_go_api_key="k",
+        opencode_free_chat_fallback_enabled=False,
+    ))
     assert isinstance(provider, OpenAICompatibleProvider)
     assert provider.name == "opencode-go"
-    assert provider._base_url == "https://opencode.ai/inference/go/openai/v1"  # noqa: SLF001
 
 
 def test_flag_disabled_sin_key_global_da_disabled_global() -> None:
