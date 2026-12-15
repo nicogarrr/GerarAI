@@ -71,12 +71,18 @@ def test_prod_llm_defaults_match_the_owner_approved_go_model():
     compose = _load_compose()
     for service in ("backend", "worker", "worker-thesis", "worker-kpis"):
         env = _service_env(compose, service)
-        # Defecto Gemini unico: perder LLM_PROVIDER en un swap de env no
-        # debe revertir a OpenCode Go ni gastar su cuota.
-        assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-gemini}", service
+        # Defecto OpenCode Go (2026-12-16): perder LLM_PROVIDER en un swap
+        # de env sigue en el primario aprobado deepseek-v4.1-flash.
+        assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-opencode-go}", service
         assert env.get("CHAT_TOTAL_TIMEOUT_SECONDS") == "${CHAT_TOTAL_TIMEOUT_SECONDS:-45}", service
+        assert env.get("OPENCODE_GO_REASONING_EFFORT") == (
+            "${OPENCODE_GO_REASONING_EFFORT:-low}"
+        ), service
         assert env.get("OPENCODE_GO_CHAT_REASONING_EFFORT") == (
-            "${OPENCODE_GO_CHAT_REASONING_EFFORT:-high}"
+            "${OPENCODE_GO_CHAT_REASONING_EFFORT:-low}"
+        ), service
+        assert env.get("OPENCODE_FREE_CHAT_FALLBACK_ENABLED") == (
+            "${OPENCODE_FREE_CHAT_FALLBACK_ENABLED:-auto}"
         ), service
         assert env.get("OPENCODE_GO_BASE_URL") == (
             "${OPENCODE_GO_BASE_URL:-https://opencode.ai/inference/go/openai/v1}"
@@ -486,7 +492,7 @@ def test_backend_runs_two_uvicorn_workers_within_cpu_cap():
     assert 'CMD ["backend"]' in dockerfile
 
 
-def test_every_app_process_receives_gemini_llm_env():
+def test_every_app_process_receives_llm_env():
     """LLM_PROVIDER=gemini exige clave+confirmacion en TODO proceso que
     importa Settings (config.py), tambien workers/scheduler sin texto.
 
@@ -505,7 +511,7 @@ def test_every_app_process_receives_gemini_llm_env():
     assert len(app_services) >= 16, app_services
     for service in app_services:
         env = _service_env(compose, service)
-        assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-gemini}", service
+        assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-opencode-go}", service
         assert env.get("GEMINI_API_KEY") == "${GEMINI_API_KEY:-}", service
         assert env.get("GEMINI_FREE_PLAN_CONFIRMED") == (
             "${GEMINI_FREE_PLAN_CONFIRMED:-false}"
