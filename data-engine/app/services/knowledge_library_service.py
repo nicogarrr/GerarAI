@@ -1864,6 +1864,9 @@ class KnowledgeLibraryService:
         Los filtros de tenant de la sesion (eventos de database.py) se
         aplican a cada sentencia. Devuelve contadores para logs y tests.
         """
+        from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
+
+        withdrawn = detach_document(db, document)
         principles = db.execute(
             delete(InvestmentPrinciple).where(
                 InvestmentPrinciple.knowledge_document_id == document.id
@@ -1887,6 +1890,7 @@ class KnowledgeLibraryService:
         DocumentStore().delete(storage_uri)
         db.delete(document)
         db.commit()
+        purge_vectors(session_tenant_id(db), withdrawn)
         logger.info(
             "knowledge document %s deleted (%s chunks, %s principles, original=%s)",
             document.id, chunks, principles, bool(storage_uri),
@@ -1974,6 +1978,9 @@ class KnowledgeLibraryService:
             raise ValueError("Solo una tesis propia puede compartirse con la comunidad")
         if price_cents is not None and not (0 < price_cents <= 100_000):
             raise ValueError("El precio declarado no es valido")
+        from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
+
+        withdrawn = detach_document(db, document) if visibility == "tenant_private" else []
         meta = dict(document.metadata_ or {})
         meta["visibility"] = visibility
         if visibility == "community":
@@ -1994,6 +2001,7 @@ class KnowledgeLibraryService:
         _sync_community_publication(
             db, document, visibility=visibility, price_cents=price_cents)
         db.commit()
+        purge_vectors(session_tenant_id(db), withdrawn)
         db.refresh(document)
         freshness = KnowledgeLibraryService._documents_freshness(db, [document])
         return KnowledgeLibraryService.document_dict(document, freshness=freshness)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -24,8 +25,10 @@ from app.models.knowledge_rag import (
 )
 from app.services.knowledge_rag.chunking import ChunkConfig, chunk_document
 from app.services.knowledge_rag.domain import (
+    ChildChunk,
     DocType,
     ExtractedDocument,
+    ParentChunk,
     SourceMetadata,
     payload_for_child,
 )
@@ -33,6 +36,8 @@ from app.services.knowledge_rag.embedding import Embedder
 from app.services.knowledge_rag.extract import SUPPORTED_EXTENSIONS
 from app.services.knowledge_rag.store import KnowledgeStore
 from app.services.knowledge_rag.tokens import TokenCounter
+
+logger = logging.getLogger(__name__)
 
 EMBED_BATCH = 5
 
@@ -308,71 +313,108 @@ def index_extracted_source(
         config=config,
         id_namespace=f"{tenant_id if tenant_id is not None else 'none'}:{source_id}:{source_sha256}",
     )
+    return index_prechunked_source(
+        db, source_id, tenant_id=tenant_id, source_sha256=source_sha256, meta=meta,
+        parents=parents, children=children, extractor=extracted.extractor, warnings=extracted.warnings,
+        store=store, embedder=embedder, superseded_source_ids=superseded_source_ids, embed_batch=embed_batch,
+    )
+
+
+def index_prechunked_source(
+    db: Session,
+    source_id: int,
+    *,
+    tenant_id: int | None,
+    source_sha256: str,
+    meta: SourceMetadata,
+    parents: Sequence[ParentChunk],
+    children: Sequence[ChildChunk],
+    extractor: str,
+    warnings: Sequence[str],
+    store: KnowledgeStore,
+    embedder: Embedder,
+    superseded_source_ids: Sequence[int] = (),
+    embed_batch: int = EMBED_BATCH,
+) -> dict[str, Any]:
+    """Persiste lotes v2; la retirada SQL invalida todo lote en vuelo."""
     if not children:
         raise ValueError("no chunks produced from the document")
-    store.ensure_collection()
-    store.delete_source(tenant_id, source_id)
-    by_id = {p.id: p for p in parents}
-    batch_size = max(int(embed_batch), 1)
-    for i in range(0, len(children), batch_size):
-        batch = children[i : i + batch_size]
-        texts = [c.embed_text for c in batch]
-        store.upsert(
-            [c.id for c in batch],
-            embedder.dense_docs(texts, batch_size=batch_size),
-            embedder.sparse_docs(texts),
-            [
-                payload_for_child(
-                    c,
-                    by_id[c.parent_id],
-                    meta,
-                    tenant_id=tenant_id,
-                    source_id=source_id,
-                    source_sha256=source_sha256,
-                    extractor=extracted.extractor,
-                )
-                for c in batch
-            ],
-        )
-    if superseded_source_ids:
-        store.mark_not_latest(tenant_id, list(superseded_source_ids))
-    # --- Fase C: transaccion corta ---
-    source = db.get(KnowledgeRagSource, source_id)
-    if source is None:
-        raise LookupError(f"knowledge source {source_id} disappeared")
-    db.execute(delete(KnowledgeRagParent).where(KnowledgeRagParent.source_id == source_id))
-    for p in parents:
-        db.add(
-            KnowledgeRagParent(
-                id=p.id,
-                tenant_id=tenant_id,
-                source_id=source_id,
-                ordinal=p.ordinal,
-                text=p.text,
-                text_sha256=p.text_sha256,
-                section_path=list(p.section_path),
-                page_start=p.page_start,
-                page_end=p.page_end,
+    scope = (KnowledgeRagSource.id == source_id, KnowledgeRagSource.tenant_id == tenant_id)
+
+    def source_is_live() -> bool:
+        try:
+            return db.scalar(select(KnowledgeRagSource.id).where(*scope)) is not None
+        finally:
+            db.rollback()  # No reservar una conexión durante embeddings o upsert.
+
+    def require_live() -> None:
+        if not source_is_live():
+            raise LookupError(f"knowledge source {source_id} disappeared")
+
+    try:
+        require_live()
+        store.ensure_collection()
+        store.delete_source(tenant_id, source_id)
+        by_id = {p.id: p for p in parents}
+        batch_size = max(int(embed_batch), 1)
+        for start in range(0, len(children), batch_size):
+            batch = children[start : start + batch_size]
+            texts = [c.embed_text for c in batch]
+            dense = embedder.dense_docs(texts, batch_size=batch_size)
+            sparse = embedder.sparse_docs(texts)
+            require_live()
+            store.upsert(
+                [c.id for c in batch], dense, sparse,
+                [
+                    payload_for_child(
+                        c, by_id[c.parent_id], meta, tenant_id=tenant_id,
+                        source_id=source_id, source_sha256=source_sha256, extractor=extractor,
+                    )
+                    for c in batch
+                ],
             )
-        )
-    source.status = SOURCE_STATUS_INDEXED
-    source.extractor = extracted.extractor
-    source.parent_count = len(parents)
-    source.chunk_count = len(children)
-    source.warnings = list(extracted.warnings)
-    source.error = None
-    source.indexed_at = datetime.now(UTC)
-    db.commit()
-    result = {
+        # Tomamos el mismo bloqueo que la retirada; una fuente retirada no
+        # modifica marcadores de fuentes anteriores. El único I/O de red bajo
+        # este bloqueo es el cambio de payload en tesis que sustituyen a otra.
+        source = db.scalar(select(KnowledgeRagSource).where(*scope).with_for_update())
+        if source is None:
+            raise LookupError(f"knowledge source {source_id} disappeared")
+        db.execute(delete(KnowledgeRagParent).where(KnowledgeRagParent.source_id == source_id))
+        for p in parents:
+            db.add(KnowledgeRagParent(
+                id=p.id, tenant_id=tenant_id, source_id=source_id, ordinal=p.ordinal,
+                text=p.text, text_sha256=p.text_sha256, section_path=list(p.section_path),
+                page_start=p.page_start, page_end=p.page_end,
+            ))
+        source.status = SOURCE_STATUS_INDEXED
+        source.extractor = extractor
+        source.parent_count = len(parents)
+        source.chunk_count = len(children)
+        source.warnings = list(warnings)
+        source.error = None
+        source.indexed_at = datetime.now(UTC)
+        db.flush()
+        if superseded_source_ids:
+            store.mark_not_latest(tenant_id, list(superseded_source_ids))
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Si una retirada ocurrió después del preflight, el último upsert pudo
+        # llegar después de la purga, incluso si la respuesta de Qdrant falló.
+        try:
+            if not source_is_live():
+                store.delete_source(tenant_id, source_id)
+        except Exception:
+            logger.warning("cannot verify or clean raced vectors for source %s", source_id, exc_info=True)
+        raise
+    return {
         "status": "ok",
         "source_id": source_id,
         "parents": len(parents),
         "chunks": len(children),
         "max_chunk_tokens": max(c.token_count for c in children),
-        "warnings": list(extracted.warnings),
+        "warnings": list(warnings),
     }
-    db.rollback()
-    return result
 
 
 def parent_resolver(db: Session) -> Callable[[Sequence[str]], dict[str, tuple[str, str]]]:
