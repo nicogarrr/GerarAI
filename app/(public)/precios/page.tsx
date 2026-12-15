@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import Link from 'next/link';
 
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
 import { isPricingPageEnabled, parsePricingPlanParam, type PricingPlanId } from '@/lib/config/pricing';
@@ -35,14 +35,79 @@ const PLAN_FEATURES: Record<PlanId, TranslationKey[]> = {
 
 export async function generateMetadata(): Promise<Metadata> {
     const [t, locale] = await Promise.all([getT(), getLocale()]);
-    // Apagada no se indexa (responde 404); encendida es indexable.
+    // Sin cobro activo la metadata tampoco anuncia planes ni cifras: es la
+    // página de beta gratuita. Con el flag, la de planes previstos.
+    const enabled = isPricingPageEnabled();
     return publicPageMetadata({
-        title: t('landing.precios.metaTitle'),
-        description: t('landing.precios.metaDescription'),
+        title: t(enabled ? 'landing.precios.metaTitle' : 'landing.precios.beta.metaTitle'),
+        description: t(
+            enabled ? 'landing.precios.metaDescription' : 'landing.precios.beta.metaDescription',
+        ),
         path: '/precios',
         locale,
-        indexable: isPricingPageEnabled(),
     });
+}
+
+/**
+ * Beta gratuita (sin `PRICING_PAGE_ENABLED=1`): /precios responde 200 con
+ * lo que hay hoy —beta sin cobro ni tarjeta, acceso aprobado a mano— sin
+ * publicar planes ni cifras. El precio sigue siendo decisión del dueño;
+ * cuando exista se anunciará aquí antes de cobrar nada. Antes esta ruta
+ * era un 404 vacío pese al Allow de robots.txt y al «Free beta» de
+ * agent-tools/llms.txt (retest 2026-12-15).
+ */
+async function BetaPricingPage() {
+    const t = await getT();
+    return (
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12 sm:py-16">
+            <p className="inline-flex rounded-full border border-teal-800/70 bg-teal-950/30 px-4 py-2 text-sm font-semibold text-teal-200">
+                {t('landing.precios.beta.eyebrow')}
+            </p>
+            <h1 className="mt-5 text-4xl font-bold text-gray-100 sm:text-5xl">
+                {t('landing.precios.beta.h1')}
+            </h1>
+            <p className="mt-5 text-lg leading-8 text-gray-300">{t('landing.precios.beta.lead')}</p>
+
+            <section className="mt-10 rounded-2xl border border-gray-800 bg-surface-1 p-6" aria-labelledby="beta-sin-cobro">
+                <h2 id="beta-sin-cobro" className="text-xl font-semibold text-gray-100">
+                    {t('landing.precios.beta.noChargeTitle')}
+                </h2>
+                <p className="mt-3 text-base leading-7 text-gray-300">
+                    {t('landing.precios.beta.noChargeBody')}
+                </p>
+                <p className="mt-4 text-base font-semibold text-gray-100">
+                    {t('landing.precios.priceNoteFree')}
+                </p>
+            </section>
+
+            <section className="mt-6 rounded-2xl border border-gray-800 bg-surface-1 p-6" aria-labelledby="beta-acceso">
+                <h2 id="beta-acceso" className="text-xl font-semibold text-gray-100">
+                    {t('landing.precios.beta.accessTitle')}
+                </h2>
+                <p className="mt-3 text-base leading-7 text-gray-300">
+                    {t('landing.precios.beta.accessBody')}
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                    <Link
+                        href="/sign-up"
+                        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-teal-500 px-5 text-base font-semibold text-gray-950 hover:bg-teal-400"
+                    >
+                        {t('landing.hero.ctaAccess')}
+                    </Link>
+                    <Link
+                        href="/demo"
+                        className="inline-flex min-h-12 items-center justify-center rounded-xl border border-gray-700 px-5 text-base font-semibold text-gray-100 hover:border-gray-500"
+                    >
+                        {t('landing.hero.ctaDemo')}
+                    </Link>
+                </div>
+            </section>
+
+            <p className="mt-6 rounded-xl border border-gray-700/60 bg-surface-1 px-5 py-4 text-base leading-7 text-gray-200">
+                {t('landing.precios.disclaimer')}
+            </p>
+        </main>
+    );
 }
 
 export default async function PricingPage({
@@ -50,7 +115,7 @@ export default async function PricingPage({
 }: {
     searchParams: Promise<{ plan?: string | string[] }>;
 }) {
-    if (!isPricingPageEnabled()) notFound();
+    if (!isPricingPageEnabled()) return <BetaPricingPage />;
     const t = await getT();
     // El CTA de cada tarjeta enlaza con ?plan=<id>: el formulario nace con
     // ese plan elegido, no siempre con Núcleo.
