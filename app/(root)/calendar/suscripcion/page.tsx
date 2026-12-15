@@ -10,7 +10,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
-import { LEGACY_PUBLIC_HOST, trustedSiteHosts } from '@/lib/config/site';
+import { CANONICAL_PUBLIC_HOST, trustedSiteHosts } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -21,11 +21,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const EMPTY: CalendarFeedState = { active: false, scope: null, created_at: null, last_used_at: null };
 
-// Hosts de confianza desde el entorno (dominio propio en transicion +
-// legacy DuckDNS + locales de desarrollo). Ver lib/config/site.ts y
-// docs/DOMAIN_MIGRATION.md. Sin NEXT_PUBLIC_SITE_URL, el suelo sigue
-// siendo el host legacy: ningun cambio de comportamiento hasta migrar.
-const DEFAULT_ORIGIN = `https://${LEGACY_PUBLIC_HOST}`;
+// Hosts de confianza desde el entorno (dominio propio + alias declarados
+// en SITE_TRUSTED_HOSTS + locales de desarrollo). Ver lib/config/site.ts
+// y docs/DOMAIN_MIGRATION.md. Sin NEXT_PUBLIC_SITE_URL, el suelo es el
+// host canonico gerarai.es.
+const DEFAULT_ORIGIN = `https://${CANONICAL_PUBLIC_HOST}`;
 const TRUSTED_HOSTS = new Set([
     ...trustedSiteHosts(),
     'localhost',
