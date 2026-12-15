@@ -4,7 +4,7 @@ import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import type { PushStatus } from '@/lib/actions/push.actions';
 import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
 import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { inactiveChannelReasons, summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { inactiveChannelReasons, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 
 const telegramConfigured: TelegramStatus = {
     configured: true,
@@ -289,5 +289,18 @@ describe('inactiveChannelReasons: motivo exacto por canal (c7)', () => {
         expect(inactiveChannelReasons(summary)).toEqual([
             { channel: 'email', reason: 'unbound', labelKey: 'alerts.email.noBinding', step: null },
         ]);
+    });
+});
+
+describe('rulesChannelScope (aviso según las reglas que hay, no un tipo supuesto)', () => {
+    it('solo noticias/resultados: solo en la app, sin mandar a activar canales', () => {
+        expect(rulesChannelScope([{ type: 'news' }, { type: 'earnings' }])).toBe('app_only');
+    });
+    it('precio o tesis: hay evento externo que un canal puede entregar', () => {
+        expect(rulesChannelScope([{ type: 'news' }, { type: 'price_below' }])).toBe('external');
+        expect(rulesChannelScope([{ type: 'price_above', ruleType: 'thesis_invalidation' }])).toBe('external');
+    });
+    it('sin reglas no se afirma nada', () => {
+        expect(rulesChannelScope([])).toBe('none');
     });
 });
