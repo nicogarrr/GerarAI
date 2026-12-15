@@ -21,7 +21,7 @@ from app.core.config import get_settings
 from app.core.errors import redact_secrets
 from app.workers.bounded_broker import BoundedRedisBroker, QueueCapacityError, max_pending
 from app.workers.error_events_middleware import ErrorEventsMiddleware
-from app.workers.sec_batch import ACTOR_TIME_LIMIT_MS, SecBatch, bounded_poll
+from app.workers.sec_batch import ACTOR_TIME_LIMIT_MS, BATCH_SIZE, SecBatch, bounded_poll
 from app.workers.task_trace import TaskTraceMiddleware, silence_unstored_result_warnings
 from app.workers.tenant_llm_middleware import TenantLLMSettingsMiddleware
 
@@ -941,11 +941,32 @@ def tenant_contexts() -> list[tuple[int, str]]:
         return contexts
 
 
-def _companies(db, ticker: str | None = None):
+def _companies(db, ticker: str | None = None, *, start_after: str | None = None,
+               limit: int | None = None):
     from sqlalchemy import select
 
     from app.models import Company
 
+    if limit is not None:
+        # Carril SEC (CPU 97% en worker-sec, 15-dic-2026): cada chunk procesa
+        # BATCH_SIZE=3 empresas pero antes cargaba la tabla Company ENTERA
+        # (todas las columnas, hidratacion ORM) y SecBatch filtraba/ordenaba
+        # en Python, descartando el resto; la continuacion inmediata repetia
+        # el escaneo completo por cada 3 empresas del barrido. Con limit se
+        # piden solo ticker+cik de las siguientes `limit` filas tras el
+        # cursor (el +1 sobre BATCH_SIZE es el centinela de has_more), con el
+        # mismo criterio que SecBatch: cik presente y ticker > start_after.
+        statement = (
+            select(Company.ticker, Company.cik)
+            .where(Company.cik.is_not(None), Company.cik != "")
+            .order_by(Company.ticker)
+            .limit(limit)
+        )
+        if ticker:
+            statement = statement.where(Company.ticker == ticker.upper())
+        if start_after is not None:
+            statement = statement.where(Company.ticker > start_after)
+        return list(db.execute(statement).all())
     statement = select(Company)
     if ticker:
         statement = statement.where(Company.ticker == ticker.upper())
@@ -3908,7 +3929,15 @@ def refresh_sec_filings(
             enqueue_capped = False
             errors: list[dict] = []
             emitted: set[str] = set()
-            batch = SecBatch(_companies(db, ticker), start_after)
+            batch = SecBatch(
+                _companies(db, ticker, start_after=start_after, limit=BATCH_SIZE + 1),
+                start_after,
+            )
+            # La lectura del lote abre transaccion y retiene una conexion del
+            # pool (4+2 en workers) durante los polls de red (hasta 30 s por
+            # empresa): soltarla antes de poll_sec, como get_db/_session. La
+            # ingesta reacquiere conexion al escribir; db.info sobrevive.
+            db.rollback()
             remaining_documents = (
                 settings.document_enqueue_max_per_poll if document_budget is None
                 else max(0, min(document_budget, settings.document_enqueue_max_per_poll))
