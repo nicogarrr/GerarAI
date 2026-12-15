@@ -51,8 +51,8 @@ def test_defaults_are_the_owner_approved_go_deepseek_model() -> None:
     assert settings.opencode_go_base_url == "https://opencode.ai/inference/go/openai/v1"
     assert settings.opencode_go_model == "deepseek-v4.1-flash"
     assert settings.opencode_go_fallback_model == ""
-    assert settings.opencode_go_chat_reasoning_effort == "high"
-    assert settings.opencode_go_reasoning_effort == "high"
+    assert settings.opencode_go_chat_reasoning_effort == "low"
+    assert settings.opencode_go_reasoning_effort == "low"
     assert settings.chat_total_timeout_seconds == 45.0
     assert settings.chat_go_subscription_enabled is True
     assert settings.chat_go_subscription_base_url == "https://opencode.ai/inference/go/openai/v1"
@@ -115,3 +115,20 @@ def test_groq_and_gemini_stay_off_by_default() -> None:
     assert settings.gemini_chat_fallback_enabled is None
     assert settings.groq_chat_fallback_active is False
     assert settings.gemini_chat_fallback_active is False
+
+
+@pytest.mark.parametrize("model", ["deepseek-v4.1-flash", "unaudited-paid-model"])
+@pytest.mark.parametrize("pilot", [True, False])
+def test_zen_backup_cannot_use_the_go_or_a_paid_model(model: str, pilot: bool) -> None:
+    from app.llm.readiness import llm_configuration_issue
+
+    opts = dict(opencode_free_chat_fallback_enabled=True, opencode_free_model=model,
+                opencode_go_allow_unverified_model=pilot)
+    with pytest.raises(ValidationError, match="OPENCODE_FREE_MODEL"):
+        _production(**opts)
+    assert llm_configuration_issue(_settings(**opts)) == "opencode_free_model_not_verified_free"
+    with pytest.raises(ValueError, match="owner-approved free model"):
+        create_chat_llm_provider(_settings(**opts))
+    # Una reserva apagada no impide usar la suscripción de forma segura.
+    opts["opencode_free_chat_fallback_enabled"] = False
+    assert llm_configuration_issue(_production(**opts)) is None

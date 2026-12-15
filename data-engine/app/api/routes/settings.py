@@ -18,7 +18,7 @@ from app.core.llm_settings_crypto import (
 )
 from app.core.rate_limit import enforce_llm_test_rate_limit
 from app.core.ui_errors import ui_error
-from app.llm.base import breaker_snapshot, seed_quota_breakers
+from app.llm.base import bearer_fingerprint, breaker_snapshot, seed_quota_breakers
 from app.llm.chat_provider import (
     GEMINI_MODEL,
     GEMINI_MODEL_2,
@@ -425,7 +425,12 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
             "legs": [],
             "message": "tenant_byok",
         }
-    snapshot = breaker_snapshot()
+    go_fingerprint = bearer_fingerprint(app_settings.opencode_go_api_key)
+    snapshot = breaker_snapshot(fingerprints={
+        GO_SUBSCRIPTION_PROVIDER: go_fingerprint,
+        OPENCODE_FREE_PROVIDER: go_fingerprint,
+        "gemini": bearer_fingerprint(app_settings.gemini_api_key),
+    })
 
     def limited_until(provider: str) -> str | None:
         entries = [b for b in snapshot if b["provider"] == provider]

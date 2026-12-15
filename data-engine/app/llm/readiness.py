@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from app.llm.model_aliases import is_owner_approved_model
+from app.llm.model_aliases import VERIFIED_FREE_MODELS, is_owner_approved_model
 
 _OPENCODE_GO_PROVIDERS = frozenset({"auto", "opencode", "opencode_go", "opencode-go"})
 _LOCAL_BRIDGE_HOSTS = frozenset(
@@ -69,6 +69,10 @@ def llm_configuration_issue(settings: object) -> str | None:
             getattr(settings, "chat_go_subscription_base_url", "")
         ):
             return "chat_go_subscription_base_url_invalid"
+        if getattr(settings, "opencode_free_chat_fallback_active", False) and (
+            str(getattr(settings, "opencode_free_model", "") or "").strip() not in VERIFIED_FREE_MODELS
+        ):
+            return "opencode_free_model_not_verified_free"
         return None
     if provider == "gemini":
         if not _has_key(getattr(settings, "gemini_api_key", None)):

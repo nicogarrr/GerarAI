@@ -1528,6 +1528,15 @@ class Settings(BaseSettings):
         def _approved(model: str) -> bool:
             return is_owner_approved_model(model.strip(), self)
 
+        # El ID de suscripción Go en la API Zen no hace de respaldo gratuito.
+        # Ni siquiera el permiso de piloto rebaja la garantía de la pata free.
+        if (
+            requested == "opencode-go"
+            and self.opencode_free_chat_fallback_active
+            and self.opencode_free_model.strip() not in VERIFIED_FREE_MODELS
+        ):
+            raise ValueError("OPENCODE_FREE_MODEL must be a verified free model on the Zen route")
+
         for key, value in self.llm_model_overrides.items():
             if not _approved(str(value or "")):
                 raise ValueError(

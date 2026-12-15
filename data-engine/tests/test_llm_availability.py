@@ -271,11 +271,11 @@ def test_go_quota_monthly_exhausted_is_detected():
 def _go_settings_namespace():
     from types import SimpleNamespace
 
-    return SimpleNamespace(chat_go_subscription_enabled=True,
+    return SimpleNamespace(gemini_only=False, chat_go_subscription_enabled=True,
                            opencode_go_api_key='go-key',
                            opencode_go_model='deepseek-v4.1-flash',
                            opencode_go_fallback_model='',
-                           chat_go_subscription_base_url='https://opencode.ai/zen/go/v1',
+                           chat_go_subscription_base_url='https://opencode.ai/inference/go/openai/v1',
                            opencode_go_session=None)
 
 

@@ -66,19 +66,18 @@ def _candidates(provider, request):
     return list(visit(provider, request))
 
 
-def _paused(p, model):
+def _paused(key, credential_key):
     now = time.monotonic()
-    key = (p.name, model)
-    credential_key = (*key, base._credential_fingerprint({'Authorization': f'Bearer {p._api_key}'}))
     entries = [(base._free_tier_breaker.get(key, 0), 'origin'),
                (base._interactive_quota_breaker.get(key, 0), 'quota'),
+               (base._interactive_quota_breaker.get(credential_key, 0), 'quota'),
                (base._free_quota_breaker.get(credential_key, 0), 'quota'),
                (base._payment_required_breaker.get(credential_key, 0), 'payment')]
     until, reason = max(entries)
     return (max(0, math.ceil(until - now)), reason)
 
 
-def _global_quota_wait_seconds(provider_names=None) -> int:
+def _global_quota_wait_seconds(provider_names, accounts) -> int:
     """Espera única de cuota para todas las funciones.
 
     La cuota es de la cuenta del proveedor, no de la función: chat, tesis,
@@ -93,7 +92,8 @@ def _global_quota_wait_seconds(provider_names=None) -> int:
 
     Con ``provider_names`` la espera se acota a los proveedores de la
     cadena activa: un breaker viejo de OpenCode Go no debe inflar la
-    espera ni degradar una cadena Gemini único que responde.
+    espera ni degradar una cadena Gemini único que responde. Si el corte
+    tiene huella de clave, debe coincidir con una cuenta de la cadena.
     """
     now = time.monotonic()
     remaining = [until - now
@@ -101,7 +101,7 @@ def _global_quota_wait_seconds(provider_names=None) -> int:
                                base._free_quota_breaker,
                                base._payment_required_breaker)
                  for key, until in store.items()
-                 if provider_names is None or key[0] in provider_names]
+                 if key[0] in provider_names and (len(key) == 2 or (key[0], key[2]) in accounts)]
     return max(0, math.ceil(max(remaining))) if remaining else 0
 
 
@@ -132,7 +132,12 @@ def availability(feature: Feature, settings=None):
               'provider': None}
     if not candidates:
         return result
-    states = [_paused(leaf, model) for leaf, model in candidates]
+    states = []
+    accounts = set()
+    for leaf, model in candidates:
+        credential_key = base.credential_breaker_key(leaf.name, model, base.bearer_fingerprint(leaf._api_key))
+        accounts.add((credential_key[0], credential_key[2]))
+        states.append(_paused((leaf.name, model), credential_key))
     provider_names = {leaf.name for leaf, _model in candidates}
     # La familia OpenCode comparte cuenta/cuota entre sus alias (chat usa
     # opencode-go-subscription, tesis opencode-go): la espera se unifica
@@ -152,7 +157,7 @@ def availability(feature: Feature, settings=None):
             # global, ficha por ticker, tesis, debate) ven la misma espera
             # para el mismo bloqueo de cuota. Sin esto, el mínimo por
             # función diverge según cuándo se fijó cada breaker.
-            seconds = max(seconds, _global_quota_wait_seconds(provider_names))
+            seconds = max(seconds, _global_quota_wait_seconds(provider_names, accounts))
         return {**result, 'state': 'paused', 'reason': reason, 'retry_after_seconds': seconds}
     quota_open = [s for s in open_states if s[1] in ('quota', 'payment')]
     if quota_open:
@@ -160,7 +165,7 @@ def availability(feature: Feature, settings=None):
         # igual que en pausa. Sin esto el panel solo decía «degradado»
         # genérico y no avisaba de la cuota agotada ni de su renovación
         # (el endpoint adjunta resets_at sobre este estado).
-        seconds = max(max(s[0] for s in quota_open), _global_quota_wait_seconds(provider_names))
+        seconds = max(max(s[0] for s in quota_open), _global_quota_wait_seconds(provider_names, accounts))
         return {**result, 'state': 'degraded', 'can_start': True,
                 'reason': quota_open[0][1], 'retry_after_seconds': seconds}
     return {**result, 'state': 'degraded' if open_states else 'unverified',
