@@ -8,7 +8,6 @@ import { headers } from 'next/headers';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import PublicShell from '@/components/layout/PublicShell';
 import { Button } from '@/components/ui/button';
-import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { AppVersion } from '@/components/layout/AppVersion';
 import PublicMobileNav from '@/components/PublicMobileNav';
 import BottomNav from '@/components/layout/BottomNav';
@@ -16,6 +15,7 @@ import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getT } from '@/lib/i18n/server';
 import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 import { showPublicFooterDisclaimer } from '@/lib/public/public-pages';
+import { InfoTip } from '@/components/ui/info-tip';
 
 /**
  * Shell de las paginas publicas: landing, metodologia y ayuda.
@@ -71,16 +71,13 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
         { href: '/terminos', label: t('landing.nav.terms') },
     ];
 
-    // El pie lleva además Cookies y Estado; la cabecera se queda con los
-    // enlaces principales para no saturar la navegación.
+    // Pie mínimo (orden de Nicolás 15-dic-2026): fuera Precios/Metodología/
+    // Ayuda/Estado/English/Demo/correo, ya están en la cabecera o el menú.
+    // Solo quedan los legales y el código fuente (AGPL).
     const footerLinks = [
-        ...legalLinks,
+        { href: '/privacidad', label: t('landing.nav.privacy') },
+        { href: '/terminos', label: t('landing.nav.terms') },
         { href: '/cookies', label: t('landing.nav.cookies') },
-        { href: '/estado', label: t('landing.nav.status') },
-        // Etiquetas neutras de idioma a propósito: «English» y «Demo» se
-        // entienden en es y en en sin clave i18n nueva.
-        { href: '/en', label: 'English' },
-        { href: '/demo', label: 'Demo' },
     ];
 
     const signUpOpen = isPublicSignUpOpen() && !signedIn;
@@ -144,7 +141,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         <p>
                             <span className="font-medium text-gray-400">GerarAI</span>
                             <AppVersion />
-                            {showFooterDisclaimer ? <>{' · '}{t('landing.footer.disclaimer')}</> : null}
+                            {showFooterDisclaimer ? <InfoTip label="GerarAI">{t('landing.footer.disclaimer')}</InfoTip> : null}
                         </p>
                     </div>
                     <nav aria-label={t('landing.footer.navAria')} className="flex flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-end">
@@ -164,11 +161,6 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         >
                             {t('landing.footer.sourceCode')}
                         </a>
-                        {SUPPORT_EMAIL_DISPLAY && (
-                            <a href={`mailto:${SUPPORT_EMAIL_DISPLAY}`} className="inline-flex min-h-11 items-center public-footer-link">
-                                {SUPPORT_EMAIL_DISPLAY}
-                            </a>
-                        )}
                     </nav>
                 </div>
             </footer>
