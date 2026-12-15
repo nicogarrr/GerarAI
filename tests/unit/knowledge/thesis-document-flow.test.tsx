@@ -26,7 +26,7 @@ vi.mock('@/components/forms/FileUploadInput', () => ({ FileUploadInput: () => nu
 vi.mock('@/components/knowledge/ExtractionRefresh', () => ({ ExtractionRefresh: () => null }));
 vi.mock('@/components/knowledge/DeleteDocumentButton', () => ({ DeleteDocumentButton: () => null }));
 vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollectionButton: () => null }));
-vi.mock('@/components/research/ThesisMarkdown', () => ({ markdownComponents: {} }));
+vi.mock('@/components/research/MarkdownComponents', () => ({ markdownComponents: {} }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
   getKnowledgeLibrary: async () => ({ collections: [], documents: [], documentTotal: 0, collectionCounts: {},
     principles: [], principleTotal: 0, proposedTotal: 0, jobs: [], scope: 'tenant', principlesError: true }),

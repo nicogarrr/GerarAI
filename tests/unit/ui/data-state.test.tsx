@@ -91,6 +91,12 @@ describe('ProvenanceLine', () => {
     expect(screen.queryByText(/La etiqueta dice de dónde sale el dato/)).not.toBeInTheDocument();
   });
 
+  it('uses the explicit route locale for the heading and nested provenance', () => {
+    renderInMode('avanzado', <DataState kind="stale" locale="en" provenance={{ provenance: 'OFICIAL' }} />);
+    expect(screen.getByText('OFFICIAL')).toBeInTheDocument();
+    expect(screen.queryByText('OFICIAL')).not.toBeInTheDocument();
+  });
+
   it('solo enlaza fuentes https', () => {
     renderInMode(
       'avanzado',

@@ -13,3 +13,13 @@ it('vacío total difiere del filtro sin coincidencias',()=>{render(<ChangesFeed 
 it('claims singular/plural, advertencia de fuente y detalles se pueden abrir y cerrar',()=>{render(<ChangesFeed ticker="LOCAL" changes={[change(1,{affected_claim_ids:[1],affected_metrics:['revenue'],summary:'Source update. Check the source; the headline alone does not confirm the facts.'}),change(2,{affected_claim_ids:[2,3],impact_direction:'negative',requires_review:true})]} reviews={[{...review(10),thesis_change_id:1},{...review(11),thesis_change_id:1}]} alerts={[]}/>);const cards=screen.getAllByTestId('change-event');expect(cards).toHaveLength(2);expect(document.body.textContent).toMatch(/1 afirmación/);expect(document.body.textContent).toMatch(/2 afirmaciones/);const details=document.querySelector('details')!;details.open=true;fireEvent(details,new Event('toggle'));expect(details.open).toBe(true);details.open=false;fireEvent(details,new Event('toggle'));expect(details.open).toBe(false);expect(within(cards.find(c=>c.querySelector('details'))!).getByText(/×2/)).toBeInTheDocument()});
 it.each(['#thesis-change-nope','#thesis-change-1.5','#other'])('ancla inválida %s no cambia el estado de paginación',hash=>{window.location.hash=hash;render(<ChangesFeed ticker="LOCAL" changes={[change(1)]} reviews={[]} alerts={[]}/>);expect(screen.getByText('Evidence 1')).toBeInTheDocument()});
 it('hashchange atendido una vez permite después al usuario cerrar el detalle',()=>{const reviews=[{...review(1),thesis_change_id:1,news_event_id:5},{...review(2),thesis_change_id:2,news_event_id:5}];render(<ChangesFeed ticker="LOCAL" changes={[change(1),change(2,{created_at:'2026-10-02T10:00:00Z'})]} reviews={reviews} alerts={[]}/>);act(()=>{window.location.hash='#thesis-change-1';window.dispatchEvent(new HashChangeEvent('hashchange'))});const detail=document.querySelector('details')!;expect(detail.open).toBe(true);detail.open=false;fireEvent(detail,new Event('toggle'));expect(detail.open).toBe(false);act(()=>window.dispatchEvent(new HashChangeEvent('hashchange')));expect(detail.open).toBe(false)});
+
+it('renders the localized legacy severity sent by the server without replacing a known severity', () => {
+    const row = { review_id: null, created_at: '', source_url: 'https://example.com/a' };
+    render(<ChangesFeed ticker="LOCAL" changes={[]} reviews={[]} alerts={[
+        { ...row, id: 1, severity: 't1', severityLabel: 'Fuente primaria', message: 'Legacy alert' },
+        { ...row, id: 2, severity: 'high', severityLabel: 'Never shown', message: 'Known alert' },
+    ]} />);
+    expect(screen.getByText(/Fuente primaria/)).toBeInTheDocument();
+    expect(screen.queryByText(/Never shown/)).toBeNull();
+});

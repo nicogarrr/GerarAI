@@ -1,5 +1,8 @@
+import { Suspense } from 'react';
+import PortfolioXray from '@/components/portfolio/PortfolioXray';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import type { Metadata } from 'next';
+import type { Locale } from '@/lib/i18n/locale';
 import { headers } from 'next/headers';
 import { createSsrTimer, MW_START_HEADER, type SsrTimer } from '@/lib/home/ssr-timing';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
@@ -152,7 +155,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
       dividends={tolerant.dividends}
       moves={tolerant.moves}
       wealth={tolerant.wealth}
-      xray={tolerant.xray}
+      xrayPanel={<Suspense fallback={null}><PortfolioXraySlot locale={locale} promise={tolerant.xray} /></Suspense>}
       userId={userId}
       partialMessage={tolerant.partialMessage}
       hubIndex={<HubChildren hubHref="/portfolio" compact />}
@@ -160,4 +163,13 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     <ValuationSummaryGrid quotes={summary.holdings.map(h => ({ symbol: h.symbol, price: h.currentPrice, currency: h.nativeCurrency, quantity: h.quantity }))} />
     </>
   );
+}
+
+// Mantiene la lectura tolerante, pero el resumen y sus etiquetas se pintan
+// en el servidor. Solo el InfoTip interno necesita código cliente.
+async function PortfolioXraySlot({ locale, promise }: {
+  locale: Locale;
+  promise: Promise<{ value: Awaited<ReturnType<typeof getPortfolioXray>> | null }>;
+}) {
+  return <PortfolioXray locale={locale} xray={(await promise).value} />;
 }

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-import { markdownComponents } from '@/components/research/ThesisMarkdown';
+import { markdownComponents } from '@/components/research/MarkdownComponents';
 import { type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
 import { type CitedPoint } from '@/lib/knowledge/analysis';
 import { useT } from '@/lib/i18n/client';

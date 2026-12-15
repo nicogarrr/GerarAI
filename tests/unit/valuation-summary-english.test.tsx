@@ -1,9 +1,10 @@
+import { healthMissingLabel } from '@/lib/research/missing-reason';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import { ValuationSummaryCard } from '@/components/research/ValuationSummaryGrid';
 import { LocaleProvider } from '@/lib/i18n/client';
-import { healthMissingLabel, valuationSummaryText, piotroskiSignalText, type ValuationSummary } from '@/lib/research/valuation-summary';
+import { valuationSummaryText, piotroskiSignalText, type ValuationSummary } from '@/lib/research/valuation-summary';
 
 // Textos tal cual los mandan financial_health.py, fair_value_service.py y valuation_summary.py.
 const SIGNALS: Array<[string, string, string]> = [

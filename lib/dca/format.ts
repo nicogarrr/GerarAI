@@ -2,12 +2,13 @@ import type { DcaRun, DcaSignalItem, DcaSignalState } from '@/lib/dca/types';
 // @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
 import { intlLocale, type Locale } from '../i18n/locale.ts';
 // @ts-expect-error TS5097: idem
-import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.ts';
+import { createTranslator, type TranslateFn } from '../i18n/translate.ts';
 // @ts-expect-error TS5097: idem
 import { currencySymbolEs, formatMarketDate, formatMarketDateTime, formatPrice, isValidCurrencyCode } from '../format.ts';
 
 /** Traductor del idioma elegido; por defecto el español de referencia. */
-export type DcaT = (key: TranslationKey, vars?: TranslationVars) => string;
+export type DcaT = TranslateFn;
+const esT = createTranslator('es');
 
 const PERCENT = (locale: Locale) => new Intl.NumberFormat(intlLocale(locale), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const RSI = (locale: Locale) => new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 });

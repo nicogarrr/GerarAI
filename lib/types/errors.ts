@@ -262,16 +262,8 @@ const DUPLICATE_MARKERS = [
   'duplicad',
 ];
 
-/**
- * Detecta los errores de redirect internos de Next.js (digest NEXT_REDIRECT).
- * Los catch de cliente deben re-lanzarlos (`if (isNextRedirectError(e)) throw e`)
- * en vez de tragarlos con un toast: forman parte de la navegación.
- */
-export function isNextRedirectError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const digest = (error as { digest?: unknown }).digest;
-  return typeof digest === 'string' && digest.includes('NEXT_REDIRECT');
-}
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+export { isNextRedirectError } from '../nav/next-redirect.ts';
 
 /**
  * Clasifica un error en una causa accionable:

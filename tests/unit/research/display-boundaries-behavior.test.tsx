@@ -1,10 +1,11 @@
+import { healthMissingLabel } from '@/lib/research/missing-reason';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import ThesisMarkdown from '@/components/research/ThesisMarkdown';
 import BrainAskForm from '@/components/research/BrainAskForm';
 import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
 import { researchRelevanceKey, sortCompaniesByRelevance } from '@/lib/research/relevance';
-import { baseRateReach, baseRateText, healthMissingLabel, piotroskiSignalText, safetyMargin, valuationSummaryText } from '@/lib/research/valuation-summary';
+import { baseRateReach, baseRateText, piotroskiSignalText, safetyMargin, valuationSummaryText } from '@/lib/research/valuation-summary';
 import { capitalizeLabel, formatMoneyShort, formatProvenanceValue } from '@/lib/research/provenance-format';
 import { financialDefinition, financialFormula, financialPeriod, financialSegment, financialVersion, financialVersionLabel, loadedFinancialRange } from '@/lib/research/financial-display';
 const m=vi.hoisted(()=>({open:vi.fn()}));vi.mock('@/lib/brain/open-brain',()=>({openBrain:m.open}));vi.mock('@/lib/early-open',()=>({markEarlyOpenHydrated:()=>{}}));

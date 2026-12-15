@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
     summary: vi.fn(), transactions: vi.fn(), scores: vi.fn(),
     tearsheet: vi.fn(), forecast: vi.fn(), dividends: vi.fn(), moves: vi.fn(),
-    requireUser: vi.fn(),
+    requireUser: vi.fn(), xray: vi.fn(async () => null),
 }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioSummary: m.summary,
@@ -19,7 +19,7 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioForecast: m.forecast,
     getPortfolioDividendProjection: m.dividends,
     getPortfolioMoves: m.moves,
-    getPortfolioXray: vi.fn(async () => null),
+    getPortfolioXray: m.xray,
     getPortfolioWealth: vi.fn(async () => null),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: m.requireUser }));
@@ -75,6 +75,7 @@ describe('portfolio: la latencia de los módulos no es la latencia del documento
     it('devuelve la página con las lecturas tolerantes aún pendientes', async () => {
         m.summary.mockResolvedValue(summaryValue);
         mockTolerant(true);
+        m.xray.mockReturnValue(new Promise(() => {}));
         const started = performance.now();
         const result = await Promise.race([
             PortfolioPage({ searchParams: Promise.resolve({}) }),
@@ -87,6 +88,8 @@ describe('portfolio: la latencia de los módulos no es la latencia del documento
         for (const prop of ['transactions', 'scores', 'tearsheet', 'forecast', 'dividends', 'moves', 'partialMessage']) {
             expect(tabs[0].props?.[prop]).toBeInstanceOf(Promise);
         }
+        expect(find(tabs[0].props?.xrayPanel, 'PortfolioXraySlot')).toHaveLength(1);
+        m.xray.mockResolvedValue(null);
         expect(tabs[0].props?.summary).toEqual(summaryValue);
     });
 

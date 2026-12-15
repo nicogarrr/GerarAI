@@ -10,8 +10,7 @@
  * locale. Antes el literal español viajaba hardcodeado y la pastilla se
  * pintaba en castellano incluso con English activado ("Viewing Inicio").
  */
-import esBrain from '../i18n/messages/es/brain.json' with { type: 'json' };
-import enBrain from '../i18n/messages/en/brain.json' with { type: 'json' };
+import type { TranslateFn } from '../i18n/translate';
 import type { TabKey } from '../research/research-views';
 
 // El protocolo de Cerebro conserva tres focos de sección además de las pestañas.
@@ -30,83 +29,50 @@ export type BrainPageContext = {
     view?: BrainPageView;
 };
 
-type BrainSectionKey = keyof typeof esBrain.panel.pageSections;
+type PageLabelKey = Extract<Parameters<TranslateFn>[0], `brain.panel.pageSections.${string}`>;
 
-const SECTION_LABELS: Array<[RegExp, BrainSectionKey]> = [
-    [/^\/inicio/, 'inicio'],
-    [/^\/portfolio/, 'portfolio'],
-    [/^\/watchlist/, 'watchlist'],
-    [/^\/knowledge/, 'knowledge'],
-    [/^\/inversores/, 'inversores'],
-    [/^\/temas/, 'temas'],
-    [/^\/propicks/, 'propicks'],
-    [/^\/calendar/, 'calendar'],
-    [/^\/macro-calendar/, 'macroCalendar'],
-    [/^\/screener/, 'screener'],
-    [/^\/discover/, 'discover'],
-    [/^\/cuellos/, 'cuellos'],
-    [/^\/alerts/, 'alerts'],
-    [/^\/plan/, 'plan'],
-    [/^\/risk/, 'risk'],
-    [/^\/taxes/, 'taxes'],
-    [/^\/security/, 'security'],
-    [/^\/research/, 'research'],
-    [/^\/settings/, 'settings'],
+const SECTION_LABELS: Array<[RegExp, PageLabelKey]> = [
+    [/^\/inicio/, 'brain.panel.pageSections.inicio'],
+    [/^\/portfolio/, 'brain.panel.pageSections.portfolio'],
+    [/^\/watchlist/, 'brain.panel.pageSections.watchlist'],
+    [/^\/knowledge/, 'brain.panel.pageSections.knowledge'],
+    [/^\/inversores/, 'brain.panel.pageSections.inversores'],
+    [/^\/temas/, 'brain.panel.pageSections.temas'],
+    [/^\/propicks/, 'brain.panel.pageSections.propicks'],
+    [/^\/calendar/, 'brain.panel.pageSections.calendar'],
+    [/^\/macro-calendar/, 'brain.panel.pageSections.macroCalendar'],
+    [/^\/screener/, 'brain.panel.pageSections.screener'],
+    [/^\/discover/, 'brain.panel.pageSections.discover'],
+    [/^\/cuellos/, 'brain.panel.pageSections.cuellos'],
+    [/^\/alerts/, 'brain.panel.pageSections.alerts'],
+    [/^\/plan/, 'brain.panel.pageSections.plan'],
+    [/^\/risk/, 'brain.panel.pageSections.risk'],
+    [/^\/taxes/, 'brain.panel.pageSections.taxes'],
+    [/^\/security/, 'brain.panel.pageSections.security'],
+    [/^\/research/, 'brain.panel.pageSections.research'],
+    [/^\/settings/, 'brain.panel.pageSections.settings'],
 ];
 
 /** Rutas propias bajo /research: la ruta estática gana a [ticker] en el
  * router, así que NUNCA son la ficha de una empresa. Sin esta lista el
  * cerebro rotulaba /research/news como la empresa "NEWS" y pedía su ficha
  * al catálogo (auditoría v1.0, 2026-10-27). */
-const RESEARCH_RESERVED_ROUTES: Array<[RegExp, BrainSectionKey]> = [
-    [/^\/screener\/fosos(?:\/|$)/i, 'researchMoatRanking'],
-    [/^\/research\/moat-ranking(?:\/|$)/i, 'researchMoatRanking'],
-    [/^\/research\/news(?:\/|$)/i, 'researchNews'],
-    [/^\/research\/sources(?:\/|$)/i, 'researchSources'],
-    [/^\/research\/assistant(?:\/|$)/i, 'researchAssistant'],
-];
-
-const SECTION_TEXT: Record<'es' | 'en', Record<BrainSectionKey, string>> = {
-    es: esBrain.panel.pageSections,
-    en: enBrain.panel.pageSections,
-};
-
-// Uso por literal para el guard de i18n (claves consumidas por objeto).
-export const BRAIN_PAGE_KEY_LITERALS = [
-    'brain.panel.pageSections.inicio',
-    'brain.panel.pageSections.portfolio',
-    'brain.panel.pageSections.watchlist',
-    'brain.panel.pageSections.knowledge',
-    'brain.panel.pageSections.inversores',
-    'brain.panel.pageSections.temas',
-    'brain.panel.pageSections.propicks',
-    'brain.panel.pageSections.calendar',
-    'brain.panel.pageSections.macroCalendar',
-    'brain.panel.pageSections.screener',
-    'brain.panel.pageSections.discover',
-    'brain.panel.pageSections.cuellos',
-    'brain.panel.pageSections.alerts',
-    'brain.panel.pageSections.plan',
-    'brain.panel.pageSections.risk',
-    'brain.panel.pageSections.taxes',
-    'brain.panel.pageSections.security',
-    'brain.panel.pageSections.research',
-    'brain.panel.pageSections.settings',
-    'brain.panel.pageSections.researchMoatRanking',
-    'brain.panel.pageSections.researchNews',
-    'brain.panel.pageSections.researchSources',
-    'brain.panel.pageSections.researchAssistant',
+const RESEARCH_RESERVED_ROUTES: Array<[RegExp, PageLabelKey]> = [
+    [/^\/screener\/fosos(?:\/|$)/i, 'brain.panel.pageSections.researchMoatRanking'],
+    [/^\/research\/moat-ranking(?:\/|$)/i, 'brain.panel.pageSections.researchMoatRanking'],
+    [/^\/research\/news(?:\/|$)/i, 'brain.panel.pageSections.researchNews'],
+    [/^\/research\/sources(?:\/|$)/i, 'brain.panel.pageSections.researchSources'],
+    [/^\/research\/assistant(?:\/|$)/i, 'brain.panel.pageSections.researchAssistant'],
 ];
 
 const TICKER_RE = /^[A-Z0-9.\-]{1,20}$/;
 
 /** Deriva el contexto de la ruta actual; null si la página no es identificable. */
-export function brainPageContext(pathname: string | null, locale: 'es' | 'en' = 'es'): BrainPageContext | null {
+export function brainPageContext(pathname: string | null, t: TranslateFn): BrainPageContext | null {
     if (!pathname) return null;
-    const labels = SECTION_TEXT[locale];
     for (const [pattern, key] of RESEARCH_RESERVED_ROUTES) {
         if (pattern.test(pathname)) {
-            return { path: pathname, label: labels[key], ticker: null };
+            return { path: pathname, label: t(key), ticker: null };
         }
     }
     const research = pathname.match(/^\/research\/([A-Za-z0-9.\-]{1,20})(?:\/|$)/);
@@ -125,7 +91,7 @@ export function brainPageContext(pathname: string | null, locale: 'es' | 'en' = 
     }
     for (const [pattern, key] of SECTION_LABELS) {
         if (pattern.test(pathname)) {
-            return { path: pathname, label: labels[key], ticker: null };
+            return { path: pathname, label: t(key), ticker: null };
         }
     }
     return null;

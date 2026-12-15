@@ -489,6 +489,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
         <p className="text-sm tabular-nums text-gray-400">{coverage}</p>
         <div data-testid="screener-quote-provenance">
           <ProvenanceLine
+            locale={locale}
             asOf={tablePriceDate ?? latestPriceDate}
             source={sourceSummary}
             staleAfterMs={freshness.allFresh ? Number.POSITIVE_INFINITY : 1}
@@ -548,6 +549,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
           <CardContent className="min-w-0 px-3 sm:px-6">
             {rows.length > 0 && visibleRows.length === 0 ? (
               <DataState
+                locale={locale}
                 kind="empty"
                 description={t('screener.tableSearchNoMatch', { query: tableQuery })}
                 action={(
@@ -561,6 +563,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
               /* Estado uniforme de error (P2.8): mismo reintento en línea,
                * sin tirar el resto de la página (filtros, índices). */
               <DataState
+                locale={locale}
                 kind="error"
                 title={t('screener.marketDataUnavailable')}
                 description={`${t('screener.noDataNow')} ${t('ui.system.failedDetail')}`}
@@ -578,6 +581,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                * en vuelo). No es «filtro sin resultados»: la acción es reintentar
                * en unos segundos, no cambiar de sector. */
               <DataState
+                locale={locale}
                 kind="loading"
                 title={t('screener.loadingPrices')}
                 description={(
@@ -594,6 +598,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                * coincidencias. No se ofrece "Reintentar" porque repetir la misma
                * consulta daría el mismo vacío: la acción es cambiar de sector. */
               <DataState
+                locale={locale}
                 kind="empty"
                 description={t('screener.noResultsForSector', { sector: sectorEs(sector, locale) })}
               />

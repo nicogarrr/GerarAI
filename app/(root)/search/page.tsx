@@ -165,7 +165,7 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
                       por edad (Infinity): se declara su antigüedad sin
                       marcarlo como dato viejo. */}
                   <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
-                    <ProvenanceLine asOf={result.as_of} source={result.collection ?? sourceDisplay(result.source_type, t)} staleAfterMs={Number.POSITIVE_INFINITY} />
+                    <ProvenanceLine locale={locale} asOf={result.as_of} source={result.collection ?? sourceDisplay(result.source_type, t)} staleAfterMs={Number.POSITIVE_INFINITY} />
                     <span className="text-xs text-gray-500">{t('search.confidence', { value: formatPercent(result.source_trust, { digits: 0 }, undefined, locale) })}</span>
                   </div>
                   {result.ticker ? <Link className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200" href={`/research/${encodeURIComponent(result.ticker)}`}>{t('search.viewCompany', { ticker: result.ticker })}</Link> : null}

@@ -5,12 +5,11 @@ import { dcaReasonText } from '@/lib/dca/reason-text';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import { readableInk } from '@/lib/dca/readable-ink';
 import { intlLocale, type Locale } from '@/lib/i18n/locale';
-import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 
-type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
-/** Fallback español sin RequestScope (tests y render directo): el acceso es de main (lib/i18n/t). */
-const esT: TiFn = t;
-
+type TiFn = TranslateFn;
+/** Fallback español sin RequestScope (tests y render directo). */
+const esT = createTranslator('es');
 
 // Tinta WCAG compartida: el umbral YIQ anterior (0.299/0.587/0.114 > 150)
 // elegia blanco sobre #00AA78 (2,99:1) y #FF193C (3,87:1), bajo AA, y negro

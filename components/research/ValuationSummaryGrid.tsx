@@ -1,17 +1,17 @@
 'use client';
 
+import { healthMissingLabel, readableMissingReason } from '@/lib/research/missing-reason';
 import Link from 'next/link';
 import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { isUnofficialSource } from '@/lib/research/source-quality';
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { InfoTip } from '@/components/ui/info-tip';
-import { baseRateReach, baseRateText, boundedSafetyMargin, reverseBaseRateMissing, healthMissingLabel, piotroskiSignalText, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
+import { baseRateReach, baseRateText, boundedSafetyMargin, reverseBaseRateMissing, piotroskiSignalText, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { intlLocale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
-import { readableMissingReason } from '@/lib/research/missing-reason';
 import { ABSENCE_TOKEN } from '@/lib/absence';
 import { extremeRatioSide, fairValueReading } from '@/lib/watchlist/list-overview';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';

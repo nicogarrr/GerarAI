@@ -1,6 +1,5 @@
 import { translateMessage } from '@/lib/i18n/translate';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
-import { metricLabel } from '@/lib/research/metric-labels';
 import { EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_EN, EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES, FAIR_VALUE_RATIO_BAND } from '@/lib/research/valuation-calibration';
 
 /** «¿Con qué frecuencia lo consiguieron?» (data-engine app/services/estimate_base_rates.share_reaching). */
@@ -110,24 +109,14 @@ export function boundedSafetyMargin(margin: number): { value: number; capped: bo
     : { value: margin, capped: false };
 }
 
-/**
- * El backend (financial_health.py) señala el dato que falta como «métrica:FYaaaa»
- * («total_assets:FY2024»). Se muestra con la etiqueta española y el ejercicio;
- * los motivos que ya vienen redactados («periodos no comparables») pasan tal cual.
- */
 const MISSING_EN: Record<string, string> = {
   'periodos no comparables': 'periods not comparable',
   'divisas no comparables': 'currencies not comparable',
   'denominador no positivo': 'non-positive denominator',
 };
 
-export function healthMissingLabel(raw: string, locale: 'es' | 'en' = 'es'): string {
-  const text = raw.trim();
-  const dated = /^([a-z][a-z0-9_]*):FY(\d{4})$/.exec(text);
-  if (dated) return locale === 'en' ? `${metricLabel(dated[1], 'en')} (FY ${dated[2]})` : `${metricLabel(dated[1])} (ejercicio ${dated[2]})`;
-  if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(text)) return metricLabel(text, locale);
-  if (locale === 'en' && MISSING_EN[text]) return MISSING_EN[text];
-  return raw;
+export function healthMissingReasonEnglish(text: string): string | undefined {
+  return MISSING_EN[text];
 }
 
 /**
