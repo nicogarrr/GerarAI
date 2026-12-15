@@ -184,6 +184,19 @@ describe('página de calendario macro y 8-K', () => {
         expect(screen.getByText(/Sin eventos oficiales en los próximos 60 días/)).toBeInTheDocument();
     });
 
+    it('agenda caída pero 8-K vivos: no tumba la página ni inventa conteos', async () => {
+        // getMacroEvents rechaza por backend caído (macro null) y el
+        // digest responde: la cabecera leía macro.total sin guarda y
+        // la página entera caía pese a tener los 8-K.
+        getMacroEvents.mockRejectedValue(new Error('offline'));
+        getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem])], total: 1 }));
+        const { container } = await renderPage();
+        expect(container.textContent).toContain('Net income rose.');
+        expect(container.textContent).not.toContain('eventos en esta página');
+        const section = screen.getByRole('region', { name: 'Próximos eventos macro' });
+        expect(within(section).getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
+    });
+
     it('8-K vacío sin razón: texto por defecto', async () => {
         await renderPage();
         expect(screen.getByText('Sin 8-K relevantes.')).toBeInTheDocument();

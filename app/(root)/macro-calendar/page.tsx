@@ -191,17 +191,22 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     alert={down.length > 0 || short.length > 0 || staleSources.length > 0}
                     alertLabel={ti('calendar.notices.alertLabel')}
                 >
-                    {/* Conteos siempre, en neutro: eventos de la página
-                        sobre el total y fuentes con datos sobre el total.
-                        La degradación se nombra debajo solo si existe. */}
-                    <p className="tabular-nums">
-                        {ti('calendar.macro.countsLine', {
-                            shown: macroEvents.length,
-                            total: macro.total,
-                            ok: macro.sources.filter((source) => source.status !== 'unavailable').length,
-                            sources: macro.sources.length,
-                        })}
-                    </p>
+                    {/* Conteos siempre que haya agenda, en neutro: eventos
+                        de la página sobre el total y fuentes con datos
+                        sobre el total. Si la agenda cayó pero los 8-K
+                        responden (macro null), no hay conteo que declarar:
+                        el cuerpo ya dice «no disponible» con reintento y
+                        la cabecera no debe tumbar la página entera. */}
+                    {macro ? (
+                        <p className="tabular-nums">
+                            {ti('calendar.macro.countsLine', {
+                                shown: macroEvents.length,
+                                total: macro.total,
+                                ok: sources.filter((source) => source.status !== 'unavailable').length,
+                                sources: sources.length,
+                            })}
+                        </p>
+                    ) : null}
                     {(down.length > 0 || short.length > 0 || staleSources.length > 0) && macroEvents.length > 0 ? (
                         <>
                             {down.length > 0 ? (

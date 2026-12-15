@@ -78,7 +78,10 @@ export function MarketSection({ data, ti = esT, fmt }: {
             {data !== null && data.items.length > 0 ? (
                 <p className="mt-1 text-sm tabular-nums text-gray-300">
                     {(() => {
-                        const counts = coverageCounts(data.items, (item) => item.estado === 'ok' && item.precio_usd !== null);
+                        // Mismo criterio que la fila (MarketRow.hasData):
+                        // sin volumen la fila dice «sin cifra», así que el
+                        // conteo no puede contarla como «con datos».
+                        const counts = coverageCounts(data.items, (item) => item.estado === 'ok' && item.precio_usd !== null && item.volumen_usd_24h !== null);
                         return ti('markets.cripto.marketCounts', {
                             withData: counts.withData,
                             total: counts.total,

@@ -128,6 +128,19 @@ describe('/cripto con Fear & Greed', () => {
         expect(screen.getByText(t('markets.cripto.marketNoContrastNote'))).toBeInTheDocument();
         expect(screen.getByText('Ethereum (ETH)')).toBeInTheDocument();
     });
+    it('precio sin volumen: la fila va sin cifra y el conteo no la cuenta con datos', async () => {
+        const m = marketOk();
+        m.items[1] = { ...m.items[1], volumen_usd_24h: null };
+        getCriptoMarket.mockResolvedValue(m);
+        const { container } = render(await CriptoPage());
+        expect(screen.getByText(t('markets.cripto.marketNoFigure'))).toBeInTheDocument();
+        // 1 de 2 con datos (antes: 2 de 2 contando la fila sin cifra).
+        expect(container.textContent).toContain(t('markets.cripto.marketCounts', {
+            withData: 1,
+            total: 2,
+            without: t('markets.cripto.marketCountsWithout', { count: 1 }),
+        }));
+    });
     it('Kraken caido con cache: avisa de que se muestra la ultima lectura', async () => {
         const m = marketOk();
         m.status = 'partial';

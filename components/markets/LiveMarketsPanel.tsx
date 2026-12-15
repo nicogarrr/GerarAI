@@ -193,7 +193,10 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 {timed ? formatPrice(quote, locale) : (<><span className="text-gray-500">{na}</span><span className="block max-w-44 whitespace-normal text-xs font-normal text-gray-500">{t('markets.live.undatedPrice')}</span></>)}
             </td>
             <td className={`py-2.5 pl-2 text-right tabular-nums whitespace-nowrap ${changeClass}`}>
-                {quote.change === null || quote.changePercent === null ? (
+                {/* Sin fecha del proveedor tampoco hay cambio actual: el
+                    precio ya se oculta como N/D y el % suelto se leía
+                    como variación de hoy de otra sesión. */}
+                {!timed || quote.change === null || quote.changePercent === null ? (
                     na
                 ) : (
                     <>
