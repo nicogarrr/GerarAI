@@ -53,7 +53,13 @@
     "typeDividendEx": "Ex-dividend",
     "typeDividendPayment": "Dividend payment",
     "typeFilingDeadline": "10-Q/10-K deadline",
-    "typeCorporateAction": "Corporate action"
+    "typeCorporateAction": "Corporate action",
+    "countOf": "{shown} of {total} events",
+    "summary": "Coming up: {next7} in the next 7 days · {portfolio} from your portfolio · {watchlist} from your watchlist.",
+    "summaryReview": "{n} need review (corporate action or deadline).",
+    "summaryReviewOne": "1 needs review (corporate action or deadline).",
+    "summaryNoAction": "Nothing needs immediate action.",
+    "summaryNext": "Next: {ticker}, {type}, {date}."
   },
   "earnings": {
     "offlineFeature": "Earnings calendar",
@@ -401,6 +407,9 @@
     "auctionsInvestmentRate": "Investment rate: {rate}",
     "auctionsDiscountMargin": "High discount margin: {rate}",
     "auctionsRealYield": "High real yield: {rate}",
-    "auctionsHighYield": "High yield: {rate}"
+    "auctionsHighYield": "High yield: {rate}",
+    "showingPage": "Showing {n} on this page.",
+    "groupedDuplicates": "{n} duplicates grouped.",
+    "nextEvent": "Next: {title}, {date}."
   }
 }
