@@ -26,18 +26,50 @@ describe('LeanSealBadge', () => {
     it('con sello: etiqueta honesta, hash corto, fecha y versión; nunca «tesis verdadera»', () => {
         render(<LeanSealBadge thesis={{ lean_seal: seal }} locale="es" />);
         const badge = screen.getByTestId('lean-seal');
-        expect(badge).toHaveTextContent('Aritmética y lógica verificadas, supuestos a la vista');
+        expect(badge).toHaveTextContent('Lean 4 · Aritmética de escenarios');
+        expect(badge).toHaveTextContent('Prueba histórica con pesos redondeados al por mil');
+        expect(badge).not.toHaveTextContent(seal.label_es);
         expect(badge).toHaveTextContent(`${'a'.repeat(12)}…`);
         expect(badge).toHaveTextContent('v3');
         expect(badge.querySelector('time')).toHaveAttribute('dateTime', '2026-12-12T10:00:00Z');
         expect(badge).not.toHaveTextContent(/tesis (verdadera|verificada)/i);
     });
 
-    it('en inglés usa label_en', () => {
+    it('explica el alcance histórico en inglés sin reciclar la etiqueta del servidor', () => {
         render(<LeanSealBadge thesis={{ lean_seal: seal }} locale="en" />);
-        expect(screen.getByTestId('lean-seal')).toHaveTextContent(
-            'Arithmetic and logic verified, assumptions in plain sight',
-        );
+        const badge = screen.getByTestId('lean-seal');
+        expect(badge).toHaveTextContent('Lean 4 · Scenario arithmetic');
+        expect(badge).toHaveTextContent('Historical proof');
+        expect(badge).not.toHaveTextContent(seal.label_en);
+    });
+
+    it('muestra la tolerancia solo en v2 sin dar por validado ningún evento', () => {
+        const current = { ...seal, proof_schema: 2, evidence_identity: 'e'.repeat(64) };
+        const thesis = { version: 3, ticker: 'itx.mc', status: 'published', valuation_basis: { lean_seal: current } };
+        const { rerender } = render(<LeanSealBadge thesis={thesis} locale="es" />);
+        expect(screen.getByTestId('lean-seal')).toHaveTextContent('medio céntimo');
+        expect(screen.getByTestId('lean-seal')).toHaveTextContent('No valida cotizaciones');
+        rerender(<LeanSealBadge thesis={thesis} locale="en" />);
+        expect(screen.getByTestId('lean-seal')).toHaveTextContent('within half a cent');
+        expect(screen.getByTestId('lean-seal')).not.toHaveTextContent('Historical proof');
+    });
+
+    it.each([
+        { version: 4 }, { ticker: 'MSFT' }, { status: 'final' },
+        { valuation_withheld_reason: 'datos insuficientes' },
+    ])('no anuncia un resultado de otra ficha o retenido: %o', (fields) => {
+        const thesis = { ...fields, valuation_basis: { lean_seal: seal } };
+        expect(extractLeanSeal(thesis)).toBeNull();
+        render(<LeanSealBadge thesis={thesis} seal={extractLeanSeal(seal)} locale="es" />);
+        expect(screen.queryByTestId('lean-seal')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        { sha256: 'a'.repeat(32) }, { sha256: 'b'.repeat(63) }, { sha256: 'a'.repeat(65) },
+        { compiled: false }, { proof_schema: 99 }, { proof_schema: 2 }, { version: 1.5 },
+    ])('descarta sellos incompletos sin mostrar un verificado: %o', (bad) => {
+        expect(extractLeanSeal({ lean_seal: { ...seal, ...bad } })).toBeNull();
+        expect(extractLeanSeal({ sha256: seal.sha256 })).toBeNull();
     });
 
     it('enlace a la prueba solo si el payload lo trae y es seguro', () => {
@@ -90,7 +122,7 @@ describe('ExpertRivalAssumptions (disenso visible)', () => {
 
     it('cada rival con su sello propio o «sin verificar» declarado, sin mezclar', () => {
         render(<ExpertRivalAssumptions payload={{ rival_assumptions: rivals }} locale="es" />);
-        expect(screen.getByTestId('expert-rival-risk')).toHaveTextContent(seal.label_es);
+        expect(screen.getByTestId('expert-rival-risk')).toHaveTextContent('Lean 4 · Aritmética de escenarios');
         expect(screen.getByTestId('expert-rival-risk')).toHaveTextContent(`${'a'.repeat(12)}…`);
         expect(screen.getByTestId('expert-rival-valuation')).toHaveTextContent(/Sin verificar/);
         expect(screen.getByTestId('expert-rival-assumptions')).toHaveTextContent(/No se mezclan/);
