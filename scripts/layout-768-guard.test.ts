@@ -5,12 +5,12 @@ import test from 'node:test';
 const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
 const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
 
-test('F289: el texto del banner de /portfolio salta a su propia fila antes de colapsar', () => {
-    // flex-1 sin basis dejaba al <p> con ~50px en 768px (sidebar + dos enlaces):
-    // con basis-60 el navegador lo envuelve a una fila completa por debajo de
-    // 240px en vez de comprimirlo. (El copy pasó a subtítulo de una línea en
-    // el quick win UX 2; las clases de layout que importan son las mismas.)
-    assert.match(tabs, /<p className="min-w-0 flex-1 basis-60 text-sm font-medium text-gray-300">/);
+test('F289: sin banner duplicado; la cobertura se declara una vez, en el panel de previsión', () => {
+    // El banner rojo/amarillo se retiró a propósito: la cobertura (excluidas
+    // y su motivo) va en la descripción del PortfolioForecast (ver el
+    // comentario en PortfolioTabs). No hay <p> de banner que envolver.
+    assert.ok(!tabs.includes('basis-60 text-sm font-medium text-gray-300'), 'el banner retirado no vuelve');
+    assert.match(tabs, /<PortfolioForecast forecast=\{result\.value\}/);
 });
 
 test('F285: los CTAs del hero envuelven en sm en vez de desbordar a 768px', () => {
@@ -36,7 +36,8 @@ test('F319: la pista del grid de escenarios puede encoger para que la tabla haga
     assert.match(modelPanels, /aria-label=\{ti\('research\.model\.scenariosLabel'\)\} className="hidden overflow-x-auto md:block"/);
     // F27: la pista de escenarios solo se renderiza si el modelo es publicable
     // (sin WACC publicable no se muestran escenarios; regla de Nico 2026-10-16).
-    assert.match(modelPanels, /\{model\.publishable && hasScenarioValuation \? \(/);
+    // Forma vigente: `publishable` es variable local (modelIsPublishable(model)).
+    assert.match(modelPanels, /\{publishable && hasScenarioValuation \? \(/);
 });
 
 test('F320: el nombre de métrica irrompible no empuja el badge fuera de la tarjeta a 768px', () => {
