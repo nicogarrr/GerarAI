@@ -16,7 +16,8 @@ import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import date
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Literal, cast
 
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
@@ -412,8 +413,6 @@ def _to_listed_share_basis(company: Any, annual: dict[str, dict[int, dict]], poi
     ordinarias en la SEC frente a 5.186 M de ADS el último año, 1 ADS = 5). Se clasifica cada cifra frente
     al dato oficial más cercano (``share_units.count_basis``) y se pasa a ADS; lo que no cuadra con
     ninguna de las dos unidades no se toca. Sin ratio conocido no cambia nada."""
-    from types import SimpleNamespace
-
     from app.valuation.engines.base import adr_ratio
     from app.valuation.share_units import count_basis, nearest_reference
 
@@ -447,10 +446,11 @@ def _to_listed_share_basis(company: Any, annual: dict[str, dict[int, dict]], poi
             unresolved.append(f"{metric} {key}")
             return cite
         if basis == "ads":
-            return cite
+            return {**cite, "listed_share_basis": "adr"}
         new = value * ratio if per_share else value / ratio
         converted.append({"metric": metric, "period": key, "from": value, "to": new, "source_type": cite.get("source_type")})
-        return {**cite, "value": new, "share_basis": f"convertido de ordinarias a ADS (1 ADS = {ratio:g})"}
+        return {**cite, "value": new, "listed_share_basis": "adr",
+                "share_basis": f"convertido de ordinarias a ADS (1 ADS = {ratio:g})"}
 
     for metric, per_share, references in (("shares_diluted", False, share_refs), ("eps_diluted", True, eps_refs)):
         slot = annual.get(metric) or {}
@@ -470,6 +470,25 @@ def _to_listed_share_basis(company: Any, annual: dict[str, dict[int, dict]], poi
         warnings.append(f"ADR: acciones y BPA en ADS (1 ADS = {ratio:g} ordinarias), la unidad del precio")
     if unresolved:
         warnings.append("ADR: recuentos que no cuadran ni en ordinarias ni en ADS, sin convertir: " + ", ".join(unresolved))
+
+
+def _effective_share_basis(company: Any, source: dict | None, *, upc: bool) -> Literal["ordinary_share", "adr"] | None:
+    """Only certify the denominator actually selected, never a different filing/period."""
+    from app.valuation.engines.base import adr_ratio, is_adr_without_ratio
+
+    if not source or upc:
+        return None
+    # Los helpers del listado solo leen ticker y factor_tags.
+    listing = cast(Company, SimpleNamespace(factor_tags=getattr(company, "factor_tags", None),
+                                            ticker=getattr(company, "ticker", "") or ""))
+    if is_adr_without_ratio(listing):
+        return None
+    ratio = adr_ratio(listing)
+    if ratio is None:
+        return "ordinary_share"
+    if ratio == 1 or (ratio > 1 and source.get("listed_share_basis") == "adr"):
+        return "adr"
+    return None
 
 
 #: Patrimonio / activo a partir del cual un balance sin ingresos es el de una sociedad de inversión (sin
@@ -803,6 +822,7 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
             warnings.append("acciones de la portada: suma de todas las clases (" + ", ".join(
                 f"{cs.short(k)} {float(v) / 1e6:,.1f} M" for k, v in sorted(members.items())) + f") a {cover_end}")
         shares = cover_sh
+        share_basis_source = cover
         cites["shares"] = cover
         if upc is not None:
             paired = ", ".join(cs.short(m) for m in upc["paired_classes"])
@@ -817,18 +837,22 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
                                 f"({shares:,.1f} M); las clases {paired} van con los minoritarios")
             cites["shares_up_c"] = {**upc, "basis": chosen_basis}
     elif shares is not None:
-        cites["shares"] = annual["shares_diluted"][last]
+        share_basis_source = annual["shares_diluted"][last]
+        cites["shares"] = share_basis_source
         warnings.append(f"acciones: media diluida del ejercicio {last} ({cover_reject})")
     else:
         eps = _f((annual.get("eps_diluted", {}).get(last) or {}).get("value"))
         ni = net_income[-1]
         if eps and ni:
             shares = ni / eps
+            # Beneficio / BPA hereda la unidad por acción de ese BPA exacto.
+            share_basis_source = annual["eps_diluted"][last]
             cites["shares"] = {"formula": "beneficio neto / BPA diluido del mismo ejercicio",
                                "inputs": [annual.get("net_income", {}).get(last), annual["eps_diluted"][last]]}
             warnings.append("acciones diluidas derivadas como beneficio / BPA diluido (sin dato directo)")
         else:
             raise ValueError("sin acciones diluidas")
+    cites["value_per_share_basis"] = _effective_share_basis(company, share_basis_source, upc=upc is not None)
     cash_eq = _mill(point.get("cash_and_equivalents"))
     if cash_eq is None:
         # Sin caja la deuda neta no se sabe: N/D con motivo, no caja = 0.
@@ -1174,6 +1198,8 @@ def value_company(db: Session, company: Company, *, today: date | None = None,
                                    "margin": sp.margin},
                 "citations": cites, "warnings": warnings, "fingerprint": fp}
     out["discount_rate_source"] = rate_source
+    if isinstance(out.get("starting_point"), dict):
+        out["starting_point"]["share_basis"] = cites.get("value_per_share_basis")
     out.update({"status": "ok", "ticker": company.ticker, "as_of": today.isoformat(), "fingerprint": fp,
                 "method": cites["method"], "peers": peers, "citations": cites,
                 "warnings": warnings + out["warnings"], "guidance_growth": guidance})

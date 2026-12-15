@@ -14,12 +14,12 @@ const irrData: ShareholderIrrResponse = {
   probabilities: { choice: 'uniforme', values: { bear: 1 / 3, base: 1 / 3, bull: 1 / 3 } },
   base_irr_10: 0.08,
   discount_rate: 0.1,
-  starting_point: { currency: 'USD' },
+  starting_point: { currency: 'USD', share_basis: 'ordinary_share' },
 };
 
 describe('ShareholderIrrPanel reconciliación entre motores', () => {
   it('declara conflicto frente al canónico y que manda el canónico', () => {
-    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 160.54, currency: 'USD' }} />);
+    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 160.54, currency: 'USD', share_basis: 'ordinary_share' }} />);
     const note = screen.getByTestId('irr-cross-engine-reconciliation');
     expect(note).toHaveAttribute('data-state', 'conflict');
     expect(note.textContent).toContain('160,54');
@@ -28,7 +28,7 @@ describe('ShareholderIrrPanel reconciliación entre motores', () => {
   });
 
   it('probabilidades uniformes se pintan enteras y suman 100', () => {
-    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 55, currency: 'USD' }} />);
+    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 55, currency: 'USD', share_basis: 'ordinary_share' }} />);
     expect(screen.getByTestId('irr-cross-engine-reconciliation')).toHaveAttribute('data-state', 'aligned');
     const pcts = [...document.body.textContent!.matchAll(/Probabilidad (\d+) %/g)].map((m) => Number(m[1]));
     expect(pcts).toHaveLength(3);
@@ -42,20 +42,35 @@ describe('ShareholderIrrPanel reconciliación entre motores', () => {
       probabilities: { choice: 'simetrico', values: { bear: 0.28, base: 0.53, bull: 0.19 } },
       weighted_value_per_share: 160.54,
     };
-    render(<ShareholderIrrPanel data={stale} canonicalFairValue={{ value: 160.54, currency: 'USD' }} />);
+    render(<ShareholderIrrPanel data={stale} canonicalFairValue={{ value: 160.54, currency: 'USD', share_basis: 'ordinary_share' }} />);
     expect(document.body.textContent).not.toContain('Probabilidad ');
   });
 
   it.each(['irr', 'canonical'] as const)('sin divisa confirmada (%s), no compara', (missing) => {
     render(<ShareholderIrrPanel
       data={missing === 'irr' ? { ...irrData, starting_point: null } : irrData}
-      canonicalFairValue={{ value: 55, currency: missing === 'canonical' ? null : 'USD' }}
+      canonicalFairValue={{ value: 55, currency: missing === 'canonical' ? null : 'USD', share_basis: 'ordinary_share' }}
     />);
     expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
   });
 
+  it.each([
+    ['adr', 'adr', true],
+    ['adr', 'ordinary_share', false],
+    ['ordinary_share', 'adr', false],
+    [null, 'ordinary_share', false],
+    ['ordinary_share', null, false],
+    [null, null, false],
+  ] as const)('TIR %s / canónico %s: solo compara unidades confirmadas e iguales', (irr, canonical, expected) => {
+    render(<ShareholderIrrPanel
+      data={{ ...irrData, starting_point: { currency: 'USD', share_basis: irr } }}
+      canonicalFairValue={{ value: 55, currency: 'USD', share_basis: canonical }}
+    />);
+    expect(Boolean(screen.queryByTestId('irr-cross-engine-reconciliation'))).toBe(expected);
+  });
+
   it('otra divisa (ESEF en EUR frente a motor en USD): sin comparación inventada', () => {
-    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 140, currency: 'EUR' }} />);
+    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 140, currency: 'EUR', share_basis: 'ordinary_share' }} />);
     expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
   });
 });

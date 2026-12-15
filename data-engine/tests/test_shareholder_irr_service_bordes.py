@@ -662,7 +662,7 @@ def test_value_company_ok_y_run_valuation_roto(monkeypatch):
     monkeypatch.setattr(
         svc,
         "starting_point",
-        lambda db, company, *, today: (_sp_pe(), _hist(), ["w1"], _cites("tir_ev_ebitda")),
+        lambda db, company, *, today: (_sp_pe(), _hist(), ["w1"], {**_cites("tir_ev_ebitda"), "value_per_share_basis": "adr"}),
     )
     monkeypatch.setattr(
         svc,
@@ -678,10 +678,11 @@ def test_value_company_ok_y_run_valuation_roto(monkeypatch):
 
     monkeypatch.setattr(sotpv, "_capm_cost_of_equity", capm)
     monkeypatch.setattr(
-        svc, "run_valuation", lambda sp, hist, **kw: {"warnings": ["w2"], "base_irr_10": 0.12}
+        svc, "run_valuation", lambda sp, hist, **kw: {"warnings": ["w2"], "base_irr_10": 0.12, "starting_point": {"currency": "USD"}}
     )
     out = svc.value_company(_DB(), CO, today=TODAY)
     assert out["status"] == "ok" and out["discount_rate_source"] == "CAPM guardado"
+    assert out["starting_point"]["share_basis"] == "adr"
     assert out["warnings"] == ["w1", "w2"] and out["guidance_growth"] == 0.05 and out["fingerprint"]
     assert out["peers"][0]["multiple"] == 9.0 and out["citations"]["guidance"] == {"input_key": "g"}
 
@@ -880,6 +881,7 @@ def test_starting_point_portada_posterior_al_cierre(monkeypatch):
     _patch_base(monkeypatch, _annual_operativa(), point)
     sp, _, warnings, cites = svc.starting_point(_DB(), CO, today=TODAY)
     assert sp.shares_diluted == 102.0 and cites["shares"]["value"] == 102e6
+    assert cites["value_per_share_basis"] == "ordinary_share"
 
 
 def test_starting_point_adr_convierte_a_ads(monkeypatch):
@@ -892,6 +894,7 @@ def test_starting_point_adr_convierte_a_ads(monkeypatch):
     _, _, warnings, cites = svc.starting_point(_DB(), CO, today=TODAY)
     assert cites["adr_share_basis"]["ordinary_per_ads"] == 2.0
     assert cites["adr_share_basis"]["converted"] and not cites["adr_share_basis"]["unresolved"]
+    assert cites["value_per_share_basis"] == "adr"
     assert any("ADR: acciones y BPA en ADS" in w for w in warnings)
 
 
@@ -908,7 +911,24 @@ def test_starting_point_adr_recuento_sin_resolver(monkeypatch):
     _patch_base(monkeypatch, annual, _point_basico())
     _, _, warnings, cites = svc.starting_point(_DB(), CO, today=TODAY)
     assert cites["adr_share_basis"]["unresolved"] and not cites["adr_share_basis"]["converted"]
+    assert cites["value_per_share_basis"] is None
     assert any("sin convertir" in w for w in warnings)
+
+
+def test_adr_no_certifica_recuento_elegido_por_conversiones_en_otros_periodos(monkeypatch):
+    import app.valuation.engines.base as vbase
+    import app.valuation.share_units as vsu
+
+    monkeypatch.setattr(vbase, "adr_ratio", lambda company: 2.0)
+    monkeypatch.setattr(vsu, "count_basis", lambda value, ref, ratio: None)
+    annual = _annual_operativa()
+    # El ejercicio anterior se pudo convertir, pero no el seleccionado.
+    annual["shares_diluted"][2024] = {**_cite("shares_diluted", 90e6, 2024, unit="shares"), "source_type": "SEC"}
+    annual["shares_diluted"][2025]["source_type"] = "yahoo"
+    _patch_base(monkeypatch, annual, _point_basico())
+    _, _, _, cites = svc.starting_point(_DB(), CO, today=TODAY)
+    assert cites["adr_share_basis"]["converted"]
+    assert cites["value_per_share_basis"] is None
 
 
 def test_starting_point_minoritarios_escala_flujos(monkeypatch):
