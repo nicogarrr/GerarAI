@@ -9,12 +9,12 @@
 [![CodeQL](https://github.com/nicogarrr/GerarAI/actions/workflows/codeql.yml/badge.svg)](https://github.com/nicogarrr/GerarAI/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/nicogarrr/GerarAI?include_prereleases&label=release&color=orange)](https://github.com/nicogarrr/GerarAI/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![Live app](https://img.shields.io/badge/live-gerarai.duckdns.org-green)](https://gerarai.duckdns.org)
+[![Live app](https://img.shields.io/badge/live-gerarai.es-green)](https://gerarai.es)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](package.json)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](data-engine/pyproject.toml)
 
 > **Status:** v0.7.0 (3 December 2026) is the current production release: 373 published theses, 338 companies with a complete decision and 0 blocked theses without a declared cause; pricing remains hidden. Tax filing validation with real IBKR portfolios and Telegram delivery still require owner data.
-> Live at [gerarai.duckdns.org](https://gerarai.duckdns.org) (access by request).
+> Live at [gerarai.es](https://gerarai.es) (access by request).
 > The user interface is in Spanish (es-ES); code, APIs and this document are in English.
 > **Not financial advice.** See the [disclaimer](#disclaimer).
 
@@ -368,7 +368,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) also checks dependen
 
 The repository includes the following deployment topology. It is not a statement that a particular installation is configured or healthy:
 
-- **Frontend on Oracle Cloud** (Always Free, Ampere ARM VM) with [`docker-compose.frontend.yml`](docker-compose.frontend.yml): a standalone Next.js server behind Caddy on `gerarai.duckdns.org`, with a loopback-only host port and 1 CPU / 2 GiB limits. Runbook: [docs/frontend-oracle.md](docs/frontend-oracle.md). The Vercel configuration ([`vercel.json`](vercel.json)) stays in the repo as a fallback path; recovery runbook: [docs/RUNBOOK_VERCEL_DEPLOY_RECOVERY.md](docs/RUNBOOK_VERCEL_DEPLOY_RECOVERY.md).
+- **Frontend on Oracle Cloud** (Always Free, Ampere ARM VM) with [`docker-compose.frontend.yml`](docker-compose.frontend.yml): a standalone Next.js server behind Caddy on `gerarai.es`, with a loopback-only host port and 1 CPU / 2 GiB limits. Runbook: [docs/frontend-oracle.md](docs/frontend-oracle.md). The Vercel configuration ([`vercel.json`](vercel.json)) stays in the repo as a fallback path; recovery runbook: [docs/RUNBOOK_VERCEL_DEPLOY_RECOVERY.md](docs/RUNBOOK_VERCEL_DEPLOY_RECOVERY.md).
 - **Backend on the same Oracle VM, on its own hostname** (`BACKEND_DOMAIN` in `.env.production`, e.g. the `sslip.io` address in [`infra/caddy/Caddyfile`](infra/caddy/Caddyfile)) with [`docker-compose.prod.yml`](docker-compose.prod.yml): Caddy, PostgreSQL, Redis, Qdrant, MinIO, API, worker and scheduler, with health checks and automatic restarts. Setup: [docs/oracle-setup.md](docs/oracle-setup.md).
 
 Operational notes:
