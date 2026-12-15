@@ -136,16 +136,36 @@ def _freshness_status(*, now: datetime | None = None) -> dict:
     }
 
 
+# GDELT es suplementario: su ficha declara fallback automatico (Yahoo/Google
+# RSS por ticker) y el componente ``news`` ya degrada si la ingesta real se
+# queda stale. Medido en prod (15-dic-2026): GDELT devuelve 429 en casi toda
+# consulta pese al pacing de 5 s, su disyuntor vive abierto y eso marcaba
+# TODO ``providers`` degradado de forma permanente con las noticias frescas.
+# El freno sigue visible en el detalle autenticado; solo no tumba el
+# agregado. SEC/Yahoo/Google si degradan: son carriles primarios.
+_SUPPLEMENTARY_BRAKE_PROVIDERS = frozenset({"gdelt"})
+
+
+def _degrading_brakes() -> list:
+    """Frenos abiertos de carriles primarios (excluye suplementarios)."""
+    return [
+        brake
+        for brake in _open_provider_brakes()
+        if brake.get("provider") not in _SUPPLEMENTARY_BRAKE_PROVIDERS
+    ]
+
+
 def _providers_status() -> dict:
     """Proveedores de datos en una palabra, sin revelar cuales ni TTL.
 
-    Freno 429 abierto (Redis, cross-proceso) o registro degradado =
-    ``degraded`` («con limites» no es operativo). Registro sano = ``ok``.
-    Sin senal (el registro es memoria de este proceso y la ingesta corre en
-    el scheduler) = ``unknown``: no se afirma lo que no se ha comprobado.
+    Freno 429 abierto en un carril primario (Redis, cross-proceso) o
+    registro degradado = ``degraded`` («con limites» no es operativo).
+    Registro sano = ``ok``. Sin senal (el registro es memoria de este
+    proceso y la ingesta corre en el scheduler) = ``unknown``: no se afirma
+    lo que no se ha comprobado.
     """
     overall = get_data_source_registry().overall_status()
-    if overall == "degraded" or _open_provider_brakes():
+    if overall == "degraded" or _degrading_brakes():
         return {"state": "degraded"}
     if overall == "healthy":
         return {"state": "ok"}
@@ -380,7 +400,7 @@ async def data_sources_health(request: Request) -> dict:
         # sin revelar qué proveedor ni su TTL.
         def _anonymous_status() -> str:
             overall = get_data_source_registry().overall_status()
-            if overall != "degraded" and _open_provider_brakes():
+            if overall != "degraded" and _degrading_brakes():
                 overall = "degraded"
             return overall
 
