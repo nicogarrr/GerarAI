@@ -51,6 +51,8 @@ export interface RadarDcaOpportunity {
     /** Importe que el reparto del plan sugiere este mes; null = fuera del plan o sin aportación. Nunca 0. */
     suggested_amount?: number | null;
     suggested_currency?: string | null;
+    /** Caída >=80 % verificada: extrema, detrás de las ordinarias y sin importe sugerido. */
+    extreme_drawdown?: boolean;
 }
 
 export interface RadarDcaCoverage {
@@ -66,6 +68,25 @@ export interface RadarDcaCoverage {
     /** Fecha del último barrido/cierre evaluado: fecha el hueco si todo caducó. */
     latest_scan_date?: string | null;
     latest_price_date?: string | null;
+    /** Sin evaluar del universo y señales ya fuera del universo: la partición cuadra. */
+    not_evaluated?: number;
+    outside_universe?: number;
+}
+
+export interface RadarDcaQualitySummary {
+    evaluated: number;
+    passed: number;
+    excluded: number;
+    /** Empresas por motivo (una puede caer por varios: puede sumar más que excluded). */
+    by_reason: Record<string, number>;
+}
+
+export interface RadarDcaFilterCounts {
+    current: number;
+    after_sector: number | null;
+    after_quality: number | null;
+    after_outside_tracked: number | null;
+    total: number | null;
 }
 
 export interface RadarDcaExcluded {
@@ -78,6 +99,7 @@ export interface RadarDcaExcluded {
     penny?: number;
     /** Compatibilidad: ya no hay repliegue; el filtro excluye y se cuenta. */
     quality_fallback?: boolean;
+    quality_summary?: RadarDcaQualitySummary | null;
 }
 
 export interface RadarDcaResult {
@@ -91,6 +113,7 @@ export interface RadarDcaResult {
     sectors: string[];
     coverage: RadarDcaCoverage;
     excluded?: RadarDcaExcluded;
+    filter_counts?: RadarDcaFilterCounts;
 }
 
 export interface RadarDcaQuery {

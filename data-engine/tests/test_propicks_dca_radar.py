@@ -313,3 +313,48 @@ def test_rank_depth_saturates_beyond_eighty_percent():
     ]
     ordered = [row['ticker'] for row in page_candidates(rows)['items']]
     assert ordered == ['AAA', 'ZZZ']
+def test_extreme_verified_fall_does_not_head_ranking_or_reward_depth():
+    from app.services.propicks_dca_radar import extreme_drawdown, page_candidates
+
+    rows = [
+        {'ticker': 'CTVA', 'level': 4, 'drawdown': 0.90, 'close': 12.0,
+         'currency': 'USD', 'price_verified': True, 'status': 'confirmed',
+         'confirmed_level': 4},
+        {'ticker': 'ORD', 'level': 4, 'drawdown': 0.55, 'close': 40.0,
+         'currency': 'USD', 'price_verified': True, 'status': 'confirmed',
+         'confirmed_level': 4},
+        {'ticker': 'DEEP', 'level': 4, 'drawdown': 0.79, 'close': 30.0,
+         'currency': 'USD', 'price_verified': True, 'status': 'confirmed',
+         'confirmed_level': 4},
+    ]
+    assert extreme_drawdown(rows[0])
+    assert not extreme_drawdown(rows[1])
+    page = page_candidates(rows)
+    assert [r['ticker'] for r in page['items']] == ['DEEP', 'ORD', 'CTVA']
+
+
+def test_penny_floor_uses_listing_suffix_minor_units():
+    from app.services.propicks_dca_radar import is_penny_stock
+
+    assert is_penny_stock({'ticker': 'VOD.L', 'close': 450, 'currency': 'GBP'})
+    assert is_penny_stock({'ticker': 'VOD.L', 'close': 450, 'currency': None})
+    assert not is_penny_stock({'ticker': 'VOD.L', 'close': 550, 'currency': 'GBP'})
+    assert is_penny_stock({'ticker': 'XYZ.JO', 'close': 450, 'currency': 'ZAR'})
+    assert not is_penny_stock({'ticker': 'BRK.B', 'close': 450, 'currency': 'USD'})
+
+
+def test_quality_summary_partitions_and_breaks_down_reasons():
+    from app.services.propicks_dca_radar import summarize_quality_reasons
+
+    summary = summarize_quality_reasons([
+        {'passed': True, 'reasons': []},
+        {'passed': False, 'reasons': ['liquidity_missing_or_low', 'market_cap_missing_or_low']},
+        {'passed': False, 'reasons': ['liquidity_missing_or_low']},
+        None,
+    ])
+    assert summary['evaluated'] == 4
+    assert summary['passed'] == 1
+    assert summary['excluded'] == 3
+    assert summary['passed'] + summary['excluded'] == summary['evaluated']
+    assert summary['by_reason']['liquidity_missing_or_low'] == 2
+    assert summary['by_reason']['quality_unavailable'] == 1
