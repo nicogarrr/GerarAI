@@ -52,10 +52,12 @@ def test_scheduler_status_error_reporta_solo_el_tipo(monkeypatch):
 
 
 def test_probe_database_error_es_clase_de_excepcion(monkeypatch):
+    """La sonda usa health_engine (engine dedicado): un fallo sale como
+    'error:<Clase>', nunca con el texto (puede llevar SQL y rutas)."""
     def _boom():
         raise RuntimeError("connection refused")
 
-    monkeypatch.setattr(mod, "SessionLocal", _boom)
+    monkeypatch.setattr("app.core.database.health_engine", _boom)
     assert mod._probe_database() == "error:RuntimeError"
 
 
