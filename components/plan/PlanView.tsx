@@ -381,6 +381,16 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                     description={t('plan.emptyGuide')}
                     action={readOnly ? undefined : <PlanSetupButton initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
                 />
+                {/* Guia en tres pasos: que se decide al crear el plan y que
+                    se vera despues, antes de abrir el formulario. */}
+                <ol className="grid gap-2 text-sm text-gray-300 sm:grid-cols-3" data-testid="plan-empty-steps">
+                    {[t('plan.emptyStep1'), t('plan.emptyStep2'), t('plan.emptyStep3')].map((step, i) => (
+                        <li key={step} className="flex gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2">
+                            <span aria-hidden="true" className="font-semibold text-teal-300">{i + 1}.</span>
+                            <span>{step}</span>
+                        </li>
+                    ))}
+                </ol>
                 {/* Sin plan la página no queda en un vacío con un botón:
                     salidas reales que no necesitan plan creado. */}
                 <nav aria-label={t('plan.emptyNext')} className="flex flex-wrap items-center gap-3 text-sm">

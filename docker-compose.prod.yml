@@ -150,7 +150,11 @@ x-app-env: &app-env
   PUBLIC_CONTRACTS_TED_ENABLED: ${PUBLIC_CONTRACTS_TED_ENABLED:-0}
   GERARAI_SOURCE_CONTRAST_ALERTS: ${GERARAI_SOURCE_CONTRAST_ALERTS:-0}
   CAVAAI_ENABLE_DEEP_PRICE_BACKFILL: ${CAVAAI_ENABLE_DEEP_PRICE_BACKFILL:-0}
-  CAVAAI_ENABLE_STRATEGY_LAB: ${CAVAAI_ENABLE_STRATEGY_LAB:-0}
+  # Strategy Lab: sin credencial ni coste externo, corre sobre datos ya
+  # guardados y es idempotente por huella del panel. Apagado, /propicks/
+  # estrategias nunca podia tener veredicto (auditoria pendiente desde
+  # el 6-dic): encendido por defecto, la pagina lo dispara a demanda.
+  CAVAAI_ENABLE_STRATEGY_LAB: ${CAVAAI_ENABLE_STRATEGY_LAB:-1}
   ERROR_WATCHER_ENABLED: ${ERROR_WATCHER_ENABLED:-false}
   ERROR_WATCHER_AUTOFIX_ENABLED: ${ERROR_WATCHER_AUTOFIX_ENABLED:-false}
   ERROR_EVENTS_RETENTION_ENABLED: ${ERROR_EVENTS_RETENTION_ENABLED:-false}

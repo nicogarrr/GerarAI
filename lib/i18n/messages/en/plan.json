@@ -8,6 +8,9 @@
     "description": "Long-term goal, recorded contributions and portfolio drift against the target allocation."
   },
   "emptyGuide": "Set up your long-term goal: monthly contribution, horizon and allocation by company, sector or asset class. Once the plan is created, your contributions and your portfolio's drift against that goal will show here.",
+  "emptyStep1": "Decide your monthly contribution and your horizon in years.",
+  "emptyStep2": "Split the goal across companies, sectors or asset classes.",
+  "emptyStep3": "Each month you will see the suggested split and how far your portfolio drifts from the goal.",
   "viewPortfolio": "View your portfolio",
   "sections": {
     "goalTitle": "Goal and allocation",
