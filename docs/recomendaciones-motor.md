@@ -55,11 +55,11 @@ determinista y la explicación sale de plantillas.
 
 | Bloque | Puntos | Regla |
 |---|---|---|
-| Valoración | 0–35 | upside ≥ 30% → 35; ≥ 15% → 28; ≥ 5% → 18; ≥ −5% → 8; ≥ −15% → 3; menos → 0 |
+| Valoración | 0–35 | Curva continua con rendimientos decrecientes (`_VALUATION_ANCHORS`, rec-v2): 0% → 9; +15% → 20; +30% → 26; +50% → 30; +100% → 35 (único máximo); +166% → 32; +400% → 25. Sin saltos ni saturación desde el 30% |
 | Tesis publicada vigente | 0–10 | 10 solo si `thesis_status` es `published`. Un borrador o una tesis archivada no puntúa y se cita como «Tesis (estado: borrador) vN», nunca como «publicada» |
-| Consenso de analistas | 0–10 | según su objetivo medio frente al precio; un objetivo por debajo del precio o una recomendación de venta/reducción (vender, reducir, sell, reduce, underperform, underweight) no puntúa. 5 si solo hay recomendación no negativa |
-| Screener | 0–10 | 5 por cada screen guardado que casa, tope 10 |
-| Catalizadores próximos | 0–10 | 5 por catalizador en 90 días, tope 10 |
+| Consenso de analistas | 0–10 | Curva continua sobre el upside del objetivo medio (0% → 2; +5% → 5; +15% → 8; +30% → 10); un objetivo por debajo del precio o una recomendación de venta/reducción (vender, reducir, sell, reduce, underperform, underweight) no puntúa. 5 si solo hay recomendación no negativa |
+| Screener | 0–10 | Por nº de screens que casa: 1 → 4; 2 → 7; 3 → 9; 4+ → 10 |
+| Catalizadores próximos | 0–10 | Por nº de catalizadores en 90 días: 1 → 4; 2 → 7; 3 → 9; 4+ → 10 |
 | Noticias / análisis | 0–5 | 5 si hay noticia positiva, 2 si hay noticias no negativas; solo noticias negativas (o ninguna) = 0 y se citan como riesgo |
 | Insider | 0–5 | 5 solo si las compras superan a las ventas; compras == ventas = 0 |
 | Institucional 13F | 0–5 | 5 si viene resuelto como compra neta |
@@ -81,6 +81,26 @@ puntuación), `confidence_blocks_present` (bloques presentes, en el orden de
 El tope es un techo aplicable, no un recorte: la confianza puede estar por
 debajo sin que el techo «muerda», y el veredicto se capa a `vigilar` siempre
 que el valor justo esté desactualizado o no sea publicable.
+
+**Puerta única de valoración (antes de puntuar):** solo un valor justo
+`publishable is True` explícito, vigente (no `stale`), plausible (banda
+0,2x–5x) y en divisa comparable genera potencial y puntos de valoración.
+Sin clave `publishable`, con `None` o con cualquier valor que no sea el
+booleano `True` no es publicable (fail-closed). Es la misma puerta que
+oculta el margen de seguridad en la ficha (`safetyMargin`): sin puerta no
+hay margen, ni potencial, ni 35/35 en ninguna superficie; la cifra
+orientativa o antigua se cita etiquetada y nada derivado se publica. La
+vista repite la puerta (`valuationDecisionGrade`) para respuestas
+antiguas/cacheadas y ordena lo que no la pasa tras lo publicable vigente.
+
+**Cero explicado:** si ningún ticker llega a `estudiar`, la página pinta el
+embudo secuencial con conteos por filtro (evaluadas → publicable → vigente
+→ plausible → potencial ≥15% → puntuación ≥65 → confianza ≥50%,
+`recommendationFunnel`); si no hay empresas o el motor no responde, pinta
+los conteos del universo (cartera/watchlist/únicas/consultadas/devueltas/
+sin empresa) y, en fallo, reintento manual. La primera carga pinta el
+shell por streaming y el esqueleto del ranking vence a los 50 s
+(universo en frío + lote de 30 s) con reintento, nunca eterno.
 
 **Veredictos** (acciones de investigación, nunca órdenes):
 
