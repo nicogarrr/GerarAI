@@ -88,10 +88,11 @@ describe('CalendarEvents', () => {
         expect(screen.queryByText(/Copia guardada/)).not.toBeInTheDocument();
     });
 
-    it('estado unavailable: aviso de NASDAQ caído aunque no haya eventos', async () => {
+    it('estado unavailable sin eventos: vacío explicado en el cuerpo con reintento, nunca en blanco', async () => {
         await show(calendar({ status: 'unavailable', events: [], count: 0 }));
-        openInfoTips();
+        // Visible sin abrir la viñeta (i): antes solo vivía dentro de ella.
         expect(await screen.findByRole('status')).toHaveTextContent('no responde');
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/calendar');
         // Degradado no es «sin eventos en el rango»: no debe aparecer ese mensaje.
         expect(screen.queryByText(/Sin eventos en este rango/)).not.toBeInTheDocument();
     });
@@ -118,8 +119,9 @@ describe('CalendarEvents', () => {
         expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
     });
 
-    it('otro error del backend se propaga, no se disfraza', async () => {
+    it('otro error del backend: estado degradado con reintento, no pantalla en blanco', async () => {
         isBackendUnavailableError.mockReturnValueOnce(false);
-        await expect(CalendarEvents({ calendarPromise: Promise.reject(new Error('boom 500')) })).rejects.toThrow('boom 500');
+        render(await CalendarEvents({ calendarPromise: Promise.reject(new Error('boom 500')) }));
+        expect(await screen.findByRole('link', { name: 'Reintentar' })).toBeInTheDocument();
     });
 });

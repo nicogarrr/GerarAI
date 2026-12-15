@@ -1539,6 +1539,7 @@
     "biblioBuscar": "Search the library",
     "biblioPlaceholder": "E.g.: letter, Numantia, MSFT…",
     "biblioSinResultados": "No matches in the loaded documents.",
+    "biblioMostrando": "Showing {mostrados} of {total} matches in the loaded documents.",
     "biblioDuplicados": "{n} groups of exact duplicate documents among those loaded.",
     "biblioSinDuplicados": "No exact duplicates among the loaded documents.",
     "biblioAbrir": "Open the Library"
