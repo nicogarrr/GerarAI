@@ -298,3 +298,116 @@ def test_expert_judge_timeout_is_declared_not_invented():
     )
     assert not any(s.kind == "expertos" for s in rec.sources)
     assert any("juez no llegó a tiempo" in r for r in rec.risks)
+
+
+# ------------------------- calidad/completitud, catalizadores, dedup, citas
+
+
+def test_quality_and_completeness_are_separate_scores():
+    rec = build_recommendation(_full_inputs(reference_date="2026-12-15"))
+    d = rec.to_dict()
+    assert d["quality_score"] == rec.quality_score
+    assert d["completeness_score"] == 100  # los 10 bloques presentes
+    assert d["score_groups"]["calidad"]["max"] == 65
+    assert d["score_groups"]["contexto"]["max"] == 35
+    assert (d["score_groups"]["calidad"]["points"]
+            + d["score_groups"]["contexto"]["points"]) == rec.score
+    # Datos completos pero señal floja: completitud alta, calidad baja.
+    floja = build_recommendation(_full_inputs(
+        reference_date="2026-12-15",
+        fair_value=dict(_full_inputs().fair_value or {}, value=101.0),
+        analyst_target_mean=100.0, analyst_recommendation="vender",
+        news=[{"title": "n", "impact_direction": "negative", "date": "2026-12-01"}],
+        insider_buys=0, insider_sells=3, institutional_buying=False, dca_level=0,
+    ))
+    assert floja.completeness_score == 100
+    assert floja.quality_score is not None and floja.quality_score < 40
+    assert floja.verdict != "estudiar"
+
+
+def test_past_or_undated_catalysts_do_not_score_or_complete_the_block():
+    rec = build_recommendation(_full_inputs(
+        reference_date="2026-12-15",
+        catalysts=[
+            {"title": "Launch", "type": "launch", "date": "2026-07-01"},   # pasado (ASTS)
+            {"title": "Filing", "type": "filing_deadline", "date": "2026-04-01"},
+            {"title": "Sin fecha", "type": "earnings"},
+        ],
+    ))
+    assert rec.score_components["catalizadores"] == 0
+    assert "catalysts" not in rec.confidence_blocks_present
+    assert "SIN_DATOS: catalizadores" in rec.missing_data
+    assert not any("Catalizador próximo" in w for w in rec.why)
+    assert any("no cuentan como próximos" in r for r in rec.risks)
+
+
+def test_future_catalysts_are_deduped_sorted_and_labelled_in_spanish():
+    rec = build_recommendation(_full_inputs(
+        reference_date="2026-12-15",
+        catalysts=[
+            {"id": 2, "title": "Quarterly earnings NASDAW", "type": "earnings", "date": "2027-02-01"},
+            {"id": 1, "title": "earnings", "type": "earnings", "date": "2027-02-01"},  # duplicado
+            {"title": "dividend", "type": "dividend", "date": "2027-01-10"},
+        ],
+    ))
+    cats = [w for w in rec.why if w.startswith("Catalizador próximo")]
+    assert len(cats) == 2
+    assert "2027-01-10" in cats[0] and "Dividendo" in cats[0]  # cronológico
+    assert "NASDAW" not in " ".join(rec.why)
+    assert rec.score_components["catalizadores"] == 7  # 2 únicos, no 3
+
+
+def test_not_publishable_names_the_plain_reason_and_blocks_study():
+    fv = dict(_full_inputs().fair_value or {}, publishable=False, value=297.0,
+              reason="la tesis sigue en borrador: faltan citas en el bloque de foso")
+    rec = build_recommendation(_full_inputs(fair_value=fv, reference_date="2026-12-15"))
+    assert rec.verdict != "estudiar"
+    assert rec.upside_pct is None  # el +197 % orientativo no se publica
+    assert rec.study_blockers[0] == "not_publishable"
+    assert rec.study_blocker_reason and "borrador" in rec.study_blocker_reason
+    assert "orientativo" in rec.what and "borrador" in rec.what
+    assert rec.to_dict()["study_blockers"] == rec.study_blockers
+
+
+def test_citations_carry_declared_date_or_period():
+    rec = build_recommendation(_full_inputs(
+        reference_date="2026-12-15",
+        analyst_as_of="2026-12-10",
+        insider_period="últimos 90 días",
+        news=[{"title": "ACME supera previsiones", "source": "prensa",
+               "impact_direction": "positive", "date": "2026-12-12"}],
+    ))
+    by_kind = {s.kind: s for s in rec.sources}
+    assert by_kind["valor_justo"].as_of == "2026-11-01"
+    assert by_kind["precio"].as_of == "2026-12-01"
+    assert by_kind["tesis"].as_of == "2026-11-01"
+    assert by_kind["analistas"].as_of == "2026-12-10"
+    assert by_kind["insider"].period == "últimos 90 días"
+    assert by_kind["noticia"].as_of == "2026-12-12"
+    assert by_kind["catalizador"].as_of == "2027-01-15"
+    assert by_kind["noticia"].to_dict()["as_of"] == "2026-12-12"
+    # Sin fecha declarada se dice, no se inventa.
+    sin = build_recommendation(_full_inputs(reference_date="2026-12-15", analyst_as_of=None))
+    analistas = [s for s in sin.sources if s.kind == "analistas"][0]
+    assert analistas.as_of is None and "sin fecha declarada" in analistas.detail
+
+
+def test_repeated_claims_news_and_screens_are_deduped():
+    rec = build_recommendation(_full_inputs(
+        reference_date="2026-12-15",
+        screener_matches=["Calidad barata", "calidad  barata", "CALIDAD BARATA"],
+        news=[
+            {"title": "ACME supera previsiones", "source": "a", "impact_direction": "positive", "date": "2026-12-12"},
+            {"title": "ACME supera previsiones", "source": "b", "impact_direction": "positive", "date": "2026-12-12"},
+        ],
+        rag_sources=[
+            SourceCitation(kind="rag", label="tesis.pdf", detail="Margen del 20%."),
+            SourceCitation(kind="rag", label="tesis.pdf", detail="Margen del 20%."),
+        ],
+        entry_alerts=["Nivel 90", "nivel 90"],
+    ))
+    assert sum("Calidad barata" in w for w in rec.why) == 1
+    assert sum(w.startswith("Noticia") for w in rec.why) == 1
+    assert sum("Fuente documental" in w for w in rec.why) == 1
+    assert len([s for s in rec.sources if s.kind == "rag"]) == 1
+    assert len(rec.why) == len({w.lower() for w in rec.why})
