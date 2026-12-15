@@ -2039,15 +2039,17 @@
     "summaryRange": "min {min} ({minYear}) · max {max} ({maxYear})",
     "overlay": {
       "title": "Price vs fundamentals",
-      "baseNote": "Each series is 100 in its first fiscal year. The multiple is derived P/E (year-end close over diluted EPS). Tap a series to show or hide it.",
+      "baseNote": "The series are shown as indices, not in their original units.",
+      "priceNote": "Price: last available close in each previous calendar year.",
+      "priceLatest": "Latest observed date: {date}.",
+      "peUnavailable": "Fiscal-year P/E is unavailable: the close and EPS cannot be verified as comparable for the same fiscal year.",
       "price": "Price",
       "revenue": "Revenue",
       "fcf": "FCF",
-      "multiple": "Multiple (P/E)",
       "cagr": "CAGR {from}–{to}: {pct}%/yr",
       "ppChange": "{from}–{to}: {pp} pp",
       "exportPng": "Export PNG",
-      "chartAria": "Annual chart of price, revenue, FCF, margin and multiple for {ticker}, rebased to 100"
+      "chartAria": "Annual price and fundamentals chart for {ticker}, shown as indices"
     }
   },
   "sectionLoadError": "Couldn't load {title}.",
