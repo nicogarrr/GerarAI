@@ -16,7 +16,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 import main
 from app.core import auth as auth_module
@@ -456,3 +456,44 @@ def test_score_snapshots_cuenta_fotos_unicas_sin_nameerror():
         payload = svc.recommendation_history(db)
     assert scored["snapshots"] == 1
     assert payload["snapshots"] == 1
+
+
+def test_refresh_cuenta_solo_fotos_confirmadas_tras_fallo_de_empresa(monkeypatch):
+    """Un fallo en flush revierte toda la empresa, pero no la siguiente."""
+    init_db()
+    suffix = uuid4().hex[:8].upper()
+    with SessionLocal() as db:
+        tenant_id = _tenant(db, "rh-rollback")
+        broken = _company(db, f"RB{suffix}")
+        healthy = _company(db, f"RH{suffix}")
+        db.add_all([_snapshot(tenant_id, broken), _snapshot(tenant_id, healthy)])
+        db.commit()
+        broken_id, healthy_id = broken.id, healthy.id
+
+    monkeypatch.setattr(svc, "followed_companies", lambda db: {})
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+
+        @event.listens_for(db, "before_flush")
+        def fail_one_company(session, *_):
+            if any(
+                isinstance(row, RecommendationSnapshot) and row.company_id == broken_id
+                for row in session.dirty
+            ):
+                raise ValueError("fallo de prueba al guardar")
+
+        result = svc.refresh_recommendation_history(db, today=DAY)
+    scored = result["scored"]
+    assert result["status"] == scored["status"] == "partial"
+    assert scored["errors_count"] == 1
+    assert scored["errors"][0]["company_id"] == broken_id
+    assert (scored["snapshots"], scored["open"]) == (2, 2)
+    assert (scored["updated"], scored["unchanged"]) == (1, 0)
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        rows = db.scalars(
+            select(RecommendationSnapshot).where(RecommendationSnapshot.tenant_id == tenant_id)
+        ).all()
+        assert {row.company_id for row in rows if row.price_fingerprint} == {healthy_id}
+        retry = svc.score_snapshots(db, today=DAY)
+        assert (retry["updated"], retry["unchanged"], retry["errors_count"]) == (1, 1, 0)
