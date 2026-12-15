@@ -120,8 +120,6 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
             </tr>
         );
     }
-    // VIX: subir es más volatilidad (riesgo), no positivo: tono invertido.
-    const changeClass = changeToneClass(quote.changePercent, quote.symbol === '^VIX');
     // Edad contra el reloj actual (no contra el momento de la descarga): si
     // los refrescos fallan y se conserva el último dato bueno, el rótulo sigue
     // creciendo en vez de quedar congelado. nowMs es null hasta montar para no
@@ -131,6 +129,9 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     // un timestamp ausente o inválido por la hora del panel o del navegador.
     const ms = (quote.timestamp ?? 0) * 1000;
     const timed = validTime(ms) && ms <= (fetchedAt || reference);
+    const showChange = timed && quote.change !== null && quote.changePercent !== null;
+    // VIX: subir es más volatilidad (riesgo), no positivo: tono invertido.
+    const changeClass = changeToneClass(showChange ? quote.changePercent : null, quote.symbol === '^VIX');
     const age = timed ? quoteAgeSeconds(reference, quote.timestamp) : null;
     const day = timed ? dayFormatter.format(ms) : null;
     // Frescura por plaza: la clase PUBLICADA por el proveedor (acciones) se
@@ -196,7 +197,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 {/* Sin fecha del proveedor tampoco hay cambio actual: el
                     precio ya se oculta como N/D y el % suelto se leía
                     como variación de hoy de otra sesión. */}
-                {!timed || quote.change === null || quote.changePercent === null ? (
+                {!showChange ? (
                     na
                 ) : (
                     <>
