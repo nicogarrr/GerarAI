@@ -45,7 +45,8 @@ export function scenarioValuationCause(
   }
   return (scenario.valuation_note?.trim() ? scenario.valuation_note : null) ?? (blockers.length ? blockers.map(token => {
     const key = valuationBlockerKey(token);
-    return key ? ti(key) : token;
+    // Token nuevo del motor: humanizado, nunca el código en crudo.
+    return key ? ti(key) : token.replaceAll('_', ' ');
   }).join(' · ') : null);
 }
 
