@@ -62,10 +62,24 @@ def paid_model_risk(
     Fail-closed: si no se puede verificar, se bloquea.
     """
     settings = settings or get_settings()
+    probe = request if request is not None else build_request("X", Decimal(1), "USD", [], None)
+    if getattr(provider, "name", None) == "background-sequential-fallback":
+        # Cadena secuencial de plataforma (fondo/tesis): su router compuesto
+        # resuelve a «cascade[...]», que nunca es un modelo aprobado, y la
+        # guardia rechazaba la cadena entera aunque cada miembro sea el Go
+        # aprobado, un free verificado o Gemini con plan gratuito
+        # confirmado. Se verifica miembro a miembro con los modelos que la
+        # cadena realmente pide (los respaldos viajan pineados); cualquier
+        # miembro o modelo fuera de eso bloquea igual que antes. La cascada
+        # generica (LLM_PROVIDER=cascade) NO entra aqui: sigue rechazada.
+        return _sequential_chain_risk(provider, probe, settings)
+    return _leaf_risk(provider, probe, settings)
+
+
+def _leaf_risk(provider, probe, settings: Settings) -> str | None:
     router = getattr(provider, "model_router", None)
     if router is None:
         return "modelo_no_verificable"
-    probe = request if request is not None else build_request("X", Decimal(1), "USD", [], None)
     try:
         resolved = router.resolve(probe)
     except Exception:  # noqa: BLE001 - alias deshabilitado o inconsistente
@@ -75,6 +89,44 @@ def paid_model_risk(
     fallback = getattr(provider, "_fallback_model", None)
     if fallback and not is_owner_approved_model(fallback, settings):
         return "fallback_no_gratuito"
+    return None
+
+
+def _sequential_chain_risk(provider, probe, settings: Settings) -> str | None:
+    from dataclasses import replace
+
+    from app.llm.chat_provider import GEMINI_MODELS
+
+    primary = getattr(provider, "primary", None)
+    if primary is None:
+        return "modelo_no_verificable"
+    risk = _leaf_risk(primary, probe, settings)
+    if risk is not None:
+        return risk
+    for leaf, models in (
+        (getattr(provider, "backup", None), getattr(provider, "backup_models", ())),
+        (getattr(provider, "backup2", None), getattr(provider, "backup2_models", ())),
+    ):
+        if leaf is None:
+            continue
+        if not models:
+            return "modelo_no_verificable"
+        for model in models:
+            if getattr(leaf, "name", None) == "gemini":
+                # Gemini solo es EUR0 con la clave de un proyecto sin
+                # facturacion: sin esa confirmacion (y clave) bloquea,
+                # aunque el builder ya lo exigiera al construir la cadena.
+                if model not in GEMINI_MODELS:
+                    return "modelo_no_gratuito"
+                if not (
+                    settings.gemini_free_plan_confirmed
+                    and (settings.gemini_api_key or "").strip()
+                ):
+                    return "modelo_no_gratuito"
+                continue
+            risk = _leaf_risk(leaf, replace(probe, model=model), settings)
+            if risk is not None:
+                return risk
     return None
 
 
