@@ -96,12 +96,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
   const context = (
     <div className="my-4 space-y-2 text-sm leading-6 text-gray-300">
       {signedIn ? (<>
-        <p>
-          {t('help.session.active')}{' '}
-          <Link href="/inicio" className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200">
-            {t('landing.header.dashboard')}
-          </Link>
-        </p>
+        <p>{t('help.session.active')}</p>
         <div className="flex flex-wrap gap-x-4" title={t('help.tourNote')}>
           <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">
             {t('help.tourReplay')}
@@ -159,6 +154,15 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
         <p className="mt-2 text-base leading-6 text-gray-300 sm:text-xl sm:leading-9">
           {t('help.subtitle')}
         </p>
+        {/* Contacto a la vista desde la cabecera de Ayuda: no escondido en
+            la tercera pestaña ni en Privacidad. */}
+        <a
+          href="#contacto"
+          onClick={(event) => { if (event.currentTarget.hash === window.location.hash) openSection('contacto'); }}
+          className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200"
+        >
+          {t('help.tabContact')}
+        </a>
       </div>
 
       {/* Buscador siempre visible, no solo en la pestaña FAQ. */}
