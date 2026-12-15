@@ -16,6 +16,15 @@ import {
  * (crecimiento organico x multiplo de salida). Si el motor no puede valorar,
  * se declara el estado con su motivo y no se pinta ninguna cifra.
  */
+/** Convenciones fijas del motor TIR (shareholder_irr_rules.PROBABILITY_SETS):
+ *  se nombran para que no se confundan con los pesos del modelo/tesis. */
+const PROBABILITY_CHOICE_KEYS: Record<string, 'research.shareholderIrr.probabilityChoice.simetrico' | 'research.shareholderIrr.probabilityChoice.uniforme' | 'research.shareholderIrr.probabilityChoice.sesgo_bajista' | 'research.shareholderIrr.probabilityChoice.sesgo_alcista'> = {
+  simetrico: 'research.shareholderIrr.probabilityChoice.simetrico',
+  uniforme: 'research.shareholderIrr.probabilityChoice.uniforme',
+  sesgo_bajista: 'research.shareholderIrr.probabilityChoice.sesgo_bajista',
+  sesgo_alcista: 'research.shareholderIrr.probabilityChoice.sesgo_alcista',
+};
+
 export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: ShareholderIrrResponse | null; locale?: Locale }) {
   const t = createTranslator(locale);
   if (!data) {
@@ -52,6 +61,11 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: S
             </li>
           ))}
         </ul>
+      ) : null}
+      {data.probabilities?.choice ? (
+        <p className="text-xs leading-5 text-gray-500" data-testid="irr-probability-source">
+          {t('research.shareholderIrr.probabilitySource', { choice: PROBABILITY_CHOICE_KEYS[data.probabilities.choice] ? t(PROBABILITY_CHOICE_KEYS[data.probabilities.choice]) : data.probabilities.choice })}
+        </p>
       ) : null}
       <p className="text-sm text-gray-300">
         {t('research.shareholderIrr.irr10')}: {data.base_irr_10 !== null && data.base_irr_10 !== undefined ? formatPct(data.base_irr_10 * 100, locale) : t('research.shareholderIrr.notAvailable')}
