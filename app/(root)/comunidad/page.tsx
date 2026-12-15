@@ -54,9 +54,9 @@ export default async function CommunityHubPage() {
   const [t, fmt, watchlist, alerts] = await Promise.all([
     getT(), getFormat(), getWatchlistState(), getUserAlertsResult(),
   ]);
-  const tickers = [...new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()))]
-    .filter((symbol) => looksLikeTicker(symbol))
-    .slice(0, MAX_FOLLOWED);
+  const followedTickers = [...new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()))]
+    .filter((symbol) => looksLikeTicker(symbol));
+  const tickers = followedTickers.slice(0, MAX_FOLLOWED);
   const hub = await getCommunityHub(tickers);
   const publicUsername = username && validateUsername(username).ok ? username : null;
 
@@ -79,8 +79,10 @@ export default async function CommunityHubPage() {
     alerts.ok ? alerts.alerts.filter((alert) => alert.isActive).map((alert) => alert.symbol.trim().toUpperCase()) : [],
   );
   const activeAlerts = alerts.ok ? alerts.alerts.filter((alert) => alert.isActive).length : null;
-  const followedWithoutAlert = followed.filter(({ ticker, activity }) =>
-    activity !== null && activity.posts_30d > 0 && !alertedTickers.has(ticker)).length;
+  // Sin lectura de alertas no hay hueco que contar: con el conjunto vacio
+  // por fallo, todas las seguidas con debate parecian sin alerta.
+  const followedWithoutAlert = alerts.ok ? followed.filter(({ ticker, activity }) =>
+    activity !== null && activity.posts_30d > 0 && !alertedTickers.has(ticker)).length : 0;
   const recent = hub.ok ? hub.data.recent : [];
   const active = hub.ok ? hub.data.active : [];
   const discoverRecent = recent.filter((post) => !tickers.includes(post.ticker)).slice(0, 6);
@@ -353,7 +355,7 @@ export default async function CommunityHubPage() {
       <section aria-labelledby="community-watchlist-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-gray-100" id="community-watchlist-title">
-            {t('research.forum.hubWatchlistTitle')}
+            {t('research.forum.hubWatchlistTitle')}{tickers.length > 0 ? ` (${tickers.length})` : ''}
           </h2>
           <Link
             className="inline-flex min-h-11 items-center text-sm text-teal-300 hover:text-teal-200"
@@ -364,6 +366,11 @@ export default async function CommunityHubPage() {
           </Link>
         </div>
 
+        {followedTickers.length > tickers.length && (
+          <p className="mt-1 text-sm text-gray-400" data-testid="community-watchlist-truncated">
+            {t('research.forum.hubWatchlistTruncated', { shown: tickers.length, total: followedTickers.length })}
+          </p>
+        )}
         {watchlist.unavailable ? (
           <div className={COLLAPSED_ROW} data-testid="community-watchlist-unavailable-collapsed">
             <p className="min-w-0 flex-1 text-sm text-gray-400" role="status">
