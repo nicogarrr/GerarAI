@@ -243,23 +243,47 @@ def test_simulate_pasa_tenant_scope_al_fingerprint(db, monkeypatch):
     assert seen["tenant_scope"] == "tenant-test"
 
 
-def test_whatif_agrega_filas_duplicadas_del_mismo_ticker_con_flag(db, monkeypatch):
-    """Cableado total equipo 2: dos filas Position del mismo ticker (sin
-    unicidad portfolio+company) suman en el caso base, igual que en el
-    resumen de cartera; sin agregar, la última fila ganaba."""
-    from app.core.config import get_settings
+def test_whatif_agrega_filas_duplicadas_del_mismo_ticker(db):
+    """Dos filas Position del mismo ticker (sin unicidad portfolio+company)
+    suman en el caso base, igual que en el resumen canónico de
+    Inicio/Cartera; sin agregar, la última fila ganaba y What-If daba
+    otro total para la misma foto. Es la regla canónica, sin flag."""
+    aapl, _msft = _seed(db)
+    _position(db, aapl, 5, 500)
+    out = PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("1"))
+    )
+    current = {item["ticker"]: item for item in out["current"]["positions"]}
+    assert current["AAPL"]["quantity"] == 15
+    assert current["AAPL"]["value_base"] == 1500
+    assert out["current"]["positions_value_base"] == 2500
 
-    monkeypatch.setenv("WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED", "true")
-    get_settings.cache_clear()
-    try:
-        aapl, _msft = _seed(db)
-        _position(db, aapl, 5, 500)
-        out = PortfolioWhatIfService().simulate(
-            db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("1"))
-        )
-        current = {item["ticker"]: item for item in out["current"]["positions"]}
-        assert current["AAPL"]["quantity"] == 15
-        assert current["AAPL"]["value_base"] == 1500
-        assert out["current"]["positions_value_base"] == 2500
-    finally:
-        get_settings.cache_clear()
+
+def test_whatif_caja_con_fx_de_su_fecha_y_as_of_de_la_foto(db):
+    """La caja se convierte con el FX de la fecha del saldo (como el total
+    canónico), no con el de hoy, y as_of es la fecha más antigua de la
+    foto (la caja), no el día del cálculo."""
+    from app.models.entities import CashBalance
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    _seed(db)
+    cash_date = date.today() - timedelta(days=4)
+    db.add(CashBalance(
+        currency="USD", balance=Decimal("1000"), settled_cash=Decimal("1000"),
+        interest_rate=Decimal("0"), source="manual", as_of=cash_date,
+    ))
+    fx = PortfolioFXService()
+    fx.upsert_rate(
+        db, base_currency="EUR", quote_currency="USD",
+        rate=Decimal("0.90"), rate_date=cash_date, source="test",
+    )
+    fx.upsert_rate(
+        db, base_currency="EUR", quote_currency="USD",
+        rate=Decimal("0.80"), rate_date=date.today(), source="test",
+    )
+    db.commit()
+    out = PortfolioWhatIfService().simulate(db)
+    # 1000 USD × 0,90 (FX del saldo), no × 0,80 (FX de hoy).
+    assert out["current"]["cash_value_base"] == pytest.approx(900.0)
+    assert out["current"]["total_value_base"] == pytest.approx(2900.0)
+    assert out["as_of"] == cash_date.isoformat()
