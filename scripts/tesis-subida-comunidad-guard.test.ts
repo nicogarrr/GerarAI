@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const page = readFileSync('app/(root)/knowledge/page.tsx', 'utf8');
+const visibilityFields = readFileSync('components/knowledge/ShareThesisForm.tsx', 'utf8')
+  .split('export function UploadVisibilityFields()')[1] ?? '';
 const comunidad = readFileSync('app/(root)/comunidad/page.tsx', 'utf8');
 const tesis = readFileSync('app/(root)/research/[ticker]/tesis/page.tsx', 'utf8');
 const routes = readFileSync('data-engine/app/api/routes/knowledge.py', 'utf8');
@@ -26,7 +28,10 @@ describe('tesis subida y comunidad', () => {
   });
 
   it('privada por defecto, versionada y con descarga solo del dueno', () => {
-    assert.ok(page.includes('name="visibility"'), 'selector de visibilidad');
+    assert.match(page, /<UploadVisibilityFields\s*\/>/, 'subida compone el selector compartido');
+    assert.match(visibilityFields, /<select\b[^>]*defaultValue="tenant_private"[^>]*name="visibility"/, 'selector inicia en privado');
+    assert.match(visibilityFields, /choice === 'community'[\s\S]*name="share_confirm" required type="checkbox"/, 'compartir exige confirmación');
+    assert.match(routes, /visibility: str = Form\(default="tenant_private"/, 'el backend tampoco publica por defecto');
     assert.ok(page.includes('version_of_document_id'), 'nueva version explicita');
     assert.ok(routes.includes('/documents/{document_id}/download'), 'descarga privada');
     assert.ok(library.includes('"is_latest": True'), 'versionado tipo repo');
