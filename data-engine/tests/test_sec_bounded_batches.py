@@ -14,7 +14,12 @@ def harness(monkeypatch):
     db = SimpleNamespace(close=lambda: calls.append("close"), rollback=lambda: calls.append("rollback"))
     companies = [SimpleNamespace(ticker=x, cik="123") for x in ("A", "B", "C", "D", "E", "F", "G")]
     monkeypatch.setattr(actors, "_session", lambda *a: db)
-    monkeypatch.setattr(actors, "_companies", lambda *a: companies)
+    def fake_companies(db, ticker=None, *, start_after=None, limit=None):
+        # Emula el SQL acotado: cik presente, ticker tras el cursor, LIMIT.
+        rows = [c for c in companies if c.cik and (ticker is None or c.ticker == ticker.upper())
+                and (start_after is None or c.ticker > start_after)]
+        return rows[:limit] if limit is not None else rows
+    monkeypatch.setattr(actors, "_companies", fake_companies)
     monkeypatch.setattr(actors, "_redis_client", lambda: None)
     monkeypatch.setattr(actors.settings, "sec_document_jobs_enabled", False)
     monkeypatch.setattr(actors.refresh_sec_filings, "send", lambda **k: sends.append(k))
@@ -255,3 +260,21 @@ def test_coalescence_does_not_drop_continuation_but_suppresses_completed_duplica
     duplicate = actors.refresh_sec_filings.fn(**args)
     assert duplicate["reason"] == "fresh_or_running"
     assert len([x for x in harness.calls if isinstance(x, tuple)]) == 7
+
+
+def test_companies_bounded_query_selects_only_next_batch_columns():
+    captured = {}
+
+    class FakeDB:
+        def execute(self, statement):
+            captured["sql"] = str(statement.compile(compile_kwargs={"literal_binds": True}))
+            return SimpleNamespace(all=lambda: [("A", "123")])
+
+    rows = actors._companies(FakeDB(), start_after="A", limit=4)
+    assert rows == [("A", "123")]
+    sql = captured["sql"]
+    assert "LIMIT 4" in sql
+    assert "cik IS NOT NULL" in sql
+    assert "ticker > 'A'" in sql
+    # Solo ticker+cik: nada de hidratar la fila Company completa por chunk.
+    assert sql.split("FROM")[0].count(",") == 1
