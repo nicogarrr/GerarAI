@@ -327,3 +327,112 @@ def company_is_relevant(
     # Danone→BN heredadas bajo el ticker equivocado).
     lead = body[:240]
     return _count_mentions(terms, lead) >= 1
+
+
+# --- Ruido no financiero asociado a una empresa (auditoría 2026-12-15) ---
+# Citar a la empresa no basta: una reseña de videojuego en la ficha de MSFT,
+# un titular lifestyle o un suceso asociado a una empresa en cartera pasaban
+# company_is_relevant y encabezaban «Para ti» por pura recencia. Estos temas
+# solo entran si traen señal financiera/operativa verificable en el texto
+# (cifras, mercado, regulación, producción...); sin ella no son noticia de la
+# empresa para invertir, aunque el proveedor la etiquete con su ticker.
+_STRONG_FINANCIAL_SIGNAL = re.compile(
+    r"\b(?:earnings|revenue|sales|profit|loss|guidance|dividend|buyback|share price|shares (?:rise|rose|fall|fell|drop\w*|jump\w*|slide|gain\w*|of)|stock|"
+    r"price target|analyst|forecast|quarter|fiscal|subscribers?|units sold|market share|"
+    r"acquisition|merger|takeover|layoffs?|job cuts|lawsuit|antitrust|regulat\w*|investigat\w*|"
+    r"fine|recall|production|plant|factory|supply|shutdown|halt\w*|outage|breach|hack\w*|"
+    r"resultados|ingresos|ventas|beneficio|p[eé]rdidas|dividendo|acciones|bolsa|"
+    r"precio objetivo|analistas|trimestre|suscriptores|cuota de mercado|adquisici[oó]n|"
+    r"fusi[oó]n|despidos|demanda|multa|investigaci[oó]n|producci[oó]n|f[aá]brica|"
+    r"suministro|parada|ca[ií]da del servicio|brecha|regulaci[oó]n)\b"
+    r"|\b(?:sube|baja|cae|repunta|desploma)\w*\s+(?:un\s+)?\d",
+    re.IGNORECASE,
+)
+# La muerte de un directivo sí es material; la de un tercero asociado, no.
+_EXECUTIVE_SUBJECT = re.compile(
+    r"\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|"
+    r"fundador|presidente|consejero delegado)\b",
+    re.IGNORECASE,
+)
+_NONFINANCIAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "game_entertainment_review",
+        re.compile(
+            r"\b(?:review|rese[ñn]a|an[aá]lisis|gameplay|walkthrough|gu[ií]a de juego)\b[^.]{0,80}"
+            r"\b(?:game|videojuego|videogame|xbox|playstation|nintendo|dlc|skin|trailer|tr[aá]iler|"
+            r"episode|episodio|season|temporada|movie|film|pel[ií]cula|series|serie)\b"
+            r"|\b(?:game|videojuego|videogame|xbox|playstation|nintendo)\b[^.]{0,80}"
+            r"\b(?:review|rese[ñn]a|gameplay|walkthrough|trailer|tr[aá]iler|dlc|skin)\b"
+            r"|\b(?:best|mejores)\s+(?:\w+\s+){0,3}(?:games|videojuegos)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "lifestyle_noise",
+        re.compile(
+            r"\b(?:parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|diet|dieta|"
+            r"fashion|moda|celebrity|famos[oa]s?|wedding|boda|divorce|divorcio|"
+            r"career (?:advice|coach|tips)|consejos de carrera|work-life balance|"
+            r"conciliaci[oó]n|salary negotiation|job interview|entrevista de trabajo|"
+            r"travel tips|consejos de viaje|gift guide|gu[ií]a de regalos)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "tragedy_incident_noise",
+        re.compile(
+            r"\b(?:dies|died|killed|dead|death|shooting|shot|murder\w*|crash\w*|accident|"
+            r"fire|flood|earthquake|hurricane|tragedy|victims?|injured|hospitali[sz]ed|"
+            r"muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|incendio|"
+            r"inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|heridos?|hospitalizad\w*)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def nonfinancial_noise_reason(
+    *, headline: str | None, summary: str | None = None,
+) -> str | None:
+    """Tema lifestyle/suceso/entretenimiento sin señal financiera: ruido.
+
+    La señal se busca en titular+resumen: «incendio en la planta, producción
+    parada» o «reseña: el juego vende 10 millones, ingresos...» entran;
+    la reseña o el suceso a secas, no, aunque citen a la empresa.
+    """
+    text = f"{headline or ''} {summary or ''}".strip()
+    if not text or _STRONG_FINANCIAL_SIGNAL.search(text):
+        return None
+    for reason, pattern in _NONFINANCIAL_PATTERNS:
+        if pattern.search(text):
+            if reason == "tragedy_incident_noise" and _EXECUTIVE_SUBJECT.search(text):
+                return None
+            return reason
+    return None
+
+
+def effective_materiality(
+    score: float | None, *, headline: str | None, summary: str | None = None,
+    source: str | None = None,
+) -> float | None:
+    """Materialidad servida: clickbait/ruido nunca como crítico (cap 2)."""
+    if score is None:
+        return None
+    if is_promotional_noise(headline=headline, text=summary or "", source=source):
+        return min(float(score), float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
+    if nonfinancial_noise_reason(headline=headline, summary=summary):
+        return min(float(score), float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
+    return float(score)
+
+
+def news_display_rank_key(
+    materiality: float | None, when, event_id: int = 0,
+) -> tuple:
+    """Orden «Para ti»/ficha: crítico (>=7) primero, luego día, materialidad
+    y recencia. Antes era fecha pura: lo último, aunque fuera materialidad
+    1-2, encabezaba sobre resultados del mismo día. Sin score (legacy N/D)
+    vale 3: ni encabeza ni se hunde bajo lo conocido como bajo."""
+    score = 3.0 if materiality is None else float(materiality)
+    day = when.date().toordinal() if when is not None else 0
+    stamp = when.timestamp() if when is not None else 0.0
+    return (1 if score >= 7 else 0, day, score, stamp, event_id)

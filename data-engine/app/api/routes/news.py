@@ -21,7 +21,13 @@ from app.services.news_headline_translation import (
     translate_summary,
 )
 from app.services.news_related_tickers import related_for_events
-from app.services.news_relevance import company_is_relevant, is_promotional_noise
+from app.services.news_relevance import (
+    company_is_relevant,
+    effective_materiality,
+    is_promotional_noise,
+    news_display_rank_key,
+    nonfinancial_noise_reason,
+)
 from app.services.news_service import (
     NewsService,
     is_position_change_headline,
@@ -162,6 +168,11 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     if is_data_page_headline(headline) or is_law_firm_solicitation(headline, event.summary):
         return True
     if is_promotional_noise(headline=headline, text=event.summary or "", source=event.source):
+        return True
+    # Lifestyle/suceso/reseña sin señal financiera: fuera aunque cite a la
+    # empresa o el vínculo sea «sobre» (reseña de videojuego en ficha MSFT,
+    # suceso de cartera encabezando «Para ti»; auditoría 2026-12-15).
+    if nonfinancial_noise_reason(headline=headline, summary=event.summary):
         return True
     source_date = event.date if metadata.get("date_source") == "source" else None
     if not spcx_matches_listing(company, headline, source_date):
@@ -434,6 +445,28 @@ def news_events(
                 # se declara archivo, nunca frescura.
                 archive_fallback = True
 
+    # «Para ti» (tickers) y ficha (ticker): no fecha pura. Dentro de la
+    # página servida manda materialidad (crítico >=7 primero; luego día y
+    # score), con clickbait/ruido capeado a 2 para que nunca encabece como
+    # crítico. El barrido/paginación sigue por fecha: solo se reordena la
+    # página visible, no se inventan filas ni se salta ninguna.
+    if ticker or tickers:
+        def _rank(item):
+            if isinstance(item[0], str) and item[0] == "cluster":
+                ev = clusters[item[1]]["event"]
+            elif isinstance(item[0], str) and item[0] == "story":
+                ev = story_groups[item[1]].event
+            else:
+                ev = item[0]
+            return news_display_rank_key(
+                effective_materiality(
+                    ev.materiality_score, headline=original_headline(ev),
+                    summary=ev.summary, source=ev.source,
+                ),
+                ev.date, ev.id,
+            )
+        rows = sorted(rows, key=_rank, reverse=True)
+
     events = []
     related_by_event = _related_tickers_for_rows(db, rows, clusters, story_groups)
     for item in rows:
@@ -479,7 +512,10 @@ def news_events(
                 "source": event.source,
                 "url": event.url,
                 "event_type": "legal_solicitation" if solicitation else event.event_type,
-                "materiality_score": 1 if solicitation else event.materiality_score,
+                "materiality_score": 1 if solicitation else effective_materiality(
+                    event.materiality_score, headline=original_headline(event),
+                    summary=event.summary, source=event.source,
+                ),
                 "impact_direction": event.impact_direction,
                 "requires_update": False if solicitation else event.requires_update,
                 "date_source": (event.metadata_ or {}).get("date_source"),

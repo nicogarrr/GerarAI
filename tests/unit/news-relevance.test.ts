@@ -6,9 +6,19 @@ import { isFinanciallyRelevant } from '@/lib/newsRelevance';
 // mercados, economía o empresas: lista determinista, sin modelo.
 
 describe('isFinanciallyRelevant', () => {
-    it('con compañía asociada siempre es relevante', () => {
-        expect(isFinanciallyRelevant({ headline: 'Cualquier titular', related: 'TSLA' })).toBe(true);
+    it('con compañía asociada es relevante si no es ruido no financiero', () => {
+        expect(isFinanciallyRelevant({ headline: 'Tesla presenta resultados', related: 'TSLA' })).toBe(true);
         expect(isFinanciallyRelevant({ headline: 'Cualquier titular', related: ' tsla ' })).toBe(true);
+    });
+
+    it('la asociación no cuela lifestyle, sucesos ni reseñas de videojuego', () => {
+        expect(isFinanciallyRelevant({ headline: 'Microsoft Xbox game review: a stunning adventure', related: 'MSFT' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Reseña del nuevo videojuego de Microsoft', related: 'MSFT' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Parenting coach who worked at Apple shares tips', related: 'AAPL' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Tragedia: dos víctimas en la carretera', related: 'TSLA' })).toBe(false);
+        // Con señal financiera o directivo, sí entra.
+        expect(isFinanciallyRelevant({ headline: 'Microsoft game sales surge, revenue beats forecasts', related: 'MSFT' })).toBe(true);
+        expect(isFinanciallyRelevant({ headline: 'Microsoft CEO dies at 70', related: 'MSFT' })).toBe(true);
     });
 
     it('término financiero en el titular: relevante', () => {

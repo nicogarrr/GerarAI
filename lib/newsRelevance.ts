@@ -32,10 +32,20 @@ const FINANCE_PATTERN = new RegExp(
 const LIFESTYLE_HEADLINE = /\b(career (?:advice|expert|coach|change|pivot|tips)|indispensable at work|work-life balance|job interview|r[eé]sum[eé]|salary negotiation)\b/i;
 const STRONG_MARKET_SIGNAL = /\b(stocks?|shares?|share price|markets?|earnings|revenue|profits?|guidance|ipo|dividends?|buybacks?|mergers?|acquisitions?|fed|federal reserve|interest rates?|inflation|cpi|payrolls|gdp|treasury|yields?|bonds?|oil|crude|gold|bitcoin|crypto|tariffs?|recession|economy|economic|banks?|etf|funds?|antitrust|semiconductors?|nasdaq|dow|s&p|ibex|bolsa|acciones|mercado|resultados|beneficio)\b/i;
 
+// Ruido no financiero aunque el proveedor lo asocie a una empresa en cartera
+// (auditoría 2026-12-15: lifestyle/suceso encabezando «Para ti», reseña de
+// videojuego en la ficha de MSFT). La asociación NO salta este gate: solo
+// entra si hay señal financiera fuerte en titular o resumen.
+const NONFINANCIAL_NOISE = /\b(review|rese[ñn]a|gameplay|walkthrough)\b[^.]{0,80}\b(game|videojuego|videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler|episode|episodio|movie|pel[ií]cula|series|serie)\b|\b(game|videojuego|xbox|playstation|nintendo)\b[^.]{0,80}\b(review|rese[ñn]a|gameplay|trailer|tr[aá]iler|dlc)\b|\b(parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|celebrity|famos[oa]s?|wedding|boda|divorce|divorcio|gift guide|gu[ií]a de regalos)\b|\b(dies|died|killed|shooting|murder\w*|tragedy|victims?|muere|fallece|asesin\w*|tiroteo|tragedia|v[ií]ctimas?)\b/i;
+const EXECUTIVE_SUBJECT = /\b(ceo|chief executive|founder|chair(?:man|woman)?|director general|fundador|consejero delegado)\b/i;
+
 export function isFinanciallyRelevant(article: { headline?: string; summary?: string; related?: string | null }): boolean {
-    if (article.related?.trim()) return true;
     const headline = article.headline ?? '';
     const summary = article.summary ?? '';
+    if (NONFINANCIAL_NOISE.test(`${headline} ${summary}`)
+        && !STRONG_MARKET_SIGNAL.test(`${headline} ${summary}`)
+        && !EXECUTIVE_SUBJECT.test(headline)) return false;
+    if (article.related?.trim()) return true;
     // Lifestyle advice can mention money or a CEO without being market news.
     if (/\b(parenting|parenting coach|raise (?:kids|children)|raising (?:kids|children)|toddler|crianza)\b/i.test(headline)
         && !/\b(earnings|stocks?|share price|inflation|revenue|bolsa|acciones|resultados)\b/i.test(headline)) return false;
