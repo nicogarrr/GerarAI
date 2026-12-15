@@ -19,13 +19,16 @@ const SCENARIO_KEYS = {
   bull: 'portfolio.forecast.scenarioBull',
 } as const;
 
-function pct(value: number | null | undefined, digits = 1, ti: TFunction = esT, f: Formatters = esF): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return ti('common.na');
+// Sin dato: guion discreto, nunca «N/D» repetido por celda/tarjeta. El
+// motivo va una sola vez donde se decide: descripción de cobertura,
+// lista de excluidas y la (i) del esperado.
+function pct(value: number | null | undefined, digits = 1, _ti: TFunction = esT, f: Formatters = esF): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return f.formatPercent(value, { digits });
 }
 
-function signedPct(value: number | null | undefined, digits = 1, ti: TFunction = esT, f: Formatters = esF): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return ti('common.na');
+function signedPct(value: number | null | undefined, digits = 1, _ti: TFunction = esT, f: Formatters = esF): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   // `always`: «+» en positivos y «−» en negativos; un cero redondeado sale sin signo.
   return f.formatPercent(value, { digits, signDisplay: 'always' });
 }
@@ -155,17 +158,21 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
             <div className="rounded-lg border border-gray-800 p-4" key={key}>
               <p className="text-xs uppercase tracking-wide text-gray-500">{ti(SCENARIO_KEYS[key])}</p>
               <p className="mt-1 text-2xl font-semibold text-gray-100">
-                {scenario ? signedPct(scenario.contribution_cagr, 1, ti, f) : ti('common.na')}
+                {scenario ? signedPct(scenario.contribution_cagr, 1, ti, f) : '—'}
               </p>
-              <p className="mt-1 text-xs text-gray-500">
-                {ti('portfolio.forecast.contributionLine', { pct: scenario ? signedPct(scenario.contribution_total_return, 1, ti, f) : ti('common.na') })}
-              </p>
-              <p className="mt-1 text-xs text-gray-500">
-                {scenario
-                  ? ti('portfolio.forecast.coverageLine', { pct: pct(scenario.coverage, 1, ti, f) })
-                  : ti('common.na')}
-                {scenario?.horizon_scope === 'mixed' ? ti('portfolio.forecast.mixedHorizons') : ''}
-              </p>
+              {scenario ? (
+                <>
+                  <p className="mt-1 text-xs text-gray-500">
+                    {ti('portfolio.forecast.contributionLine', { pct: signedPct(scenario.contribution_total_return, 1, ti, f) })}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    {ti('portfolio.forecast.coverageLine', { pct: pct(scenario.coverage, 1, ti, f) })}
+                    {scenario.horizon_scope === 'mixed' ? ti('portfolio.forecast.mixedHorizons') : ''}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-gray-500">{ti('portfolio.forecast.scenarioMissing')}</p>
+              )}
             </div>
           );
         })}
@@ -223,7 +230,7 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
                       ? signedPct(item.expected_cagr, 1, ti, f)
                       : item.partial_expected_cagr !== null
                         ? ti('portfolio.forecast.partialExpected', { pct: signedPct(item.partial_expected_cagr, 1, ti, f), mass: pct(item.probability_mass, 0, ti, f) })
-                        : ti('common.na')}
+                        : '—'}
                   </td>
                   <td className="py-2 text-xs text-gray-500">
                     {ti('portfolio.forecast.basisPrefix', { source: item.price_source })}<Veracity value={item.price_veracity} />{ti('portfolio.forecast.basisSuffix', { date: f.formatMarketDate(item.price_as_of), thesisVersion: item.thesis_version, thesisStatus: item.thesis_status ?? '' })}
