@@ -30,7 +30,7 @@ export function MarginTrendPanel({ data, locale = DEFAULT_LOCALE }: { data: Marg
     return (
       <div>
         <p className="text-sm text-gray-400">{t('research.marginTrend.noData')}</p>
-        {data?.note ? <p className="mt-3 text-xs leading-5 text-gray-400">{data.note}</p> : null}
+        <p className="mt-3 text-xs leading-5 text-gray-400">{t('research.marginTrend.note')}</p>
       </div>
     );
   }
@@ -76,7 +76,7 @@ export function MarginTrendPanel({ data, locale = DEFAULT_LOCALE }: { data: Marg
                         <span aria-hidden="true" className="block text-left text-gray-300 @max-[13rem]:col-span-full @2xl:hidden">{label}</span>
                         <span className="block">
                           {formatPct(point.pct, locale)}
-                          {close.prior_date && Number.isFinite(point.pct) ? (
+                          {close.prior_date && Number.isFinite(point.pct) && Number.isFinite(point.change_pp) ? (
                             <span className="block text-xs text-gray-400">
                               <span className="@max-2xl:sr-only">{t('research.marginTrend.change')}: </span>
                               <span aria-hidden="true" className="@2xl:hidden">Δ </span>
@@ -104,7 +104,7 @@ export function MarginTrendPanel({ data, locale = DEFAULT_LOCALE }: { data: Marg
           </tbody>
         </table>
       </div>
-      {data.note ? <p className="mt-3 text-xs leading-5 text-gray-400">{data.note}</p> : null}
+      <p className="mt-3 text-xs leading-5 text-gray-400">{t('research.marginTrend.note')}</p>
     </div>
   );
 }
