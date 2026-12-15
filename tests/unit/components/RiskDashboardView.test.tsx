@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const getRiskDashboard = vi.fn();
@@ -288,5 +288,69 @@ describe('Riesgo sobre el patrimonio neto', () => {
         // Nada de JSON crudo de escenarios/margen en el resumen.
         expect(screen.queryByText(/no_broker_maintenance_or_rate_data/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Scenarios|Margin/)).not.toBeInTheDocument();
+    });
+});
+
+
+describe('refresco automático y manual de exposiciones', () => {
+    it('identifica una lectura fallida sin borrar la última posición y se recupera', async () => {
+        vi.useFakeTimers();
+        const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        try {
+            getRiskDashboard.mockReset().mockRejectedValueOnce(new Error('fetch failed'))
+                .mockResolvedValueOnce({ ...base, positions: [] });
+            render(<RiskDashboardView initialDashboard={{ ...base, data_as_of: '2026-12-09T10:30:00Z' }} autoRefreshMinutes={1} />);
+            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            expect(screen.getByTestId('risk-refresh-failed')).toHaveTextContent(/no ha podido completar la consulta.*9 dic.*2026/i);
+            expect(screen.getAllByText(/AST SpaceMobile/).length).toBeGreaterThan(0);
+            await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Refrescar/ })); });
+            expect(screen.queryByTestId('risk-refresh-failed')).not.toBeInTheDocument();
+            expect(screen.queryByText(/AST SpaceMobile/)).not.toBeInTheDocument();
+            expect(getRiskDashboard).toHaveBeenCalledTimes(2);
+        } finally {
+            visible.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
+    it('comparte la lectura en curso entre el botón y la actualización programada', async () => {
+        vi.useFakeTimers();
+        const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        try {
+            let complete: (value: typeof base) => void = () => { throw new Error('no hay lectura en curso'); };
+            getRiskDashboard.mockReset().mockImplementation(() => new Promise<typeof base>((resolve) => { complete = resolve; }));
+            render(<RiskDashboardView initialDashboard={base} autoRefreshMinutes={1} />);
+            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            fireEvent.click(screen.getByRole('button', { name: /Refrescar/ }));
+            expect(getRiskDashboard).toHaveBeenCalledOnce();
+            await act(async () => complete({ ...base, positions: [] }));
+            expect(screen.queryByText(/AST SpaceMobile/)).not.toBeInTheDocument();
+        } finally {
+            visible.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
+    it.each(['success', 'failure'] as const)('ignora el %s de una lectura que empezó antes de la revalidación', async (outcome) => {
+        let complete: (value: typeof base) => void = () => { throw new Error('no hay lectura pendiente'); };
+        let fail: (error: Error) => void = () => { throw new Error('no hay lectura pendiente'); };
+        getRiskDashboard.mockReset().mockImplementationOnce(() => new Promise<typeof base>((resolve, reject) => {
+            complete = resolve;
+            fail = reject;
+        }));
+        const { rerender } = render(<RiskDashboardView initialDashboard={base} />);
+        fireEvent.click(screen.getByRole('button', { name: /Refrescar/ }));
+        expect(getRiskDashboard).toHaveBeenCalledOnce();
+        const revised = { ...base, positions: [], total_value: 23000, equity_value: 1600 };
+        rerender(<RiskDashboardView initialDashboard={revised} />);
+        const summary = screen.getByRole('heading', { name: 'Exposiciones de cartera' }).closest('.surface-card') as HTMLElement;
+        expect(within(summary).getByText(/23[.\s]000/)).toBeInTheDocument();
+        await act(async () => { if (outcome === 'success') complete(base); else fail(new Error('fetch failed')); });
+        expect(screen.queryAllByText(/AST SpaceMobile/)).toHaveLength(0);
+        expect(screen.queryByTestId('risk-refresh-failed')).not.toBeInTheDocument();
+        // RecordDetail receives the refresh result as well as the props; it
+        // must retain the new summary rather than returning null to clear it.
+        expect(within(summary).getByText(/23[.\s]000/)).toBeInTheDocument();
+        expect(within(summary).queryByText(/10[.\s]000/)).not.toBeInTheDocument();
     });
 });
