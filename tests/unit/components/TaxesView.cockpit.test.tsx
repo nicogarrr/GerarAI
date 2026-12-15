@@ -178,7 +178,9 @@ describe('TaxesView IRPF Filing Cockpit', () => {
         expect(within(checklist).getByText('Divisa base EUR')).toBeInTheDocument();
         expect(within(checklist).getByText('Completitud de tipos de cambio')).toBeInTheDocument();
         expect(within(checklist).getByText('Revisión manual pendiente')).toBeInTheDocument();
-        expect(within(checklist).getByText('Requiere revisión (2 puntos)')).toBeInTheDocument();
+        // Mismo conteo que la cola del asistente: caja ambigua (1) + compra a
+        // coste 0 (1) + doble imposición (1) = 3, no solo doble imposición.
+        expect(within(checklist).getByText('Requiere revisión (3 puntos)')).toBeInTheDocument();
         expect(within(checklist).getByText('Caja inconsistente')).toBeInTheDocument();
         expect(within(checklist).getByText('Compras sin coste registrado')).toBeInTheDocument();
         expect(within(checklist).getByText('TME del ahorro')).toBeInTheDocument();

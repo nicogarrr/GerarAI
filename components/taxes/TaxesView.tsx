@@ -33,6 +33,7 @@ import { showErrorToast } from '@/lib/toast';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { onTheFlyReportNote } from '@/lib/taxes/report-note';
 import { TAX_HOLDING_MONEY_COLUMNS, formatHoldingCell } from '@/lib/taxes/holding-money';
+import { manualReviewCount } from '@/lib/taxes/review-count';
 
 interface TaxesViewProps {
     initialHoldings: DataRecord[];
@@ -123,6 +124,10 @@ const TAX_LABEL_KEYS: Record<string, string> = {
     zero_cost_buys: 'taxes.labels.zeroCostBuys',
     ambiguous_cash: 'taxes.labels.ambiguousCash',
     manual_review: 'taxes.labels.manualReview',
+    duplicate_movements: 'taxes.labels.duplicateMovements',
+    pending_split: 'taxes.labels.pendingSplit',
+    mixed_currency: 'taxes.labels.mixedCurrency',
+    unclassified_rows: 'taxes.labels.unclassifiedRows',
 };
 
 function humanizeKey(key: string, tFn: TFunction): string {
@@ -183,7 +188,7 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n): DataRecord {
         'net_taxable_base',
         'unattributed_dividends_base',
     ]);
-    const listKeys = new Set(['wash_sale_window_open', 'over_sell', 'cost_unknown', 'cancelled_lot', 'missing_fx', 'unattributed_tickers', 'ambiguous_cash']);
+    const listKeys = new Set(['wash_sale_window_open', 'over_sell', 'cost_unknown', 'cancelled_lot', 'missing_fx', 'unattributed_tickers', 'ambiguous_cash', 'pending_split', 'mixed_currency']);
     // La causa del null importa: con FX presente pero una fila de caja
     // ambigua sin resolver, decir "faltan tipos de cambio" miente. Se
     // declaran ambas causas si coexisten.
@@ -214,6 +219,14 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n): DataRecord {
                 : tFn('taxes.values.noneM');
         } else if (key === 'inconsistent_cash_rows') {
             display[label] = formatInconsistentCashRows(value, i18n);
+        } else if (key === 'duplicate_movements' || key === 'unclassified_rows') {
+            // Copias exactas / filas sin clasificar: se listan legibles para
+            // su revisión; la copia duplicada no entró en el cálculo.
+            const rows = Array.isArray(value) ? (value as DataRecord[]) : [];
+            display[label] = rows.length > 0
+                ? rows.map((row) => [row.ticker, row.date, row.action]
+                    .filter((part) => typeof part === 'string' && part).join(' · ')).join(' | ')
+                : tFn('taxes.values.noneM');
         } else if (key === 'zero_cost_buys') {
             // Compras a precio 0 (regalo / spin-off): aceptadas, pero a revisar.
             const rows = Array.isArray(value) ? (value as DataRecord[]) : [];
@@ -470,15 +483,25 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
         ti('taxes.labels.totalWithholdingBase'),
         ti('taxes.labels.netTaxableBase'),
     ]);
-    // El aviso fiscal no es una métrica: fuera de la rejilla de detalle y
-    // tras la (i) del título del informe, con el texto íntegro.
-    const fiscalDisclaimer = displayReport?.[ti('taxes.labels.fiscalDisclaimer')];
+    // El aviso legal vive tras la ÚNICA (i) de la cabecera de página
+    // (FiscalNotice); aquí no se repite otra (i) ni entra en el detalle.
+    // La fecha de generación va en la cabecera del informe, no duplicada
+    // en la rejilla de detalle.
     const detailEntries = displayReport
         ? Object.entries(displayReport).filter(
             ([key]) => key.toLowerCase() !== 'trace' && !heroLabelKeys.has(key)
-                && key !== ti('taxes.labels.fiscalDisclaimer'),
+                && key !== ti('taxes.labels.fiscalDisclaimer')
+                && key !== ti('taxes.labels.generatedAt'),
         )
         : [];
+    const generatedLabel = displayReport?.[ti('taxes.labels.generatedAt')];
+    const reportState = staleNotice
+        ? ti('taxes.report.stateStale')
+        : report?.persisted === false
+            ? ti('taxes.report.stateOnTheFly')
+            : report?.persisted === true
+                ? ti('taxes.report.stateSaved')
+                : null;
     const baseCurrency = typeof summaryRaw.base_currency === 'string' && summaryRaw.base_currency
         ? summaryRaw.base_currency.toUpperCase()
         : 'EUR';
@@ -487,8 +510,10 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
     const dtRaw = (filingRaw?.double_taxation && typeof filingRaw.double_taxation === 'object'
         ? filingRaw.double_taxation
         : {}) as DataRecord;
-    const filingManualReview = Array.isArray(dtRaw.manual_review) ? dtRaw.manual_review : [];
-    const hasManualReview = summaryRaw.manual_review === true || filingManualReview.length > 0;
+    const reviewCount = manualReviewCount(summaryRaw, filingRaw);
+    const hasManualReview = summaryRaw.manual_review === true || reviewCount > 0;
+    const duplicateMovements = Array.isArray(summaryRaw.duplicate_movements)
+        ? summaryRaw.duplicate_movements : [];
     const inconsistentCash = Array.isArray(summaryRaw.inconsistent_cash_rows) ? summaryRaw.inconsistent_cash_rows : [];
     const zeroCostBuys = Array.isArray(summaryRaw.zero_cost_buys) ? summaryRaw.zero_cost_buys : [];
     const overSellList = Array.isArray(summaryRaw.over_sell) ? summaryRaw.over_sell.map(String) : [];
@@ -583,22 +608,25 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                             <div className="flex items-center gap-3">
                                 <FileText className="h-5 w-5 text-teal-400" />
                                 <div>
-                                    <CardTitle as="h2" className="flex items-center gap-1 text-lg font-semibold text-gray-100">
+                                    <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
                                         {ti('taxes.report.title', { year })}
-                                        {typeof fiscalDisclaimer === 'string' && fiscalDisclaimer ? (
-                                            <InfoTip label={ti('taxes.labels.fiscalDisclaimer')}>
-                                                <p className="font-semibold text-gray-100">{ti('taxes.labels.fiscalDisclaimer')}</p>
-                                                <p>{fiscalDisclaimer}</p>
-                                            </InfoTip>
-                                        ) : null}
                                     </CardTitle>
                                     <CardDescription className="mt-0.5 text-sm text-gray-500">
                                         {ti('taxes.report.description')}
-                                        {/* Fecha del informe a la vista, no enterrada en el
-                                            detalle: un informe del 18/10 no debe leerse
-                                            como si fuera de hoy. */}
-                                        {displayReport?.[ti('taxes.labels.generatedAt')] ? (
-                                            <> · {ti('taxes.labels.generatedAt')}: {formatRecordValue(displayReport[ti('taxes.labels.generatedAt')], ti)}</>
+                                        {/* Fecha y estado del informe declarados en la
+                                            cabecera: un informe generado en octubre no
+                                            debe leerse como si fuera de hoy; si está
+                                            desactualizado, el aviso de arriba y el botón
+                                            «Regenerar» de esta cabecera lo resuelven. */}
+                                        {generatedLabel ? (
+                                            <span data-testid="report-generated-state" className="text-gray-400">
+                                                {' · '}{ti('taxes.labels.generatedAt')}: {formatRecordValue(generatedLabel, ti)}
+                                                {reportState ? <> · {reportState}</> : null}
+                                            </span>
+                                        ) : reportState ? (
+                                            <span data-testid="report-generated-state" className="text-gray-400">
+                                                {' · '}{reportState}
+                                            </span>
                                         ) : null}
                                     </CardDescription>
                                 </div>
@@ -666,19 +694,34 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                     label: ti('taxes.cockpit.kpiNetBase'),
                                                     value: displayReport[ti('taxes.labels.netTaxableBase')] ?? ti('common.na'),
                                                 },
-                                            ].map((kpi) => (
+                                            ].map((kpi) => {
+                                                // N/D con motivo: la tarjeta muestra solo
+                                                // «N/D» y el motivo va tras la (i), no
+                                                // como bloque de texto en la tarjeta.
+                                                const rawValue = formatRecordValue(kpi.value, ti);
+                                                const naPrefix = `${ti('common.na')} (`;
+                                                const naReason = rawValue.startsWith(naPrefix) && rawValue.endsWith(')')
+                                                    ? rawValue.slice(naPrefix.length, -1)
+                                                    : null;
+                                                return (
                                                 <div
                                                     key={kpi.label}
                                                     className="rounded-xl border border-gray-700/60 bg-surface-2/60 p-3.5"
                                                 >
-                                                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                                                    <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
                                                         {kpi.label}
+                                                        {naReason ? (
+                                                            <InfoTip label={kpi.label}>
+                                                                <p>{naReason}</p>
+                                                            </InfoTip>
+                                                        ) : null}
                                                     </p>
                                                     <p className="mt-1.5 text-lg font-semibold tabular-nums text-gray-100">
-                                                        {formatRecordValue(kpi.value, ti)}
+                                                        {naReason ? ti('common.na') : rawValue}
                                                     </p>
                                                 </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </section>
 
@@ -707,12 +750,12 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                     key: 'manual-review',
                                                     label: ti('taxes.cockpit.checkManualReview'),
                                                     state: hasManualReview ? 'review' as const : 'ok' as const,
-                                                    // Solo se cuenta lo enumerado (filing): el flag
-                                                    // booleano del summary no es «1 punto» y los
-                                                    // demás avisos ya tienen su propia fila.
-                                                    detail: filingManualReview.length > 0
+                                                    // Mismo conteo que la cola del asistente
+                                                    // (manualReviewCount): tarjeta, paso y
+                                                    // detalle dicen el mismo número.
+                                                    detail: reviewCount > 0
                                                         ? ti('taxes.cockpit.checkManualReviewIssues', {
-                                                            count: filingManualReview.length,
+                                                            count: reviewCount,
                                                         })
                                                         : hasManualReview
                                                             ? ti('taxes.cockpit.checkManualReviewNoCount')
@@ -729,6 +772,14 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                     label: ti('taxes.cockpit.checkZeroCostBuys'),
                                                     state: zeroCostBuys.length > 0 ? 'review' as const : 'ok' as const,
                                                     detail: zeroCostBuys.length > 0 ? ti('taxes.cockpit.countItems', { count: zeroCostBuys.length }) : null,
+                                                },
+                                                {
+                                                    key: 'duplicate-movements',
+                                                    label: ti('taxes.cockpit.checkDuplicates'),
+                                                    state: duplicateMovements.length > 0 ? 'review' as const : 'ok' as const,
+                                                    detail: duplicateMovements.length > 0
+                                                        ? ti('taxes.cockpit.checkDuplicatesDetail', { count: duplicateMovements.length })
+                                                        : null,
                                                 },
                                                 {
                                                     key: 'over-sell',

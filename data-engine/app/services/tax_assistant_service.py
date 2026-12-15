@@ -59,8 +59,11 @@ _SUMMARY_FLAGS = (
     ("cancelled_lot", "ventas", "La venta puede depender de una compra anulada: no se puede fiar hasta revisar el lote."),
     ("missing_fx", "tipos_de_cambio", "Falta un tipo de cambio para convertir a EUR: el total afectado no se publica."),
     ("ambiguous_cash", "caja", "Fila de caja ambigua (cantidad fuera de 0 o 1) sin resolver: el bloque no entra en los totales."),
+    ("pending_split", "ventas", "Hay un split registrado sin aplicar: el coste FIFO puede estar en términos anteriores al split."),
+    ("mixed_currency", "ventas", "Los lotes consumidos están en otra divisa que la venta: coste y resultado quedan en N/D."),
 )
-_SOURCE_ORDER = ("ventas", "tipos_de_cambio", "caja", "compras", "doble_imposicion", "intereses")
+_SOURCE_ORDER = ("ventas", "tipos_de_cambio", "caja", "compras", "duplicados",
+                 "sin_clasificar", "doble_imposicion", "intereses")
 
 
 def _filing_lists(filing: dict) -> tuple[list, list] | None:
@@ -104,6 +107,23 @@ def build_review_queue(report: dict, filing_available: bool) -> list[dict]:
                     "ticker": row.get("ticker"), "date": row.get("date"),
                     "reason": str(row.get("label") or "Compra registrada a coste cero: confirma que es correcta."),
                 })
+    # Copias exactas y filas sin clasificar: el informe las lista en el
+    # resumen y fuerzan revisión manual, así que también son casos de la
+    # cola (antes el conteo del asistente no cuadraba con el detalle).
+    for key, source, kind in (
+        ("duplicate_movements", "duplicados", "duplicate_movements"),
+        ("unclassified_rows", "sin_clasificar", "unclassified_rows"),
+    ):
+        rows = summary.get(key)
+        if isinstance(rows, list):
+            for row in rows:
+                if isinstance(row, dict):
+                    entry = {"source": source, "kind": kind,
+                             "reason": str(row.get("reason") or "")}
+                    for k in ("ticker", "date", "currency"):
+                        if row.get(k) is not None:
+                            entry[k] = row[k]
+                    queue.append(entry)
     filing = report.get("filing") or {}
     if filing_available:
         lists = _filing_lists(filing)

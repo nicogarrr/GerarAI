@@ -41,6 +41,14 @@ describe('TaxesView aviso de informe desactualizado', () => {
         expect(notice).toHaveTextContent(/no lo tomes como actualizado/);
     });
 
+    it('cabecera declara fecha de generación y estado desactualizado', () => {
+        view(staleReport('criterio_no_registrado', null));
+        const state = screen.getByTestId('report-generated-state');
+        expect(state).toHaveTextContent(/Generado:/);
+        expect(state).toHaveTextContent(/desactualizado/);
+        expect(screen.getByRole('button', { name: 'Regenerar' })).toBeInTheDocument();
+    });
+
     it('informe con criterio anterior: texto distinto', () => {
         view(staleReport('criterio_anterior', 'dos_tramos_v0'));
         expect(screen.getByRole('status')).toHaveTextContent(/criterio de cálculo anterior al vigente/);

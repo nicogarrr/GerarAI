@@ -39,9 +39,12 @@ function openTab(name: string) {
 describe('TaxesView informe', () => {
     beforeEach(() => vi.clearAllMocks());
 
-    it('importes null son N/D con la causa, no 0', () => {
+    it('importes null son N/D con la causa tras la (i), no 0 ni bloque de texto', () => {
         view();
-        expect(screen.getByText(/N\/D \(ventas sin compras que las cubran: ABC y faltan tipos de cambio\)/)).toBeInTheDocument();
+        // La tarjeta muestra solo «N/D»; el motivo va tras la viñeta (i).
+        expect(screen.getAllByText('N/D').length).toBeGreaterThan(0);
+        expect(screen.queryByText(/N\/D \(ventas sin compras/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Más información: Plusvalías/ })).toBeInTheDocument();
     });
 
     it('formatea dividendos en EUR y el metodo FIFO, y humaniza tickers sin atribuir', () => {
