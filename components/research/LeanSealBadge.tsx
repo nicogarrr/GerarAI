@@ -7,16 +7,14 @@ import {
     extractLeanSeal,
     extractRivalAssumptions,
     shortHash,
+    sealMatchesThesis,
     type LeanSeal,
     type RivalAssumptionSet,
 } from '@/lib/research/lean-seal';
 
 /**
- * Sello Lean 4 junto a la tesis (Fase 1): «Aritmética y lógica verificadas,
- * supuestos a la vista». Nunca «tesis verdadera/verificada» a secas: Lean
- * prueba que escenarios, probabilidades e invalidación son coherentes entre
- * sí, no que los supuestos sobre el mundo se vayan a cumplir. Sin sello en el
- * payload no se pinta nada (comportamiento idéntico al de antes).
+ * El servidor guarda etiquetas históricas. El alcance se explica aquí
+ * según la versión del fichero, nunca se presenta la tesis como verdadera.
  */
 export function LeanSealBadge({
     thesis,
@@ -31,9 +29,9 @@ export function LeanSealBadge({
     t?: TranslateFn;
 }) {
     const seal = sealProp ?? extractLeanSeal(thesis);
-    if (!seal) return null;
+    if (!seal || !sealMatchesThesis(seal, thesis)) return null;
     const t = tProp ?? createTranslator(locale);
-    const label = (locale === 'en' ? seal.labelEn : seal.labelEs) ?? t('research.leanSeal.title');
+    const label = t('research.leanSeal.title');
     const date = seal.verifiedAt ? formatGeneratedDate(seal.verifiedAt, undefined, locale) : null;
     return (
         <div
@@ -71,7 +69,9 @@ export function LeanSealBadge({
                     {t('research.leanSeal.proofLink')}
                 </a>
             ) : null}
-            <span className="w-full text-xs leading-5 text-teal-200/70">{t('research.leanSeal.note')}</span>
+            <span className="w-full text-xs leading-5 text-teal-200/70">
+                {seal.proofSchema === 2 ? t('research.leanSeal.note') : t('research.leanSeal.legacyNote')}
+            </span>
         </div>
     );
 }
@@ -105,7 +105,7 @@ export function ExpertRivalAssumptions({
             <p className="mt-1 text-xs leading-5 text-gray-400">{t('research.rivalAssumptions.note')}</p>
             <ul className="mt-2 space-y-2">
                 {rivals.map((rival, index) => {
-                    const label = (locale === 'en' ? rival.labelEn : rival.labelEs) ?? t('research.leanSeal.title');
+                    const label = t('research.leanSeal.title');
                     return (
                         <li
                             key={`${rival.expert}-${index}`}
