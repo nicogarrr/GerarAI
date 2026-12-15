@@ -1,4 +1,5 @@
 import logging
+import threading
 from collections.abc import Generator
 
 from fastapi import Depends, HTTPException, Request, status
@@ -144,6 +145,49 @@ engine = create_engine(
     **_engine_isolation_kwargs(settings.database_url),
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+_HEALTH_ENGINE = None
+_HEALTH_ENGINE_LOCK = threading.Lock()
+
+
+def health_engine():
+    """Engine dedicado y minimo para las sondas de salud (SELECT 1).
+
+    La sonda de BD de readiness es hard-required (503 si falla), pero si
+    saca conexion del pool de peticiones, un pool saturado por trafico la
+    deja esperando el pool_timeout (5 s) muy por encima de su deadline de
+    1 s: database=TimeoutError y contenedor unhealthy con Postgres sano
+    (2026-12-15: readiness en 503 y backend-status down mientras Postgres
+    iba al 2,5 % de CPU). La presion del pool de peticiones ya se reporta
+    aparte como degraded sin 503 (_probe_pool); la sonda de BD debe medir
+    la BD, no la cola del pool. Pool propio 1+1 con checkout fail-fast
+    (0,5 s) y statement_timeout de servidor de 1 s. Perezoso: solo el
+    proceso HTTP que sondea lo crea; los workers no pagan conexiones.
+    En sqlite (tests/dev) se reutiliza el engine principal.
+    """
+    global _HEALTH_ENGINE
+    if _HEALTH_ENGINE is not None:
+        return _HEALTH_ENGINE
+    with _HEALTH_ENGINE_LOCK:
+        if _HEALTH_ENGINE is None:
+            scheme = settings.database_url.split(":", 1)[0].split("+", 1)[0]
+            if scheme not in {"postgres", "postgresql"}:
+                _HEALTH_ENGINE = engine
+            else:
+                connect_args = _engine_connect_args(
+                    settings.database_url, 0, 1000
+                )
+                connect_args["connect_timeout"] = 1
+                _HEALTH_ENGINE = create_engine(
+                    settings.database_url,
+                    connect_args=connect_args,
+                    pool_pre_ping=True,
+                    pool_size=1,
+                    max_overflow=1,
+                    pool_timeout=0.5,
+                    pool_recycle=settings.db_pool_recycle,
+                )
+    return _HEALTH_ENGINE
 
 
 @event.listens_for(Session, "do_orm_execute")
