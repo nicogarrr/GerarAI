@@ -213,6 +213,7 @@
     "h1": "Methodology",
     "intro": "Sources, valuation engines, limits and costs of GerarAI: where every figure comes from, how every number is calculated and what you should not expect from the platform.",
     "tocAria": "Methodology contents",
+    "tocMobile": "Go to a section",
     "actions": {
       "library": "Library",
       "search": "Search evidence",
@@ -233,8 +234,8 @@
       },
       "yahoo": {
         "title": "Yahoo Finance · chart API",
-        "text": "Real indices and futures: S&P 500 (^GSPC), Nasdaq (^IXIC), Bitcoin (BTC-USD), gold (GC=F) and silver (SI=F). No API key and 60 s cache. Never an ETF labelled as an index.",
-        "cta": "See indices on the home page"
+        "text": "Indices: S&P 500 (^GSPC) and Nasdaq Composite (^IXIC). Commodity futures: gold (GC=F) and silver (SI=F). Cryptocurrency quotes, such as Bitcoin against the US dollar (BTC-USD), are neither indices nor futures. No API key and a 60 s cache. ETFs are not labelled as indices.",
+        "cta": "See indices in Markets"
       },
       "sec": {
         "title": "SEC EDGAR",
