@@ -223,6 +223,11 @@ export function parseStrategyAudits(payload: unknown): StrategyAudit[] {
     return list.map(parseStrategyAudit).filter((x): x is StrategyAudit => x !== null);
 }
 
+/** Capability from the same API that enforces the audit write gate. */
+export function parseStrategyRunAvailability(payload: unknown): boolean | null {
+    return boolOrNull(rec(payload)?.puede_ejecutar);
+}
+
 /** Estado del panel de datos cuando aún no hay veredictos: distingue
  * «faltan series» de «datos listos, auditoría sin correr». Null si el
  * payload no lo trae o no es fiable (la página cae al vacío genérico). */

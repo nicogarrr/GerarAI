@@ -30,8 +30,12 @@ from app.services.strategy_lab_universe import point_in_time_universe
 router = APIRouter()
 
 
+def _lab_enabled() -> bool:
+    return os.getenv("CAVAAI_ENABLE_STRATEGY_LAB") == "1"
+
+
 def _require_lab_enabled() -> None:
-    if os.getenv("CAVAAI_ENABLE_STRATEGY_LAB") != "1":
+    if not _lab_enabled():
         raise HTTPException(status_code=404, detail="Not Found")
 
 
@@ -63,12 +67,13 @@ def _verdict_rows(db: Session, limit: int) -> list[dict]:
 async def verdicts(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)) -> dict:
     """Veredictos guardados, el mas reciente primero. Solo lectura; nada se recalcula."""
     rows = await run_in_threadpool(_verdict_rows, db, limit)
+    payload = {"count": len(rows), "verdicts": rows, "puede_ejecutar": _lab_enabled()}
     if rows:
-        return {"count": len(rows), "verdicts": rows}
+        return payload
     # Sin veredictos, la página necesita distinguir «faltan datos» de
     # «datos listos, auditoría sin correr»: el resumen del panel lo dice
     # con series y sesiones reales, sin ejecutar nada.
-    return {"count": 0, "verdicts": [], "panel": await run_in_threadpool(panel_resumen, db)}
+    return {**payload, "panel": await run_in_threadpool(panel_resumen, db)}
 
 
 @router.get("/comparison")

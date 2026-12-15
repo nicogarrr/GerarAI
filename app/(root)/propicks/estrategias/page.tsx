@@ -4,7 +4,7 @@ import { getStrategyVerdicts } from '@/lib/actions/strategy-lab.actions';
 import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
 import { StrategyAuditRunButton } from '@/components/strategyLab/StrategyAuditRunButton';
 import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
-import { parseStrategyAudits, parseStrategyPanel, type StrategyAudit } from '@/lib/research/strategy-audit';
+import { parseStrategyAudits, parseStrategyPanel, parseStrategyRunAvailability, type StrategyAudit } from '@/lib/research/strategy-audit';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
 import { DegradedState } from '@/components/ui/degraded-state';
@@ -29,10 +29,12 @@ export default async function EstrategiasPage() {
     let audits: ReturnType<typeof parseStrategyAudits> = [];
     let panel: ReturnType<typeof parseStrategyPanel> = null;
     let failed = false;
+    let runAvailability: boolean | null = null;
     try {
         const payload = await getStrategyVerdicts(20);
         audits = parseStrategyAudits(payload);
         panel = parseStrategyPanel(payload);
+        runAvailability = parseStrategyRunAvailability(payload);
     } catch {
         failed = true;
     }
@@ -79,6 +81,8 @@ export default async function EstrategiasPage() {
             ? t('propicks.audit.emptyAgeToday')
             : t('propicks.audit.emptyAgeDays', { days: f.formatNumber(days) });
     })();
+    const runAvailabilityMessage = runAvailability === false ? t('propicks.audit.runDisabled')
+        : runAvailability === null ? t('propicks.audit.runUnknown') : null;
     const emptyNext = coverage && panel?.to
         ? t('propicks.audit.emptyReadyNext', {
             date: f.formatMarketDate(panel.to),
@@ -109,12 +113,13 @@ export default async function EstrategiasPage() {
             </div>
             {coverage ? <p className="mt-1 text-balance text-sm tabular-nums text-zinc-400">{coverage}</p> : null}
             <p className="mt-1 text-balance text-sm text-zinc-400">{emptyNext}</p>
+            {coverage ? <p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p> : null}
             {/* Una sola siguiente accion, en chip a todo el ancho en
                 movil: Plan y DCA ya estan en los accesos del hub,
                 arriba; repetirlos aqui dejaba tres enlaces flotantes
                 junto al texto. */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-                <StrategyAuditRunButton />
+                {coverage && runAvailability === true ? <StrategyAuditRunButton /> : null}
                 <Link className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-700 px-4 text-sm font-medium text-zinc-300 hover:border-zinc-500 hover:text-zinc-100" href="/propicks?tab=backtest" prefetch={false}>
                     {t('propicks.audit.emptyBacktest')}
                 </Link>
@@ -156,7 +161,10 @@ export default async function EstrategiasPage() {
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
                     {/* Re-auditar con datos nuevos sin salir de la pagina:
                         con el mismo panel el motor devuelve lo ya calculado. */}
-                    <div className="mt-3"><StrategyAuditRunButton /></div>
+                    <div className="mt-3">
+                        {runAvailability === true ? <StrategyAuditRunButton />
+                            : <p className="text-sm text-zinc-400">{runAvailabilityMessage}</p>}
+                    </div>
                     <div
                         className="@container scroll-affordance-x -mx-3 mt-3 snap-x snap-mandatory scroll-pl-(--key-width) overflow-x-auto [--key-width:min(clamp(6rem,33vw,13rem),41vw)] sm:mx-0"
                         role="region"
