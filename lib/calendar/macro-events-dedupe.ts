@@ -43,6 +43,12 @@ export function dedupeMacroEvents<T extends MacroEventLike>(events: T[]): T[] {
     for (const event of events) {
         const title = normalizeTitle(event.title ?? '');
         const time = normalizeTime(event.time_et);
+        // Sin título no hay identidad visible que compartir: dos eventos
+        // sin título el mismo día no son el mismo evento.
+        if (!title) {
+            kept.push(event);
+            continue;
+        }
         const index = kept.findIndex((other) =>
             other.date === event.date
             && normalizeTitle(other.title ?? '') === title
@@ -56,8 +62,18 @@ export function dedupeMacroEvents<T extends MacroEventLike>(events: T[]): T[] {
             // la lista no salta por qué fuente llegó antes.
             kept[index] = {
                 ...event,
+                time_et: event.time_et ?? kept[index].time_et,
                 detail: event.detail ?? kept[index].detail,
                 source_url: event.source_url || kept[index].source_url,
+            };
+        } else {
+            // Aunque no gane, rellena los huecos de la copia que se queda:
+            // detalle, enlace u hora que solo trae el duplicado no se pierden.
+            kept[index] = {
+                ...kept[index],
+                time_et: kept[index].time_et ?? event.time_et,
+                detail: kept[index].detail ?? event.detail,
+                source_url: kept[index].source_url || event.source_url,
             };
         }
     }
@@ -83,8 +99,10 @@ export function dedupeEightKEntries<T extends EightKEntryLike>(entries: T[]): T[
         // Solo id y URL del documento: dos 8-K distintos del mismo ticker
         // el mismo día con los mismos items son dos filings, no un duplicado.
         const identities = [
-            `id:${entry.document_id}`,
-            entry.source_url ? `url:${entry.source_url}` : '',
+            // Un id ausente o 0 no identifica: compartirlo colapsaría
+            // filings distintos en una sola fila.
+            entry.document_id > 0 ? `id:${entry.document_id}` : '',
+            entry.source_url?.trim() ? `url:${entry.source_url.trim()}` : '',
         ].filter(Boolean);
         if (identities.some((identity) => seen.has(identity))) return false;
         identities.forEach((identity) => seen.add(identity));
