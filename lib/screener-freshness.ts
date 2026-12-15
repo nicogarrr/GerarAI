@@ -26,7 +26,11 @@ export type ScreenerFreshnessRow = {
   sourceLabel?: string | null;
 };
 
+type PriceEvidence = { date: string | null; timestamp: number | null; effectiveDate: string | null };
+
 export type ScreenerFreshness = {
+  /** Evidence in input row order, assessed at the same instant as the summary. */
+  observations: PriceEvidence[];
   total: number;
   /** Filas con fecha de precio válida (no futura). */
   dated: number;
@@ -52,30 +56,30 @@ export type ScreenerFreshness = {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** One validity rule for the Screener header and each row. A daily candle's
+ * opening timestamp can be shown as such but never supplies its session date. */
+function screenerPriceEvidence(row: ScreenerFreshnessRow, nowMs: number): PriceEvidence {
+  const todayEt = sessionDateEt(nowMs / 1000);
+  const rawDate = row.priceDate;
+  const calendar = rawDate && DATE_RE.test(rawDate) ? new Date(`${rawDate}T12:00:00Z`) : null;
+  const weekday = calendar?.getUTCDay() ?? 0;
+  const date = rawDate && rawDate <= todayEt && weekday >= 1 && weekday <= 5
+    && calendar?.toJSON()?.slice(0, 10) === rawDate ? rawDate : null;
+  const stamp = row.priceAsOf;
+  const timestamp = typeof stamp === 'number' && Number.isFinite(stamp) && stamp > 0
+    && stamp * 1000 <= nowMs && Number.isFinite(new Date(stamp * 1000).getTime()) ? stamp : null;
+  let effectiveDate = date;
+  if (!effectiveDate && row.priceTimestampKind === 'quote' && timestamp !== null) {
+    const quoteDay = sessionDateEt(timestamp);
+    const quoteWeekday = new Date(`${quoteDay}T12:00:00Z`).getUTCDay();
+    if (quoteWeekday >= 1 && quoteWeekday <= 5) effectiveDate = quoteDay;
+  }
+  return { date, timestamp, effectiveDate };
+}
+
 /** Fecha de sesión efectiva de una fila, o null si no consta / es futura. */
 export function effectivePriceDate(row: ScreenerFreshnessRow, nowMs: number = Date.now()): string | null {
-  const todayEt = sessionDateEt(nowMs / 1000);
-  if (row.priceDate && DATE_RE.test(row.priceDate)) {
-    // El universo es de EE. UU.: una «sesión» en sábado/domingo o futura es
-    // un dato roto, no una sesión fresca.
-    const weekday = new Date(`${row.priceDate}T12:00:00Z`).getUTCDay();
-    return row.priceDate <= todayEt && weekday >= 1 && weekday <= 5 ? row.priceDate : null;
-  }
-  // Cotización puntual (Finnhub): su sesión es la fecha ET del timestamp.
-  // Una vela diaria (daily_candle_open) sin priceDate no se fecha por su
-  // apertura: sería inventar el día de mercado.
-  if (
-    row.priceTimestampKind === 'quote'
-    && typeof row.priceAsOf === 'number'
-    && Number.isFinite(row.priceAsOf)
-    && row.priceAsOf > 0
-    && row.priceAsOf * 1000 <= nowMs + 15 * 60 * 1000
-  ) {
-    const date = sessionDateEt(row.priceAsOf);
-    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
-    return date <= todayEt && weekday >= 1 && weekday <= 5 ? date : null;
-  }
-  return null;
+  return screenerPriceEvidence(row, nowMs).effectiveDate;
 }
 
 function mode(values: Array<string | null | undefined>): { value: string | null; count: number } {
@@ -89,12 +93,14 @@ export function summarizeScreenerFreshness(
   rows: readonly ScreenerFreshnessRow[],
   nowMs: number = Date.now(),
 ): ScreenerFreshness {
-  const dates = rows.map((row) => effectivePriceDate(row, nowMs));
+  const observations = rows.map((row) => screenerPriceEvidence(row, nowMs));
+  const dates = observations.map((evidence) => evidence.effectiveDate);
   const datedDates = dates.filter((date): date is string => date !== null).sort();
   const fresh = datedDates.filter((date) => isLatestSessionClose(date, nowMs)).length;
   const modalDate = mode(dates);
   const modalSource = mode(rows.map((row) => row.sourceLabel));
   return {
+    observations,
     total: rows.length,
     dated: datedDates.length,
     undated: rows.length - datedDates.length,

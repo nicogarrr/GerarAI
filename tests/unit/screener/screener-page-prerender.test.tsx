@@ -176,6 +176,26 @@ describe('/screener: prerender y cobertura de ramas', () => {
     expect(html).toContain('1200');
   });
 
+  it.each([
+    ['es', 'Fecha N/D', '2 precios sin fecha de sesión válida.'],
+    ['en', 'Date N/A', '2 prices without a valid session date.'],
+  ])('la fila y el resumen descartan fechas imposibles o futuras (%s)', async (locale, missing, summary) => {
+    mocks.locale = locale;
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
+      rowOf('INVALID', { priceDate: '2026-11-31', priceSource: 'yfinance' }),
+      rowOf('FUTURE', { priceAsOf: Date.now() / 1000 + 60, priceTimestampKind: 'quote', priceSource: 'finnhub' }),
+      rowOf('VALID', { priceDate: '2026-11-27', priceSource: 'finnhub' }),
+    ]));
+    const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
+    expect(doc.body.textContent).toContain(summary);
+    for (const ticker of ['INVALID', 'FUTURE']) {
+      const cell = doc.querySelector(`a[href="/research/${ticker}"]`)?.closest('tr')?.querySelector('[data-col="price"]');
+      expect(cell?.textContent).toContain(missing);
+      expect(cell?.textContent).not.toContain('2026');
+    }
+    expect(doc.querySelector('a[href="/research/VALID"]')?.closest('tr')?.querySelector('[data-col="price"]')?.textContent).not.toContain(missing);
+  });
+
   it('variación: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono estándar', async () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
       rowOf('PLANO', { changePercent: 0.004 }),
