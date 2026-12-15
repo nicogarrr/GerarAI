@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useT } from '@/lib/i18n/client';
-import { updateUsername } from '@/lib/actions/username.actions';
+import { checkUsernameAvailability, updateUsername, type UsernameAvailability } from '@/lib/actions/username.actions';
 import { USERNAME_MAX, validateUsername } from '@/lib/auth/username-policy';
 
 /**
@@ -17,12 +17,31 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
   const [current, setCurrent] = useState(initial);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [availabilityResult, setAvailabilityResult] = useState<{ for: string; state: UsernameAvailability } | null>(null);
 
   // «Guardar» deshabilitado, explicado: vacío o
   // igual al actual. Sin este texto el botón parecía roto.
   const trimmed = value.trim();
   const isUnchanged = trimmed.length > 0 && trimmed.toLowerCase() === (current ?? '').toLowerCase();
-  const saveDisabled = pending || trimmed.length === 0 || isUnchanged;
+
+  // Disponibilidad en vivo (solo lectura, no asigna): saber si está libre
+  // antes de guardar, no por el error al guardar.
+  const availabilityCheckable = Boolean(trimmed) && !isUnchanged && validateUsername(trimmed).ok
+    && typeof checkUsernameAvailability === 'function';
+  const availability: UsernameAvailability | 'checking' | null = !availabilityCheckable
+    ? null
+    : availabilityResult?.for === trimmed ? availabilityResult.state : 'checking';
+  useEffect(() => {
+    if (!availabilityCheckable) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      checkUsernameAvailability(trimmed)
+        .then((result) => { if (active) setAvailabilityResult({ for: trimmed, state: result }); })
+        .catch(() => { if (active) setAvailabilityResult({ for: trimmed, state: 'unavailable' }); });
+    }, 400);
+    return () => { active = false; clearTimeout(timer); };
+  }, [trimmed, availabilityCheckable]);
+  const saveDisabled = pending || trimmed.length === 0 || isUnchanged || availability === 'taken';
   const saveHint = pending
     ? null
     : trimmed.length === 0
@@ -92,6 +111,11 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
         </button>
       </div>
       {saveHint ? <p id="username-save-hint" className="mt-2 text-xs text-gray-400">{saveHint}</p> : null}
+      {availability === 'checking' || availability === 'free' || availability === 'taken' ? (
+        <p role="status" data-testid="username-availability" className={`mt-2 text-sm ${availability === 'taken' ? 'text-red-300' : 'text-teal-300'}`}>
+          {t(availability === 'checking' ? 'settings.username.checking' : availability === 'free' ? 'settings.username.available' : 'settings.username.taken')}
+        </p>
+      ) : null}
       <p className="mt-1 text-xs leading-5 text-gray-500">{t('auth.signUp.usernameHint')}</p>
       {message ? (
         <p role={message.kind === 'error' ? 'alert' : 'status'} className={`mt-2 text-sm ${message.kind === 'error' ? 'text-red-300' : 'text-teal-300'}`} data-testid="username-message">

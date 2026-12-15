@@ -136,6 +136,21 @@ describe('sonda de estado publico', () => {
         expect((body.components as Record<string, string>).providers).toBe('unknown');
     });
 
+    it('readiness 503 por cuota IA degrada, no alterna a caido', async () => {
+        mockBackend(health(), { ...readiness({ llm: 'degraded:quota' }), status: 'not_ready' }, 503);
+        const { status, body } = await getBackendStatusProbe();
+        expect(status).toBe(200);
+        expect(body.status).toBe('degraded');
+        expect((body.components as Record<string, string>).llm).toBe('degraded');
+    });
+
+    it('readiness 503 con BD caida si es caido', async () => {
+        mockBackend(health(), { ...readiness({ database: 'error:down' }), status: 'not_ready' }, 503);
+        const { status, body } = await getBackendStatusProbe();
+        expect(status).toBe(503);
+        expect(body.status).toBe('down');
+    });
+
     it('backend anterior sin frescura no sale operativo por omision', async () => {
         const legacy = health();
         delete (legacy as Record<string, unknown>).freshness;

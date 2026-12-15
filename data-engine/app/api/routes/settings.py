@@ -347,6 +347,21 @@ def get_llm_availability(feature: Literal["chat", "thesis", "analysis", "debate"
             result = availability(feature)
             if result.get("state") in ("paused", "degraded"):
                 result = {**result, "resets_at": resets_at}
+            elif result.get("state") == "unverified":
+                # La cadena de esta función no tocó Go (p. ej. chat con
+                # respaldo libre) y salía «sin comprobar» con la cuota
+                # agotada hasta resets_at: el panel no avisaba de nada.
+                # Se declara degradado por cuota con la fecha real; el
+                # aviso del Cerebro la pinta antes de enviar.
+                import time as _time
+
+                result = {
+                    **result,
+                    "state": "degraded",
+                    "reason": "quota",
+                    "retry_after_seconds": max(0, int(until - _time.time())),
+                    "resets_at": resets_at,
+                }
     return result
 
 

@@ -26,16 +26,16 @@ describe('buscador global: ir a la ficha por símbolo', () => {
         searchStocksWithStatus.mockReset();
     });
 
-    it('sin sugerencias, ofrece abrir la ficha de lo escrito y navega a ella', async () => {
+    it('sin resultados (zzzqqq) lo dice y no ofrece ficha inexistente', async () => {
         searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [] });
-        fireEvent.change(open(), { target: { value: 'ko' } });
-        const item = await screen.findByRole('option', { name: /Abrir la ficha de «KO»/ });
-        fireEvent.click(item);
-        expect(push).toHaveBeenCalledWith('/research/KO');
+        fireEvent.change(open(), { target: { value: 'zzzqqq' } });
+        expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: /Abrir la ficha/ })).toBeNull();
+        expect(push).not.toHaveBeenCalled();
     });
 
-    it('mantiene la acción directa en inglés cuando no hay coincidencias', async () => {
-        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [] });
+    it('mantiene la acción directa en inglés si el proveedor falla', async () => {
+        searchStocksWithStatus.mockRejectedValue(new Error('proveedor caído'));
         render(
             <LocaleProvider locale="en">
                 <SearchCommandDialog open initialStocks={[stock('AAPL', 'Apple Inc')]} getFocusTarget={() => null} />
@@ -66,13 +66,11 @@ describe('buscador global: ir a la ficha por símbolo', () => {
         expect(screen.queryByRole('option', { name: /Abrir la ficha/ })).toBeNull();
     });
 
-    it('con la ficha directa como única salida no dice «Sin resultados» encima', async () => {
+    it('con 0 empresas dice «Sin resultados» aunque quede biblioteca', async () => {
         searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [] });
         fireEvent.change(open(), { target: { value: 'ko' } });
         await waitFor(() => expect(searchStocksWithStatus).toHaveBeenCalledWith('ko'));
-        await screen.findByRole('option', { name: /Abrir la ficha de «KO»/ });
-        await new Promise((r) => setTimeout(r, 50));
-        expect(screen.queryByText('Sin resultados')).toBeNull();
+        expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
     });
 
     it('con sugerencias, las empresas van primero y la ficha directa queda debajo', async () => {

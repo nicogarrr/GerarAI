@@ -198,7 +198,8 @@ function readinessComponents(
   if (!readiness) return null;
   const checks = readiness.data.checks;
   if (typeof checks !== 'object' || checks === null) return null;
-  if (readiness.data.status !== 'ready' && readiness.data.status !== 'degraded') return null;
+  // El backend puede declarar 503 con status propio («not_ready»): los
+  // checks siguen siendo el contrato y se leen igual, sin fingir ok.
   const raw = checks as Record<string, unknown>;
   const components: Partial<ServiceComponents> = {};
   let failing: ServiceComponent | null = null;
@@ -316,9 +317,11 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
     components.scheduler = 'down';
   }
 
-  // Readiness 503 = dependencia dura caída (BD o LLM en el backend):
-  // el servicio no está degradado, está caído para el usuario.
-  if (readiness && readiness.status === 503 && ready) {
+  // Readiness 503 solo es caída si falla una dependencia dura (la BD).
+  // Con la cuota IA agotada el backend también responde 503 y el agregado
+  // alternaba Caído/Degradado según la sonda: alarmista con el servicio
+  // en pie. LLM/embeddings/proveedores degradan, no tumban.
+  if (readiness && readiness.status === 503 && ready && components.database !== 'ok') {
     return {
       status: 503,
       body: {

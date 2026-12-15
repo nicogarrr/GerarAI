@@ -112,6 +112,9 @@
       "HKD": "Hong Kong dollar"
     },
     "saveUnchanged": "Choose a different currency to save.",
+    "available": "That username is free.",
+    "checking": "Checking availability…",
+    "taken": "That username is already taken: choose another.",
     "saved": "Base currency: {currency}. Portfolio revalued.",
     "label": "Base currency",
     "howTitle": "How the currency is applied",

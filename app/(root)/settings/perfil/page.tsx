@@ -53,7 +53,7 @@ export default async function SettingsProfilePage() {
       <Panel title={t('settings.experience.title')} description={t('settings.experience.description')}>
         <ExperienceModeForm initial={experienceMode} />
       </Panel>
-      <Panel title={t('settings.username.title')} description={t('settings.username.description')}>
+      <Panel id="username" className="scroll-mt-24" title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />
       </Panel>
       <Panel title={t('settings.horizon.title')} description={t('settings.horizon.description')}>

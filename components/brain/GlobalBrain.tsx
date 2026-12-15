@@ -114,7 +114,10 @@ function UserBrain({ userId }: GlobalBrainProps) {
             const marker = document.getElementById(BRAIN_LIBRARY_CONTEXT_ID);
             if (marker === current) return;
             current = marker;
-            setKnowledge(readLibraryContext(marker));
+            // El contexto de doctrina solo vale en sus páginas: un marcador
+            // residual no convierte la ficha de una empresa en modo Cartas.
+            const doctrinePage = (pathname ?? '').startsWith('/knowledge') || (pathname ?? '').startsWith('/inversores');
+            setKnowledge(doctrinePage ? readLibraryContext(marker) : null);
         };
         let active = true;
         queueMicrotask(() => { if (active) sync(); });
@@ -127,7 +130,10 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // contexto vigente, p. ej. el de la Biblioteca; con detalle manda él.
     const openWithDetail = useCallback((detail?: OpenBrainDetail | null) => {
         setIsOpen(true);
-        if (detail) setKnowledge(knowledgeHandoff(detail));
+        // Desde una ficha (u otra pantalla que no es Biblioteca/Cartas) una
+        // apertura nunca hereda el modo Cartas: manda la pantalla actual.
+        const doctrinePage = (pathname ?? '').startsWith('/knowledge') || (pathname ?? '').startsWith('/inversores');
+        if (detail) setKnowledge(doctrinePage ? knowledgeHandoff(detail) : null);
         // Contexto por origen: sin detalle, el modo Biblioteca/Cartas solo se
         // conserva si la página actual sigue declarando su marcador. Desde
         // una ficha (u otra pantalla) manda esa pantalla, no la anterior.
@@ -135,7 +141,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
         openSeqRef.current += 1;
         setOpenDetail({ detail: detail ?? null, seq: openSeqRef.current });
         void loadBrainPanel();
-    }, []);
+    }, [pathname]);
 
     useEffect(() => {
         const openFromNavigation = (event: Event) => {
