@@ -79,6 +79,27 @@ describe('LastGoodScreen', () => {
         expect(screen.getByText(/Dato vivo otra vez/)).toBeVisible();
     });
 
+    it('detecta una caída señalada únicamente por el atributo del motor', async () => {
+        const { container } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+
+        container.querySelector('main')!.setAttribute('data-backend-offline', '');
+
+        expect(await screen.findByTestId('last-good-snapshot')).toHaveTextContent(GOOD_TEXT.trim());
+    });
+
+    it('retira la copia cuando el motor recupera sin volver a montar contenido', async () => {
+        const { container, rerender } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+        rerender(tree(<main data-backend-offline><p>{GOOD_TEXT} Dato vivo de nuevo.</p></main>));
+        await screen.findByTestId('last-good-snapshot');
+
+        container.querySelector('div[aria-hidden] main')!.removeAttribute('data-backend-offline');
+
+        await waitFor(() => expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument());
+        expect(screen.getByText(/Dato vivo de nuevo/)).toBeVisible();
+    });
+
     it('ruta excluida se pinta tal cual, sin envoltorio ni captura', () => {
         pathname = '/portfolio';
         const { container } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
