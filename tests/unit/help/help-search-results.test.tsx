@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import HelpTabs from '@/components/help/HelpTabs';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -34,6 +34,41 @@ describe.each(locales)('resultados de Ayuda (%s)', (locale) => {
     fireEvent.click(screen.getByRole('button', { name: es ? 'Limpiar búsqueda' : 'Clear search' }));
     expect(searchStatus).toBeEmptyDOMElement();
     expect(input).toHaveFocus();
+  });
+
+  it('salir hacia Documentación quita el aviso de búsqueda vacía sin mover el foco al campo', () => {
+    render(<LocaleProvider locale={locale}><HelpTabs /></LocaleProvider>);
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'sincoincidencia-zzq' } });
+    const searchStatus = screen.getByRole('status');
+    expect(searchStatus).not.toBeEmptyDOMElement();
+    const docs = screen.getByRole('tab', { name: es ? 'Documentación' : 'Documentation' });
+    docs.focus();
+    fireEvent.mouseDown(docs, { button: 0 });
+    expect(docs).toHaveAttribute('aria-selected', 'true');
+    expect(docs).toHaveFocus();
+    expect(input).toHaveValue('');
+    expect(searchStatus).toBeEmptyDOMElement();
+  });
+
+  it('abrir un resultado de otra pestaña lleva al destino y termina la búsqueda', async () => {
+    render(<LocaleProvider locale={locale}><HelpTabs /></LocaleProvider>);
+    const input = screen.getByRole('searchbox');
+    const docs = es ? 'Documentación' : 'Documentation';
+    fireEvent.change(input, { target: { value: docs } });
+    expect(screen.getByRole('link', { name: docs })).toHaveAttribute('href', '#docs-inicio');
+    const searchStatus = screen.getByRole('status');
+    expect(searchStatus).not.toBeEmptyDOMElement();
+    const originalUrl = window.location.pathname + window.location.search;
+    try {
+      history.replaceState(null, '', '#docs-inicio');
+      fireEvent(window, new HashChangeEvent('hashchange'));
+      await waitFor(() => expect(document.getElementById('docs-inicio')).toHaveFocus());
+      expect(input).toHaveValue('');
+      expect(searchStatus).toBeEmptyDOMElement();
+    } finally {
+      history.replaceState(null, '', originalUrl);
+    }
   });
 
   it('distingue la cobertura de compañías de la disponibilidad por sesión', () => {

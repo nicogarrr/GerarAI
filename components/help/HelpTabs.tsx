@@ -27,7 +27,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
     const target = hash.startsWith('docs-') ? 'api' : hash === 'contacto' ? 'community'
       : hash === 'recorridos' || hash.startsWith('recorrido-') ? 'faq' : null;
     if (!target) return;
-    if (target === 'faq') setQuery('');
+    setQuery('');
     setTab(target);
     setAnchor({ id: hash });
   }
@@ -242,7 +242,14 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
           )}
         </div>
 
-      <Tabs value={tab} onValueChange={setTab} className="w-full min-w-0">
+      <Tabs
+        value={tab}
+        onValueChange={(nextTab) => {
+          setQuery('');
+          setTab(nextTab);
+        }}
+        className="w-full min-w-0"
+      >
         <TabsList
           tabIndex={0}
           aria-label={t('help.tabsAria')}
