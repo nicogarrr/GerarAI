@@ -250,4 +250,19 @@ describe('coherencia precio/catalizadores (15-dic-2026)', () => {
         expect(card).not.toHaveTextContent('Resultados antiguos');
         expect(card).toHaveTextContent('Resultados próximos');
     });
+
+    it('variante responsive: una sola tarjeta en el DOM, listas solo desde xl', () => {
+        render(<ThesisDecisionCard responsive ticker="AAPL" thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+        // Sin gemela: un solo nodo con las cifras (antes xl:hidden +
+        // hidden xl:block duplicaban cifras y enlaces en el DOM).
+        expect(screen.getAllByTestId('thesis-decision-card')).toHaveLength(1);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).toHaveTextContent(/120,00/);
+        const lists = card.querySelectorAll('ul');
+        expect(lists).toHaveLength(2);
+        expect(lists[0].parentElement?.parentElement?.className).toContain('hidden');
+        expect(lists[0].parentElement?.parentElement?.className).toContain('xl:grid');
+        // El aviso va una sola vez.
+        expect(card.textContent?.match(/Investigación, no asesoramiento financiero/g)).toHaveLength(1);
+    });
 });
