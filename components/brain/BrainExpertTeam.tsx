@@ -2,6 +2,7 @@
 
 import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { useT } from '@/lib/i18n/client';
+import { ownKey } from '@/lib/i18n/own-key';
 
 const EXPERT_KEYS = {
     fundamental: 'brain.expertTeam.experts.fundamental',
@@ -38,6 +39,12 @@ export function BrainExpertTeam({
     summary?: ExpertSummary[] | null;
 }) {
     const t = useT();
+    // Nombres, posturas y confianzas llegan del backend: solo claves
+    // propias; un token desconocido (o heredado de Object) se pinta en crudo.
+    const label = (map: Record<string, string>, token: string) => {
+        const key = ownKey(map, token);
+        return key ? t(key as Parameters<typeof t>[0]) : token;
+    };
     if (!experts?.length) return null;
     return (
         <p data-testid="brain-expert-team" className="mt-2 text-xs text-slate-400 not-prose">
@@ -48,10 +55,10 @@ export function BrainExpertTeam({
                 <ul data-testid="brain-expert-team-summary" className="mt-1 space-y-0.5">
                     {summary.map((row) => (
                         <li key={row.expert}>
-                            <span className="text-slate-300">{t(EXPERT_KEYS[row.expert])}</span>
+                            <span className="text-slate-300">{label(EXPERT_KEYS, row.expert)}</span>
                             {': '}
-                            {t(STANCE_KEYS[row.stance])}
-                            {row.confidence ? ` · ${t(CONFIDENCE_KEYS[row.confidence])}` : null}
+                            {label(STANCE_KEYS, row.stance)}
+                            {row.confidence ? ` · ${label(CONFIDENCE_KEYS, row.confidence)}` : null}
                             {` · ${t('brain.expertTeam.sourced', { cited: row.cited, total: row.total })}`}
                         </li>
                     ))}
@@ -59,7 +66,7 @@ export function BrainExpertTeam({
             ) : null}
             {timedOut?.length ? (
                 <span data-testid="brain-expert-team-timeout" className="block text-gray-400">
-                    {t('brain.expertTeam.timedOut', { experts: timedOut.map((name) => t(EXPERT_KEYS[name])).join(' · ') })}
+                    {t('brain.expertTeam.timedOut', { experts: timedOut.map((name) => label(EXPERT_KEYS, name)).join(' · ') })}
                 </span>
             ) : null}
             <span className="block">{t('brain.expertTeam.note')}</span>
