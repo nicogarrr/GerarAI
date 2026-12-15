@@ -61,7 +61,11 @@ function isRankingItem(value: unknown): value is RankingItem {
         value.confidence_cap_reason !== null &&
         value.confidence_cap_reason !== 'stale_fair_value' &&
         value.confidence_cap_reason !== 'not_publishable' &&
-        value.confidence_cap_reason !== 'fair_value_not_plausible'
+        value.confidence_cap_reason !== 'fair_value_not_plausible' &&
+        value.confidence_cap_reason !== 'model_discrepancy' &&
+        value.confidence_cap_reason !== 'wide_scenario_range' &&
+        value.confidence_cap_reason !== 'model_warnings' &&
+        value.confidence_cap_reason !== 'estimated_inputs'
     ) return false;
     if (value.fair_value !== null) {
         if (!isRecord(value.fair_value)) return false;
@@ -73,6 +77,12 @@ function isRankingItem(value: unknown): value is RankingItem {
             typeof value.fair_value.plausible !== 'boolean') return false;
         if (value.fair_value.as_of !== undefined && value.fair_value.as_of !== null &&
             typeof value.fair_value.as_of !== 'string') return false;
+        if (value.fair_value.model_discrepancy !== undefined &&
+            typeof value.fair_value.model_discrepancy !== 'boolean') return false;
+        if (value.fair_value.scenario_range !== undefined && value.fair_value.scenario_range !== null) {
+            const range = value.fair_value.scenario_range;
+            if (!isRecord(range) || !isFiniteNumber(range.low) || !isFiniteNumber(range.high)) return false;
+        }
         if (value.fair_value.thesis_version !== undefined && value.fair_value.thesis_version !== null &&
             (!isFiniteNumber(value.fair_value.thesis_version) || value.fair_value.thesis_version < 0)) return false;
     }
