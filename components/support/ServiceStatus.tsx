@@ -222,115 +222,157 @@ export default function ServiceStatus({
         unknown: t('help.status.unknown'),
     }[status];
 
+    // Presentación honesta y compacta (capturas 2026-12-15): con
+    // proveedores e IA degradados y el resto operativo, la página decía
+    // «Degradado: algún componente…», repetía 13 filas «Operativo» con
+    // jerga (esquema, pool, caché) y especulaba «por ejemplo, cuota
+    // agotada» sin que la sonda distinga la causa. Ahora el titular es
+    // «Funcionando con limitaciones», se nombran los afectados con las
+    // pantallas que tocan, el resto operativo va en una línea y la causa
+    // no se afirma si la comprobación no la distingue.
+    const severity: Record<ComponentStatus, number> = { down: 0, degraded: 1, unknown: 2, ok: 3 };
+    const affected = components
+        ? COMPONENT_ORDER.filter((component) => components[component] !== 'ok')
+            .sort((a, b) => severity[components[a]] - severity[components[b]])
+        : [];
+    const operational = components
+        ? COMPONENT_ORDER.filter((component) => components[component] === 'ok')
+        : [];
+    const listFormat = new Intl.ListFormat(intlLocale, { style: 'long', type: 'conjunction' });
+    const affectedList = components
+        ? listFormat.format(affected.map((component) =>
+            `${componentLabel(t, component)} (${componentStateLabel(t, components[component]).toLowerCase()})`))
+        : '';
+    const operationalList = listFormat.format(
+        operational.map((component) => componentLabel(t, component)),
+    );
+    const causeUnknown = components !== null && (['providers', 'llm'] as const)
+        .some((component) => components[component] === 'degraded' || components[component] === 'down');
+    const percent = (value: number) => new Intl.NumberFormat(intlLocale, {
+        style: 'percent', maximumFractionDigits: 1,
+    }).format(value);
+    // Historial sin ruido: una línea de resumen y desde cuándo está el
+    // estado actual confirmado. La lista de transiciones repetía
+    // degradado/caído/degradado por parpadeos de la sonda; el porcentaje
+    // sigue contando cada comprobación, incluidas las caídas breves.
+    const latestTransition = initialHistory?.transitions[0] ?? null;
+    const currentSince = latestTransition?.status === status ? latestTransition : null;
+    const splitChecks = initialHistory?.splitChecks ?? 0;
+
     return (
         <div>
-            <p role="status" className="flex items-center gap-3 text-base text-gray-200">
+            <p role="status" className="flex items-center gap-3 text-base font-medium text-gray-100">
                 <span aria-hidden="true" className={`inline-block h-3 w-3 shrink-0 rounded-full ${dotClass(status)}`} />
-                {label}
+                {status === 'degraded' && !components ? t('help.status.degradedUnknown') : label}
             </p>
+            {components && affected.length > 0 ? (
+                <p className="mt-2 text-sm leading-6 text-gray-300">
+                    {t('help.status.affectedSummary', { list: affectedList })}
+                    {operational.length > 0 ? (
+                        <> {t('help.status.restOk', {
+                            count: operational.length,
+                            total: COMPONENT_ORDER.length,
+                        })}</>
+                    ) : null}
+                </p>
+            ) : null}
+            {causeUnknown ? (
+                <p className="mt-1 text-sm leading-6 text-gray-400">{t('help.status.causeUnknown')}</p>
+            ) : null}
             {initialHistory?.checkedAt ? (
                 <p className="mt-2 text-sm text-gray-400">
                     {t('help.status.checkedAt', { when: formatWhen(initialHistory.checkedAt) })}
                 </p>
             ) : null}
-            {/* IA sin comprobar no es IA caída, y «el resto sigue
-                disponible» solo se dice si el resto está comprobado ok:
-                con otro componente degradado era falso. */}
-            {components && components.llm === 'unknown' ? (
-                <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.llmUnknownNote')}</p>
-            ) : components && components.llm !== 'ok' ? (
-                <p className="mt-2 text-sm leading-6 text-gray-300">
-                    {t(COMPONENT_ORDER.every((component) => component === 'llm' || components[component] === 'ok')
-                        ? 'help.status.llmNote'
-                        : 'help.status.llmNotePartial')}
+            {affected.length > 0 && components ? (
+                <>
+                    <h2 className="mt-6 text-sm font-semibold tracking-wide text-gray-300 uppercase">
+                        {t('help.status.attentionTitle')}
+                    </h2>
+                    <ul className="mt-3 divide-y divide-gray-700/50">
+                        {affected.map((component) => {
+                            const lastRunAt =
+                                component === 'scheduler' || component === 'news' || component === 'notifications'
+                                    ? freshness[component]?.lastRunAt
+                                    : null;
+                            return (
+                                <li
+                                    key={component}
+                                    className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+                                >
+                                    <span className="text-gray-200">
+                                        {componentLabel(t, component)}
+                                        <span className="block text-xs text-gray-500">
+                                            {t(components[component] === 'unknown'
+                                                ? 'help.status.affectedUnknown'
+                                                : 'help.status.affectedLabel', { screens: componentAffected(t, component) })}
+                                        </span>
+                                        {lastRunAt ? (
+                                            <span className="block text-xs text-gray-500">
+                                                {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                    <span className="flex shrink-0 items-center gap-2 text-gray-400">
+                                        <span
+                                            aria-hidden="true"
+                                            className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(components[component])}`}
+                                        />
+                                        {componentStateLabel(t, components[component])}
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            ) : null}
+            {components && operational.length > 0 ? (
+                <p className="mt-4 flex items-start gap-2 text-sm leading-6 text-gray-400">
+                    <span aria-hidden="true" className="mt-1.5 inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-teal-400" />
+                    {t('help.status.operationalList', {
+                        count: operational.length,
+                        total: COMPONENT_ORDER.length,
+                        list: operationalList,
+                    })}
                 </p>
             ) : null}
-            {components && components.scheduler !== 'ok' ? (
-                <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.schedulerNote')}</p>
+            {!components && status !== 'loading' ? (
+                <p className="mt-4 text-sm leading-6 text-gray-400">
+                    {t('help.status.uncheckedList', {
+                        list: listFormat.format(COMPONENT_ORDER.map((component) => componentLabel(t, component))),
+                    })}
+                </p>
             ) : null}
-            {/* Sin componentes confirmados (refresco fallido o aún
-                comprobando) la lista NO desaparece dejando el panel oscuro
-                vacío: cada fila dice «Sin comprobar», que es lo honesto. */}
-            <h2 className="mt-6 text-sm font-semibold tracking-wide text-gray-300 uppercase">
-                {t('help.status.componentsTitle')}
-            </h2>
-            <ul className="mt-3 divide-y divide-gray-700/50">
-                {COMPONENT_ORDER.map((component) => {
-                    const lastRunAt =
-                        component === 'scheduler' || component === 'news' || component === 'notifications'
-                            ? freshness[component]?.lastRunAt
-                            : null;
-                    return (
-                    <li
-                        key={component}
-                        className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
-                    >
-                        <span className="text-gray-200">
-                            {componentLabel(t, component)}
-                            {lastRunAt ? (
-                                <span className="block text-xs text-gray-500">
-                                    {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
-                                </span>
-                            ) : null}
-                            {components && components[component] !== 'ok' ? (
-                                <span className="block text-xs text-gray-500">
-                                    {t(components[component] === 'unknown'
-                                        ? 'help.status.affectedUnknown'
-                                        : 'help.status.affectedLabel', { screens: componentAffected(t, component) })}
-                                </span>
-                            ) : null}
-                        </span>
-                        <span className="flex items-center gap-2 text-gray-400">
-                            <span
-                                aria-hidden="true"
-                                className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(components?.[component] ?? 'unknown')}`}
-                            />
-                            {componentStateLabel(t, components?.[component] ?? 'unknown')}
-                        </span>
-                    </li>
-                    );
-                })}
-            </ul>
             {initialHistory ? (
                 <div className="mt-6 border-t border-gray-700/50 pt-5">
                     <h2 className="text-base font-semibold text-gray-200">{t('help.status.historyTitle')}</h2>
-                    {initialHistory.checks > 0 ? (
+                    {initialHistory.checks > 0 && initialHistory.since ? (
                         <p className="mt-2 text-sm leading-6 text-gray-400">
-                            {/* Sin alarmismo: un degradado conocido (cuota IA)
-                                contaba como no operativo y el historial decía
-                                «0 % operativo» con el servicio en pie. El
-                                titular es «sin caída»; degradado va aparte. */}
-                            {(initialHistory.splitChecks ?? 0) >= 20 ? (
-                                <>
-                                    {t('help.status.noDowntime', {
-                                        percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format(1 - (initialHistory.downChecks ?? 0) / (initialHistory.splitChecks ?? 1)),
-                                        checks: initialHistory.splitChecks ?? 0,
-                                        since: initialHistory.since ? formatWhen(initialHistory.since) : '',
-                                    })}
-                                    {(initialHistory.degradedChecks ?? 0) > 0 ? (
-                                        <> {t('help.status.degradedShare', {
-                                            percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format((initialHistory.degradedChecks ?? 0) / (initialHistory.splitChecks ?? 1)),
-                                        })}</>
-                                    ) : null}
-                                </>
-                            ) : t('help.status.historyNoSplit', {
-                                checks: initialHistory.checks,
-                                since: initialHistory.since ? formatWhen(initialHistory.since) : '',
+                            {splitChecks >= 20
+                                ? t((initialHistory.degradedChecks ?? 0) > 0
+                                    ? 'help.status.historySummary'
+                                    : 'help.status.historySummaryClean', {
+                                    checks: initialHistory.checks,
+                                    since: formatWhen(initialHistory.since),
+                                    noDown: percent(1 - (initialHistory.downChecks ?? 0) / splitChecks),
+                                    degraded: percent((initialHistory.degradedChecks ?? 0) / splitChecks),
+                                })
+                                : t('help.status.historyNoSplit', {
+                                    checks: initialHistory.checks,
+                                    since: formatWhen(initialHistory.since),
+                                })}
+                        </p>
+                    ) : null}
+                    {currentSince ? (
+                        <p className="mt-1 flex items-center gap-2 text-sm text-gray-400">
+                            <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(currentSince.status)}`} />
+                            {t('help.status.sinceState', {
+                                state: componentStateLabel(t, currentSince.status),
+                                when: formatWhen(currentSince.at),
                             })}
                         </p>
                     ) : null}
                     <p className="mt-1 text-sm leading-6 text-gray-500">{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote')}</p>
-                    {initialHistory.transitions.length > 0 ? (
-                        <ul className="mt-3 space-y-1 text-sm text-gray-400">
-                            {initialHistory.transitions.slice(0, 3).map((transition) => (
-                                <li key={`${transition.at}-${transition.status}`} className="flex min-h-11 flex-wrap items-center gap-x-3">
-                                    <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(transition.status)}`} />
-                                    <span className="text-gray-200">{componentStateLabel(t, transition.status)}</span>
-                                    <span>{t('help.status.transitionSince', { when: formatWhen(transition.at) })}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : null}
                 </div>
             ) : null}
             <div className="mt-6 border-t border-gray-700/50 pt-5">
