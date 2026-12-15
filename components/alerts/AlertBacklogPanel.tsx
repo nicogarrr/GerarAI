@@ -125,6 +125,16 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
                     : ''}
             </p>
             <p className="mt-1 text-sm text-gray-400">
+                {ti('alerts.backlog.severityBreakdown', {
+                    total: summary.openFacts,
+                    critical: summary.bySeverity.critical,
+                    high: summary.bySeverity.high,
+                    medium: summary.bySeverity.medium,
+                    low: summary.bySeverity.low,
+                    info: summary.bySeverity.info,
+                })}
+            </p>
+            <p className="mt-1 text-sm text-gray-400">
                 {ti('alerts.backlog.rulesSummary', {
                     total: summary.rules.total,
                     mine: summary.rules.mine,

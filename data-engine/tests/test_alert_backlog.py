@@ -177,3 +177,19 @@ def test_archivo_avanza_tras_las_conservadas_mas_viejas():
             )
         ).all()
         assert set(kept) == {"open"}
+
+
+def test_resumen_desglose_suma_el_total_abierto_sin_reconocidas():
+    rows = triage([
+        _row(1, "Brookfield cuts guidance and warns on profit"),
+        _row(2, "Brookfield beats estimates", status="acknowledged"),
+        _old(3, 60),
+    ], NOW)
+    summary = backlog_summary(rows, NOW)
+    # El desglose suma open_facts (lo que cuenta la campana); la
+    # reconocida viaja aparte y no infla ninguna severidad.
+    assert sum(summary["by_severity"].values()) == summary["open_facts"] == 2
+    assert summary["acknowledged_facts"] == 1
+    assert summary["action_required"] == (
+        summary["by_severity"]["critical"] + summary["by_severity"]["high"]
+    )

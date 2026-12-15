@@ -71,25 +71,33 @@ def backlog_summary(representatives: list[TriageRow], now: datetime) -> dict:
     """«Qué cambió y si requiere acción» sobre hechos ya deduplicados."""
     by_severity = dict.fromkeys(SEVERITIES, 0)
     action_required = 0
+    acknowledged_facts = 0
     grouped_copies = 0
     archive_candidates = 0
     oldest_days: int | None = None
     for row in representatives:
-        if not is_open(row, now) and row.status != "acknowledged":
+        if row.status == "acknowledged":
+            # Reconocida no es abierta: la campana (_open_counts) no la
+            # cuenta, y el desglose por severidad tiene que sumar el
+            # mismo total que el badge. Viaja aparte, no escondida.
+            acknowledged_facts += 1
+        elif not is_open(row, now):
             continue
-        by_severity[row.effective_severity] = (
-            by_severity.get(row.effective_severity, 0) + 1
-        )
+        else:
+            by_severity[row.effective_severity] = (
+                by_severity.get(row.effective_severity, 0) + 1
+            )
+            if row.effective_severity in ("critical", "high"):
+                action_required += 1
         grouped_copies += max(0, row.grouped_count)
-        if is_open(row, now) and row.effective_severity in ("critical", "high"):
-            action_required += 1
         if is_archive_candidate(row, now):
             archive_candidates += 1
         age = row_age(row, now)
-        if age is not None and age.days >= 0:
+        if is_open(row, now) and age is not None and age.days >= 0:
             oldest_days = age.days if oldest_days is None else max(oldest_days, age.days)
     return {
         "open_facts": sum(by_severity.values()),
+        "acknowledged_facts": acknowledged_facts,
         "by_severity": by_severity,
         "action_required": action_required,
         "requires_action": action_required > 0,
