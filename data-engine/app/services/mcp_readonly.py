@@ -62,6 +62,7 @@ from app.services.screener_lenguaje_natural import (
 _TICKER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-^=]{0,19}$")
 _METRIC_RE = re.compile(r"^[a-z][a-z0-9_]{1,119}$")
 _DISCLAIMER = "Investigacion, no asesoramiento financiero."
+_WATCHLIST_PAGE_LIMIT = 200
 
 _SOURCE_LABELS = {
     "yfinance": "Yahoo Finance",
@@ -494,15 +495,29 @@ def get_recent_news(db: Session, tenant_id: int, arguments: dict) -> dict:
 
 
 def get_watchlist(db: Session, tenant_id: int, arguments: dict) -> dict:
-    if arguments:
-        raise _invalid("La herramienta no admite argumentos")
+    if set(arguments) - {"limit", "offset"}:
+        raise _invalid("La herramienta solo admite limit y offset")
+    limit = _limit(arguments, default=_WATCHLIST_PAGE_LIMIT, maximum=_WATCHLIST_PAGE_LIMIT)
+    if limit != arguments.get("limit", _WATCHLIST_PAGE_LIMIT):
+        raise _invalid(f"Argumento 'limit' no válido: máximo {_WATCHLIST_PAGE_LIMIT}")
+    offset = arguments.get("offset", 0)
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise _invalid("Argumento 'offset' no válido: entero no negativo")
+    # One extra row is enough to tell the client if there is another page.
     rows = db.scalars(
         select(WatchItem).where(WatchItem.tenant_id == tenant_id)
-        .order_by(WatchItem.symbol).limit(200)
-    ).all()
-    return {"watchlist": [
-        {"ticker": r.symbol, "company": r.company, "since": _iso(r.created_at)}
-        for r in rows], "count": len(rows)}
+        .order_by(WatchItem.symbol, WatchItem.id).limit(limit + 1).offset(offset)
+    ).all() if offset <= 2**63 - 1 else []
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    return {
+        "watchlist": [{"ticker": r.symbol, "company": r.company, "since": _iso(r.created_at)} for r in rows],
+        "count": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + len(rows) if has_more else None,
+    }
 
 
 def get_alerts(db: Session, tenant_id: int, arguments: dict) -> dict:
@@ -931,8 +946,12 @@ def build_registry(
             lambda args: get_recent_news(db, tenant, args),
             _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 50},
                      "min_materiality": {"type": "integer", "minimum": 0, "maximum": 100}}, []))
-        add("consultar_watchlist", "Watchlist de la cuenta autorizada. Solo lectura.",
-            lambda args: get_watchlist(db, tenant, args), _NO_ARGS_SCHEMA)
+        add("consultar_watchlist", "Watchlist de la cuenta autorizada, por símbolo. "
+            "Si has_more es true, usa next_offset como offset en otra llamada. Solo lectura.",
+            lambda args: get_watchlist(db, tenant, args),
+            _schema({"limit": {"type": "integer", "minimum": 1, "maximum": _WATCHLIST_PAGE_LIMIT,
+                               "default": _WATCHLIST_PAGE_LIMIT},
+                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []))
         add("consultar_alertas", "Alertas de investigacion por estado. Solo lectura.",
             lambda args: get_alerts(db, tenant, args),
             _schema({"status": {"type": "string", "maxLength": 40},

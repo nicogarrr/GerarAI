@@ -132,7 +132,7 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 | `consultar_tesis` / `consultar_tesis_historial` | `ticker` |
 | `consultar_moat` | `ticker` — foso por tipo, fuerza y tendencia |
 | `consultar_noticias_empresa` / `consultar_noticias_recientes` | `ticker` / `min_materiality` |
-| `consultar_watchlist` | — |
+| `consultar_watchlist` | `limit` (1–200, por defecto 200) y `offset` (por defecto 0), opcionales. `count` cuenta la página; si `has_more`, continúa con `next_offset`. |
 | `consultar_alertas` / `consultar_reglas_alerta` | `status?` / — |
 | `consultar_dca` / `consultar_dca_resumen` | `ticker?` / — |
 | `consultar_screens_guardados` / `consultar_screen_resultados` | — / `name` |
