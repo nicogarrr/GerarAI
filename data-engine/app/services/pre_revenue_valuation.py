@@ -473,7 +473,10 @@ def value_pre_revenue(db: Any, company: Company, *, sp: Any, hist: Any, cites: M
     rw = rules.runway(sp.cash, fcf, missing=runway.get("missing"))
     anchors = revenue_anchors(db, company, last_fy=last_fy, ccy=ccy, today=today,
                               last_revenue=float(sp.revenue) if sp.revenue and ccy == "USD" else None)
-    anchor, anchor_missing = rules.choose_anchor(anchors, last_fy)
+    anchor, anchor_missing = rules.choose_anchor(
+        anchors, last_fy,
+        last_revenue=float(sp.revenue) if sp.revenue and ccy == "USD" else None,
+    )
     excluded: list[dict[str, Any]] = []
     peers, layer, peers_missing, tried = mature_peers(db, company, today, excluded)
     stats = rules.peer_stats(peers)
