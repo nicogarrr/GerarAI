@@ -10,6 +10,8 @@ import {
     type DefensibilityCatalyst,
 } from '@/lib/research/defensibility';
 import { invalidationRuleViews } from '@/lib/research/thesis-invalidation-rules';
+import { thesisCatalystLabel, upcomingCatalysts } from '@/lib/research/catalyst-label';
+import { metricLabel } from '@/lib/research/metric-labels';
 import { boundedSafetyMargin, plausibleSafetyMargin } from '@/lib/research/valuation-summary';
 
 type Catalyst = DefensibilityCatalyst;
@@ -44,12 +46,20 @@ function asCatalysts(raw: unknown[] | null | undefined): Catalyst[] {
 const CATALYST_SOURCE_KEYS: Record<string, TranslationKey> = {
     earnings_calendar: 'research.defensibility.sourceEarningsCalendar',
     official_catalyst: 'research.defensibility.sourceOfficialCatalyst',
+    sec_filing_cadence: 'research.defensibility.sourceSecFilingCadence',
+    financial_facts_filing_cadence: 'research.defensibility.sourceSecFilingCadence',
+    earnings_cadence: 'research.defensibility.sourceEarningsCadence',
+    dividend_calendar: 'research.defensibility.sourceDividendCalendar',
+    dividend_cadence: 'research.defensibility.sourceDividendCadence',
+    ir_announcement: 'research.defensibility.sourceIrAnnouncement',
+    usaspending: 'research.defensibility.sourceUsaspending',
 };
 
 function sourceLabel(source: string | null | undefined, t: TranslateFn): string {
     if (!source) return '—';
     const key = lookupResearchLabel(CATALYST_SOURCE_KEYS, source);
-    return key ? t(key) : source;
+    // Fuente desconocida: nunca la clave snake_case cruda en la interfaz.
+    return key ? t(key) : source.replace(/_/g, ' ');
 }
 
 function numeric(value: number | string | null | undefined): number | null {
@@ -79,7 +89,10 @@ export async function DecisionDefensibilityPanel({
     modelPublishable?: boolean | null;
 }) {
     const [t, f, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
-    const catalysts = asCatalysts(thesis.catalysts);
+    // Solo próximos (misma verdad que ThesisMemo/DecisionCard): un
+    // catalizador de jul/abr 2026 leído en diciembre es historia, no un
+    // catalizador real/inferido vigente (ASTS, auditoría 15-dic-2026).
+    const catalysts = upcomingCatalysts(asCatalysts(thesis.catalysts));
     const publishable = thesis.valuation_basis?.valuation_publishable ?? modelPublishable ?? null;
     const { real, inferred, verdict } = summarizeDefensibility(catalysts, publishable);
     // Todas, localizadas: cortar a 3 en silencio escondía justo el criterio
@@ -112,7 +125,7 @@ export async function DecisionDefensibilityPanel({
                     <Badge variant={inferredItem ? 'neutral' : 'outline'} className={inferredItem ? '' : 'border-teal-800/70 text-teal-200'}>
                         {t(inferredItem ? 'research.defensibility.inferred' : 'research.defensibility.official')}
                     </Badge>
-                    <span className="min-w-0 flex-1 text-sm text-gray-200">{item.label ?? '—'}</span>
+                    <span className="min-w-0 flex-1 text-sm text-gray-200">{item.label ? thesisCatalystLabel(item.label, locale, t) : '—'}</span>
                 </div>
                 <p className="text-xs text-gray-400">
                     {t('research.defensibility.date')}: <span className="tabular-nums text-gray-300">{date}</span>
@@ -215,7 +228,7 @@ export async function DecisionDefensibilityPanel({
                     <h3 className="text-sm font-semibold text-gray-100">{t('research.defensibility.missingData')}</h3>
                     {missing.length ? (
                         <ul className="mt-2 flex flex-wrap gap-2">
-                            {missing.map((item) => <li key={item}><Badge variant="neutral">{item}</Badge></li>)}
+                            {missing.map((item) => <li key={item}><Badge variant="neutral">{metricLabel(item, locale)}</Badge></li>)}
                         </ul>
                     ) : (
                         <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noneDeclared')}</p>
