@@ -16,6 +16,7 @@ import {
   getCommunityThesisDetail,
   syncCommunityThesis,
   unadoptCommunityThesis,
+  uploadCommunityThesisVersion,
   updateCommunityThesisVisibility,
   uploadCommunityThesis,
   type CommunityThesis,
@@ -365,6 +366,25 @@ export async function CommunityTheses(
                     />
                   </label>
                   <button className={QUIET} type="submit">{t('research.communityTheses.save')}</button>
+                </MutationForm>
+              ) : null}
+
+              {thesis.mine ? (
+                <MutationForm
+                  action={uploadCommunityThesisVersion.bind(null, thesis.id)}
+                  className="mt-3 flex flex-wrap items-end gap-2"
+                  resetOnSuccess
+                  successMessage={t('research.communityTheses.uploaded')}
+                >
+                  <label className="grid gap-1 text-sm text-gray-300">
+                    {t('knowledge.newVersion')}
+                    <FileUploadInputLazy
+                      accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
+                      name="file"
+                      required
+                    />
+                  </label>
+                  <button className={QUIET} type="submit">{t('research.communityTheses.upload')}</button>
                 </MutationForm>
               ) : null}
             </li>
