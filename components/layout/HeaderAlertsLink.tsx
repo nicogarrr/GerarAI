@@ -9,7 +9,6 @@ import { ALERT_INBOX_COUNT, ALERT_INBOX_REFRESH } from '@/lib/alerts/inbox';
 import {
     actionableCount,
     badgeLabel,
-    hasHighAlerts,
     parseOpenAlertsCount,
     type OpenAlertsCount,
 } from '@/lib/alerts/badge';
@@ -122,9 +121,6 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
                 >
                     {badge}
                 </span>
-            ) : hasHighAlerts(count) ? (
-                <span aria-hidden="true" data-testid="alerts-high-dot"
-                    className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-teal-500" />
             ) : null}
         </IntentLink>
     );
