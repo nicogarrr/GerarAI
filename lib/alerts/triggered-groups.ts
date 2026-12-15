@@ -26,6 +26,8 @@ export type TriggeredGroupable = {
   /** Nombre de fuente declarado (sin URL): basta para alta, no para crítica. */
   sourceName?: string | null;
   eventForm?: string | null;
+  /** Fecha del hecho con fuente; sin ella manda el disparo/creación. */
+  eventDate?: string | null;
   eventHeadline?: string | null;
   publicSourceHeadline?: string | null;
 };
@@ -87,7 +89,34 @@ function capMedium(severity: string): string {
   return severity === 'critical' || severity === 'high' ? 'medium' : severity;
 }
 
-export function displaySeverity(item: TriggeredGroupable): string {
+/** Espejo de alert_triage._article_url: la portada del medio o un host
+ *  local no verifican ningún titular concreto; crítica exige el
+ *  documento/artículo, no solo un dominio enlazado. Sin esto la vista
+ *  pintaba «Crítica» una copia que la campana contaba como alta. */
+function isArticleUrl(value: string | null | undefined): boolean {
+  if (!value?.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    const host = url.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host === '127.0.0.1'
+      || host === '0.0.0.0' || host === '::1' || host.endsWith('.local')) return false;
+    return Boolean(url.pathname.replace(/\/+$/, '') || url.search);
+  } catch {
+    return false;
+  }
+}
+
+/** Fecha afirmable del hecho, mismo orden que alert_triage._age
+ *  (evento → disparo → creación): la primera que conste manda; si es
+ *  ilegible o futura no hay urgencia afirmable y no encabeza. */
+function hasValidDate(item: TriggeredGroupable, nowMs: number): boolean {
+  const raw = item.eventDate ?? item.triggeredAt ?? item.createdAt;
+  const at = Date.parse(raw ?? '');
+  return Number.isFinite(at) && at <= nowMs;
+}
+
+export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.now()): string {
   // Ya triada (reconocida, silenciada o descartada) no encabeza ni
   // etiqueta su grupo como crítica: el trabajo pendiente es lo abierto.
   if (item.status === 'acknowledged' || item.status === 'snoozed' || item.status === 'resolved') {
@@ -104,7 +133,11 @@ export function displaySeverity(item: TriggeredGroupable): string {
   }
   // Crítica/alta genérica de cualquier tipo (revisión de tesis, etc.) sin
   // titular verificable tampoco encabeza: misma regla que alert_triage.
+  // Crítica/alta solo con fecha válida: titular + fuente + fecha, como
+  // el triaje del servidor que alimenta la campana.
+  const dated = hasValidDate(item, nowMs);
   if (!item.alert_type.includes('news')) {
+    if ((item.severity === 'critical' || item.severity === 'high') && !dated) return 'medium';
     if ((item.severity === 'critical' || item.severity === 'high')
       && GENERIC_TITLE.test((item.title ?? '').trim())
       && !hasVerifiableHeadline(item)) return 'medium';
@@ -113,10 +146,10 @@ export function displaySeverity(item: TriggeredGroupable): string {
   const headline = hasVerifiableHeadline(item);
   const declared = Boolean(item.sourceUrl?.trim() || item.sourceName?.trim());
   if (item.severity === 'critical') {
-    if (headline && item.sourceUrl?.trim()) return 'critical';
-    return headline && declared ? 'high' : 'medium';
+    if (headline && dated && isArticleUrl(item.sourceUrl)) return 'critical';
+    return headline && declared && dated ? 'high' : 'medium';
   }
-  if (item.severity === 'high' && !(headline && declared)) return 'medium';
+  if (item.severity === 'high' && !(headline && declared && dated)) return 'medium';
   return item.severity;
 }
 
@@ -210,6 +243,8 @@ export type TriggeredDedupable = TriggeredGroupable & {
   sourceUrl: string | null;
   eventForm: string | null;
   eventDate: string | null;
+  /** Copias ya plegadas por el servidor en este representante. */
+  groupedCount?: number;
 };
 
 /** Compatibilidad con respuestas antiguas. /ix?doc=... identifica un
@@ -268,6 +303,12 @@ function headlineDayKey(item: TriggeredDedupable): string | null {
 export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[]): T[] {
   const seen = new Map<string, number>();
   const result: T[] = [];
+  // Ids ya contados por representante: repetir la misma fila (muestra +
+  // bandeja) no es una copia más del hecho; plegar otra fila sí, y se
+  // declara en groupedCount para que la tarjeta lo enseñe («N copias
+  // del mismo hecho, agrupadas») también fuera de la bandeja exacta,
+  // donde el servidor ya lo trae. Plegar en silencio era dedup invisible.
+  const countedIds: Set<number>[] = [];
   for (const item of alerts) {
     const id = `id:${item.id}`;
     const doc = documentKey(item);
@@ -279,14 +320,20 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
     if (headline) seen.set(headline, index ?? result.length);
     if (index === undefined) {
       result.push(item);
+      countedIds.push(new Set([item.id]));
       continue;
     }
     const previous = result[index];
-    if (isOpen(item) !== isOpen(previous)
-      ? isOpen(item)
-      : severityRank(displaySeverity(item)) < severityRank(displaySeverity(previous))) {
-      result[index] = item;
-    }
+    const isNewCopy = !countedIds[index].has(item.id);
+    countedIds[index].add(item.id);
+    const groupedCount = isNewCopy
+      ? (previous.groupedCount ?? 0) + 1 + (item.groupedCount ?? 0)
+      : Math.max(previous.groupedCount ?? 0, item.groupedCount ?? 0);
+    const winner = isOpen(item) !== isOpen(previous)
+      ? (isOpen(item) ? item : previous)
+      : severityRank(displaySeverity(item)) < severityRank(displaySeverity(previous))
+        ? item : previous;
+    result[index] = groupedCount > 0 ? { ...winner, groupedCount } : winner;
   }
   return result;
 }
