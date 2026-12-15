@@ -24,6 +24,7 @@ import time
 
 from app.core.config import Settings, get_settings
 from app.llm import LLMRequest, Message, create_llm_provider
+from app.llm.factory import GEMINI_ONLY_MODELS, is_confirmed_free_gemini_route
 from app.llm.model_aliases import MODEL_ALIASES, is_owner_approved_model
 
 logger = logging.getLogger(__name__)
@@ -123,16 +124,26 @@ async def english_variant(
     """
     if not looks_spanish(query):
         return None, None
-    key = _cache_key(query)
+    settings = settings or get_settings()
+    gemini = settings.gemini_only
+    if gemini:
+        if not (settings.llm_enabled and settings.gemini_chat_fallback_active):
+            return None, "traduccion de consulta omitida: plan gratuito de Gemini no disponible"
+        model = GEMINI_ONLY_MODELS[0]
+    else:
+        # No aceptar una cascada mixta, aunque un miembro tenga tarifa cero.
+        requested = (settings.llm_provider or "").strip().lower()
+        if requested not in {"auto", "opencode", "opencode_go", "opencode-go"}:
+            return None, "traduccion de consulta omitida: proveedor LLM no verificado como gratuito"
+        model = settings.opencode_go_model
+        if _resolved_verified_free_model(model, settings) is None:
+            return None, "traduccion de consulta omitida: modelo no aprobado (free o Go)"
+    key = f"{settings.llm_provider}:{model}:{_cache_key(query)}"
     fresh, cached = _cache_get(key)
     if fresh:
         if cached:
             return cached, None
         return None, "traduccion de consulta no disponible (fallo reciente en cache)"
-    settings = settings or get_settings()
-    model = settings.opencode_go_model
-    if _resolved_verified_free_model(model, settings) is None:
-        return None, "traduccion de consulta omitida: modelo no aprobado (free o Go)"
     request = LLMRequest(
         model=model,
         temperature=0,
@@ -148,13 +159,6 @@ async def english_variant(
             Message("user", query.strip()[:1000]),
         ],
     )
-    # Regla del repo para flujos con guardia de coste: la cascada NO se admite
-    # (sus claves de Gemini/OpenRouter pueden cobrar; ver llm/cascade.py).
-    requested = (settings.llm_provider or "").strip().lower()
-    if requested in {"auto", "opencode", "opencode_go"}:
-        requested = "opencode-go"
-    if requested != "opencode-go":
-        return None, "traduccion de consulta omitida: proveedor LLM no verificado como gratuito"
     try:
         if provider is None:
             # Sin overrides ni fallback: solo el modelo gratuito verificado.
@@ -162,6 +166,8 @@ async def english_variant(
                 update={"llm_model_overrides": {}, "opencode_go_fallback_model": ""}
             )
             provider = create_llm_provider(pinned)
+        if gemini and not is_confirmed_free_gemini_route(provider, request, settings):
+            return None, "traduccion de consulta omitida: ruta Gemini no aprobada"
         response = await asyncio.wait_for(
             provider.complete(request), timeout=settings.knowledge_rag_query_translation_timeout_s
         )

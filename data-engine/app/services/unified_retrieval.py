@@ -279,9 +279,9 @@ def _deadline_remaining_s(timeout_s: float, started_monotonic: float, now: float
     return max(0.0, float(timeout_s) - elapsed)
 
 
-def _translate_query(question: str, settings: Any, *, cap_s: float | None = None) -> list[str]:
+def _translate_query(question: str, settings: Any, *, cap_s: float | None = None) -> tuple[list[str], str | None]:
     if not getattr(settings, "knowledge_rag_query_translation", True):
-        return []
+        return [], None
     from app.services.knowledge_rag import query_translation
 
     # El tope tiene que entrar en english_variant: en el camino sync el
@@ -304,11 +304,11 @@ def _translate_query(question: str, settings: Any, *, cap_s: float | None = None
     configured = float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0))
     timeout = (min(configured, cap_s) if cap_s is not None else configured) + 1.0
     try:
-        variant, _note = run_from_any_context(_run(), timeout=timeout)
+        variant, note = run_from_any_context(_run(), timeout=timeout)
     except Exception:  # noqa: BLE001 - la traduccion es expansion opcional, nunca rompe
         logger.debug("unified retrieval query translation skipped", exc_info=True)
-        return []
-    return [variant] if variant else []
+        return [], "traduccion de consulta no disponible"
+    return ([variant] if variant else []), note
 
 
 def _public_aware_parent_resolver(
@@ -403,7 +403,8 @@ def _default_knowledge_search(
     ticker: str | None = None,
     filters: Any = None,
     extra_variants: Sequence[str] = (),
-) -> tuple[list[RetrievedPassage], int]:
+    on_translation_degraded: Callable[[str], None] | None = None,
+) -> tuple[list[RetrievedPassage], int, list[str]]:
     """Pata v2: ``search_knowledge`` con citas verificadas por hash, filtros
     enrutados (corpus ``any``/inferido, corpus publico compartido, autor y
     ticker) y traduccion ES->EN cuando esta habilitada.
@@ -466,7 +467,10 @@ def _default_knowledge_search(
         search_timeout_s,
         float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0)),
     )
-    for variant in _translate_query(question, settings, cap_s=translation_cap):
+    translated, translation_note = _translate_query(question, settings, cap_s=translation_cap)
+    if translation_note and on_translation_degraded is not None:
+        on_translation_degraded(translation_note)
+    for variant in translated:
         if variant.casefold() not in {v.casefold() for v in query_variants}:
             query_variants.append(variant)
     def _run_with_session(session: Any):
@@ -546,14 +550,14 @@ def _default_knowledge_search(
         )
         for citation in result.citations
     ]
-    return passages, result.dropped_unverified
+    return passages, result.dropped_unverified, list(result.notes)
 
 
 class _KnowledgeDisabled(RuntimeError):
     """El kill-switch apago la pata v2: no es un fallo del indice."""
 
 
-class _KnowledgeSkipped(_KnowledgeDisabled):
+class _KnowledgeSkipped(_KnowledgeDegraded):
     """La pata v2 se salta sin tocar el embedder: indice caido o vacio."""
 
 
@@ -672,6 +676,10 @@ def retrieve_unified(
     merged: list[RetrievedPassage] = []
     dropped_unverified = 0
 
+    def _note_translation_degraded(note: str) -> None:
+        notes.append(note)
+        degraded.append("knowledge_rag_v2_translation_unavailable")
+
     if db is None and knowledge_search is None:
         # Sin sesion no hay resolucion de padres: la pata v2 no puede citar.
         notes.append("knowledge_rag_v2 omitido: sin sesion para resolver padres")
@@ -680,7 +688,7 @@ def retrieve_unified(
             if knowledge_search is not None:
                 found, dropped = knowledge_search(question, tenant_id, limit)
             else:
-                found, dropped = _default_knowledge_search(
+                found, dropped, search_notes = _default_knowledge_search(
                     question,
                     tenant_id,
                     limit,
@@ -688,7 +696,13 @@ def retrieve_unified(
                     ticker=ticker,
                     filters=filters,
                     extra_variants=query_variants,
+                    on_translation_degraded=_note_translation_degraded,
                 )
+                notes.extend(search_notes)
+                for note in search_notes:
+                    code = note.partition(":")[0]
+                    if code in {"dense_unavailable", "sparse_unavailable"}:
+                        degraded.append(f"knowledge_rag_v2_{code}")
             merged.extend(found)
             dropped_unverified += dropped
             if not found:
