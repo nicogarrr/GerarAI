@@ -6,8 +6,11 @@ sourced, and refresh passes must never duplicate rows or cross tenant
 boundaries.
 """
 
-from datetime import UTC, datetime
+import json
+import socket
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -477,6 +480,169 @@ def test_ingest_fundamentals_preserva_historico_sec(db, monkeypatch):
         )
     }
     assert periods == {"2023-12-31:FY", "2024-12-31:FY", "2025-12-31:FY"}
+
+
+@pytest.mark.parametrize("ticker, concept, value, currency, filing_date, accession", [
+    ("GFL", "RevenueFromContractsWithCustomers", 6_615_900_000, "CAD", date(2026, 2, 18), "0001104659-26-016748"),
+    ("BN", "ProfitLossAttributableToOwnersOfParent", 1_307_000_000, "USD", date(2026, 3, 18), "0001001085-26-000006"),
+])
+def test_thesis_sec_40f_preserves_observed_annual_financial_facts(db, monkeypatch, ticker, concept, value, currency, filing_date, accession):
+    def no_network(*args, **kwargs):
+        pytest.fail("SEC snapshot control attempted network traffic")
+
+    monkeypatch.setattr(socket.socket, "connect", no_network)
+    monkeypatch.setattr(socket.socket, "connect_ex", no_network)
+    bundle = json.loads((Path(__file__).parent / "fixtures/sec_coverage/us_19_20261111.json").read_text())
+    payload = bundle["snapshots"][ticker]
+    cik = str(payload["cik"]).zfill(10)
+    assert payload["facts"]["ifrs-full"][concept]["units"][currency][0]["val"] == value
+    company = Company(ticker=ticker, name=payload["entityName"], exchange="NYSE", currency=currency,
+                      cik=cik, company_type="research_candidate", valuation_model="unassigned")
+    db.add(company)
+    db.flush()
+    legacy = None
+    if ticker == "BN":
+        legacy = FinancialFact(company_id=company.id, metric="net_income", value=Decimal(value),
+                               period="2025-12-31:40-F", fiscal_year=2025, unit="USD",
+                               source_type="SEC", is_reported=True)
+        db.add(legacy)
+        db.flush()
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda requested: payload if requested == cik else pytest.fail(requested))
+    result = service._ingest_fundamentals(db, company, cik)
+    assert result["status"] == "ok" and result["identity_verified"] is True
+    metric = "revenue" if ticker == "GFL" else "net_income"
+    row = db.scalar(select(FinancialFact).where(FinancialFact.company_id == company.id,
+                                               FinancialFact.metric == metric, FinancialFact.period == "2025-12-31:FY"))
+    assert row is not None
+    assert (row.value, row.unit, row.period, row.fiscal_quarter) == (value, currency, "2025-12-31:FY", "FY")
+    assert (row.filed, row.accession_number, row.is_reported) == (filing_date, accession, True)
+    assert row.source.source_url == f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+    assert service._ingest_fundamentals(db, company, cik)["facts_imported"] == 0
+    persisted = list(db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id)))
+    if ticker == "BN":
+        assert legacy in persisted and legacy.filed is None and legacy.accession_number is None
+        assert [f.period for f in persisted if f.metric == "net_income"].count("2025-12-31:FY") == 1
+        assert {f.period for f in persisted if f.metric in {"capital_expenditure", "shares_diluted"}} == {"2025-12-31:40-F"}
+    else:
+        assert {f.metric for f in persisted} == {"revenue", "net_income"}
+
+    if metric == "revenue":
+        from app.valuation.financial_snapshot import FinancialSnapshotBuilder
+
+        build = FinancialSnapshotBuilder().build
+        before_filing = build(db, company, as_of=filing_date - timedelta(days=1))
+        assert before_filing.value(metric) is None
+        on_filing = build(db, company, as_of=filing_date)
+        assert on_filing.value(metric) == value
+        assert on_filing.fact_ids()[metric] == row.id
+
+
+@pytest.mark.parametrize("mode", ["partial", "missing-accession", "bad-filing-date", "no-annual", "ambiguous"])
+def test_thesis_sec_incidental_us_gaap_never_opens_a_generic_ifrs_fallback(db, monkeypatch, mode):
+    payload = json.loads((Path(__file__).parent / "fixtures/sec_coverage/us_19_20261111.json").read_text())["snapshots"]["GFL"]
+    tags = payload["facts"]["ifrs-full"]
+    keys = ("RevenueFromContractsWithCustomers", "ProfitLossAttributableToOwnersOfParent")
+    annual = tags[keys[0]]["units"]["CAD"][0]
+    unknown_instant = {k: v for k, v in annual.items() if k != "start"}
+    tags["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"] = {"units": {"CAD": [unknown_instant]}}
+    tags["AdjustedWeightedAverageShares"] = {"units": {"shares": [unknown_instant]}}
+    tags["NumberOfSharesOutstanding"] = {"units": {"shares": [unknown_instant]}}
+    income = tags[keys[1]]["units"]["CAD"][0]
+    if mode == "partial":
+        income["start"] = "2025-10-01"
+    elif mode == "missing-accession":
+        income.pop("accn")
+    elif mode == "bad-filing-date":
+        income["filed"] = "2025-10-01"
+    elif mode == "no-annual":
+        income["start"] = annual["start"] = "2025-10-01"
+    else:
+        tags[keys[1]]["units"] = {"USD": [income]}
+    company = Company(ticker="GFL", name=payload["entityName"], exchange="NYSE", currency="CAD",
+                      cik="0001780232", company_type="research_candidate", valuation_model="unassigned")
+    db.add(company)
+    db.flush()
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    result = service._ingest_fundamentals(db, company, "0001780232")
+    rows = list(db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id)))
+    if mode in {"ambiguous", "no-annual"}:
+        assert result["status"] == "pending"
+        assert ("más de una divisa" if mode == "ambiguous" else "Sin flujos anuales 40-F") in result["detail"]
+        assert rows == []
+        assert db.scalar(select(Document.id).where(Document.company_id == company.id)) is None
+    else:
+        assert result["status"] == "ok"
+        assert [(f.metric, f.period, f.unit) for f in rows] == [("revenue", "2025-12-31:FY", "CAD")]
+        assert service._ingest_fundamentals(db, company, "0001780232")["facts_imported"] == 0
+
+
+@pytest.mark.parametrize("has_current_fact", [False, True])
+def test_thesis_sec_40f_uses_one_local_filing_cutoff(db, monkeypatch, has_current_fact):
+    from app.core import local_date
+    from app.valuation.financial_snapshot import FinancialSnapshotBuilder
+
+    # 23:30 UTC on Feb 17 is already Feb 18 in the product's effective date.
+    clock_reads = []
+
+    def now():
+        clock_reads.append(1)
+        return datetime(2026, 2, 17, 23, 30, tzinfo=UTC)
+
+    monkeypatch.setattr(local_date, "_utc_now", now)
+    payload = json.loads((Path(__file__).parent / "fixtures/sec_coverage/us_19_20261111.json").read_text())["snapshots"]["GFL"]
+    tags = payload["facts"]["ifrs-full"]
+    revenue = tags["RevenueFromContractsWithCustomers"]["units"]["CAD"][0]
+    benefit = tags["ProfitLossAttributableToOwnersOfParent"]["units"]["CAD"][0]
+    tomorrow_revenue = {**revenue, "filed": "2026-02-19", "val": 8_888_888_888}
+    tags["RevenueFromContractsWithCustomers"]["units"] = {"CAD": [tomorrow_revenue]}
+    if has_current_fact:
+        tags["RevenueFromContractsWithCustomers"]["units"]["CAD"].append(revenue)
+        # Tomorrow's competing currency is also ineligible, not an ambiguity with CAD today.
+        tags["ProfitLossAttributableToOwnersOfParent"]["units"] = {"USD": [{**benefit, "filed": "2026-02-19"}]}
+    else:
+        tags.pop("ProfitLossAttributableToOwnersOfParent")
+    company = Company(ticker="GFL", name=payload["entityName"], exchange="NYSE", currency="CAD",
+                      cik="0001780232", company_type="research_candidate", valuation_model="unassigned")
+    db.add(company)
+    db.flush()
+    service = ThesisEvidenceService()
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    result = service._ingest_fundamentals(db, company, "0001780232")
+    ingest_clock_reads = list(clock_reads)
+    rows = list(db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id)))
+    if not has_current_fact:
+        assert result["status"] == "pending" and "Sin flujos anuales 40-F" in result["detail"]
+        assert rows == []
+        assert db.scalar(select(Document.id).where(Document.company_id == company.id)) is None
+        assert FinancialSnapshotBuilder().build(db, company).value("revenue") is None
+    else:
+        assert result["status"] == "ok"
+        assert [(f.metric, f.value, f.unit, f.filed) for f in rows] == [("revenue", revenue["val"], "CAD", date(2026, 2, 18))]
+        assert FinancialSnapshotBuilder().build(db, company).value("revenue") == revenue["val"]
+    assert ingest_clock_reads == [1]
+
+
+def test_thesis_sec_does_not_mix_financial_us_gaap_and_ifrs(db, monkeypatch):
+    company = _company(db)
+    service = ThesisEvidenceService()
+    annual = {"form": "10-K", "start": "2025-01-01", "end": "2025-12-31", "val": 100}
+    payload = {"facts": {"us-gaap": _gaap({"Revenues": [annual]}), "ifrs-full": {
+        "ProfitLoss": {"units": {"CAD": [{**annual, "form": "40-F", "val": 20}]}},
+    }}}
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    result = service._ingest_fundamentals(db, company, "0000320193")
+    assert result["status"] == "ok" and result["metrics"] == ["revenue"]
+    facts = list(db.scalars(select(FinancialFact).where(FinancialFact.company_id == company.id)))
+    assert [(f.metric, f.value, f.unit) for f in facts] == [("revenue", 100, "USD")]
+
+
+def test_thesis_sec_40f_still_requires_annual_duration_for_flows():
+    part_year = {"form": "40-F", "start": "2025-10-01", "end": "2025-12-31", "val": 100}
+    result = ThesisEvidenceService()._extract_recent_annuals(_gaap({"Revenues": [part_year]}))
+    assert result["revenue"][0]["period"] == "2025-12-31:40-F"
+    assert result["revenue"][0]["fiscal_quarter"] is None
 
 
 def test_ingest_market_quote_sin_timestamp_no_fabrica_barra(db):

@@ -37,12 +37,14 @@ import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import redact_secrets
+from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact, MarketPrice, NewsEvent, Transcript
 from app.services.company_identity_verification import sec_identity_mismatch, sec_name_related_to_card
@@ -143,6 +145,9 @@ def _facts_monetary_currency_status(
     facts: dict[str, Any],
     tags_map: dict[str, tuple[list[str], str]] = SEC_EVIDENCE_TAGS,
     is_annual: Callable[[dict[str, Any], str], bool] | None = None,
+    *,
+    annual_eligible: Callable[[dict[str, Any], str], bool] | None = None,
+    allow_legacy: bool = True,
 ) -> tuple[str, frozenset[str]]:
     """(estado, códigos): la divisa de los hechos monetarios, sin adivinar.
 
@@ -159,6 +164,13 @@ def _facts_monetary_currency_status(
     Claves de unidad leídas con su grafía original y comparadas en mayúsculas
     («eur» y «EUR» son la misma unidad).
     """
+    def eligible(entry: dict[str, Any], metric: str) -> bool:
+        if annual_eligible is not None:
+            return annual_eligible(entry, metric)
+        return str(entry.get("form", "")).upper() in ANNUAL_FORMS and (
+            is_annual is None or is_annual(entry, metric)
+        )
+
     def collect(annual_only: bool) -> set[str]:
         codes: set[str] = set()
         for metric, (tags, marker) in tags_map.items():
@@ -173,17 +185,14 @@ def _facts_monetary_currency_status(
                     for entry in entries or []:
                         if not isinstance(entry, dict) or entry.get("val") is None or not entry.get("end"):
                             continue
-                        if annual_only and (
-                            str(entry.get("form", "")).upper() not in ANNUAL_FORMS
-                            or (is_annual is not None and not is_annual(entry, metric))
-                        ):
+                        if annual_only and not eligible(entry, metric):
                             continue
                         codes.add(code)
                         break
         return codes
 
     codes = collect(annual_only=True)
-    if not codes:
+    if not codes and allow_legacy:
         codes = collect(annual_only=False)
     if len(codes) == 1:
         return "ok", frozenset(codes)
@@ -219,6 +228,7 @@ def _unit_entries(units: dict[str, Any], unit: str) -> list[Any]:
     return []
 
 ANNUAL_FORMS = {"10-K", "20-F"}
+IFRS_40F_FLOWS = frozenset({"revenue", "net_income"})
 # Informe anual de cualquier emisor SEC: domestico (10-K), extranjero en
 # US GAAP/IFRS (20-F) o canadiense MJDS (40-F, p. ej. BN), con enmiendas.
 ANNUAL_REPORT_FILING_FORMS = ("10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A")
@@ -736,15 +746,18 @@ class ThesisEvidenceService:
         identity_ok: dict[str, Any] = {"identity_verified": True}
         facts = (facts_payload or {}).get("facts") or {}
         us_gaap = facts.get("us-gaap") or {}
-        if us_gaap:
+        ifrs = facts.get("ifrs-full") or {}
+        from app.services.financial_ingestion_service import _has_mapped_sec_facts
+
+        # Same taxonomy choice as full SEC ingestion: incidental US GAAP does
+        # not hide IFRS statements, and financial US GAAP is never mixed with IFRS.
+        if us_gaap and (not ifrs or _has_mapped_sec_facts(us_gaap)):
             # La divisa de reporte se detecta del propio payload tambien en
             # us-gaap: un emisor extranjero puede presentar en US GAAP pero
             # reportar en EUR/GBP, y buscar solo la unidad "USD" dejaba la
             # evidencia vacia. Solo una divisa unica con hechos aprovechables
             # manda; sin deteccion o con ambiguedad, el contrato USD no cambia.
-            status, codes = _facts_monetary_currency_status(
-                us_gaap, is_annual=self._is_annual_duration
-            )
+            status, codes = _facts_monetary_currency_status(us_gaap, annual_eligible=self._is_annual_fact)
             if status == "ambiguous":
                 return {
                     **identity_ok,
@@ -760,10 +773,22 @@ class ThesisEvidenceService:
             )
             taxonomy = "us-gaap"
         else:
-            ifrs = facts.get("ifrs-full") or {}
+            # IFRS already used to be eligible if there was no US GAAP at all.
+            # The newly reachable branch only admits the verified 40-F flows;
+            # no legacy fallback for shares, CapEx or partial-period facts there.
+            switched_from_incidental = bool(us_gaap)
+            tags_map = (
+                {metric: tags for metric, tags in SEC_IFRS_EVIDENCE_TAGS.items() if metric in IFRS_40F_FLOWS}
+                if switched_from_incidental else SEC_IFRS_EVIDENCE_TAGS
+            )
+            # Capture the same effective date for currency selection and extraction.
+            eligible = partial(
+                self._is_annual_fact, ifrs_40f_cutoff=local_today() if ifrs else None,
+                ifrs_40f_only=switched_from_incidental,
+            )
             if ifrs:
                 status, codes = _facts_monetary_currency_status(
-                    ifrs, SEC_IFRS_EVIDENCE_TAGS, is_annual=self._is_annual_duration
+                    ifrs, tags_map, annual_eligible=eligible, allow_legacy=not switched_from_incidental
                 )
                 if status == "ambiguous":
                     return {
@@ -775,11 +800,17 @@ class ThesisEvidenceService:
                             + ") sin señal de cuál manda; no se importa ninguna para no elegir en silencio.",
                         ),
                     }
+                if switched_from_incidental and status != "ok":
+                    return {
+                        **identity_ok,
+                        **_pending("SEC EDGAR companyfacts", "Sin flujos anuales 40-F IFRS aprovechables."),
+                    }
                 currency = next(iter(codes)) if status == "ok" else "USD"
             else:
                 currency = "USD"
             extracted = self._extract_recent_annuals(
-                ifrs, tags_map=SEC_IFRS_EVIDENCE_TAGS, currency=currency
+                ifrs, tags_map=tags_map, currency=currency, annual_eligible=eligible,
+                allow_legacy=not switched_from_incidental,
             )
             taxonomy = "ifrs-full"
         if not extracted:
@@ -900,6 +931,27 @@ class ThesisEvidenceService:
             return False
         return 300 <= days <= 400
 
+    @classmethod
+    def _is_annual_fact(
+        cls, entry: dict[str, Any], metric: str, *, ifrs_40f_cutoff: date | None = None,
+        ifrs_40f_only: bool = False,
+    ) -> bool:
+        form = str(entry.get("form", "")).upper()
+        if form in ANNUAL_FORMS and not ifrs_40f_only:
+            return cls._is_annual_duration(entry, metric)
+        if not (form == "40-F" and ifrs_40f_cutoff is not None and metric in IFRS_40F_FLOWS):
+            return False
+        # Newly eligible 40-F facts retain their own filing evidence, not a
+        # timestamp from the ingest or the generic document's metadata.
+        if not cls._is_annual_duration(entry, metric):
+            return False
+        if not re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", str(entry.get("accn", ""))):
+            return False
+        try:
+            return date.fromisoformat(entry["end"]) <= date.fromisoformat(entry["filed"]) <= ifrs_40f_cutoff
+        except (KeyError, TypeError, ValueError):
+            return False
+
     # Serie anual reciente por metrica (por defecto 3 ejercicios): el modelo
     # a largo plazo necesita historial (p. ej. dos periodos de ingresos) y la
     # SEC lo publica aunque el ultimo 10-K ya no traiga la linea (HYMC: la
@@ -938,9 +990,7 @@ class ThesisEvidenceService:
             for entry in entries:
                 if not isinstance(entry, dict) or entry.get("val") is None or not entry.get("end"):
                     continue
-                if str(entry.get("form", "")).upper() not in ANNUAL_FORMS:
-                    continue
-                if not self._is_annual_duration(entry, "revenue"):
+                if not self._is_annual_fact(entry, "revenue"):
                     continue
                 key = (str(entry["end"]), entry.get("accn"))
                 current = best.get(key)
@@ -963,6 +1013,8 @@ class ThesisEvidenceService:
         *,
         tags_map: dict[str, tuple[list[str], str]] | None = None,
         currency: str | None = None,
+        annual_eligible: Callable[[dict[str, Any], str], bool] | None = None,
+        allow_legacy: bool = True,
     ) -> dict[str, list[dict[str, Any]]]:
         """Hasta ``max_years`` hechos ANUALES por metrica, del mas reciente al mas antiguo.
 
@@ -971,6 +1023,7 @@ class ThesisEvidenceService:
         """
         limit = max_years or self.RECENT_ANNUAL_YEARS
         mapping = tags_map or SEC_EVIDENCE_TAGS
+        eligible = annual_eligible or self._is_annual_fact
         out: dict[str, list[dict[str, Any]]] = {}
         for metric, (tags, unit) in mapping.items():
             if unit == "USD" and currency:
@@ -983,9 +1036,7 @@ class ThesisEvidenceService:
                 for entry in entries:
                     if not isinstance(entry, dict) or entry.get("val") is None or not entry.get("end"):
                         continue
-                    if str(entry.get("form", "")).upper() not in ANNUAL_FORMS:
-                        continue
-                    if not self._is_annual_duration(entry, metric):
+                    if not eligible(entry, metric):
                         continue
                     end = str(entry["end"])
                     filed = str(entry.get("filed", ""))
@@ -997,8 +1048,10 @@ class ThesisEvidenceService:
             if metric == "revenue" and by_end:
                 by_end = self._prefer_lessor_revenue(us_gaap, tags, unit, by_end)
             if not by_end:
+                if not allow_legacy:
+                    continue
                 legacy_map = self._extract_latest_annual(
-                    us_gaap, tags_map=mapping, currency=currency
+                    us_gaap, tags_map=mapping, currency=currency, annual_eligible=eligible
                 )
                 legacy = legacy_map.get(metric)
                 if legacy is not None:
@@ -1033,6 +1086,7 @@ class ThesisEvidenceService:
         *,
         tags_map: dict[str, tuple[list[str], str]] | None = None,
         currency: str | None = None,
+        annual_eligible: Callable[[dict[str, Any], str], bool] | None = None,
     ) -> dict[str, dict[str, Any]]:
         """Ultimo hecho anual por metrica (fallback: ultimo trimestre).
 
@@ -1050,6 +1104,7 @@ class ThesisEvidenceService:
         """
         out: dict[str, dict[str, Any]] = {}
         mapping = tags_map or SEC_EVIDENCE_TAGS
+        eligible = annual_eligible or self._is_annual_fact
         for metric, (tags, unit) in mapping.items():
             if unit == "USD" and currency:
                 unit = currency
@@ -1061,12 +1116,7 @@ class ThesisEvidenceService:
                     for e in entries
                     if isinstance(e, dict) and e.get("val") is not None and e.get("end")
                 ]
-                annual = [
-                    e
-                    for e in valid
-                    if str(e.get("form", "")).upper() in ANNUAL_FORMS
-                    and self._is_annual_duration(e, metric)
-                ]
+                annual = [e for e in valid if eligible(e, metric)]
                 pool = annual or valid
                 if not pool:
                     continue
@@ -1079,10 +1129,7 @@ class ThesisEvidenceService:
                     fiscal_year = int(end[:4])
                 except ValueError:
                     fiscal_year = None
-                is_annual = (
-                    str(latest.get("form", "")).upper() in ANNUAL_FORMS
-                    and self._is_annual_duration(latest, metric)
-                )
+                is_annual = eligible(latest, metric)
                 candidate = {
                     "value": latest["val"],
                     "unit": unit,
