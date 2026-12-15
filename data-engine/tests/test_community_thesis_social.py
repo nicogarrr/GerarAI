@@ -1,0 +1,131 @@
+"""Social sobre tesis SUBIDAS: comentarios, likes, fork y avisos.
+
+La actividad vive en el tenant de quien actúa; el autor la ve derivada en
+su bandeja. Correo/push solo con opt-in «community_activity» del autor.
+"""
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import app.core.database  # noqa: F401 - registra listeners de tenant
+from app.models import KnowledgeChunk, KnowledgeDocument
+from app.models.community_thesis import CommunityThesisPublication
+from app.services import community_thesis_service as service
+
+
+@pytest.fixture
+def db():
+    eng = sa.create_engine("sqlite://", poolclass=StaticPool,
+                           connect_args={"check_same_thread": False})
+    app.core.database.Base.metadata.create_all(eng)
+    factory = sessionmaker(bind=eng, autoflush=False, expire_on_commit=False)
+    with factory() as session:
+        doc = KnowledgeDocument(
+            tenant_id=1, title="Tesis SAN", author="luz", document_type="own_thesis",
+            ticker="SAN", language="es", status="ready", metadata_={})
+        session.add(doc)
+        session.flush()
+        session.add(KnowledgeChunk(
+            tenant_id=1, knowledge_document_id=doc.id, chunk_index=0,
+            content="Banco sólido con PER de 8x.", token_count=6,
+            source_locator={}, metadata_={}))
+        pub = CommunityThesisPublication(
+            tenant_id=1, user_id="author", author_username="luz",
+            document_id=doc.id, title="Tesis SAN", ticker="SAN",
+            summary="Resumen", visibility="public", version=1)
+        private_doc = KnowledgeDocument(
+            tenant_id=1, title="Privada", author="luz",
+            document_type="own_thesis", language="es", status="ready",
+            metadata_={})
+        session.add(private_doc)
+        session.flush()
+        private = CommunityThesisPublication(
+            tenant_id=1, user_id="author", author_username="luz",
+            document_id=private_doc.id, title="Privada",
+            visibility="private", version=1)
+        paid_doc = KnowledgeDocument(
+            tenant_id=1, title="De pago", author="luz",
+            document_type="own_thesis", language="es", status="ready",
+            metadata_={})
+        session.add(paid_doc)
+        session.flush()
+        paid = CommunityThesisPublication(
+            tenant_id=1, user_id="author", author_username="luz",
+            document_id=paid_doc.id, title="De pago", visibility="paid",
+            price_cents=900, version=1)
+        session.add_all([pub, private, paid])
+        session.commit()
+        session.info.update(public_id=pub.id, private_id=private.id,
+                            paid_id=paid.id)
+        yield session
+    eng.dispose()
+
+
+def as_user(db, tenant_id, user_id, username):
+    db.info.update(tenant_id=tenant_id, user_id=user_id, username=username)
+
+
+def test_comentarios_likes_y_bandeja_del_autor(db):
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    comment = service.create_comment(db, pub_id, "  Buen   análisis ")
+    assert comment["body"] == "Buen análisis"
+    assert comment["author"] == "marco"
+    assert service.toggle_like(db, pub_id) == {"liked": True, "like_count": 1}
+    assert service.toggle_like(db, pub_id) == {"liked": False, "like_count": 0}
+    service.toggle_like(db, pub_id)
+    items = service.list_comments(db, pub_id)["items"]
+    assert [i["body"] for i in items] == ["Buen análisis"]
+    # Sin opt-in de canal: bandeja sí, correo/push no.
+    as_user(db, 1, "author", "luz")
+    inbox = service.notifications(db)
+    assert [i["kind"] for i in inbox["items"]] == ["like", "comment"] or \
+        {i["kind"] for i in inbox["items"]} == {"like", "comment"}
+    assert inbox["channels"] == {"email": False, "push": False}
+    detail = service.detail(db, pub_id)
+    assert detail["like_count"] == 1
+    assert detail["comment_count"] == 1
+    # El autor modera comentarios en su tesis.
+    assert service.delete_comment(db, pub_id, comment["id"])["deleted"]
+
+
+def test_privada_invisible_y_pago_sin_fork(db):
+    as_user(db, 2, "reader", "marco")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.create_comment(db, db.info["private_id"], "hola")
+    assert exc.value.status == 404
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.toggle_like(db, db.info["private_id"])
+    assert exc.value.status == 404
+    # De pago sin derecho: comentar/like sobre el resumen sí, fork no.
+    service.create_comment(db, db.info["paid_id"], "¿Merece la pena?")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.fork(db, db.info["paid_id"])
+    assert exc.value.status == 402
+
+
+def test_fork_privado_con_procedencia_e_idempotente(db):
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    forked = service.fork(db, pub_id)
+    assert forked["visibility"] == "private"
+    assert forked["mine"] is True
+    assert forked["forked_from_publication_id"] == pub_id
+    assert forked["forked_from_author"] == "luz"
+    assert forked["chunks"][0]["content"].startswith("Banco sólido")
+    again = service.fork(db, pub_id)
+    assert again["id"] == forked["id"]
+    as_user(db, 1, "author", "luz")
+    assert service.detail(db, pub_id)["fork_count"] == 1
+    assert any(i["kind"] == "fork"
+               for i in service.notifications(db)["items"])
+    with pytest.raises(service.CommunityThesisError):
+        service.fork(db, pub_id)  # el autor no hace fork de lo suyo
+
+
+def test_comentar_exige_nombre_publico(db):
+    as_user(db, 2, "reader", None)
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.create_comment(db, db.info["public_id"], "hola")
+    assert exc.value.status == 422
