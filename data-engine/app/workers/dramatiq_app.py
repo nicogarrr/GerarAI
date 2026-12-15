@@ -1787,7 +1787,15 @@ def extract_knowledge_principles(
         db.close()
 
 
-@dramatiq.actor(max_retries=1, queue_name=ALERT_QUEUE_NAME)
+@dramatiq.actor(max_retries=1, queue_name=ALERT_QUEUE_NAME, time_limit=240_000)
+# CPU raiz (15-dic): los actores periodicos de alerts NO tenian politica de
+# coalescencia (el resto de carriles si): con la BD degradada cada tick de
+# 5 min apilaba otra copia completa y los 2 hilos de worker-alerts corrian
+# la misma pasada en paralelo, amplificando la carga que los retrasaba.
+# Ventana < cadencia y time_limit <= ventana: ni backlog ni solape, y el
+# siguiente tick siempre corre. coalesced_send ademas suprime el encolado
+# si ya hay una copia en vuelo.
+@_coalesce_on_success("evaluate_alert_rules", 4 * 60, ("tenant_id",))
 def evaluate_alert_rules(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -1816,6 +1824,7 @@ def evaluate_alert_rules(
 
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@_coalesce_on_success("run_cripto_escaner", 50 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def run_cripto_escaner(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -4370,6 +4379,7 @@ def analyze_tracked_news_alert(
 
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@_coalesce_on_success("dispatch_tracked_news_alerts", 12 * 60, ("tenant_id",), ok_statuses=("ok", "skipped", "ingested"))
 def dispatch_tracked_news_alerts(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Evaluate persisted, cited news for one tenant; no upstream request."""
     from app.services.asts_spacex_signal import evaluate as evaluate_asts_signal
@@ -5160,6 +5170,7 @@ def persist_ticker_news_universe(tenant_id: int | None = None, user_id: str | No
 
 
 @dramatiq.actor(max_retries=2, min_backoff=15_000, queue_name=ALERT_QUEUE_NAME)
+@_coalesce_on_success("reconcile_alert_analyses", 50 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def reconcile_alert_analyses(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Queue AlertAnalysis rows for tracked_news alerts that never got one.
 
@@ -6316,6 +6327,7 @@ def ingest_letters_corpus(
 
 
 @dramatiq.actor(max_retries=2, min_backoff=15_000, queue_name=ALERT_QUEUE_NAME)
+@_coalesce_on_success("dispatch_insider_alerts", 16 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def dispatch_insider_alerts(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -6460,7 +6472,8 @@ def dispatch_session_briefings(
             db.close()
 
 
-@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME, time_limit=240_000)
+@_coalesce_on_success("dispatch_macro_reminders", 8 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def dispatch_macro_reminders(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -6516,7 +6529,8 @@ def dispatch_macro_reminders(
             db.close()
 
 
-@dramatiq.actor(max_retries=2, min_backoff=15_000, queue_name=ALERT_QUEUE_NAME)
+@dramatiq.actor(max_retries=2, min_backoff=15_000, queue_name=ALERT_QUEUE_NAME, time_limit=240_000)
+@_coalesce_on_success("reconcile_alert_deliveries", 8 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def reconcile_alert_deliveries(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -6946,7 +6960,8 @@ def sync_one_tenant_ibkr_dedicated(tenant_id: int, user_id: str) -> dict[str, An
     """Same revision/date validation, separate bounded read-only consumer."""
     return sync_one_tenant_ibkr.fn(tenant_id, user_id)
 
-@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME, time_limit=180_000)
+@_coalesce_on_success("dispatch_queue_watchdog", 4 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def dispatch_queue_watchdog(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -6985,7 +7000,8 @@ def dispatch_queue_watchdog(
         if db is not None:
             db.close()
 
-@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME, time_limit=180_000)
+@_coalesce_on_success("dispatch_source_health_watchdog", 4 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def dispatch_source_health_watchdog(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -7025,7 +7041,8 @@ def dispatch_source_health_watchdog(
             db.close()
 
 
-@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME, time_limit=180_000)
+@_coalesce_on_success("dispatch_source_freshness_watchdog", 50 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def dispatch_source_freshness_watchdog(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -7068,7 +7085,8 @@ def dispatch_source_freshness_watchdog(
             db.close()
 
 
-@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME, time_limit=180_000)
+@_coalesce_on_success("dispatch_db_connection_watchdog", 4 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def dispatch_db_connection_watchdog(
     tenant_id: int | None = None,
     user_id: str | None = None,

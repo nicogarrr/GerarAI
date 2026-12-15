@@ -962,6 +962,7 @@ class NewsService:
     ) -> NewsIngestResponse:
         created_events: list[ManualNewsResponse] = []
         skipped_duplicates = 0
+        received_items = len(items)
         # Deduplicación en lote: una lectura por tanda en vez de un seq scan
         # de news_events por noticia (mismo resultado, ver NewsDedupBatch).
         dedup_batch = prefetch_news_dedup(
@@ -969,6 +970,38 @@ class NewsService:
             [item.url for item in items],
             pattern_urls=[item.url for item in items if item.headline_from_source],
         ) if items else None
+
+        # CPU raiz (15-dic, worker-sec): el barrido SEC re-pide los mismos
+        # ~20 filings por empresa cada 4 h y casi todos ya estan ingeridos.
+        # Antes cada duplicado pagaba igual la deteccion de empresa (escaneo
+        # del catalogo de ~2.100 empresas + alias) y la tanda cargaba el
+        # catalogo pineado y los snapshots de cartera/watchlist aunque no
+        # hubiera nada nuevo: CPU de worker y de BD en estado estacionario.
+        # Una URL ya conocida es duplicado seguro en _is_duplicate (misma
+        # comprobacion, mismo tenant), asi que se descarta aqui, antes de
+        # snapshots/pin/deteccion. Los filtros baratos de titular se aplican
+        # en el mismo orden para que los conteos no cambien.
+        if dedup_batch is not None and dedup_batch.known_urls:
+            pending_items = []
+            for item in items:
+                if is_law_firm_solicitation(item.title, item.text):
+                    continue
+                if is_viewer_link_only(item.title, item.text):
+                    continue
+                if item.url and item.url in dedup_batch.known_urls:
+                    skipped_duplicates += 1
+                    continue
+                pending_items.append(item)
+            if not pending_items:
+                return NewsIngestResponse(
+                    status="ingested",
+                    received=len(items),
+                    created=0,
+                    skipped_duplicates=skipped_duplicates,
+                    requires_update=0,
+                    events=[],
+                )
+            items = pending_items
 
         # Foto de posiciones para toda la tanda: el peso de cartera de cada
         # noticia (materiality) leia TODAS las Position por item (medido:
@@ -1122,7 +1155,7 @@ class NewsService:
 
         return NewsIngestResponse(
             status="ingested",
-            received=len(items),
+            received=received_items,
             created=len(created_events),
             skipped_duplicates=skipped_duplicates,
             requires_update=sum(1 for event in created_events if event.requires_update),

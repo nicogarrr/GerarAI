@@ -457,9 +457,14 @@ services:
       RESEARCH_AUTH_REQUIRED: "true"
       RESEARCH_AUTH_SECRET: ${RESEARCH_AUTH_SECRET:?Obligatorio}
       # Pool del backend: 30 conexiones como maximo (20 + 10 de overflow).
-      # A14/A11: techo de 60 s por consulta en el backend HTTP (presupuesto
-      # de pagina); una SQL lenta muere sola en vez de retener el pool.
-      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-60000}
+      # A14/A11: techo por consulta en el backend HTTP; una SQL lenta muere
+      # sola en vez de retener el pool. CPU raiz 15-dic: 60 s era 4x el
+      # presupuesto del cliente web (8/15 s): la consulta seguia quemando
+      # CPU de Postgres mucho despues de que el cliente abandonara, y con
+      # 30 conexiones eso satura los 2,5 CPU de Postgres y degrada la BD
+      # para todos los carriles. 30 s = 2x el cliente mas lento; lo que
+      # tarda mas es trabajo de worker, no de una peticion HTTP.
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-30000}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
       # HTTP fail-fast: 5 s cabe en el presupuesto del cliente web (8/15 s);
@@ -803,6 +808,11 @@ services:
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${SEC_THREADS:-2}", "-Q", "sec"]
     environment:
       <<: [*app-env, *worker-db-env]
+      # CPU raiz 15-dic: este carril no hace backfills largos (chunk de 3
+      # empresas, time_limit del actor 180 s); sin techo una sola SQL
+      # patologica retenia conexion y CPU de Postgres sin limite (el
+      # defecto de workers es 0 = sin timeout, pensado para backfills).
+      DB_STATEMENT_TIMEOUT_MS: ${SEC_DB_STATEMENT_TIMEOUT_MS:-120000}
       dramatiq_queue_prefetch: "${SEC_THREADS:-2}"
       dramatiq_delay_queue_prefetch: "1"
     logging: *default-logging
@@ -1076,6 +1086,10 @@ services:
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "2", "-Q", "alerts", "computed"]
     environment:
       <<: [*app-env, *worker-db-env, *llm-env, *web-push-env]
+      # CPU raiz 15-dic: alerts/computed son jobs cortos y periodicos, no
+      # backfills; techo generoso (5 min) para que una SQL patologica no
+      # queme Postgres sin limite mientras el resto de carriles espera.
+      DB_STATEMENT_TIMEOUT_MS: ${ALERTS_DB_STATEMENT_TIMEOUT_MS:-300000}
       # Claves de mercado que usa el servicio de precios del carril computed
       # (refresh_propicks_prices): sin ellas el contraste FMP/Finnhub degrada
       # en silencio como en el worker default.
