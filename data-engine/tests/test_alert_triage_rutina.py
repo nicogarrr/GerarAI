@@ -71,3 +71,32 @@ def test_badge_cuenta_solo_lo_accionable_tras_el_triaje():
     ], NOW)
     actionable = [r for r in rows if r.effective_severity in ("critical", "high")]
     assert [r.id for r in actionable] == [2]
+
+
+def test_positivo_nunca_critica_en_ninguna_familia():
+    # General, varias empresas y tipos: la dirección positiva capa a
+    # «high» también fuera de la familia noticia (filing, tesis, earnings),
+    # donde antes heredaba «crítica» de la materialidad.
+    cases = [
+        ("new_filing", "NVDA", "Nvidia presenta resultados récord del trimestre"),
+        ("thesis_watch", "BBVA", "BBVA eleva su previsión de beneficio anual"),
+        ("earnings_release", "ITX", "Inditex supera las previsiones de ventas"),
+        ("tracked_news", "SAN", "Santander anuncia una recompra de acciones"),
+    ]
+    rows = triage([
+        _row(i, h, company_id=i, ticker=ticker, alert_type=kind,
+             impact_direction="positive")
+        for i, (kind, ticker, h) in enumerate(cases, 1)
+    ], NOW)
+    assert [r.effective_severity for r in rows] == ["high"] * len(cases)
+
+
+def test_adverso_sigue_critica_y_precio_conserva_su_regla():
+    rows = triage([
+        _row(1, "Nvidia recorta su previsión por restricciones de exportación",
+             ticker="NVDA", alert_type="new_filing", impact_direction="negative"),
+        _row(2, "Precio por encima del nivel fijado por el usuario",
+             company_id=2, ticker="BBVA", alert_type="price_above",
+             impact_direction="positive", user_rule=True),
+    ], NOW)
+    assert [r.effective_severity for r in rows] == ["critical", "critical"]
