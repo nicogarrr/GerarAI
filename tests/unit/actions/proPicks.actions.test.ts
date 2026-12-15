@@ -219,3 +219,20 @@ describe('attachSignalOverlays', () => {
         expect(result.confidenceLevel).toBe('Alta');
     });
 });
+
+it('distingue consumo discrecional, defensivo y el alias cíclico', async () => {
+    getLatestFunnelPicks.mockResolvedValue(funnel([
+        pick({ symbol: 'DISC', sector: 'Consumer Discretionary' }),
+        pick({ symbol: 'CYCL', sector: 'Consumer Cyclical' }),
+        pick({ symbol: 'SHOP', sector: 'Specialty Retail' }),
+        pick({ symbol: 'STPL', sector: 'Consumer Staples' }),
+        pick({ symbol: 'DEFS', sector: 'Consumer Defensive' }),
+        pick({ symbol: 'FOOD', sector: 'Food Retail' }),
+        pick({ symbol: 'UNKN', sector: 'Consumer' }),
+    ]));
+    const options = { includeSignalOverlays: false };
+    const disc = await generateEnhancedProPicksWithRun({ sector: 'Consumer Discretionary' }, options);
+    const staples = await generateEnhancedProPicksWithRun({ sector: 'Consumer Staples' }, options);
+    expect(disc.picks.map((item) => item.symbol).sort()).toEqual(['CYCL', 'DISC', 'SHOP']);
+    expect(staples.picks.map((item) => item.symbol).sort()).toEqual(['DEFS', 'STPL']);
+});
