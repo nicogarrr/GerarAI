@@ -81,7 +81,7 @@ function FormulaStatus({ value, options }: { value: string; options: readonly Me
   const known = new Map(options.map((option) => [option.key, option.label]));
   const unknown = check.names.filter((name) => !known.has(name));
   if (unknown.length > 0) {
-    return <p aria-live="polite" className="mt-1.5 text-xs text-amber-300">{t('screener.formulaCheck.unknown', { names: unknown.join(', ') })}</p>;
+    return <p aria-live="polite" className="mt-1.5 text-xs text-gray-300">{t('screener.formulaCheck.unknown', { names: unknown.join(', ') })}</p>;
   }
   const labels = check.names.map((name) => known.get(name) ?? name).join(', ');
   return <p aria-live="polite" className="mt-1.5 text-xs text-teal-300">{t('screener.formulaCheck.ok', { names: labels })}</p>;
