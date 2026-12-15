@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import ThesisMemo from '@/components/research/ThesisMemo';
-import { canShowThesisText } from '@/components/research/ThesisSummary';
+import { canShowThesisFigures, canShowThesisText } from '@/components/research/ThesisSummary';
 import type { ResearchThesis } from '@/lib/actions/research.actions';
 
 const thesis = (over: Record<string, unknown>): ResearchThesis => ({
@@ -62,11 +62,14 @@ describe('ThesisMemo badges de cabecera', () => {
         expect(screen.getByText('generada · pendiente de aprobación')).toBeInTheDocument();
         expect(screen.getByText(/Generación completada, pendiente de aprobación/)).toBeInTheDocument();
         expect(screen.queryByText('Borrador en revisión: texto sin auditar')).not.toBeInTheDocument();
-        // La final auditada ya se puede leer con marca de agua; un modelo no
-        // publicable o un borrador sin auditar siguen retenidos.
+        // La final auditada ya se puede leer con marca de agua. El borrador
+        // vigente también se lee (útil, con aviso llano), pero sus cifras
+        // nunca: texto y cifras son puertas distintas.
         expect(canShowThesisText(thesis({ status: 'final' }), { publishable: true })).toBe(true);
-        expect(canShowThesisText(thesis({ status: 'final' }), { publishable: false })).toBe(false);
-        expect(canShowThesisText(thesis({ status: 'draft' }), { publishable: true })).toBe(false);
+        expect(canShowThesisFigures(thesis({ status: 'final' }), { publishable: false })).toBe(false);
+        expect(canShowThesisText(thesis({ status: 'draft' }), { publishable: true })).toBe(true);
+        expect(canShowThesisText(thesis({ status: 'draft' }), { publishable: false })).toBe(true);
+        expect(canShowThesisFigures(thesis({ status: 'draft' }), { publishable: true })).toBe(false);
     });
     it('a draft still carries the review warning', () => {
         render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'draft' })} />);
@@ -76,7 +79,7 @@ describe('ThesisMemo badges de cabecera', () => {
         expect(canShowThesisText(thesis({ status: 'published', shared: true }), null)).toBe(true);
         expect(canShowThesisText(thesis({ status: 'published', shared: false }), null)).toBe(false);
         expect(canShowThesisText(thesis({ status: 'published', shared: true }), { publishable: false })).toBe(false);
-        expect(canShowThesisText(thesis({ status: 'draft' }), null)).toBe(false);
+        expect(canShowThesisFigures(thesis({ status: 'draft' }), null)).toBe(false);
     });
 });
 

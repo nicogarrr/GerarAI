@@ -1347,7 +1347,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         >
           {(() => {
             const reason = researchValuabilityReason(snapshot);
-            const thesisReason = reason === 'no_thesis' || reason === 'thesis_not_published';
+            const thesisReason = reason === 'no_thesis' || reason === 'thesis_not_published' || reason === 'thesis_not_publishable';
             const missing = snapshot.research_health.missing ?? [];
             return (
               <>

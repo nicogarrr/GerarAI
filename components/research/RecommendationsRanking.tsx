@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
-import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, SCORE_COMPONENT_MAX, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, isExtremeUpside, SCORE_COMPONENT_MAX, studyBlocker, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
 import { paginateItems } from '@/lib/ux/pagination';
 
 /** Puntos máximos por bloque: la tabla única vive en lib/research/recommendations. */
@@ -187,6 +187,22 @@ export function RecommendationsRanking({
                 ? t('recommendations.row.capNotPlausible')
                 : null;
         const verdict = effectiveVerdict(rec);
+        const blocker = studyBlocker(rec);
+        const blockerText = blocker === 'not_publishable'
+          ? t('recommendations.row.blockerNotPublishable')
+          : blocker === 'stale'
+            ? t('recommendations.row.blockerStale')
+            : blocker === 'not_plausible' || blocker === 'upside_out_of_band'
+              ? t('recommendations.row.blockerNotPlausible')
+              : blocker === 'upside_below_15'
+                ? t('recommendations.row.blockerUpside')
+                : blocker === 'score_below_65'
+                  ? t('recommendations.row.blockerScore', { score: decisionScore(rec) ?? 0 })
+                  : blocker === 'confidence_below_50'
+                    ? t('recommendations.row.blockerConfidence')
+                    : blocker === 'incoherent'
+                      ? t('recommendations.row.blockerIncoherent')
+                      : null;
         // Solo fechas reales y no futuras se enseñan; una imposible se
         // lee como no declarada, no se pinta tal cual.
         const fairDate = declaredIsoDate(rec.fair_value?.as_of);
@@ -251,9 +267,19 @@ export function RecommendationsRanking({
                 <span className="text-sm text-gray-300">
                   {fmt.formatPercent(rec.upside_pct, { digits: 1, signDisplay: 'always' })}{' '}
                   {t('recommendations.row.vsFairValue')}
+                  {isExtremeUpside(rec) ? (
+                    <span className="ml-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-200 ring-1 ring-inset ring-amber-500/30">
+                      {t('recommendations.row.extremeIndicative')}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
             </div>
+            {blockerText !== null ? (
+              <p className="mt-2 rounded-lg border border-gray-700/60 bg-gray-800/30 p-3 text-sm leading-6 text-gray-200" data-testid={`recommendation-blocker-${ticker}`}>
+                {blockerText}
+              </p>
+            ) : null}
             {what ? <p className="mt-2 text-sm text-gray-300">{what}</p> : null}
             <p className="mt-1 text-sm text-gray-400">
               {coverage !== null ? (
@@ -311,7 +337,7 @@ export function RecommendationsRanking({
                 </div>
                 <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs leading-relaxed text-gray-400">
                   {legendBlocks.map((block) => (
-                    <span key={block} className="whitespace-nowrap">
+                    <span key={block} className="min-w-0 [overflow-wrap:anywhere]">
                       {blockLabels[block]}{' '}
                       {notPublishable && block === 'valoracion'
                         ? rec.fair_value?.publishable === true && rec.fair_value.stale === true

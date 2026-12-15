@@ -9,7 +9,9 @@ import {
   effectiveVerdict,
   rankingItem,
   recommendationFunnel,
+  isExtremeUpside,
   saneRecommendationHorizonSummary,
+  studyBlocker,
   valuationDecisionGrade,
   valuationPointsCap,
   withRecommendationsDeadline,
@@ -93,6 +95,39 @@ describe('veredicto coherente', () => {
     const row = rankingItem({ ...base, verdict: 'vigilar', fair_value: { ...base.fair_value!, plausible: null } });
     const funnel = recommendationFunnel([row]);
     expect(funnel).toMatchObject({ evaluated: 1, publishable: 1, fresh: 1, plausible: 0, study: 0 });
+  });
+});
+
+describe('motivo llano de no llegar a estudiar', () => {
+  it('+166 % con confianza 70 % pero puntuación 58: frena la puntuación, y el extremo es orientativo', () => {
+    const row = rankingItem({
+      ...base, verdict: 'vigilar', score: 58, confidence: 0.7,
+      score_components: { valoracion: 35, tesis: 0, analistas: 10, screener: 10, catalizadores: 6, noticias: 0, insider: 0, institucional: 0, dca: 0, cartera: 0 },
+      confidence_blocks_present: ['fair_value', 'price', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'],
+    });
+    expect(decisionScore(row)).toBe(58);
+    expect(studyBlocker(row)).toBe('score_below_65');
+    expect(isExtremeUpside(row)).toBe(true);
+    expect(isExtremeUpside(rankingItem({ ...base, upside_pct: 0.5 }))).toBe(false);
+  });
+  it('orientativo, desactualizado o fuera de banda: ese es el motivo, en orden de embudo', () => {
+    expect(studyBlocker(rankingItem({
+      ...base, verdict: 'vigilar', confidence_cap: 0.5, confidence_cap_reason: 'not_publishable',
+      fair_value: { ...base.fair_value!, publishable: false },
+    }))).toBe('not_publishable');
+    expect(studyBlocker(rankingItem({
+      ...base, verdict: 'vigilar', fair_value: { ...base.fair_value!, stale: true },
+    }))).toBe('stale');
+    expect(studyBlocker(rankingItem({
+      ...base, verdict: 'vigilar', upside_pct: 26.06,
+    }))).toBe('upside_out_of_band');
+    expect(studyBlocker(rankingItem(base))).toBeNull();
+  });
+  it('el embudo acaba en el conteo «para estudiar» del resumen', () => {
+    const funnel = recommendationFunnel([rankingItem(base), rankingItem({ ...base, ticker: 'OTRA', verdict: 'vigilar' })]);
+    expect(funnel.study).toBe(1);
+    expect(funnel.study).toBeLessThanOrEqual(funnel.confidence);
+    expect(funnel.confidence).toBeLessThanOrEqual(funnel.score);
   });
 });
 

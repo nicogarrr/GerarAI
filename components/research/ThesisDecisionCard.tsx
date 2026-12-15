@@ -8,7 +8,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import type { components } from '@/lib/research/openapi.generated';
 import type { CanonicalFairValue } from '@/lib/research/fair-value';
-import { canShowThesisText, type ThesisTextVersion } from '@/components/research/ThesisSummary';
+import { canShowThesisFigures, type ThesisTextVersion } from '@/components/research/ThesisSummary';
 import CashBurnVerdict from '@/components/research/CashBurnVerdict';
 import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
 import { upcomingCatalysts } from '@/lib/research/catalyst-label';
@@ -74,7 +74,8 @@ export function ThesisDecisionCard({
    */
   canonicalFairValue?: CanonicalFairValue | null;
 }) {
-  if (!canShowThesisText(thesis, model)) return null;
+  // La tarjeta decide con cifras: un borrador legible no la sostiene.
+  if (!canShowThesisFigures(thesis, model)) return null;
   const t = createTranslator(locale);
   // Quema de caja: veredicto del motor. Aunque la fila traiga valor esperado, margen o rating, no se pintan.
   if (isCashBurn(thesis.status)) {

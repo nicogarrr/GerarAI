@@ -1,7 +1,7 @@
 import { splitNarrativeLinks } from '@/lib/research/narrative-links';
 import Link from 'next/link';
 
-import { canShowThesisText } from '@/components/research/ThesisSummary';
+import { canShowThesisFigures, canShowThesisText } from '@/components/research/ThesisSummary';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import { thesisMoney, thesisEps } from '@/lib/research/thesis-number-format';
 import { thesisScenarioDisplay } from '@/lib/research/listed-share-values';
@@ -238,7 +238,11 @@ export default function ThesisMemo({
   const modelBlocked = !modelIsPublishable(model);
   // Quema de caja es un veredicto (no un hueco): se pinta su bloque propio y no hay cifras de valoración.
   const cashBurn = isCashBurn(thesis.status);
-  const hideFigures = cashBurn || !canShowThesisText(thesis, model);
+  // Texto y cifras son puertas distintas: el borrador vigente se lee (con
+  // su aviso de revisión), pero escenarios y margen exigen la puerta
+  // publicable. Antes una sola puerta escondía también el texto útil.
+  const hideFigures = cashBurn || !canShowThesisFigures(thesis, model);
+  const hideText = cashBurn || !canShowThesisText(thesis, model);
   const withheldReason = modelBlocked ? model?.publishable === false ? t('research.memo.withheldNotPublishable') : t('research.memo.withheldUnverified') : t('research.memo.withheldNotPublished');
   const probabilities = thesis.scenario_probabilities ?? {};
   // Enteros que suman 100 exacto (mayor resto): redondear cada una por
@@ -359,7 +363,7 @@ export default function ThesisMemo({
           varias pantallas de scroll. */}
       {cashBurn ? (
         <CashBurnVerdict evidence={cashBurnEvidenceFromThesis(thesis)} headingAs="h3" locale={locale} ticker={ticker ?? ''} />
-      ) : hideFigures ? (
+      ) : hideText ? (
         <aside role="note" className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm leading-6 text-gray-300">
           {generatedLabel ? t('research.memo.withheldArchivedDated', { version: thesis.version, date: generatedLabel, reason: withheldReason }) : t('research.memo.withheldArchivedUndated', { version: thesis.version, reason: withheldReason })}
           {' '}{t('research.memo.withheldArchivedNote')}

@@ -549,6 +549,42 @@ export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
   return holds ? 'estudiar' : 'vigilar';
 }
 
+/** Potencial por encima del +100 %: extremo. Aunque pase la puerta, se
+ *  lee como orientativo (lo probable a esa distancia es error del modelo)
+ *  y su puntuación ya va acotada por la curva de cordura; nunca se
+ *  presenta como oportunidad sin esa etiqueta. */
+export function isExtremeUpside(rec: Pick<RankingItem, 'upside_pct'>): boolean {
+  return rec.upside_pct !== null && Number.isFinite(rec.upside_pct) && rec.upside_pct > 1;
+}
+
+export type StudyBlocker =
+  | 'not_publishable' | 'stale' | 'not_plausible' | 'upside_out_of_band'
+  | 'upside_below_15' | 'score_below_65' | 'confidence_below_50' | 'incoherent';
+
+/**
+ * Primer filtro, en el orden del embudo, que impide «estudiar». Es el
+ * motivo que la fila enseña en llano: un +166 % con confianza 70 % y
+ * veredicto «vigilar» sin motivo se lee como un fallo del motor. Null si
+ * la fila ya es «estudiar» o si ni siquiera hay base que explicar.
+ */
+export function studyBlocker(rec: RankingItem): StudyBlocker | null {
+  if (effectiveVerdict(rec) === 'estudiar') return null;
+  if (!rec.fair_value) return null;
+  if (rec.fair_value.publishable !== true || rec.confidence_cap_reason === 'not_publishable') return 'not_publishable';
+  if (rec.fair_value.stale !== false) return 'stale';
+  if (rec.fair_value.plausible !== true) return 'not_plausible';
+  if (!valuationDecisionGrade(rec)) {
+    return rec.upside_pct !== null && Number.isFinite(rec.upside_pct) &&
+      (rec.upside_pct < VALUATION_UPSIDE_BAND.min || rec.upside_pct > VALUATION_UPSIDE_BAND.max)
+      ? 'upside_out_of_band'
+      : 'incoherent';
+  }
+  if (rec.upside_pct === null || rec.upside_pct < 0.15) return 'upside_below_15';
+  if ((decisionScore(rec) ?? -1) < 65) return 'score_below_65';
+  if (!Number.isFinite(rec.confidence) || rec.confidence < 0.5 || rec.confidence > 1) return 'confidence_below_50';
+  return 'incoherent';
+}
+
 export interface RecommendationFunnel {
   evaluated: number;
   publishable: number;
@@ -591,6 +627,9 @@ export function recommendationFunnel(rawItems: RankingItem[]): RecommendationFun
     upside: upside.length,
     score: score.length,
     confidence: confidence.length,
-    study: items.filter((r) => effectiveVerdict(r) === 'estudiar').length,
+    // Último paso del embudo = el «para estudiar» del resumen: contar el
+    // veredicto por otro camino dejaba embudos que acababan en N con
+    // confianza y 0 para estudiar sin explicación.
+    study: confidence.filter((r) => effectiveVerdict(r) === 'estudiar').length,
   };
 }

@@ -2634,7 +2634,8 @@
     "undated": "Archived text from v{version}, with no verified generation date: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
     "reasonNotPublic": "the thesis is not published",
     "reasonNotPublishable": "the model is not publishable",
-    "reasonUnverified": "the model could not be verified as publishable"
+    "reasonUnverified": "the model could not be verified as publishable",
+    "draftPlain": "In plain terms: thesis v{version} is an unpublished draft. You can read it for guidance, but there is no publishable fair value yet and it will not publish itself. Next step: review it and approve it only if the valuation passes the gate; otherwise it will need regenerating when the Brain is available again."
   },
   "leanSeal": {
     "title": "Arithmetic and logic verified, assumptions in plain sight",
@@ -2672,7 +2673,8 @@
     "notValuable": "Not valuable / missing evidence",
     "review": "Review thesis and assumptions",
     "noThesis": "No published thesis",
-    "thesisNotPublished": "Thesis not published",
+    "thesisNotPublished": "Draft ready: review it to publish",
+    "thesisNotPublishable": "Draft not publishable: it needs regenerating",
     "noModel": "No model",
     "modelNotPublishable": "Model not publishable",
     "noValuation": "No valuation",
