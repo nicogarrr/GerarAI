@@ -10,6 +10,8 @@ import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
 import { getCommunityHub, type ForumHubFollowed } from '@/lib/actions/company-forum.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
+import { adoptCommunityThesis, getCommunityTheses } from '@/lib/actions/research-tools.actions';
+import { MutationForm } from '@/components/forms/MutationForm';
 import { getPortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { validateUsername } from '@/lib/auth/username-policy';
@@ -53,8 +55,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CommunityHubPage() {
   const { id: userId, username } = await requireAuthenticatedUser();
-  const [t, fmt, watchlist, alerts] = await Promise.all([
-    getT(), getFormat(), getWatchlistState(), getUserAlertsResult(),
+  const [t, fmt, watchlist, alerts, communityTheses] = await Promise.all([
+    getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(),
   ]);
   const followedTickers = [...new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()))]
     .filter((symbol) => looksLikeTicker(symbol));
@@ -624,6 +626,31 @@ export default async function CommunityHubPage() {
           </p>
         )}
       </details>
+
+      <section aria-labelledby="community-theses-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+        <h2 className="text-lg font-semibold text-gray-100" id="community-theses-title">{t('knowledge.communityTheses')}</h2>
+        <p className="mt-1 text-sm text-gray-400">{t('knowledge.communityThesesHint')}</p>
+        {communityTheses.length ? (
+          <ul className="mt-3 grid gap-2">
+            {communityTheses.map((thesis) => (
+              <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
+                <div className="min-w-0 flex-1">
+                  <Link className="font-medium text-gray-100 hover:text-teal-200" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
+                  <div className="text-sm text-gray-400">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: (thesis.monetization.price_cents / 100).toFixed(2) })}` : ''}</div>
+                </div>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('knowledge.uploadSuccess')}>
+                  <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
+                </MutationForm>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('knowledge.uploadSuccess')}>
+                  <input name="fork" type="hidden" value="1" />
+                  <button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-3 text-sm text-gray-200 hover:border-gray-500" type="submit">{t('knowledge.forkThesis')}</button>
+                </MutationForm>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-3 text-sm text-gray-500">{t('knowledge.communityThesesEmpty')}</p>}
+        <Link className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
+      </section>
 
       <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
 
