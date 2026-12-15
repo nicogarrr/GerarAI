@@ -4,6 +4,17 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
 import { dedupeByIdentity, dedupeMacroSeries, type MacroSeriesLike } from '@/lib/calendar/macro-series';
 
+/**
+ * Presupuesto de /macro-calendar: sin él cada lectura heredaba el global
+ * (15 s + reintento de timeout = hasta 24 s) y la página entera esperaba
+ * a la agenda/8-K, con 14 secciones de indicadores detrás. El backend
+ * acota la recarga de eventos a 6 s y sirve copia fechada o vacío
+ * declarado; los indicadores en frío siguen en segundo plano poblando
+ * su caché. 8 s sin reintento, como /cripto: el fallo se declara en la
+ * sección y reintenta el usuario, no una segunda ejecución automática.
+ */
+const MACRO_REQUEST = { timeoutMs: 8_000, retryOnTimeout: false } as const;
+
 export type MacroEvent = {
     kind: string;
     date: string;
@@ -21,6 +32,8 @@ export type MacroSource = {
     url: string;
     status: 'ready' | 'partial' | 'unavailable';
     fetched_at: string;
+    /** true si se sirve la copia guardada vencida (fetched_at es su fecha). */
+    stale?: boolean;
     covered_until: string | null;
 };
 
@@ -70,7 +83,7 @@ export type EightKDigest = {
  *  esto, las secciones sin dedup propio pintaban la misma serie dos
  *  veces con cifras incompatibles y repetían su nombre en los avisos. */
 async function indicatorRequest<T extends { indicators: MacroSeriesLike[] }>(path: string): Promise<T> {
-    const result = await researchRequest<T>(path);
+    const result = await researchRequest<T>(path, MACRO_REQUEST);
     return {
         ...result,
         indicators: dedupeMacroSeries(Array.isArray(result.indicators) ? result.indicators : []),
@@ -82,13 +95,14 @@ export async function getMacroEvents(page = 1): Promise<MacroEventsResult> {
     await requireAuthenticatedUser();
     return researchRequest<MacroEventsResult>(
         `/api/macro-calendar/events?page=${page}&page_size=10`,
+        MACRO_REQUEST,
     );
 }
 
 /** GET /api/macro-calendar/8k: 8-K recientes de cartera y watchlist. */
 export async function getEightKDigest(page = 1): Promise<EightKDigest> {
     await requireAuthenticatedUser();
-    return researchRequest<EightKDigest>(`/api/macro-calendar/8k?page=${page}&page_size=5`);
+    return researchRequest<EightKDigest>(`/api/macro-calendar/8k?page=${page}&page_size=5`, MACRO_REQUEST);
 }
 
 export type EurostatIndicator = {
@@ -437,7 +451,7 @@ export type SofrIorbResult = {
 /** GET /api/macro-calendar/sofr-iorb: diferencial SOFR menos IORB (puntos basicos). */
 export async function getSofrIorbIndicators(): Promise<SofrIorbResult> {
     await requireAuthenticatedUser();
-    return researchRequest<SofrIorbResult>('/api/macro-calendar/sofr-iorb');
+    return researchRequest<SofrIorbResult>('/api/macro-calendar/sofr-iorb', MACRO_REQUEST);
 }
 
 export type CpiEffectsTable = {
@@ -470,7 +484,7 @@ export type CpiEffectsResult = {
 /** GET /api/macro-calendar/cpi-effects: efectos oficiales del CPI-U (tablas 6 y 7 del BLS). */
 export async function getCpiEffectsIndicators(): Promise<CpiEffectsResult> {
     await requireAuthenticatedUser();
-    const result = await researchRequest<CpiEffectsResult>('/api/macro-calendar/cpi-effects');
+    const result = await researchRequest<CpiEffectsResult>('/api/macro-calendar/cpi-effects', MACRO_REQUEST);
     return {
         ...result,
         tables: dedupeByIdentity(Array.isArray(result.tables) ? result.tables : [], (table) => String(table.tabla)),
@@ -501,7 +515,7 @@ export type TreasuryAuctionsResult = {
 /** GET /api/macro-calendar/treasury-auctions: subastas finalizadas del Tesoro (ultima semana). */
 export async function getTreasuryAuctionsIndicators(): Promise<TreasuryAuctionsResult> {
     await requireAuthenticatedUser();
-    const result = await researchRequest<TreasuryAuctionsResult>('/api/macro-calendar/treasury-auctions');
+    const result = await researchRequest<TreasuryAuctionsResult>('/api/macro-calendar/treasury-auctions', MACRO_REQUEST);
     return {
         ...result,
         auctions: dedupeByIdentity(
