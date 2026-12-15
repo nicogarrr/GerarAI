@@ -2,7 +2,6 @@ from unittest import TestCase
 
 from app.services.thesis_input_diagnostics import missing_input_diagnostics
 
-
 FIELD = "normalized_fcf_or_fcf_margin"
 BASIS = {"insufficient_signature": {"missing_inputs": [FIELD]}}
 NO_SOURCES = {"fcf_margin_target_diagnostic": "no_citable_sources"}
