@@ -24,6 +24,7 @@ import { Panel } from '@/components/ui/panel';
 import { InfoTip } from '@/components/ui/info-tip';
 import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
 import { topWeightIndices } from '@/lib/portfolio/correlation-cap';
+import { etfFundPairOverlaps } from '@/lib/portfolio/etf-overlap';
 import { correlationSummary } from '@/lib/portfolio/correlation-summary';
 import { PORTFOLIO_ROWS_CAP, capRowsByMagnitude } from '@/lib/portfolio/row-cap';
 import BackendOffline from '@/components/system/BackendOffline';
@@ -419,6 +420,20 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
             </ul>
           ) : data.lookthrough.status !== 'sin_datos' ? (
             <p className="text-gray-400">{ti('portfolio.intelligence.lookthroughNone')}</p>
+          ) : null}
+          {etfFundPairOverlaps(data.lookthrough.overlaps).length > 0 ? (
+            <ul className="mt-2 space-y-1">
+              {etfFundPairOverlaps(data.lookthrough.overlaps).map((pair) => (
+                <li className="text-gray-400" key={`${pair.fundA}-${pair.fundB}`}>
+                  {ti('portfolio.intelligence.lookthroughPair', {
+                    fundA: pair.fundA,
+                    fundB: pair.fundB,
+                    count: pair.common,
+                    percent: f.formatPercent(pair.overlapPct, { fromRatio: false, digits: 1 }),
+                  })}
+                </li>
+              ))}
+            </ul>
           ) : null}
         </div>
       ) : null}
