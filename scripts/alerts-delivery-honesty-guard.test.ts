@@ -13,9 +13,14 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const source = (rel: string) => readFileSync(join(here, '..', rel), 'utf8');
 
-void test('sin registro de entrega la etiqueta honesta es «sin registro», nunca «pendiente»', () => {
+void test('sin registro de entrega no se inventa «pendiente» ni se pinta chip por fila', () => {
     const manager = source('components/alerts/AlertsManager.tsx');
     assert.ok(!manager.includes("?? 'pendiente'"), 'el fallback no puede inventar un envío pendiente');
-    assert.match(manager, /status == null\s*\? ti\('alerts.deliveryLabels.status.none'\)\s*: etiquetaEstadoEntrega\(status, ti\)/,
-        'ausencia de entrega traducida directamente, sin recodificar texto visible');
+    // r61: por tarjeta solo se pinta la entrega fallida; la ausencia de
+    // registro no se disfraza de pendiente ni repite «sin registro» en
+    // cada fila (el estado de canales va una vez arriba).
+    assert.match(manager, /item\.deliveries\[channel\]\?\.status === 'failed'/,
+        'solo el fallo de entrega se pinta por tarjeta');
+    assert.ok(!manager.includes('alerts.deliveryLabels.status.none'),
+        'sin chip «sin registro» repetido por alerta');
 });

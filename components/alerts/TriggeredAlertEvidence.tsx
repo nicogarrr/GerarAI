@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ArrowUpRight } from 'lucide-react';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
@@ -8,6 +9,32 @@ import { displaySeverity } from '@/lib/alerts/triggered-groups';
 import { alertThesisHref } from '@/lib/alerts/card-destination';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
+
+const normalize = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Detalle técnico sin repetir lo ya leído: el título del productor suele
+ * ser «Noticia sobre X: <titular>» y el mensaje repite el titular/resumen
+ * que la tarjeta ya enseña en grande. Esas líneas no aportan y convertían
+ * cada tarjeta en un desplegable más; solo queda lo que añade algo.
+ */
+function technicalBeyondHeadline(technical: string, shown: string[]): string {
+    const shownNormalized = shown.map(normalize).filter(Boolean);
+    return technical
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => {
+            if (!line) return false;
+            const normalized = normalize(line);
+            return !shownNormalized.some((text) =>
+                normalized === text
+                // Prefijo del productor + titular ya mostrado («Noticia
+                // sobre ASML: <titular>»): el resto es la empresa, que
+                // ya encabeza la tarjeta.
+                || (normalized.includes(text) && normalized.length - text.length <= 40));
+        })
+        .join('\n');
+}
 
 export default function TriggeredAlertEvidence({ item, t, locale }: {
     item: TriggeredAlertDelivery;
@@ -19,15 +46,19 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
     const eventSource = safeHttpUrl(item.sourceUrl);
     const sourceLabel = alertSourceLabel(item);
     const publicHeadline = eventSource ? item.publicSourceHeadline?.trim() : null;
+    const headline = publicHeadline || copy.summary;
     const showOriginalSeverity = (declared === 'critical' || declared === 'high') && displaySeverity(item) !== declared;
+    const technical = technicalBeyondHeadline(copy.technical, [headline, copy.summary, copy.sourceHeadline ?? '']);
     // Sin titular ni texto propio, el desplegable quedaba como caja oscura
     // vacía: solo se pinta si dentro hay algo que leer.
-    const showDetails = showOriginalSeverity || copy.technical.trim() !== '';
+    const showDetails = showOriginalSeverity || technical !== '';
 
     return <>
+        {/* El titular es lo que se lee: manda sobre el encabezado de
+            empresa/tipo y la fuente va pegada debajo, como firma. */}
         {publicHeadline
-            ? <ExternalNewsHeadline headline={publicHeadline} className="mt-1 text-sm text-gray-300" />
-            : <p className="mt-1 text-sm text-gray-300">{copy.summary}</p>}
+            ? <ExternalNewsHeadline headline={publicHeadline} className="mt-1 text-base font-medium leading-snug text-gray-100" />
+            : <p className="mt-1 text-base font-medium leading-snug text-gray-100">{copy.summary}</p>}
         {item.anomaly ? (
             <p className="mt-1 text-sm font-medium text-gray-300" data-testid="alert-anomaly">
                 {t(item.anomaly.severity === 'extremo' ? 'alerts.triggered.anomalyExtreme' : 'alerts.triggered.anomalyNotable', {
@@ -37,18 +68,25 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
                 })}
             </p>
         ) : null}
-        <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm">
             {item.alert_type === 'daily_digest' ? (
                 <Link className="inline-flex min-h-11 items-center font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
                     href="/portfolio?tab=movimientos#portfolio-market-moves">
                     {t('alerts.card.dailyDigestViewPortfolio')}
                 </Link>
             ) : eventSource ? (
-                <a className="inline-flex min-h-11 items-center font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
-                    href={eventSource} rel="noopener noreferrer" target="_blank">
-                    {t('alerts.triggered.openEventSource')}{sourceLabel ? ` · ${sourceLabel}` : ''}
+                <a className="inline-flex min-h-11 items-center gap-0.5 font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                    href={eventSource} rel="noopener noreferrer" target="_blank"
+                    aria-label={`${t('alerts.triggered.openEventSource')}${sourceLabel ? ` · ${sourceLabel}` : ''}`}>
+                    {sourceLabel ?? t('alerts.triggered.openEventSource')}
+                    <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
                 </a>
-            ) : <span className="text-gray-400">{sourceLabel ?? t('alerts.triggered.eventSourceMissing')}</span>}
+            ) : sourceLabel ? (
+                // Fuente declarada sin enlace: se firma igual, sin inventar
+                // URL. Sin fuente declarada no se pinta la frase de ausencia
+                // en cada tarjeta: el resumen ya dice si falta titular.
+                <span className="text-gray-400">{sourceLabel}</span>
+            ) : null}
             {item.groupedCount ? (
                 <span className="text-gray-400" data-testid="alert-grouped-copies">
                     {t('alerts.triggered.groupedCopies', { count: item.groupedCount + 1 })}
@@ -62,12 +100,12 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
             ) : null}
         </div>
         {showDetails ? (
-        <details className="mt-1 text-sm text-gray-400">
+        <details className="text-sm text-gray-400">
             <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
             {showOriginalSeverity ? (
                 <p>{t('brain.library.original')}: {t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
             ) : null}
-            {copy.technical.trim() ? <p className="whitespace-pre-wrap break-words">{copy.technical}</p> : null}
+            {technical ? <p className="whitespace-pre-wrap break-words">{technical}</p> : null}
         </details>
         ) : null}
     </>;

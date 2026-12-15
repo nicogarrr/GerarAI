@@ -198,16 +198,13 @@ export default function DeliveryChannelsPanel() {
         <section
             id="canales-entrega"
             aria-label={ti('alerts.deliveryChannels.title')}
-            className="surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-4 sm:p-6 space-y-4"
+            className="surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-3 sm:p-4 space-y-3"
         >
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 className="text-base font-semibold text-gray-100">
                         {ti('alerts.deliveryChannels.title')}
                     </h2>
-                    <p className="mt-0.5 text-sm text-gray-400">
-                        {ti('alerts.deliveryChannels.subtitle')}
-                    </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-xs text-gray-300">
@@ -222,6 +219,32 @@ export default function DeliveryChannelsPanel() {
                                   ? ti('alerts.deliveryChannels.statusReady')
                                   : ti('alerts.deliveryChannels.statusOff')}
                     </span>
+                    {channelsData ? ([
+                        {
+                            label: ti('alerts.deliveryLabels.channel.email'),
+                            status: !channelsData.emailStatus
+                                ? ti('alerts.deliveryChannels.statusError')
+                                : !channelsData.emailStatus.smtp
+                                  ? ti('alerts.deliveryLabels.status.notConfigured')
+                                  : !channelsData.emailStatus.email
+                                    ? ti('alerts.deliveryChannels.statusNoEmail')
+                                    : ti('alerts.deliveryChannels.statusReady'),
+                        },
+                        {
+                            label: ti('alerts.deliveryLabels.channel.push'),
+                            status: !channelsData.pushStatus
+                                ? ti('alerts.deliveryChannels.statusError')
+                                : !channelsData.pushStatus.enabled || !channelsData.pushStatus.public_key
+                                  ? ti('alerts.deliveryLabels.status.notConfigured')
+                                  : channelsData.pushStatus.devices <= 0
+                                    ? ti('alerts.deliveryChannels.statusNoDevices')
+                                    : ti('alerts.deliveryChannels.statusReady'),
+                        },
+                    ].map((chip) => (
+                        <span key={chip.label} className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-xs text-gray-300">
+                            {chip.label}: {chip.status}
+                        </span>
+                    ))) : null}
                     <Button
                         type="button"
                         variant="ghost"
@@ -241,8 +264,8 @@ export default function DeliveryChannelsPanel() {
             </div>
 
             {expanded ? (
-                <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-teal-800/40 bg-surface-2 p-3">
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-800/40 bg-surface-2 px-3 py-2">
                         {/* Vivo A12: «Activar esenciales» habilitado mientras
                             todo estaba en error es un riesgo real (activa algo
                             sin saber por que canal llegara). Sin Telegram
@@ -279,7 +302,7 @@ export default function DeliveryChannelsPanel() {
                         </p>
                     ) : null}
 
-                    <div className="grid gap-4 lg:grid-cols-3">
+                    <div className="grid gap-3 lg:grid-cols-3">
                         <PushNotifications refreshSignal={refreshSignal} />
 
                         <EmailNotifications refreshSignal={refreshSignal} />
@@ -287,9 +310,9 @@ export default function DeliveryChannelsPanel() {
                         <section
                             data-testid="telegram-notifications"
                             id="alertas-telegram"
-                            className="rounded-lg border border-gray-700/60 bg-surface-1 p-4 space-y-3"
+                            className="rounded-lg border border-gray-700/60 bg-surface-1 p-3 space-y-2"
                         >
-                            <h2 className="text-lg font-semibold text-white">
+                            <h2 className="text-base font-semibold text-white">
                                 {ti('alerts.deliveryChannels.telegramTitle')}
                             </h2>
                             {telegramConfigured === false ? (

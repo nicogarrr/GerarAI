@@ -31,7 +31,8 @@ it('separates the recorded external source, thesis and original notice', () => {
 
 it.each([null, '/apparent-source', 'javascript:void(0)'])('does not substitute a source when the URL is unusable (%s)', (sourceUrl) => {
     render(<TriggeredAlertEvidence item={{ ...item, ticker: null, sourceUrl, publicSourceHeadline: 'Synthetic headline' }} t={createTranslator('es')} locale="es" />);
-    expect(screen.getByText('La alerta no incluye un enlace a la fuente.')).toBeVisible();
+    // Sin fuente no se repite la frase de ausencia en cada tarjeta.
+    expect(screen.queryByText('La alerta no incluye un enlace a la fuente.')).not.toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByTestId('external-translation')).not.toBeInTheDocument();
 });
@@ -71,5 +72,23 @@ it('declara las copias del mismo hecho agrupadas por el triaje', () => {
 it('sin titular ni texto propio no pinta un desplegable vacío', () => {
     render(<TriggeredAlertEvidence item={{ ...item, title: '', message: '', severity: 'medium', eventHeadline: null, publicSourceHeadline: null }} t={createTranslator('es')} locale="es" />);
     expect(screen.getByText(/no trae titular verificable/)).toBeVisible();
+    expect(screen.queryByText('Ver detalles de la alerta')).not.toBeInTheDocument();
+});
+
+it('titular y fuente en una firma: el enlace se lee como la fuente, no como instrucción', () => {
+    render(<TriggeredAlertEvidence item={{ ...item, sourceUrl: 'https://www.reuters.com/markets/story', sourceName: 'Reuters' }} t={createTranslator('es')} locale="es" />);
+    const source = screen.getByRole('link', { name: 'Abrir fuente del evento · Reuters' });
+    expect(source.textContent).toContain('Reuters');
+    expect(source.textContent).not.toContain('Abrir fuente');
+});
+
+it('sin desplegable cuando el detalle solo repite el titular ya mostrado', () => {
+    render(<TriggeredAlertEvidence item={{
+        ...item,
+        title: 'Noticia sobre TEST: Synthetic headline',
+        message: 'Synthetic headline',
+        sourceUrl: 'https://example.com/story',
+    }} t={createTranslator('es')} locale="es" />);
+    expect(screen.getByText('Synthetic headline')).toBeVisible();
     expect(screen.queryByText('Ver detalles de la alerta')).not.toBeInTheDocument();
 });
