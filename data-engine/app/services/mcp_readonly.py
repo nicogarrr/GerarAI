@@ -872,20 +872,48 @@ _TICKER_LIMIT_SCHEMA = _schema(
 _NO_ARGS_SCHEMA = _schema({}, [])
 
 
+# Scope de clave de usuario que exige cada herramienta (autoservicio MCP:
+# la clave se crea en Ajustes con los scopes de la API pública v1 y solo
+# ve datos del tenant dueño de la clave). Lo no listado es research:read.
+TOOL_SCOPES = {
+    "screener_empresas": "screener:read",
+    "screener_lenguaje_natural": "screener:read",
+    "consultar_screens_guardados": "screener:read",
+    "consultar_screen_resultados": "screener:read",
+    "consultar_valoracion": "valuation:read",
+    "consultar_dca": "valuation:read",
+    "consultar_dca_resumen": "valuation:read",
+    "consultar_tesis": "thesis:read",
+    "consultar_tesis_historial": "thesis:read",
+    "consultar_seguimiento_tesis": "thesis:read",
+    "consultar_watchlist": "watchlist:read",
+    "consultar_alertas": "watchlist:read",
+    "consultar_reglas_alerta": "watchlist:read",
+    "consultar_cartera": "portfolio:read",
+    "consultar_efectivo": "portfolio:read",
+    "consultar_plan_inversion": "portfolio:read",
+}
+
+
 def build_registry(
     db: Session,
     *,
     portfolio_tenant_id: int | None,
     account_tenant_id: int | None = None,
+    scopes: set[str] | None = None,
 ) -> RegistroMCP:
     """36 herramientas con maestro + cuenta + cartera habilitados.
 
     Sin permiso de cuenta solo se anuncian las 11 del maestro; sin permiso
-    de cartera no existen consultar_cartera ni consultar_efectivo.
+    de cartera no existen consultar_cartera ni consultar_efectivo. Con
+    ``scopes`` (clave API de usuario) solo se anuncian las herramientas
+    cuyo scope tenga la clave: ni se listan ni responden las demás.
     """
     registro = RegistroMCP()
 
     def add(name, description, handler, schema):
+        if scopes is not None and TOOL_SCOPES.get(name, "research:read") not in scopes:
+            return
         registro.registrar(Herramienta(name, description, handler, esquema=schema))
 
     add("consultar_empresas", "Busca empresas del maestro por ticker o nombre. Solo lectura.",
