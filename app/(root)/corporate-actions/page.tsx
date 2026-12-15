@@ -8,7 +8,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { corporateActionsEmptyMessage } from '@/lib/research/corporate-actions-empty';
-import { dedupeCorporateActions } from '@/lib/research/corporate-actions-list';
+import { corporateActionsHeaderCounts, dedupeCorporateActions } from '@/lib/research/corporate-actions-list';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -40,17 +40,11 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
         throw error;
     }
 
-    const visibleCount = ticker
-        ? actions.filter((action) => String(action.ticker ?? '').toUpperCase() === ticker).length
-        : actions.length;
-    // Cabecera con alcance explícito: «X en tu cartera · Y en total».
-    // Un solo número o inflaba con ruido ajeno o no cuadraba al desmarcar
-    // «Solo mi cartera» (visibles + ocultos = total).
-    const mineCount = actions.filter((action) => (
-        typeof action.in_portfolio === 'boolean'
-            ? action.in_portfolio
-            : action.no_position !== true
-    )).length;
+    // Cabecera = filas que la tabla muestra al abrir. Antes anunciaba
+    // «13 en tu cartera» con 1 fila visible: los otros 12 eran históricos
+    // ocultos por defecto. Ahora visibles e históricos ocultos se nombran.
+    const counts = corporateActionsHeaderCounts(actions, ticker);
+    const visibleCount = counts.visible;
 
     const syncStatus = visibleCount === 0
         ? await getCorporateActionsSyncStatus().catch(() => null)
@@ -80,9 +74,15 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <Building2 className="h-4 w-4 text-teal-300" />
-                    {ticker
-                        ? t(visibleCount === 1 ? 'corporateActions.header.countOne' : 'corporateActions.header.count', { n: f.formatNumber(visibleCount, { maximumFractionDigits: 0 }) })
-                        : t('corporateActions.header.scope', { mine: f.formatNumber(mineCount, { maximumFractionDigits: 0 }), total: f.formatNumber(actions.length, { maximumFractionDigits: 0 }) })}
+                    {counts.historicalHidden > 0
+                        ? t(ticker ? 'corporateActions.header.countHistorical' : 'corporateActions.header.scopeHistorical', {
+                            visible: f.formatNumber(counts.visible, { maximumFractionDigits: 0 }),
+                            historical: f.formatNumber(counts.historicalHidden, { maximumFractionDigits: 0 }),
+                            total: f.formatNumber(counts.total, { maximumFractionDigits: 0 }),
+                        })
+                        : ticker
+                            ? t(visibleCount === 1 ? 'corporateActions.header.countOne' : 'corporateActions.header.count', { n: f.formatNumber(visibleCount, { maximumFractionDigits: 0 }) })
+                            : t('corporateActions.header.scope', { mine: f.formatNumber(counts.visible, { maximumFractionDigits: 0 }), total: f.formatNumber(counts.total, { maximumFractionDigits: 0 }) })}
                 </div>
             </header>
 
