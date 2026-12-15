@@ -158,7 +158,7 @@
   "customize": {
     "button": "Customize",
     "title": "Customize Home",
-    "hint": "Pick a view or adjust which blocks show and in what order. It is saved to your account.",
+    "hint": "Pick a view or adjust which blocks show, in what order and at what width. It is saved to your account.",
     "viewLabel": "View",
     "blocksLabel": "Blocks",
     "reset": "Reset",
@@ -189,7 +189,9 @@
       "watchlist": "Watchlist",
       "opportunities": "Opportunities",
       "news": "News"
-    }
+    },
+    "halfWidth": "Half width: {block}",
+    "fullWidth": "Full width: {block}"
   },
   "changes": {
     "title": "What changed today",
