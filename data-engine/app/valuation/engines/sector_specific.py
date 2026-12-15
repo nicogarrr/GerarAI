@@ -41,10 +41,9 @@ Supuestos por motor (todos con inputs 100% de FinancialFact, sin bootstrap):
   rate ∓(50-75bp). Sensibilidad: tabla de 3 filas variando cap rate
   (-50bp / base / +75bp).
 
-Probabilidades: ``source_confidence_plus_company_quality`` — peso base de la
-confianza media de los facts de origen más una señal direccional propia de
-cada motor (spread ROE-CoE en bancos, 1-combined_ratio en aseguradoras,
--cap_rate en REITs).
+Probabilidades: ``source_confidence_symmetric_tails`` — peso base de la
+confianza media de los facts de origen y colas bear/bull simétricas; el
+nivel de cada motor ya está en el valor de sus escenarios.
 """
 
 from __future__ import annotations
@@ -581,12 +580,17 @@ def derived_bank_inputs(
     )
 
 
-def _probabilities(values: list[SourcedValue], directional_quality: float = 0.0) -> dict[str, float]:
+def _probabilities(values: list[SourcedValue]) -> dict[str, float]:
+    """Peso base por confianza; colas simétricas.
+
+    El nivel (spread ROE-CoE, combined ratio, cap rate) ya entra en el valor
+    de cada escenario: inclinar el reparto según ese nivel lo contaba dos
+    veces (en REITs, ``-cap_rate`` inclinaba siempre al bajista).
+    """
     confidence = sum(value.confidence for value in values) / len(values)
     base = max(0.40, min(0.64, 0.38 + confidence * 0.26))
-    upside_share = max(0.35, min(0.65, 0.50 + directional_quality * 0.25))
     tail = 1.0 - base
-    bull = tail * upside_share
+    bull = tail / 2
     return {"bear": tail - bull, "base": base, "bull": bull}
 
 
@@ -770,7 +774,7 @@ def _result(
         "periods": periods,
         "assumptions": assumptions,
         "probabilities": probabilities,
-        "probability_method": "source_confidence_plus_company_quality",
+        "probability_method": "source_confidence_symmetric_tails",
     }
     # El ancla viaja también en el resultado publicado: sin ella, un lector del
     # snapshot no puede saber que libro, acciones y ROE son del mismo ejercicio.
@@ -1003,7 +1007,7 @@ class BankValuationEngine(ValuationEngine):
             for name, (scenario_roe, scenario_cost, scenario_growth) in specs.items()
         }
         available = [value for value in sourced.values() if value is not None]
-        probabilities = _probabilities(available, roe.value - cost_equity.value)
+        probabilities = _probabilities(available)
         sensitivity = _pb_sensitivity_rows(
             book_per_share=book_per_share,
             roe=roe.value,
@@ -1157,7 +1161,7 @@ class InsurerValuationEngine(ValuationEngine):
             underwriting_quality = max(0.75, min(1.25, 1 + (1 - scenario_combined) * 2))
             values[name] = book_per_share * _capped_pb(name, justified_pb, pb_caps) * underwriting_quality
         available = list(sourced.values())
-        probabilities = _probabilities(available, 1 - combined_ratio.value)
+        probabilities = _probabilities(available)
         base_uw = max(0.75, min(1.25, 1 + (1 - combined_ratio.value) * 2))
         sensitivity = _pb_sensitivity_rows(
             book_per_share=book_per_share,
@@ -1260,7 +1264,7 @@ class ReitValuationEngine(ValuationEngine):
             for name, (scenario_noi, scenario_cap_rate) in specs.items()
         }
         reit_warnings = reit_nav_warnings(specs, net_debt.value, cap_rate.value)
-        probabilities = _probabilities(list(sourced.values()), -cap_rate.value)
+        probabilities = _probabilities(list(sourced.values()))
         sensitivity = _reit_sensitivity_rows(
             noi=noi.value,
             cap_rate=cap_rate.value,
