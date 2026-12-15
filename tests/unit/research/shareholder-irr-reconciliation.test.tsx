@@ -46,6 +46,14 @@ describe('ShareholderIrrPanel reconciliación entre motores', () => {
     expect(document.body.textContent).not.toContain('Probabilidad ');
   });
 
+  it.each(['irr', 'canonical'] as const)('sin divisa confirmada (%s), no compara', (missing) => {
+    render(<ShareholderIrrPanel
+      data={missing === 'irr' ? { ...irrData, starting_point: null } : irrData}
+      canonicalFairValue={{ value: 55, currency: missing === 'canonical' ? null : 'USD' }}
+    />);
+    expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
+  });
+
   it('otra divisa (ESEF en EUR frente a motor en USD): sin comparación inventada', () => {
     render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 140, currency: 'EUR' }} />);
     expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
