@@ -117,14 +117,33 @@ describe('fairValueReading (valor justo por fila)', () => {
         expect(r.value).toBe(80);
         expect(r.margin).toBeNull();
         expect(r.extreme).toBe(false);
+        expect(r.ratio).toBeCloseTo(0.8);
+        expect(r.sanity).toBe('ok');
     });
     it('fuera de banda 0,2x-5x o divisa distinta: cifra sin margen imposible', () => {
         const extreme = fairValueReading({ ...base, fair_value: 2700, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
         expect(extreme.value).toBe(2700);
         expect(extreme.margin).toBeNull();
         expect(extreme.extreme).toBe(true);
+        expect(extreme.ratio).toBeCloseTo(27);
+        expect(extreme.sanity).toBe('extreme');
         const fx = fairValueReading({ ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'EUR');
         expect(fx.margin).toBeNull();
+        expect(fx.ratio).toBeNull();
+        expect(fx.sanity).toBe('unknown');
+    });
+    it('banda de cordura: múltiplo o mitad del precio se marca revisar', () => {
+        const high = fairValueReading({ ...base, fair_value: 300, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
+        expect(high.ratio).toBeCloseTo(3);
+        expect(high.sanity).toBe('review');
+        expect(high.extreme).toBe(false);
+        // 0,4x: el margen sería -150 %; la fila enseña el múltiplo, no el %.
+        const low = fairValueReading({ ...base, fair_value: 40, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
+        expect(low.ratio).toBeCloseTo(0.4);
+        expect(low.sanity).toBe('review');
+        expect(low.margin).toBeLessThan(-1);
+        const normal = fairValueReading({ ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
+        expect(normal.sanity).toBe('ok');
     });
     it('sin cifra: none con el motivo del backend, nunca inventada', () => {
         const r = fairValueReading({ ...base, fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_reason: 'faltan ingresos' }, 100, 'USD');
