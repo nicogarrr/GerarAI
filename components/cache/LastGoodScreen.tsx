@@ -56,6 +56,16 @@ function readLiveText(node: HTMLElement): string {
     return clone.textContent ?? '';
 }
 
+function readLiveState(node: HTMLElement, text: string): ScreenState {
+    return classifyScreenState({
+        text,
+        hasBackendOffline: Boolean(node.querySelector('[data-backend-offline]')),
+        hasAlert: Boolean(node.querySelector('[role="alert"]')),
+        isBusy: Boolean(node.querySelector('[aria-busy="true"], [data-loading]')),
+        isPageBusy: Boolean(node.querySelector('main[aria-busy="true"], [role="main"][aria-busy="true"]')),
+    });
+}
+
 export function LastGoodScreen({ children }: { children: ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
@@ -114,12 +124,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             }
         }
         const text = readLiveText(node);
-        const state = classifyScreenState({
-            text,
-            hasBackendOffline: Boolean(node.querySelector('[data-backend-offline]')),
-            hasAlert: Boolean(node.querySelector('[role="alert"]')),
-            isBusy: Boolean(node.querySelector('[aria-busy="true"], [data-loading]')),
-        });
+        const state = readLiveState(node, text);
         if (!shouldSaveSnapshot(state)) return;
         const html = sanitizeSnapshotHtml(node.innerHTML, document);
         if (!html || html.length > MAX_LAST_GOOD_HTML_CHARS) return;
@@ -160,12 +165,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             setLegacySearch(window.location.search);
             return;
         }
-        const state = classifyScreenState({
-            text: readLiveText(node),
-            hasBackendOffline: Boolean(node.querySelector('[data-backend-offline]')),
-            hasAlert: Boolean(node.querySelector('[role="alert"]')),
-            isBusy: Boolean(node.querySelector('[aria-busy="true"], [data-loading]')),
-        });
+        const state = readLiveState(node, readLiveText(node));
         stateRef.current = state;
         setScreenState((previous) => (previous === state ? previous : state));
         if (shouldSaveSnapshot(state)) {
