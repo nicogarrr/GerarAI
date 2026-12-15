@@ -2,6 +2,7 @@
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
+import { dedupeByIdentity } from '@/lib/calendar/macro-series';
 
 /**
  * Presupuesto de /cripto: el backend declara su plazo a los 6 s y sirve
@@ -39,7 +40,14 @@ export type CriptoSentimentResult = {
 /** GET /api/cripto/sentimiento: Fear & Greed Index (alternative.me) con fuente y día. */
 export async function getCriptoSentiment(): Promise<CriptoSentimentResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoSentimentResult>('/api/cripto/sentimiento', CRIPTO_REQUEST);
+    const result = await researchRequest<CriptoSentimentResult>('/api/cripto/sentimiento', CRIPTO_REQUEST);
+    return {
+        ...result,
+        indicators: dedupeByIdentity(
+            Array.isArray(result.indicators) ? result.indicators : [],
+            (item) => item.id ?? '',
+        ),
+    };
 }
 
 export type CriptoMarketItem = {
@@ -81,7 +89,16 @@ export type CriptoMarketResult = {
 /** GET /api/cripto/mercado: ranking por volumen (Kraken) con contraste de precio (Coinbase). */
 export async function getCriptoMarket(): Promise<CriptoMarketResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoMarketResult>('/api/cripto/mercado', CRIPTO_REQUEST);
+    const result = await researchRequest<CriptoMarketResult>('/api/cripto/mercado', CRIPTO_REQUEST);
+    return {
+        ...result,
+        // Una fila por moneda: el mismo símbolo dos veces salía con dos
+        // precios/rangos y la misma clave de React.
+        items: dedupeByIdentity(
+            Array.isArray(result.items) ? result.items : [],
+            (item) => (item.simbolo ?? '').trim().toUpperCase(),
+        ),
+    };
 }
 
 export type CriptoSenalItem = {
@@ -107,7 +124,14 @@ export type CriptoSenalesResult = {
 /** GET /api/cripto/senales: ultimas senales del escaner (desfasadas sin cifra). */
 export async function getCriptoSenales(): Promise<CriptoSenalesResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoSenalesResult>('/api/cripto/senales', CRIPTO_REQUEST);
+    const result = await researchRequest<CriptoSenalesResult>('/api/cripto/senales', CRIPTO_REQUEST);
+    return {
+        ...result,
+        senales: dedupeByIdentity(
+            Array.isArray(result.senales) ? result.senales : [],
+            (item) => (item.simbolo ? `${item.simbolo}|${item.tipo}|${item.ts_dato_utc}` : ''),
+        ),
+    };
 }
 
 export type CriptoInformeTipo = {
@@ -134,5 +158,12 @@ export type CriptoInformeResult = {
 /** GET /api/cripto/informe: resumen del paper trading (N/D donde no hay datos). */
 export async function getCriptoInforme(): Promise<CriptoInformeResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoInformeResult>('/api/cripto/informe', CRIPTO_REQUEST);
+    const result = await researchRequest<CriptoInformeResult>('/api/cripto/informe', CRIPTO_REQUEST);
+    return {
+        ...result,
+        por_tipo: dedupeByIdentity(
+            Array.isArray(result.por_tipo) ? result.por_tipo : [],
+            (item) => item.tipo ?? '',
+        ),
+    };
 }
