@@ -14,6 +14,42 @@ export type ScenarioProbabilities = {
 
 const KEYS = ['bear', 'base', 'bull'] as const;
 
+export type ScenarioValues = {
+  bear?: number | null;
+  base?: number | null;
+  bull?: number | null;
+};
+
+/**
+ * True si Σ p·valor reproduce el esperado publicado (tolerancia 1 %, la
+ * misma del backend). Auditoría 2026-12-15 (UBER): tesis persistidas
+ * antes del arreglo guardan probabilidades del modelo a largo plazo
+ * (28/53/19 %) junto a valores del DCF (40,08/132,25/330,73): ponderan
+ * 144,16 frente al esperado 160,54. Esas probabilidades no se pintan
+ * junto a la tabla; sin cuadre, columna omitida hasta regenerar.
+ */
+export function probabilitiesFootToExpected(
+  probabilities: ScenarioProbabilities | null | undefined,
+  values: ScenarioValues | null | undefined,
+  expected: number | null | undefined,
+): boolean {
+  if (!probabilities || !values) return false;
+  if (typeof expected !== 'number' || !Number.isFinite(expected)) return false;
+  let weighted = 0;
+  let total = 0;
+  for (const key of KEYS) {
+    const probability = probabilities[key];
+    const value = values[key];
+    if (typeof probability !== 'number' || !Number.isFinite(probability)
+      || probability < 0 || probability > 1) return false;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+    weighted += probability * value;
+    total += probability;
+  }
+  if (total <= 0) return false;
+  return Math.abs(weighted / total - expected) <= Math.max(Math.abs(expected) * 0.01, 0.05);
+}
+
 export function displayProbabilitiesPercent(
   probabilities: ScenarioProbabilities | null | undefined,
 ): Record<(typeof KEYS)[number], number> | null {
