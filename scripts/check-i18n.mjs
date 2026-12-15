@@ -318,7 +318,6 @@ const KNOWN_ORPHANS = {
   'errors.backend.databaseError': 'copy de error de backend; el mapeo codigo -> clave se adapta en lib/types/errors.ts',
   'errors.backend.externalApiError': 'copy de error de backend; el mapeo codigo -> clave se adapta en lib/types/errors.ts',
   'errors.backend.notFound': 'copy de error de backend; el mapeo codigo -> clave se adapta en lib/types/errors.ts',
-  'errors.backend.validationError': 'copy de error de backend; el mapeo codigo -> clave se adapta en lib/types/errors.ts',
   // Rechazos de la puerta de altas: el hook de better-auth no tiene provider
   // de i18n; lib/auth/signup-gate.ts consume el diccionario por acceso directo
   // (mismo patron que errors.globalError) y traduce por la cookie de idioma.
