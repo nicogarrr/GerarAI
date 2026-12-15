@@ -48,7 +48,11 @@
     "inconsistentCashRows": "Inconsistent cash rows",
     "zeroCostBuys": "Purchases at cost 0",
     "ambiguousCash": "Tickers with ambiguous cash",
-    "manualReview": "Manual review"
+    "manualReview": "Manual review",
+    "duplicateMovements": "Duplicate movements",
+    "pendingSplit": "Split pending application on",
+    "mixedCurrency": "Mixed-currency sales",
+    "unclassifiedRows": "Unclassified rows"
   },
   "values": {
     "noneM": "None",
@@ -92,7 +96,10 @@
   },
   "report": {
     "title": "Tax report {year}",
-    "description": "Indicative summary of the tax year"
+    "description": "Indicative summary of the tax year",
+    "stateSaved": "saved",
+    "stateStale": "out of date: regenerate it to recompute",
+    "stateOnTheFly": "computed on the fly, not saved yet"
   },
   "holdings": {
     "title": "Tax positions",
@@ -220,6 +227,8 @@
     "checkManualReview": "Pending manual review",
     "checkManualReviewIssues": "Needs review ({count} items)",
     "checkManualReviewNoCount": "Needs review (see the year detail)",
+    "checkDuplicates": "Duplicate movements",
+    "checkDuplicatesDetail": "{count} exact copies left out of the calculation: review them in the detail",
     "checkInconsistentCash": "Inconsistent cash",
     "checkZeroCostBuys": "Zero-cost purchases",
     "checkOverSell": "Uncovered sales / unknown cost",
@@ -367,7 +376,9 @@
         "caja": "Cash",
         "compras": "Purchases",
         "doble_imposicion": "Double taxation",
-        "intereses": "Interest"
+        "intereses": "Interest",
+        "duplicados": "Duplicates",
+        "sin_clasificar": "Unclassified"
       },
       "reasons": {
         "over_sell": "You sell more than you bought per the ledger: a purchase or transfer is missing. The remainder is valued at zero cost, so the gain is not reliable.",
@@ -375,7 +386,11 @@
         "cancelled_lot": "The sale may depend on a cancelled purchase: do not rely on it until the lot is reviewed.",
         "missing_fx": "An exchange rate to convert to EUR is missing: the affected total is not published.",
         "ambiguous_cash": "Ambiguous cash row (quantity other than 0 or 1) unresolved: the block is left out of the totals.",
-        "zero_cost_buys": "Purchase recorded at zero cost: confirm it is correct."
+        "zero_cost_buys": "Purchase recorded at zero cost: confirm it is correct.",
+        "pending_split": "A split is registered but not applied: FIFO cost may be in pre-split terms.",
+        "mixed_currency": "The lots consumed are in a different currency than the sale: cost and gain stay N/A.",
+        "duplicate_movements": "Exact duplicate of an already recorded movement: the copy is left out of the calculation; delete it or confirm there really were two trades.",
+        "unclassified_rows": "Row the tax engine cannot classify: it stays out of the report until reviewed."
       },
       "notEvaluated": "Queue not evaluated: no reliable manual-review data."
     },
