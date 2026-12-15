@@ -22,7 +22,7 @@ function persistExperience(mode: ExperienceMode) {
 }
 
 /**
- * Selector principiante/avanzado (Ajustes > Perfil). Escribe la cookie
+ * Selector principiante/intermedio/experto (Ajustes > Perfil). Escribe la cookie
  * `gerarai_experience_mode` y pide re-render al servidor, como el
  * idioma: el layout vuelve a pintar ya en el modo elegido.
  * Ningún modo oculta módulos ni datos: principiante explica en lenguaje
@@ -54,8 +54,8 @@ export default function ExperienceModeForm({ initial }: { initial: string | null
             aria-pressed={current === mode}
             onClick={() => choose(mode)}
             className={current === mode
-              ? 'min-h-11 rounded-lg border border-teal-400 bg-teal-400/10 px-3 py-2 text-sm font-medium text-teal-200'
-              : 'min-h-11 rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-300 hover:border-gray-500'}
+              ? 'min-h-12 rounded-lg border border-teal-400 bg-teal-400/10 px-4 py-2 text-base font-medium text-teal-200'
+              : 'min-h-12 rounded-lg border border-gray-700 px-4 py-2 text-base text-gray-200 hover:border-gray-500'}
           >
             {t(`settings.experience.options.${mode}`)}
           </button>
