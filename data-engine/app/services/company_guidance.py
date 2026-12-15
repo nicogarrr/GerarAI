@@ -17,6 +17,15 @@ transcripciones, informes) se buscan frases con
   «approximately/about/at least», con su escala (thousand/million/billion),
 - y un periodo futuro o en curso (full year 2026, fiscal 2027, Q4 2026,
   second half of 2026) respecto a la fecha del documento.
+v2 (frente E, universo SEC/ESEF amplio): el mismo contrato en los formatos
+europeos de los filings ESEF/CNMV y de los emisores extranjeros 6-K/20-F:
+moneda tras la cifra («entre 1.000 y 1.100 millones de euros», «450-480
+millones de euros», «1.0 to 1.1 billion euros»), número español (miles con
+punto, decimales con coma), magnitudes y periodos en español (ingresos,
+ebitda ajustado, beneficio neto, segundo semestre de 2027, ejercicio 2027).
+Sin escala declarada solo se acepta el beneficio por acción: una cifra suelta
+sin escala ni moneda explícita nunca se convierte en guía.
+
 Cada previsión se guarda en ``declared_input_values`` como dato OFICIAL
 (``method='extract'``, ``status='oficial'``) con la frase literal, la URL y
 la fecha del documento, clave ``guidance.<magnitud>.<periodo>``; la más
@@ -31,28 +40,34 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-EXTRACTOR_VERSION = "company_guidance v1"
+EXTRACTOR_VERSION = "company_guidance v2"
 MAX_DOCUMENTS = 30
 MAX_AGE_DAYS = 400
 
 _CUE = re.compile(
     r"\b(guidance|outlook|expects?|expected|expecting|anticipates?|anticipated|projects?|projected|forecasts?|"
     r"targets?|targeting|reaffirm(?:s|ed|ing)?|reiterat(?:es|ed|ing)|raises?|raised|on track to|"
-    r"prev[eé]|previsi[oó]n|objetivo)\b",
+    r"prev[eé]|previsi[oó]n|objetivo|espera(?:mos)?|prevemos|anticipa(?:mos)?|estima(?:mos)?|"
+    r"reafirma(?:mos)?|mantiene|mantenemos|perspectivas|previsiones|gu[ií]a)\b",
     re.I,
 )
 # Magnitud -> sus formas en el texto (orden: la más específica primero).
 METRICS: tuple[tuple[str, str], ...] = (
-    ("adjusted_ebitda", r"adjusted\s+ebitda"),
+    ("adjusted_ebitda", r"adjusted\s+ebitda|ebitda\s+ajustado"),
     ("ebitda", r"ebitda"),
-    ("free_cash_flow", r"free\s+cash\s+flow"),
-    ("operating_income", r"operating\s+(?:income|profit)"),
-    ("capex", r"capital\s+expenditures?|capex"),
-    ("eps", r"(?:diluted\s+)?(?:earnings|eps)\s+per\s+(?:diluted\s+)?share|\beps\b"),
-    ("revenue", r"(?:total\s+)?(?:net\s+)?revenues?|net\s+sales|total\s+sales|\bsales\b|ingresos"),
+    ("free_cash_flow", r"free\s+cash\s+flow|flujo\s+de\s+caja\s+libre"),
+    ("operating_income", r"operating\s+(?:income|profit)|beneficio\s+operativo|resultado\s+operativo|"
+     r"resultado\s+de\s+explotaci[oó]n|ebit"),
+    ("net_income", r"net\s+(?:income|profit)|beneficio\s+neto|resultado\s+neto"),
+    ("capex", r"capital\s+expenditures?|capex|inversiones\s+de\s+capital|inversi[oó]n\s+en\s+inmovilizado"),
+    ("adjusted_eps", r"beneficio\s+(?:neto\s+)?por\s+acci[oó]n\s+ajustado"),
+    ("eps", r"(?:diluted\s+)?(?:earnings|eps)\s+per\s+(?:diluted\s+)?share|\beps\b|"
+     r"beneficio\s+(?:neto\s+)?por\s+acci[oó]n|\bbpa\b"),
+    ("revenue", r"(?:total\s+)?(?:net\s+)?revenues?|net\s+sales|total\s+sales|\bsales\b|"
+     r"ingresos|ventas\s+netas|cifra\s+de\s+(?:negocios|ventas)|facturaci[oó]n"),
 )
 _METRIC_RE = [(key, re.compile(r"\b(?:" + pat + r")\b", re.I)) for key, pat in METRICS]
-_CCY = r"(?P<ccy>US\$|C\$|CA\$|A\$|\$|€|£|USD\s?|CAD\s?|EUR\s?|GBP\s?)"
+_CCY = r"(?P<ccy>US\$|C\$|CA\$|A\$|\$|€|£|USD\s?|CAD\s?|EUR\s?|GBP\s?|CHF\s?)"
 _NUM = r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
 _SCALE = r"(?:\s*(thousand|million|billion|mn|bn|m|b)\b)?"
 _RANGE = re.compile(
@@ -64,20 +79,78 @@ _SINGLE = re.compile(
     r"\b(approximately|about|around|roughly|at least|of|exceed(?:ing)?|over)\s+" + _CCY + r"\s?" + _NUM + _SCALE,
     re.I,
 )
+# Formatos europeos (ESEF/CNMV, 6-K): la moneda va tras la cifra y la escala
+# en palabras («millones de euros», «billion euros»); el número español usa
+# punto de miles y coma decimal. La moneda explícita es obligatoria.
+_EU_NUM = r"(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
+_EU_SCALE = r"(mil\s+millones|miles\s+de\s+millones|millones|mill[oó]n|miles|billion|million|thousand|bn|mn)"
+_EU_CCY = r"(euros?|d[oó]lares|dolares|libras|francos\s+suizos|EUR|USD|GBP|CHF|€|\$|£)"
+_SUFFIX_RANGE = re.compile(
+    r"(?:entre\s+)?" + _EU_NUM + r"(?:\s*" + _EU_SCALE + r")?\s*(?:to|and|a|y|-|–|—)\s*"
+    + _EU_NUM + r"(?:\s*" + _EU_SCALE + r")?\s*(?:de\s+)?" + _EU_CCY + r"\b",
+    re.I,
+)
+_SUFFIX_SINGLE = re.compile(
+    r"\b(approximately|about|around|roughly|at least|of|exceed(?:ing)?|over|aproximadamente|"
+    r"alrededor\s+de|en\s+torno\s+a|cerca\s+de|al\s+menos|m[aá]s\s+de|superior\s+a|de)\s+"
+    + _EU_NUM + r"(?:\s*" + _EU_SCALE + r")?\s*(?:de\s+)?" + _EU_CCY + r"\b",
+    re.I,
+)
+# «€1.000 a €1.100 millones»: moneda delante, número y escala españoles.
+_ES_PREFIX_RANGE = re.compile(
+    r"(?:entre\s+)?(€|EUR\s?|\$|USD\s?)" + _EU_NUM + r"(?:\s*" + _EU_SCALE + r")?\s*(?:a|y|-|–|—)\s*"
+    r"(?:€|EUR\s?|\$|USD\s?)?" + _EU_NUM + r"\s*" + _EU_SCALE + r"\b",
+    re.I,
+)
+_ES_SCALES = {"mil millones": Decimal(1_000_000_000), "miles de millones": Decimal(1_000_000_000),
+              "millones": Decimal(1_000_000), "millón": Decimal(1_000_000), "millon": Decimal(1_000_000),
+              "miles": Decimal(1_000)}
+_EU_CURRENCIES = {"euro": "EUR", "euros": "EUR", "€": "EUR", "eur": "EUR",
+                  "dólares": "USD", "dolares": "USD", "$": "USD", "usd": "USD",
+                  "libras": "GBP", "£": "GBP", "gbp": "GBP",
+                  "francos suizos": "CHF", "chf": "CHF"}
+
+
+def _eu_amount(num: str, scale: str | None) -> Decimal:
+    """Número europeo -> Decimal con su escala. La escala manda el idioma:
+    «millones» = formato español (1.000 = mil, 2,5 = dos y medio);
+    «million/billion» = formato inglés (1.000 = uno). Sin escala, la coma
+    marca decimal español y el punto decimal inglés."""
+    word = re.sub(r"\s+", " ", (scale or "").lower())
+    if word in _ES_SCALES:
+        if "," in num:
+            head, _, tail = num.partition(",")
+            value = Decimal(head.replace(".", "") + "." + tail)
+        elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+", num):
+            value = Decimal(num.replace(".", ""))
+        else:
+            value = Decimal(num)
+        return value * _ES_SCALES[word]
+    if word in _SCALES:
+        return Decimal(num.replace(",", "")) * _SCALES[word]
+    if "," in num and "." not in num:
+        return Decimal(num.replace(",", "."))
+    return Decimal(num.replace(",", ""))
+
+
 _YEAR_PERIOD = re.compile(
     r"\b(?:(?P<half>first|second)\s+half\s+(?:of\s+)?(?:fiscal\s+(?:year\s+)?)?(?P<hy>20\d{2})"
     r"|(?P<q>first|second|third|fourth)\s+quarter\s+(?:of\s+)?(?:fiscal\s+(?:year\s+)?)?(?P<qy>20\d{2})"
     r"|q(?P<qn>[1-4])\s*(?:fy)?'?(?P<qny>20\d{2})"
     r"|(?:full[\s-]year|fiscal(?:\s+year)?|fy|year)\s*'?(?P<fy>20\d{2})"
-    r"|(?P<fy2>20\d{2})\s+(?:full[\s-]year|fiscal\s+year|annual))\b",
+    r"|(?P<fy2>20\d{2})\s+(?:full[\s-]year|fiscal\s+year|annual)"
+    r"|(?P<half_es>primer|segundo)\s+semestre\s+(?:de\s+)?(?P<hy_es>20\d{2})"
+    r"|(?P<q_es>primer|segundo|tercer|cuarto)\s+trimestre\s+(?:de\s+)?(?P<qy_es>20\d{2})"
+    r"|(?:ejercicio(?:\s+fiscal)?|año(?:\s+fiscal)?)\s+(?:de\s+)?(?P<fy_es>20\d{2}))\b",
     re.I,
 )
-_QUARTERS = {"first": 1, "second": 2, "third": 3, "fourth": 4}
+_QUARTERS = {"first": 1, "second": 2, "third": 3, "fourth": 4,
+             "primer": 1, "segundo": 2, "tercer": 3, "cuarto": 4}
 _SCALES = {"thousand": Decimal(1_000), "million": Decimal(1_000_000), "mn": Decimal(1_000_000),
            "m": Decimal(1_000_000), "billion": Decimal(1_000_000_000), "bn": Decimal(1_000_000_000),
            "b": Decimal(1_000_000_000)}
 _CURRENCIES = {"US$": "USD", "$": "USD", "USD": "USD", "C$": "CAD", "CA$": "CAD", "CAD": "CAD",
-               "A$": "AUD", "€": "EUR", "EUR": "EUR", "£": "GBP", "GBP": "GBP"}
+               "A$": "AUD", "€": "EUR", "EUR": "EUR", "£": "GBP", "GBP": "GBP", "CHF": "CHF"}
 
 
 @dataclass(frozen=True)
@@ -106,9 +179,14 @@ def _amount(num: str, scale: str | None, metric: str) -> Decimal:
 
 _BARE_YEAR = re.compile(r"(?<![\d-])(20\d{2})(?![\d-])")
 # «compared with fourth quarter 2025», «up from $X in 2025»: el periodo de comparación no es el previsto.
-_COMPARISON = re.compile(r"\b(?:compared\s+(?:with|to)|versus|vs\.?|(?:up|down)\s+from|from)\s+[^,.;]*", re.I)
+_COMPARISON = re.compile(
+    r"\b(?:compared\s+(?:with|to)|versus|vs\.?|(?:up|down)\s+from|from|frente\s+a|comparad\w+\s+con|"
+    r"en\s+comparaci[oó]n\s+con|respecto\s+(?:a|de))\s+[^,.;]*", re.I)
 # Fechas de publicación «(October 22, 2026)» y normas «ASU 2016-09»: no son periodos.
-_DATED = re.compile(r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},\s*20\d{2}", re.I)
+_DATED = re.compile(
+    r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},\s*20\d{2}"
+    r"|\b\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)"
+    r"\s+de\s+20\d{2}", re.I)
 
 
 def _period_end(key: str) -> date:
@@ -119,7 +197,9 @@ def _period_end(key: str) -> date:
     if kind == "h1":
         return date(year, 6, 30)
     return date(year, 12, 31)
-_CURRENT_YEAR = re.compile(r"\b(full[\s-]year|annual|for the year|remainder of the year)\b", re.I)
+_CURRENT_YEAR = re.compile(
+    r"\b(full[\s-]year|annual|for the year|remainder of the year|ejercicio\s+en\s+curso|año\s+en\s+curso|"
+    r"ejercicio\s+completo|año\s+completo|conjunto\s+del\s+(?:año|ejercicio)|resto\s+del\s+(?:año|ejercicio))\b", re.I)
 
 
 def _explicit_periods(text: str) -> list[tuple[str, int]]:
@@ -134,8 +214,14 @@ def _explicit_periods(text: str) -> list[tuple[str, int]]:
         elif m.group("qny"):
             year = int(m.group("qny"))
             found.append((f"q{m.group('qn')}_{year}", year))
+        elif m.group("hy_es"):
+            year = int(m.group("hy_es"))
+            found.append((f"h{1 if m.group('half_es').lower() == 'primer' else 2}_{year}", year))
+        elif m.group("qy_es"):
+            year = int(m.group("qy_es"))
+            found.append((f"q{_QUARTERS[m.group('q_es').lower()]}_{year}", year))
         else:
-            year = int(m.group("fy") or m.group("fy2"))
+            year = int(m.group("fy") or m.group("fy2") or m.group("fy_es"))
             found.append((f"fy{year}", year))
     return found
 
@@ -177,13 +263,14 @@ def sentences(text: str) -> list[str]:
 
 _PAST = re.compile(
     r"\b(was|were|totaled|totalled|increased|decreased|grew|reached|backlog|reported|achieved|generated|"
-    r"recorded|delivered|ended|compared)\b",
+    r"recorded|delivered|ended|compared|alcanz\w+|registr\w+|ascendi\w+|totaliz\w+|obtuvo|sumó)\b",
     re.I,
 )
 WINDOW_BEFORE = 220
 # Otra cantidad con moneda entre la métrica y la cifra: la métrica es de esa otra cantidad.
-_OTHER_AMOUNT = re.compile(r"(?:US\$|C\$|A\$|\$|€|£)\s?\d")
-_LOSS = re.compile(r"\blosses?\b", re.I)
+_OTHER_AMOUNT = re.compile(
+    r"(?:US\$|C\$|A\$|\$|€|£)\s?\d|\d[\d.,]*\s*(?:mil\s+millones|millones|million|billion)\b", re.I)
+_LOSS = re.compile(r"\b(?:losses?|p[eé]rdidas?)\b", re.I)
 HEADING_REACH = 8  # viñetas bajo «Fourth Quarter 2026 Guidance»
 WINDOW_AFTER = 100
 
@@ -211,6 +298,76 @@ def _metric_before(window: str, pos: int) -> tuple[str, int] | None:
     return (best[1], best[2]) if best else None
 
 
+def _scale_factor(word: str | None) -> Decimal:
+    w = re.sub(r"\s+", " ", (word or "").lower())
+    return _ES_SCALES.get(w) or _SCALES.get(w) or Decimal(1)
+
+
+# (inicio, fin, bajo, base, alto, moneda, factor_escala, exige_escala)
+_Candidate = tuple[int, int, "Decimal | None", Decimal, "Decimal | None", str, Decimal, bool]
+
+
+def _amount_candidates(sentence: str) -> list[_Candidate]:
+    """Cifras con moneda de la frase en los formatos SEC (moneda delante,
+    millón/billón inglés) y europeo/ESEF (moneda detrás, millones de euros,
+    número español). Rangos y cifras únicas; ante solape gana el tramo más
+    largo (el rango sobre su cifra única interior)."""
+    ranges: list[_Candidate] = []
+    singles: list[_Candidate] = []
+    blocked: list[tuple[int, int]] = []  # rangos invertidos: su interior tampoco es guía
+    for m in _RANGE.finditer(sentence):
+        scale_hi = m.group(6)
+        lo = _amount(m.group(2), m.group(3) or scale_hi, "")
+        hi = _amount(m.group(5), scale_hi or m.group(3), "")
+        if hi < lo:
+            blocked.append((m.start(), m.end()))
+        else:
+            ccy = _CURRENCIES.get(re.sub(r"\s", "", m.group("ccy") or "").upper(), "USD")
+            ranges.append((m.start(), m.end(), lo, (lo + hi) / 2, hi, ccy,
+                           _scale_factor(scale_hi or m.group(3)), False))
+    for m in _SINGLE.finditer(sentence):
+        base = _amount(m.group(3), m.group(4), "")
+        ccy = _CURRENCIES.get(re.sub(r"\s", "", m.group("ccy") or "").upper(), "USD")
+        singles.append((m.start(), m.end(), None, base, None, ccy, _scale_factor(m.group(4)), False))
+    for m in _SUFFIX_RANGE.finditer(sentence):
+        n1, s1, n2, s2, ccy_word = m.groups()
+        lo = _eu_amount(n1, s1 or s2)
+        hi = _eu_amount(n2, s2 or s1)
+        if hi < lo:
+            blocked.append((m.start(), m.end()))
+        else:
+            ccy = _EU_CURRENCIES.get(re.sub(r"\s+", " ", ccy_word.lower()), "EUR")
+            ranges.append((m.start(), m.end(), lo, (lo + hi) / 2, hi, ccy,
+                           _scale_factor(s2 or s1), True))
+    for m in _SUFFIX_SINGLE.finditer(sentence):
+        _cue, num, scale, ccy_word = m.groups()
+        base = _eu_amount(num, scale)
+        ccy = _EU_CURRENCIES.get(re.sub(r"\s+", " ", ccy_word.lower()), "EUR")
+        singles.append((m.start(), m.end(), None, base, None, ccy, _scale_factor(scale), True))
+    for m in _ES_PREFIX_RANGE.finditer(sentence):
+        ccy_word, n1, s1, n2, s2 = m.groups()
+        lo = _eu_amount(n1, s1 or s2)
+        hi = _eu_amount(n2, s2 or s1)
+        if hi < lo:
+            blocked.append((m.start(), m.end()))
+        else:
+            ccy = "EUR" if ccy_word.strip() in ("€", "EUR") else "USD"
+            ranges.append((m.start(), m.end(), lo, (lo + hi) / 2, hi, ccy,
+                           _scale_factor(s2 or s1), True))
+    # El rango manda sobre la cifra única interior («of $150 million» dentro
+    # de «$150 million to $200 million»); entre rangos, el tramo más largo.
+    ordered = sorted(ranges, key=lambda c: (-(c[1] - c[0]), c[0])) + \
+        sorted(singles, key=lambda c: (-(c[1] - c[0]), c[0]))
+    out: list[_Candidate] = []
+    for cand in ordered:
+        if any(cand[0] < kept[1] and kept[0] < cand[1] for kept in out):
+            continue
+        if any(cand[0] < end and start < cand[1] for start, end in blocked):
+            continue
+        out.append(cand)
+    return sorted(out)
+
+
 def extract_guidance(text: str, *, published: date) -> list[Guidance]:
     """Previsiones declaradas en ``text`` (deterministas, sin modelo)."""
     out: list[Guidance] = []
@@ -219,35 +376,36 @@ def extract_guidance(text: str, *, published: date) -> list[Guidance]:
     heading_age = 99
     for sentence in sentences(text):
         heading_age += 1
-        if re.search(r"\b(guidance|outlook)\b", sentence, re.I) and not _RANGE.search(sentence) and len(sentence) <= 200:
+        if (re.search(r"\b(guidance|outlook|perspectivas|previsiones|objetivos)\b", sentence, re.I)
+                and not _amount_candidates(sentence) and len(sentence) <= 200):
             explicit = [p for p in _explicit_periods(sentence) if _period_end(p[0]) >= published]
             if len({p[0] for p in explicit}) == 1:
                 heading, heading_age = explicit[0], 0
                 continue
         if not _CUE.search(sentence):
             continue
-        found: list[tuple[re.Match[str], bool]] = [(m, True) for m in _RANGE.finditer(sentence)]
-        if not found:
-            found = [(m, False) for m in _SINGLE.finditer(sentence)]
-        for m, is_range in found:
-            window, pos = _window(sentence, m.start(), m.end())
+        for start, end, low, base, high, currency, factor, needs_scale in _amount_candidates(sentence):
+            window, pos = _window(sentence, start, end)
             metric_hit = _metric_before(window, pos)
-            if re.match(r"\s*per\s+(?:diluted\s+)?share", sentence[m.end():m.end() + 30], re.I):
+            if re.match(r"\s*(?:per\s+(?:diluted\s+)?share|por\s+acci[oó]n)",
+                        sentence[end:end + 30], re.I):
                 metric_hit = ("eps", metric_hit[1] if metric_hit else pos)
             if metric_hit is None:
                 continue
             metric, metric_end = metric_hit
-            if metric in ("eps", "revenue", "operating_income", "free_cash_flow") and re.search(
-                    r"\b(?:adjusted|non-gaap)\b", window[max(0, metric_end - 60):pos], re.I):
+            if metric in ("eps", "revenue", "operating_income", "free_cash_flow", "net_income") and re.search(
+                    r"\b(?:adjusted|non-gaap|ajustad\w+)\b", window[max(0, metric_end - 60):pos], re.I):
                 metric = f"adjusted_{metric}"
+            if needs_scale and factor == 1 and metric not in ("eps", "adjusted_eps"):
+                continue  # cifra europea sin escala: no se adivina la magnitud
             between = window[metric_end:pos]
             if _OTHER_AMOUNT.search(between) or _LOSS.search(between):
                 # la métrica es de otra cifra más cercana («operating profit by $12.78 billion, and we expect
                 # … RL operating losses of $18–19 billion»), o la cifra es una pérdida de otra línea
                 continue
-            if _PAST.search(between) or re.match(r"\W*(?:was|were|has been)\b", sentence[m.end():m.end() + 20], re.I):
+            if _PAST.search(between) or re.match(r"\W*(?:was|were|has been)\b", sentence[end:end + 20], re.I):
                 continue  # un resultado o un backlog, no una previsión
-            cue = [c for c in _CUE.finditer(window) if c.start() < pos + len(m.group(0))]
+            cue = [c for c in _CUE.finditer(window) if c.start() < pos + (end - start)]
             if not cue:
                 continue
             period = _period(window, published, heading=heading if heading_age <= HEADING_REACH else None)
@@ -257,22 +415,15 @@ def extract_guidance(text: str, *, published: date) -> list[Guidance]:
                 period = (f"fy{published.year}", published.year, "ejercicio_del_documento")
             if period is None:
                 continue
-            if is_range:
-                scale_hi = m.group(6)
-                lo = _amount(m.group(2), m.group(3) or scale_hi, metric)
-                hi = _amount(m.group(5), scale_hi or m.group(3), metric)
-                if hi < lo:
-                    continue
-                low, base, high = lo, (lo + hi) / 2, hi
-            else:
-                low, base, high = None, _amount(m.group(3), m.group(4), metric), None
+            if metric in ("eps", "adjusted_eps") and factor != 1:
+                low = low / factor if low is not None else None
+                base, high = base / factor, high / factor if high is not None else None
             if base <= 0:
                 continue
             key = (metric, period[0])
             if key in seen:
                 continue
             seen.add(key)
-            currency = _CURRENCIES.get(re.sub(r"\s", "", m.group("ccy") or "").upper(), "USD")
             out.append(Guidance(metric=metric, period=period[0], year=period[1], low=low, base=base, high=high,
                                 currency=currency, quote=window, period_read=period[2]))
     return out
@@ -321,7 +472,7 @@ def refresh_company_guidance(db: Any, company: Any, tenant_id: int, *, today: da
         url = (doc.source_url or "").strip() or None
         declared = DeclaredInput(
             input_key=key, segment_key="", low=item.low, base=item.base, high=item.high,
-            unit=item.currency if item.metric != "eps" else f"{item.currency}/share",
+            unit=item.currency if item.metric not in ("eps", "adjusted_eps") else f"{item.currency}/share",
             method="extract", source_url=url, source_quote=item.quote,
             document_id=doc.id, as_of=published,
             metadata={"kind": "company_guidance", "metric": item.metric, "period": item.period,

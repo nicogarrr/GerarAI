@@ -1,9 +1,11 @@
-"""Historial de la guía reconstruido desde los 8-K antiguos de EDGAR (gratis, sin clave).
+"""Historial de la guía reconstruido desde los filings antiguos de EDGAR (gratis, sin clave).
 
 Para medir cuánto bate (o falla) una empresa su propia guía no hace falta esperar años:
 se pasa el extractor determinista de #4749 (:func:`company_guidance.extract_guidance`)
-por las notas de resultados (8-K con el punto 2.02, anexo EX-99.1) de los últimos
-``YEARS`` años. Cada previsión queda como fila HISTÓRICA de ``declared_input_values``
+por las notas de resultados de los últimos ``YEARS`` años: 8-K con el punto
+2.02 (emisores domésticos) y 6-K (emisores privados extranjeros 20-F/40-F,
+que no usan puntos y publican resultados en anexos EX-99.x), con hasta tres
+anexos EX-99 por filing (la guía de ASTS iba en el EX-99.2, no en el .1). Cada previsión queda como fila HISTÓRICA de ``declared_input_values``
 (``guidance.<métrica>.<periodo>``, ``superseded_at`` = la fecha del documento siguiente
 con la misma clave, o la de la reconstrucción), con su URL, fecha y cita, sin tocar la
 fila vigente. Así ``own_consensus.guidance_beat`` y :mod:`estimate_accuracy` la ven
@@ -22,8 +24,9 @@ YEARS = 6
 MAX_FILINGS = 40
 _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"\s+")
-_EX991 = re.compile(r'<a href="(/Archives/edgar/data/[^"]+\.htm)">[^<]*</a>\s*</td>\s*<td scope="row">'
-                    r"(EX-99\.1|EX-99|EX-99\.01)</td>", re.I)
+_EX99 = re.compile(r'<a href="(/Archives/edgar/data/[^"]+\.htm)">[^<]*</a>\s*</td>\s*<td scope="row">'
+                   r"(EX-99(?:\.\d+)?)</td>", re.I)
+MAX_EXHIBITS = 3
 
 
 def html_text(raw: str) -> str:
@@ -38,14 +41,21 @@ def html_text(raw: str) -> str:
 
 def earnings_8ks(submissions: dict[str, Any], *, since: date, older: Sequence[dict[str, Any]] = ()
                  ) -> list[dict[str, Any]]:
-    """8-K con punto 2.02 (resultados) desde ``since``, del más antiguo al más nuevo.
+    """Filings de resultados desde ``since``, del más antiguo al más nuevo:
+    8-K/8-K/A con punto 2.02 y 6-K/6-K/A (sin puntos; el anexo EX-99.x y el
+    extractor fail-closed deciden si hay guía).
 
     ``older``: las páginas antiguas del mismo emisor (``filings.files``), con las mismas columnas."""
     out: list[dict[str, Any]] = []
     for page in [(submissions.get("filings") or {}).get("recent") or {}, *older]:
         out.extend(_earnings_rows(page, since))
     unique = {f["accession"]: f for f in out}
-    return sorted(unique.values(), key=lambda f: f["filed"])[-MAX_FILINGS:]
+    ordered = sorted(unique.values(), key=lambda f: f["filed"])
+    # Tope por clase: un emisor extranjero que presenta 6-K mensuales de
+    # capital no debe expulsar sus 6-K de resultados del cupo.
+    domestic = [f for f in ordered if not f["form"].startswith("6-K")][-MAX_FILINGS:]
+    foreign = [f for f in ordered if f["form"].startswith("6-K")][-MAX_FILINGS:]
+    return sorted(domestic + foreign, key=lambda f: f["filed"])
 
 
 def _earnings_rows(recent: dict[str, Any], since: date) -> list[dict[str, Any]]:
@@ -54,17 +64,30 @@ def _earnings_rows(recent: dict[str, Any], since: date) -> list[dict[str, Any]]:
         form = (recent.get("form") or [""])[i] if i < len(recent.get("form") or []) else ""
         items = str((recent.get("items") or [""])[i] if i < len(recent.get("items") or []) else "")
         filed = (recent.get("filingDate") or [""])[i] if i < len(recent.get("filingDate") or []) else ""
-        if form != "8-K" or "2.02" not in items or not filed:
+        domestic = form in ("8-K", "8-K/A") and "2.02" in items
+        foreign = form in ("6-K", "6-K/A")
+        if not (domestic or foreign) or not filed:
             continue
         d = date.fromisoformat(filed)
         if d >= since:
-            out.append({"accession": accn, "filed": d})
+            out.append({"accession": accn, "filed": d, "form": form})
     return out
 
 
+def ex99_urls(index_html: str) -> list[str]:
+    """URLs de los anexos EX-99.x del índice, por número de anexo y sin
+    duplicados, hasta ``MAX_EXHIBITS`` (la guía puede ir en el EX-99.2)."""
+    seen: dict[str, str] = {}
+    for path, exhibit in _EX99.findall(index_html):
+        seen.setdefault(exhibit.upper(), f"https://www.sec.gov{path}")
+    ordered = sorted(seen.items(),
+                       key=lambda kv: int(kv[0].split(".")[1]) if "." in kv[0] else 0)
+    return [url for _exhibit, url in ordered[:MAX_EXHIBITS]]
+
+
 def ex991_url(index_html: str) -> str | None:
-    m = _EX991.search(index_html)
-    return f"https://www.sec.gov{m.group(1)}" if m else None
+    urls = ex99_urls(index_html)
+    return urls[0] if urls else None
 
 
 def backfill_rows(docs: list[tuple[date, str, str]]) -> list[dict[str, Any]]:
@@ -106,11 +129,19 @@ def fetch_documents(cik: str | int, *, today: date | None = None, get_text: Any 
     for f in filings:
         try:
             index = get(filing_index_url(cik, f["accession"]) + f"{f['accession']}-index.htm")
-            url = ex991_url(index)
-            if url is None:
+            urls = ex99_urls(index)
+            if not urls:
                 misses += 1
                 continue
-            docs.append((f["filed"], url, html_text(get(url))))
+            got = 0
+            for url in urls:
+                try:
+                    docs.append((f["filed"], url, html_text(get(url))))
+                    got += 1
+                except Exception:  # noqa: BLE001 - un anexo ilegible no para los demás
+                    continue
+            if not got:
+                misses += 1
         except Exception:  # noqa: BLE001 - un 8-K ilegible no para los demás
             misses += 1
     return {"filings": len(filings), "documents": docs, "misses": misses}
@@ -135,7 +166,7 @@ def store_backfill(db: Any, company: Any, tenant_id: int, rows: list[dict[str, A
         if (row["key"], row["published"]) in existing:
             continue
         item = DeclaredInput(input_key=row["key"], segment_key="", low=g.low, base=g.base, high=g.high,
-                             unit=g.currency if g.metric != "eps" else f"{g.currency}/share", method="extract",
+                             unit=g.currency if g.metric not in ("eps", "adjusted_eps") else f"{g.currency}/share", method="extract",
                              source_url=row["url"], source_quote=g.quote, as_of=row["published"],
                              metadata={"kind": "company_guidance", "metric": g.metric, "period": g.period,
                                        "period_read": g.period_read, "extractor": EXTRACTOR_VERSION,
