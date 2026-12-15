@@ -18,7 +18,7 @@ import {
 } from '@/lib/research/fundamental-overlay';
 
 const COLORS: Record<OverlaySeriesId, string> = {
-    price: '#e5e7eb', revenue: '#2dd4bf', fcf: '#38bdf8', margin: '#fbbf24',
+    price: '#e5e7eb', revenue: '#2dd4bf', fcf: '#38bdf8', margin: '#c4b5fd',
 };
 
 const W = 720;
