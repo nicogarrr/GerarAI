@@ -193,9 +193,15 @@ def parse_scenarios(raw: Any, *, base_growth: float, base_margin: float) -> list
                 warnings=tuple(warnings),
             )
         )
-    total = sum(spec.probability for spec in specs)
-    if abs(total - 1.0) > PROBABILITY_TOLERANCE:
-        raise ScenarioInputsError(f"las probabilidades suman {total:.4f}, no 1 (±{PROBABILITY_TOLERANCE})")
+    # Misma validación suma-1 que el resto del motor, con la tolerancia más
+    # estricta de los escenarios declarados en datos.
+    from app.valuation.guardrails import probability_sum_issue
+
+    issue = probability_sum_issue(
+        (spec.probability for spec in specs), tolerance=PROBABILITY_TOLERANCE
+    )
+    if issue is not None:
+        raise ScenarioInputsError(issue)
     return specs
 
 
