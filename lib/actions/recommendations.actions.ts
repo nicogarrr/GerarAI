@@ -39,7 +39,17 @@ export async function getRecommendations(tickers: string[]): Promise<Recommendat
       `/api/recommendations?tickers=${encodeURIComponent(wanted.join(','))}`,
       { cache: 'no-store' },
     );
-    const items = data?.items && typeof data.items === 'object' ? data.items : {};
+    const rawItems = data?.items && typeof data.items === 'object' ? data.items : {};
+    // Solo lo pedido, una vez por empresa: claves en otra capitalización
+    // cuentan como devueltas (no como missing a la vez), duplicados de la
+    // misma compañía y tickers no pedidos no inflan conteos ni ranking.
+    const wantedSet = new Set(wanted);
+    const items: Record<string, Recommendation> = {};
+    for (const rec of Object.values(rawItems)) {
+      const ticker = typeof rec?.ticker === 'string' ? rec.ticker.trim().toUpperCase() : '';
+      if (!ticker || !wantedSet.has(ticker) || ticker in items) continue;
+      items[ticker] = { ...rec, ticker };
+    }
     return { items, missing: wanted.filter((t) => !(t in items)), unavailable: false };
   } catch (error) {
     console.error('getRecommendations error:', error);
