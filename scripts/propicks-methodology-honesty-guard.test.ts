@@ -26,8 +26,24 @@ describe('propicks methodology honesty guard (F178)', () => {
         assert.ok(!page.includes('están publicadas con sus métricas'), 'las estrategias no se declaran publicadas');
         assert.ok(!page.includes('se rebalancea el día 1 de cada'), 'sin rebalanceo mensual prometido');
         assert.ok(
-            page.includes('y el momentum aún no entran en el embudo v1'),
-            'el resumen declara que valoración y momentum aún no entran en v1',
+            page.includes('y el momentum aún no entran en el embudo v1 como componentes ponderados'),
+            'el resumen declara que valoración y momentum no pesan en v1',
+        );
+        assert.ok(
+            page.includes('Sesgo declarado: todos los pesos son de calidad/crecimiento, sin valoración ni momentum'),
+            'el sesgo calidad-cara del embudo se declara en metodología',
+        );
+        assert.ok(
+            page.includes('la valoración solo desempata empates exactos de score'),
+            'la valoración queda como desempate exacto, no como peso sin validar',
+        );
+        assert.ok(
+            page.includes('un componente o categoría sin datos nunca vale 50 neutro ni 0'),
+            'criterio único de datos ausentes declarado',
+        );
+        assert.ok(
+            !page.includes('la categoría entra neutra (50)'),
+            'la metodología ya no afirma el 50 neutro que el código no aplica',
         );
         assert.ok(
             page.includes('baseline de momentum solo-precio: no es un backtest de ProPicks'),
