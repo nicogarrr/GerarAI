@@ -25,7 +25,7 @@ describe('getTenantTrackRecord', () => {
     it('devuelve el agregado del tenant cuando el backend responde', async () => {
         mocks.researchRequest.mockResolvedValue(payload);
         await expect(getTenantTrackRecord()).resolves.toEqual(payload);
-        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/thesis-track-record', { timeoutMs: 8_000 });
+        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/thesis-track-record');
     });
 
     it('fallo del backend: null, no una excepción', async () => {
