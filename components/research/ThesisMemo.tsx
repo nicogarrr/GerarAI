@@ -435,7 +435,7 @@ export default function ThesisMemo({
       </section>
       )}
 
-      {!hideFigures && thesis.narrative_sections && thesis.narrative_sections.length > 0 ? (
+      {!hideText && thesis.narrative_sections && thesis.narrative_sections.length > 0 ? (
         <section
           aria-label={t('research.memo.narrative')}
           className="space-y-4 rounded-lg border border-gray-800 bg-gray-900/40 p-4"
@@ -456,7 +456,7 @@ export default function ThesisMemo({
         </section>
       ) : null}
 
-      {hideFigures || hypothesisRepeatsSummary(thesis.hypothesis, thesis.executive_summary) ? null : (
+      {hideText || hypothesisRepeatsSummary(thesis.hypothesis, thesis.executive_summary) ? null : (
   <section className="rounded-lg border border-teal-900/60 bg-teal-950/10 p-4">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-teal-300">{t('research.memo.hypothesis')}</h3>
           <p className="mt-2 text-sm leading-6 text-gray-200">
@@ -529,7 +529,7 @@ export default function ThesisMemo({
         </div>
       </section>
 
-      {!hideFigures ? <div className="grid gap-4 lg:grid-cols-2">
+      {!hideText ? <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-lg border border-gray-800 p-4">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">
             {t('research.memo.catalysts')}
@@ -586,9 +586,9 @@ export default function ThesisMemo({
         </section>
       </div> : null}
 
-      {!hideFigures && ticker ? <ThesisArgumentChecks ticker={ticker} /> : null}
+      {!hideText && ticker ? <ThesisArgumentChecks ticker={ticker} /> : null}
 
-      {!hideFigures ? <section>
+      {!hideText ? <section>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           {t('research.memo.debate')}
         </h3>
@@ -601,7 +601,7 @@ export default function ThesisMemo({
         )}
       </section> : null}
 
-      {!hideFigures ? <section>
+      {!hideText ? <section>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           {t('research.memo.fullMemo')}
         </h3>
