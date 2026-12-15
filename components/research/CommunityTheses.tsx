@@ -1,3 +1,4 @@
+import { FileUploadInputLazy } from '@/components/forms/FileUploadInputLazy';
 import { MutationForm } from '@/components/forms/MutationForm';
 import {
   adoptCommunityThesis,
@@ -28,9 +29,9 @@ const QUIET = 'inline-flex min-h-11 items-center justify-center rounded-lg borde
  * ajenas en tu Cerebro personal, con sus actualizaciones y correcciones
  * citadas al sincronizar.
  */
-export async function CommunityTheses() {
+export async function CommunityTheses({ query = '' }: { query?: string }) {
   const [t, theses, notifications] = await Promise.all([
-    getT(), getCommunityTheses(), getCommunityNotifications(),
+    getT(), getCommunityTheses(query), getCommunityNotifications(),
   ]);
   const commentsByThesis = new Map<number, Awaited<ReturnType<typeof getCommunityThesisComments>>>();
   if (theses) {
@@ -49,6 +50,22 @@ export async function CommunityTheses() {
         {t('research.communityTheses.title')}
       </h2>
       <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.description')}</p>
+
+      <form action="/comunidad" className="mt-3 flex flex-wrap gap-2" method="get">
+        <label className="sr-only" htmlFor="community-theses-search">
+          {t('research.documentsList.searchAria')}
+        </label>
+        <input
+          className="h-11 min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm"
+          defaultValue={query}
+          id="community-theses-search"
+          maxLength={120}
+          name="tesis"
+          placeholder={t('research.documentsList.searchPlaceholder')}
+          type="search"
+        />
+        <button className={QUIET} type="submit">{t('common.actions.search')}</button>
+      </form>
 
       {notifications && notifications.items.length > 0 ? (
         <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
@@ -105,12 +122,11 @@ export async function CommunityTheses() {
         </label>
         <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
           {t('research.communityTheses.fileLabel')}
-          <input
-            accept=".pdf,.docx,.epub,.txt,.md,.html,.htm,.xlsx,.csv"
-            className="min-h-11 w-full text-sm text-gray-300 file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-teal-500/40 file:bg-transparent file:px-3 file:text-teal-300"
+          <FileUploadInputLazy
+            accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
+            className="w-full"
             name="file"
             required
-            type="file"
           />
         </label>
         <button className={`${BUTTON} sm:col-span-2 sm:w-fit`} type="submit">
@@ -202,9 +218,11 @@ export async function CommunityTheses() {
                     <button className={BUTTON} type="submit">{t('research.communityTheses.checkout')}</button>
                   </MutationForm>
                 ) : null}
-                <MutationForm action={checkCommunityThesisCorrections.bind(null, thesis.id)}>
-                  <button className={QUIET} type="submit">{t('research.communityTheses.checkCorrections')}</button>
-                </MutationForm>
+                {thesis.can_read_full ? (
+                  <MutationForm action={checkCommunityThesisCorrections.bind(null, thesis.id)}>
+                    <button className={QUIET} type="submit">{t('research.communityTheses.checkCorrections')}</button>
+                  </MutationForm>
+                ) : null}
               </div>
 
               <div className="mt-4 border-t border-gray-800 pt-3">
