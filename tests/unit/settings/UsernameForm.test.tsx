@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
 import UsernameForm from '@/components/settings/UsernameForm';
 
-const { updateUsername, refresh } = vi.hoisted(() => ({ updateUsername: vi.fn(), refresh: vi.fn() }));
-vi.mock('@/lib/actions/username.actions', () => ({ updateUsername }));
+const { updateUsername, checkUsernameAvailability, refresh } = vi.hoisted(() => ({
+    updateUsername: vi.fn(), checkUsernameAvailability: vi.fn(), refresh: vi.fn(),
+}));
+vi.mock('@/lib/actions/username.actions', () => ({ updateUsername, checkUsernameAvailability }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 
 const show = (initial: string | null = 'viejo_nombre') =>
@@ -16,6 +18,7 @@ const save = () => screen.getByTestId('username-save');
 beforeEach(() => {
     vi.clearAllMocks();
     updateUsername.mockResolvedValue({ ok: true, username: 'nuevo_nombre' });
+    checkUsernameAvailability.mockResolvedValue('free');
 });
 
 describe('Ajustes > Nombre de usuario', () => {
@@ -25,11 +28,14 @@ describe('Ajustes > Nombre de usuario', () => {
         expect(save()).toBeDisabled();
     });
 
-    it('cuenta antigua sin nombre: aviso y guardar habilitado al escribir', () => {
+    it('cuenta antigua sin nombre: aviso y guardar habilitado al escribir', async () => {
         show(null);
         expect(screen.getByTestId('username-missing')).toBeInTheDocument();
         fireEvent.change(input(), { target: { value: 'primer_nombre' } });
         expect(save()).toBeEnabled();
+        expect(await screen.findByText('Está libre.')).toBeInTheDocument();
+        expect(checkUsernameAvailability).toHaveBeenCalledWith('primer_nombre');
+        expect(updateUsername).not.toHaveBeenCalled();
     });
 
     it('mismo nombre con otras mayúsculas: guardar deshabilitado', () => {
