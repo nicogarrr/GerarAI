@@ -39,6 +39,15 @@ function parsePage(raw: string | string[] | undefined): number {
   return Number.isInteger(page) && page >= 1 ? page : 1;
 }
 
+/** Días desde una fecha ISO; null si no consta o es futura. */
+function ageDays(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const stamp = Date.parse(iso);
+  if (!Number.isFinite(stamp)) return null;
+  const days = Math.floor((Date.now() - stamp) / (24 * 3600 * 1000));
+  return days >= 0 ? days : null;
+}
+
 function SignalCard({ signal, minSources, t, fmt }: { signal: Awaited<ReturnType<typeof getBottlenecks>>['signals'][number]; minSources: number; t: TranslateFn; fmt: Formatters }) {
   const detected = signal.status === 'detectado';
   return (
@@ -63,6 +72,9 @@ function SignalCard({ signal, minSources, t, fmt }: { signal: Awaited<ReturnType
                un mismo editor no detectan). El contador lo hace visible. */
             t('bottlenecks.page.sourcesShort', { n: signal.n_sources, min: minSources })}
       </p>
+      {(() => { const days = ageDays(signal.last_seen); return days !== null && days > 30 ? (
+        <p role="status" className="mt-1 text-xs font-medium text-amber-300">{t('bottlenecks.page.staleSignal', { days })}</p>
+      ) : null; })()}
       {signal.evidence?.length ? (
         <details className="mt-3 text-xs">
           <summary className="min-h-11 cursor-pointer py-3 text-teal-300">{t('bottlenecks.page.showEvidence', { n: signal.evidence.length })}</summary>
@@ -164,12 +176,13 @@ function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: Trans
         {t('bottlenecks.page.discoveryMeta', { date: fmt.formatUserDate(item.created_at) })}{' '}
         {item.theme_last_seen ? fmt.formatUserDate(item.theme_last_seen) : fmt.na}
       </p>
-      {/* Hipótesis de meses atrás con señales recientes: se declara la
-          distancia, no se presenta como lectura actual. */}
-      {item.theme_last_seen
-        && Date.parse(item.theme_last_seen) - Date.parse(item.created_at) > 30 * 24 * 3600 * 1000 ? (
-          <p role="status" className="mt-1 text-xs font-medium text-amber-300">{t('bottlenecks.page.staleHypothesis')}</p>
-        ) : null}
+      {/* Hipótesis antigua (p. ej. del 18-oct vista el 15-dic): la edad se
+          declara siempre, haya o no señal reciente del tema. Antes solo
+          avisaba si la última señal era >30 días posterior a la hipótesis,
+          así que una hipótesis vieja sin señal nueva pasaba por actual. */}
+      {(() => { const days = ageDays(item.created_at); return days !== null && days > 30 ? (
+          <p role="status" className="mt-1 text-xs font-medium text-amber-300">{t('bottlenecks.page.staleHypothesis', { days })}</p>
+        ) : null; })()}
     </li>
   );
 }
