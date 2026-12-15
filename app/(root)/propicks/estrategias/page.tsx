@@ -49,6 +49,8 @@ export default async function EstrategiasPage() {
     for (const audit of audits) {
         if (!latestByKey.has(audit.key)) latestByKey.set(audit.key, audit);
     }
+    const latestRunKeys = new Set([...latestByKey.values()].map((a) => a.runKey));
+    const history = audits.filter((a) => !latestRunKeys.has(a.runKey));
     const latest = [...latestByKey.values()].sort(
         (a, b) => (a.metrics.sharpe === null ? 1 : 0) - (b.metrics.sharpe === null ? 1 : 0)
             || (b.metrics.sharpe ?? 0) - (a.metrics.sharpe ?? 0)
@@ -159,6 +161,7 @@ export default async function EstrategiasPage() {
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
                     <h2 className="text-lg font-semibold wrap-anywhere" id="strategy-comparison-title">{t('propicks.audit.comparison')}</h2>
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
+                    <p className="mt-1 text-sm tabular-nums text-zinc-400" data-testid="strategy-audit-counts">{t('propicks.audit.counts', { strategies: latest.length, runs: audits.length })}</p>
                     {/* Re-auditar con datos nuevos sin salir de la pagina:
                         con el mismo panel el motor devuelve lo ya calculado. */}
                     <div className="mt-3">
@@ -210,7 +213,20 @@ export default async function EstrategiasPage() {
                     </div>
                 </section>
             ) : null}
-            {audits.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)}
+            {/* Solo la ultima corrida de cada estrategia a la vista: las
+                anteriores repetian la misma tarjeta y enterraban el
+                veredicto vigente. Quedan plegadas, contadas. */}
+            {latest.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)}
+            {history.length > 0 ? (
+                <details className="rounded-xl border border-zinc-800 p-4" data-testid="strategy-audit-history">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                        {t('propicks.audit.history', { count: history.length })}
+                    </summary>
+                    <div className="mt-3 grid gap-4">
+                        {history.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)}
+                    </div>
+                </details>
+            ) : null}
         </main>
     );
 }

@@ -444,7 +444,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                         <Crosshair className="h-5 w-5 text-teal-400" />
                         <div>
                             <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
-                                {t('plan.sections.positionsTitle')}
+                                {t('plan.sections.positionsTitle')}{tickers.length > 0 ? ` (${tickers.length})` : ''}
                             </CardTitle>
                             <CardDescription className="mt-0.5 text-sm text-gray-500">
                                 {t('plan.sections.positionsDescription')}
@@ -499,7 +499,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 // RecordList guarda sus filas en estado local: al alta/baja,
                 // router.refresh() trae props nuevas y la clave fuerza a pintarlas.
                 key={`${staleAt ?? 'fresh'}:${initialContributions.map((row) => String(row.id ?? '')).join(',')}`}
-                title={t('plan.sections.contributionsTitle')}
+                title={`${t('plan.sections.contributionsTitle')}${initialContributions.length > 0 ? ` (${initialContributions.length})` : ''}`}
                 titleAs="h2"
                 description={t('plan.sections.contributionsDescription')}
                 icon={<Landmark className="h-5 w-5 text-teal-400" />}

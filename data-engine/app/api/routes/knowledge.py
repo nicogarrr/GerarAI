@@ -239,6 +239,49 @@ def ingest_corpus_async(db: Session = Depends(get_db)) -> dict:
     return {"status": "queued", "broker_message_id": str(message.message_id)}
 
 
+@router.post("/index/backfill-missing")
+def backfill_missing_index(
+    limit_documents: int = Query(default=10, ge=1, le=50),
+    limit_chunks: int = Query(default=300, ge=1, le=1000),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Indexa un lote seguro de fragmentos pendientes del tenant.
+
+    El aviso de Biblioteca («N fragmentos pendientes») era un callejon:
+    la unica salida era el script de operador
+    ``reindex_tenant_vectors.py --missing-only``. Esto expone la misma
+    reparacion (``RAGIndex.backfill_missing_documents``: no borra el
+    indice, ids deterministas, acotada al tenant de la sesion) en un
+    lote acotado por documentos y por fragmentos a re-embeber, para que
+    una peticion no embeba miles de fragmentos de golpe. Repetir la
+    llamada sigue donde quedo; sin pendientes es un no-op con conteos.
+    Los documentos sin texto no tienen fragmentos: no los toca ni los
+    cuenta como reparados.
+    """
+    if session_tenant_id(db) is None:
+        raise HTTPException(status_code=409, detail="Tenant context is required")
+    from app.services.rag import RAGIndex
+
+    try:
+        result = RAGIndex().backfill_missing_documents(
+            db, limit_documents=limit_documents, limit_chunks=limit_chunks
+        )
+    except Exception as exc:
+        raise _ref_error(503, "Library index backfill is unavailable", exc) from exc
+    errors = result.get("errors") or []
+    return {
+        "documents_indexed": int(result.get("documents_indexed") or 0),
+        "chunks_indexed": int(result.get("chunks_indexed") or 0),
+        "batch_documents": int(result.get("batch_documents") or 0),
+        "batch_chunks": int(result.get("batch_chunks") or 0),
+        "chunks_missing_before": int(result.get("chunks_missing_before") or 0),
+        "chunks_missing_after": int(result.get("chunks_missing_after") or 0),
+        "documents_missing": int(result.get("knowledge_documents_missing") or 0)
+        + int(result.get("documents_missing") or 0),
+        # Solo el conteo: el detalle puede llevar host/puerto de Qdrant.
+        "errors": len(errors),
+    }
+
 @router.post("/collections/defaults")
 def install_default_collections(db: Session = Depends(get_db)) -> list[dict]:
     return [

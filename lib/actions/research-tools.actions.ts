@@ -540,6 +540,38 @@ export async function reviseKnowledgePrincipleResult(principleId: number, formDa
   });
 }
 
+export type LibraryIndexBackfillResult =
+  | { ok: true; documentsIndexed: number; chunksIndexed: number; chunksMissingAfter: number; errors: number }
+  | { ok: false };
+
+/**
+ * Indexa un lote seguro de fragmentos pendientes (el botón del aviso de
+ * Biblioteca). El backend acota documentos y fragmentos por llamada y no
+ * borra el índice: repetir sigue donde quedó. Presupuesto de 50 s como
+ * las corridas pesadas POST (un POST nunca se reintenta aquí); con el
+ * global de 15 s el lote podía seguir en el motor mientras la UI ya
+ * declaraba error y el reintento apilaba otro lote encima.
+ */
+export async function backfillLibraryIndex(): Promise<LibraryIndexBackfillResult> {
+  try {
+    const result = await researchRequest<{
+      documents_indexed: number; chunks_indexed: number;
+      chunks_missing_after: number; errors: number;
+    }>('/api/knowledge/index/backfill-missing', { method: 'POST', timeoutMs: 50_000 });
+    revalidatePath('/knowledge');
+    return {
+      ok: true,
+      documentsIndexed: result.documents_indexed,
+      chunksIndexed: result.chunks_indexed,
+      chunksMissingAfter: result.chunks_missing_after,
+      errors: result.errors,
+    };
+  } catch (error) {
+    console.error('backfillLibraryIndex error:', error);
+    return { ok: false };
+  }
+}
+
 export async function extractKnowledgePrinciples(documentId: number) {
   await researchRequest(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}/extract-principles`, { method: 'POST' });
   revalidatePath('/knowledge');

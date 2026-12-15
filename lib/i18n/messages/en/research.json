@@ -48,6 +48,7 @@
     "hubWatchlistTitle": "Discussions in your watchlist",
     "hubWatchlistLink": "View my watchlist",
     "hubWatchlistEmpty": "You do not follow any company yet. Add stocks to your watchlist and their forum activity will show up here.",
+    "hubWatchlistTruncated": "Showing forums for {shown} of your {total} followed companies.",
     "hubWatchlistUnavailable": "We could not load your watchlist. Forums are still available from each company page.",
     "hubNoPosts": "No comments yet. Start the discussion.",
     "hubForumUnavailable": "This forum is unavailable right now.",

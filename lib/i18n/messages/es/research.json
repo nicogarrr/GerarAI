@@ -48,6 +48,7 @@
     "hubWatchlistTitle": "Debates en tu watchlist",
     "hubWatchlistLink": "Ver mi watchlist",
     "hubWatchlistEmpty": "Aún no sigues ninguna empresa. Añade valores a tu watchlist y aquí verás la actividad de sus foros.",
+    "hubWatchlistTruncated": "Mostrando los foros de {shown} de tus {total} empresas seguidas.",
     "hubWatchlistUnavailable": "No hemos podido cargar tu watchlist. Los foros siguen disponibles desde la ficha de cada empresa.",
     "hubNoPosts": "Sin comentarios todavía. Abre el debate.",
     "hubForumUnavailable": "Este foro no está disponible ahora mismo.",

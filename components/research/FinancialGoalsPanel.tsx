@@ -60,6 +60,9 @@ export function FinancialGoalsPanel() {
             descripción ni bloque fantasma ocupando la pantalla. */}
         <h2 id="financial-goals-title" className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-gray-100">
           {t('research.goals.title')}
+          {goals !== null && goals.length > 0 ? (
+            <span className="text-sm font-normal tabular-nums text-gray-400">({goals.length})</span>
+          ) : null}
           {isEmpty ? (
             <span className="text-sm font-normal text-gray-400">{t('research.goals.empty')}</span>
           ) : null}

@@ -252,6 +252,11 @@
   "thesisSyncRetryAria": "Reintentar la sincronización {id}",
   "thesisSyncRetried": "Sincronización reintentada",
   "indexPendingTitle": "Parte de la biblioteca aún no está indexada",
+  "indexBackfill": "Indexar ahora",
+  "indexBackfilling": "Indexando…",
+  "indexBackfillHint": "Indexa un lote acotado sin borrar lo ya buscable; si quedan pendientes, pulsa de nuevo. Los documentos sin texto necesitan otra reparación.",
+  "indexBackfillDone": "{indexed} fragmentos indexados; quedan {remaining} pendientes.",
+  "indexBackfillError": "No se pudo indexar ahora. Lo ya buscable no se ha tocado; inténtalo de nuevo.",
   "indexPendingBody": "{indexed} de {chunks} fragmentos buscables; {pending} pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto (sin fragmentos). En total, {affected} de {totalDocuments} documentos aún no están completos en el índice que responde a las preguntas. No hay fecha prometida: hasta que se indexen, esos fragmentos no aparecen en esas respuestas.",
   "moreActions": "Más acciones"
 }

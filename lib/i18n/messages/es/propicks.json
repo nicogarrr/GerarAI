@@ -32,6 +32,8 @@
     "notAdvice": "No es consejo de inversión.",
     "consistency": "Consistencia: {v} de meses positivos (peor mes {worst})",
     "comparison": "Comparación de estrategias",
+    "counts": "{strategies} estrategias · {runs} auditorías recientes",
+    "history": "Auditorías anteriores ({count})",
     "comparisonIntro": "Último veredicto por estrategia, ordenado por rentabilidad por riesgo. Sin métricas va al final; no es una recomendación.",
     "colStrategy": "Estrategia",
     "colSharpe": "Sharpe",
