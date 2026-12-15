@@ -39,9 +39,11 @@ from app.models import (
     CompanyPostReport,
     CompanyPostVote,
     CommunityThesisAdoption,
+    CommunityThesisComment,
     CommunityThesisCorrection,
     CommunityThesisEntitlement,
     CommunityProfile,
+    CommunityThesisLike,
     CommunityThesisPublication,
     CriptoPaperTrade,
     CustomMetricDefinition,
@@ -305,6 +307,9 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("community_thesis_adoptions", CommunityThesisAdoption),
     ("community_thesis_entitlements", CommunityThesisEntitlement),
     ("community_thesis_corrections", CommunityThesisCorrection),
+    # Social sobre tesis subidas (0192): comentarios y me gusta del titular.
+    ("community_thesis_comments", CommunityThesisComment),
+    ("community_thesis_likes", CommunityThesisLike),
 )
 
 # Tablas con tenant_id que NO viajan en el export, con el motivo. El test de
