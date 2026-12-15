@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models.entities import FXRate, Base, Company, MarketPrice
+from app.models.entities import Base, Company, FXRate, MarketPrice
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 
 
