@@ -1259,6 +1259,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community-theses/moderation/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comment Review Queue */
+        get: operations["comment_review_queue_api_community_theses_moderation_comments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community-theses/moderation/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moderate Comment */
+        post: operations["moderate_comment_api_community_theses_moderation_comments__comment_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community-theses/notifications": {
         parameters: {
             query?: never;
@@ -1375,6 +1409,23 @@ export interface paths {
         post?: never;
         /** Delete Comment */
         delete: operations["delete_comment_api_community_theses__publication_id__comments__comment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community-theses/{publication_id}/comments/{comment_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Comment */
+        post: operations["report_comment_api_community_theses__publication_id__comments__comment_id__report_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5326,7 +5377,7 @@ export interface paths {
          *
          *     Fallback del frontend (getCandles) para mercados que Finnhub free no
          *     cubre (IBEX .MC y otros). Caché en memoria de 15 min por
-         *     (símbolo, resolución, rango horario).
+         *     (símbolo, resolución y límites exactos).
          */
         get: operations["market_candles_api_market_candles__symbol__get"];
         put?: never;
@@ -12057,6 +12108,67 @@ export interface components {
         CommentIn: {
             /** Body */
             body: string;
+        };
+        /** CommunityCommentModeratedOut */
+        CommunityCommentModeratedOut: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "visible" | "removed";
+        };
+        /** CommunityCommentModerationIn */
+        CommunityCommentModerationIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "restore" | "remove";
+        };
+        /** CommunityCommentReportIn */
+        CommunityCommentReportIn: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "spam" | "abuso" | "datos_falsos" | "datos_personales" | "promesa" | "otro";
+        };
+        /** CommunityCommentReportedOut */
+        CommunityCommentReportedOut: {
+            /** Reported */
+            reported: boolean;
+        };
+        /** CommunityCommentReviewItem */
+        CommunityCommentReviewItem: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Publication Id */
+            publication_id: number;
+            /** Reports */
+            reports: {
+                [key: string]: number;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "visible" | "removed";
+        };
+        /** CommunityCommentReviewOut */
+        CommunityCommentReviewOut: {
+            /** Items */
+            items: components["schemas"]["CommunityCommentReviewItem"][];
+            /** Next After Id */
+            next_after_id: number | null;
         };
         /** CommunityNotificationChannelsOut */
         CommunityNotificationChannelsOut: {
@@ -25740,6 +25852,100 @@ export interface operations {
             };
         };
     };
+    comment_review_queue_api_community_theses_moderation_comments_get: {
+        parameters: {
+            query?: {
+                state?: "pending" | "removed";
+                after_id?: number;
+                limit?: number;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityCommentReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    moderate_comment_api_community_theses_moderation_comments__comment_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunityCommentModerationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityCommentModeratedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     notifications_api_community_theses_notifications_get: {
         parameters: {
             query?: {
@@ -26132,6 +26338,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommunityThesisDeletedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_comment_api_community_theses__publication_id__comments__comment_id__report_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                publication_id: number;
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunityCommentReportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityCommentReportedOut"];
                 };
             };
             /** @description Validation Error */

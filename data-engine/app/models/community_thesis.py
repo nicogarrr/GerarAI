@@ -143,6 +143,24 @@ class CommunityThesisComment(TenantOwnedMixin, Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(16), default="visible", server_default="visible")
 
 
+class CommunityThesisCommentReport(TenantOwnedMixin, Base, TimestampMixin):
+    """One report per (comment, reporting tenant). Never serialized to the queue."""
+
+    __tablename__ = "community_thesis_comment_reports"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "tenant_id", name="uq_community_comment_report_tenant"),
+        Index("ix_community_comment_report_actor", "tenant_id", "user_id", "created_at"),
+        Index("ix_community_comment_report_review", "reviewed_at", "comment_id"),
+    )
+
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    comment_id: Mapped[int] = mapped_column(ForeignKey("community_thesis_comments.id", ondelete="CASCADE"))
+    reason: Mapped[str] = mapped_column(String(20))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class CommunityThesisLike(TenantOwnedMixin, Base, TimestampMixin):
     """Me gusta de un miembro sobre una tesis subida: uno por persona."""
 
