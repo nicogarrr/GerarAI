@@ -31,6 +31,27 @@ describe('Deep value: questionable data never becomes an opportunity score', () 
         expect(pending.textContent).not.toContain('0.00x');
         expect(pending.textContent).toContain(locale === 'es' ? '<0,01x' : '<0.01x');
     });
+    it('RM-16: el as-of es la fecha MÁS reciente y el precio P/B se formatea (es/en)', async () => {
+        getDeepValue.mockResolvedValue({
+            resultados: [
+                { ...good, metric_as_of: '2026-11-10', pb_price_date: '2026-11-13' },
+                { ...good, ticker: 'NEW1', metric_as_of: '2026-12-01', pb_price_date: '2026-11-30' },
+            ],
+            pendientes_revision: [],
+        });
+        const { unmount } = render(<LocaleProvider locale="es"><DeepValueView /></LocaleProvider>);
+        await waitFor(() => expect(screen.getByText('NEW1')).toBeTruthy());
+        expect(screen.getByTestId('deep-value-asof').textContent).toContain('1 de diciembre de 2026');
+        expect(screen.getByTestId('deep-value-asof').textContent).not.toContain('10 nov');
+        expect(screen.getByText(/13 nov 2026/)).toBeTruthy();
+        expect(screen.queryByText(/2026-11-13/)).toBeNull();
+        unmount();
+        getDeepValue.mockResolvedValue({ resultados: [good], pendientes_revision: [] });
+        render(<LocaleProvider locale="en"><DeepValueView /></LocaleProvider>);
+        await waitFor(() => expect(screen.getByText('HIGH12')).toBeTruthy());
+        expect(screen.getByText(/Nov 13, 2026/)).toBeTruthy();
+    });
+
     it('fails closed against the old backend payload during a rolling deploy', async () => {
         getDeepValue.mockResolvedValue({ resultados: [{ ...para, score: 99.99 }, good] });
         render(<LocaleProvider locale="es"><DeepValueView /></LocaleProvider>);
