@@ -235,12 +235,20 @@ export const getFairValueReading = cache(
         as_of?: string | null;
         currency?: string | null;
         stale?: boolean;
+        plausibility_warning?: { ratio_to_price?: number | null } | null;
         method_label?: string | null;
         method?: string | null;
       }>(`/api/valuation/${encodeURIComponent(symbol)}/fair-value`, { cache: 'no-store' });
       const value = data?.value ?? null;
       const source = FAIR_VALUE_SOURCES.find((s) => s === data?.source);
       if (value == null || !(value > 0) || !source) return null;
+      // Cuarentena general: extremo no publicable (aviso de banda) no llega
+      // a inicio/screener/comparador como cifra, venga de caché o de un
+      // backend anterior a la cuarentena canónica.
+      const plausibilityRatio = data?.plausibility_warning?.ratio_to_price;
+      if (data?.publishable !== true && data?.plausibility_warning
+        && (typeof plausibilityRatio !== 'number' || !Number.isFinite(plausibilityRatio)
+          || plausibilityRatio < 0.2 * (1 - 1e-9) || plausibilityRatio > 5 * (1 + 1e-9))) return null;
       const warnings = fairValueWarnings(data?.warnings);
       const currency = typeof data?.currency === 'string' && data.currency.trim() ? data.currency.trim() : null;
       const methodRaw = typeof data?.method_label === 'string' && data.method_label.trim()
