@@ -324,7 +324,7 @@ export function targetPriceLine(target: number, distance: number | null, t: Tran
     };
 }
 
-const FAIR_VALUE_LINE_COLOR = '#fbbf24';
+const FAIR_VALUE_LINE_COLOR = '#2dd4bf'; // teal-400: amarillo fuera (G6); distinto del objetivo violeta
 
 /**
  * Línea «Valor justo · <procedencia> · ±x %»: la cifra canónica (tesis

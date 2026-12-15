@@ -681,7 +681,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                   </Link>
                 ) : null}
                 {thesis.review?.findings?.length ? (
-                  <p className="basis-full text-sm text-amber-300">
+                  <p className="basis-full text-sm text-gray-300">
                     {t('knowledge.reviewFindings', { count: thesis.review.findings.length })}
                   </p>
                 ) : null}

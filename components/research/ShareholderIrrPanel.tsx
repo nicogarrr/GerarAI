@@ -90,7 +90,7 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
       </p>
       {crossEngine.state !== 'unknown' && canonicalFairValue?.value ? (
         <p
-          className={`text-xs leading-5 ${crossEngine.state === 'conflict' ? 'text-amber-300' : 'text-gray-400'}`}
+          className={`text-xs leading-5 ${crossEngine.state === 'conflict' ? 'text-gray-200' : 'text-gray-400'}`}
           data-testid="irr-cross-engine-reconciliation"
           data-state={crossEngine.state}
         >

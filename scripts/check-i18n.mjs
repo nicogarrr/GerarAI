@@ -265,6 +265,28 @@ for (const file of files) {
 }
 for (const key of literals) if (validKeys.has(key)) used.add(key);
 
+// Claves construidas por plantilla: t(`markets.hoy.tono.${pulso.tono}`) o
+// t(`markets.resumenes.slots.${slot}.nombre`). Sin esto, cada clave que se
+// pinta por plantilla salia como huerfana falsa y el ratchet dejaba de
+// distinguir copy muerta de copy viva (auditoria 2026-12-15, G1). La
+// interpolacion casa UN segmento de clave (sin puntos): un patron ancho
+// esconderia huerfanas reales de areas enteras.
+const templatePatterns = [];
+for (const file of files) {
+  const source = readSource(file);
+  for (const match of source.matchAll(/`([a-z][a-zA-Z0-9_.-]*\$\{[^}`]*\}[a-zA-Z0-9_.-]*)`/g)) {
+    const parts = match[1].split(/\$\{[^}]*\}/);
+    if (parts.length < 2 || !parts[0].includes('.')) continue;
+    const pattern = new RegExp(
+      `^${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^.]+')}$`,
+    );
+    templatePatterns.push(pattern);
+  }
+}
+for (const key of validKeys) {
+  if (!used.has(key) && templatePatterns.some((p) => p.test(key))) used.add(key);
+}
+
 const orphans = [...validKeys].filter((k) => !used.has(k));
 
 /**
@@ -279,17 +301,7 @@ const KNOWN_ORPHANS = {
   // ExperienceModeForm consume options/hints por plantilla
   // (`settings.experience.options.${mode}`): el escaneo de literales no ve
   // las claves completas, pero se pintan en Ajustes.
-  'settings.experience.options.principiante': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
-  'settings.experience.options.intermedio': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
-  'settings.experience.options.avanzado': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
-  'settings.experience.hints.principiante': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
-  'settings.experience.hints.intermedio': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
-  'settings.experience.hints.avanzado': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
   // TrackRecordCompanyList consume group_* por plantilla (`group_${value}`).
-  'research.trackRecordPage.group_all': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
-  'research.trackRecordPage.group_mature': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
-  'research.trackRecordPage.group_partial': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
-  'research.trackRecordPage.group_pending': 'consumida por plantilla en components/research/TrackRecordCompanyList.tsx',
   // global-error se monta sin provider: consume errors.globalError.* leyendo
   // el diccionario del area directamente (no puede pasar por t()).
   'errors.globalError.title': 'consumida en app/global-error.tsx por acceso directo al diccionario (sin provider)',
@@ -335,9 +347,7 @@ const KNOWN_ORPHANS = {
   'ui.command.placeholder': 'copy de la paleta de comandos, sin componente que lo consuma hoy',
   'ui.search.placeholder': 'copy del buscador, sin componente que lo consuma hoy',
   'nav.search': 'rotulo canonico de busqueda en la navegacion, sin consumidor hoy (la paleta usa ui.command.*)',
-  'common.actions.search': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
   'common.notRun': 'placeholder canonico de flujo no corrido; hoy lo pinta lib/format.ts (NO_CORRIDO) por locale, sin pasar por t()',
-  'research.sources': 'rotulo "Fuentes" reservado para la ficha de research, sin consumidor hoy',
   'movers.gainers': 'rotulo de la tabla de movers; la pagina usa caption literal, pendiente de migrar',
   'movers.losers': 'rotulo de la tabla de movers; la pagina usa caption literal, pendiente de migrar',
 
@@ -349,7 +359,6 @@ const KNOWN_ORPHANS = {
   'screener.serverErrorHint': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
   'screener.screenersTitle': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
   'screener.listMetaDescription': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
-  'screener.resultsTitle': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
   'screener.resultsTableCaption': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
   'screener.colMatch': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
   'screener.colLatestData': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
@@ -398,12 +407,6 @@ const KNOWN_ORPHANS = {
   'screener.noDescription': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
   'screener.noCustomYet': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
   'screener.missingDataItem': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
-  'screener.operators.gte': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
-  'screener.operators.gt': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
-  'screener.operators.lte': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
-  'screener.operators.lt': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
-  'screener.operators.eq': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
-  'screener.operators.ne': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
 };
 
 // Sin lista de transicion: las 12 claves que reservo la migracion ya se
@@ -482,11 +485,42 @@ const HC_BASELINE_PATH = "scripts/i18n-hardcoded-baseline.json";
 // - app/manifest.ts (4): la PWA es monolingüe ES a proposito (lang: 'es');
 //   traducir name/description romperia la decision de producto.
 const HC_SKIP = [
+  // Landing /en y demo pública: copy en INGLÉS a propósito; la heurística
+  // las marca por la palabra inglesa "no" (falso positivo, auditoría
+  // 2026-12-15 G1). Su copy vive en los diccionarios landing/demoExample.
+  "app/(public)/en/page.tsx",
+  "app/(public)/demo/page.tsx",
   // lib/help/journeys.ts: keywords son sinonimos de busqueda es/en, no copy
   // pintado; traducirlos a diccionario romperia el buscador bilingue.
   "lib/help/journeys.ts",
   "lib/i18n/messages/",
   "lib/actions/",
+  // Errores JSON de route handlers en español por diseño: lo exige
+  // route-json-english-error-guard (el usuario puede ver el cuerpo crudo).
+  "app/api/",
+  // Hooks/logs de better-auth sin provider de i18n (mismo patrón que
+  // signup-gate); los mensajes de usuario de auth viven en diccionarios.
+  "lib/better-auth/",
+  // Patrones que RECONOCEN texto de error del backend/pantalla para
+  // clasificar la última copia buena; no es copy que se pinte.
+  "lib/cache/last-good.ts",
+  // Cadenas del backend en castellano usadas como CLAVE de traducción a
+  // inglés (mapa ES->EN), no copy escrito a mano para la UI.
+  "lib/research/bottleneck-text.ts",
+  // Mapa de etiquetas de métricas con su compañero inglés
+  // (metric-labels-en.ts): es el diccionario de ese dominio.
+  "lib/research/metric-labels.ts",
+  // Texto generado bilingüe por locale (pares ES/EN en el propio módulo).
+  "lib/research/model-coherence.ts",
+  "lib/research/fair-value-gap.ts",
+  "lib/portfolio/holding-signals.ts",
+  "lib/market/live-quotes.ts",
+  // Internos del formateador por locale (pares ES/EN) y error interno
+  // de datos de ejemplo, nunca copy de interfaz.
+  "lib/format.ts",
+  "lib/demo/msft-example.ts",
+  // «Error 404» es universal; el resto de la página usa t().
+  "components/errors/NotFoundContent.tsx",
   // Kit Liquid Glass vendido tal cual (COPY VERBATIM, MIT): sus fuentes GLSL
   // (`#version 300 es`) y su codigo como cadena no son copy de interfaz;
   // ver tambien hcIsCode() abajo.

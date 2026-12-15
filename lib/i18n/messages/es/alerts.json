@@ -126,10 +126,7 @@
   },
   "channels": {
     "label": "Canales",
-    "appOnlyRules": "Tus reglas actuales solo avisan en la app: las de noticias y resultados no tienen canal externo.",
-    "emailPush": "correo y push: estado en Canales de entrega",
-    "telegramConfigured": "Telegram configurado en el servidor",
-    "telegramMissing": "Telegram sin configurar"
+    "appOnlyRules": "Tus reglas actuales solo avisan en la app: las de noticias y resultados no tienen canal externo."
   },
   "edit": {
     "title": "Editar alerta"
@@ -156,10 +153,7 @@
     "reviewThesis": "Revisar tesis de {ticker}",
     "alertDetails": "Ver detalles de la alerta",
     "openEventSource": "Abrir fuente del evento",
-    "eventSourceMissing": "La alerta no incluye un enlace a la fuente.",
     "openDocument": "Abrir documento",
-    "noChannels": "sin canales",
-    "channelTitle": "canal {channel}: {status}",
     "acknowledge": "Reconocer",
     "dismiss": "Descartar",
     "viewAnalysis": "Ver análisis",
@@ -345,14 +339,12 @@
   },
   "deliveryChannels": {
     "title": "Canales de entrega",
-    "subtitle": "Configura dónde quieres recibir tus avisos: navegador, correo o Telegram.",
     "presetButton": "Activar esenciales: Precio, Tesis rota y Resumen diario",
     "presetApplying": "Activando esenciales…",
     "presetDone": "Esenciales activados en tus canales disponibles.",
     "presetNoneReady": "Conecta al menos un canal (correo, push o Telegram) antes de activar los esenciales.",
     "presetError": "No se pudieron activar todos los esenciales. Revisa el estado de cada canal.",
     "telegramTitle": "Avisos por Telegram",
-    "telegramLinked": "Chat vinculado y listo para recibir avisos.",
     "telegramNotLinked": "Vincula tu chat privado en Ajustes para elegir qué avisos llegan a Telegram.",
     "telegramConnectLink": "Conectar Telegram en Ajustes",
     "telegramLegend": "Tipos de aviso por Telegram",

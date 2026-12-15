@@ -67,7 +67,7 @@ export const NODE_TYPE_COLORS: Record<string, string> = {
   risk: '#ef4444',
   concept: '#ec4899',
   case_study: '#06b6d4',
-  sector: '#f59e0b',
+  sector: '#94a3b8', // slate-400: amarillo fuera (G6)
   industry: '#84cc16',
 };
 

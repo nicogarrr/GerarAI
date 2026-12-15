@@ -54,11 +54,6 @@
   "accessibility": {
     "title": "Reading and buttons",
     "description": "Text size, contrast, motion and larger buttons. Applies immediately and is saved on this device.",
-    "textSize": "Text size",
-    "textSizeHint": "Makes all text in the app larger.",
-    "textNormal": "Normal",
-    "textLarge": "Large",
-    "textXlarge": "Extra large",
     "contrast": "Contrast",
     "contrastHint": "“More contrast” brightens secondary text and strengthens borders.",
     "auto": "Match device",

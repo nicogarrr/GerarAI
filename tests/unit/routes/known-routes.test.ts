@@ -56,6 +56,13 @@ describe('registro de rutas conocidas (404 real, no 307 a sign-in)', () => {
         expect(requiresSession('/research/MSFT')).toBe(true);
     });
 
+    it('/developers es pública declarada y /screener/backtest exige sesión (G5)', () => {
+        expect(isKnownRoute('/developers')).toBe(true);
+        expect(requiresSession('/developers')).toBe(false);
+        expect(isKnownRoute('/screener/backtest')).toBe(true);
+        expect(requiresSession('/screener/backtest')).toBe(true);
+    });
+
     it('barra final: la misma decisión que sin ella', () => {
         expect(requiresSession('/portfolio/')).toBe(true);
         expect(requiresSession('/no-existe/')).toBe(false);

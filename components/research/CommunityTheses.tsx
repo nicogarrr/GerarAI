@@ -55,8 +55,8 @@ export async function CommunityTheses(
   const readingView = selected && selected.can_read_full ? (
     <article className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-4">
       {selected.corrections.length > 0 ? (
-        <div className="mb-4 rounded-lg border border-amber-500/30 p-3">
-          <h4 className="text-sm font-semibold text-amber-200">
+        <div className="mb-4 rounded-lg border border-gray-700/60 p-3">
+          <h4 className="text-sm font-semibold text-gray-200">
             {t('research.communityTheses.corrections', { count: selected.corrections.length })}
           </h4>
           <ul className="mt-2 grid gap-3 text-sm text-gray-300">
@@ -264,7 +264,7 @@ export async function CommunityTheses(
                 <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.paidPrepared')}</p>
               ) : null}
               {thesis.corrections_count > 0 ? (
-                <p className="mt-1 text-sm text-amber-300">
+                <p className="mt-1 text-sm text-gray-300">
                   {t('research.communityTheses.corrections', { count: thesis.corrections_count })}
                 </p>
               ) : null}

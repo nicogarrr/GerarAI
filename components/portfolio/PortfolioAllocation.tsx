@@ -101,7 +101,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                             </span>
                             {showNetRisk && weightOnNet(item.value, netValue) !== null ? (
                                 <span
-                                    className="w-20 shrink-0 text-right text-sm font-semibold text-amber-300 tabular-nums"
+                                    className="w-20 shrink-0 text-right text-sm font-semibold text-gray-200 tabular-nums"
                                     data-testid={`allocation-net-weight-${item.symbol}`}
                                     title={ti('portfolio.allocation.netWeightTitle')}
                                 >

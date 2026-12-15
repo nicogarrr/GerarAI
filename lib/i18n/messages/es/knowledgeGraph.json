@@ -27,8 +27,6 @@
     "nodeLabel": "{label}, tipo {type}",
     "tooltipMeta": "Tipo {type} · {degree} relaciones",
     "noNodesInScene": "No hay nodos que dibujar.",
-    "degradedEmpty": "El grafo está vacío: no hay nodos activos en el backend.",
-    "degradedEmptyHint": "Pulsa «Sincronizar grafo» para crear los nodos y relaciones deterministas.",
     "exportSvg": "Descargar SVG",
     "exportJson": "Descargar JSON"
   },
@@ -107,7 +105,6 @@
     "neighborhood": "Entorno del nodo #{id}",
     "fullGraph": "Grafo completo",
     "nodeTypesLabel": "Tipos de nodo",
-    "nodeTypesPlaceholder": "Tipos de nodo, separados por comas",
     "maxNodes": "Máximo de nodos",
     "filter": "Filtrar",
     "statNodes": "Nodos",

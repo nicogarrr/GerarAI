@@ -126,10 +126,7 @@
   },
   "channels": {
     "label": "Channels",
-    "appOnlyRules": "Your current rules only notify in the app: news and earnings rules have no external channel.",
-    "emailPush": "email and push: status in Delivery channels",
-    "telegramConfigured": "Telegram configured on the server",
-    "telegramMissing": "Telegram not configured"
+    "appOnlyRules": "Your current rules only notify in the app: news and earnings rules have no external channel."
   },
   "edit": {
     "title": "Edit alert"
@@ -156,10 +153,7 @@
     "reviewThesis": "Review thesis of {ticker}",
     "alertDetails": "View alert details",
     "openEventSource": "Open event source",
-    "eventSourceMissing": "This alert has no source link.",
     "openDocument": "Open document",
-    "noChannels": "no channels",
-    "channelTitle": "channel {channel}: {status}",
     "acknowledge": "Acknowledge",
     "dismiss": "Dismiss",
     "viewAnalysis": "View analysis",
@@ -345,14 +339,12 @@
   },
   "deliveryChannels": {
     "title": "Delivery channels",
-    "subtitle": "Choose where you want to receive alerts: browser, email, or Telegram.",
     "presetButton": "Enable essentials: Price, Thesis at risk & Daily digest",
     "presetApplying": "Enabling essentials…",
     "presetDone": "Essentials enabled on your available channels.",
     "presetNoneReady": "Connect at least one channel (email, push, or Telegram) before enabling essentials.",
     "presetError": "Could not enable all essentials. Check each channel's status.",
     "telegramTitle": "Telegram alerts",
-    "telegramLinked": "Chat linked and ready to receive alerts.",
     "telegramNotLinked": "Link your private chat in Settings to choose which alerts reach Telegram.",
     "telegramConnectLink": "Connect Telegram in Settings",
     "telegramLegend": "Telegram alert types",
