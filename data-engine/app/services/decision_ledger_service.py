@@ -341,7 +341,15 @@ def _recommendation_entry(
 ) -> DecisionLedgerEntry:
     quote = (snap.horizons or [{}])[0].get("quote_currency") or currency
     components = snap.score_components or {}
-    summary = "; ".join(f"{k}: {v}" for k, v in sorted(components.items()))
+    _labels = {
+        "valoracion": "Valoración", "tesis": "Tesis", "dca": "DCA",
+        "cartera": "Cartera", "calidad": "Calidad", "riesgo": "Riesgo",
+        "momentum": "Momento", "noticias": "Noticias",
+    }
+    summary = "; ".join(
+        f"{_labels.get(k, k.replace('_', ' ').capitalize())}: {v}"
+        for k, v in sorted(components.items())
+    )
     return DecisionLedgerEntry(
         company_id=snap.company_id,
         ticker=snap.ticker[:20],
@@ -357,7 +365,7 @@ def _recommendation_entry(
         conviction_basis="engine_confidence",
         declared_horizon_days=None,
         thesis_summary=_text(
-            f"Score {snap.score}. {summary}" if snap.score is not None else summary, 2000
+            f"Puntuación {snap.score}. {summary}" if snap.score is not None else summary, 2000
         ),
         dissent=_text(snap.confidence_cap_reason, 2000),
         invalidation=[],
@@ -642,6 +650,55 @@ def _summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _pending_recommendations(db: Session, registered_refs: set[str]) -> list[dict[str, Any]]:
+    """Cambios de veredicto aún no copiados al libro (el actor corre a diario).
+
+    Sin esto el libro se veía vacío pese a existir recomendaciones: la
+    muestra pendiente se lista desde la foto, sin escribir en el GET y con
+    la misma regla de alta (primera foto y cada cambio de veredicto).
+    """
+    snaps = db.execute(
+        select(
+            RecommendationSnapshot.id,
+            RecommendationSnapshot.company_id,
+            RecommendationSnapshot.ticker,
+            RecommendationSnapshot.snapshot_date,
+            RecommendationSnapshot.verdict,
+        )
+        .where(*tenant_filters(db, RecommendationSnapshot))
+        .order_by(
+            RecommendationSnapshot.company_id,
+            RecommendationSnapshot.snapshot_date,
+            RecommendationSnapshot.id,
+        )
+    ).all()
+    pending: list[dict[str, Any]] = []
+    previous: dict[int, str] = {}
+    for snap_id, company_id, ticker, day, verdict in snaps:
+        changed = previous.get(company_id) != verdict
+        previous[company_id] = verdict
+        if not changed or f"recommendation_snapshot:{snap_id}" in registered_refs:
+            continue
+        pending.append(
+            {
+                "ticker": ticker,
+                "decision_type": "recommendation",
+                "decision_date": day.isoformat(),
+                "stance": verdict,
+                "registered": False,
+                "horizons": [
+                    {
+                        "days": days,
+                        "target_date": (day + timedelta(days=days)).isoformat(),
+                        "status": "pending",
+                    }
+                    for days in HORIZON_DAYS
+                ],
+            }
+        )
+    return pending
+
+
 def decision_ledger(
     db: Session, *, limit: int = 50, decision_type: str | None = None
 ) -> dict[str, Any]:
@@ -658,25 +715,86 @@ def decision_ledger(
     grouped: dict[str, dict[str, list[dict[str, Any]]]] = {
         kind: {str(days): [] for days in HORIZON_DAYS} for kind in DECISION_TYPES
     }
+    # Conteos que cuadran por horizonte: total = verificadas + pendientes +
+    # no verificables. Nunca un «30/30» junto a «2/30 verificadas»: el
+    # denominador es el total de decisiones de ese horizonte.
+    horizon_counts: dict[str, dict[str, int]] = {
+        str(days): {"total": 0, "verified": 0, "pending": 0, "unverifiable": 0}
+        for days in HORIZON_DAYS
+    }
     matured_total = 0
+    pending_sample: list[dict[str, Any]] = []
     for row in rows:
-        for ev in row.evaluations or []:
-            if not isinstance(ev, dict) or ev.get("status") != "matured":
-                continue
-            key = str(ev.get("horizon_days"))
-            if row.decision_type not in grouped or key not in grouped[row.decision_type]:
-                continue
-            grouped[row.decision_type][key].append(
-                dict(ev, company_id=row.company_id, stance=row.stance)
+        by_days = {
+            ev.get("horizon_days"): ev
+            for ev in row.evaluations or []
+            if isinstance(ev, dict)
+        }
+        pending_horizons = []
+        for days in HORIZON_DAYS:
+            ev = by_days.get(days) or {}
+            status = ev.get("status")
+            counts = horizon_counts[str(days)]
+            counts["total"] += 1
+            if status == "matured":
+                counts["verified"] += 1
+                matured_total += 1
+                if row.decision_type in grouped:
+                    grouped[row.decision_type][str(days)].append(
+                        dict(ev, company_id=row.company_id, stance=row.stance)
+                    )
+            elif status in _TERMINAL:
+                counts["unverifiable"] += 1
+            else:  # pending o evaluación aún sin crear
+                counts["pending"] += 1
+                pending_horizons.append(
+                    {
+                        "days": days,
+                        "target_date": ev.get("target_date")
+                        or (row.decision_date + timedelta(days=days)).isoformat(),
+                        "status": "pending",
+                    }
+                )
+        if pending_horizons:
+            pending_sample.append(
+                {
+                    "ticker": row.ticker,
+                    "decision_type": row.decision_type,
+                    "decision_date": row.decision_date.isoformat(),
+                    "stance": row.stance,
+                    "registered": True,
+                    "horizons": pending_horizons,
+                }
             )
-            matured_total += 1
+    unsynced = _pending_recommendations(db, {r.source_ref for r in rows})
+    for item in unsynced:
+        for horizon in item["horizons"]:
+            counts = horizon_counts[str(horizon["days"])]
+            counts["total"] += 1
+            counts["pending"] += 1
+    pending_sample.extend(unsynced)
+    pending_sample.sort(
+        key=lambda item: min(h["target_date"] for h in item["horizons"])
+    )
     visible = [
         r for r in rows if decision_type is None or r.decision_type == decision_type
     ][: max(1, min(limit, 200))]
-    first_day = min((r.decision_date for r in rows), default=None)
+    decision_days = [r.decision_date for r in rows] + [
+        date.fromisoformat(item["decision_date"]) for item in unsynced
+    ]
+    first_day = min(decision_days, default=None)
+    first_maturity = min(
+        (h["target_date"] for item in pending_sample for h in item["horizons"]),
+        default=None,
+    )
     return {
-        "status": "ready" if matured_total else ("pending" if rows else "no_data"),
+        "status": "ready"
+        if matured_total
+        else ("pending" if rows or unsynced else "no_data"),
         "entries_total": len(rows),
+        "pending_total": len(pending_sample),
+        "pending_sample": pending_sample[:50],
+        "horizon_counts": horizon_counts,
         "counts_by_type": {
             kind: sum(1 for r in rows if r.decision_type == kind)
             for kind in DECISION_TYPES
@@ -684,7 +802,8 @@ def decision_ledger(
         "benchmark_ticker": BENCHMARK_SYMBOL,
         "horizon_days": list(HORIZON_DAYS),
         "first_decision_date": first_day.isoformat() if first_day else None,
-        "first_maturity_date": (
+        "first_maturity_date": first_maturity
+        or (
             (first_day + timedelta(days=min(HORIZON_DAYS))).isoformat()
             if first_day
             else None
