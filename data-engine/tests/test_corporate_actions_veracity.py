@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.api.routes.corporate_actions import _payload, list_actions
-from app.models.entities import Base, Company, CorporateAction, Position
+from app.models.entities import Base, Company, CorporateAction, Position, Transaction
 from app.services.split_ingestion_service import SplitIngestionService
 
 
@@ -99,3 +99,38 @@ def test_closed_position_is_not_a_holding(db):
     db.commit()
     held = CorporateActionService.companies_with_holding(db, {closed.id, open_.id})
     assert held == {open_.id}
+
+
+def test_closed_position_with_trades_is_not_in_portfolio(db):
+    """Cerrada con operaciones: libro ajustable, pero fuera de «mi cartera»."""
+    from app.services.corporate_actions_service import CorporateActionService
+
+    closed = _company(db, "CERRADA")
+    open_ = _company(db, "ABIERTA")
+    for company, qty in ((closed, "0"), (open_, "10")):
+        db.add(Position(company_id=company.id, quantity=Decimal(qty), average_cost=Decimal("100"), market_price=Decimal("100"), market_value=Decimal(qty) * 100, currency="USD", base_currency="USD", cost_basis_native=Decimal(qty) * 100, as_of=date.today()))
+        db.add(Transaction(company_id=company.id, trade_date=date(2025, 1, 10), action="buy", quantity=Decimal("10"), price=Decimal("100"), fees=Decimal("0"), currency="USD"))
+    db.commit()
+    ids = {closed.id, open_.id}
+    assert CorporateActionService.companies_in_portfolio(db, ids) == {open_.id}
+    # El libro histórico de la cerrada sigue siendo ajustable.
+    assert CorporateActionService.companies_with_holding(db, ids) == ids
+
+
+def test_list_prioritises_portfolio_over_recent_foreign_noise(db):
+    """El tope no puede dejar fuera la cartera tras splits ajenos recientes."""
+    mine = _company(db, "MIA")
+    foreign = _company(db, "AJENA")
+    db.add(Position(company_id=mine.id, quantity=Decimal("5"), average_cost=Decimal("100"), market_price=Decimal("100"), market_value=Decimal("500"), currency="USD", base_currency="USD", cost_basis_native=Decimal("500"), as_of=date.today()))
+    db.add(CorporateAction(tenant_id=1, company_id=mine.id, action_type="split", effective_date=date(2024, 1, 1), ratio=Decimal("2"), applied=False, source="yahoo_finance"))
+    for i in range(5):
+        db.add(CorporateAction(tenant_id=1, company_id=foreign.id, action_type="split", effective_date=date.today() - timedelta(days=i), ratio=Decimal("2"), applied=False, source="yahoo_finance"))
+    db.commit()
+    rows = list_actions(limit=3, db=db)
+    tickers = [row["ticker"] for row in rows]
+    assert "MIA" in tickers
+    mia = next(row for row in rows if row["ticker"] == "MIA")
+    assert mia["in_portfolio"] is True
+    assert all(row["in_portfolio"] is False for row in rows if row["ticker"] == "AJENA")
+    # La lista devuelta va ordenada por fecha, no por prioridad de inclusión.
+    assert rows == sorted(rows, key=lambda r: r["effective_date"], reverse=True)
