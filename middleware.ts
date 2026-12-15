@@ -6,6 +6,7 @@ import { buildContentSecurityPolicy } from '@/lib/security/csp';
 import { MW_START_HEADER } from '@/lib/home/ssr-timing';
 import { legacyResearchRedirect } from '@/lib/research/research-views';
 import { legacyRedirect } from '@/lib/routing/legacy-redirects';
+import { publicCompanyCanonicalRedirect } from '@/lib/public/public-companies';
 import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 
 /**
@@ -81,6 +82,19 @@ export function middleware(request: NextRequest) {
     const legacyTarget = legacyRedirect(request.nextUrl.pathname, request.nextUrl.search);
     if (legacyTarget) {
         const redirect = NextResponse.redirect(new URL(legacyTarget, request.url), 308);
+        redirect.headers.set('Content-Security-Policy', csp);
+        return stampBuild(redirect);
+    }
+
+    // Ficha pública con ticker no canónico (/empresa/msft): 308 a
+    // /empresa/MSFT antes de renderizar; la forma en minúsculas servía
+    // la misma página con 200 (duplicado indexable, retest 2026-12-15).
+    const companyTarget = publicCompanyCanonicalRedirect(request.nextUrl.pathname);
+    if (companyTarget) {
+        const redirect = NextResponse.redirect(
+            new URL(`${companyTarget}${request.nextUrl.search}`, request.url),
+            308,
+        );
         redirect.headers.set('Content-Security-Policy', csp);
         return stampBuild(redirect);
     }
