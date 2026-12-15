@@ -4,7 +4,7 @@ import { getStrategyVerdicts } from '@/lib/actions/strategy-lab.actions';
 import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
 import { StrategyAuditRunButton } from '@/components/strategyLab/StrategyAuditRunButton';
 import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
-import { parseStrategyAudits, parseStrategyPanel, parseStrategyRunAvailability, type StrategyAudit } from '@/lib/research/strategy-audit';
+import { parseStrategyAudits, parseStrategyPanel, parseStrategyRunAvailability, strategyVerdictKey, type StrategyAudit } from '@/lib/research/strategy-audit';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
 import { DegradedState } from '@/components/ui/degraded-state';
@@ -176,7 +176,7 @@ export default async function EstrategiasPage() {
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
                     <h2 className="text-lg font-semibold wrap-anywhere" id="strategy-comparison-title">{t('propicks.audit.comparison')}</h2>
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
-                    <p className="mt-1 text-sm tabular-nums text-zinc-400" data-testid="strategy-audit-counts">{t('propicks.audit.counts', { strategies: latest.length, runs: audits.length })}</p>
+                    <p className="mt-1 text-sm tabular-nums text-zinc-400" data-testid="strategy-audit-counts">{t('propicks.audit.counts', { strategies: f.formatNumber(latest.length), runs: f.formatNumber(audits.length) })}</p>
                     {/* Re-auditar con datos nuevos sin salir de la pagina:
                         con el mismo panel el motor devuelve lo ya calculado. */}
                     <div className="mt-3">
@@ -191,6 +191,7 @@ export default async function EstrategiasPage() {
                         {latest.map((a) => (
                             <li key={a.key} className="rounded-lg border border-zinc-800 p-3">
                                 <p className="font-semibold wrap-anywhere">{a.key}</p>
+                                <p className="mt-1 text-sm font-medium text-zinc-200" data-testid="strategy-verdict-visible">{t('propicks.audit.verdict', { verdict: t(strategyVerdictKey(a.verdict)) })}</p>
                                 <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums">
                                     {[
                                         [t('propicks.audit.colSharpe'), num(a.metrics.sharpe)],
@@ -218,6 +219,7 @@ export default async function EstrategiasPage() {
                             <thead>
                                 <tr className="text-zinc-400">
                                     <th scope="col" className={strategyColumn}>{t('propicks.audit.colStrategy')}</th>
+                                    <th scope="col" className={strategyColumn}>{t('propicks.audit.colVerdict')}</th>
                                     <th scope="col" className={metricColumn}>{t('propicks.audit.colSharpe')}</th>
                                     <th scope="col" className={metricColumn}>{t('propicks.audit.colReturn')}</th>
                                     <th scope="col" className={metricColumn}>{t('propicks.audit.colVol')}</th>
@@ -233,6 +235,7 @@ export default async function EstrategiasPage() {
                                         <th scope="row" className={strategyColumn}>
                                             {a.key.split(/(?<=_)/).map((part, i) => <span key={i}>{part}<wbr /></span>)}
                                         </th>
+                                        <td className="py-1.5 px-1 text-left font-medium" data-testid="strategy-verdict-visible">{t(strategyVerdictKey(a.verdict))}</td>
                                         <td className={metricCell}>{num(a.metrics.sharpe)}</td>
                                         <td className={metricCell}>{pct(a.metrics.annualReturn)}</td>
                                         <td className={metricCell}>{pct(a.metrics.vol)}</td>
@@ -266,7 +269,7 @@ export default async function EstrategiasPage() {
             {history.length > 0 ? (
                 <details className="rounded-xl border border-zinc-800 p-4" data-testid="strategy-audit-history">
                     <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
-                        {t('propicks.audit.history', { count: history.length })}
+                        {t('propicks.audit.history', { count: f.formatNumber(history.length) })}
                     </summary>
                     <div className="mt-3 grid gap-4">
                         {history.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)}
