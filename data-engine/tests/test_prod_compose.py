@@ -71,7 +71,9 @@ def test_prod_llm_defaults_match_the_owner_approved_go_model():
     compose = _load_compose()
     for service in ("backend", "worker", "worker-thesis", "worker-kpis"):
         env = _service_env(compose, service)
-        assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-opencode-go}", service
+        # Defecto Gemini unico: perder LLM_PROVIDER en un swap de env no
+        # debe revertir a OpenCode Go ni gastar su cuota.
+        assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-gemini}", service
         assert env.get("CHAT_TOTAL_TIMEOUT_SECONDS") == "${CHAT_TOTAL_TIMEOUT_SECONDS:-45}", service
         assert env.get("OPENCODE_GO_CHAT_REASONING_EFFORT") == (
             "${OPENCODE_GO_CHAT_REASONING_EFFORT:-high}"
