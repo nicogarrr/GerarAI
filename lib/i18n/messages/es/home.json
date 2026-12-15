@@ -200,7 +200,8 @@
     "reviewMover": "Revisar {symbol} (mayor variación desde la compra)",
     "reviewAll": "Revisar tu cartera",
     "cachedAt": "Guardado de {time}",
-    "shownScope": "Mostrando {n} de {total} posiciones."
+    "shownScope": "Mostrando {n} de {total} posiciones.",
+    "weightScope": "Los % de cada posición son sobre el valor de las posiciones, sin caja."
   },
   "alerts": {
     "title": "Alertas",
