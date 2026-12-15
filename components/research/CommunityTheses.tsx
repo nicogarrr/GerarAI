@@ -201,6 +201,10 @@ export async function CommunityTheses(
           {t('research.communityTheses.summaryLabel')}
           <textarea className="min-h-[72px] w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm" maxLength={2000} name="summary" />
         </label>
+        <label className="flex items-start gap-2 text-sm leading-5 text-gray-300 sm:col-span-2">
+          <input className="mt-1 size-4 shrink-0" name="share_confirm" type="checkbox" value="1" />
+          <span>{t('research.communityTheses.shareConfirm')}</span>
+        </label>
         <button className={`${BUTTON} sm:col-span-2 sm:w-fit`} type="submit">
           {t('research.communityTheses.upload')}
         </button>
@@ -388,6 +392,10 @@ export async function CommunityTheses(
                       pattern="(?:[0-9]+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)"
                       placeholder="9,00"
                     />
+                  </label>
+                  <label className="flex items-start gap-2 text-sm leading-5 text-gray-300">
+                    <input className="mt-1 size-4 shrink-0" name="share_confirm" type="checkbox" value="1" />
+                    <span>{t('research.communityTheses.shareConfirm')}</span>
                   </label>
                   <button className={QUIET} type="submit">{t('research.communityTheses.save')}</button>
                 </MutationForm>
