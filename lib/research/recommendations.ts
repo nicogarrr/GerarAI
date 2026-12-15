@@ -238,7 +238,9 @@ export function coverageBlocks(
       .filter((block) => canonical.has(block)),
   ).size;
   const declared = rec.confidence_blocks_total;
-  const total = Number.isInteger(declared) && (declared as number) > 0
+  // Un total absurdo («2 de 9999») hunde la cobertura: por encima de
+  // un margen razonable sobre el universo canónico se lee el canónico.
+  const total = Number.isInteger(declared) && (declared as number) > 0 && (declared as number) <= 20
     ? Math.max(declared as number, present)
     : Math.max(RECOMMENDATION_DATA_BLOCKS.length, present);
   return { present, total };
@@ -294,10 +296,15 @@ export function saneRecommendationHorizonSummary(
   if (!summary || typeof summary !== 'object') return false;
   const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
   if (!count(summary.samples) || summary.samples === 0) return false;
-  if (!count(summary.distinct_companies) || summary.distinct_companies > summary.samples) return false;
+  // Con muestras hay al menos una empresa: «10 muestras, 0 empresas»
+  // no cuadra aunque el resto de desigualdades se cumpla.
+  if (!count(summary.distinct_companies) || summary.distinct_companies === 0 ||
+      summary.distinct_companies > summary.samples) return false;
   if (!count(summary.excess_samples) || summary.excess_samples > summary.samples) return false;
   if (
     !count(summary.excess_distinct_companies) ||
+    (summary.excess_samples > 0 && summary.excess_distinct_companies === 0) ||
+    (summary.excess_samples === 0 && summary.excess_distinct_companies !== 0) ||
     summary.excess_distinct_companies > summary.excess_samples ||
     summary.excess_distinct_companies > summary.distinct_companies
   ) return false;
@@ -329,8 +336,28 @@ export function saneRecommendationHorizonSummary(
     summary.beat_benchmark_rate === null ||
     summary.beat_benchmark_rate_ci95 === null
   ) return false;
+  // Tasas que deben poder salir de su denominador entero: 99 % con
+  // 10 muestras con exceso no es una tasa, es una respuesta rota.
+  const rateFromDenominator = (rate: number | null, denominator: number) => {
+    if (rate === null) return denominator === 0;
+    if (denominator === 0) return false;
+    const successes = rate * denominator;
+    return Math.abs(successes - Math.round(successes)) <= 0.02;
+  };
+  if (!rateFromDenominator(summary.beat_benchmark_rate, summary.excess_samples)) return false;
+  // La tasa de negativos puede venir de un subconjunto con retorno
+  // (filas antiguas): basta un denominador entero <= samples que la dé.
+  if (summary.negative_rate === null) return false;
+  const negativeDenominatorExists = Array.from(
+    { length: Math.min(summary.samples, 10_000) },
+    (_, i) => i + 1,
+  ).some((d) => rateFromDenominator(summary.negative_rate, d));
+  if (!negativeDenominatorExists) return false;
+  if (summary.median_realized_return === null) return false;
   if (Number.isInteger(minSamples) && (minSamples as number) > 0) {
     if (summary.few_samples !== (summary.distinct_companies < (minSamples as number))) return false;
+  } else if (summary.few_samples !== true && summary.few_samples !== false) {
+    return false;
   }
   return true;
 }
@@ -377,10 +404,17 @@ export function valuationPointsCap(upside: number | null | undefined): number {
  * +166 % se pintaba junto a «no publicable» en otra superficie).
  */
 export function valuationDecisionGrade(
-  rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value' | 'upside_pct'>,
+  rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value' | 'upside_pct'> &
+    Partial<Pick<RankingItem, 'confidence' | 'confidence_cap'>>,
 ): boolean {
   return (
     (rec.confidence_cap_reason === null || rec.confidence_cap_reason === undefined) &&
+    // Un tope declarado sin motivo, o una confianza por encima de su
+    // propio tope, es una respuesta incoherente: la puerta cierra en
+    // vez de dejar un «estudiar» con confianza 90 % y tope 50 %.
+    (rec.confidence_cap === null || rec.confidence_cap === undefined) &&
+    (rec.confidence === undefined ||
+      (Number.isFinite(rec.confidence) && rec.confidence >= 0 && rec.confidence <= 1)) &&
     rec.fair_value?.publishable === true &&
     rec.fair_value.stale === false &&
     rec.fair_value.plausible === true &&
@@ -413,8 +447,9 @@ export function decisionScore(rec: RankingItem): number | null {
   if (
     rec.score === null ||
     !Number.isFinite(rec.score) ||
-    !Number.isFinite(rec.score_max) ||
-    rec.score_max <= 0 ||
+    // La escala del motor es 0-100: un máximo 1000 convertía 90/1000
+    // en «estudiar» por el umbral absoluto de 65.
+    rec.score_max !== 100 ||
     rec.score < 0 ||
     rec.score > rec.score_max
   ) return null;

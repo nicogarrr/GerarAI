@@ -90,11 +90,17 @@ function isCachedRecommendations(value: unknown): value is CachedRecommendations
     // «consultadas» de la copia; y una ausente no puede estar a la vez
     // en el ranking y en missing.
     const tickers = value.items.map((item) => (item as RankingItem).ticker.trim().toUpperCase());
+    if (tickers.some((ticker) => !ticker)) return false;
     if (new Set(tickers).size !== tickers.length) return false;
     if (!isRecord(value.origins)) return false;
     if (!Object.values(value.origins).every((origin) => typeof origin === 'string' && ORIGINS.has(origin))) return false;
+    // Cada fila guardada declara su origen; claves de empresas que no
+    // están en la copia no cuentan ni se pintan.
+    const originKeys = new Set(Object.keys(value.origins).map((ticker) => ticker.trim().toUpperCase()));
+    if (tickers.some((ticker) => !originKeys.has(ticker))) return false;
     if (!isStringArray(value.missing)) return false;
     const missing = value.missing.map((ticker) => ticker.trim().toUpperCase());
+    if (missing.some((ticker) => !ticker)) return false;
     if (new Set(missing).size !== missing.length) return false;
     if (missing.some((ticker) => tickers.includes(ticker))) return false;
     if (typeof value.fetchedAt !== 'string' || !Number.isFinite(Date.parse(value.fetchedAt))) return false;

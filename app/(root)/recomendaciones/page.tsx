@@ -286,7 +286,10 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
               })}
             </p>
           ) : null}
-          {incompleteSources.length === 0 ? (
+          {/* Solo la lectura completa pisa la copia guardada: una
+              parcial (fuente caída, empresas sin respuesta o universo
+              recortado a 60) dejaría el fallback peor que el anterior. */}
+          {incompleteSources.length === 0 && missing.length === 0 && truncatedOut === 0 ? (
             <RecommendationsCacheWriter
               userId={userId}
               snapshot={{

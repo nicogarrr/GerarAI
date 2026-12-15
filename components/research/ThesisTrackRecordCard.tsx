@@ -66,12 +66,19 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
   };
   const minSamples = Number.isInteger(data.min_samples_best_horizon) && data.min_samples_best_horizon > 0
     ? data.min_samples_best_horizon : 0;
-  // «Mejor horizonte» solo si ese horizonte cuadra y alcanza la muestra
-  // mínima declarada; si no, no se corona un horizonte pendiente.
+  // «Mejor horizonte» solo si ese horizonte cuadra, alcanza la muestra
+  // mínima declarada y de verdad no pierde contra el otro horizonte
+  // válido. Sin mínimo válido no se corona nada (fallback cerrado, no
+  // «mínimo cero»), y un declarado peor que el otro no se pinta mejor.
   const declaredBest = data.best_horizon === '6M' || data.best_horizon === '12M' ? data.best_horizon : null;
   const bestStats = declaredBest ? data.horizons?.[declaredBest] : undefined;
-  const bestHorizon = declaredBest && sane(bestStats) && bestStats.hit_rate !== null &&
-    (minSamples === 0 || bestStats.samples >= minSamples)
+  const otherStats = declaredBest
+    ? data.horizons?.[declaredBest === '6M' ? '12M' : '6M']
+    : undefined;
+  const bestHorizon = declaredBest && minSamples > 0 && sane(bestStats) && bestStats.hit_rate !== null &&
+    bestStats.samples >= minSamples &&
+    !(sane(otherStats) && otherStats.hit_rate !== null &&
+      otherStats.samples >= minSamples && otherStats.hit_rate > bestStats.hit_rate)
     ? declaredBest
     : null;
   return (

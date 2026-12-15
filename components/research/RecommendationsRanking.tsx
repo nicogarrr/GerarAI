@@ -233,11 +233,16 @@ export function RecommendationsRanking({
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${VERDICT_BADGE[verdict]}`}
               >
-                {verdict === rec.verdict
-                  ? rec.verdict_label
-                  : verdict === 'sin_base'
-                    ? t('recommendations.history.verdictSinBase')
-                    : t('recommendations.row.verdictWatch')}
+                {/* Etiqueta canónica del veredicto efectivo: el texto
+                    libre de una respuesta antigua («Comprar ya» junto a
+                    vigilar) no manda sobre la insignia. */}
+                {verdict === 'estudiar'
+                  ? t('recommendations.history.verdictEstudiar')
+                  : verdict === 'vigilar'
+                    ? t('recommendations.row.verdictWatch')
+                    : verdict === 'no_prioritaria'
+                      ? t('recommendations.history.verdictNoPrioritaria')
+                      : t('recommendations.history.verdictSinBase')}
               </span>
               {origin === 'portfolio' || origin === 'both' ? (
                 <span className="text-xs text-gray-400">{t('recommendations.row.inPortfolio')}</span>
@@ -331,7 +336,7 @@ export function RecommendationsRanking({
                 </p>
               </div>
             ) : null}
-            {mainGap !== null || !hasMissingData ? (
+            {mainGap !== null || (!hasMissingData && coverage !== null && coverage.present >= coverage.total) ? (
               <p className="mt-2 text-sm text-gray-400">
                 {mainGap !== null ? (
                   <>

@@ -100,6 +100,7 @@ es una función pura sobre :class:`RecommendationInputs`.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -251,7 +252,12 @@ class RecommendationInputs:
         convierte la subunidad de la MISMA moneda (GBp→GBP); entre
         monedas distintas no hay potencial evaluable sin FX fechado.
         """
-        if self.fair_value is None or self.price is None or self.price <= 0:
+        if (
+            self.fair_value is None
+            or self.price is None
+            or not math.isfinite(self.price)
+            or self.price <= 0
+        ):
             return None
         fair_currency = self.fair_value.get("currency")
         if not fair_currency and not self.price_currency:
@@ -269,7 +275,7 @@ class RecommendationInputs:
     @property
     def price_major(self) -> float | None:
         """Precio en la unidad principal de su divisa (GBp→GBP), o el crudo."""
-        if self.price is None or self.price <= 0:
+        if self.price is None or not math.isfinite(self.price) or self.price <= 0:
             return None
         if not self.price_currency:
             return float(self.price)
@@ -481,8 +487,19 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
     """Puntos por bloque. Un bloque ausente suma 0 y queda en SIN_DATOS."""
     comps: dict[str, int] = {}
     comps["valoracion"] = _valuation_points(inp.upside_pct, inp.fair_value_plausible)
-    comps["tesis"] = 10 if inp.thesis_version is not None and inp.thesis_status == "published" else 0
-    if inp.analyst_target_mean is not None and inp.price_major is not None:
+    comps["tesis"] = (
+        10
+        if isinstance(inp.thesis_version, int)
+        and inp.thesis_version > 0
+        and inp.thesis_status == "published"
+        else 0
+    )
+    if (
+        inp.analyst_target_mean is not None
+        and math.isfinite(inp.analyst_target_mean)
+        and inp.analyst_target_mean > 0
+        and inp.price_major is not None
+    ):
         # Objetivo en unidad principal; precio en peniques daría −99 %.
         analyst_upside = (inp.analyst_target_mean - inp.price_major) / inp.price_major
         if analyst_upside < 0:  # objetivo por debajo del precio: no es una señal positiva
@@ -493,8 +510,20 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
         comps["analistas"] = 0 if _is_negative_recommendation(inp.analyst_recommendation) else 5
     else:
         comps["analistas"] = 0
-    comps["screener"] = _count_points(len(inp.screener_matches))
-    comps["catalizadores"] = _count_points(len(inp.catalysts))
+    # Duplicados no puntúan: el mismo screen/catalizador repetido cuatro
+    # veces no es cuatro coincidencias.
+    comps["screener"] = _count_points(
+        len({str(m).strip().lower() for m in inp.screener_matches if str(m).strip()})
+    )
+    catalyst_keys = {
+        (
+            str(c.get("id") or c.get("title") or c.get("name") or c.get("date") or "").strip().lower()
+            or repr(sorted((str(k), str(v)) for k, v in c.items()))
+        )
+        if isinstance(c, dict) else str(c).strip().lower()
+        for c in inp.catalysts
+    }
+    comps["catalizadores"] = _count_points(len({k for k in catalyst_keys if k}))
     directions = [str(n.get("impact_direction", "")).lower() for n in inp.news]
     if any(d in POSITIVE_IMPACTS for d in directions):
         comps["noticias"] = 5
@@ -503,7 +532,9 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
     else:
         comps["noticias"] = 0  # sin noticias, o todas negativas: no suman
     # Ausentes cuentan como 0; compras == ventas es neutro y no puntúa.
-    comps["insider"] = 5 if (inp.insider_buys or 0) > (inp.insider_sells or 0) else 0
+    buys = inp.insider_buys if isinstance(inp.insider_buys, int) and inp.insider_buys > 0 else 0
+    sells = inp.insider_sells if isinstance(inp.insider_sells, int) and inp.insider_sells > 0 else 0
+    comps["insider"] = 5 if buys > sells else 0
     comps["institucional"] = 5 if inp.institutional_buying is True else 0
     if inp.dca_level is None:
         comps["dca"] = 0
@@ -517,7 +548,9 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
         comps["dca"] = 0
     if inp.held is True:
         weight = inp.portfolio_weight_pct
-        comps["cartera"] = 5 if weight is None or weight <= 10 else 2
+        comps["cartera"] = (
+            5 if weight is None or (math.isfinite(weight) and 0 <= weight <= 10) else 2
+        )
     else:
         comps["cartera"] = 0
     return comps
@@ -525,15 +558,28 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
 
 def _present_blocks(inp: RecommendationInputs) -> set[str]:
     present: set[str] = set()
-    if inp.fair_value is not None and inp.fair_value.get("value") is not None:
+    fair_raw = inp.fair_value.get("value") if inp.fair_value is not None else None
+    try:
+        fair_number = float(fair_raw) if fair_raw is not None else None
+    except (TypeError, ValueError):
+        fair_number = None
+    if fair_number is not None and math.isfinite(fair_number) and fair_number > 0:
         present.add("fair_value")
-    if inp.price is not None:
+    if inp.price is not None and math.isfinite(inp.price) and inp.price > 0:
         present.add("price")
-    if inp.thesis_version is not None and inp.thesis_status == "published":
+    if (
+        isinstance(inp.thesis_version, int)
+        and inp.thesis_version > 0
+        and inp.thesis_status == "published"
+    ):
         present.add("thesis")
-    if inp.analyst_target_mean is not None or inp.analyst_recommendation:
+    if (
+        inp.analyst_target_mean is not None
+        and math.isfinite(inp.analyst_target_mean)
+        and inp.analyst_target_mean > 0
+    ) or inp.analyst_recommendation:
         present.add("analysts")
-    if inp.screener_matches:
+    if any(str(m).strip() for m in inp.screener_matches):
         present.add("screener")
     if inp.catalysts:
         present.add("catalysts")
@@ -914,9 +960,13 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         if not fair_value["publishable"]:
             confidence = min(confidence, 0.5)
             confidence_cap, confidence_cap_reason = 0.5, "not_publishable"
-        if fair_value.get("plausible") is False and confidence > 0.5:
-            confidence = 0.5
-            confidence_cap, confidence_cap_reason = 0.5, "fair_value_not_plausible"
+        if fair_value.get("plausible") is False:
+            # El motivo viaja aunque la confianza ya estuviera bajo el
+            # tope: sin él la vista no podía explicar la puerta cerrada.
+            # No pisa el motivo más estricto de no publicable.
+            confidence = min(confidence, 0.5)
+            if confidence_cap_reason != "not_publishable":
+                confidence_cap, confidence_cap_reason = 0.5, "fair_value_not_plausible"
     components = _score_components(inp)
     present_blocks = [b for b in DATA_BLOCKS if b in present]
 
