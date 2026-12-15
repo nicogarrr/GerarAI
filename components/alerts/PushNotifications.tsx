@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useT } from '@/lib/i18n/client';
 import {
     registerPushDevice,
@@ -256,7 +257,10 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
 
     return (
         <section data-testid="push-notifications" id="alertas-push" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
-            <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.push.title')}</h2>
+            <div className="flex items-center gap-1">
+                <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.push.title')}</h2>
+                <InfoTip label={ti('alerts.push.title')}><p>{ti('alerts.push.intro')}</p></InfoTip>
+            </div>
             {support === 'checking' || (support === 'ready' && statusLoading) ? (
                 <p role="status" className="h-5 text-sm text-gray-400" data-testid="push-loading-space">{ti('alerts.form.channelsLoading')}</p>
             ) : support === 'ios-install' ? (
@@ -275,9 +279,6 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                 </p>
             ) : !thisDevice && (serverReady || !status) ? (
                 <>
-                    <p className="text-sm text-gray-400">
-                        {ti('alerts.push.intro')}
-                    </p>
                     <div className="flex flex-wrap gap-2">
                         <Button
                             type="button"
@@ -291,7 +292,7 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                         {device !== 'absent' ? disableButton : null}
                     </div>
                     {loadFailed ? (
-                        <p className="text-xs text-gray-400">{ti('alerts.push.enableDisabledLoad')}</p>
+                        <p className="text-sm text-gray-400">{ti('alerts.push.enableDisabledLoad')}</p>
                     ) : null}
                     {/* Motivo visible del botón deshabilitado: sin estado, el botón nacía deshabilitado
                         sin decir por qué. El aviso y el reintento viven aquí,

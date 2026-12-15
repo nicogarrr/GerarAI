@@ -19,7 +19,7 @@ function EvaluatedRow({ entry, rank }: { entry: ResearchMoatRankingEntry; rank: 
         {entry.evaluated_categories}/{entry.assessed_categories}
       </td>
       <td className="py-3 px-2 group-data-[hide-moat-structure]/moat:hidden" data-moat-col="structure">{entry.market_structure.label}</td>
-      <td className="py-3 pl-1 md:pl-2 max-md:text-[11px] max-md:[overflow-wrap:anywhere] group-data-[hide-moat-policy]/moat:hidden max-md:group-data-[moat-policy-default]/moat:hidden" data-moat-col="policy">{entry.score_versions.join(', ')}</td>
+      <td className="py-3 pl-1 md:pl-2 max-md:text-xs max-md:[overflow-wrap:anywhere] group-data-[hide-moat-policy]/moat:hidden max-md:group-data-[moat-policy-default]/moat:hidden" data-moat-col="policy">{entry.score_versions.join(', ')}</td>
     </tr>
   );
 }
@@ -63,7 +63,7 @@ export function MoatRankingTable({ ranking, ti = esT }: { ranking: ResearchMoatR
                     <th className="border-b border-gray-800 px-2 py-2 text-right" scope="col">{ti('research.moat.ranking.colAggregate')}</th>
                     <th className="border-b border-gray-800 px-2 py-2 text-right group-data-[hide-moat-evidence]/moat:hidden" scope="col" data-moat-col="evidence">{ti('research.moat.ranking.colCategories')}</th>
                     <th className="border-b border-gray-800 px-2 py-2 group-data-[hide-moat-structure]/moat:hidden" scope="col" data-moat-col="structure">{ti('research.moat.ranking.colStructure')}</th>
-                    <th className="border-b border-gray-800 py-2 pl-1 md:pl-2 max-md:text-[10px] max-md:whitespace-nowrap group-data-[hide-moat-policy]/moat:hidden max-md:group-data-[moat-policy-default]/moat:hidden" scope="col" data-moat-col="policy">{ti('research.moat.ranking.colPolicy')}</th>
+                    <th className="border-b border-gray-800 py-2 pl-1 md:pl-2 max-md:text-xs max-md:whitespace-nowrap group-data-[hide-moat-policy]/moat:hidden max-md:group-data-[moat-policy-default]/moat:hidden" scope="col" data-moat-col="policy">{ti('research.moat.ranking.colPolicy')}</th>
                   </tr>
                 </thead>
                 <tbody>
