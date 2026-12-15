@@ -19,7 +19,7 @@ function OpportunityCard({ t, row, missing }: { t: TranslateFn; row: Opportunity
                     <p className="truncate text-xs text-gray-500">{row.name}</p>
                 ) : null}
             </header>
-            <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-xs min-[480px]:grid-cols-3">
                 <div>
                     <dt className="text-gray-500">{t('propicks.unified.colQuality')}</dt>
                     <dd className="text-gray-200">
