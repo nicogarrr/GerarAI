@@ -60,7 +60,18 @@ export default async function PortfolioWhatIfPage() {
           <JourneyHelpLink journey="whatif" label={ti('portfolio.whatIf.helpJourney')} />
         </div>
       </header>
-      <WhatIfSimulator holdings={holdings} />
+      <WhatIfSimulator
+        holdings={holdings}
+        canonicalBase={{
+          totalValue: summary.totalValue,
+          baseCurrency: summary.baseCurrency,
+          cash: summary.cash,
+          cashAssets: summary.cashAssets,
+          marginDebt: summary.marginDebt,
+          cashAsOf: summary.cashAsOf,
+          positionsAsOf: summary.positionsAsOf,
+        }}
+      />
       <WhatIfScenarioPanel holdings={holdings} baseCurrency={summary.baseCurrency} />
     </main>
   );
