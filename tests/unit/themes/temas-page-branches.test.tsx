@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { prerender } from 'react-dom/static';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +22,9 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
   headers: async () => new Headers(),
 }));
+vi.mock('next/link', () => ({
+  default: (props: ComponentProps<'a'>) => <a {...props} data-next-link />,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
   usePathname: () => '/', // los hubs de #7304 leen usePathname: sin el, el mock falla
@@ -35,6 +39,7 @@ vi.mock('@/lib/actions/money-flows.actions', () => ({
 
 import TemasPage from '@/app/(root)/temas/page';
 import type { MarketTheme, MarketThemes } from '@/lib/market/themes';
+import { AppError } from '@/lib/types/errors';
 
 const themeOf = (id: string, over: Partial<MarketTheme> = {}): MarketTheme => ({
   id,
@@ -109,6 +114,20 @@ describe('/temas: cobertura de ramas', () => {
     const html = await renderHtml();
     expect(html).toContain('Sin datos de mercado');
     expect(html).toContain('Reintentar');
+  });
+
+  it.each(['empty', 'offline'])('reintento %s: recarga nativa y conserva orden y página', async (state) => {
+    if (state === 'offline') {
+      mocks.getMarketThemes.mockRejectedValueOnce(new AppError('503 sintético', 'RESEARCH_API_ERROR', 503));
+    } else {
+      mocks.getMarketThemes.mockResolvedValueOnce(payload([], { status: 'sin_datos', as_of: null, generated_at: null }));
+    }
+    const html = await renderHtml({ orden: '1m', pagina: '2' });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const retry = Array.from(doc.querySelectorAll('a')).find((link) => link.textContent?.trim() === 'Reintentar');
+    expect(retry?.getAttribute('href')).toBe('/temas?orden=1m&pagina=2');
+    expect(retry?.hasAttribute('data-next-link')).toBe(false);
+    expect(doc.querySelectorAll('main')).toHaveLength(1);
   });
 
   it('paginación: 61 temas, página 2 con enlace Anterior y Siguiente desactivado', async () => {
