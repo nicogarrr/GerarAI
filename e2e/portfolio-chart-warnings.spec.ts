@@ -4,32 +4,8 @@ import { seedMarketPrices } from "./fixtures/market-prices";
 import { seedFxRates } from "./fixtures/fx-rates";
 import { E2E_UI_BACKEND_URL } from "./fixtures/e2e-env";
 
-// Regresion (bug b del lote log-hygiene, 2026-10-12): el log de un run e2e
-// del 11/10 mostraba dos warnings de Recharts
-// "The width(-1) and height(-1) of chart should be greater than 0" al
-// renderizar /portfolio Resumen a 768px con cartera real.
-//
-// Causa raiz (verificada en node_modules/recharts@3.3.0,
-// es6/component/ResponsiveContainer.js): ResponsiveContainer arranca con el
-// estado initialDimension = {width: -1, height: -1} y el primer render (antes
-// de que el ResizeObserver mida) dispara el warn dev; el chart no se pinta
-// con ese estado (devuelve null). En dev React StrictMode monta dos veces:
-// dos warnings por UN solo chart. La repro controlada (cartera sembrada,
-// 768px) confirmo que el componente que los emitia es el donut
-// (PortfolioAllocationChart): el NAV chart no llega a montarse porque
-// getPortfolioScores devuelve `history: undefined`
-// (lib/actions/portfolio.actions.ts) y PortfolioTabs muestra el placeholder
-// "El historial aparecera cuando existan snapshots reales". El fix de
-// initialDimension se aplico a AMBOS charts por si el NAV se activa.
-//
-// Fix: initialDimension con un tamano inicial positivo (la altura fija del
-// wrapper, h-[200px]; el ancho es una estimacion del caso movil, NO una
-// medicion real — el ResizeObserver la corrige al montar).
-//
-// Esta spec renderiza /portfolio Resumen con datos reales sembrados
-// (companies + precios + FX EUR/USD + transacciones firmadas), exige el
-// donut montado con SVG de tamano real, deja constancia del estado del NAV
-// (placeholder o chart montado) y falla si reaparece el warning.
+// La distribución de cartera usa barras, no Recharts. El gráfico NAV,
+// si hay historial, debe tener un SVG visible y nunca avisar de tamaño negativo.
 
 test.skip(!process.env.E2E_UI_RUN, "Set E2E_UI_RUN=1 to run browser tests.");
 
@@ -117,32 +93,12 @@ for (const vp of [
 
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto("/portfolio", { waitUntil: "networkidle", timeout: 60000 });
-    // P14 (18-nov-2026): los graficos de Resumen montan al acercarse al
-    // viewport (LazyMount + IntersectionObserver; el donut asoma a ~1178px
-    // y este viewport llega a 900). Sin scroll el donut no se descarga
-    // nunca y la espera del SVG agotaba los 60 s en el caso movil-768.
-    // Ojo: el salto al PIE de la pagina no basta — la pagina es mucho mas
-    // alta que dos viewports y el donut queda a media pagina, fuera del
-    // tramo final visible. Hay que llevar el ELEMENTO al viewport: el
-    // ancla es la leyenda (#portfolio-allocation-legend), que siempre
-    // renderiza porque vive fuera del LazyMount; centrada, la caja de
-    // 200px del donut justo encima entra seguro en los 900px de alto.
-    await page.locator("#portfolio-allocation-legend").evaluate((el) => el.scrollIntoView({ block: "center" }));
-    // Espera por estado: el donut (dynamic import propio) monta su SVG.
-    await page.waitForSelector(".recharts-responsive-container svg", { timeout: 60000 });
-    await page.waitForTimeout(4000);
-
-    // El donut es el componente del warning original: debe estar montado.
-    await expect(
-      page.locator("#portfolio-allocation-legend"),
-      "la distribucion (donut) debe estar montada con la cartera sembrada"
-    ).toBeAttached();
-
-    // TODO chart montado (donut hoy; NAV si algun dia history deja de ser
-    // undefined) debe tener un SVG con tamano real >0.
-    const containers = page.locator(".recharts-responsive-container");
+    const allocation = page.locator("#portfolio-allocation-legend");
+    await allocation.scrollIntoViewIfNeeded();
+    await expect(allocation.locator("li").first()).toBeVisible();
+    await expect(allocation.locator(".recharts-responsive-container, svg")).toHaveCount(0);
+    const containers = page.locator(".recharts-responsive-container:visible");
     const charts = await containers.count();
-    expect(charts, "al menos el donut debe estar montado").toBeGreaterThanOrEqual(1);
     for (let i = 0; i < charts; i++) {
       const box = await containers.nth(i).locator("svg").first().boundingBox();
       expect(box && box.width > 0 && box.height > 0, `chart #${i} con SVG de tamano real`).toBeTruthy();

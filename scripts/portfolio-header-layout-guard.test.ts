@@ -35,31 +35,9 @@ test('F336: «Añadir inversión» envuelve su texto a 360px en vez de recortars
     assert.match(addBtn, /min-h-\[44px\]/);
 });
 
-test('F337: donut y leyenda apilan en móvil en vez de recortar la leyenda', () => {
-    // La fila pie 250px + leyenda min-w-140px = 390px > ancho útil a 360-390.
-    assert.match(allocation, /flex-1 flex flex-col items-center justify-center gap-6/);
-    assert.match(allocation, /h-\[200px\] w-\[200px\] flex-shrink-0 sm:h-\[250px\] sm:w-\[250px\]/);
-    assert.doesNotMatch(allocation, /sm:flex-row sm:justify-between/);
-    // La reserva del FAB solo aplica desde md: a 360px la leyenda usa todo el ancho.
-    assert.doesNotMatch(allocation, /sm:w-auto sm:min-w-\[160px\]/);
-    // PC (11 oct): la leyenda se salía de la tarjeta y los porcentajes
-    // quedaban cortados. En sm+ la tarjeta crece (sin scroll) y el pct va
-    // con flex-shrink-0 + whitespace-nowrap: nunca clippado.
-    assert.match(allocation, /max-h-\[250px\] w-full min-w-0 space-y-3 overflow-y-auto sm:max-h-none sm:overflow-visible md:pr-24/);
-    assert.match(allocation, /flex-shrink-0 whitespace-nowrap text-sm text-gray-400 tabular-nums/);
-});
-
-test('F337: el donut escala con el wrapper (sin radios ni skeleton fijos)', () => {
-    const chart = readFileSync('components/portfolio/PortfolioAllocationChart.tsx', 'utf8');
-    const panel = readFileSync('components/portfolio/PortfolioAllocation.tsx', 'utf8');
-    // Radios fijos (70/105 -> 210px) recortaban el donut en el wrapper de
-    // 200px bajo sm; porcentajes de recharts escalan con el contenedor.
-    assert.match(chart, /innerRadius="56%"/);
-    assert.match(chart, /outerRadius="84%"/);
-    assert.doesNotMatch(chart, /innerRadius=\{\d+\}/);
-    assert.doesNotMatch(chart, /outerRadius=\{\d+\}/);
-    // El placeholder de carga hereda el tamaño del wrapper: fijo a 250px
-    // desbordaba 50px a 360px.
-    assert.match(panel, /h-full w-full animate-pulse rounded-full/);
-    assert.doesNotMatch(panel, /h-\[250px\] w-\[250px\] animate-pulse/);
+test('F337: las barras de distribución no reservan ancho de donut ni del antiguo botón flotante', () => {
+    assert.match(allocation, /id="portfolio-allocation-legend" className="w-full space-y-1\.5"/);
+    assert.match(allocation, /min-w-0 flex-1 overflow-hidden/);
+    assert.match(allocation, /shrink-0 text-right text-sm text-gray-300 tabular-nums/);
+    assert.doesNotMatch(allocation, /PortfolioAllocationChart|md:pr-24|h-\[250px\]/);
 });

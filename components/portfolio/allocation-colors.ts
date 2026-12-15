@@ -1,8 +1,4 @@
-// Paleta del donut de distribución. Vive fuera de PortfolioAllocationChart
-// para que el panel (PortfolioAllocation) pueda colorear la leyenda sin
-// importar el módulo del gráfico: cualquier import estático de ese módulo
-// arrastra recharts (~365 kB sin comprimir) a la carga inicial de /portfolio
-// y anula el dynamic(..., { ssr: false }).
+// Paleta de las barras de distribución por posición.
 export const COLORS = [
     '#14b8a6', // teal-500
     '#8b5cf6', // violet-500

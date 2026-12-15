@@ -978,11 +978,6 @@
     "fxCash": "Caja",
     "fxPositions": "Posiciones"
   },
-  "allocationTooltip": {
-    "value": "Valor",
-    "weight": "Peso entre posiciones",
-    "pnl": "G/P"
-  },
   "moves": {
     "title": "Movimientos de mercado por sesión",
     "asOf": "Sesión del {date} (resumen en UTC)",

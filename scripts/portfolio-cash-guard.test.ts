@@ -78,7 +78,7 @@ describe('línea Caja en las tablas de posiciones', () => {
     });
 });
 
-describe('buildAllocationSlices: datos del donut', () => {
+describe('buildAllocationSlices: reparto entre posiciones', () => {
     it('reparte pesos SOLO entre posiciones (suman 100%): la caja nunca es segmento', () => {
         const slices = buildAllocationSlices([
             { symbol: 'MSFT', value: 100, gain: 0, gainPercent: 0 },
@@ -128,7 +128,7 @@ describe('buildAllocationSlices: datos del donut', () => {
         assert.ok(!allocation.includes('item.symbol === CASH_SLICE_SYMBOL'), 'sin rama muerta de caja en la leyenda');
     });
 
-    it('una posición sin valor no certifica un 100% falso: fuera del donut y con aviso', () => {
+    it('una posición sin valor no certifica un 100% falso: fuera del reparto y con aviso', () => {
         // Regresión: valor ausente o suspendido no entra como cero; coste pendiente sí entra.
         // El criterio anterior valueMissing/fxMissing mapeaba a 0 y el
         // reparto normalizaba lo conocido al 100% sin decirlo.
@@ -144,7 +144,7 @@ describe('buildAllocationSlices: datos del donut', () => {
         assert.ok(dictAv.allocation.noValues.includes('Sin reparto'), 'valor es de la abstención (copy vigente de #9200)');
     });
 
-    it('la caja/margen va en línea aparte con su signo real, fuera del donut', () => {
+    it('la caja/margen va en línea aparte con su signo real, fuera del reparto', () => {
         const allocation = source('components/portfolio/PortfolioAllocation.tsx');
         const dictCaja = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/portfolio.json'), 'utf8'));
         assert.ok(allocation.includes('portfolio.allocation.cashMargin'), 'etiqueta de margen cuando la caja es negativa (clave i18n)');
@@ -154,72 +154,12 @@ describe('buildAllocationSlices: datos del donut', () => {
     });
 });
 
-describe('AllocationTooltip montado con react-dom/server', () => {
-    it('la caja en cartera EUR muestra euros, no dólares, y sin enlace ni G/P', async () => {
-        const { renderToStaticMarkup } = await import('react-dom/server');
-        const { createElement } = await import('react');
-        // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-        const { AllocationTooltip } = await import('../components/portfolio/AllocationTooltip.ts');
-        const html = renderToStaticMarkup(createElement(AllocationTooltip, {
-            active: true,
-            currency: 'EUR',
-            payload: [{ payload: { symbol: 'Caja', value: 100, percentage: 100, gain: 0, gainPercent: 0 } }],
-        }));
-        assert.ok(html.includes('€'), `importe en EUR esperado, obtuvo: ${html}`);
-        assert.ok(!html.includes('US$') && !html.includes('USD'), 'no puede renderizar la cifra en dólares');
-        assert.ok(!html.includes('/research/Caja'), 'la caja no enlaza a una ficha inexistente');
-        assert.ok(!html.includes('G/P'), 'la caja no muestra una G/P inventada');
-    });
-
-    it('una acción enlaza su ficha y muestra G/P con la moneda recibida', async () => {
-        const { renderToStaticMarkup } = await import('react-dom/server');
-        const { createElement } = await import('react');
-        // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-        const { AllocationTooltip } = await import('../components/portfolio/AllocationTooltip.ts');
-        const html = renderToStaticMarkup(createElement(AllocationTooltip, {
-            active: true,
-            currency: 'EUR',
-            payload: [{ payload: { symbol: 'AAPL', value: 300, percentage: 75, gain: 30, gainPercent: 10 } }],
-        }));
-        assert.ok(html.includes('/research/AAPL'), 'la acción enlaza su ficha');
-        assert.ok(html.includes('G/P'), 'la acción muestra su G/P');
-        assert.ok(html.includes('€'), 'importe en la moneda base recibida');
-    });
-
-    it('las etiquetas por defecto del tooltip salen del diccionario es', async () => {
-        // Paridad por construcción: DEFAULT_LABELS importa el diccionario es
-        // en vez de duplicar sus literales (que además contaban contra el
-        // techo de español a mano de check:i18n).
-        const src = source('components/portfolio/AllocationTooltip.ts');
-        assert.ok(
-            src.includes("from '../../lib/i18n/messages/es/portfolio.json'"),
-            'DEFAULT_LABELS debe importar el diccionario es de portfolio',
-        );
-        assert.ok(src.includes('...portfolioEs.allocationTooltip'), 'DEFAULT_LABELS extiende allocationTooltip del diccionario');
-        const { renderToStaticMarkup } = await import('react-dom/server');
-        const { createElement } = await import('react');
-        // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-        const { AllocationTooltip } = await import('../components/portfolio/AllocationTooltip.ts');
-        const html = renderToStaticMarkup(createElement(AllocationTooltip, {
-            active: true,
-            currency: 'EUR',
-            payload: [{ payload: { symbol: 'AAPL', value: 300, percentage: 75, gain: 30, gainPercent: 10 } }],
-        }));
-        assert.ok(html.includes('Peso entre posiciones'), `etiqueta es por defecto esperada, obtuvo: ${html}`);
-    });
-
-    it('la moneda base llega desde el summary hasta los importes del panel', () => {
-        const tabs = source('components/portfolio/PortfolioTabs.tsx');
-        assert.ok(tabs.includes('baseCurrency={summary.baseCurrency}'), 'PortfolioTabs pasa la moneda base');
-        const allocation = source('components/portfolio/PortfolioAllocation.tsx');
-        assert.ok(allocation.includes('f.formatMoney(cash, baseCurrency'), 'la línea Caja formatea con la moneda base');
-        // El donut ya no se pinta en el panel (PortfolioAllocationChart no lo
-        // monta nadie hoy; destino pendiente de confirmar con UX). La cadena
-        // currency->tooltip del chart se cubre con los mounts directos de
-        // AllocationTooltip de arriba; si el donut vuelve, este test debe
-        // recuperar la cadena completa summary->Allocation->chart->tooltip.
-        assert.ok(!allocation.includes('PortfolioAllocationChart'), 'estado vigente: el panel no monta el chart del donut');
-    });
+it('la moneda base llega desde el summary hasta los importes del panel', () => {
+    const tabs = source('components/portfolio/PortfolioTabs.tsx');
+    assert.ok(tabs.includes('baseCurrency={summary.baseCurrency}'), 'PortfolioTabs pasa la moneda base');
+    const allocation = source('components/portfolio/PortfolioAllocation.tsx');
+    assert.ok(allocation.includes('f.formatMoney(cash, baseCurrency'), 'la línea Caja formatea con la moneda base');
+    assert.ok(!allocation.includes('PortfolioAllocationChart'), 'estado vigente: el panel no monta el chart del donut');
 });
 
 describe('cartera solo-caja en la tabla de posiciones', () => {
