@@ -38,7 +38,7 @@ _slots = asyncio.Semaphore(2)
 # Again»). Así «Inditex bate previsiones» no gasta presupuesto ni puede
 # mostrar «Traducción automática» sobre texto ya español.
 _ENGLISH_MARK = re.compile(
-    r"\b(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in)\b",
+    r"\b(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in|unveils|launches|signs|wins|beats|misses|tops|plunges|soars|jumps|slides|drops|gains|rises|appoints|acquires|expands|agrees|deal|partnership|subsidiary|chief|executive|quarterly|forecast|guidance|dividend|buyback|stake|new)\b",
     re.IGNORECASE,
 )
 _SPANISH_MARK = re.compile(
@@ -60,10 +60,15 @@ def _nearly_identical(original: str, text: str) -> bool:
     return SequenceMatcher(None, _normalized(original), _normalized(text)).ratio() >= 0.9
 
 
+_NEW_PLACE = re.compile(
+    r"\bNew\s+(?:York|Jersey|Mexico|Hampshire|Orleans|Delhi|Zealand|England)\b"
+)
+
+
 def needs_translation(text: str) -> bool:
     if NON_LATIN.search(text):
         return True
-    if _ENGLISH_MARK.search(text):
+    if _ENGLISH_MARK.search(_NEW_PLACE.sub(" ", text)):
         return True
     if _SPANISH_MARK.search(text):
         return False
