@@ -41,6 +41,7 @@ import {
 import type { ResearchThesis } from '@/lib/actions/research.actions';
 import type { GlossaryKey } from '@/lib/glossary';
 import { thesisCatalystLabel, upcomingCatalysts } from '@/lib/research/catalyst-label';
+import { modelIsPublishable } from '@/lib/research/coverage-state';
 
 const STATUS_KEYS: Record<string, TranslationKey> = {
   final: 'research.memo.statusFinal', draft: 'research.memo.statusDraft', review: 'research.memo.statusReview',
@@ -226,7 +227,7 @@ export default function ThesisMemo({
   /** Cuerpo persistido de la seccion thesis_debate (veredicto previo). */
   debateBody?: string | null;
   /** Modelo fundamental no publicable: la tesis no muestra cifras de valoración. */
-  model?: { publishable: boolean } | null;
+  model?: { publishable: boolean; status?: string | null } | null;
   /** Secciones específicas de la empresa: van como páginas del memorando. */
   extraSections?: { id: number | string; title: string; body: string }[];
   /** Idioma elegido (por defecto el español de referencia). */
@@ -234,7 +235,7 @@ export default function ThesisMemo({
 }) {
   const t = createTranslator(locale);
   const { formatGeneratedDate, formatPercent, formatUserDate } = createFormatters(locale);
-  const modelBlocked = model?.publishable !== true;
+  const modelBlocked = !modelIsPublishable(model);
   // Quema de caja es un veredicto (no un hueco): se pinta su bloque propio y no hay cifras de valoración.
   const cashBurn = isCashBurn(thesis.status);
   const hideFigures = cashBurn || !canShowThesisText(thesis, model);
@@ -260,6 +261,13 @@ export default function ThesisMemo({
     locale,
   );
   const generatedLabel = formatGeneratedDate(thesis.created_at);
+  // Precio de la celda: el guardado al generar; si la tesis no lo trae
+  // (N/D habiendo cotización en la cabecera, auditoría 5ab72dc7), la
+  // cotización de la ficha, fechada en el pie de la celda (hoy/cierre).
+  const storedPrice = typeof thesis.current_price === 'string' ? Number(thesis.current_price) : thesis.current_price;
+  const modelPrice = typeof storedPrice === 'number' && Number.isFinite(storedPrice) && storedPrice > 0
+    ? storedPrice
+    : liveQuote && Number.isFinite(liveQuote.price) && liveQuote.price > 0 ? liveQuote.price : thesis.current_price;
   const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumFallback(thesis.rating);
   const statusBadge = keyedLabel(t, STATUS_KEYS, thesis.status) ?? enumFallback(thesis.status);
 
@@ -387,7 +395,7 @@ export default function ThesisMemo({
           <ScenarioCell formatPercent={formatPercent}
             locale={locale}
             label={t('research.memo.modelPrice')}
-            value={thesis.current_price}
+            value={modelPrice}
             currency={currency}
             caption={[
               thesis.valuation_basis?.price_as_of ? t('research.memo.quoteAsOf', { date: formatUserDate(thesis.valuation_basis.price_as_of) }) : null,
