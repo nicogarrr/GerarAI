@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert } from '@/lib/actions/alerts.actions';
-import { filterAlerts, groupAlertEntries, groupRuleCount, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
+import { filterAlerts, groupAlertEntries, groupRuleCount, groupTypeCounts, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
 
 const make = (id: string, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
     _id: id, symbol, type: 'price_above', condition: { operator: '>', value: 1 }, isActive: true,
@@ -105,5 +105,25 @@ describe('presentAlertTypes e isFiredAlert', () => {
         expect(isFiredAlert(make('1', 'A'))).toBe(false);
         expect(isFiredAlert(make('1', 'A', { lastTriggered: '2026-11-01T00:00:00Z' }))).toBe(true);
         expect(filterAlerts([make('1', 'A')], 'all', '', never)).toHaveLength(1);
+    });
+});
+
+describe('reglas agrupadas legibles (c7)', () => {
+    it('el mismo valor con distinta caja es un solo grupo', () => {
+        const entries = groupAlertEntries([
+            make('1', 'nvda'),
+            make('2', 'NVDA', { condition: { operator: '>', value: 2 } }),
+            make('3', ' NVDA ', { type: 'news' }),
+        ]);
+        expect(entries).toHaveLength(1);
+        const group = entries[0];
+        expect(group.kind).toBe('group');
+        if (group.kind === 'group') {
+            expect(group.symbol).toBe('NVDA');
+            expect(groupTypeCounts(group)).toEqual([
+                { kind: 'price_above', count: 2 },
+                { kind: 'news', count: 1 },
+            ]);
+        }
     });
 });
