@@ -23,6 +23,7 @@ from app.models import (
     TelegramPreference,
     Tenant,
     ThesisInvestorFollow,
+    ThesisOfficialFactSnapshot,
     ThesisVersion,
     ThesisWatchEvent,
     ThesisWatchItem,
@@ -176,3 +177,38 @@ def test_settings_and_consents_travel_without_secrets_or_other_users(monkeypatch
     for forbidden in ("cipher-do-not-export", "h" * 64, "other-user", "token_hash",
                       "followed_user_id", "followed_tenant_id", "03:00"):
         assert forbidden not in dumped
+
+
+def test_exports_frozen_official_facts_for_the_owners_thesis_only(monkeypatch):
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(PrivacyService, "_audit", lambda *a, **kw: None)
+    with Session(engine) as db:
+        own = Tenant(external_id="snapshot-export-own", name="Own")
+        other = Tenant(external_id="snapshot-export-other", name="Other")
+        company = Company(ticker="FCT", name="Fixture", exchange="NASDAQ",
+                          company_type="standard", valuation_model="standard_dcf")
+        db.add_all([own, other, company])
+        db.flush()
+        versions = {}
+        for owner, value in [(own, 123), (other, 456)]:
+            db.info["tenant_id"] = owner.id
+            version = ThesisVersion(tenant_id=owner.id, company_id=company.id,
+                                    thesis_markdown="fixture", executive_summary="fixture")
+            db.add(version)
+            db.flush()
+            versions[owner.id] = version.id
+            db.add(ThesisOfficialFactSnapshot(
+                tenant_id=owner.id, thesis_version_id=version.id, company_id=company.id,
+                metric="revenue", period="2025-12-31:FY", unit="USD", value=value,
+                source_type="SEC", filed=date(2026, 2, 10),
+            ))
+            db.flush()
+        db.info["tenant_id"] = own.id
+        data = PrivacyService().export_account(db)
+        rows = data["thesis_official_fact_snapshots"]
+        assert [(row["thesis_version_id"], row["value"], row["filed"]) for row in rows] == [
+            (versions[own.id], 123.0, "2026-02-10"),
+        ]
+        assert "tenant_id" not in rows[0]
+    engine.dispose()
