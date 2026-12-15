@@ -199,11 +199,14 @@ const CODE_LABELS: Record<string, string> = {
     I: esInsider.feed.codeLabels.I,
     J: esInsider.feed.codeLabels.J,
     K: esInsider.feed.codeLabels.K,
+    L: esInsider.feed.codeLabels.L,
     M: esInsider.feed.codeLabels.M,
     O: esInsider.feed.codeLabels.O,
     U: esInsider.feed.codeLabels.U,
+    V: esInsider.feed.codeLabels.V,
     W: esInsider.feed.codeLabels.W,
     X: esInsider.feed.codeLabels.X,
+    Z: esInsider.feed.codeLabels.Z,
 };
 
 /** Claves i18n de los códigos conocidos, como literales para que el chequeo
@@ -219,16 +222,23 @@ const CODE_KEYS: Record<string, Parameters<TranslateFn>[0]> = {
     I: 'insider.feed.codeLabels.I',
     J: 'insider.feed.codeLabels.J',
     K: 'insider.feed.codeLabels.K',
+    L: 'insider.feed.codeLabels.L',
     M: 'insider.feed.codeLabels.M',
     O: 'insider.feed.codeLabels.O',
     U: 'insider.feed.codeLabels.U',
+    V: 'insider.feed.codeLabels.V',
     W: 'insider.feed.codeLabels.W',
     X: 'insider.feed.codeLabels.X',
+    Z: 'insider.feed.codeLabels.Z',
 };
 
 export function insiderCodeLabel(code: string | null | undefined, t?: TranslateFn): string {
     const clean = (code ?? '').trim().toUpperCase();
     if (!clean) return '—';
+    // Códigos compuestos de movimientos agregados («F;P», «P/RP»): cada
+    // parte se explica por separado, nunca el código crudo sin contexto.
+    const parts = clean.split(/[;\/,+\s]+/).filter(Boolean);
+    if (parts.length > 1) return parts.map((part) => insiderCodeLabel(part, t)).join(' · ');
     if (clean === 'P') return sideLabel('compra', t);
     if (clean === 'S') return sideLabel('venta', t);
     if (t) {

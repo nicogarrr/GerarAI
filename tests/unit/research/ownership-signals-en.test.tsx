@@ -29,10 +29,10 @@ describe('ownership signals in English', () => {
         expect(insiderLines(signals.insider, 'en')).toEqual([
             'Buys: 1 by 1 insider for $10,000.',
             'Sells: 3 by 2 insiders for $60,000 (2 under a 10b5-1 plan).',
-            'Net: -$50,000 · last trade 2026-10-20.',
+            'Net: -$50,000 · last trade Oct 20, 2026.',
         ]);
         expect(holdersLines(signals.holders, 'en')).toEqual([
-            '12 of 40 managers reviewed report it (13F for 2026-06-30) worth $113,100.',
+            '12 of 40 managers reviewed report it (13F for Jun 30, 2026) worth $113,100.',
             'Versus the previous quarter: 2 new, 3 adding, 1 trimming, 1 exiting.',
             'Exiting: Fund Z.',
         ]);

@@ -152,11 +152,14 @@
       "I": "Transacción discrecional",
       "J": "Otra operación",
       "K": "Swap de equity",
+      "L": "Adquisición menor",
       "M": "Ejercicio de opción",
       "O": "Ejercicio de opción",
       "U": "Disposición por OPA",
+      "V": "Declaración anticipada voluntaria",
       "W": "Herencia",
-      "X": "Ejercicio de opción"
+      "X": "Ejercicio de opción",
+      "Z": "Fideicomiso de voto"
     },
     "excludedFutureRows": "Histórico · Operaciones excluidas por fecha futura: {count}.",
     "amountMinKnown": "≥ {known} como mínimo · {missing} sin importe",

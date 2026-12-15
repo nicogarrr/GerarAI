@@ -152,11 +152,14 @@
       "I": "Discretionary transaction",
       "J": "Other transaction",
       "K": "Equity swap",
+      "L": "Small acquisition",
       "M": "Option exercise",
       "O": "Option exercise",
       "U": "Tender offer disposition",
+      "V": "Voluntary early report",
       "W": "Inheritance",
-      "X": "Option exercise"
+      "X": "Option exercise",
+      "Z": "Voting trust"
     },
     "excludedFutureRows": "Activity feed · Future-dated transactions excluded: {count}.",
     "amountMinKnown": "≥ {known} as a minimum · {missing} without an amount",

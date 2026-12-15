@@ -1,4 +1,4 @@
-import { formatMarketDate, naFor } from '@/lib/format';
+import { formatMarketCapUsd, formatMarketDate, naFor } from '@/lib/format';
 import { safeHttpsUrl } from '@/lib/research/thesis-arguments';
 import { DEFAULT_LOCALE, intlLocale, parseLocale, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -7,7 +7,9 @@ import { compactShares, pct } from '@/lib/research/institutional-holders';
 
 function usd(value: number | null, intl: string): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return naFor(parseLocale(intl));
-  return new Intl.NumberFormat(intl, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value);
+  // Escala compacta única de la app («4,87 mil M US$»), no el compacto de
+  // Intl en es-ES («4870 M US$») ni el inglés («$4.9B») sin espacio.
+  return formatMarketCapUsd(value, undefined, parseLocale(intl));
 }
 
 function Row({ fund, intl, t, mode }: { fund: FundHolder; intl: string; t: ReturnType<typeof createTranslator>; mode: 'shares' | 'weight' }) {

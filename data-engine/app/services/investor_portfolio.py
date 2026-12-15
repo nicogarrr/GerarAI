@@ -61,10 +61,24 @@ ACTIONS = {
     "A": "concesion",
     "M": "ejercicio",
     "F": "retencion",
+    "C": "conversion",
+    "D": "disposicion_emisor",
+    "E": "expiracion",
+    "H": "expiracion",
+    "I": "discrecional",
+    "K": "swap",
+    "L": "adquisicion_menor",
+    "O": "ejercicio",
+    "U": "opa",
+    "V": "declaracion_anticipada",
+    "W": "herencia",
+    "X": "ejercicio",
+    "Z": "fideicomiso_voto",
 }
 CODE_NOTES = {
-    "G": "Codigo G (donacion/transferencia): no es compra ni venta en mercado.",
-    "J": "Codigo J (otra adquisicion o disposicion; ver notas del Form 4): no es mercado abierto.",
+    "G": "Código G (donación/transferencia): no es compra ni venta en mercado.",
+    "J": "Código J (otra adquisición o disposición; ver notas del Form 4): no es mercado abierto.",
+    "F": "Código F (retención para impuestos): no es una venta en mercado.",
 }
 
 

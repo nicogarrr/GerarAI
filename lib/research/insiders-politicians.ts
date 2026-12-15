@@ -1,3 +1,6 @@
+// @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
+import { formatMarketCapUsd } from '../format.ts';
+
 /**
  * Insiders (Form 4/5) y políticos (PTR de la Cámara): tipos de las rutas
  * /api/insider/summary y /api/politicians*. Todas las cifras vienen del
@@ -171,7 +174,7 @@ export function amountRange(min: number | null, max: number | null, locale: stri
 
 export function compactUsd(value: number | null, locale: string): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(value);
+  return formatMarketCapUsd(value, undefined, locale.startsWith('en') ? 'en' : 'es');
 }
 
 /**

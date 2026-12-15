@@ -289,7 +289,7 @@ export function RecordList({
                                     <TableRow className="border-gray-700 hover:bg-transparent">
                                         {visibleColumns.map((column) => (
                                             <TableHead key={column} className="text-xs font-semibold uppercase text-gray-500">
-                                                {columnLabels?.[column] ?? column}
+                                                {columnLabels?.[column] ?? humanizeKey(column)}
                                             </TableHead>
                                         ))}
                                         {rowActions && <TableHead className="text-right text-xs font-semibold uppercase text-gray-500">{t('data.actions')}</TableHead>}
@@ -341,7 +341,7 @@ export function RecordList({
                                             const href = cellHref(record, index, column);
                                             return (
                                                 <div className="min-w-0" key={column}>
-                                                    <dt className="text-xs uppercase tracking-wide text-gray-500">{columnLabels?.[column] ?? column}</dt>
+                                                    <dt className="text-xs uppercase tracking-wide text-gray-500">{columnLabels?.[column] ?? humanizeKey(column)}</dt>
                                                     <dd className="break-words text-sm text-gray-200">
                                                         {href ? (
                                                             <Link
@@ -495,7 +495,7 @@ export function RecordDetail({
                     <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-700/50 bg-gray-700/40 sm:grid-cols-2">
                         {entries.map(([key, value]) => (
                             <div key={key} className="flex flex-col gap-1 bg-surface-0/70 p-3.5">
-                                <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{columnLabels?.[key] ?? key}</span>
+                                <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{columnLabels?.[key] ?? humanizeKey(key)}</span>
                                 <span className="break-words text-sm text-gray-200">
                                     <span className={formatColumns?.[key] ? "whitespace-pre-line" : "line-clamp-4"}>{formatColumns?.[key] ? formatColumns[key](value, data!) : formatRecordValue(value, t)}</span>
                                 </span>

@@ -1,3 +1,6 @@
+// @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
+import { formatCompact } from '../format.ts';
+
 /** Institucionales de todo el 13F (GET /api/ownership/institutions/{ticker}). */
 export type InstitutionalStatus = 'nuevo' | 'aumenta' | 'reduce' | 'igual' | 'vende_todo' | 'sin_13f_aun' | 'sin_13f_previo';
 
@@ -50,7 +53,9 @@ export interface InstitutionalHolders {
 
 /** Acciones en formato compacto con signo opcional (1,2 M; +350 mil). */
 export function compactShares(value: number, intl: string, signed = false): string {
-  const text = new Intl.NumberFormat(intl, { notation: 'compact', maximumFractionDigits: 1 }).format(Math.abs(value));
+  // Escala fija de la app: el compacto de Intl en es-ES daba «9447 M» para
+  // miles de millones en vez de «9,45 mil M».
+  const text = formatCompact(Math.abs(value), { maximumFractionDigits: 1 }, undefined, intl.startsWith('en') ? 'en' : 'es');
   if (!signed) return text;
   return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text;
 }
@@ -58,7 +63,7 @@ export function compactShares(value: number, intl: string, signed = false): stri
 export function pct(value: number | null, intl: string, signed = false): string | null {
   if (value === null || !Number.isFinite(value)) return null;
   const text = new Intl.NumberFormat(intl, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(Math.abs(value));
-  return `${signed ? (value > 0 ? '+' : value < 0 ? '−' : '') : ''}${text} %`;
+  return `${signed ? (value > 0 ? '+' : value < 0 ? '−' : '') : ''}${text}${intl.startsWith('en') ? '%' : ' %'}`;
 }
 
 export type ActivityFilter = 'all' | 'aumenta' | 'reduce' | 'nuevo' | 'vende_todo';

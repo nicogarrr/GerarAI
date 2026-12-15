@@ -260,8 +260,15 @@ def _snapshot_holdings_payload(fallback: dict) -> dict:
     tiene queda en None. status="snapshot" (nunca "ok"): el snapshot no
     contrasta totales contra el filing, asi que no es "verified".
     """
+    # Misma normalización de escala que la ingesta persistida: algunos
+    # gestores siguen declarando el <value> en miles tras 2022-12-31
+    # (infer_value_scale). Sin esto, la vía snapshot servía esos importes
+    # 1000x por debajo y la UI los pintaba como dólares.
+    raw_rows = list(fallback.get("holdings") or [])
+    scale_info = form13f.infer_value_scale(raw_rows, fallback.get("report_date"))
+    raw_rows = form13f.apply_value_scale(raw_rows, scale_info["scale"])
     holdings = []
-    for h in fallback.get("holdings") or []:
+    for h in raw_rows:
         value = h.get("value_usd_thousands")
         shares = h.get("ssh_prnamt")
         holdings.append(

@@ -53,7 +53,7 @@ describe('textos', () => {
     it('insiderLines menciona plan 10b5-1 solo si hay y la última operación solo si existe', () => {
         const withPlan = insiderLines(insider({ sells: { ...side, trades: 2, insiders: 1, value: 1000, planned_10b5_1: 2 }, last_date: '2026-02-01' }));
         expect(withPlan[1]).toContain('(2 con plan 10b5-1)');
-        expect(withPlan[2]).toContain('última operación 2026-02-01');
+        expect(withPlan[2]).toContain('última operación 1 feb 2026');
         const plain = insiderLines(insider());
         expect(plain[1]).not.toContain('10b5-1');
         expect(plain[2]).not.toContain('última');
@@ -62,7 +62,7 @@ describe('textos', () => {
         expect(holdersLines({ status: 'pendiente' })).toEqual(['Sin datos 13F.']);
         const lines = holdersLines(holders({ new: 1 }, { report_date: '2026-06-30', total_value_usd: 5000, exited: ['A', 'B'] }));
         expect(lines[0]).toContain('3 de 10 gestores');
-        expect(lines[0]).toContain('13F de 2026-06-30');
+        expect(lines[0]).toContain('13F de 30 jun 2026');
         expect(lines[0]).toContain('por ');
         expect(lines[1]).toBe('Frente al trimestre anterior: 1 nuevas, 0 aumentan, 0 reducen, 0 salen.');
         expect(lines[2]).toBe('Salen: A, B.');

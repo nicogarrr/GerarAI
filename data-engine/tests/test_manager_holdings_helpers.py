@@ -186,3 +186,26 @@ def test_sync_without_filings_marks_unavailable(db):
     assert db.query(FundManager).one().coverage == "unavailable"
     assert db.query(ManagerHolding).count() == 0
 
+
+
+def test_snapshot_payload_scales_thousands_filers_like_ingestion():
+    # Gestor que sigue declarando en miles tras 2022-12-31 (precio implícito
+    # mediano < 1 USD/acción): la vía snapshot debe servir dólares, igual
+    # que la ingesta persistida, no el valor crudo 1000x por debajo.
+    rows = [
+        {
+            "name_of_issuer": f"EMISOR {i}",
+            "title_of_class": "COM",
+            "cusip": f"00000000{i}",
+            "value_usd_thousands": "5000",
+            "ssh_prnamt": "100000",
+            "ssh_prnamt_type": "SH",
+            "put_call": "",
+            "investment_discretion": "SOLE",
+        }
+        for i in range(4)
+    ]
+    payload = svc._snapshot_holdings_payload(
+        {"cik": CIK, "report_date": "2026-06-30", "holdings": rows}
+    )
+    assert {h["value_usd_thousands"] for h in payload["holdings"]} == {5_000_000.0}

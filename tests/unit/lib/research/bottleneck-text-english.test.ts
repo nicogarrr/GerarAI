@@ -66,3 +66,13 @@ describe('Cuellos de botella en inglés: textos del backend sin castellano', () 
     expect(PAGE).toContain('bottleneckThemeName(item.theme, t)');
   });
 });
+
+describe('Cuellos: acentos de hipótesis guardadas sin acentuar', () => {
+  it('corrige la plantilla antigua al pintar en español', () => {
+    expect(bottleneckReasoningText(
+      'Hipotesis del modelo, no un hecho: ACME podria resultar beneficiada por este cuello de botella porque opera infraestructura o logistica ligada al cuello de botella. Se infiere de las evidencias citadas.',
+      'es',
+    )).toContain('Hipótesis inferida, no un hecho: ACME podría resultar beneficiada');
+    expect(bottleneckText('Extraccion determinista', 'es')).toBe('Extracción determinista');
+  });
+});
