@@ -69,6 +69,11 @@ export interface LiveQuote extends LiveQuoteSpec {
     /** null = sin cierre previo del proveedor: cambio no medible. */
     change: number | null;
     changePercent: number | null;
+    /** Fecha (día de sesión del mercado, YYYY-MM-DD) del cierre contra el
+     *  que se calculan change/changePercent; null si no hay cambio medible.
+     *  La base del % se declara junto a la cifra: un premercado del 15-dic
+     *  contra el cierre del 11-dic no puede leerse como «hoy». */
+    changeReferenceDate?: string | null;
     /** Epoch segundos, segun Yahoo. */
     timestamp: number | null;
     /** Divisa que informa Yahoo (informativa; no fija la unidad). */
@@ -179,9 +184,10 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
     const timezone = typeof meta.exchangeTimezoneName === 'string' && meta.exchangeTimezoneName.trim()
         ? meta.exchangeTimezoneName.trim()
         : null;
-    const prevClose = best.session === 'post'
-        ? postReferenceCloseFromBars(bars, best.time, timezone)
-        : referenceCloseFromBars(bars, best.time, timezone);
+    const reference = best.session === 'post'
+        ? postReferenceFromBars(bars, best.time, timezone)
+        : referenceFromBars(bars, best.time, timezone);
+    const prevClose = reference?.close ?? null;
     const change = prevClose === null ? null : best.price - prevClose;
     const changePercent = prevClose === null ? null : (best.price - prevClose) / prevClose * 100;
     return {
@@ -189,6 +195,7 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
         price: best.price,
         change,
         changePercent,
+        changeReferenceDate: reference?.date ?? null,
         timestamp: best.time,
         currency: typeof meta.currency === 'string' ? meta.currency : null,
         session: best.session,
@@ -213,13 +220,13 @@ function marketDayKey(epochSec: number, tz: string): string | null {
 /**
  * Cierre de referencia para el cambio, por dia de sesion y en la zona del
  * mercado, usando SOLO barras diarias reales:
- * - la cotizacion es de un dia CON barra (sesion en curso o cerrada): la
- *   referencia es el cierre de la barra anterior; si no hay barra anterior
- *   (una sola barra) no hay referencia demostrable => null (N/D);
- * - la cotizacion es de un dia SIN barra (premercado, finde, festivo): la
- *   referencia es el cierre de la ultima barra existente;
- * - barras vacias, cierres null, hora de cotizacion ausente o zona horaria
- *   desconocida => null (N/D), nunca un dato inventado.
+ * - la referencia es el cierre de la última sesión ANTERIOR al día de la
+ *   cotización (regular en curso, premercado o fin de semana);
+ * - barras posteriores a la cotización => null: el precio es de una
+ *   sesión anterior y restarlo contra un cierre posterior mezcla sesiones;
+ * - hueco mayor de REFERENCE_CLOSE_MAX_GAP_DAYS => null: el % abarcaría
+ *   sesiones que no constan;
+ * - sin barra anterior, hora ausente o zona desconocida => null (N/D).
  */
 function validDailyBars(bars: YahooBars | null | undefined): { t: number; c: number }[] {
     if (!bars) return [];
@@ -234,21 +241,66 @@ function validDailyBars(bars: YahooBars | null | undefined): { t: number; c: num
     return valid;
 }
 
+/** Cierre de referencia CON su fecha de sesión: la base del cambio. */
+export interface ReferenceClose {
+    close: number;
+    /** Día civil de la barra en la zona del mercado (YYYY-MM-DD). */
+    date: string;
+}
+
+/** Hueco máximo (días civiles) entre el cierre de referencia y la
+ *  cotización: cubre fin de semana + festivo largo (p. ej. Navidad).
+ *  Más allá, el % abarcaría sesiones que no constan en las barras y se
+ *  declara no medible en vez de mezclar sesiones (11→15 dic y peores). */
+export const REFERENCE_CLOSE_MAX_GAP_DAYS = 7;
+
+function dayGapDays(fromDay: string, toDay: string): number {
+    return Math.round((Date.parse(`${toDay}T12:00:00Z`) - Date.parse(`${fromDay}T12:00:00Z`)) / 86_400_000);
+}
+
+function datedBars(
+    bars: YahooBars | null | undefined,
+    exchangeTimezone: string,
+): { day: string; c: number }[] | null {
+    const dated: { day: string; c: number }[] = [];
+    for (const bar of validDailyBars(bars)) {
+        const day = marketDayKey(bar.t, exchangeTimezone);
+        if (day === null) return null;
+        dated.push({ day, c: bar.c });
+    }
+    dated.sort((a, b) => a.day.localeCompare(b.day));
+    // Una barra por día de sesión: si el proveedor repite el día, manda la
+    // última recibida de ese día, nunca dos cierres para la misma sesión.
+    return dated.filter((bar, i) => i === dated.length - 1 || dated[i + 1].day !== bar.day);
+}
+
+export function referenceFromBars(
+    bars: YahooBars | null | undefined,
+    quoteTimeSec: number | null,
+    exchangeTimezone: string | null,
+): ReferenceClose | null {
+    if (quoteTimeSec === null || !exchangeTimezone) return null;
+    const quoteDay = marketDayKey(quoteTimeSec, exchangeTimezone);
+    if (quoteDay === null) return null;
+    const dated = datedBars(bars, exchangeTimezone);
+    if (!dated || dated.length === 0) return null;
+    // Barras POSTERIORES a la cotización prueban que el precio es de una
+    // sesión anterior a las barras: restarlo contra el último cierre
+    // mezclaría sesiones (precio del 11-dic contra cierre del 15-dic).
+    if (dated[dated.length - 1].day > quoteDay) return null;
+    const prior = dated.filter((bar) => bar.day < quoteDay);
+    if (prior.length === 0) return null;
+    const reference = prior[prior.length - 1];
+    if (dayGapDays(reference.day, quoteDay) > REFERENCE_CLOSE_MAX_GAP_DAYS) return null;
+    return { close: reference.c, date: reference.day };
+}
+
 export function referenceCloseFromBars(
     bars: YahooBars | null | undefined,
     quoteTimeSec: number | null,
     exchangeTimezone: string | null,
 ): number | null {
-    if (quoteTimeSec === null || !exchangeTimezone) return null;
-    const valid = validDailyBars(bars);
-    if (valid.length === 0) return null;
-    const quoteDay = marketDayKey(quoteTimeSec, exchangeTimezone);
-    const lastDay = marketDayKey(valid[valid.length - 1].t, exchangeTimezone);
-    if (quoteDay === null || lastDay === null) return null;
-    if (quoteDay === lastDay) {
-        return valid.length >= 2 ? valid[valid.length - 2].c : null;
-    }
-    return valid[valid.length - 1].c;
+    return referenceFromBars(bars, quoteTimeSec, exchangeTimezone)?.close ?? null;
 }
 
 /**
@@ -258,18 +310,26 @@ export function referenceCloseFromBars(
  * ayer, que pintaria el movimiento de dos sesiones como si fuera el del
  * postmercado (reserva del auditor, 21-oct-2026).
  */
+export function postReferenceFromBars(
+    bars: YahooBars | null | undefined,
+    quoteTimeSec: number | null,
+    exchangeTimezone: string | null,
+): ReferenceClose | null {
+    if (quoteTimeSec === null || !exchangeTimezone) return null;
+    const quoteDay = marketDayKey(quoteTimeSec, exchangeTimezone);
+    if (quoteDay === null) return null;
+    const dated = datedBars(bars, exchangeTimezone);
+    if (!dated) return null;
+    const today = dated.find((bar) => bar.day === quoteDay);
+    return today ? { close: today.c, date: today.day } : null;
+}
+
 export function postReferenceCloseFromBars(
     bars: YahooBars | null | undefined,
     quoteTimeSec: number | null,
     exchangeTimezone: string | null,
 ): number | null {
-    if (quoteTimeSec === null || !exchangeTimezone) return null;
-    const valid = validDailyBars(bars);
-    if (valid.length === 0) return null;
-    const quoteDay = marketDayKey(quoteTimeSec, exchangeTimezone);
-    const lastDay = marketDayKey(valid[valid.length - 1].t, exchangeTimezone);
-    if (quoteDay === null || lastDay === null || quoteDay !== lastDay) return null;
-    return valid[valid.length - 1].c;
+    return postReferenceFromBars(bars, quoteTimeSec, exchangeTimezone)?.close ?? null;
 }
 
 /** Antiguedad de una cotizacion en segundos; nunca negativa (desfase de reloj => 0). */
@@ -297,6 +357,12 @@ export function formatQuoteAge(ageSeconds: number, locale: 'es' | 'en' = 'es'): 
         const m = Math.round(ageSeconds / 60);
         return m >= 60 ? 'hace 1 h' : `hace ~${m} min`;
     }
+    // Desde 48 h la edad se lee en días («hace 4 días», «hace 180 días»):
+    // «hace 4.320 h» ocultaba que un EUR/USD era de otra temporada.
+    if (ageSeconds >= 48 * 3600) {
+        const days = Math.floor(ageSeconds / 86_400);
+        return days === 1 ? 'hace 1 día' : `hace ${days} días`;
+    }
     const h = Math.floor(ageSeconds / 3600);
     const m = Math.floor((ageSeconds % 3600) / 60);
     return m === 0 ? `hace ${h} h` : `hace ${h} h ${m} min`;
@@ -310,6 +376,10 @@ function formatQuoteAgeEn(ageSeconds: number): string {
     if (ageSeconds < 3600) {
         const m = Math.round(ageSeconds / 60);
         return m >= 60 ? '1 h ago' : `~${m} min ago`;
+    }
+    if (ageSeconds >= 48 * 3600) {
+        const days = Math.floor(ageSeconds / 86_400);
+        return days === 1 ? '1 day ago' : `${days} days ago`;
     }
     const h = Math.floor(ageSeconds / 3600);
     const m = Math.floor((ageSeconds % 3600) / 60);
