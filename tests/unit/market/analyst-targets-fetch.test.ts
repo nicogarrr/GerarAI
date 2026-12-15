@@ -17,7 +17,8 @@ describe('fetchListingAnalystTargetsBatch · timeout (auditoría 7, hallazgo 6)'
   });
 
   it('rechaza tras el timeout si el backend no responde', async () => {
-    expect(ANALYST_TARGETS_BATCH_TIMEOUT_MS).toBe(15_000);
+    // 8 s desde el ajuste móvil 14-dic (15-16 s se leía como «cargando eterno»).
+    expect(ANALYST_TARGETS_BATCH_TIMEOUT_MS).toBe(8_000);
     vi.useFakeTimers();
     // Fetch que se queda colgado pero respeta la señal de aborto.
     const hangingFetch = vi.fn(

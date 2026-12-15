@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { researchRequest, getResearchCompanyBasics, quoteSymbolFor } = vi.hoisted(() => ({
     researchRequest: vi.fn(),
@@ -8,8 +8,14 @@ const { researchRequest, getResearchCompanyBasics, quoteSymbolFor } = vi.hoisted
 vi.mock('@/lib/research/client', () => ({ researchRequest }));
 vi.mock('@/lib/actions/market-workspace.actions', () => ({ getResearchCompanyBasics }));
 vi.mock('@/lib/market/quote-symbol', () => ({ quoteSymbolFor }));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 
-import { getListingAnalystTargets } from '@/lib/actions/analyst-targets.actions';
+import {
+    ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS,
+    ANALYST_TARGETS_REQUEST_TIMEOUT_MS,
+    getListingAnalystTargets,
+    getListingAnalystTargetsBatch,
+} from '@/lib/actions/analyst-targets.actions';
 
 beforeEach(() => { vi.clearAllMocks(); });
 
@@ -58,5 +64,38 @@ describe('getListingAnalystTargets', () => {
     it('backend caído -> null (la celda muestra su estado, nunca cifras inventadas)', async () => {
         researchRequest.mockRejectedValue(new Error('503'));
         expect(await getListingAnalystTargets('AAPL', 'AAPL')).toBeNull();
+    });
+
+    it('tope propio sin reintento: el lote no puede tardar más que el aborto del cliente (8 s)', async () => {
+        // Con reintento tras timeout la lectura llegaba a ~15 s en servidor
+        // y el cliente abortaba el lote a los 8 s: todas las filas a N/D.
+        expect(ANALYST_TARGETS_REQUEST_TIMEOUT_MS).toBeLessThan(8_000);
+        expect(ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS).toBeLessThan(8_000);
+        researchRequest.mockResolvedValue({ status: 'available', consensus: { mean: 10 }, rows: [] });
+        await getListingAnalystTargets('AAPL', 'AAPL');
+        expect(researchRequest).toHaveBeenCalledWith(
+            '/api/companies/AAPL/analyst-targets',
+            { timeoutMs: ANALYST_TARGETS_REQUEST_TIMEOUT_MS, retryOnTimeout: false },
+        );
+    });
+});
+
+describe('getListingAnalystTargetsBatch', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('una fila colgada no retiene el consenso de las demás', async () => {
+        vi.useFakeTimers();
+        researchRequest.mockImplementation((path: string) => path.includes('SLOW')
+            ? new Promise(() => {})
+            : Promise.resolve({ status: 'available', currency: 'USD', consensus: { mean: 185.5 }, rows: [{}] }));
+        const pending = getListingAnalystTargetsBatch([
+            { symbol: 'AAPL', quoteSymbol: 'AAPL' },
+            { symbol: 'SLOW', quoteSymbol: 'SLOW' },
+        ]);
+        await vi.advanceTimersByTimeAsync(ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS);
+        const out = await pending;
+        expect(out['AAPL:AAPL']).toMatchObject({ status: 'available', mean: 185.5 });
+        // La lenta resuelve «no disponible» por fallo de lectura, no «sin objetivos».
+        expect(out['SLOW:SLOW']).toMatchObject({ status: 'unavailable', mean: null, noteCode: 'fetch_failed' });
     });
 });

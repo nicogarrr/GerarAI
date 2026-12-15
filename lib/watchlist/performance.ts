@@ -11,9 +11,11 @@ function positive(value: number | null | undefined): value is number {
     return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
-/** Rentabilidad ya calculada por el backend; null/NaN se pintan como N/D. */
+/** Rentabilidad ya calculada por el backend; null/NaN se pintan como N/D.
+ *  Por debajo de -100 % es imposible en una posición larga (error de
+ *  unidad/split en origen): N/D antes que un «-150 %» que se lee como dato. */
 export function periodReturnPct(value: number | null | undefined): number | null {
-    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    return typeof value === 'number' && Number.isFinite(value) && value >= -100 ? value : null;
 }
 
 export type RangeDistances = {
@@ -41,13 +43,19 @@ export function rangeDistances(
     };
 }
 
-/** Potencial al objetivo: (objetivo − precio) / precio, en puntos porcentuales. */
+/** Potencial al objetivo: (objetivo − precio) / precio, en puntos porcentuales.
+ *  Misma banda de cordura que el valor justo de la fila (0,2x-5x, ver
+ *  fairValueReading): fuera de ella el % casi siempre delata una unidad
+ *  mezclada (peniques/libras, ADR/listado) y se suprime; la cifra del
+ *  objetivo se sigue enseñando con su divisa, sin un «+9.900 %» al lado. */
 export function analystUpsidePct(
     target: number | null | undefined,
     price: number | null | undefined,
 ): number | null {
     if (!positive(target) || !positive(price)) return null;
-    return (target / price - 1) * 100;
+    const ratio = target / price;
+    if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
+    return (ratio - 1) * 100;
 }
 
 /**

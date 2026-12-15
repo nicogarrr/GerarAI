@@ -19,9 +19,11 @@ import {
     addToWatchlist,
     addToWatchlistCanonical,
     getWatchlist,
+    getWatchlistMonitor,
     getWatchlistState,
     removeFromWatchlist,
 } from '@/lib/actions/watchlist.actions';
+import { WATCHLIST_MONITOR_TIMEOUT_MS } from '@/lib/watchlist/read-budget';
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -140,5 +142,29 @@ describe('removeFromWatchlist', () => {
         const result = await removeFromWatchlist('GONE');
         expect(result).toEqual({ success: true });
         expect(m.revalidatePath).toHaveBeenCalledWith('/watchlist');
+    });
+});
+
+describe('getWatchlistMonitor', () => {
+    it('tope propio sin reintento: las celdas por streaming no cargan ~24 s', async () => {
+        // Sin tope caía en el global (15 s) + reintento tras timeout (1+8 s).
+        expect(WATCHLIST_MONITOR_TIMEOUT_MS).toBeLessThan(15_000);
+        m.researchRequest.mockResolvedValueOnce({ items: { AAPL: { fair_value: 200 } }, earnings_status: 'ok' });
+        const out = await getWatchlistMonitor(['aapl', ' MSFT ']);
+        expect(m.researchRequest).toHaveBeenCalledWith('/api/watchlist/monitor?tickers=AAPL%2CMSFT', {
+            timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS,
+            retryOnTimeout: false,
+        });
+        expect(out).toEqual({ items: { AAPL: { fair_value: 200 } }, earningsStatus: 'ok' });
+    });
+
+    it('un monitor que agota su tope resuelve «unavailable» (N/D), no cuelga el stream', async () => {
+        m.researchRequest.mockRejectedValueOnce(new AppError('timeout', 'RESEARCH_API_ERROR', 504));
+        await expect(getWatchlistMonitor(['AAPL'])).resolves.toEqual({ items: {}, earningsStatus: 'unavailable' });
+    });
+
+    it('sin símbolos no llama al backend', async () => {
+        await expect(getWatchlistMonitor([' ', ''])).resolves.toEqual({ items: {}, earningsStatus: 'skipped' });
+        expect(m.researchRequest).not.toHaveBeenCalled();
     });
 });
