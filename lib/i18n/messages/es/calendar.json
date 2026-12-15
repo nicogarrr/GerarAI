@@ -401,6 +401,7 @@
     "auctionsInvestmentRate": "Tipo de inversión: {rate}",
     "auctionsDiscountMargin": "Margen de descuento máximo: {rate}",
     "auctionsRealYield": "Rendimiento real máximo: {rate}",
-    "auctionsHighYield": "Rendimiento máximo: {rate}"
+    "auctionsHighYield": "Rendimiento máximo: {rate}",
+    "countsLine": "{shown} eventos en esta página de {total} en total · {ok} de {sources} fuentes con datos"
   }
 }
