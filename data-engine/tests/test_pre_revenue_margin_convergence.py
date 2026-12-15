@@ -131,3 +131,35 @@ def test_bear_scenario_nd_when_value_not_positive(engine):
         for name in ("bear", "base", "bull"):
             value = result[f"{name}_value"]
             assert value is None or value > 0  # nunca cifra negativa publicada
+
+
+@pytest.mark.parametrize("missing", [("bear",), ("bear", "base", "bull")])
+def test_missing_scenario_keeps_expected_nd_without_reweighting(engine, monkeypatch, missing):
+    from app.valuation.engines import pre_revenue
+
+    scenarios = iter(("bear", "base", "bull"))
+    original = pre_revenue.run_dcf_margin_convergence
+
+    def calculate(inputs):
+        if next(scenarios) in missing:
+            raise ValueError("converged fcf not positive")
+        return original(inputs)
+
+    monkeypatch.setattr(pre_revenue, "run_dcf_margin_convergence", calculate)
+    with Session(engine) as db:
+        company = _company(db)
+        InferredInputService().create(
+            db, company, input_key="fcf_margin", value=Decimal("0.15"), base=BASE, source_urls=URLS
+        )
+        result = _value(db, company)
+
+    assert result["status"] == "partial"
+    assert result["publishable"] is False
+    assert result["expected_value"] is None
+    assert result["margin_of_safety"] is None
+    assert result["trace"]["expected_value_raw"] is None
+    assert result["trace"]["missing_valuation_scenarios"] == list(missing)
+    assert sum(result["trace"]["probabilities"].values()) == pytest.approx(1)
+    assert result["scenario_notes"]["expected"]
+    for name in ("bear", "base", "bull"):
+        assert (result[f"{name}_value"] is None) == (name in missing)
