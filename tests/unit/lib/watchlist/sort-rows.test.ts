@@ -45,4 +45,23 @@ describe('sortWatchlistRows', () => {
         sortWatchlistRows(rows, 'added', 'desc', metric);
         expect(symbols(rows)).toEqual(['X', 'Y']);
     });
+    it('métrica no finita ordena como N/D, al final en ambas direcciones', () => {
+        const rows: Row[] = [
+            { symbol: 'NAN', price: 1, pe: Number.NaN },
+            { symbol: 'B', price: 1, pe: 20 },
+            { symbol: 'INF', price: 1, pe: Number.POSITIVE_INFINITY },
+            { symbol: 'C', price: 1, pe: 10 },
+        ];
+        expect(symbols(sortWatchlistRows(rows, 'pe', 'asc', metric))).toEqual(['C', 'B', 'NAN', 'INF']);
+        expect(symbols(sortWatchlistRows(rows, 'pe', 'desc', metric))).toEqual(['B', 'C', 'NAN', 'INF']);
+    });
+
+    it('en «añadido» un precio cero/negativo/no finito se hunde como sin cotización', () => {
+        const rows: Row[] = [
+            { symbol: 'ZERO', price: 0, pe: 5 },
+            { symbol: 'OK', price: 10, pe: 5 },
+            { symbol: 'NEG', price: -3, pe: 5 },
+        ];
+        expect(symbols(sortWatchlistRows(rows, 'added', 'desc', metric))).toEqual(['OK', 'ZERO', 'NEG']);
+    });
 });
