@@ -262,6 +262,13 @@ def list_radar_opportunities(
         "invalid": invalid,
         "stale": stale,
         "implausible": implausible,
+        # Hueco fechado: con 0 vigentes hay que poder decir de cuándo es
+        # el último barrido/cierre, no solo cuántas caducaron.
+        "latest_scan_date": max((s["scan_date"] for s in signals), default=None),
+        "latest_price_date": max(
+            (s["price_date"] for s in signals if s.get("price_date")),
+            default=None,
+        ),
     }
 
     sectors = sorted({r["sector"] for r in rows if r["sector"]})
