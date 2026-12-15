@@ -144,7 +144,9 @@
     "timedOutTitle": "Esta sección tarda demasiado en cargar",
     "timedOutBody": "Sin respuesta en {seconds} s. Reinténtalo.",
     "staleReadOnly": "Las alertas guardadas son de solo lectura. Reintenta para hacer cambios.",
-    "staleData": "Datos del {time}. El motor no responde."
+    "staleData": "Datos del {time}. El motor no responde.",
+    "providersDegraded": "Los precios y fundamentales se actualizan con limitaciones ahora mismo. Puedes seguir navegando; cada pantalla declara la fecha de su dato.",
+    "degradedSince": "Aviso desde las {time} en esta visita."
   },
   "pwa": {
     "title": "Instalar GerarAI",
