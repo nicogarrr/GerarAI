@@ -196,14 +196,28 @@ def value_split(
     total = sum(buckets.values())
     if total <= 0:
         return None
-    return {key: round(value / total, 4) for key, value in buckets.items()}
+    # Mayor resto a 4 decimales: redondear cada trozo por su cuenta sumaba
+    # 0,9999/1,0001 y la ficha pintaba repartos del 99/101 %.
+    keys = list(buckets)
+    exact = {key: buckets[key] / total * 10000 for key in keys}
+    shown = {key: int(exact[key]) for key in keys}
+    missing = 10000 - sum(shown.values())
+    for key in sorted(keys, key=lambda k: (-(exact[k] - shown[k]), -exact[k], k))[:missing]:
+        shown[key] += 1
+    return {key: shown[key] / 10000 for key in keys}
 
 
 def implied_perpetual_growth(*, fcf: float, enterprise_value: float, wacc: float) -> float | None:
-    """Crecimiento perpetuo que descuenta el precio: g = WACC − FCF / EV (None si EV ≤ 0)."""
+    """Crecimiento perpetuo que descuenta el precio: g = WACC − FCF / EV.
+
+    None si EV ≤ 0 o FCF ≤ 0: con FCF no positivo la fórmula devuelve
+    g ≥ WACC, un crecimiento perpetuo por encima del coste de capital que
+    no es una lectura del precio sino un artefacto (el reverse sobre
+    crecimiento ya se retiene en ese caso; esta cifra no puede contradecirlo).
+    """
     if not all(math.isfinite(v) for v in (fcf, enterprise_value, wacc)):
         return None
-    if enterprise_value <= 0:
+    if enterprise_value <= 0 or fcf <= 0:
         return None
     return round(wacc - fcf / enterprise_value, 4)
 
@@ -213,12 +227,18 @@ def growth_sensitivity(inputs: ReverseDCFInputs, *, wacc_step: float = 0.01, mar
     _validate_inputs(inputs)
     if not (math.isfinite(wacc_step) and math.isfinite(margin_step)) or wacc_step <= 0 or margin_step <= 0:
         raise ValueError("Reverse DCF inputs are invalid: sensitivity steps must be positive")
-    waccs = [round(inputs.wacc + d, 4) for d in (-wacc_step, 0.0, wacc_step)]
-    margins = [round(inputs.fcf_margin + d, 4) for d in (-margin_step, 0.0, margin_step)]
+    # Etiquetas redondeadas para pintar; el cálculo usa los valores exactos.
+    # Redondear también el centro hacía que la celda central de la rejilla
+    # no coincidiera con el crecimiento exigido del titular (misma corrida,
+    # dos cifras: incoherencia tipo 20,5/3,6/4,8 de la auditoría UBER).
+    waccs_exact = [inputs.wacc + d for d in (-wacc_step, 0.0, wacc_step)]
+    margins_exact = [inputs.fcf_margin + d for d in (-margin_step, 0.0, margin_step)]
+    waccs = [round(v, 4) for v in waccs_exact]
+    margins = [round(v, 4) for v in margins_exact]
     rows = []
-    for wacc in waccs:
+    for wacc in waccs_exact:
         row: list[float | None] = []
-        for margin in margins:
+        for margin in margins_exact:
             if wacc <= inputs.terminal_growth or margin <= 0:
                 row.append(None)
                 continue

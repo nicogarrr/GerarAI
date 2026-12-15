@@ -89,6 +89,10 @@ FUNDAMENTAL_ALIASES: dict[str, tuple[str, ...]] = {
     "shares_diluted": ("shares_diluted",),
     "total_debt": ("total_debt",),
     "cash_and_equivalents": ("cash_and_equivalents", "cash"),
+    # Deuda neta canónica: con ella sola el múltiplo EV es calculable
+    # (EV = capitalización + deuda neta); sin ella salía N/D aunque el
+    # hecho existiera y deuda/caja vinieran de cierres distintos (UBER).
+    "net_debt": ("net_debt",),
 }
 
 #: Order in which a *headline* multiple is chosen. P/E first because it is
@@ -155,10 +159,8 @@ def _formula_declaration(spec: dict) -> dict:
             else f"multiple * {denominator} / shares"
         )
     else:
-        own = f"(price * shares + total_debt - cash_and_equivalents) / {denominator}"
-        implied = (
-            f"(multiple * {denominator} - total_debt + cash_and_equivalents) / shares"
-        )
+        own = f"(price * shares + net_debt) / {denominator}"
+        implied = f"(multiple * {denominator} - net_debt) / shares"
     return {
         "side": spec["side"],
         "denominator": denominator,
@@ -774,6 +776,7 @@ class RelativeMultiplesEngine(ValuationEngine):
                 fundamentals=bundle.fundamentals,
                 total_debt=bundle.fundamentals.get("total_debt"),
                 cash=bundle.fundamentals.get("cash_and_equivalents"),
+                net_debt=bundle.fundamentals.get("net_debt"),
             )
             if reading.value is None:
                 rejected.append(
@@ -815,6 +818,7 @@ class RelativeMultiplesEngine(ValuationEngine):
             fundamentals=fundamentals,
             total_debt=fundamentals.get("total_debt"),
             cash=fundamentals.get("cash_and_equivalents"),
+            net_debt=fundamentals.get("net_debt"),
         )
 
     def _implied(
@@ -849,6 +853,7 @@ class RelativeMultiplesEngine(ValuationEngine):
                     shares=fundamentals["shares_diluted"],
                     total_debt=fundamentals.get("total_debt"),
                     cash=fundamentals.get("cash_and_equivalents"),
+                    net_debt=fundamentals.get("net_debt"),
                 )
             except RelativeMultipleError as err:
                 out[label] = None

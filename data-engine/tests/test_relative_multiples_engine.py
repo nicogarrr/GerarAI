@@ -841,3 +841,34 @@ def test_future_peer_close_does_not_enter_the_multiple_or_its_provenance(db, mon
     assert chosen["as_of"] == PRICE_DAY.isoformat()
     assert result["base_value"] == pytest.approx(26.0)
     assert any(row["ticker"] == "RELORPH" for row in result["trace"]["screens"]["pe"]["rejected_peers"])
+
+
+def test_ev_multiple_is_calculable_from_net_debt_alone():
+    """UBER (dic-2026): múltiplos EV en N/D aunque la deuda neta existía;
+    deuda total y caja venían de cierres distintos. EV = cap. + deuda neta
+    es la definición canónica: 20*100 + 150 = 2150, igual que 200 - 50."""
+    assert enterprise_value(price=20.0, shares=100.0, net_debt=150.0) == pytest.approx(2150.0)
+    reading = derive_multiple(
+        "ev_to_ebitda", price=20.0, shares=100.0,
+        fundamentals={"ebitda": 100.0}, net_debt=150.0,
+    )
+    assert reading.value == pytest.approx(21.5)
+    assert implied_value(
+        kind="ev_to_ebitda", peer_multiple=8.0, fundamentals={"ebitda": 100.0},
+        price=20.0, shares=100.0, net_debt=150.0,
+    ) == pytest.approx(6.50)
+    # Caja neta (deuda neta negativa) también es un puente válido.
+    assert enterprise_value(price=20.0, shares=100.0, net_debt=-500.0) == pytest.approx(1500.0)
+
+
+def test_two_disagreeing_debt_definitions_are_refused_not_mixed():
+    """Deuda neta y (deuda total - caja) que no cuadran = dos definiciones
+    de deuda en la misma ficha; no se elige una en silencio."""
+    with pytest.raises(RelativeMultipleError) as excinfo:
+        enterprise_value(price=20.0, shares=100.0, total_debt=200.0, cash=50.0, net_debt=900.0)
+    assert excinfo.value.missing_input == "net_debt_definition_conflict"
+    with pytest.raises(RelativeMultipleError):
+        implied_value(
+            kind="ev_to_ebitda", peer_multiple=8.0, fundamentals={"ebitda": 100.0},
+            price=20.0, shares=100.0, total_debt=200.0, cash=50.0, net_debt=900.0,
+        )
