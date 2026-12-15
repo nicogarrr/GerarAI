@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { HELP_JOURNEYS, helpMatches, journeyKeys } from '@/lib/help/journeys';
+import { HELP_JOURNEYS, helpMatches, journeyKeys, normalizeHelpQuery } from '@/lib/help/journeys';
 import { glossaryEntry, type GlossaryKey } from '@/lib/glossary';
 import { GLOSSARY_KEYS } from '@/lib/glossary-keys.generated';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -79,9 +79,19 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
   }).filter((j) => helpMatches(query, `${j.title} ${j.goal} ${j.steps.join(' ')} ${j.keywords}`));
   const searching = query.trim().length > 0;
   // El glosario solo se pinta al buscar. No hay que traducirlo al abrir Ayuda.
+  const normalizedQuery = normalizeHelpQuery(query).replace(/\s+/g, ' ');
   const glossary = searching ? (Object.keys(GLOSSARY_KEYS) as GlossaryKey[])
-    .map((key) => ({ key, ...glossaryEntry(key, t) }))
-    .filter((entry) => helpMatches(query, `${entry.term} ${entry.short}`)) : [];
+    .map((key) => {
+      const entry = glossaryEntry(key, t);
+      const title = normalizeHelpQuery(entry.term);
+      // Los títulos como «WACC (coste medio ponderado de capital)» tienen
+      // dos nombres exactos; «DCF» en la descripción es solo una mención.
+      const parts = title.match(/^(.+?) \((.+)\)$/);
+      const exact = title === normalizedQuery || parts?.[1] === normalizedQuery || parts?.[2] === normalizedQuery;
+      return { key, ...entry, exact };
+    })
+    .filter((entry) => helpMatches(query, `${entry.term} ${entry.short}`))
+    .sort((a, b) => Number(b.exact) - Number(a.exact)) : [];
   const matchedFaqs = faqs.filter((faq) => helpMatches(query, `${faq.question} ${faq.answer}`));
   const sections = searching ? [
     { id: 'docs-inicio', label: t('help.tabDocs'), text: t('help.docsSubtitle') },
@@ -90,7 +100,22 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
     { id: 'docs-glosario', label: t('help.glossaryTitle'), text: t('help.glossary.text') },
     { id: 'contacto', label: t('help.tabContact'), text: t('help.supportTitle') },
   ].filter((section) => helpMatches(query, `${section.label} ${section.text}`)) : [];
-  const noResults = searching && !journeys.length && !glossary.length && !matchedFaqs.length && !sections.length;
+  const resultCount = journeys.length + glossary.length + matchedFaqs.length + sections.length;
+  const noResults = searching && resultCount === 0;
+  const exactGlossary = glossary.some((entry) => entry.exact);
+  const glossaryResults = glossary.length > 0 ? (
+    <div className="my-4 rounded-lg border bg-gray-800 p-5">
+      <h2 className="font-semibold text-gray-100">{t('help.glossaryListTitle')}</h2>
+      <dl className="mt-3 space-y-3">
+        {glossary.map((entry) => (
+          <div key={entry.key}>
+            <dt className="text-base font-semibold text-teal-300">{entry.term}</dt>
+            <dd className="text-base leading-7 text-gray-200">{entry.short}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  ) : null;
   // Solo antes de enlaces a la aplicación. Contacto y las búsquedas sin
   // recorridos no necesitan ni un aviso de acceso ni las acciones de Inicio.
   const context = (
@@ -191,7 +216,11 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
           </div>
           <div role="status">
             {noResults && <EmptyState className="mt-4 py-6" title={t('help.searchEmpty')} />}
+            {searching && !noResults && (
+              <span className="sr-only">{resultCount === 1 ? t('help.searchResultOne') : t('help.searchResultMany', { count: resultCount })}</span>
+            )}
           </div>
+          {exactGlossary && tab === 'faq' && glossaryResults}
           {sections.length > 0 && (
             <ul className="mt-3 flex flex-wrap gap-x-4">
               {sections.map(({ id, label }) => (
@@ -283,19 +312,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
               </div>
             </section>
           )}
-          {glossary.length > 0 ? (
-            <div className="mt-8 rounded-lg border bg-gray-800 p-5">
-              <h2 className="font-semibold text-gray-100">{t('help.glossaryListTitle')}</h2>
-              <dl className="mt-3 space-y-3">
-                {glossary.map((entry) => (
-                  <div key={entry.key}>
-                    <dt className="text-base font-semibold text-teal-300">{entry.term}</dt>
-                    <dd className="text-base leading-7 text-gray-200">{entry.short}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ) : null}
+          {!exactGlossary && glossaryResults}
           {!searching && (
             <div className="grid gap-6 md:grid-cols-3">
               <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
