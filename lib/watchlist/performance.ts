@@ -51,7 +51,21 @@ export function rangeDistances(
  *  Misma banda de cordura que el valor justo de la fila (0,2x-5x, ver
  *  fairValueReading): fuera de ella el % casi siempre delata una unidad
  *  mezclada (peniques/libras, ADR/listado) y se suprime; la cifra del
- *  objetivo se sigue enseñando con su divisa, sin un «+9.900 %» al lado. */
+ *  objetivo se capa (>5×/<0,2×), sin un «+9.900 %» al lado. */
+/** Lado del extremo objetivo/precio fuera de 0,2x-5x, o null dentro/sin
+ *  base comparable: la línea capa el titular a «>5×» / «<0,2×» en vez de
+ *  pintar la media precisa (unidad mezclada) como si fuera fiable. */
+export function analystTargetExtremeSide(
+    target: number | null | undefined,
+    price: number | null | undefined,
+): 'above' | 'below' | null {
+    if (!positive(target) || !positive(price)) return null;
+    const ratio = target / price;
+    if (ratio > 5 * (1 + 1e-9)) return 'above';
+    if (ratio < 0.2 * (1 - 1e-9)) return 'below';
+    return null;
+}
+
 export function analystUpsidePct(
     target: number | null | undefined,
     price: number | null | undefined,
