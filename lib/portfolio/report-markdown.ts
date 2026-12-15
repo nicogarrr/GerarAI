@@ -1,6 +1,7 @@
 import { formatDate, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
+import { holdingGainKnown } from '@/lib/portfolio/holding-display';
 import type { PortfolioHolding, PortfolioSummary, PortfolioTearsheet } from '@/lib/actions/portfolio.actions';
 
 /**
@@ -14,12 +15,6 @@ import type { PortfolioHolding, PortfolioSummary, PortfolioTearsheet } from '@/l
 export const MIN_SESSIONS_FOR_RISK_METRICS = 30;
 
 const cell = (text: string) => text.replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
-
-/** Misma regla que la tabla de posiciones: G/P solo con coste y conversión conocidos. */
-function gainKnown(h: PortfolioHolding): boolean {
-    const estimatedFromSale = h.pnlBasis === 'last_sell';
-    return !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
-}
 
 export function buildPortfolioReportMarkdown(
     summary: PortfolioSummary,
@@ -42,10 +37,10 @@ export function buildPortfolioReportMarkdown(
 
     function holdingNote(h: PortfolioHolding): string {
         if (h.valuationHold) return t('portfolio.report.pdf.noteHold', { reason: h.valuationHold.reason });
+        if (h.costReviewMessage) return t('portfolio.report.pdf.noteCostReview');
         if (h.fxMissing) return t('portfolio.report.pdf.noteFx');
         if (h.quoteMissing && h.pnlBasis === 'last_sell') return t('portfolio.report.pdf.noteLastSell');
         if (h.quoteMissing) return t('portfolio.report.pdf.noteNoQuote');
-        if (h.costReviewMessage) return t('portfolio.report.pdf.noteCostReview');
         return '';
     }
 
@@ -87,11 +82,11 @@ export function buildPortfolioReportMarkdown(
             t('portfolio.report.pdf.colCurrency'), t('portfolio.report.pdf.colValue'), t('portfolio.report.pdf.colGain'), t('portfolio.report.pdf.colGainPct'), t('portfolio.report.pdf.colNote'),
         ]));
         for (const h of summary.holdings) {
-            const known = gainKnown(h);
+            const known = holdingGainKnown(h);
             lines.push(row([
                 cell(h.symbol),
                 formatNumber(h.quantity, { maximumFractionDigits: 4 }, ND, locale),
-                price(h.avgPrice),
+                h.costReviewMessage ? ND : price(h.avgPrice),
                 h.currentPrice === null ? ND : price(h.currentPrice),
                 cell(h.nativeCurrency),
                 h.valueMissing || h.valuationHold ? ND : money(h.value),

@@ -16,7 +16,7 @@ import Link from 'next/link';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
-import { valuationHoldLabel } from '@/lib/portfolio/holding-display';
+import { holdingGainKnown, valuationHoldLabel } from '@/lib/portfolio/holding-display';
 import type { PortfolioFxRate, PortfolioHolding } from '@/lib/actions/portfolio.actions';
 import { deleteHolding, refreshPortfolioHoldings } from '@/lib/actions/portfolio.actions';
 import { memo, useState } from 'react';
@@ -37,6 +37,8 @@ import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { PlainSummary, useExperienceMode } from '@/components/ui/experience-mode';
 import { showErrorToast } from '@/lib/toast';
+
+export { holdingGainKnown } from '@/lib/portfolio/holding-display';
 
 /** Cartera sin posiciones: estado tranquilo, no un fallo del motor. */
 
@@ -236,24 +238,6 @@ function holdingSortLabels(ti: TFunction): Record<HoldingSort, string> {
  * (valor sin precio o sin tipo de cambio, G/P desconocida) van al final en vez
  * de contarse como 0 y mezclarse con las reales.
  */
-/**
- * G/P mostrable: la MISMA regla que pinta la fila (sin coste, sin cotización o
- * sin conversión la G/P es N/D). `gainPercent` es null sin coste, así que una
- * posición con G/P N/D no se ordena como 0 %
- * en medio de las reales en «Mejor/Peor rentabilidad».
- */
-export function holdingGainKnown(h: PortfolioHolding): boolean {
-  // Sin cotización posterior, una venta ejecutada sí es una marca observable:
-  // la G/P se muestra como estimación, no como N/D. Una compra sola sigue
-  // siendo desconocida (daría un 0 falso).
-  const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
-  // Coste en revisión o valoración en suspensión: G/P N/D aunque el backend
-  // traiga coste/ganancia (average_cost presente con estado no-ok). Inicio
-  // (holdingDisplayMode) y los totales ya la excluían; la fila la pintaba
-  // en verde/rojo como verificada, cifra distinta en la misma cartera.
-  return !h.costReviewMessage && !h.valuationHold && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
-}
-
 /** Fecha de la caja junto a la de posiciones: sin fecha de caja se declara
  *  («caja sin fecha», como el precio sin fecha) y la de posiciones no queda
  *  escondida tras ella. Antes, caja sin fecha no pintaba línea alguna y el

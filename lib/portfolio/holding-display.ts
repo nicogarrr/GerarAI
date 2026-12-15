@@ -1,3 +1,4 @@
+import type { PortfolioHolding } from '@/lib/actions/portfolio.actions';
 // @ts-expect-error TS5097
 import { createTranslator } from '../i18n/translate.ts';
 
@@ -36,6 +37,24 @@ export function holdingDisplayMode(h: HoldingDisplayInput): HoldingDisplayMode {
     if (h.cost !== null && Number.isFinite(h.cost) && h.cost > 0 && h.gainPercent !== null && (h.gainPercent === undefined || Number.isFinite(h.gainPercent)) && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
     if (!h.valueMissing && h.value !== null && h.value > 0) return 'value';
     return 'na';
+}
+
+/**
+ * G/P mostrable: la MISMA regla que pinta la fila (sin coste, sin cotización o
+ * sin conversión la G/P es N/D). `gainPercent` es null sin coste, así que una
+ * posición con G/P N/D no se ordena como 0 %
+ * en medio de las reales en «Mejor/Peor rentabilidad».
+ */
+export function holdingGainKnown(h: PortfolioHolding): boolean {
+  // Sin cotización posterior, una venta ejecutada sí es una marca observable:
+  // la G/P se muestra como estimación, no como N/D. Una compra sola sigue
+  // siendo desconocida (daría un 0 falso).
+  const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
+  // Coste en revisión o valoración en suspensión: G/P N/D aunque el backend
+  // traiga coste/ganancia (average_cost presente con estado no-ok). Inicio
+  // (holdingDisplayMode) y los totales ya la excluían; la fila la pintaba
+  // en verde/rojo como verificada, cifra distinta en la misma cartera.
+  return !h.costReviewMessage && !h.valuationHold && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
 }
 
 /** Texto visible de una valoración en suspensión: motivo y fecha, nunca un 0 como cotización. */
