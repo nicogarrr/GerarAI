@@ -5,7 +5,7 @@ import type { PaperCalibration } from '@/lib/actions/paper-trading.actions';
 
 const fixture = (over: Partial<PaperCalibration> = {}): PaperCalibration => ({
     base: 'synthetic-local', calculado_en: '2026-01-01T00:00:00Z', propuestas_llm: 40,
-    cerradas_con_resultado: 20, muestra_insuficiente: false, minimo_cerradas: 30,
+    cerradas_con_resultado: 40, muestra_insuficiente: false, minimo_cerradas: 30,
     aviso: null, brier: 0.1234, brier_referencia_sin_informacion: 0.25, bins: [], ...over,
 });
 
@@ -19,7 +19,7 @@ describe('Paper calibration read-only presentation', () => {
     });
     it('shows supplied metrics and empty bins without asserting predictive accuracy', () => {
         render(<PaperCalibrationView data={fixture()} />);
-        expect(screen.getByText(/20 propuestas LLM cerradas con resultado, de 40 registradas/)).toBeVisible();
+        expect(screen.getByText(/40 propuestas LLM cerradas con resultado, de 40 registradas/)).toBeVisible();
         expect(screen.getByText('0,1234')).toBeVisible();
         expect(screen.getByText('0,25')).toBeVisible();
         expect(screen.getByText('Sin grupos de resultados para comparar.')).toBeVisible();
@@ -27,12 +27,16 @@ describe('Paper calibration read-only presentation', () => {
         expect(screen.getByText('Base: synthetic-local')).toBeVisible();
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
-    it('warns about small samples and exposes missing/nonfinite metrics honestly', () => {
-        render(<PaperCalibrationView data={fixture({ muestra_insuficiente: true, aviso: 'Datos sintéticos', brier: null, brier_referencia_sin_informacion: Infinity })} />);
-        expect(screen.getByRole('status')).toHaveTextContent('20 cerradas; mínimo 30');
-        expect(screen.getByRole('status')).toHaveTextContent('no validan la capacidad predictiva');
+    it('warns about small samples and publishes no conviction metrics as evidence', () => {
+        // Aunque un backend antiguo traiga Brier/grupos calculados con
+        // pocas cerradas (o convicción sin madurar), no se pintan.
+        render(<PaperCalibrationView data={fixture({ cerradas_con_resultado: 0, muestra_insuficiente: true, aviso: 'Datos sintéticos', brier: 0.25, bins: [{ rango: '0.5-1.0', cerradas: 0, conviction_media: 0.5, tasa_acierto: 1, hueco: 0.5, aviso: null }] })} />);
+        expect(screen.getByRole('status')).toHaveTextContent('0 cerradas maduradas; mínimo 30');
+        expect(screen.getByRole('status')).toHaveTextContent('la convicción declarada sin resultados no es evidencia');
         expect(screen.getByText('Datos sintéticos')).toBeVisible();
-        expect(screen.getAllByText('N/D')).toHaveLength(2);
+        expect(screen.queryByText('Error Brier')).not.toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+        expect(screen.queryByText(/50 %/)).not.toBeInTheDocument();
     });
     it('formats ratios as percentages and gaps as percentage points consistently in both layouts', () => {
         render(<PaperCalibrationView data={fixture({ bins: [
