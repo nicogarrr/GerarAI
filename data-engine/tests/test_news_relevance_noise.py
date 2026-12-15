@@ -455,3 +455,33 @@ def test_ruido_consumo_deporte_tiempo_y_clickbait_ronda_1215b():
     ):
         assert not is_promotional_noise(headline=headline, text=""), headline
         assert nonfinancial_noise_reason(headline=headline) is None, headline
+
+
+def test_ruido_deporte_tiempo_clickbait_que_escapaba_1215():
+    # Sin marcador ni resultado: previa/alineaciones/fichajes y tiempo de
+    # la sede pasaban como noticia de la empresa patrocinadora.
+    for headline in (
+        "Real Madrid - Barcelona: alineaciones, horario y dónde ver el partido",
+        "El fichaje estrella llega al club patrocinado por la marca",
+        "Match preview: starting lineups and how to watch the game",
+        "Alerta naranja por lluvias y viento este fin de semana, según la AEMET",
+        "Ola de calor: temperaturas de 40 grados en la capital",
+        "Heat wave warning issued for the region this weekend",
+    ):
+        assert nonfinancial_noise_reason(headline=headline) == "consumer_sports_weather_noise", headline
+        assert effective_materiality(9, headline=headline) == PROMOTIONAL_NOISE_MAX_MATERIALITY, headline
+    for headline in (
+        "Esto es lo que pasará con las acciones de la compañía",
+        "Nadie esperaba este movimiento en bolsa",
+        "Lo que nadie te cuenta sobre este valor",
+    ):
+        assert is_promotional_noise(headline=headline, text=""), headline
+        assert effective_materiality(9, headline=headline) == PROMOTIONAL_NOISE_MAX_MATERIALITY, headline
+    # Hecho operativo duro rescata: la tormenta que para la producción sí
+    # es noticia de la empresa, no parte meteorológico.
+    assert nonfinancial_noise_reason(
+        headline="Alerta roja por tormenta: producción parada en la planta",
+    ) is None
+    assert nonfinancial_noise_reason(
+        headline="Brookfield earnings beat as revenue guidance raised",
+    ) is None
