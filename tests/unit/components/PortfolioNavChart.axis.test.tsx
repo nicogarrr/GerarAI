@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // Recharts no pinta los ticks de los ejes en jsdom (los grupos salen vacios:
@@ -31,6 +31,7 @@ vi.mock('recharts', () => ({
 
 import PortfolioNavChart from '@/components/portfolio/PortfolioNavChart';
 import { navYDomain } from '@/lib/portfolio/nav-domain';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const data = [
     { date: '2026-10-01', value: 100_000 },
@@ -39,6 +40,19 @@ const data = [
 ];
 
 describe('PortfolioNavChart (ejes)', () => {
+    it.each([['es', '31 dic 2026', '2 ene 2027', 'Ver tabla'], ['en', 'Dec 31, 2026', 'Jan 2, 2027', 'Show table']] as const)(
+        'CF-11: resumen accesible y tabla dan la misma fecha localizada en %s', (locale, first, last, toggle) => {
+            render(<LocaleProvider locale={locale}><PortfolioNavChart data={[{ date: '2026-12-31', value: 100 }, { date: '2027-01-02', value: 110 }]} currency="EUR" /></LocaleProvider>);
+            const chart = screen.getByRole('img');
+            expect(chart.getAttribute('aria-label')).toContain(first);
+            expect(chart.getAttribute('aria-label')).toContain(last);
+            fireEvent.click(screen.getByRole('button', { name: toggle }));
+            expect(screen.getByRole('rowheader', { name: first })).toBeInTheDocument();
+            expect(screen.getByRole('rowheader', { name: last })).toBeInTheDocument();
+            expect(screen.getByRole('table')).not.toHaveTextContent('2026-12-31');
+        },
+    );
+
     it('con medición real evita calibrar los rótulos del eje Y en una anchura ficticia', () => {
         vi.stubGlobal('ResizeObserver', class {});
         try {

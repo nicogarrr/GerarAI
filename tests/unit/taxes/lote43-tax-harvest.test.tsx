@@ -3,6 +3,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 
 import TaxHarvestView from '@/components/taxes/TaxHarvestView';
 import type { TaxRecord } from '@/lib/actions/taxes.actions';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 afterEach(cleanup);
 
@@ -28,6 +29,13 @@ describe('TaxHarvestView (lote 43)', () => {
         expect(screen.getByText(/Próxima temporada/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Calcular bajo demanda' }));
         expect(onForce).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([['es', '31 dic 2026'], ['en', 'Dec 31, 2026']] as const)('CF-10: ventana fiscal en %s usa fechas de calendario localizadas', (locale, label) => {
+        const { rerender } = render(<LocaleProvider locale={locale}><TaxHarvestView harvest={baseHarvest({ available: false, next_season: '2026-12-31' })} year={2026} force={false} /></LocaleProvider>);
+        expect(screen.getByRole('status')).toHaveTextContent(label);
+        rerender(<LocaleProvider locale={locale}><TaxHarvestView harvest={baseHarvest({ year_end: { days_left: 2, sell_by: '2026-12-31' } })} year={2026} force={false} /></LocaleProvider>);
+        expect(screen.getByText(locale === 'es' ? /Quedan 2 días/ : /2 days left/)).toHaveTextContent(label);
     });
 
     it('fuera de temporada sin onForce: enlaza a /taxes/cosecha?force=1', () => {

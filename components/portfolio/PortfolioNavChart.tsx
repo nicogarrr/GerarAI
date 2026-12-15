@@ -76,9 +76,9 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
     const money = (value: number) => f.formatMoney(value, currency);
     const summary = real.length
         ? ti('portfolio.navChart.summaryAria', {
-            firstDate: real[0].date,
+            firstDate: f.formatMarketDate(real[0].date),
             firstValue: f.formatMoney(real[0].value, currency),
-            lastDate: real[real.length - 1].date,
+            lastDate: f.formatMarketDate(real[real.length - 1].date),
             lastValue: f.formatMoney(real[real.length - 1].value, currency),
             minValue: money(minimum),
             maxValue: money(maximum),
@@ -193,7 +193,7 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                 <tbody>
                     {real.map((point, index) => (
                         <tr key={`${point.date}-${index}`}>
-                            <th className="py-1 font-normal" scope="row">{point.date}</th>
+                            <th className="py-1 font-normal" scope="row">{f.formatMarketDate(point.date)}</th>
                             <td className="py-1 text-right">{money(point.value)}</td>
                         </tr>
                     ))}
