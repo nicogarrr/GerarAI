@@ -6,10 +6,9 @@ const ES_PROPICKS_JSON = readFileSync('lib/i18n/messages/es/propicks.json', 'utf
 
 /**
  * Estados de error coherentes (revisión visual transversal 2026-10-21):
- * - OFFLINE página completa: BackendOffline (ámbar).
- * - OFFLINE sección en cliente: SectionLoadError (mismo ámbar, en línea).
- * - PERMISSION (401/403) y NO_DATOS (vacío) son estados distintos y no
- *   usan ni el rojo destructivo ni el ámbar de fallo.
+ * - OFFLINE página completa: BackendOffline (gris neutro desde #8830).
+ * - OFFLINE sección en cliente: SectionLoadError (mismo gris, en línea).
+ * - PERMISSION (401/403) y NO_DATOS (vacío) son estados distintos del fallo.
  * El rojo queda reservado a acciones destructivas.
  */
 const section = readFileSync('components/system/SectionLoadError.tsx', 'utf8');
@@ -17,11 +16,12 @@ const alerts = readFileSync('components/alerts/AlertsManager.tsx', 'utf8');
 const propicks = (readFileSync('components/proPicks/ProPicksLoadError.tsx', 'utf8') + ES_PROPICKS_JSON);
 const backendOffline = readFileSync('components/system/BackendOffline.tsx', 'utf8');
 
-test('SectionLoadError comparte el acento ámbar de BackendOffline, no rojo', () => {
-    assert.match(section, /border-amber-900\/60/);
-    assert.match(section, /bg-amber-950\/40/);
-    assert.doesNotMatch(section, /red-900|red-950/);
-    assert.match(backendOffline, /border-amber-900\/60/);
+test('SectionLoadError comparte el acento gris de BackendOffline, no rojo', () => {
+    for (const src of [section, backendOffline]) {
+        assert.match(src, /border-gray-700\/60/);
+        assert.match(src, /bg-gray-800\/40/);
+        assert.doesNotMatch(src, /(?:red|amber)-(?:900|950)/);
+    }
     assert.match(section, /role="alert"/);
     assert.match(section, /min-h-\[44px\]/);
 });

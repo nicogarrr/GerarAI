@@ -88,8 +88,10 @@ describe('Hoy: as-of único', () => {
     assert.ok(page.includes('As-of único'), 'as-of único declarado');
     assert.equal(page.match(/markets\.hoy\.sesion/g)?.length, 1);
     assert.equal(page.match(/markets\.hoy\.actualizado/g)?.length, 1);
-    // Un solo párrafo de fecha: el bloque as-of no vuelve a partirse en dos.
-    const asOfBlock = page.slice(page.indexOf('As-of único'), page.indexOf('</section>', page.indexOf('As-of único')));
-    assert.equal(asOfBlock.match(/<p /g)?.length, 1, 'un solo <p> de as-of');
+    // Un solo párrafo para ambas fechas; la nota de fuente puede tener el suyo.
+    const paragraphs = [...page.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, text]) => text);
+    const dateParagraphs = paragraphs.filter((text) => /markets\.hoy\.(?:sesion|actualizado)/.test(text));
+    assert.equal(dateParagraphs.length, 1, 'un solo <p> de as-of');
+    assert.match(dateParagraphs[0], /markets\.hoy\.sesion[\s\S]*markets\.hoy\.actualizado/);
   });
 });
