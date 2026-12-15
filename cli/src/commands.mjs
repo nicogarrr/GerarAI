@@ -9,10 +9,10 @@ const enc = encodeURIComponent;
  *  sin ella, de las rutas de sesión de la web. */
 const hasKey = (ctx) => Boolean(ctx.config.apiKey);
 
-function needKey(ctx, comando) {
+function needKey(ctx, comando, scope = 'screener:read') {
     if (!hasKey(ctx)) {
         throw new CliError(`«gerarai ${comando}» necesita una API key.`, {
-            hint: 'Créala en Ajustes → Conexiones → API pública (scope screener:read) y guárdala con «gerarai key set <clave>».',
+            hint: `Créala en Ajustes → Conexiones → API pública (scope ${scope}) y guárdala con «gerarai key set <clave>».`,
         });
     }
 }
@@ -317,6 +317,26 @@ export const COMMANDS = {
             );
         }
         ctx.out(renderTable(rows));
+    },
+
+    async propicks(ctx, _args, flags) {
+        needKey(ctx, 'propicks', 'research:read');
+        const limit = intFlag(flags, 'limit', 20, { max: 100 });
+        const data = await ctx.client.getJson(`/api/v1/propicks?limit=${limit}`);
+        if (ctx.json) return printData(data, ctx);
+        if (!data?.run) {
+            ctx.out(data?.note ?? '(sin selección ProPicks utilizable todavía)');
+            return;
+        }
+        ctx.out(
+            `ProPicks · run #${data.run.id} · ${data.run.as_of ?? '—'} · ` +
+            `${data.total ?? data.picks?.length ?? 0} aptas de ${data.run.universe_size ?? '—'}` +
+            `${data.shared ? ' · selección compartida' : ''}`,
+        );
+        ctx.out(renderTable((data.picks ?? []).map((p) => ({
+            rank: p.rank, ticker: p.ticker, nombre: p.name,
+            sector: p.sector, score: p.score,
+        }))));
     },
 
     async news(ctx, args, flags) {
