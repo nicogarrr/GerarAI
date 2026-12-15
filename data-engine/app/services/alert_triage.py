@@ -42,9 +42,14 @@ usuario):
   familia de alerta y URL fuente, o mismo titular normalizado el mismo
   día aunque cada medio enlace su copia) se pliega
   en un representante con ``grouped_count``. El badge y la lista cuentan
-  representantes, así que ambos cuadran. En reglas de precio solo se
-  pliegan copias de la misma regla, condición exacta y observación.
-  Un titular redondeado o la URL de la ficha no identifica un cruce.
+  representantes, así que ambos cuadran. En noticias la identidad es
+  multi-clave (evento enlazado, titular-día y URL): una copia con
+  ``news_event_id`` y otra solo con el titular del mismo día son el
+  mismo hecho aunque ninguna clave coincida con la primera que se
+  eligió para la otra (duplicados ASTS en la bandeja). En reglas de
+  precio solo se pliegan copias de la misma regla, condición exacta y
+  observación. Un titular redondeado o la URL de la ficha no
+  identifica un cruce.
 """
 
 from __future__ import annotations
@@ -523,6 +528,36 @@ def dedup_key(row: TriageRow) -> tuple:
     return (company, family, "id", row.id)
 
 
+def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
+    """Claves de identidad del hecho; en noticias, todas las que consten.
+
+    Elegir una sola clave por fila (evento > titular-día > URL) dejaba
+    duplicados cuando dos copias del mismo hecho traían evidencias
+    distintas: la enlazada al evento se agrupaba por ``news_event_id``
+    y la sindicada sin enlace por titular-día, y nunca se encontraban.
+    Fuera de noticias se conserva la clave única de ``dedup_key``: un
+    titular repetido no debe plegar dos documentos distintos.
+    """
+    if _family(row.alert_type) != "news":
+        return (dedup_key(row),)
+    company = (row.ticker or "").strip().upper() or row.company_id or ""
+    keys: list[tuple] = []
+    if row.news_event_id is not None:
+        keys.append((company, "news", row.news_event_id))
+    if row.alert_type not in _DIRECTIONAL_REVIEWS:
+        headline = normalize_headline(_evidence_headline(row))
+        ticker = (row.ticker or "").strip().lower()
+        if ticker and headline.startswith(f"{ticker} "):
+            headline = headline[len(ticker) + 1:]
+        at = _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
+        if headline and len(headline.split()) >= 4 and at is not None:
+            keys.append((company, "news", "headline-day", headline, at.date().isoformat()))
+    url = _canonical_url(row.source_url)
+    if url:
+        keys.append((company, "url", "news", url))
+    return tuple(keys) or (dedup_key(row),)
+
+
 def is_open(row: TriageRow, now: datetime) -> bool:
     until = _aware(row.snoozed_until)
     return row.status == "open" or (row.status == "snoozed" and until is not None and until <= now)
@@ -545,16 +580,37 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
         at = _aware(row.triggered_at) or _aware(row.created_at)
         return (_RANK[row.effective_severity], -(at.timestamp() if at else 0), -row.id)
 
-    representatives: dict[tuple, TriageRow] = {}
-    for row in sorted(rows, key=lambda item: (not is_open(item, now), sort_key(item))):
-        key = dedup_key(row)
-        existing = representatives.get(key)
-        if existing is None:
-            representatives[key] = row
-        else:
-            existing.grouped_count += 1
+    # Union-find sobre las claves de cada fila: compartir CUALQUIER clave
+    # (evento, titular-día o URL en noticias) es compartir hecho, también
+    # transitivamente a través de una copia que trae dos evidencias.
+    parent = list(range(len(rows)))
 
-    result = sorted(representatives.values(), key=sort_key)
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    first_by_key: dict[tuple, int] = {}
+    for index, row in enumerate(rows):
+        for key in dedup_keys(row):
+            first = first_by_key.setdefault(key, index)
+            if first != index:
+                parent[find(index)] = find(first)
+
+    groups: dict[int, list[TriageRow]] = {}
+    for index, row in enumerate(rows):
+        groups.setdefault(find(index), []).append(row)
+    representatives = []
+    for group in groups.values():
+        # Dentro del duplicado manda la copia abierta, la severidad
+        # efectiva más alta y el disparo más reciente (sort_key).
+        representative = min(
+            group, key=lambda item: (not is_open(item, now), sort_key(item)))
+        representative.grouped_count = len(group) - 1
+        representatives.append(representative)
+
+    result = sorted(representatives, key=sort_key)
     # Una crítica y tres accionables por empresa: el resto baja a
     # medium (sigue visible y agrupado, pero el badge cuenta una lista
     # de trabajo por empresa, no cada regla que disparó).
