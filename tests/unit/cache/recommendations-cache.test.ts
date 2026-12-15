@@ -69,3 +69,16 @@ it.each([
     scope.write('recommendations', 'one', raw);
     expect(readCachedRecommendations(scope, 'one')).toBeNull();
 });
+
+it.each([
+    { ...entry, items: [entry.items[0], { ...entry.items[0], ticker: 'aaa' }] },
+    { ...entry, missing: ['BBB', 'bbb'] },
+    { ...entry, missing: ['AAA'] },
+    { ...entry, fetchedAt: '9999-01-01T00:00:00.000Z' },
+    { ...entry, items: [{ ...entry.items[0], fair_value: { ...entry.items[0].fair_value!, as_of: 20261214 } }] },
+    { ...entry, items: [{ ...entry.items[0], price_as_of: { date: '2026-12-14' } }] },
+    { ...entry, items: [{ ...entry.items[0], fair_value: { ...entry.items[0].fair_value!, plausible: 'yes' } }] },
+])('rejects duplicated/future/type-broken cache entry %s', (raw) => {
+    scope.write('recommendations', 'one', raw);
+    expect(readCachedRecommendations(scope, 'one')).toBeNull();
+});
