@@ -11,7 +11,7 @@ import {
     normalizeViewHref,
     removeSavedView,
     shareableViewUrl,
-    storeSavedViews,
+    updateSavedViews,
     type SavedView,
     type SavedViewScope,
 } from "@/lib/saved-views";
@@ -34,7 +34,7 @@ export default function SavedViewsBar({
 }) {
     const t = useT();
     const [views, setViews] = useState<SavedView[]>([]);
-    const [status, setStatus] = useState<"idle" | "copied" | "failed" | "saved">("idle");
+    const [status, setStatus] = useState<"idle" | "copied" | "failed" | "saved" | "saveFailed" | "deleteFailed">("idle");
     const [naming, setNaming] = useState(false);
     const [name, setName] = useState("");
     // La URL vigente solo existe en el navegador: hasta montar no se pinta
@@ -83,14 +83,17 @@ export default function SavedViewsBar({
     const saveView = () => {
         const clean = cleanSavedViewName(name);
         if (!clean) return;
-        const all = addSavedView(loadSavedViews(), {
+        const all = updateSavedViews((existing) => addSavedView(existing, {
             id: `${scope}:${href}`,
             name: clean,
             scope,
             href,
             createdAt: Date.now(),
-        });
-        storeSavedViews(all);
+        }));
+        if (!all) {
+            setStatus("saveFailed");
+            return;
+        }
         setViews(all.filter((view) => view.scope === scope));
         setName("");
         setNaming(false);
@@ -98,9 +101,13 @@ export default function SavedViewsBar({
     };
 
     const deleteView = (id: string) => {
-        const all = removeSavedView(loadSavedViews(), id);
-        storeSavedViews(all);
+        const all = updateSavedViews((existing) => removeSavedView(existing, id));
+        if (!all) {
+            setStatus("deleteFailed");
+            return;
+        }
         setViews(all.filter((view) => view.scope === scope));
+        setStatus("idle");
     };
 
     const buttonClass =
@@ -178,7 +185,11 @@ export default function SavedViewsBar({
                         ? t("ui.savedViews.saved")
                         : status === "failed"
                             ? t("ui.savedViews.copyFailed")
-                            : ""}
+                            : status === "saveFailed"
+                                ? t("ui.savedViews.saveFailed")
+                                : status === "deleteFailed"
+                                    ? t("ui.savedViews.deleteFailed")
+                                    : ""}
             </span>
         </div>
     );
