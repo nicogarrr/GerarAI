@@ -123,7 +123,7 @@
       },
       "developers": {
         "title": "API, MCP and CLI",
-        "body": "A public API at gerarai.es/api/v1, a read-only MCP server with 36 tools depending on your permissions, and a CLI for your terminal, available from the repository; it is not on npm yet.",
+        "body": "A public API at gerarai.es/api/v1, a read-only MCP server with 37 tools depending on your permissions, and a CLI for your terminal, available from the repository; it is not on npm yet.",
         "cta": "Read the developer documentation"
       },
       "demo": {
