@@ -171,10 +171,11 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
         ? detectorExpectativas({ ...props.empresa.expectativas, tasaDescuento: tasa / 100 })
         : null;
     const critica = props.empresa?.critica ? analistaCritico(props.empresa.critica, props.hoy) : null;
-    const resultadosBiblioteca = useMemo(
-        () => (consulta.trim() ? buscarEnBiblioteca(props.documentos, consulta).slice(0, 10) : []),
+    const coincidenciasBiblioteca = useMemo(
+        () => (consulta.trim() ? buscarEnBiblioteca(props.documentos, consulta) : []),
         [props.documentos, consulta],
     );
+    const resultadosBiblioteca = coincidenciasBiblioteca.slice(0, 10);
     const duplicados = useMemo(() => duplicadosBiblioteca(props.documentos), [props.documentos]);
 
     const dinero = (v: number) => formatMoney(v, props.baseCurrency);
@@ -580,9 +581,16 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                 />
                 {consulta.trim() ? (
                     resultadosBiblioteca.length > 0 ? (
-                        <ul className="mt-3 space-y-1 text-sm text-gray-300">
-                            {resultadosBiblioteca.map((r) => <li key={r.id}>{r.titulo}</li>)}
-                        </ul>
+                        <>
+                            <ul className="mt-3 space-y-1 text-sm text-gray-300">
+                                {resultadosBiblioteca.map((r) => <li key={r.id}>{r.titulo}</li>)}
+                            </ul>
+                            {coincidenciasBiblioteca.length > resultadosBiblioteca.length ? (
+                                <p className="mt-2 text-sm text-gray-400">
+                                    {t('portfolio.laboratorio.biblioMostrando', { mostrados: resultadosBiblioteca.length, total: coincidenciasBiblioteca.length })}
+                                </p>
+                            ) : null}
+                        </>
                     ) : <p className="mt-3 text-sm text-gray-400">{t('portfolio.laboratorio.biblioSinResultados')}</p>
                 ) : null}
                 <p className="mt-3 text-sm text-gray-400">
