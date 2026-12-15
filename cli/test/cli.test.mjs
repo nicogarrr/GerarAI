@@ -46,7 +46,12 @@ test('format: tabla, clave-valor y filas', () => {
 test('unwrapSection y errores HTTP con pista', () => {
     assert.deepEqual(unwrapSection({ data: [1], error: null }), [1]);
     assert.throws(() => unwrapSection({ data: null, error: 'boom' }, '/x'), CliError);
-    assert.match(httpError(401, '{"error":"No autenticado"}', '/x').hint, /gerarai login/);
+    assert.match(httpError(401, '{"error":"No autenticado"}', '/x').hint, /gerarai key show/);
+    assert.match(
+        httpError(403, '{"error":{"code":"forbidden_scope","message":"Falta el scope screener:read"}}', '/api/v1/screener/screens').message,
+        /Falta el scope screener:read/,
+    );
+    assert.deepEqual(unwrapSection({ data: { ok: 1 }, meta: { request_id: 'r1' } }), { ok: 1 });
     assert.match(httpError(429, '', '/x').message, /429/);
     assert.match(httpError(500, 'fallo', '/x').hint, /doctor/);
 });
@@ -115,4 +120,62 @@ test('run: doctor sin sesión informa y sale 0 si el servidor responde', async (
     assert.equal(code, 0);
     assert.match(lines.join('\n'), /Sin sesión/);
     process.exitCode = undefined;
+});
+
+test('run: con API key, screens/screen/valuation/whoami usan la API v1', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'gerar_live_ab12cd34.secreto' };
+    const seen = [];
+    const fetchImpl = async (url, init) => {
+        seen.push({ url, auth: init.headers.Authorization });
+        const path = new URL(url).pathname;
+        const payloads = {
+            '/api/v1/me': { data: { key: { name: 'test' }, scopes: ['screener:read'] }, meta: {} },
+            '/api/v1/screener/screens': {
+                data: { screens: [{ id: 7, name: 'Megacaps', active: true }], total: 1 },
+                meta: {},
+            },
+            '/api/v1/screener/screens/7/matches': {
+                data: {
+                    screen: { id: 7, name: 'Megacaps', last_run_at: '2026-12-15T00:00:00Z' },
+                    matches: [{ ticker: 'MSFT', name: 'Microsoft', result: { score: 9 } }],
+                    total: 1,
+                },
+                meta: {},
+            },
+            '/api/v1/companies/MSFT/valuation': {
+                data: {
+                    ticker: 'MSFT',
+                    currency: 'USD',
+                    thesis: { current_price: 500, base_value: 550, expected_value: 540 },
+                },
+                meta: {},
+            },
+        };
+        return new Response(JSON.stringify(payloads[path] ?? { data: {}, meta: {} }), {
+            status: 200,
+        });
+    };
+    const lines = [];
+    const out = (line) => lines.push(String(line));
+    assert.equal(await run(['whoami', '--json'], { env, out, fetchImpl }), 0);
+    assert.match(lines.join('\n'), /screener:read/);
+    lines.length = 0;
+    assert.equal(await run(['screens'], { env, out, fetchImpl }), 0);
+    assert.match(lines.join('\n'), /Megacaps/);
+    lines.length = 0;
+    assert.equal(await run(['screen', '7'], { env, out, fetchImpl }), 0);
+    assert.match(lines.join('\n'), /MSFT/);
+    assert.match(lines.join('\n'), /1 resultados/);
+    lines.length = 0;
+    assert.equal(await run(['valuation', 'MSFT'], { env, out, fetchImpl }), 0);
+    assert.match(lines.join('\n'), /550/);
+    assert.ok(seen.every((r) => r.auth === 'Bearer gerar_live_ab12cd34.secreto'));
+    assert.ok(seen.every((r) => r.url.includes('/api/v1/')));
+    // Sin clave, screens explica cómo crearla en vez de un 401 seco.
+    const errs = [];
+    assert.equal(
+        await run(['screens'], { env: tempEnv(), out, err: (l) => errs.push(String(l)), fetchImpl }),
+        1,
+    );
+    assert.match(errs.join('\n'), /API pública/);
 });
