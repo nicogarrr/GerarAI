@@ -148,16 +148,19 @@ export function loadSavedViews(storage: StorageLike | null = defaultStorage()): 
     }
 }
 
-export function storeSavedViews(
-    views: readonly SavedView[],
+/** Read before writing so a failed read cannot erase lists from other views. */
+export function updateSavedViews(
+    update: (views: SavedView[]) => SavedView[],
     storage: StorageLike | null = defaultStorage(),
-): SavedView[] {
+): SavedView[] | null {
+    if (!storage) return null;
     try {
-        storage?.setItem(SAVED_VIEWS_KEY, JSON.stringify(views));
+        const views = update(parseSavedViews(storage.getItem(SAVED_VIEWS_KEY)));
+        storage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views));
+        return views;
     } catch {
-        // Cuota llena o modo privado: la vista sigue en memoria esta sesión.
+        return null;
     }
-    return [...views];
 }
 
 /** Href canónica del comparador para una selección (orden = el elegido). */
