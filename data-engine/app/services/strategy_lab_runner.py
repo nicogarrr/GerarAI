@@ -204,6 +204,12 @@ def ejecutar_lote(db: Session, tenant_id: int | None, *, seed: int = 0, holdout:
     if panel["estado"] != "ok":
         return {"estado": panel["estado"], "faltan": panel["faltan"], "veredictos": [],
                 "avisos": panel["avisos"]}
+    n_sesiones = len(panel["fechas"])
+    if holdout >= n_sesiones:
+        # El panel puede contener todas las series pero no dejar ni una fecha
+        # de exploración tras reservar el holdout. No se crea ningún veredicto.
+        return {"estado": "historia_insuficiente", "n_sesiones": n_sesiones,
+                "holdout_sesiones": holdout, "veredictos": [], "avisos": panel["avisos"]}
     candidatas = [hmp04_erc_filtro12m(), hmp09_erc_filtro12m_vol10(), benchmark_spy_vol10()]
     base_key = f"{VERSION}|{panel['huella'][:24]}|seed={seed}|h={holdout}"
     # Disparo desde la pagina: si este panel exacto ya tiene veredicto de

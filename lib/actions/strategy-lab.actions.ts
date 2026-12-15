@@ -24,6 +24,7 @@ export async function getSimVsReal(demoRows: unknown[]): Promise<unknown> {
 export type StrategyAuditRunResult =
     | { estado: 'ok' | 'ya_calculado'; veredictos: number }
     | { estado: 'datos_pendientes'; faltan: string[] }
+    | { estado: 'historia_insuficiente' }
     | { estado: 'desactivada' }
     | { estado: 'error' };
 
@@ -45,6 +46,7 @@ export async function runStrategyAudit(): Promise<StrategyAuditRunResult> {
             retryOnTimeout: false,
         });
         const body = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+        if (body.estado === 'historia_insuficiente') return { estado: 'historia_insuficiente' };
         if (body.estado === 'datos_pendientes') {
             const faltan = Array.isArray(body.faltan)
                 ? body.faltan.filter((v): v is string => typeof v === 'string')
