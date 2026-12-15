@@ -132,8 +132,8 @@ describe('ajustes', () => {
   it('el menu del avatar enlaza a /settings y a la página de IA, y el enlace antiguo redirige', () => {
     // #7523: el menu del avatar se carga diferido en UserDropdownMenu.tsx.
     const dropdown = read('components/UserDropdownMenu.tsx');
-    assert.match(dropdown, /router\.push\("\/settings"\)/);
-    assert.match(dropdown, /router\.push\("\/settings\/ia"\)/);
+    assert.ok(dropdown.includes('<IntentLink href="/settings"'));
+    assert.ok(dropdown.includes('<IntentLink href="/settings/ia"'));
     assert.match(dropdown, /t\('shell.user.aiModel'\)/);
     assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/shell.json', 'utf8')).user.aiModel, 'Modelo de IA');
     assert.equal(legacyRedirect('/research/settings'), '/settings');

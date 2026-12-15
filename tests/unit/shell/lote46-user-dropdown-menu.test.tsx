@@ -36,10 +36,29 @@ describe('UserDropdownMenu (lote 46)', () => {
         ['Mi cuenta demo', '/paper-trading'],
         ['Ajustes', '/settings'],
         ['Seguridad', '/security'],
-    ])('la opcion %s navega a %s', async (label, path) => {
+    ])('%s conserva el destino nativo %s y admite abrir en otra pestaña', async (label, path) => {
         render(<UserDropdownMenu user={user} initiallyOpen />);
-        fireEvent.click(await screen.findByRole('menuitem', { name: label }));
-        expect(m.push).toHaveBeenCalledWith(path);
+        const item = await screen.findByRole('menuitem', { name: label });
+        expect(item.tagName).toBe('A');
+        expect(item).toHaveAttribute('href', path);
+        expect(item.querySelector('a,button')).toBeNull();
+        expect(m.push).not.toHaveBeenCalled();
+    });
+
+    it('privacidad es una opción marcable, no un enlace, y no cierra el menú', () => {
+        render(<UserDropdownMenu user={user} initiallyOpen />);
+        const toggle = screen.getByRole('menuitemcheckbox', { name: /modo privacidad/i });
+        expect(toggle).not.toHaveAttribute('href');
+        expect(toggle).toHaveAttribute('aria-checked', 'false');
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-checked', 'true');
+        expect(document.documentElement.dataset.privacyMode).toBe('on');
+        fireEvent.keyDown(toggle, { key: 'Enter' });
+        expect(toggle).toHaveAttribute('aria-checked', 'false');
+        expect(document.documentElement.dataset.privacyMode).toBe('off');
+        expect(screen.getByRole('menu')).toBeVisible();
+        expect(m.push).not.toHaveBeenCalled();
+        expect(m.signOut).not.toHaveBeenCalled();
     });
 
     it('cierre de sesion con exito: navega a /sign-in y refresca', async () => {

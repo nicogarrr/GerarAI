@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuCheckboxItem,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useRouter } from "next/navigation";
+import IntentLink from "@/components/layout/IntentLink";
 import { Button } from "@/components/ui/button";
 import { BrainCircuit, ChevronDown, CircleHelp, Download, Eye, EyeOff, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { signOut } from "@/lib/actions/auth.actions";
@@ -89,65 +91,76 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
-                    onClick={() => router.push("/help")}
+                    asChild
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
                 >
-                    <CircleHelp aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('nav.items.ayuda')}
+                    <IntentLink href="/help">
+                        <CircleHelp aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                        {t('nav.items.ayuda')}
+                    </IntentLink>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
-                    onClick={() => router.push("/settings/ia")}
+                    asChild
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
                 >
-                    <BrainCircuit aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('shell.user.aiModel')}
+                    <IntentLink href="/settings/ia">
+                        <BrainCircuit aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                        {t('shell.user.aiModel')}
+                    </IntentLink>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onClick={() => router.push("/export")}
+                    asChild
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
                 >
-                    <Download aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('nav.items.export')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
-                <DropdownMenuItem
-                    onClick={() => router.push("/paper-trading")}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <FlaskConical aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('nav.items.cuentaDemo')}
+                    <IntentLink href="/export">
+                        <Download aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                        {t('nav.items.export')}
+                    </IntentLink>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
-                    onClick={() => router.push("/settings")}
+                    asChild
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
                 >
-                    <Settings aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('shell.user.settings')}
+                    <IntentLink href="/paper-trading">
+                        <FlaskConical aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                        {t('nav.items.cuentaDemo')}
+                    </IntentLink>
                 </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
-                    onClick={() => router.push("/security")}
+                    asChild
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
                 >
-                    <ShieldCheck aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('shell.user.security')}
+                    <IntentLink href="/settings">
+                        <Settings aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                        {t('shell.user.settings')}
+                    </IntentLink>
                 </DropdownMenuItem>
                 <DropdownMenuItem
+                    asChild
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                >
+                    <IntentLink href="/security">
+                        <ShieldCheck aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
+                        {t('shell.user.security')}
+                    </IntentLink>
+                </DropdownMenuItem>
+                <DropdownMenuCheckboxItem
+                    checked={privacyMode}
                     onSelect={(event) => event.preventDefault()}
-                    onClick={() => {
-                        const next = !privacyMode;
+                    onCheckedChange={(next) => {
                         setPrivacyMode(next);
                         applyPrivacyMode(next);
                     }}
-                    aria-pressed={privacyMode}
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
                 >
                     {privacyMode
                         ? <EyeOff aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                         : <Eye aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />}
                     {t('shell.user.privacyMode')}
-                </DropdownMenuItem>
+                </DropdownMenuCheckboxItem>
                 <DropdownMenuItem
                     onClick={handleSignOut}
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
