@@ -322,5 +322,9 @@
     "explore": "Explore",
     "saved": "My filters",
     "moat": "Moat ranking"
-  }
+  },
+  "plainSummary": "In plain terms: large companies in the chosen sector, with their price, how much they moved today and what the whole company is worth (market cap). Next step: tap a company for its analysis; “Follow” adds it to your watchlist.",
+  "expertDetail": "Detail for experienced readers",
+  "expertText": "Price and change come from the session declared above the table; rows from another session carry their date. Market cap declares source and date when known. If a cold read times out, the last good copy is served with its date, never an empty list as if there were no companies.",
+  "staleDated": "Showing the last good read from {datetime}: the refresh timed out or failed."
 }

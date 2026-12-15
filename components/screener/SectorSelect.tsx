@@ -47,7 +47,7 @@ export default function SectorSelect({ options, value, extraQuery }: { options: 
                         router.push(`/screener?sector=${encodeURIComponent(next)}${extraQuery ? `&${extraQuery}` : ''}`, { scroll: false });
                     });
                 }}
-                className="h-11 w-full min-w-0 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:h-9 sm:w-auto sm:min-w-[260px] sm:text-sm"
+                className="h-11 w-full min-w-0 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:w-auto sm:min-w-[260px]"
             >
                 {options.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>

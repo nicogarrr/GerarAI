@@ -318,6 +318,13 @@ export function formatPrice(
   const parsed = toFinite(value);
   if (parsed === null) return fallback ?? naFor(locale);
   const abs = Math.abs(parsed);
+  // Cordura de tick: por debajo de media diezmilésima no hay precio
+  // negociable; es ruido de resta (ASTS premercado: -0,0000003052 US$ junto
+  // a 0,00 %). Se pinta cero sin signo, nunca la resta cruda. Las microcaps
+  // reales (0,0011 US$) quedan por encima y conservan sus decimales.
+  if (parsed !== 0 && abs < 0.00005) {
+    return formatCurrencyParts(0, currency, { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2, ...options }, locale);
+  }
   const small = parsed !== 0 && abs < 0.01;
   const penny = !small && abs < 1;
   return formatCurrencyParts(parsed, currency, {
@@ -329,6 +336,31 @@ export function formatPrice(
         : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     ...options,
   }, locale);
+}
+
+/**
+ * Variación absoluta de precio con signo y cordura de decimales: máximo 4
+ * decimales (penny stocks) y cero sin signo bajo medio céntimo. Antes la
+ * fila reusaba formatPrice y una resta de premercado salía
+ * «-0,0000003052 US$» junto a «0,00 %»: ilegible y contradictorio.
+ * Sin divisa verificada, número pelado con signo (nunca US$ asumido).
+ */
+export function formatPriceChange(
+  value: NumericInput,
+  currency: string | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
+  const parsed = toFinite(value);
+  if (parsed === null) return null;
+  const shown = Math.abs(parsed) < 0.005 ? 0 : parsed;
+  const sign = shown > 0 ? '+' : shown < 0 ? '−' : '';
+  const abs = Math.abs(shown);
+  const digits = abs !== 0 && abs < 1
+    ? { minimumFractionDigits: 2, maximumFractionDigits: 4 }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return currency
+    ? `${sign}${formatCurrencyParts(abs, currency, { useGrouping: 'always', ...digits }, locale)}`
+    : `${sign}${formatNumber(abs, digits, undefined, locale)}`;
 }
 
 /**

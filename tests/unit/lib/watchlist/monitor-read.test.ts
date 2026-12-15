@@ -19,6 +19,13 @@ describe('LastGoodStore (refresco que no borra la lista)', () => {
         expect(store.get('otro', 1_000)).toBeNull();
     });
 
+    it('getEntry devuelve la fecha de la copia para servirla fechada', () => {
+        const store = new LastGoodStore<string>(50, 600_000);
+        store.set('ASTS', 'valor', 123_000);
+        expect(store.getEntry('ASTS', 124_000)).toEqual({ value: 'valor', at: 123_000 });
+        expect(store.getEntry('ASTS', 723_001)).toBeNull();
+    });
+
     it('delete tras mutación y tope de entradas', () => {
         const store = new LastGoodStore<number>(2, 600_000);
         store.set('a', 1, 0);

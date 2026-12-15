@@ -8,11 +8,16 @@ import type {
   RecommendationsBatchResponse,
 } from '@/lib/research/recommendations';
 
+/** Tope sin reintento: sin él cada lectura pagaba el presupuesto global
+ * (15 s + reintento) y la pantalla se quedaba ~15 s en esqueleto aunque
+ * hubiera copia guardada fechada esperando. */
+const RECOMMENDATIONS_READ_TIMEOUT_MS = 8_000;
+
 /** Recomendación explicada de un ticker (GET, solo lectura, sin órdenes). */
 export async function getRecommendation(ticker: string): Promise<Recommendation> {
   const clean = ticker.trim().toUpperCase();
   return researchRequest<Recommendation>(`/api/recommendations/${encodeURIComponent(clean)}`, {
-    cache: 'no-store',
+    cache: 'no-store', timeoutMs: RECOMMENDATIONS_READ_TIMEOUT_MS, retryOnTimeout: false,
   });
 }
 
@@ -37,7 +42,7 @@ export async function getRecommendations(tickers: string[]): Promise<Recommendat
     await requireAuthenticatedUser();
     const data = await researchRequest<RecommendationsBatchResponse>(
       `/api/recommendations?tickers=${encodeURIComponent(wanted.join(','))}`,
-      { cache: 'no-store' },
+      { cache: 'no-store', timeoutMs: RECOMMENDATIONS_READ_TIMEOUT_MS, retryOnTimeout: false },
     );
     const rawItems = data?.items && typeof data.items === 'object' ? data.items : {};
     // Solo lo pedido, una vez por empresa: claves en otra capitalización
@@ -73,7 +78,7 @@ export async function getRecommendationsHistory(): Promise<RecommendationsHistor
     await requireAuthenticatedUser();
     const history = await researchRequest<RecommendationHistory>(
       '/api/recommendations/history',
-      { cache: 'no-store' },
+      { cache: 'no-store', timeoutMs: RECOMMENDATIONS_READ_TIMEOUT_MS, retryOnTimeout: false },
     );
     return { history: history ?? null, unavailable: !history };
   } catch (error) {

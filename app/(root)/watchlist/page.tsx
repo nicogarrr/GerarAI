@@ -6,7 +6,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import type { TrackedAnalysisStatus as AnalysisStatus } from '@/lib/tracked-analysis-status';
-import { changeDirection, changeToneClass } from '@/lib/format';
+import { changeDirection, changeToneClass, formatPriceChange } from '@/lib/format';
 import type { Metadata } from 'next';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -221,7 +221,7 @@ export default async function WatchlistPage({
     const new13fPromise = getWatchlistNew13f();
     // Idioma elegido en Ajustes: textos y formatos (fechas, números) por locale.
     const [t, locale] = await ssr.measure('i18n', () => Promise.all([getT(), getLocale()]));
-    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, na: spokenNA } = await ssr.measure('format', () => getFormat());
+    const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, formatUserDateTime, na: spokenNA } = await ssr.measure('format', () => getFormat());
     const NA = ABSENCE_TOKEN;
     // La lista y la URL bastan para pedir el master, las cotizaciones y el
     // monitor. No encadenarlos a las dos lecturas auxiliares de la página.
@@ -256,7 +256,7 @@ export default async function WatchlistPage({
     // lectura sigue en vuelo para el resumen; nunca se reordena tras pintar.
     const wholeListMonitorPromise = getWatchlistMonitor(watchlistItems.map((item) => item.symbol));
     const earlyMonitor = sort === 'added' && watchlistItems.length > 1
-        ? await withinBudget(wholeListMonitorPromise.catch((): MonitorData => ({ items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, missing: [] })), 800).then((r) => r.value)
+        ? await withinBudget(wholeListMonitorPromise.catch((): MonitorData => ({ items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] })), 800).then((r) => r.value)
         : null;
     const itemHasValuation = (item: (typeof watchlistItems)[number]): boolean => {
         const monitor = earlyMonitor?.items[item.symbol.trim().toUpperCase()];
@@ -371,7 +371,7 @@ export default async function WatchlistPage({
     const allBasics = Promise.all(basicsPromises);
     const [datedChanges, monitorData, initialBasics] = await ssr.measure('dated-monitor-basics', () => Promise.all([
         metricSort ? datedChangesPromise : Promise.resolve({} as DatedMap),
-        metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, missing: [] } as MonitorData),
+        metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, staleAsOf: null, missing: [] } as MonitorData),
         metricSort ? allBasics : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
     ]));
     const basicsList = initialBasics ?? [];
@@ -557,6 +557,16 @@ export default async function WatchlistPage({
                     {t('watchlist.page.overview.coverage', { covered: breakdown.covered, total: breakdown.total, pct: formatPercent(breakdown.total > 0 ? breakdown.covered / breakdown.total : 0, { digits: 0 }) })}
                     {sort === 'added' && breakdown.unrated > 0 ? <span className="font-normal text-gray-400"> · {t('watchlist.page.overview.unratedLast')}</span> : null}
                 </p>
+                {/* Principiante primero, sin jerga: qué significa el valor
+                    justo y qué hacer con él. El detalle experto (banda,
+                    procedencia, motivos) va tras el desplegable/(i), misma
+                    pantalla y sin scroll horizontal. */}
+                <p className="mt-2 max-w-prose text-base leading-6 text-gray-300">{t('watchlist.page.overview.plainSummary')}</p>
+                <p className="mt-1 max-w-prose text-base leading-6 text-gray-300">{t('watchlist.page.overview.plainNextStep')}</p>
+                <details className="mt-1 max-w-prose">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{t('watchlist.page.overview.expertDetail')}</summary>
+                    <p className="pb-1 text-sm leading-6 text-gray-400">{t('watchlist.page.overview.expertText')}</p>
+                </details>
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-base">
                     <span className="font-semibold text-red-300">{t('watchlist.page.overview.overvalued', { count: breakdown.overvalued })}</span>
                     <span className="font-semibold text-emerald-300">{t('watchlist.page.overview.undervalued', { count: breakdown.undervalued })}</span>
@@ -580,7 +590,7 @@ export default async function WatchlistPage({
                     un conteo. Sin motivo del servidor se dice así. */}
                 {data.stale || data.unavailable || (data.missing?.length ?? 0) > 0 ? (
                     <p className="mt-2 text-sm text-amber-300" role="status">
-                        {data.stale ? t('watchlist.page.overview.stale') : t('watchlist.page.overview.partial', { count: data.missing?.length ?? 0 })}
+                        {data.stale ? (data.staleAsOf ? t('watchlist.page.overview.staleDated', { datetime: formatUserDateTime(data.staleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('watchlist.page.overview.stale')) : t('watchlist.page.overview.partial', { count: data.missing?.length ?? 0 })}
                     </p>
                 ) : null}
                 {breakdown.unrated > 0 ? (
@@ -662,12 +672,10 @@ export default async function WatchlistPage({
     // Variación absoluta con signo (patrón Investing: precio, variación
     // absoluta y %, cierre anterior). Sin divisa verificada, número pelado
     // con signo: nunca un «US$» asumido (F253).
-    const formatChangeCell = (change: number | null, currency: string | null) => {
-        if (change === null || !Number.isFinite(change)) return null;
-        const sign = change > 0 ? '+' : change < 0 ? '−' : '';
-        const abs = Math.abs(change);
-        return `${sign}${currency ? formatPrice(abs, currency) : formatNumber(abs, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    };
+    // Cordura compartida (formatPriceChange): bajo medio céntimo es 0,00 sin
+    // signo; nunca la resta cruda de premercado con 10 decimales.
+    const formatChangeCell = (change: number | null, currency: string | null) =>
+        formatPriceChange(change, currency, locale);
 
     // Cifras del backtest: del artefacto medido que manda el backend, nunca fijas en el texto.
     const listJoin = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' });
@@ -1074,7 +1082,7 @@ export default async function WatchlistPage({
                                                     stale ? t('watchlist.page.sessionAge', { days: sessionAgeDays ?? 0 }) : null,
                                                     provenance,
                                                 ].filter(Boolean);
-                                                return parts.length ? <div className={`font-sans text-sm font-normal whitespace-nowrap ${stale ? 'text-amber-300' : 'text-gray-400'}`} title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
+                                                return parts.length ? <div className={`font-sans text-sm font-normal break-words ${stale ? 'text-amber-300' : 'text-gray-400'}`} title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
                                             })()}
                                             <ExtendedHoursLine symbol={stock.symbol} currency={stock.currency} />
                                         </TableCell>

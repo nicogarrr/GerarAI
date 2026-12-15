@@ -79,7 +79,7 @@ describe('getScreenerStocksRealWithStatus', () => {
             AAPL: { price: 151.2, currency: 'USD', change: 1.2, changePercent: 0.8, previousClose: 150, date: '2026-10-27' },
         });
         const result = await getScreenerStocksRealWithStatus({ marketCapMoreThan: 1e9, sector: 'Technology' });
-        expect(researchRequest).toHaveBeenCalledWith('/api/screeners/real?marketCapMoreThan=1000000000&sector=Technology&limit=25', { cache: 'no-store' });
+        expect(researchRequest).toHaveBeenCalledWith('/api/screeners/real?marketCapMoreThan=1000000000&sector=Technology&limit=25', { cache: 'no-store', timeoutMs: 8_000, retryOnTimeout: false });
         expect(result.rows[0]).toMatchObject({ price: 151.2, currency: 'USD', changePercent: 0.8, priceDate: '2026-10-27' });
         expect(result.refreshing).toBe(false);
         expect(result.unavailable).toBe(false);
@@ -127,7 +127,7 @@ describe('getScreenerStocksRealWithStatus', () => {
         researchRequest.mockResolvedValue({ screener: [], unavailable: true });
         fetchDatedChanges.mockResolvedValue({});
         const result = await getScreenerStocksRealWithStatus();
-        expect(result).toEqual({ rows: [], refreshing: false, unavailable: true, universeSize: null });
+        expect(result).toEqual({ rows: [], refreshing: false, unavailable: true, universeSize: null, staleAsOf: null });
     });
 
     it('vacío con refresh en vuelo -> refreshing, no unavailable', async () => {
@@ -215,6 +215,6 @@ describe('motor de screener', () => {
     it('lista de filtros guardados sin caché', async () => {
         researchRequest.mockResolvedValue([{ id: 1, name: 'Marco Nico' }]);
         expect(await getSavedScreenerEngines()).toEqual([{ id: 1, name: 'Marco Nico' }]);
-        expect(researchRequest).toHaveBeenCalledWith('/api/screeners/screens', { cache: 'no-store' });
+        expect(researchRequest).toHaveBeenCalledWith('/api/screeners/screens', { cache: 'no-store', timeoutMs: 8_000, retryOnTimeout: false });
     });
 });

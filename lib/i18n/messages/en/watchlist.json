@@ -138,7 +138,12 @@
       "unratedMore": "{count} with other reasons",
       "unavailable": "Valuation unavailable right now: the monitor couldn't be read. Your list is still there; try again in a moment.",
       "stale": "Showing the last valuation read: the refresh failed and these figures may be out of date.",
-      "partial": "Partial read: {count} companies with no monitor response don't count as unvalued."
+      "partial": "Partial read: {count} companies with no monitor response don't count as unvalued.",
+      "staleDated": "Showing the last valuation read on {datetime}: the refresh failed and these figures may be out of date.",
+      "plainSummary": "In plain terms: fair value is what we estimate each company is worth. If the price is below it, it may be cheap; above it, expensive. It is a dated estimate, not a promise. “Premarket” is the price before the US market opens, with few trades: it can move a lot at the open.",
+      "plainNextStep": "Next step: tap a company to see why it is valued that way before deciding anything. “Outside the band” means the estimate is too far from the price to judge with: review it calmly.",
+      "expertDetail": "Detail for experienced readers",
+      "expertText": "Over/undervalued only with a publishable, current fair value inside the 0.2x–5x sanity band versus the comparable price (same currency and unit). Outside the band or stale it shows as guidance with no margin; inferred guidance has its own segment and unvalued is never redistributed. Header, rows and cards read the same monitor reading; if the refresh fails, the last copy is served with its date."
     },
     "optionsOf": "Options for {symbol}",
     "options": "Options",

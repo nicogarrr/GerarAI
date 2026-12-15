@@ -37,7 +37,7 @@ export function Explained({
                 <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-500" />
             </button>
             {open ? (
-                <span id={panelId} className="block max-w-prose pb-1 text-xs leading-5 text-gray-500">
+                <span id={panelId} className="block max-w-prose pb-1 text-sm leading-6 text-gray-400">
                     {explanation}
                 </span>
             ) : null}

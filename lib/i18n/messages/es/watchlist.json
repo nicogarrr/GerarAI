@@ -138,7 +138,12 @@
       "unratedMore": "{count} con otros motivos",
       "unavailable": "Valoración no disponible ahora mismo: no se pudo leer el monitor. Tu lista sigue ahí; inténtalo de nuevo en un momento.",
       "stale": "Mostrando la última valoración leída: la actualización falló y estas cifras pueden estar desfasadas.",
-      "partial": "Lectura parcial: {count} valores sin respuesta del monitor no cuentan como sin valoración."
+      "partial": "Lectura parcial: {count} valores sin respuesta del monitor no cuentan como sin valoración.",
+      "staleDated": "Mostrando la última valoración leída el {datetime}: la actualización falló y estas cifras pueden estar desfasadas.",
+      "plainSummary": "En llano: el valor justo es lo que estimamos que vale cada empresa. Si el precio está por debajo, puede estar barata; si está por encima, cara. No es una promesa: es una estimación con fecha. «Premercado» es el precio antes de que abra la bolsa de EE. UU., con pocas operaciones: puede cambiar mucho al abrir.",
+      "plainNextStep": "Siguiente paso: toca una empresa para ver por qué vale eso antes de decidir nada. Si pone «fuera de banda», la estimación se aleja demasiado del precio y no la usamos para juzgar: revísala con calma.",
+      "expertDetail": "Detalle para quien ya conoce el tema",
+      "expertText": "Sobre/infravalorado solo con valor justo publicable, vigente y dentro de la banda de cordura 0,2x–5x frente al precio comparable (misma divisa y unidad). Fuera de banda o caducado se muestra como orientación sin margen; el orientativo inferido va en segmento propio y el sin valoración no se reparte. Cabecera, filas y tarjetas leen la misma lectura del monitor; si la actualización falla se sirve la última copia con su fecha."
     },
     "optionsOf": "Opciones de {symbol}",
     "options": "Opciones",
