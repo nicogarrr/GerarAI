@@ -18,8 +18,11 @@ import {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatYear,
   normalizeVisibleFormat,
 } from '../lib/format.ts';
+// @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
+import { dedupeEightKEntries, dedupeMacroEvents } from '../lib/calendar/macro-events-dedupe.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -65,6 +68,51 @@ describe('formato es-ES canónico', () => {
     // Ambiguo (podría ser dd/mm): no se toca.
     assert.equal(normalizeVisibleFormat('05/12/2026'), '05/12/2026');
     assert.equal(normalizeVisibleFormat('44.85GBP', 'en'), '44.85GBP');
+  });
+
+  it('meses en inglés, importes en-US y años sin agrupar', () => {
+    assert.equal(normalizeVisibleFormat('December 15, 2026'), '15 dic 2026');
+    assert.equal(normalizeVisibleFormat('15 December 2026'), '15 dic 2026');
+    assert.equal(normalizeVisibleFormat('December 2026'), 'diciembre de 2026');
+    assert.equal(normalizeVisibleFormat('44.85 GBP'), '44,85 GBP');
+    assert.equal(normalizeVisibleFormat('$1,234.56'), '1.234,56 US$');
+    assert.equal(normalizeVisibleFormat('1,234.56 USD'), '1.234,56 USD');
+    assert.equal(normalizeVisibleFormat('sube 15.0%'), 'sube 15,0 %');
+    assert.equal(normalizeVisibleFormat('15 dic 2.026'), '15 dic 2026');
+    // Ambiguo: miles es-ES suelto y versiones no se reinterpretan.
+    assert.equal(normalizeVisibleFormat('1.234 acciones'), '1.234 acciones');
+    assert.equal(formatYear(2026), '2026');
+    assert.equal(formatYear('2026'), '2026');
+    assert.equal(formatYear(null), 'N/D');
+  });
+
+  it('instante ISO con zona en hora de Madrid, nunca UTC crudo', () => {
+    assert.equal(normalizeVisibleFormat('2026-12-15T13:30:00Z'), '15 dic 2026, 14:30');
+  });
+});
+
+describe('duplicados macro y 8-K', () => {
+  it('la misma publicación por dos fuentes se pinta una vez, con hora', () => {
+    const base = { kind: 'bls', date: '2026-12-16', time_et: null, title: 'IPC de EE. UU. (inflación)', detail: null, source_url: 'https://a' };
+    const events = dedupeMacroEvents([
+      base,
+      { ...base, kind: 'fed', time_et: '8:30', title: 'ipc de ee uu inflacion', detail: 'Dato mensual' },
+      // Mismo título a otra hora: es otro evento, no un duplicado.
+      { ...base, time_et: '14:00' },
+    ]);
+    assert.equal(events.length, 2);
+    assert.equal(events[0].time_et, '8:30');
+    assert.equal(events[0].detail, 'Dato mensual');
+  });
+
+  it('el mismo 8-K servido dos veces se pinta una vez', () => {
+    const entry = { document_id: 1, ticker: 'MSFT', filed_at: '2026-12-15', source_url: 'https://sec/1', items: [{ code: '2.02' }] };
+    const entries = dedupeEightKEntries([
+      entry,
+      { ...entry, document_id: 2 },
+      { ...entry, document_id: 3, source_url: 'https://sec/2' },
+    ]);
+    assert.deepEqual(entries.map((e) => e.document_id), [1, 3]);
   });
 });
 
