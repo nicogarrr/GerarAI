@@ -110,9 +110,20 @@ _GENERIC_NEWS = re.compile(
     r"gains?|drops?|dropped|climbs?|sinks?|sube|baja|cae|cierra|abre)\b"
     r"|\b(?:parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|celebrity|"
     r"famos[oa]s?|wedding|boda|divorce|divorcio|gift guide|gu[ií]a de regalos|"
-    r"career (?:advice|coach|tips)|work-life balance|salary negotiation)\b"
+    r"career (?:advice|coach|tips|expert|change|pivot)|indispensable at work|"
+    r"work-life balance|salary negotiation|red carpet|alfombra roja|dating|"
+    r"relationship advice)\b"
     r"|\b(?:review|rese[ñn]a|gameplay)\b[^.]{0,80}\b(?:game|videojuego|"
-    r"videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler)\b",
+    r"videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler|movie|"
+    r"pel[ií]cula|restaurant|restaurante)\b"
+    # Suceso/tragedia sin hecho material: nunca crítica/alta aunque cite
+    # a la empresa y traiga URL (faltaba: solo lifestyle/genérica).
+    r"|\b(?:dies|died|killed|dead|death|shooting|shot|murder\w*|crash\w*|"
+    r"accident|fire|flood|earthquake|hurricane|tragedy|victims?|injured|"
+    r"stabbing|robbery|kidnapping|overdose|suicide|drowning|"
+    r"muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|"
+    r"incendio|inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|"
+    r"heridos?|atraco|secuestro|sobredosis|suicidio|ahogamiento)\b",
     re.IGNORECASE,
 )
 _MATERIAL_EVENT = re.compile(
@@ -132,7 +143,18 @@ def _generic_news(row: TriageRow) -> bool:
     if _family(row.alert_type) != "news" and "news" not in (row.alert_type or "").lower():
         return False
     text = _evidence_headline(row)
-    return bool(text and _GENERIC_NEWS.search(text) and not _MATERIAL_EVENT.search(text))
+    if not text or not _GENERIC_NEWS.search(text):
+        return False
+    if _MATERIAL_EVENT.search(text):
+        return False
+    # La muerte/dimisión de un directivo sí es hecho material.
+    if re.search(
+        r"\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|"
+        r"director general|fundador|presidente|consejero delegado)\b",
+        text, re.IGNORECASE,
+    ) and re.search(r"\b(?:dies|died|death|muere|fallece)\b", text, re.IGNORECASE):
+        return False
+    return True
 
 
 @dataclass
@@ -260,10 +282,27 @@ def _implausible(row: TriageRow) -> bool:
     return not low * (1 - 1e-9) <= ratio <= high * (1 + 1e-9)
 
 
+def _article_url(value: str | None) -> bool:
+    """URL verificable DEL HECHO: artículo/documento, no la portada del
+    medio ni un host local. «https://reuters.com/» no verifica ningún
+    titular concreto y no puede sostener una crítica."""
+    url = _safe_url(value)
+    if not url:
+        return False
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host in ("localhost", "127.0.0.1", "0.0.0.0", "::1") or host.endswith(".local"):
+        return False
+    return bool(parsed.path.strip("/") or parsed.query)
+
+
 def _evidence(row: TriageRow) -> tuple[bool, bool]:
     """(fuente verificable, alguna fuente declarada)."""
-    if _safe_url(row.source_url):
+    if _article_url(row.source_url):
         return True, True
+    if _safe_url(row.source_url):
+        # Enlace declarado pero no verificable del hecho (portada/local).
+        return False, True
     if row.observation_source and (row.observation_date or row.triggered_at):
         return True, True
     if row.source_name and str(row.source_name).strip():
