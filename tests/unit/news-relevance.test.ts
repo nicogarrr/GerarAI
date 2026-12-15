@@ -76,3 +76,38 @@ describe('lifestyle con una señal fuerte de mercado', () => {
         expect(isFinanciallyRelevant({ related: ' ' })).toBe(false);
     });
 });
+
+describe('ruido asociado a empresa en cartera (auditoría 4f486e06)', () => {
+    it('career/lifestyle no entra por related', () => {
+        expect(isFinanciallyRelevant({
+            headline: 'Career expert shares tips for graduates', related: 'MSFT',
+        })).toBe(false);
+        expect(isFinanciallyRelevant({
+            headline: "Don't make yourself indispensable at work, says expert",
+            summary: 'Career advice from a CEO', related: 'AAPL',
+        })).toBe(false);
+    });
+
+    it('el boilerplate genérico del resumen no rescata reseña ni suceso', () => {
+        expect(isFinanciallyRelevant({
+            headline: 'Microsoft Xbox game review: a stunning adventure',
+            summary: 'Microsoft shares rose this quarter, analysts said.',
+            related: 'MSFT',
+        })).toBe(false);
+        expect(isFinanciallyRelevant({
+            headline: 'Man killed in crash near Apple store',
+            summary: 'Apple stock was little changed in the market.',
+            related: 'AAPL',
+        })).toBe(false);
+    });
+
+    it('hecho material específico sí entra', () => {
+        expect(isFinanciallyRelevant({
+            headline: 'Fire at TSMC plant', summary: 'Production halted.',
+            related: 'TSM',
+        })).toBe(true);
+        expect(isFinanciallyRelevant({
+            headline: 'Microsoft CEO dies at 70', related: 'MSFT',
+        })).toBe(true);
+    });
+});
