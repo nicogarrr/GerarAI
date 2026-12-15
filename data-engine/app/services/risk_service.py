@@ -16,7 +16,7 @@ from app.valuation.currency import normalize_currency
 CENT = Decimal("0.01")
 
 
-def _round_cents(value: float) -> Decimal:
+def _round_cents(value: float | Decimal) -> Decimal:
     """Redondeo a céntimos, mitad hacia fuera de cero: la misma regla que
     Intl.NumberFormat (halfExpand) usa al pintar el importe en la UI."""
     return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
@@ -183,6 +183,7 @@ class RiskService:
                 {"currency": base_currency, "balance": cash_assets_base},
                 {"currency": base_currency, "balance": -margin_debt_base, "net_of": cash_native},
             ],
+            publish_amount=_round_cents,
         )
         # A11 (vivo 11-dic, descuadre de 0,01 €): el neto, el bruto, la caja y
         # la deuda se publicaban sin redondear y cada cifra se pintaba a 2
@@ -190,8 +191,8 @@ class RiskService:
         # el neto mostrado (9.281,46 + 200,85 − 3.870,81 = 5.611,50 frente a
         # un neto de 5.611,49). Cada componente se redondea a céntimos y el
         # neto se calcula a partir de los componentes redondeados: una sola
-        # aritmética en toda la pantalla. Los pesos se calcularon dentro de
-        # calculate_portfolio_risk con precisión completa y no cambian.
+        # aritmética en toda la pantalla. El motor usa estos mismos importes
+        # para calcular ratios sobre neto y escenarios, no el neto sin redondear.
         equity_cents = _round_cents(result["equity_value"])
         cash_assets_cents = _round_cents(cash_assets_base)
         margin_debt_cents = _round_cents(margin_debt_base)

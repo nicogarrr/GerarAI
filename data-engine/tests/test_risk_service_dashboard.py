@@ -213,6 +213,16 @@ def test_summary_totals_close_to_the_cent_they_display(db):
         - D(str(result["margin_debt_base"]))
     )
 
+    assert result["debt_pct_net"] == pytest.approx(0.01 / 99.99)
+    assert result["margin"]["debt"] == pytest.approx(0.01)
+    assert result["gross_exposure_pct_net"] == pytest.approx(100 / 99.99)
+    shock = result["scenarios"][0]
+    assert shock["delta_value"] == pytest.approx(-20)
+    assert shock["net_after"] == pytest.approx(79.99)
+    assert shock["net_change_pct"] == pytest.approx(-20 / 99.99)
+    assert shock["debt_pct_net_after"] == pytest.approx(0.01 / 79.99)
+    assert result["wipeout_shock_pct"] == pytest.approx(-99.99 / 100)
+
 
 def test_breakdown_components_rounded_like_total(db):
     # A21 (Inicio = Cartera): el update final pisaba cash_assets_base y
@@ -248,3 +258,40 @@ def test_zero_native_value_is_real_not_resurrected_and_lowercase_base_counts(db)
     assert result["missing_fx"] == []
     assert result["equity_value"] == pytest.approx(0.0)
     assert result["total_value"] == pytest.approx(500.0)
+
+
+@pytest.mark.parametrize(
+    "equity,cash,debt,expected_total,expected_after,expected_delta",
+    [("0.101", "0.20", "0.30", 0.0, -0.02, -0.02),
+     ("0.05", "0.07", "0.11", 0.01, 0.0, -0.01),
+     ("0.04", "0.08", "0.11", 0.01, 0.0, -0.01)],
+)
+def test_no_risk_ratio_on_published_zero_net(
+    db, equity, cash, debt, expected_total, expected_after, expected_delta,
+):
+    company = _company(db, "EXACT")
+    day = date(2026, 9, 20)
+    db.add(Position(company_id=company.id, quantity=Decimal("1"),
+                    market_value_base=Decimal(equity), currency="EUR", as_of=day))
+    db.add(CashBalance(currency="EUR", balance=Decimal(cash), as_of=day))
+    db.add(CashBalance(currency="EUR", balance=-Decimal(debt), as_of=day))
+    db.commit()
+
+    result = RiskService().dashboard(db)
+    assert result["total_value"] == expected_total
+    if expected_total == 0:
+        assert result["debt_pct_net"] is None
+        assert result["margin"]["debt_pct_net"] is None
+        assert result["gross_exposure_pct_net"] is None
+        assert result["positions"][0]["weight_net"] is None
+        assert result["wipeout_shock_pct"] is None
+        assert result["scenarios"][0]["net_change_pct"] is None
+    else:
+        assert result["debt_pct_net"] == pytest.approx(11)
+    downside = result["scenarios"][0]
+    assert downside["net_after"] == expected_after
+    assert downside["delta_value"] == expected_delta
+    if expected_total > 0:
+        assert downside["net_change_pct"] == pytest.approx(expected_delta / expected_total)
+    assert downside["debt_pct_net_after"] is None
+    assert downside["gross_exposure_pct_net_after"] is None

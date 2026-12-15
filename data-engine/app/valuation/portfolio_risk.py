@@ -1,5 +1,7 @@
 import math
 from collections import defaultdict
+from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 
@@ -27,7 +29,9 @@ def _pct_es(ratio: float) -> str:
 SCENARIO_SHOCKS = (-0.20, -0.40)
 
 
-def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
+def calculate_portfolio_risk(
+    positions: list[dict], cash: list[dict], *, publish_amount: Callable[[float | Decimal], Decimal] | None = None,
+) -> dict:
     equity_value = sum(_to_float(position["market_value"]) for position in positions)
     gross_exposure = sum(abs(_to_float(position["market_value"])) for position in positions)
     # Varias cuentas en la misma divisa SUMAN: el dict por divisa pisaba el
@@ -40,7 +44,21 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
         cash_assets += max(amount, 0.0)
         margin_debt += max(-amount, 0.0)
     cash_by_currency = dict(cash_by_currency)
-    total_value = equity_value + cash_assets - margin_debt
+    # El dashboard compara importes publicados a céntimos. La resta se
+    # hace antes de volver a float: 0,10 + 0,20 - 0,30 es exactamente cero.
+    if publish_amount is not None:
+        equity_published = publish_amount(equity_value)
+        cash_published = publish_amount(cash_assets)
+        debt_published = publish_amount(margin_debt)
+        total_published = equity_published + cash_published - debt_published
+        equity_value = float(equity_published)
+        gross_exposure = float(publish_amount(gross_exposure))
+        margin_debt = float(debt_published)
+        total_value = float(total_published)
+        net_positive = total_published > 0
+    else:
+        total_value = equity_value + cash_assets - margin_debt
+        net_positive = total_value > 0
     # La caja disponible puede compensar el saldo neto, no borrar la deuda.
     # Los pesos de reparto usan la exposición bruta cuando hay margen.
     gross_basis = margin_debt > 0 and equity_value > 0
@@ -53,7 +71,6 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     # miden también contra el neto, que es lo que se puede perder.
     # Con neto <= 0 los ratios sobre neto no significan nada: null,
     # nunca un porcentaje gigante o con el signo cambiado.
-    net_positive = total_value > 0
 
     def net_ratio(value: float) -> float | None:
         return value / total_value if net_positive else None
@@ -161,17 +178,26 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     # choque se aplica al valor firmado: un corto gana cuando cae.
     scenarios = []
     for shock in SCENARIO_SHOCKS:
-        delta = equity_value * shock
-        net_after = equity_value + delta + cash_assets - margin_debt
+        if publish_amount is not None:
+            # La vista publica también el delta a céntimos. Cuantizarlo
+            # primero evita dividir por un residuo invisible en net_after.
+            delta_published = publish_amount(equity_published * Decimal(str(shock)))
+            net_after_published = total_published + delta_published
+            delta, net_after = float(delta_published), float(net_after_published)
+            net_after_positive = net_after_published > 0
+        else:
+            delta = equity_value * shock
+            net_after = equity_value + delta + cash_assets - margin_debt
+            net_after_positive = net_after > 0
         scenarios.append(
             {
                 "shock_pct": shock,
                 "delta_value": delta,
                 "net_after": net_after,
                 "net_change_pct": net_ratio(delta),
-                "debt_pct_net_after": margin_debt / net_after if net_after > 0 else None,
+                "debt_pct_net_after": margin_debt / net_after if net_after_positive else None,
                 "gross_exposure_pct_net_after": (
-                    gross_exposure * (1 + shock) / net_after if net_after > 0 else None
+                    gross_exposure * (1 + shock) / net_after if net_after_positive else None
                 ),
             }
         )
