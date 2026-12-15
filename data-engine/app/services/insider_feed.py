@@ -17,7 +17,11 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import tenant_filters
 from app.models.entities import Form144Notice, InsiderFiling, InsiderTransaction
 from app.services import insider_service
-from app.services.insider_summary import dedupe_transactions
+from app.services.insider_summary import (
+    dedupe_transactions,
+    insider_identity_key,
+    normalize_insider_text,
+)
 from app.services.pdmr_monetary_quality import monetary_fields, transaction_money
 
 SIDES = {"buy": "P", "sell": "S"}
@@ -167,10 +171,10 @@ def _exact_copy_key(tx: dict) -> tuple | None:
     holdings = tx.get("_holdings_after")
     if holdings is None or not tx.get("accession_number"):
         return None
-    insider = str(tx.get("insider_cik") or tx.get("insider") or "").strip().upper()
+    insider = insider_identity_key(tx.get("insider"), tx.get("insider_cik"))
     tx_date = tx.get("_tx_date") or tx.get("tx_date")
     shares, price = tx.get("shares"), tx.get("_raw_price", tx.get("price"))
-    if not insider or not tx_date or shares is None or price is None:
+    if insider == "?" or not tx_date or shares is None or price is None:
         return None
     return (
         tx["accession_number"], str(tx.get("ticker") or "").upper(), insider,
@@ -209,13 +213,17 @@ def dedupe_insider_txs(txs: list[dict]) -> tuple[list[dict], int]:
     # idénticos) se conserva; entre accessions se conserva el máximo por
     # accession, no la suma de copias.
     def _visible_key(tx: dict) -> tuple | None:
-        insider = str(tx.get("insider_cik") or tx.get("insider") or "").strip().upper()
+        insider = insider_identity_key(tx.get("insider"), tx.get("insider_cik"))
         tx_date = tx.get("_tx_date") or tx.get("date")
-        if not tx.get("ticker") or not insider or not tx_date or tx.get("shares") is None:
+        if not tx.get("ticker") or insider == "?" or not tx_date or tx.get("shares") is None:
             return None
         return (
             str(tx["ticker"]).upper(), insider,
-            str(tx.get("role") or ""), str(tx.get("officer_title") or ""),
+            # Cargo VISIBLE único, como en la UI (officer_title || role):
+            # exigir ambos campos dejaba pasar la copia reingestada que
+            # guarda el mismo cargo solo en uno de ellos («CEO» en role
+            # sin officer_title, o al revés) y se veía/contaba dos veces.
+            normalize_insider_text(tx.get("officer_title") or tx.get("role")),
             str(tx.get("type") or tx.get("code") or "").upper(),
             str(tx.get("acquired_disposed") or "").upper(), str(tx_date),
             float(tx["shares"]),
@@ -251,7 +259,7 @@ def dedupe_insider_txs(txs: list[dict]) -> tuple[list[dict], int]:
             **tx,
             "_key": "{}|{}".format(
                 str(tx.get("ticker") or "").upper(),
-                str(tx.get("insider_cik") or tx.get("insider") or "?").strip().upper(),
+                insider_identity_key(tx.get("insider"), tx.get("insider_cik")),
             ),
             "tx_date": tx.get("_tx_date") or tx.get("tx_date"),
             "code": tx.get("type") or tx.get("code"),

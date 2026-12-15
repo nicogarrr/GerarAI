@@ -324,3 +324,28 @@ def test_dedupe_copia_exacta_entre_accessions_conserva_tramos():
     assert len(rows) == 1 and removed == 1
     rows, removed = insider_feed.dedupe_insider_txs([one, dict(one), copy, dict(copy)])
     assert len(rows) == 2 and removed == 2
+
+
+def test_dedupe_copia_sin_cik_y_cargo_en_un_solo_campo():
+    """La copia reingestada sin insider_cik y con el cargo visible guardado
+    solo en ``role`` (la original lo trae en officer_title) es la misma fila
+    exacta: antes la clave backend era «CIK o nombre» y exigía role Y
+    officer_title, así que no casaba y se contaba/pintaba dos veces pese al
+    aviso de deduplicación (la UI ya usaba nombre visible y cargo único).
+    Un cargo visible distinto sí es otra fila y se conserva."""
+    base = {
+        "ticker": "REPX", "insider": "Jane Roe", "insider_cik": "123",
+        "role": "Officer", "officer_title": "CEO", "type": "P",
+        "acquired_disposed": "A", "date": "2026-12-10", "_tx_date": "2026-12-10",
+        "shares": 100.0, "price": 10.0, "_raw_price": 10.0,
+        "value": 1000.0, "_raw_value": 1000.0, "currency": "USD",
+        "form": "4", "is_derivative": False, "rule_10b5_1": False,
+        "filing_date": "2026-12-11", "accession_number": "acc-1",
+    }
+    copy = {**base, "accession_number": "acc-2", "form": "4/A",
+            "insider_cik": None, "role": "CEO", "officer_title": None}
+    rows, removed = insider_feed.dedupe_insider_txs([base, copy])
+    assert len(rows) == 1 and removed == 1
+    other_role = {**copy, "role": "CFO"}
+    rows, removed = insider_feed.dedupe_insider_txs([base, other_role])
+    assert len(rows) == 2 and removed == 0
