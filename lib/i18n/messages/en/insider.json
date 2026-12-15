@@ -110,7 +110,7 @@
     "statClusters": "Clusters",
     "statCsuite": "CEO/CFO buys",
     "totalsNote": "Totals and signals: Form 4 only (SEC, amounts declared in USD). Canada (unofficial source) and UK PDMR are listed in the table with their declared currency, without counting here.",
-    "duplicatesRemoved": "{count} copies of already-counted trades were removed: totals come from the deduplicated table rows.",
+    "duplicatesRemoved": "{count} copies of already-counted trades were removed before totalling: each trade counts once in the totals and in the table.",
     "clustersTitle": "Buy clusters",
     "insiders": "{n} insiders",
     "bigBuysTitle": "Large buys",
@@ -212,7 +212,9 @@
       "big_buy": "A single purchase above $1M"
     },
     "monetaryUnverified": "Price and amount are unverified. They are not used to calculate flows.",
-    "monetaryInconsistent": "Price and amount disagree with the original filing. They are not used to calculate flows."
+    "monetaryInconsistent": "Price and amount disagree with the original filing. They are not used to calculate flows.",
+    "latestFiling": "Latest filing: {date}.",
+    "clusterRange": "{from} – {to}"
   },
   "statusCopy": {
     "reason": {
