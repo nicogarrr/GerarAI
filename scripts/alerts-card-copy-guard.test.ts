@@ -59,7 +59,8 @@ test('session briefing keeps its own title and does not pretend it has no compan
 test('macro event reminders show their own title and a source-aware summary', () => {
   const card = alertCardCopy({ ...base, alert_type: 'macro_event', title: 'IPC de EE. UU. (inflación): mañana', ticker: null, companyName: null, eventDate: null, eventForm: null }, t, LOCALE);
   assert.equal(card.heading, 'IPC de EE. UU. (inflación): mañana');
-  assert.match(card.summary, /calendario macro oficial/);
+  // Copy vigente: «calendario económico oficial», mismo contrato de fuente.
+  assert.match(card.summary, /calendario económico oficial/);
   assert.doesNotMatch(card.summary, /sin empresa asociada/);
 });
 

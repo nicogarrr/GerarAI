@@ -49,13 +49,20 @@ for (const cookie of ['gerarai_locale=es', 'gerarai_locale=en; otra=1', 'unknown
 }
 
 test('la optimización solo gobierna los shells público/auth', () => {
-  for (const route of ['(public)', '(auth)']) {
-    const source = readFileSync(`app/${route}/layout.tsx`, 'utf8');
-    assert.match(source, /readSessionWhenCookies\(requestHeaders, async \(\) => \{\s*const auth = await getAuth\(/);
-    assert.match(source, /auth\.api\.getSession\(\{ headers: requestHeaders \}\)/);
-  }
+  // Forma vigente: el shell público usa el helper compartido (public-session,
+  // con tolerancia a fallo); el shell auth conserva la llamada inline.
+  const publicShell = readFileSync('app/(public)/layout.tsx', 'utf8');
+  assert.match(publicShell, /isPublicSignedIn\(\)/);
+  const helper = readFileSync('lib/auth/public-session.ts', 'utf8');
+  assert.match(helper, /readSessionWhenCookies\(requestHeaders, async \(\) => \{\s*const auth = await getAuth\(\)\.catch\(\(\) => null\)/);
+  assert.match(helper, /auth \? auth\.api\.getSession\(\{ headers: requestHeaders \}\)/);
+  const authShell = readFileSync('app/(auth)/layout.tsx', 'utf8');
+  assert.match(authShell, /readSessionWhenCookies\(requestHeaders, async \(\) => \{\s*const auth = await getAuth\(\)/);
+  assert.match(authShell, /auth\.api\.getSession\(\{ headers: requestHeaders \}\)/);
+  // Forma vigente: la landing usa el helper cacheado getPublicSession (que
+  // envuelve readSessionWhenCookies), no la llamada inline.
   const landing = readFileSync('app/(public)/page.tsx', 'utf8');
-  assert.match(landing, /readSessionWhenCookies\(requestHeaders, async \(\) =>/);
+  assert.match(landing, /getPublicSession\(\)/);
   assert.match(landing, /landingTargetForSession\(Boolean\(session\?\.user\)\)/);
   const privateLayout = readFileSync('app/(root)/layout.tsx', 'utf8');
   assert.match(privateLayout, /requireAuthenticatedUser\(\)/);

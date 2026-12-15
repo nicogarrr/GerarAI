@@ -53,7 +53,9 @@ describe('cableado', () => {
         const page = readFileSync('app/(auth)/sign-in/page.tsx', 'utf8');
         assert.match(page, /safeInternalPath\(/);
         const form = readFileSync('components/forms/SignInForm.tsx', 'utf8');
-        assert.match(form, /router\.push\(redirectTo\)/);
+        // Forma vigente: la intención de signup manda sobre el destino por defecto.
+        assert.match(form, /intent\?\.next \?\? redirectTo/);
+        assert.match(form, /router\.push\(destination\)/);
         assert.doesNotMatch(form, /router\.push\('\/inicio'\)/);
     });
 });

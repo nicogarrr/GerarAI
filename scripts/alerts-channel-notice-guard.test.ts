@@ -49,7 +49,9 @@ void test('badge y lista prioritaria cuentan lo mismo: crítica+alta abiertas', 
 void test('la línea que reconcilia badge y lista es corta y con las dos cifras', () => {
     const es = JSON.parse(source('lib/i18n/messages/es/alerts.json'));
     const line = es.triggered.globalSummary;
-    assert.match(line, /\{count\}/);
-    assert.match(line, /por revisar \{pending\}/);
+    // Forma vigente: «Por revisar {pending} ({summary})» — las dos cifras.
+    assert.match(line, /\{pending\}/);
+    assert.match(line, /\{summary\}/);
+    assert.match(line, /[Pp]or revisar/);
     assert.ok(line.length < 80, `globalSummary volvió a ser un párrafo: ${line}`);
 });

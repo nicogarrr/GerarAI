@@ -35,7 +35,8 @@ describe('trustedSiteOrigins: import y uso en auth.ts', () => {
     });
 
     it('auth.ts lo pasa a Better Auth como trustedOrigins', () => {
-        assert.match(auth, /trustedOrigins:\s*trustedSiteOrigins\(\)/);
+        // Forma vigente: sitios propios + orígenes OAuth.
+        assert.match(auth, /trustedOrigins: \[\.\.\.trustedSiteOrigins\(\), \.\.\.oauthTrustedOrigins\(\)\]/);
     });
 });
 

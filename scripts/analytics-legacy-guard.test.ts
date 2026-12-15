@@ -72,7 +72,17 @@ void test('la pestaña Simulación (Monte Carlo retirado) no vuelve sin un endpo
     // openapi.generated.ts se excluye: menciona MonteCarloRequest/Response porque
     // el endpoint real /options/monte-carlo (options_mc.py, valoracion educativa
     // de opciones) existe a proposito; es spec generada inerte, no la pestaña retirada.
-    const offenders = frontendFiles.filter((path) => !path.endsWith('openapi.generated.ts') && /montecarlo|PortfolioRiskSimulator|generateRiskAnalysis/i.test(readFileSync(path, 'utf8')));
+    // Excepción documentada: Monte Carlo VOLVIÓ con endpoint real — GET
+    // /api/plan/savings-projection (plan.py) -> savings_projection.py ->
+    // wealth_montecarlo.py (mu/sigma/inflación declarados, semilla fija),
+    // pintado en SavingsProjection con sus supuestos visibles. El pin exige
+    // que el servicio siga existiendo.
+    const MONTECARLO_REAL = new Set(['components/portfolio/SavingsProjection.tsx', 'lib/plan/savings-projection.ts']);
+    const planRoute = readFileSync(join(root, 'data-engine/app/api/routes/plan.py'), 'utf8');
+    const savingsService = readFileSync(join(root, 'data-engine/app/services/savings_projection.py'), 'utf8');
+    assert.ok(planRoute.includes('/savings-projection'), 'el endpoint real de Monte Carlo sigue existiendo');
+    assert.ok(savingsService.includes('wealth_montecarlo'), 'la proyección usa el servicio Monte Carlo real');
+    const offenders = frontendFiles.filter((path) => !path.endsWith('openapi.generated.ts') && !MONTECARLO_REAL.has(path.slice(root.length + 1)) && /montecarlo|PortfolioRiskSimulator|generateRiskAnalysis/i.test(readFileSync(path, 'utf8')));
     assert.deepEqual(offenders.map((path) => path.slice(root.length + 1)), []);
 });
 
