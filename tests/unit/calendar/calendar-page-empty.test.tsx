@@ -42,7 +42,7 @@ describe('calendario de catalizadores: estado vacío de un usuario nuevo', () =>
             held_count: 2, watchlist_count: 0,
         });
         render(await CalendarEvents({ calendarPromise: Promise.resolve(getCatalystCalendar()) }));
-        expect(screen.getByText(/Sin eventos en este rango/)).toBeInTheDocument();
+        expect(screen.getByText(/Sin eventos de tu cartera ni de tu watchlist del .* al/)).toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Añadir inversión' })).not.toBeInTheDocument();
     });
 
