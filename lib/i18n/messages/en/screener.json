@@ -338,7 +338,10 @@
     "proScoreCriteria": "{scored}/{total} criteria",
     "noSavedTitle": "No saved filters yet.",
     "noSavedBody": "Save a filter and new matches will show up here without rebuilding it.",
-    "noSavedCta": "Create my first filter"
+    "noSavedCta": "Create my first filter",
+    "universeLabel": "Universe",
+    "universeAll": "All companies",
+    "universeWatchlist": "Watchlist only"
   },
   "tabs": {
     "aria": "Screener sections",
@@ -384,5 +387,11 @@
   "plainSummary": "In plain terms: large companies in the chosen sector, with their price, how much they moved today and what the whole company is worth (market cap). Next step: tap a company for its analysis; “Follow” adds it to your watchlist.",
   "expertDetail": "Detail for experienced readers",
   "expertText": "Price and change come from the session declared above the table; rows from another session carry their date. Market cap declares source and date when known. If a cold read times out, the last good copy is served with its date, never an empty list as if there were no companies.",
-  "staleDated": "Showing the last good read from {datetime}: the refresh timed out or failed."
+  "staleDated": "Showing the last good read from {datetime}: the refresh timed out or failed.",
+  "tableSearchLabel": "Search the companies table",
+  "tableSearchPlaceholder": "Ticker or name",
+  "tableSearchSubmit": "Search",
+  "tableSearchClear": "Clear search",
+  "tableSearchResults": "{shown} of {total} loaded companies match “{query}”",
+  "tableSearchNoMatch": "No loaded company in this sector matches “{query}”. Try another ticker or name, or switch sector."
 }
