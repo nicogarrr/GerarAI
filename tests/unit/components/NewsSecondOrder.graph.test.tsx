@@ -153,3 +153,19 @@ describe('NewsSecondOrder: sección de grafo (observado vs descubrimiento)', () 
     expect(screen.queryByText(/Candidatos por relación de grafo/)).toBeNull();
   });
 });
+
+it('keeps the accession number visible without linking a non-web filing URL', async () => {
+    const payload = structuredClone(PAYLOAD);
+    payload.graph.observed_filings[0].path[0].stakes[0].source_url = 'ftp://example.test/filing';
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => payload })));
+    try {
+      render(<NewsSecondOrder eventId={72} summary="Segundo orden">{null}</NewsSecondOrder>);
+      const details = document.querySelector('details')!;
+      details.open = true;
+      fireEvent(details, new Event('toggle'));
+      expect(await screen.findByText('0001193125-26-463404')).toBeVisible();
+      expect(screen.queryByRole('link', { name: '0001193125-26-463404' })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+});

@@ -1,5 +1,6 @@
 'use client';
 
+import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import Link from 'next/link';
 import IntentLink from '@/components/layout/IntentLink';
 import { useState, type ReactNode } from 'react';
@@ -155,20 +156,23 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
                     {item.ticker
                       ? <IntentLink className={`${GRAPH_COMPANY_LINK} text-teal-300`} href={`/research/${encodeURIComponent(item.ticker)}`}>{item.label ?? t('research.flow.second.graphUnknown')}</IntentLink>
                       : <span className="font-semibold text-teal-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>}
-                    {item.path.flatMap((step) => step.stakes ?? []).map((stake) => (
-                      <span className="block text-gray-500" key={stake.accession_number}>
-                        {stake.percent_of_class != null ? fmt.formatPercent(stake.percent_of_class, { fromRatio: false, digits: 2 }) : fmt.na}
-                        {stake.securities_class_title ? ` · ${stake.securities_class_title}` : ''}
-                        {stake.filing_date ? ` · filing ${stake.filing_date}` : ''}
-                        {stake.report_date ? ` · report ${stake.report_date}` : ''}
-                        <span className="mt-1 block sm:mt-0 sm:inline">
-                          <span className="hidden sm:inline">{' · '}</span>
-                          {stake.source_url
-                            ? <a className="inline-flex min-h-11 min-w-11 max-w-full items-center underline underline-offset-2 hover:text-gray-300 sm:min-h-0 sm:min-w-0" href={stake.source_url} target="_blank" rel="noreferrer">{stake.accession_number}</a>
-                            : stake.accession_number}
+                    {item.path.flatMap((step) => step.stakes ?? []).map((stake) => {
+                      const sourceHref = safeSourceUrl(stake.source_url);
+                      return (
+                        <span className="block text-gray-500" key={stake.accession_number}>
+                          {stake.percent_of_class != null ? fmt.formatPercent(stake.percent_of_class, { fromRatio: false, digits: 2 }) : fmt.na}
+                          {stake.securities_class_title ? ` · ${stake.securities_class_title}` : ''}
+                          {stake.filing_date ? ` · filing ${stake.filing_date}` : ''}
+                          {stake.report_date ? ` · report ${stake.report_date}` : ''}
+                          <span className="mt-1 block sm:mt-0 sm:inline">
+                            <span className="hidden sm:inline">{' · '}</span>
+                            {sourceHref
+                              ? <a className="inline-flex min-h-11 min-w-11 max-w-full items-center underline underline-offset-2 hover:text-gray-300 sm:min-h-0 sm:min-w-0" href={sourceHref} target="_blank" rel="noreferrer">{stake.accession_number}</a>
+                              : stake.accession_number}
+                          </span>
                         </span>
-                      </span>
-                    ))}
+                      );
+                    })}
                   </li>
                 ))}
               </ul>

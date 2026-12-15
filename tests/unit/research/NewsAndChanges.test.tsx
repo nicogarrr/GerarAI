@@ -255,3 +255,21 @@ describe('NewsHeadline', () => {
         expect(io).toHaveLength(0);
     });
 });
+
+it('keeps a source headline as text when its URL is not HTTP(S)', () => {
+    stubIntersectionObserver();
+    render(<NewsHeadline event={ev({ title: 'El informe original', url: 'ftp://example.test/report' })} />);
+    expect(screen.queryByRole('link', { name: 'El informe original' })).not.toBeInTheDocument();
+    expect(screen.getByText('El informe original')).toBeVisible();
+});
+
+it('renders both translated and original external headlines without a non-web link', async () => {
+    const io = stubIntersectionObserver();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ status: 'translated', text: 'Resultados de la prueba' })));
+    const headline = 'Small company posts quarterly results in the market today';
+    render(<ExternalNewsHeadline headline={headline} url='ftp://example.test/report' />);
+    await act(async () => { io[0].cb([{ isIntersecting: true }]); });
+    expect(await screen.findByText('Resultados de la prueba')).toBeVisible();
+    expect(screen.getByText(headline)).toBeInTheDocument();
+    expect(document.querySelector('a')).toBeNull();
+});
