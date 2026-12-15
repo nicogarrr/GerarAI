@@ -31,18 +31,19 @@ test('F282: la cabecera de la tabla ya no pinta la clave cruda', () => {
     assert.doesNotMatch(page, /key\.replaceAll\('_', ' '\)/);
 });
 
-test('F333: las tablas anchas de inteligencia llevan affordance de scroll y contain', () => {
-    // La tabla de atribución (min-w-[1050px]) se salía 45px del wrapper sin
-    // indicio visual de scroll; el patrón de F176 (scroll-affordance-x +
-    // contain) lo deja visible y contenido en las 3 tablas.
-    // La regla no es un numero fijo: TODA tabla de la pagina (hoy 3 de
-    // inteligencia + 2 de la matriz de riesgo) va dentro de un wrapper con
-    // affordance; contar tablas y no wrappers impide que una tabla nueva sin
-    // wrapper pase el guard por no actualizar el numero.
-    const wrappers = page.match(/scroll-affordance-x mt-4 overflow-x-auto \[contain:layout_paint\]/g) ?? [];
-    const tables = page.match(/<table/g) ?? [];
-    assert.equal(wrappers.length, tables.length);
-    assert.doesNotMatch(page, /className="mt-4 overflow-x-auto"/);
+test('F333: las tres tablas anchas y ambas matrices ofrecen scroll local; las demás conservan el reflujo', () => {
+    const scroll = 'scroll-affordance-x mt-4 overflow-x-auto [contain:layout_paint]';
+    for (const label of ['contributionAria', 'attributionAria', 'rmContributionTitle']) {
+        assert.ok(page.includes(`aria-label={ti('portfolio.intelligence.${label}')} className="${scroll}" role="region" tabIndex={0}`), label);
+    }
+    const matrix = page.slice(page.indexOf('function CorrelationMatrix('), page.indexOf('</table>', page.indexOf('function CorrelationMatrix(')));
+    assert.ok(matrix.includes(`className="${scroll}`));
+    assert.match(matrix, /role="region" tabIndex=\{0\}/);
+    assert.equal((page.match(/<CorrelationMatrix\b/g) ?? []).length, 2);
+    for (const label of ['accountingTitle', 'rmFactorTitle', 'rmScenarioCol']) {
+        assert.ok(page.includes(`aria-label={ti('portfolio.intelligence.${label}')} className="mt-4 overflow-x-visible [contain:layout_paint]"`), label);
+    }
+    assert.doesNotMatch(page, /<table[^>]+min-w-\[\d+px\]/);
 });
 
 test('sizing names the actual weighted-return calculation, never the position weight',()=>{
