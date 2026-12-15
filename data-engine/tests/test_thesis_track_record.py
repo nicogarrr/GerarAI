@@ -363,7 +363,12 @@ def test_api_aislada_por_tenant_y_estado_pendiente(env):
     agg_a = call("a", "/api/thesis-track-record").json()
     agg_b = call("b", "/api/thesis-track-record").json()
     assert [t["ticker"] for t in agg_a["tickers"]] == [ticker]
-    assert ticker not in [t["ticker"] for t in agg_b["tickers"]]
+    # La empresa totalmente pendiente tambien se lista (samples=0): la UI
+    # deriva de tickers la «muestra pendiente» y excluirla hacia que el
+    # conteo de pendientes no cuadrara con el detalle.
+    assert [t["ticker"] for t in agg_b["tickers"]] == [ticker]
+    assert agg_b["tickers"][0]["horizons"]["6M"]["samples"] == 0
+    assert agg_b["tickers"][0]["horizons"]["12M"]["samples"] == 0
     assert agg_b["status"] == "pending"
 
 
