@@ -186,24 +186,37 @@ class ParsedDocument:
 
 
 class _HTMLTextExtractor(HTMLParser):
+    # script/style/noscript/template no son texto de la tesis: sin este
+    # filtro su contenido entraba en los fragmentos (ruido para el lector
+    # e instrucciones ajenas para el Cerebro al recuperarlos).
+    _SKIP_TAGS = {"script", "style", "noscript", "template", "svg"}
+
     def __init__(self) -> None:
         super().__init__()
         self._parts: list[str] = []
+        self._skip_depth = 0
 
     # Inline markup is not a paragraph boundary: SEC headings commonly split
     # Item / 1A / Risk Factors across spans. Block elements are boundaries.
     _BLOCK_TAGS = {"p", "div", "br", "tr", "td", "th", "li", "h1", "h2", "h3", "h4", "h5", "h6", "section", "table"}
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
-        if tag.lower() in self._BLOCK_TAGS:
+        if tag.lower() in self._SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth == 0 and tag.lower() in self._BLOCK_TAGS:
             self._parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag.lower() in self._BLOCK_TAGS:
+        if tag.lower() in self._SKIP_TAGS:
+            self._skip_depth = max(0, self._skip_depth - 1)
+            return
+        if self._skip_depth == 0 and tag.lower() in self._BLOCK_TAGS:
             self._parts.append("\n")
 
     def handle_data(self, data: str) -> None:
-        self._parts.append(re.sub(r"\s+", " ", data))
+        if self._skip_depth == 0:
+            self._parts.append(re.sub(r"\s+", " ", data))
 
     def text(self) -> str:
         return "\n".join(" ".join(line.split()) for line in "".join(self._parts).splitlines())
