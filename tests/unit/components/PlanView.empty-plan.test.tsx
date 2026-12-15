@@ -42,6 +42,24 @@ describe('PlanView sin plan configurado', () => {
         expect(out).not.toContain('Objetivo y asignación');
     });
 
+    it('sin plan pero con cartera enseña la vista previa con pesos reales', () => {
+        const drift = {
+            plan_exists: false, status: 'sin_plan', base_currency: 'EUR',
+            portfolio_value_base: 2000, cash_base: 1000,
+            current_weights: { 'ticker:AAPL': 50, 'asset_class:Cash': 50, Tech: 50 },
+            deviations: [], suggestions: [],
+        };
+        const out = text(renderToStaticMarkup(
+            <PlanView initialPlan={null} initialContributions={[]} initialDrift={drift} />,
+        ));
+        expect(out).toContain('Vista previa con tu cartera de hoy');
+        expect(out).toContain('AAPL');
+        expect(out).toContain('Caja');
+        expect(out).toContain('sin ningún objetivo guardado');
+        // El sector no se duplica en la preview: solo ticker y caja.
+        expect(out).not.toContain('Tech:');
+    });
+
     it('con plan existente sigue pintando todas las secciones', () => {
         const plan = { plan_exists: true, base_currency: 'EUR', monthly_contribution: 300, start_date: '2026-01-01', horizon_years: 25, target_allocations: [] };
         const out = text(renderToStaticMarkup(
