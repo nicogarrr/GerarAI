@@ -1,4 +1,4 @@
-"""Los intervalos cortos disparan al arrancar (con jitter); los largos no."""
+"""Arranque del scheduler: cortos adelantan con jitter; largos se anclan al latido."""
 
 from __future__ import annotations
 
@@ -121,3 +121,34 @@ def test_startup_fire_still_covers_real_gap():
     for last in (None, overdue):
         first = sched._startup_fire_time({"minutes": 15}, now, last_run_at=last)
         assert now < first <= now + timedelta(seconds=300)
+
+
+def test_long_interval_anchors_to_heartbeat_across_deploys():
+    """news_refresh (2 h) no reinicia su contador en cada deploy: si corrio
+    hace 90 min, el primer disparo tras el reinicio toca en 30 min (ultima
+    corrida + intervalo), no dentro de otras 2 h. Sin anclaje, desplegar
+    mas a menudo que la cadencia dejaba el job sin disparar nunca y
+    readiness degradado por heartbeat_stale_news_refresh (2026-12-15)."""
+    now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
+    last = now - timedelta(minutes=90)
+    first = sched._startup_fire_time({"hours": 2}, now, last_run_at=last)
+    due = last + timedelta(hours=2)
+    assert due <= first <= due + timedelta(seconds=60)
+
+
+def test_long_interval_overdue_catches_up_staggered():
+    """Cadencia larga ya vencida al arrancar: una corrida de recuperacion
+    escalonada en 2-15 min, ni rafaga inmediata ni otro intervalo entero."""
+    now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
+    last = now - timedelta(minutes=150)
+    for _ in range(50):
+        first = sched._startup_fire_time({"hours": 2}, now, last_run_at=last)
+        assert now + timedelta(seconds=120) <= first <= now + timedelta(seconds=900)
+
+
+def test_long_interval_without_heartbeat_still_waits():
+    """Sin latido legible no hay cadencia que preservar: los largos pesados
+    no disparan en el primer arranque (comportamiento clasico)."""
+    now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
+    assert sched._startup_fire_time({"hours": 2}, now, last_run_at=None) is None
+    assert sched._startup_fire_time({"hours": 6}, now, last_run_at=None) is None

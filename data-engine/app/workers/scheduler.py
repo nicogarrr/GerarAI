@@ -128,14 +128,26 @@ _WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 
 # Un job por intervalo corto (<= 1 h) dispara una vez poco despues de arrancar el
 # scheduler. APScheduler guarda el siguiente disparo en memoria y los intervalos
 # no disparan al arrancar: con deploys seguidos (cada reinicio reinicia el
-# contador) el rss de 15 min llego a pasar mas de una hora sin correr. Los de
-# 2 h o mas (universo completo, noticias del universo) no se tocan:
-# son pesados o limitados por la fuente. El escalonado evita una rafaga y nunca
-# supera el propio intervalo del job (el de 1 min no se retrasa). Es un adelanto
-# best-effort, no una garantia de ejecucion unica: un reinicio posterior vuelve a
-# disparar y un job con max_instances=1 puede saltarse el disparo.
+# contador) el rss de 15 min llego a pasar mas de una hora sin correr. El
+# escalonado evita una rafaga y nunca supera el propio intervalo del job (el de
+# 1 min no se retrasa). Es un adelanto best-effort, no una garantia de
+# ejecucion unica: un reinicio posterior vuelve a disparar y un job con
+# max_instances=1 puede saltarse el disparo.
+#
+# Los de 2 h o mas (universo completo, noticias seguidas) no disparan al
+# arrancar sin mas: son pesados o limitados por la fuente. Pero si consta
+# latido, su primer disparo se ancla a la cadencia real (ultima corrida +
+# intervalo) en vez de reiniciar el contador en cada deploy: medido
+# 2026-12-15, news_refresh (2 h) llevaba 150 min sin correr con readiness
+# degradado porque cada despliegue empujaba su siguiente tick otras 2 h y
+# nunca llegaba a disparar; con deploys mas frecuentes que el intervalo, un
+# job largo sin anclaje queda famelico para siempre. Si la cadencia ya vencio
+# durante la parada, se adelanta una corrida escalonada (2-15 min, como el
+# catch-up semanal); si aun no toca, dispara cuando tocaba sin reinicio.
+# Sin latido legible no se toca el comportamiento clasico de los largos.
 STARTUP_FIRE_MAX_INTERVAL_SECONDS = 3600
 STARTUP_FIRE_JITTER_SECONDS = (30, 300)  # tope; se recorta al intervalo del job
+LONG_INTERVAL_CATCHUP_JITTER_SECONDS = (120, 900)
 
 
 def _interval_seconds(trigger_args: dict) -> float:
@@ -155,7 +167,7 @@ def _startup_fire_time(
     last_run_at: datetime | None = None,
 ) -> datetime | None:
     seconds = _interval_seconds(trigger_args)
-    if seconds <= 0 or seconds > STARTUP_FIRE_MAX_INTERVAL_SECONDS:
+    if seconds <= 0:
         return None
     base = now or datetime.now(UTC)
     if last_run_at is not None:
@@ -167,10 +179,23 @@ def _startup_fire_time(
         # que tocaria sin reinicio (ultima corrida + intervalo, con un
         # escalonado corto); el adelanto de arranque solo cubre el hueco
         # real (sin latido o cadencia ya vencida durante la parada).
+        # El anclaje vale tambien para intervalos largos: sin el, cada
+        # deploy reinicia su contador y un job de 2 h puede no disparar
+        # nunca si se despliega mas a menudo que su cadencia.
         due = last_run_at + timedelta(seconds=seconds)
         if due > base:
             spread = min(60.0, seconds / 6)
             return due + timedelta(seconds=random.uniform(0, spread))
+        if seconds > STARTUP_FIRE_MAX_INTERVAL_SECONDS:
+            # Cadencia larga vencida: una corrida de recuperacion
+            # escalonada, no una rafaga al arrancar ni otras 2-6 h de
+            # espera hasta el siguiente tick en memoria.
+            low, high = LONG_INTERVAL_CATCHUP_JITTER_SECONDS
+            return base + timedelta(seconds=random.uniform(low, high))
+    elif seconds > STARTUP_FIRE_MAX_INTERVAL_SECONDS:
+        # Sin latido no hay cadencia que preservar: los largos pesados o
+        # limitados por la fuente no disparan en el primer arranque.
+        return None
     low, high = STARTUP_FIRE_JITTER_SECONDS
     high = min(high, seconds)
     low = min(low, high / 2)
