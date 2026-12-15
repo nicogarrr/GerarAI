@@ -32,6 +32,24 @@ describe('splitMemoPages', () => {
     it('no pierde contenido cuando todas las secciones están vacías pero hay texto', () => {
         expect(splitMemoPages('## A\n## B')[0].body).toContain('## A');
     });
+    it('conserva las marcas de encabezado dentro de un bloque de código, sin crear páginas', () => {
+        const block = ['````text', '# Cita literal', '```', '## No es sección', '````'].join('\n');
+        const pages = splitMemoPages(`# Título\n${block}\n## Resumen\ntexto\n## Riesgos\nnota`);
+        expect(pages.map(page => page.title)).toEqual(['Resumen', 'Riesgos']);
+        expect(pages[0].body).toContain(block);
+        expect(pages[0].body).not.toContain('# Título');
+    });
+    it('no cierra un bloque de tildes con otro marcador ni usa su H1 como título', () => {
+        const block = ['~~~text', '# Cita literal', '```', '## Otro literal', ' ~~~ '].join('\n');
+        const markdown = `${block}\n# Título real\nTexto`;
+        expect(splitMemoPages(markdown)).toEqual([{ id: 'p0', title: 'Título real', body: markdown }]);
+    });
+    it('mantiene un bloque sin cierre en su página hasta el final del documento', () => {
+        const block = ['```text', '## Literal', 'fin'].join('\n');
+        const pages = splitMemoPages(`## Resumen\n${block}`);
+        expect(pages).toEqual([{ id: 'p0', title: 'Resumen', body: `## Resumen\n${block}` }]);
+    });
+
 });
 
 describe('factDisplayAudit', () => {
