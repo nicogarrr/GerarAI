@@ -86,14 +86,14 @@ function Movers({ t, fmt, reading }: MarketLabels & { reading: ReturnType<typeof
     return (
         <>
             {!moversResult.error && sessionDate ? (
-                <p className={`mt-4 text-sm font-medium ${staleSession ? 'text-amber-300' : 'text-gray-300'}`} role={staleSession ? 'status' : undefined}>
+                <p className={`mt-4 text-sm font-medium ${staleSession ? 'text-gray-400' : 'text-gray-300'}`} role={staleSession ? 'status' : undefined}>
                     {t('discover.market.moversAsOf', { date: fmt.formatMarketDate(sessionDate) })}
                     {staleSession ? ` ${t('discover.market.moversStale')}` : ''}
                 </p>
             ) : !moversResult.error && (movers?.gainers.length || movers?.losers.length) ? (
                 // Sin sesión declarada no se pinta la lista como si fuera de
                 // hoy junto a índices fechados: se declara que no consta.
-                <p className="mt-4 text-sm font-medium text-amber-300" role="status">{t('discover.market.moversNoDate')}</p>
+                <p className="mt-4 text-sm font-medium text-gray-400" role="status">{t('discover.market.moversNoDate')}</p>
             ) : null}
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/40 p-3.5">
