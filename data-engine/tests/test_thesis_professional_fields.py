@@ -94,12 +94,34 @@ def test_invalidation_fallback_is_honest() -> None:
     assert criteria == ["Tesis en formación: sin criterios automáticos hasta completar la valoración."]
 
 
-def test_scenario_probabilities_from_model() -> None:
+def test_scenario_probabilities_from_valuation_engine() -> None:
+    """UBER 2026-12-15: valores del DCF con probabilidades del modelo a
+    largo plazo (28/53/19 %) ponderaban 144,16 frente al esperado
+    publicado 160,54 (+11,4 %). Mandan las probabilidades del motor que
+    produjo los valores; las del modelo solo entran si cuadran."""
     service = ThesisService()
-    model = {"scenarios": {"bear": {"probability": 0.25}, "base": {"probability": 0.5}, "bull": {"probability": 0.25}}}
-    assert service._scenario_probabilities(model) == {"bear": 0.25, "base": 0.5, "bull": 0.25}
+    valuation = {
+        "bear_value": 40.08, "base_value": 132.25, "bull_value": 330.73,
+        "expected_value": 160.54,
+        "trace": {"scenarios": {
+            "bear": {"definition": {"probability": 0.23}},
+            "base": {"definition": {"probability": 0.52}},
+            "bull": {"definition": {"probability": 0.25}},
+        }},
+    }
+    long_term_model = {"scenarios": {
+        "bear": {"probability": 0.28}, "base": {"probability": 0.53},
+        "bull": {"probability": 0.19},
+    }}
+    assert service._scenario_probabilities(valuation, long_term_model) == {
+        "bear": 0.23, "base": 0.52, "bull": 0.25,
+    }
+    # Sin probabilidades del motor, las del modelo a largo plazo NO se
+    # mezclan con valores ajenos: pendiente honesto.
+    sin_motor = {k: v for k, v in valuation.items() if k != "trace"}
+    assert service._scenario_probabilities(sin_motor, long_term_model) is None
     assert service._scenario_probabilities({}) is None
-    assert service._scenario_probabilities({"scenarios": {"bear": {}}}) is None
+    assert service._scenario_probabilities({"trace": {"scenarios": {"bear": {}}}}) is None
 
 
 def test_visible_copy_has_accents_and_no_english_label() -> None:
