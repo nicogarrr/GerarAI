@@ -21,7 +21,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 FLAG = "MCP_SOLO_LECTURA_ENABLED"
-_VERSION_PROTOCOLO = "2024-11-05"
+_VERSION_PROTOCOLO = "2025-03-26"
+# Versiones que este servidor sabe hablar; se negocia la del cliente si
+# esta entre ellas y, si no, se responde la nuestra (el cliente decide).
+_VERSIONES_SOPORTADAS = ("2024-11-05", "2025-03-26", "2025-06-18")
+_INSTRUCCIONES = (
+    "GerarAI de solo lectura: maestro de empresas, cierres con fecha y "
+    "fuente, screener (tambien en lenguaje natural) y, si el operador lo "
+    "habilito, tesis, valoracion, moat, noticias, watchlist, alertas, DCA "
+    "y cartera de la cuenta autorizada. Sin herramientas de escritura. "
+    "Investigacion, no asesoramiento financiero."
+)
 _VERBOS_ESCRITURA = frozenset(
     {
         "crear", "create", "borrar", "delete", "eliminar", "actualizar",
@@ -70,7 +80,7 @@ class RegistroMCP:
                 "name": h.nombre,
                 "description": h.descripcion,
                 "inputSchema": h.esquema or {"type": "object", "properties": {}},
-                "annotations": {"readOnlyHint": True},
+                "annotations": {"readOnlyHint": True, "openWorldHint": False, "destructiveHint": False},
             }
             for h in sorted(self._herramientas.values(), key=lambda h: h.nombre)
         ]
@@ -118,13 +128,17 @@ def despachar(
     if not (enabled() if activado is None else activado):
         return _error(id_, -32000, "MCP de solo lectura desactivado")
     if metodo == "initialize":
+        params = mensaje.get("params") or {}
+        pedida = params.get("protocolVersion") if isinstance(params, dict) else None
+        version = pedida if pedida in _VERSIONES_SOPORTADAS else _VERSION_PROTOCOLO
         return {
             "jsonrpc": "2.0",
             "id": id_,
             "result": {
-                "protocolVersion": _VERSION_PROTOCOLO,
+                "protocolVersion": version,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "gerarai-solo-lectura", "version": "1"},
+                "serverInfo": {"name": "gerarai-solo-lectura", "version": "2"},
+                "instructions": _INSTRUCCIONES,
             },
         }
     if metodo == "tools/list":
@@ -140,7 +154,8 @@ def despachar(
         except KeyError:
             return _error(
                 id_, -32602,
-                "herramienta no disponible: este servidor es de solo lectura",
+                "herramienta no disponible: este servidor es de solo lectura y "
+                "solo anuncia en tools/list las herramientas habilitadas",
             )
         except ErrorHerramienta as error:
             return _error(id_, error.codigo, error.mensaje)

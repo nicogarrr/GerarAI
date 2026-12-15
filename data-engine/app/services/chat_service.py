@@ -2135,6 +2135,13 @@ class ChatService:
 
         live_failures: list[str] = []
         _live_token = LIVE_FAILURES.set(live_failures)
+        from app.services.brain_tool_trace import (
+            build_tool_trace,
+            start_recording,
+            stop_recording,
+        )
+
+        _trace_token = start_recording()
         try:
             response = await self._answer_impl(
                 db, question, scope, ticker,
@@ -2146,6 +2153,11 @@ class ChatService:
 
                 notice = live_failure_notice(live_failures, current_language_is_english())
                 response.answer = f"{notice}\n\n{response.answer}"
+            # Traza de herramientas: lo registrado por las herramientas
+            # deterministicas o, en su defecto, la ruta real y las fuentes.
+            response.tool_trace = build_tool_trace(
+                response, stop_recording(_trace_token))
+            _trace_token = None
             return response
         except TimeoutError:
             # El plazo total vencio a media generacion (p. ej. todos los
@@ -2168,6 +2180,8 @@ class ChatService:
                 },
             )
         finally:
+            if _trace_token is not None:
+                stop_recording(_trace_token)
             LIVE_FAILURES.reset(_live_token)
             reset_language_scope(_lang_token)
 
@@ -2311,6 +2325,16 @@ class ChatService:
         if account is not None:
             account.context = context_echo
             return account
+        # Screening en lenguaje natural («busca bancos en euros con ROIC
+        # mayor del 12 %»): determinista, sin LLM, con la traza registrada.
+        # Solo secuestra la pregunta si hay intencion de screening y al
+        # menos un filtro entendido.
+        from app.services.brain_screener_nl import answer_natural_screen
+
+        screening = answer_natural_screen(db, question or "")
+        if screening is not None:
+            screening.context = context_echo
+            return screening
         from app.services.brain_data_tools import (
             answer_company_estimates,
             answer_data_question,

@@ -17,6 +17,7 @@ import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import { formatProvenanceValue } from '@/lib/research/provenance-format';
 import { annualSummary, precedingThreeAnnualCloses } from '@/lib/research/terminal-summary';
 import { sortTerminalSeries, terminalMetricProvenance, terminalSourceCategory, type TerminalSourceCategory } from '@/lib/research/terminal-provenance';
+import FundamentalOverlayChart from '@/components/research/FundamentalOverlayChart';
 
 /** TACC con signo: el helper compartido pone el espacio duro en es-ES («+8,4 %») y nada en inglés («+8.4%»). */
 function pctText(raw: number, locale: Locale): string {
@@ -42,9 +43,9 @@ function AnnualClosesComparison({ series, t }: { series: FinancialTerminalData['
   const comparison = precedingThreeAnnualCloses(series);
   if (!comparison) return null;
   return <p className="mt-2 text-sm tabular-nums text-gray-300" data-testid="terminal-preceding-annual-closes">
-    {t('research.terminalSection.precedingAnnualCloses', {
-      year: comparison.year, first: String(comparison.from), last: String(comparison.to),
-      value: formatProvenanceValue(comparison.value, comparison.unit, 'es'),
+    {t('research.ttm.basisFy')} {comparison.year}: {formatProvenanceValue(comparison.value, comparison.unit, 'es')}
+    {' · '}{t('research.terminalSection.summaryStats', {
+      years: 3, from: String(comparison.from), to: String(comparison.to),
       mean: formatProvenanceValue(comparison.mean, comparison.unit, 'es'),
     })}
   </p>;
@@ -128,11 +129,12 @@ function value(raw: string | number | null, unit: string, t: TranslateFn, locale
  * controles es un GET a la propia ficha: el hidden `view=finanzas` mantiene
  * la pestaña al aplicar.
  */
-export function FinancialTerminalSection({ terminal, metrics, years, periodicity, locale = DEFAULT_LOCALE }: { terminal: FinancialTerminalData; metrics?: string; years: number; periodicity: string; locale?: Locale }) {
+export function FinancialTerminalSection({ terminal, metrics, years, periodicity, locale = DEFAULT_LOCALE, ticker }: { terminal: FinancialTerminalData; metrics?: string; years: number; periodicity: string; locale?: Locale; ticker?: string }) {
   const t = createTranslator(locale);
   return <div className="grid min-w-0 gap-6">
     <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{[[t('research.terminalSection.coverage'), formatPercent(terminal.coverage.percent, { fromRatio: false, digits: 0 }, undefined, locale)], [t('research.terminalSection.available'), `${terminal.coverage.available}/${terminal.coverage.requested}`], [t('research.terminalSection.yearsLoaded'), loadedFinancialRange(terminal.metrics) ?? naFor(locale)], [t('research.terminalSection.periodicity'), label(terminal.periodicity, t)]].map(([label, data]) => <Stat key={label} label={label} size="sm" value={data} />)}</section>
     <p className="-mt-3 text-xs text-gray-500" data-testid="terminal-coverage-explainer">{t('research.terminalSection.coverageExplainer')}</p>
+    <FundamentalOverlayChart ticker={ticker} locale={locale} metrics={terminal.metrics.map((metric) => ({ metric: metric.metric, series: metric.series }))} />
     <form aria-label={t('research.terminalSection.formAria')} className="rounded-xl border border-gray-800 bg-surface-1 p-4" method="get">
       <input type="hidden" name="view" value="finanzas" />
 <div className="mb-3 flex items-center gap-2"><SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-teal-300" /><h3 className="font-semibold text-gray-200">{t('research.terminalSection.controls')}</h3></div><div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_120px_160px_auto]"><label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('research.terminalSection.metrics')}</span><Input className="min-h-11" defaultValue={metrics} name="metrics" placeholder={t('research.terminalSection.metricsPlaceholder')} /></label><label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('research.terminalSection.yearsLabel')}</span><Input className="min-h-11" defaultValue={years} max="20" min="1" name="years" type="number" inputMode="numeric" /></label><label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('research.terminalSection.periodicity')}</span><select className="h-11 rounded-md border border-gray-800 bg-black px-3 text-base text-gray-200 sm:h-9 sm:text-sm" defaultValue={periodicity} name="periodicity"><option value="annual">{t(STATUS_KEYS.annual)}</option><option value="quarterly">{t(STATUS_KEYS.quarterly)}</option><option value="all">{t(STATUS_KEYS.all)}</option></select></label><Button type="submit">{t('research.terminalSection.apply')}</Button></div><div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-400"><span>{t('research.terminalSection.historyPresets')}</span>{[5, 10, 20].map((preset) => { const params = new URLSearchParams({ view: 'finanzas', years: String(preset), periodicity }); if (metrics?.trim()) params.set('metrics', metrics.trim()); return <a aria-current={years === preset ? 'true' : undefined} className={years === preset ? 'inline-flex min-h-11 items-center rounded-md border border-teal-800 px-3 font-medium text-teal-300' : 'inline-flex min-h-11 items-center rounded-md border border-gray-800 px-3 text-gray-300 hover:text-teal-200'} data-testid={`terminal-history-preset-${preset}`} href={`?${params}`} key={preset}>{t('research.terminalSection.historyPresetYears', { years: preset })}</a>; })}</div></form>

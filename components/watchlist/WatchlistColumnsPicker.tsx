@@ -1,0 +1,92 @@
+'use client';
+
+/**
+ * Selector de columnas de la watchlist. La elección se guarda en este
+ * navegador y se refleja en `?cols=` (sin recargar) para que las
+ * vistas guardadas y los enlaces la conserven. Ocultar es CSS sobre
+ * `data-col`: la tabla sigue siendo la del servidor, sin duplicar
+ * filas ni perder el streaming.
+ */
+import { useEffect, useState } from 'react';
+import { useT } from '@/lib/i18n/client';
+import type { TranslationKey } from '@/lib/i18n/t';
+import {
+    WATCHLIST_COLUMNS, WATCHLIST_COLUMNS_STORAGE_KEY, parseWatchlistColumns,
+    serializeWatchlistColumns, watchlistColumnsCss, type WatchlistColumn,
+} from '@/lib/watchlist/columns';
+
+const LABEL_KEYS: Record<WatchlistColumn, TranslationKey> = {
+    price: 'watchlist.page.sort.price',
+    fairValue: 'watchlist.page.sort.fairValue',
+    change: 'watchlist.page.sort.change',
+    ret1m: 'watchlist.page.sort.ret1m',
+    ret1y: 'watchlist.page.sort.ret1y',
+    range52w: 'watchlist.page.sort.range52w',
+    marketCap: 'watchlist.page.sort.marketCap',
+    pe: 'watchlist.page.sort.pe',
+    analyst: 'watchlist.page.analystTarget',
+    earnings: 'watchlist.page.sort.earnings',
+};
+
+export default function WatchlistColumnsPicker() {
+    const t = useT();
+    const [visible, setVisible] = useState<WatchlistColumn[]>([...WATCHLIST_COLUMNS]);
+
+    useEffect(() => {
+        const fromUrl = parseWatchlistColumns(new URLSearchParams(window.location.search).get('cols'));
+        let stored: WatchlistColumn[] | null = null;
+        try {
+            stored = parseWatchlistColumns(window.localStorage.getItem(WATCHLIST_COLUMNS_STORAGE_KEY));
+        } catch { /* storage no disponible */ }
+        const initial = fromUrl ?? stored;
+        if (initial) setVisible(initial);
+    }, []);
+
+    const apply = (next: WatchlistColumn[]) => {
+        setVisible(next);
+        try {
+            if (next.length === WATCHLIST_COLUMNS.length) window.localStorage.removeItem(WATCHLIST_COLUMNS_STORAGE_KEY);
+            else window.localStorage.setItem(WATCHLIST_COLUMNS_STORAGE_KEY, serializeWatchlistColumns(next));
+        } catch { /* storage no disponible: la URL conserva la elección */ }
+        const url = new URL(window.location.href);
+        if (next.length === WATCHLIST_COLUMNS.length) url.searchParams.delete('cols');
+        else url.searchParams.set('cols', serializeWatchlistColumns(next));
+        window.history.replaceState(null, '', url);
+    };
+
+    const toggle = (column: WatchlistColumn) => {
+        const next = visible.includes(column)
+            ? visible.filter((row) => row !== column)
+            : [...visible, column];
+        if (next.length === 0) return; // nunca una tabla sin métricas
+        apply(next);
+    };
+
+    return (
+        <details className="relative" data-testid="watchlist-columns-picker">
+            <style>{watchlistColumnsCss(visible)}</style>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
+                {t('watchlist.page.columns.title')}
+            </summary>
+            <div className="surface-elevated absolute right-0 z-10 mt-1 min-w-56 rounded-xl border border-gray-700/70 bg-surface-1/95 p-2 shadow-xl backdrop-blur-xl">
+                <p className="px-2 pb-2 text-xs text-gray-400">{t('watchlist.page.columns.hint')}</p>
+                {WATCHLIST_COLUMNS.map((column) => (
+                    <label key={column} className="flex min-h-11 cursor-pointer items-center gap-3 rounded px-2 text-sm text-gray-200 hover:bg-gray-800/60">
+                        <input
+                            type="checkbox"
+                            className="size-5 accent-teal-400"
+                            checked={visible.includes(column)}
+                            onChange={() => toggle(column)}
+                        />
+                        {t(LABEL_KEYS[column])}
+                    </label>
+                ))}
+                {visible.length < WATCHLIST_COLUMNS.length ? (
+                    <button type="button" onClick={() => apply([...WATCHLIST_COLUMNS])} className="mt-1 flex min-h-11 w-full items-center rounded px-2 text-sm text-teal-300 hover:bg-gray-800/60">
+                        {t('watchlist.page.columns.reset')}
+                    </button>
+                ) : null}
+            </div>
+        </details>
+    );
+}

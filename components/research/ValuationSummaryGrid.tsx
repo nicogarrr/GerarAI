@@ -15,6 +15,7 @@ import { readableMissingReason } from '@/lib/research/missing-reason';
 import { ABSENCE_TOKEN } from '@/lib/absence';
 import { fairValueReading } from '@/lib/watchlist/list-overview';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
+import BlockDataActions from '@/components/research/BlockDataActions';
 
 /** Valor justo ya resuelto por la superficie que pinta la fila (monitor de
  *  watchlist): la tarjeta lo usa tal cual en vez de re-pedir otra lectura
@@ -221,6 +222,27 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
       <p className="mt-2">{valuationSummaryText(health.notice, locale)} {t('researchShared.valuationSummary.profitNote')}</p>
       <p className="mt-2 flex flex-wrap gap-x-4"><a className="inline-flex min-h-[44px] items-center underline" target="_blank" rel="noopener noreferrer" href={p.methodology_url}>{t('researchShared.valuationSummary.piotroskiMethod')}</a><a className="inline-flex min-h-[44px] items-center underline" target="_blank" rel="noopener noreferrer" href={z.methodology_url}>{t('researchShared.valuationSummary.altmanMethod')}</a></p>
     </details>
+    <div className="mt-2 border-t border-gray-800/70 pt-2">
+      <BlockDataActions
+        filename={`gerarai-valoracion-${item.ticker.toLowerCase()}`}
+        block={{
+          title: `${t('researchShared.valuationSummary.fairValue')} · ${item.ticker}`,
+          headers: [t('researchShared.blockActions.metric'), t('researchShared.blockActions.value')],
+          rows: [
+            ['ticker', item.ticker],
+            [t('researchShared.valuationSummary.fairValue'), fair.value],
+            ['currency', fair.currency],
+            [t('researchShared.valuationSummary.margin'), margin],
+            [t('researchShared.valuationSummary.reverseDcf'), r.status === 'ok' ? r.required_revenue_growth : null],
+            [t('researchShared.valuationSummary.piotroski'), p.score],
+            ['Altman Z', z.score],
+          ],
+          source: `GerarAI · ${fair.label}`,
+          asOf: fair.as_of,
+          apiPath: `/api/v1/companies/${encodeURIComponent(item.ticker)}/valuation`,
+        }}
+      />
+    </div>
   </article>;
 }
 

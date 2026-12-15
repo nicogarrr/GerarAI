@@ -1,0 +1,654 @@
+"""API pública v1 de GerarAI: claves por usuario, scopes y payloads.
+
+Contrato (documentado en docs/api-publica.md y /developers):
+
+- Autenticación: ``Authorization: Bearer gerar_live_<prefijo>.<secreto>``
+  o cabecera ``X-API-Key``. En BD solo vive el SHA-256 de la clave entera.
+- Solo lectura. Scopes por bloque: research/valuation/thesis/portfolio/
+  watchlist/screener (``<bloque>:read``). La cartera exige el scope
+  ``portfolio:read`` explícito y solo devuelve datos del tenant dueño de
+  la clave: no hay forma de pedir datos de otro usuario.
+- Errores estándar ``{"error": {"code", "message", "request_id"}}`` y
+  éxitos ``{"data": ..., "meta": {"request_id": ...}}``.
+- Límite por clave (el de la fila, 60/min por defecto) y por IP, con
+  cabeceras X-RateLimit-* y Retry-After al superarlos (app.core.rate_limit).
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.models.api_key import ApiKey
+from app.models.entities import (
+    Company,
+    SavedScreen,
+    SavedScreenMatch,
+    ThesisVersion,
+    ValuationModel,
+    ValuationOutput,
+    WatchItem,
+)
+
+SCOPES = (
+    "research:read",
+    "valuation:read",
+    "thesis:read",
+    "portfolio:read",
+    "watchlist:read",
+    "screener:read",
+)
+# Sin scopes pedidos: todo menos cartera (lo sensible se pide a propósito).
+DEFAULT_SCOPES = tuple(s for s in SCOPES if s != "portfolio:read")
+MAX_ACTIVE_KEYS = 10
+DEFAULT_RATE_LIMIT = 60
+MAX_RATE_LIMIT = 120
+IP_RATE_LIMIT = 300
+OPENAPI_IP_RATE_LIMIT = 60
+KEY_PREFIX = "gerar_live_"
+
+
+class PublicApiError(Exception):
+    """Error del contrato público: código estable + mensaje para humanos."""
+
+    def __init__(self, status: int, code: str, message: str, headers: dict | None = None):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+        self.headers = headers or {}
+
+
+def new_request_id() -> str:
+    return uuid.uuid4().hex[:16]
+
+
+def error_response(exc: PublicApiError, request_id: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "request_id": request_id,
+            }
+        },
+        headers={"X-Request-Id": request_id, **exc.headers},
+    )
+
+
+def ok_response(data, request_id: str, headers: dict | None = None) -> JSONResponse:
+    return JSONResponse(
+        content={"data": data, "meta": {"request_id": request_id}},
+        headers={"X-Request-Id": request_id, **(headers or {})},
+    )
+
+
+# --- Claves ---------------------------------------------------------------
+
+
+def hash_key(plain: str) -> str:
+    return hashlib.sha256(plain.encode()).hexdigest()
+
+
+def generate_key() -> tuple[str, str]:
+    """(clave en claro, prefijo público). El claro se enseña una vez."""
+    prefix = f"{KEY_PREFIX}{secrets.token_hex(4)}"
+    return f"{prefix}.{secrets.token_urlsafe(32)}", prefix
+
+
+def parse_prefix(plain: str) -> str | None:
+    head, dot, secret = (plain or "").partition(".")
+    if not dot or not secret or not head.startswith(KEY_PREFIX):
+        return None
+    return head
+
+
+def validate_scopes(raw) -> list[str]:
+    if raw is None:
+        return list(DEFAULT_SCOPES)
+    if not isinstance(raw, list) or not raw:
+        raise PublicApiError(422, "validation_error", "scopes debe ser una lista no vacía.")
+    unknown = [s for s in raw if s not in SCOPES]
+    if unknown:
+        raise PublicApiError(
+            422, "validation_error",
+            f"Scopes no válidos: {', '.join(map(str, unknown))}. Válidos: {', '.join(SCOPES)}.",
+        )
+    return [s for s in SCOPES if s in raw]
+
+
+def key_out(key: ApiKey) -> dict:
+    """Vista pública de una clave: nunca el hash ni el secreto."""
+    return {
+        "id": key.id,
+        "name": key.name,
+        "prefix": key.prefix,
+        "scopes": list(key.scopes or []),
+        "rate_limit_per_minute": key.rate_limit_per_minute,
+        "created_at": _iso(key.created_at),
+        "last_used_at": _iso(key.last_used_at),
+        "expires_at": _iso(key.expires_at),
+        "revoked_at": _iso(key.revoked_at),
+        "active": key.revoked_at is None and not _expired(key),
+    }
+
+
+def _expired(key: ApiKey, now: datetime | None = None) -> bool:
+    if key.expires_at is None:
+        return False
+    expires = key.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=UTC)
+    return expires <= (now or datetime.now(UTC))
+
+
+def create_key(
+    db: Session,
+    *,
+    tenant_id: int,
+    user_id: str,
+    name: str,
+    scopes=None,
+    expires_in_days: int | None = None,
+    rate_limit_per_minute: int | None = None,
+) -> tuple[ApiKey, str]:
+    name = (name or "").strip()
+    if not name or len(name) > 120:
+        raise PublicApiError(422, "validation_error", "El nombre debe tener entre 1 y 120 caracteres.")
+    if expires_in_days is not None and not (1 <= int(expires_in_days) <= 3650):
+        raise PublicApiError(422, "validation_error", "expires_in_days debe estar entre 1 y 3650.")
+    limit = DEFAULT_RATE_LIMIT if rate_limit_per_minute is None else int(rate_limit_per_minute)
+    if not (1 <= limit <= MAX_RATE_LIMIT):
+        raise PublicApiError(
+            422, "validation_error",
+            f"rate_limit_per_minute debe estar entre 1 y {MAX_RATE_LIMIT}.",
+        )
+    active = db.scalar(
+        select(func.count(ApiKey.id)).where(
+            ApiKey.tenant_id == tenant_id, ApiKey.revoked_at.is_(None)
+        )
+    )
+    if (active or 0) >= MAX_ACTIVE_KEYS:
+        raise PublicApiError(
+            409, "key_limit_reached",
+            f"Ya tienes {MAX_ACTIVE_KEYS} claves activas. Revoca una antes de crear otra.",
+        )
+    plain, prefix = generate_key()
+    key = ApiKey(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        name=name,
+        prefix=prefix,
+        key_hash=hash_key(plain),
+        scopes=validate_scopes(scopes),
+        rate_limit_per_minute=limit,
+        expires_at=(
+            datetime.now(UTC) + timedelta(days=int(expires_in_days))
+            if expires_in_days is not None
+            else None
+        ),
+        read_only=True,
+    )
+    db.add(key)
+    db.commit()
+    db.refresh(key)
+    return key, plain
+
+
+def authenticate(db: Session, presented: str | None) -> ApiKey:
+    """Clave presentada -> fila, o 401 genérico (sin distinguir el motivo)."""
+    invalid = PublicApiError(
+        401, "unauthorized", "Clave de API ausente o no válida.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    prefix = parse_prefix(presented or "")
+    if prefix is None:
+        raise invalid
+    key = db.scalar(select(ApiKey).where(ApiKey.prefix == prefix))
+    if key is None or not hmac.compare_digest(key.key_hash, hash_key(presented or "")):
+        raise invalid
+    if key.revoked_at is not None or _expired(key):
+        raise invalid
+    now = datetime.now(UTC)
+    last = key.last_used_at
+    if last is not None and last.tzinfo is None:
+        last = last.replace(tzinfo=UTC)
+    if last is None or (now - last).total_seconds() > 60:
+        key.last_used_at = now
+        db.commit()
+    # Contexto de tenant para el loader criteria: toda lectura posterior
+    # queda acotada al dueño de la clave aunque un payload olvide el filtro.
+    db.info["tenant_id"] = key.tenant_id
+    db.info["user_id"] = key.user_id
+    return key
+
+
+def presented_key(request: Request) -> str | None:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return request.headers.get("x-api-key") or None
+
+
+def require_scope(key: ApiKey, scope: str) -> None:
+    if scope not in (key.scopes or []):
+        raise PublicApiError(
+            403, "forbidden_scope",
+            f"Esta clave no tiene el scope {scope}. Crea una clave con ese permiso en Ajustes.",
+        )
+
+
+async def enforce_limits(request: Request, key: ApiKey | None) -> dict:
+    """Límite por clave y por IP; devuelve cabeceras X-RateLimit-*."""
+    from app.core.rate_limit import public_client_ip, record_public_api_hit
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    ip = public_client_ip(request, settings)
+    buckets: list[tuple[str, int]] = [(f"ip:{ip}", IP_RATE_LIMIT if key else OPENAPI_IP_RATE_LIMIT)]
+    if key is not None:
+        buckets.insert(0, (f"key:{key.id}", key.rate_limit_per_minute))
+    headers: dict[str, str] = {}
+    for bucket, limit in buckets:
+        try:
+            count, retry_after = await record_public_api_hit(bucket)
+        except Exception as exc:  # Redis caído en producción: fail-closed
+            raise PublicApiError(
+                503, "rate_limit_unavailable",
+                "El límite de ritmo no está disponible. Reinténtalo en unos segundos.",
+            ) from exc
+        if bucket.startswith("key:") or key is None:
+            headers = {
+                "X-RateLimit-Limit": str(limit),
+                "X-RateLimit-Remaining": str(max(0, limit - count)),
+                "X-RateLimit-Reset": str(int(datetime.now(UTC).timestamp()) + retry_after),
+            }
+        if count > limit:
+            raise PublicApiError(
+                429, "rate_limited",
+                f"Límite de {limit} peticiones por minuto superado.",
+                headers={**headers, "Retry-After": str(retry_after)},
+            )
+    return headers
+
+
+# --- Payloads -------------------------------------------------------------
+
+
+def _iso(value) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _num(value) -> float | None:
+    if value is None:
+        return None
+    return float(value) if isinstance(value, Decimal) else value
+
+
+def company_out(company: Company) -> dict:
+    return {
+        "ticker": company.ticker,
+        "name": company.name,
+        "exchange": company.exchange,
+        "currency": company.currency,
+        "sector": company.sector,
+        "industry": company.industry,
+        "country": company.domicile_country,
+        "isin": company.isin,
+        "company_type": company.company_type,
+        "valuation_model": company.valuation_model,
+        "delisted_at": _iso(company.delisted_at),
+        "updated_at": _iso(company.updated_at),
+        "source": "GerarAI",
+        "api_path": f"/api/v1/companies/{company.ticker}",
+    }
+
+
+def companies_payload(db: Session, query: str, sector: str, limit: int, offset: int) -> dict:
+    stmt = select(Company)
+    if query:
+        like = f"%{query}%"
+        stmt = stmt.where(or_(Company.ticker.ilike(like), Company.name.ilike(like)))
+    if sector:
+        stmt = stmt.where(Company.sector.ilike(sector))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = db.scalars(stmt.order_by(Company.ticker).limit(limit).offset(offset)).all()
+    return {
+        "companies": [company_out(c) for c in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def find_company(db: Session, ticker: str) -> Company:
+    company = db.scalar(
+        select(Company).where(func.upper(Company.ticker) == ticker.strip().upper())
+    )
+    if company is None:
+        raise PublicApiError(404, "not_found", f"No hay ninguna empresa con ticker {ticker}.")
+    return company
+
+
+def _latest_published_thesis(db: Session, tenant_id: int, company_id: int) -> ThesisVersion | None:
+    return db.scalar(
+        select(ThesisVersion)
+        .where(
+            ThesisVersion.tenant_id == tenant_id,
+            ThesisVersion.company_id == company_id,
+            ThesisVersion.status == "published",
+        )
+        .order_by(ThesisVersion.version.desc())
+        .limit(1)
+    )
+
+
+def valuation_payload(db: Session, tenant_id: int, company: Company) -> dict:
+    thesis = _latest_published_thesis(db, tenant_id, company.id)
+    outputs = db.execute(
+        select(ValuationOutput, ValuationModel)
+        .join(ValuationModel, ValuationModel.id == ValuationOutput.valuation_model_id)
+        .where(
+            ValuationOutput.tenant_id == tenant_id,
+            ValuationModel.company_id == company.id,
+        )
+        .order_by(ValuationOutput.created_at.desc())
+        .limit(12)
+    ).all()
+    if thesis is None and not outputs:
+        raise PublicApiError(
+            404, "not_found",
+            f"Todavía no hay valoración publicada de {company.ticker} en tu cuenta.",
+        )
+    data: dict = {
+        "ticker": company.ticker,
+        "name": company.name,
+        "currency": company.currency,
+        "source": "GerarAI",
+        "api_path": f"/api/v1/companies/{company.ticker}/valuation",
+    }
+    if thesis is not None:
+        data["thesis"] = {
+            "version": thesis.version,
+            "rating": thesis.rating,
+            "current_price": _num(thesis.current_price),
+            "bear_value": _num(thesis.bear_value),
+            "base_value": _num(thesis.base_value),
+            "bull_value": _num(thesis.bull_value),
+            "expected_value": _num(thesis.expected_value),
+            "margin_of_safety": _num(thesis.margin_of_safety),
+            "scenario_probabilities": thesis.scenario_probabilities,
+            "updated_at": _iso(thesis.updated_at),
+        }
+    if outputs:
+        seen: set[str] = set()
+        scenarios = []
+        for output, model in outputs:
+            if output.scenario in seen:
+                continue
+            seen.add(output.scenario)
+            scenarios.append({
+                "scenario": output.scenario,
+                "model_type": model.model_type,
+                "value_per_share": _num(output.value_per_share),
+                "equity_value": _num(output.equity_value),
+                "margin_of_safety": _num(output.margin_of_safety),
+                "updated_at": _iso(output.created_at),
+            })
+        data["model_outputs"] = scenarios
+    return data
+
+
+def thesis_payload(db: Session, tenant_id: int, company: Company, include_markdown: bool) -> dict:
+    thesis = _latest_published_thesis(db, tenant_id, company.id)
+    if thesis is None:
+        raise PublicApiError(
+            404, "not_found",
+            f"Todavía no hay tesis publicada de {company.ticker} en tu cuenta.",
+        )
+    data = {
+        "ticker": company.ticker,
+        "name": company.name,
+        "version": thesis.version,
+        "status": thesis.status,
+        "rating": thesis.rating,
+        "executive_summary": thesis.executive_summary,
+        "hypothesis": thesis.hypothesis,
+        "catalysts": thesis.catalysts,
+        "invalidation_criteria": thesis.invalidation_criteria,
+        "scenario_probabilities": thesis.scenario_probabilities,
+        "scores": {
+            "data_confidence": thesis.data_confidence_score,
+            "source_coverage": thesis.source_coverage_score,
+            "red_team": thesis.red_team_score,
+            "valuation_risk": thesis.valuation_risk_score,
+        },
+        "updated_at": _iso(thesis.updated_at),
+        "source": "GerarAI",
+        "api_path": f"/api/v1/companies/{company.ticker}/thesis",
+    }
+    if include_markdown:
+        data["markdown"] = thesis.thesis_markdown
+    return data
+
+
+def portfolio_payload(db: Session, tenant_id: int) -> dict:
+    # Misma lectura canónica que la de Asistenta (EUR, sin totales parciales).
+    from app.services.asistenta_lectura import cartera_payload
+
+    data = cartera_payload(db, tenant_id)
+    data["source"] = "GerarAI"
+    data["api_path"] = "/api/v1/portfolio"
+    return data
+
+
+def watchlist_payload(db: Session, tenant_id: int) -> dict:
+    rows = db.scalars(
+        select(WatchItem)
+        .where(WatchItem.tenant_id == tenant_id)
+        .order_by(WatchItem.symbol)
+        .limit(500)
+    ).all()
+    return {
+        "items": [
+            {
+                "symbol": row.symbol,
+                "company": row.company,
+                "added_at": _iso(row.created_at),
+                "api_path": f"/api/v1/companies/{row.symbol}",
+            }
+            for row in rows
+        ],
+        "total": len(rows),
+        "source": "GerarAI",
+        "api_path": "/api/v1/watchlist",
+    }
+
+
+def screener_screens_payload(db: Session, tenant_id: int) -> dict:
+    rows = db.scalars(
+        select(SavedScreen)
+        .where(SavedScreen.tenant_id == tenant_id)
+        .order_by(SavedScreen.name)
+        .limit(200)
+    ).all()
+    return {
+        "screens": [
+            {
+                "id": row.id,
+                "name": row.name,
+                "description": row.description,
+                "criteria": row.criteria,
+                "ranking_formula": row.ranking_formula,
+                "ranking_direction": row.ranking_direction,
+                "active": row.active,
+                "last_run_at": _iso(row.last_run_at),
+                "matches_api_path": f"/api/v1/screener/screens/{row.id}/matches",
+            }
+            for row in rows
+        ],
+        "total": len(rows),
+        "source": "GerarAI",
+        "api_path": "/api/v1/screener/screens",
+    }
+
+
+def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit: int) -> dict:
+    screen = db.scalar(
+        select(SavedScreen).where(
+            SavedScreen.id == screen_id, SavedScreen.tenant_id == tenant_id
+        )
+    )
+    if screen is None:
+        raise PublicApiError(404, "not_found", "Ese screener guardado no existe en tu cuenta.")
+    rows = db.execute(
+        select(SavedScreenMatch, Company)
+        .join(Company, Company.id == SavedScreenMatch.company_id)
+        .where(
+            SavedScreenMatch.tenant_id == tenant_id,
+            SavedScreenMatch.saved_screen_id == screen_id,
+            SavedScreenMatch.active.is_(True),
+        )
+        .order_by(Company.ticker)
+        .limit(limit)
+    ).all()
+    return {
+        "screen": {"id": screen.id, "name": screen.name, "last_run_at": _iso(screen.last_run_at)},
+        "matches": [
+            {"ticker": company.ticker, "name": company.name, "result": match.result}
+            for match, company in rows
+        ],
+        "total": len(rows),
+        "source": "GerarAI",
+        "api_path": f"/api/v1/screener/screens/{screen_id}/matches",
+    }
+
+
+# --- OpenAPI público ------------------------------------------------------
+
+_ERROR_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "error": {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "example": "unauthorized"},
+                "message": {"type": "string"},
+                "request_id": {"type": "string"},
+            },
+            "required": ["code", "message", "request_id"],
+        }
+    },
+    "required": ["error"],
+}
+
+
+def _op(summary: str, scope: str | None, params: list | None = None) -> dict:
+    op: dict = {
+        "summary": summary,
+        "responses": {
+            "200": {"description": "OK: {data, meta.request_id}"},
+            "401": {"description": "Clave ausente, revocada o caducada",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "403": {"description": "La clave no tiene el scope necesario",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "404": {"description": "No existe (o no es de tu cuenta)",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "429": {"description": "Límite por clave/IP superado; mira Retry-After",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+        },
+    }
+    if scope:
+        op["x-required-scope"] = scope
+    if scope or summary.startswith("Clave actual"):
+        op["security"] = [{"apiKey": []}]
+    if params:
+        op["parameters"] = params
+    return op
+
+
+def _path_param(name: str, description: str) -> dict:
+    return {"name": name, "in": "path", "required": True,
+            "schema": {"type": "string"}, "description": description}
+
+
+def openapi_document() -> dict:
+    ticker = [_path_param("ticker", "Ticker de la empresa, p. ej. el de su ficha")]
+    return {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "GerarAI API pública",
+            "version": "1.0.0",
+            "description": (
+                "API de solo lectura de GerarAI. Crea tu clave en Ajustes → "
+                "Conexiones → API pública y envíala como "
+                "`Authorization: Bearer gerar_live_...` (o `X-API-Key`). "
+                "Cada clave solo ve los datos de su cuenta. Investigación, "
+                "no asesoramiento financiero."
+            ),
+        },
+        "servers": [{"url": "https://gerarai.es", "description": "Producción"}],
+        "components": {
+            "securitySchemes": {
+                "apiKey": {
+                    "type": "http", "scheme": "bearer",
+                    "description": "Clave creada en Ajustes → Conexiones → API pública. "
+                                   "También se acepta la cabecera X-API-Key.",
+                }
+            },
+            "schemas": {"Error": _ERROR_SCHEMA},
+        },
+        "paths": {
+            "/api/v1/openapi.json": {"get": _op("Este documento OpenAPI (sin clave)", None)},
+            "/api/v1/me": {"get": _op("Clave actual: nombre, scopes y límite", None)},
+            "/api/v1/companies": {"get": _op(
+                "Buscar empresas del universo GerarAI", "research:read",
+                [
+                    {"name": "query", "in": "query", "schema": {"type": "string"}},
+                    {"name": "sector", "in": "query", "schema": {"type": "string"}},
+                    {"name": "limit", "in": "query",
+                     "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
+                    {"name": "offset", "in": "query",
+                     "schema": {"type": "integer", "minimum": 0, "default": 0}},
+                ])},
+            "/api/v1/companies/{ticker}": {"get": _op(
+                "Ficha básica de una empresa", "research:read", ticker)},
+            "/api/v1/companies/{ticker}/valuation": {"get": _op(
+                "Valoración de tu cuenta: escenarios de la tesis y salidas del modelo",
+                "valuation:read", ticker)},
+            "/api/v1/companies/{ticker}/thesis": {"get": _op(
+                "Última tesis publicada de tu cuenta (resumen; markdown opcional)",
+                "thesis:read",
+                ticker + [{"name": "include_markdown", "in": "query",
+                           "schema": {"type": "boolean", "default": False}}])},
+            "/api/v1/portfolio": {"get": _op(
+                "Cartera del dueño de la clave (posiciones y valor en EUR)",
+                "portfolio:read")},
+            "/api/v1/watchlist": {"get": _op(
+                "Watchlist del dueño de la clave", "watchlist:read")},
+            "/api/v1/screener/screens": {"get": _op(
+                "Screeners guardados del dueño de la clave", "screener:read")},
+            "/api/v1/screener/screens/{screen_id}/matches": {"get": _op(
+                "Coincidencias activas de un screener guardado", "screener:read",
+                [_path_param("screen_id", "Id del screener guardado"),
+                 {"name": "limit", "in": "query",
+                  "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}])},
+        },
+        "x-scopes": list(SCOPES),
+        "x-rate-limit": {
+            "per_key_per_minute_default": DEFAULT_RATE_LIMIT,
+            "per_key_per_minute_max": MAX_RATE_LIMIT,
+            "per_ip_per_minute": IP_RATE_LIMIT,
+            "headers": ["X-RateLimit-Limit", "X-RateLimit-Remaining",
+                        "X-RateLimit-Reset", "Retry-After"],
+        },
+    }

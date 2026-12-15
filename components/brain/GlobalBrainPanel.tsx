@@ -93,6 +93,9 @@ export interface BrainMessage {
     confidence?: number | null;
     /** Riesgos tipados derivados en servidor de la evidencia (A19). */
     risks?: Array<{ kind: string; detail: string }>;
+    /** Traza de herramientas de esta respuesta: que se llamo, con que
+        argumentos resumidos y que salio (estilo ROIC, desplegable). */
+    toolTrace?: Array<{ tool: string; arguments: Record<string, unknown>; result: string; status: string }>;
     /** Burbuja de error/espera interrumpida, no una respuesta: no lleva
         aviso de «sin fuentes» ni se confunde con contenido del Cerebro. */
     failed?: boolean;
@@ -612,7 +615,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (stale()) return;
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, viewLabel: view && typeof result.context?.view_used === 'boolean' && viewSnapshot ? viewSnapshot : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [] }]);
+                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, viewLabel: view && typeof result.context?.view_used === 'boolean' && viewSnapshot ? viewSnapshot : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [], toolTrace: result.toolTrace ?? [] }]);
             } else if (result.rateLimited && result.quotaExhausted && typeof availability.recordQuotaPause === 'function') {
                 availability.recordQuotaPause(result.retryAfterSeconds, result.quotaResetsAt);
                 recover(); // El pie ya muestra la causa y la renovación: no repetirlas en una burbuja.
@@ -1009,7 +1012,8 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
     const confidenceValue = typeof m.confidence === 'number' && m.confidence > 0 ? Math.min(1, m.confidence) : null;
     const hasActions = (m.proposedActions?.length ?? 0) > 0;
     const risks = m.risks ?? [];
-    if (m.viewUsed === undefined && confidenceValue === null && !hasActions && risks.length === 0) return null;
+    const toolTrace = m.toolTrace ?? [];
+    if (m.viewUsed === undefined && confidenceValue === null && !hasActions && risks.length === 0 && toolTrace.length === 0) return null;
     const percent = confidenceValue === null
         ? null
         : new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { style: 'percent', maximumFractionDigits: 0 }).format(confidenceValue);
@@ -1034,6 +1038,28 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
                         ))}
                     </ul>
                 </div>
+            ) : null}
+            {toolTrace.length > 0 ? (
+                <details data-testid="brain-tool-trace">
+                    <summary className="min-h-11 cursor-pointer text-sm font-semibold text-gray-400">
+                        {t('brain.panel.toolTrace')} ({toolTrace.length})
+                    </summary>
+                    <ul className="mt-1 space-y-1">
+                        {toolTrace.map((entry, index) => (
+                            <li key={`${entry.tool}-${index}`} className="text-sm text-slate-300">
+                                <span className="font-mono text-indigo-200">{entry.tool}</span>
+                                {Object.keys(entry.arguments ?? {}).length > 0 ? (
+                                    <span className="font-mono text-slate-400">
+                                        {' '}({Object.entries(entry.arguments).map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(', ') : String(value)}`).join(', ')})
+                                    </span>
+                                ) : null}
+                                {entry.result ? (
+                                    <span> — {t('brain.panel.toolTraceResult')}: {entry.result}</span>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                </details>
             ) : null}
             {hasActions ? (
                 <div>
