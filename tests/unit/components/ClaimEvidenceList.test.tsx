@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ClaimEvidenceList } from '@/components/research/ClaimEvidenceList';
+import { ClaimEvidenceList, dedupeEvidence } from '@/components/research/ClaimEvidenceList';
 import type { ResearchClaimEvidence } from '@/lib/actions/research.actions';
 import { createTranslator } from '@/lib/i18n/translate';
 import { naFor } from '@/lib/format';
@@ -67,7 +67,7 @@ describe('ClaimEvidenceList: cadena de evidencia en la ficha', () => {
   });
 
   it('limita la lista como el detalle de auditoría y avisa del resto', () => {
-    const items = Array.from({ length: 7 }, (_, index) => evidence({ id: index + 1 }));
+    const items = Array.from({ length: 7 }, (_, index) => evidence({ id: index + 1, summary: `Prueba ${index + 1}` }));
     render(<ClaimEvidenceList evidence={items} locale="es" t={createTranslator('es')} />);
 
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
@@ -88,5 +88,11 @@ describe('ClaimEvidenceList: cadena de evidencia en la ficha', () => {
       />,
     );
     expect(screen.getByText(naFor('en'))).toBeInTheDocument();
+  });
+  it('la misma prueba repetida cuenta una vez; apoyar y contradecir no se fusionan', () => {
+    const repeated = [evidence({ id: 1 }), evidence({ id: 2 }), evidence({ id: 3, evidence_type: 'contradicts' })];
+    expect(dedupeEvidence(repeated)).toHaveLength(2);
+    render(<ClaimEvidenceList evidence={repeated} locale="es" t={createTranslator('es')} />);
+    expect(screen.getByText('2 pruebas')).toBeInTheDocument();
   });
 });
