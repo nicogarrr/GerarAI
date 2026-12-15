@@ -110,6 +110,46 @@ class DocumentStore:
         )
         return f"minio://{bucket}/{object_name}"
 
+    def get_bytes(self, storage_uri: str | None, tenant_id: int | None = None) -> bytes | None:
+        """Lee el original SOLO si pertenece al tenant indicado.
+
+        La URI guardada no basta como autorizacion: la clave MinIO debe
+        llevar el prefijo ``tenant-<id>/`` y la ruta local debe vivir bajo
+        ``storage/raw/tenant-<id>/``. Sin tenant o con prefijo ajeno se
+        devuelve None (el llamador responde 404, nunca filtra existencia).
+        """
+        if not storage_uri or tenant_id is None:
+            return None
+        prefix = f"tenant-{tenant_id}/"
+        if storage_uri.startswith("minio://"):
+            bucket, _, object_name = storage_uri[len("minio://"):].partition("/")
+            if not bucket or not object_name.startswith(prefix):
+                return None
+            client = self._client()
+            if not client.bucket_exists(bucket):
+                return None
+            try:
+                response = client.get_object(bucket, object_name)
+            except Exception:
+                return None
+            try:
+                return response.read()
+            finally:
+                response.close()
+                response.release_conn()
+        try:
+            path = self._local_deletion_path(Path(storage_uri))
+        except ValueError:
+            return None
+        root = self.local_root.resolve()
+        try:
+            relative = path.relative_to(root)
+        except ValueError:
+            return None
+        if not relative.parts or relative.parts[0] != f"tenant-{tenant_id}":
+            return None
+        return path.read_bytes() if path.is_file() else None
+
     def delete(self, storage_uri: str | None) -> bool:
         """Borra el original apuntado por ``storage_uri`` (idempotente).
 
