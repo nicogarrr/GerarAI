@@ -3,7 +3,7 @@
     "title": "Strategies",
     "intro": "Strategies put to the test with pre-registration; once an audit exists, each verdict will show its checks and failures in plain view. Not investment advice.",
     "rampTitle": "How to read this page, step by step",
-    "rampStep1": "1. Press \u201cRun the audit now\u201d: strategies are tested on real stored data, without touching your money.",
+    "rampStep1": "1. Press “Run the audit now”: strategies are tested on real stored data, without touching your money.",
     "rampStep2": "2. Read each strategy verdict: it says whether it passed the checks or where it failed, in plain language.",
     "rampStep3": "3. Compare return and risk across strategies. Passing does not mean you should invest in it.",
     "detailTitle": "Full detail per strategy (if you want to go deeper)",
@@ -544,7 +544,7 @@
     "marginFrom": "Margin of safety: {value} (valuation on {date})",
     "suggested": "Suggested this month: {amount}",
     "levelWithCount": "{level}X · {count}",
-    "distribution": "Level distribution with these filters: {summary}. Within each level, confirmed signals and the deepest falls come first.",
+    "distribution": "Level distribution with these filters: {summary}. Within each level, confirmed signals come first; extreme falls (80% or more) go behind them and falling further does not improve the ranking.",
     "orderExplained": "Ordering is by relevance: level, confirmed signal with a verified price, and depth of the fall. It is not a buy recommendation.",
     "emptyFiltered": "No opportunities with these filters. The rest of the universe has been scanned: clear a filter to see it.",
     "emptyQuality": "No opportunities with these filters: all {quality} current stocks were left out for quality/liquidity (none passes “Clear quality only” today) and {implausible} for an extreme fall without a verified price (dubious adjusted price), already counted in the coverage above. Clear the quality filter to see the current ones.",
@@ -563,7 +563,22 @@
     "firstPage": "See first page",
     "emptyQualityWithFilters": "No opportunities with these filters: {quality} stocks were left out for quality/liquidity and {implausible} for an extreme fall without a verified price (dubious adjusted price). Other filters are also active: clear or widen them to see the rest of the scan.",
     "lastScan": "last scan {date}",
-    "excludedPenny": "Plus {penny} penny stocks (price below 5 in their currency), never listed as opportunities."
+    "excludedPenny": "Plus {penny} penny stocks (price below 5 in their currency), never listed as opportunities.",
+    "extremeDrawdown": "Extreme fall: not an ordinary contribution; understand the collapse before investing. No suggested amount.",
+    "qualityReasonsTitle": "Quality reasons (a company can fail for several)",
+    "notEvaluated": "{count} of the universe not evaluated yet",
+    "outsideUniverse": "{count} evaluated no longer in the current universe",
+    "qualityReasons": {
+      "sector_model_required": "sector needing a different model (financial/REIT)",
+      "quality_funnel_not_passed": "does not pass the quality funnel",
+      "leverage_missing_or_high": "high leverage or leverage data missing",
+      "fundamentals_stale_or_missing": "stale or missing fundamentals",
+      "fcf_periods_not_comparable": "free-cash-flow periods not comparable",
+      "fcf_not_positive_and_growing": "free cash flow not positive and growing",
+      "liquidity_missing_or_low": "low liquidity or volume data missing",
+      "market_cap_missing_or_low": "low market cap or no USD market-cap data",
+      "quality_unavailable": "quality unavailable"
+    }
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
@@ -606,7 +621,18 @@
     "proofIncoherent": "The summary received does not add up (impossible counts or rates), so no proof figure is published until the read is coherent.",
     "spyNoFx": "SPY — no dated FX, not comparable",
     "proofCohort": "{month}: {passed} passed of {universe} ({version}); {stale} with entry prices over 7 days old, {nonUsd} non-USD.",
-    "proofTableCount": "Table: {shown} unique picks of {total} recorded; the difference is duplicates or rows without a ticker in the read, counted only once."
+    "proofTableCount": "Table: {shown} unique picks of {total} recorded; the difference is duplicates or rows without a ticker in the read, counted only once.",
+    "searchLabel": "Search the history",
+    "searchPlaceholder": "Ticker, name or month (2026-01)",
+    "pageInfo": "Page {page} of {pages} · rows {from}–{to} of {filtered} matching the search ({total} in total)",
+    "previous": "Previous",
+    "next": "Next",
+    "noSearchResults": "No selection matches “{query}”. Clear the search to see all {total} rows.",
+    "countsReconcile": "History counts: {registered} registered selections = {rows} in the table + {duplicates} same-month duplicates counted once + {withoutTicker} without a ticker.",
+    "currencyUndeclaredCount": "Prices shown as N/A in {count} rows: the frozen selection declares no currency and none can be inferred from the listing, so the amount has no verifiable unit.",
+    "noMaturedHistory": "No matured history yet: {measured} of {total} selections with a {days}-day result. Today’s selection has no matured evidence behind it yet.",
+    "noMaturedHistoryNext": "No matured history yet: {measured} of {total} selections with a {days}-day result; the first one matures on {date}. Today’s selection has no matured evidence behind it yet.",
+    "maturedHistory": "Matured history: {measured} of {total} selections with a {days}-day result measured against SPY."
   },
   "rebalance": {
     "emptyGroup": "There are zero stocks in this group.",
