@@ -118,7 +118,9 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   // margen de un 3x sin el «Revisar» de la tabla, y un «—» pelado en un
   // 0,4x/extremo donde la fila enseña el múltiplo.
   const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
-  const sanityText = reading.sanity === 'extreme' && ratioText ? `${ratioText}× · ${t('watchlist.page.fairValue.extreme')}`
+  // Fuera de banda el múltiplo crudo (12,5x / 0,08x) no se pinta como
+  // titular: se lee como señal. Solo la degradación declarada.
+  const sanityText = reading.sanity === 'extreme' ? t('watchlist.page.fairValue.extreme')
     : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
   // Motivo real de la ausencia de margen: antes todo publicable sin
   // margen se explicaba «fuera de banda», también un 0,4x dentro de
