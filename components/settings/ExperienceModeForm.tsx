@@ -47,22 +47,60 @@ type SaveState = 'idle' | 'saved' | 'saved-browser-only' | 'failed';
 export default function ExperienceModeForm({
   initial,
   variant = 'settings',
+  accountChoice = null,
 }: {
   /** Elección guardada (cuenta o cookie); null = todavía no ha elegido. */
   initial: string | null;
   variant?: 'settings' | 'onboarding';
+  /**
+   * Elección válida guardada EN LA CUENTA (null si no tiene). Importa cuando
+   * falla el guardado en cuenta pero la cookie escribe: con una elección de
+   * cuenta válida la cookie es inerte (resolveExperienceMode la descarta
+   * siempre), así que marcar el nivel nuevo o decir «guardado en este
+   * navegador» sería mentira. Solo con cuenta sin elección la cookie manda
+   * de verdad en este navegador. En el onboarding no hay elección previa
+   * (initial=null), así que el defecto null es el caso real allí.
+   */
+  accountChoice?: ExperienceMode | null;
 }) {
   const t = useT();
   const router = useRouter();
-  const [current, setCurrent] = useState<ExperienceMode | null>(() => parseExperienceModeChoice(initial));
+  const initialChoice = parseExperienceModeChoice(initial);
+  const [current, setCurrent] = useState<ExperienceMode | null>(() => initialChoice);
+  // El nivel marcado sigue al valor confirmado por el servidor (ajuste
+  // durante el render, patrón oficial de React): sin esta resincronización
+  // una respuesta refrescada (elección guardada en otro dispositivo, o el
+  // refresh tras guardar aquí) actualizaba la cabecera pero el selector
+  // montado seguía marcando el nivel viejo. El bloque va tras declarar
+  // saveState/noticeFor porque también retira avisos invalidados.
   const [pending, startTransition] = useTransition();
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('idle');
+  // Nivel al que se refiere el aviso visible («guardado», «solo en este
+  // navegador», «no se pudo»): sirve para retirarlo cuando el servidor
+  // confirma otro nivel y el aviso ya no describe la realidad.
+  const [noticeFor, setNoticeFor] = useState<ExperienceMode | null>(null);
+  const [prevInitialChoice, setPrevInitialChoice] = useState(initialChoice);
+  if (prevInitialChoice !== initialChoice) {
+    setPrevInitialChoice(initialChoice);
+    setCurrent(initialChoice);
+    // Un valor confirmado por el servidor que no es el del aviso lo
+    // invalida (p. ej. «solo en este navegador» cuando la cuenta ya
+    // confirmó otro nivel): se retira en vez de dejarlo obsoleto.
+    if (saveState !== 'idle' && noticeFor !== initialChoice) setSaveState('idle');
+  }
+  // «Solo en este navegador» deja de ser cierto en cuanto la cuenta tiene
+  // una elección válida, aunque sea el MISMO nivel (caso: guardado local con
+  // cuenta sin elección; refresh posterior confirma ese nivel en la cuenta).
+  // Se retira el aviso; no se convierte en «guardado en tu cuenta», porque
+  // no consta que fuera ESTA escritura la que quedó en la cuenta.
+  if (saveState === 'saved-browser-only' && accountChoice !== null) setSaveState('idle');
 
   const choose = async (next: ExperienceMode) => {
     if (saving || pending || next === current) return;
     setSaving(true);
     setSaveState('idle');
+    setNoticeFor(next);
     const cookieSaved = persistExperienceCookie(next);
     let accountSaved = false;
     try {
@@ -73,6 +111,14 @@ export default function ExperienceModeForm({
     }
     setSaving(false);
     if (!accountSaved && !cookieSaved) {
+      setSaveState('failed');
+      return;
+    }
+    if (!accountSaved && accountChoice !== null) {
+      // La cookie quedó escrita pero es inerte: la elección válida de la
+      // cuenta manda siempre al pintar, así que la app seguirá en
+      // `accountChoice`. Se muestra el fallo tal cual (no se marca el nivel
+      // nuevo ni se dice «guardado en este navegador», que sería falso).
       setSaveState('failed');
       return;
     }
