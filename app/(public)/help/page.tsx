@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import { headers } from 'next/headers';
 import HelpTabs from '@/components/help/HelpTabs';
+import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/support-contact';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { publicPageMetadata } from '@/lib/public/public-pages';
 import { readSessionWhenCookies } from '@/lib/anonymous-session';
@@ -37,5 +38,5 @@ export default async function HelpPage() {
     });
     signedIn = Boolean(session?.user);
   }
-  return <HelpTabs signedIn={signedIn} />;
+  return <HelpTabs signedIn={signedIn} supportEmailDisplay={SUPPORT_EMAIL_DISPLAY} />;
 }

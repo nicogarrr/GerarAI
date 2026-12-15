@@ -8,13 +8,12 @@ import { HELP_JOURNEYS, helpMatches, journeyKeys, normalizeHelpQuery } from '@/l
 import { glossaryEntry, type GlossaryKey } from '@/lib/glossary';
 import { GLOSSARY_KEYS } from '@/lib/glossary-keys.generated';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { useT } from '@/lib/i18n/client';
 import { ONBOARDING_RESHOW_PARAM } from '@/lib/home/onboarding-completion';
 import FeedbackForm from '@/components/support/FeedbackForm';
 import { EmptyState } from '@/components/ui/empty-state';
 
-export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = {}) {
+export default function HelpTabs({ signedIn = false, supportEmailDisplay = '' }: { signedIn?: boolean; supportEmailDisplay?: string } = {}) {
   const t = useT();
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState('faq');
@@ -432,7 +431,7 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
           <section id="contacto" tabIndex={-1} className="scroll-mt-32 rounded-2xl border border-gray-700/60 bg-surface-1 p-5 text-center sm:p-8">
             <h2 className="text-2xl font-bold text-gray-100 mb-4">{t('help.contactTitle')}</h2>
             <p className="text-gray-300 mb-3">
-              {SUPPORT_EMAIL_DISPLAY
+              {supportEmailDisplay
                 ? t('help.contactWithEmail')
                 : t('help.contactNoEmail')}
             </p>
@@ -440,13 +439,13 @@ export default function HelpTabs({ signedIn = false }: { signedIn?: boolean } = 
             {/* Contacto visible aquí mismo: el formulario es la vía, no un
                 viaje a Privacidad a buscar un correo (auditoría 2026-12-15).
                 El correo legal sigue enlazado abajo, como secundario. */}
-            {SUPPORT_EMAIL_DISPLAY && (
+            {supportEmailDisplay && (
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a
-                    href={`mailto:${SUPPORT_EMAIL_DISPLAY}`}
+                    href={`mailto:${supportEmailDisplay}`}
                     className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-800 px-6 py-3 text-base font-medium text-gray-100 transition-colors hover:bg-gray-700"
                 >
-                    {t('help.emailTo')} {SUPPORT_EMAIL_DISPLAY}
+                    {t('help.emailTo')} {supportEmailDisplay}
                 </a>
             </div>
             )}

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 import ForgotPasswordForm from '@/components/auth/ForgotPasswordForm';
 import { isPasswordResetEmailConfigured } from '@/lib/auth/email';
-import { SUPPORT_EMAIL } from '@/lib/config/brand';
+import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/support-contact';
 import { getT } from '@/lib/i18n/server';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +34,7 @@ export default async function ForgotPasswordPage() {
             <div className="mt-8">
                 <ForgotPasswordForm
                     emailConfigured={emailConfigured}
-                    supportEmail={SUPPORT_EMAIL}
+                    supportEmail={SUPPORT_EMAIL_DISPLAY}
                 />
             </div>
         </main>

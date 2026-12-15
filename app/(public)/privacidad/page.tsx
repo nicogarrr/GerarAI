@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { SUPPORT_EMAIL } from '@/lib/config/brand';
+import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/support-contact';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { publicPageMetadata } from '@/lib/public/public-pages';
 
@@ -61,9 +61,13 @@ export default async function PrivacyPage() {
                         <li>{t('landing.privacidad.s1.identity')}</li>
                         <li>
                             {t('landing.privacidad.s1.contact')}{' '}
-                            <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL}`}>
-                                {SUPPORT_EMAIL}
-                            </a>
+                            {SUPPORT_EMAIL_DISPLAY ? (
+                                <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL_DISPLAY}`}>
+                                    {SUPPORT_EMAIL_DISPLAY}
+                                </a>
+                            ) : (
+                                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/help#contacto">{t('help.contactTitle')}</Link>
+                            )}
                         </li>
                     </ul>
                 </section>

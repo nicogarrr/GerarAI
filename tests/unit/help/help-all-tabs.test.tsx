@@ -1,16 +1,13 @@
 import {fireEvent, render, screen} from '@testing-library/react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
-const support=vi.hoisted(()=>({email:'personal@example.invalid', displayEmail:'help@example.invalid'}));
-vi.mock('@/lib/config/brand',()=>({get SUPPORT_EMAIL(){return support.email;}, get SUPPORT_EMAIL_DISPLAY(){return support.displayEmail;}}));
+import {describe, expect, it, vi} from 'vitest';
 import HelpTabs from '@/components/help/HelpTabs';
 import {LocaleProvider} from '@/lib/i18n/client';
 
 const activate=(name:string)=>fireEvent.mouseDown(screen.getByRole('tab',{name}),{button:0,ctrlKey:false});
-beforeEach(()=>{support.email='personal@example.invalid'; support.displayEmail='help@example.invalid';});
 describe('HelpTabs: todos los paneles usan el locale',()=>{
  it.each(['es','en'] as const)('documentación y contacto en %s',(locale)=>{
   const en=locale==='en';
-  render(<LocaleProvider locale={locale}><HelpTabs/></LocaleProvider>);
+  render(<LocaleProvider locale={locale}><HelpTabs supportEmailDisplay="help@example.invalid"/></LocaleProvider>);
   expect(screen.getByRole('tablist',{name:en?'Help sections':'Secciones de la ayuda'})).toBeInTheDocument();
   expect(screen.getByText(en?'How do I import my portfolio?':'¿Cómo importo mi cartera?')).toBeInTheDocument();
   expect(screen.getByText(en?'How do I prepare my taxes?':'¿Cómo preparo mis impuestos?')).toBeInTheDocument();
@@ -32,16 +29,10 @@ describe('HelpTabs: todos los paneles usan el locale',()=>{
   expect(screen.getByRole('link',{name:new RegExp('help@example.invalid')})).toHaveAttribute('href','mailto:help@example.invalid');
  });
  it.each(['es','en'] as const)('sin dirección de contacto en %s',(locale)=>{
-  // El correo personal interno (SUPPORT_EMAIL) existe pero NO se muestra:
-  // Ayuda solo usa la dirección de soporte pública (SUPPORT_EMAIL_DISPLAY).
-  support.displayEmail='';
   render(<LocaleProvider locale={locale}><HelpTabs/></LocaleProvider>);
   activate(locale==='en'?'Contact':'Contacto');
-  // Sin email de soporte publicado, Ayuda ya no niega el contacto: enlaza
-  // el mismo canal que Privacidad/Términos sí publican.
-  expect(screen.getByText(locale==='en'?'Questions or suggestions? The published contact is the one in Privacy and Terms: write to us there, saying which page you were on and what you expected to see.':'¿Tienes preguntas o sugerencias? El contacto publicado es el de Privacidad y Términos: escríbenos ahí indicando la página y qué esperabas ver.')).toBeInTheDocument();
-  expect(screen.getByRole('link',{name:locale==='en'?'Go to Privacy to see the contact':'Ir a Privacidad para ver el contacto'})).toHaveAttribute('href','/privacidad');
+  expect(screen.getByText(locale==='en'?'Questions or suggestions? Write to us with the form below, saying which page you were on and what you expected to see.':'¿Tienes preguntas o sugerencias? Escríbenos con el formulario de abajo, indicando la página y qué esperabas ver.')).toBeInTheDocument();
   expect(screen.queryByRole('link',{name:/Send an email to|Enviar email a/})).not.toBeInTheDocument();
-  expect(screen.queryByText(/personal@example.invalid/)).not.toBeInTheDocument();
+
  });
 });

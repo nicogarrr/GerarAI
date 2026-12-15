@@ -50,6 +50,7 @@ describe('rankSecRows', () => {
 describe('searchSecUniverse', () => {
     beforeEach(() => {
         resetSecUniverseCacheForTests();
+        vi.stubEnv('SEC_USER_AGENT', 'GerarAI test mailbox@example.invalid');
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-11-19T21:00:00Z'));
     });
@@ -57,6 +58,15 @@ describe('searchSecUniverse', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+    });
+
+    it('sin contacto explícito no llama a EDGAR', async () => {
+        vi.stubEnv('SEC_USER_AGENT', '');
+        const fetchMock = stubSecFetch();
+        vi.stubGlobal('fetch', fetchMock);
+        expect(await searchSecUniverse('Antrophic')).toEqual([]);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('mapea la errata al ticker real con bolsa honesta (null -> US, Nasdaq -> NASDAQ)', async () => {
@@ -132,6 +142,7 @@ describe('searchSecUniverse', () => {
 describe('backoff con copia caducada (test del Auditor, #6018)', () => {
     beforeEach(() => {
         resetSecUniverseCacheForTests();
+        vi.stubEnv('SEC_USER_AGENT', 'GerarAI test mailbox@example.invalid');
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-11-19T20:00:00Z'));
     });
