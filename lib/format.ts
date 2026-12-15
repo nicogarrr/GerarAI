@@ -483,6 +483,89 @@ export function formatPercent(
   }).format(ratio));
 }
 
+/**
+ * Hora de reloj visible: un instante (Date, timestamp o ISO con hora) se
+ * pinta en Europe/Madrid y una hora de pared del backend («2:30 PM»,
+ * «14:30», «8:30») se normaliza sin cambiar de zona (la etiqueta de zona
+ * la pone quien llama, p. ej. «ET»). En es-ES siempre 24 h con dos
+ * dígitos («14:30»); nunca «2:30 PM» en una interfaz en español.
+ */
+export function formatClockTime(
+  value: string | number | Date | null | undefined,
+  fallback?: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const miss = fallback ?? naFor(locale);
+  if (value === null || value === undefined || value === '') return miss;
+  const wall = typeof value === 'string'
+    ? /^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp])\.?[Mm]\.?$/.exec(value.trim())
+      ?? /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value.trim())
+    : null;
+  if (wall) {
+    let hour = Number(wall[1]);
+    const minute = Number(wall[2]);
+    const period = wall[3]?.toUpperCase();
+    if (minute > 59 || hour > (period ? 12 : 23) || (period && hour < 1)) return miss;
+    if (period) hour = period === 'P' ? (hour % 12) + 12 : hour % 12;
+    if (locale === 'en') {
+      const suffix = hour >= 12 ? 'PM' : 'AM';
+      return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${suffix}`;
+    }
+    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  }
+  const date = toDate(value);
+  if (!date) return miss;
+  return visibleIntlSpaces(new Intl.DateTimeFormat(intlLocale(locale), {
+    timeZone: USER_TZ,
+    hour: locale === 'en' ? 'numeric' : '2-digit',
+    minute: '2-digit',
+    ...(locale === 'en' ? {} : { hourCycle: 'h23' as const, hour12: false }),
+  }).format(date));
+}
+
+/**
+ * Tipo macro oficial ya en puntos porcentuales (4,3 -> «4,30 %»): se
+ * conservan los decimales que publica la fuente con un tope de 2; los
+ * flotantes de upstream («10,2500000001 %») no se pintan en crudo.
+ */
+export function formatMacroRate(
+  value: NumericInput,
+  { minDigits = 1 }: { minDigits?: number } = {},
+  fallback?: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const parsed = toFinite(value);
+  if (parsed === null) return fallback ?? naFor(locale);
+  const [mantissa, exponent = '0'] = String(parsed).toLowerCase().split('e');
+  const sourceDecimals = (mantissa.split('.')[1]?.length ?? 0) - Number(exponent);
+  const digits = Math.min(2, Math.max(Math.min(Math.max(minDigits, 0), 2), sourceDecimals));
+  return formatPercent(parsed, { fromRatio: false, digits }, fallback, locale);
+}
+
+/**
+ * Texto ya formateado por el backend, normalizado al pintarlo en es-ES:
+ * importe y divisa con espacio («44,85 GBP», no «44,85GBP»), porcentaje
+ * con espacio, hora AM/PM a 24 h y fecha mm/dd/aaaa inequívoca
+ * (segundo componente > 12) a dd/mm/aaaa. No reinterpreta cifras ni
+ * fechas ambiguas: solo separa y reordena lo que ya viene escrito.
+ */
+export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LOCALE): string {
+  const spaced = visibleIntlSpaces(text);
+  if (locale === 'en') return spaced;
+  return spaced
+    .replace(/(\d)(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/g, '$1 $2')
+    .replace(/\b(\d{1,2}):(\d{2})\s*([AaPp])\.?[Mm]\.?\b/g, (match, h: string, m: string, period: string) => {
+      const hour = Number(h);
+      if (hour < 1 || hour > 12 || Number(m) > 59) return match;
+      const h24 = period.toUpperCase() === 'P' ? (hour % 12) + 12 : hour % 12;
+      return `${String(h24).padStart(2, '0')}:${m}`;
+    })
+    .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (match, a: string, b: string, year: string) =>
+      Number(a) <= 12 && Number(b) > 12 && Number(b) <= 31
+        ? `${b.padStart(2, '0')}/${a.padStart(2, '0')}/${year}`
+        : match);
+}
+
 export type ChangeDirection = 'up' | 'down' | 'neutral';
 
 /** Dirección de un % de cambio con la misma frontera redondeada que changeToneClass. */
@@ -863,6 +946,9 @@ export type Formatters = {
     fallback?: string,
   ) => string;
   formatConfidence: (value: NumericInput, fallback?: string) => string;
+  formatClockTime: (value: FormatDateInput, fallback?: string) => string;
+  formatMacroRate: (value: NumericInput, options?: { minDigits?: number }, fallback?: string) => string;
+  normalizeVisibleFormat: (text: string) => string;
   formatCount: (value: number, singular: string, pluralForm: string) => string;
   currencySymbol: (currency: string) => string;
   formatDate: (value: FormatDateInput, options?: Intl.DateTimeFormatOptions, fallback?: string) => string;
@@ -897,6 +983,9 @@ export function createFormatters(locale: Locale = DEFAULT_LOCALE): Formatters {
     formatMarketCap: (value, currency, fallback) => formatMarketCap(value, currency, fallback, locale),
     formatPercent: (value, options, fallback) => formatPercent(value, options, fallback, locale),
     formatConfidence: (value, fallback) => formatConfidence(value, fallback, locale),
+    formatClockTime: (value, fallback) => formatClockTime(value, fallback, locale),
+    formatMacroRate: (value, options, fallback) => formatMacroRate(value, options, fallback, locale),
+    normalizeVisibleFormat: (text) => normalizeVisibleFormat(text, locale),
     formatCount: (value, singular, pluralForm) => formatCountEs(value, singular, pluralForm, locale),
     currencySymbol: (currency) => currencySymbolEs(currency, locale),
     formatDate: (value, options, fallback) => formatDate(value, options, fallback, locale),

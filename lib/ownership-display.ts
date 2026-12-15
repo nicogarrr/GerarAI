@@ -84,3 +84,39 @@ export function holdingTypeLabel(putCall: string | null | undefined, shareType: 
   const key = raw.toUpperCase() === 'SH' ? 'shares' : raw.toUpperCase() === 'PRN' ? 'principal' : raw.toUpperCase() === 'PUT' ? 'put' : raw.toUpperCase() === 'CALL' ? 'call' : null;
   return key ? table[key] : raw;
 }
+
+/** Códigos SEC de clase (title_of_class) legibles; lo desconocido se
+ *  separa («FP;P/RP» -> «FP · P · RP») en vez de pintarse como código. */
+const CLASS_LABELS: Record<'es' | 'en', Record<string, string>> = {
+  es: {
+    COM: 'Acciones ordinarias', COMMON: 'Acciones ordinarias', 'COM STK': 'Acciones ordinarias',
+    'CL A': 'Clase A', 'CL B': 'Clase B', 'CL C': 'Clase C', CLASSA: 'Clase A', CLASSB: 'Clase B',
+    PFD: 'Preferentes', PRF: 'Preferentes', PREF: 'Preferentes', PREFERRED: 'Preferentes',
+    ADR: 'ADR', ADS: 'ADS', NOTE: 'Nota', NOTES: 'Notas', BOND: 'Bono', BONDS: 'Bonos',
+    UNIT: 'Unidades', UNITS: 'Unidades', WTS: 'Warrants', WARRANT: 'Warrants', WARRANTS: 'Warrants',
+    RIGHT: 'Derechos', RIGHTS: 'Derechos', RTS: 'Derechos', ETF: 'ETF', SHS: 'Acciones', SHARES: 'Acciones',
+  },
+  en: {
+    COM: 'Common shares', COMMON: 'Common shares', 'COM STK': 'Common shares',
+    'CL A': 'Class A', 'CL B': 'Class B', 'CL C': 'Class C', CLASSA: 'Class A', CLASSB: 'Class B',
+    PFD: 'Preferred', PRF: 'Preferred', PREF: 'Preferred', PREFERRED: 'Preferred',
+    ADR: 'ADR', ADS: 'ADS', NOTE: 'Note', NOTES: 'Notes', BOND: 'Bond', BONDS: 'Bonds',
+    UNIT: 'Units', UNITS: 'Units', WTS: 'Warrants', WARRANT: 'Warrants', WARRANTS: 'Warrants',
+    RIGHT: 'Rights', RIGHTS: 'Rights', RTS: 'Rights', ETF: 'ETF', SHS: 'Shares', SHARES: 'Shares',
+  },
+};
+
+export function holdingClassLabel(raw: string | null | undefined, locale: 'es' | 'en' = 'es'): string | null {
+  const text = raw?.trim();
+  if (!text) return null;
+  const table = CLASS_LABELS[locale];
+  const whole = table[text.toUpperCase().replace(/\s+/g, ' ')];
+  if (whole) return whole;
+  if (/[;\/]/.test(text)) {
+    return text.split(/[;\/]+/).map((part) => {
+      const token = part.trim();
+      return table[token.toUpperCase()] ?? token;
+    }).filter(Boolean).join(' · ');
+  }
+  return text;
+}

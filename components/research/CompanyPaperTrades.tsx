@@ -7,6 +7,7 @@ import type { PaperTradeView } from '@/lib/actions/paper-trading.actions';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
+import { createFormatters } from '@/lib/format';
 
 export const COMPANY_PAPER_LIMIT = 5;
 const STATUS_KEYS: Record<string, TranslationKey> = { pending: 'research.companyPaper.statusPending', open: 'research.companyPaper.statusOpen', closed: 'research.companyPaper.statusClosed' };
@@ -17,13 +18,18 @@ function amount(value: string | null | undefined, currency: string | null, local
     if (value === null || value === undefined || String(value).trim() === '') return null;
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return null;
-    const sign = parsed > 0 ? '+' : '';
-    return `${sign}${parsed.toLocaleString(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: 2 })} ${currency ?? ''}`.trim();
+    // Importe canónico: miles siempre agrupados y símbolo con espacio
+    // («+1.234,50 GBP»); el código crudo pegado mezclaba separadores.
+    const fmt = createFormatters(locale);
+    const signDisplay = parsed > 0 ? 'always' as const : 'auto' as const;
+    const number = fmt.formatNumber(parsed, { maximumFractionDigits: 2, signDisplay });
+    return currency ? `${number} ${currency}` : number;
 }
 
 function day(value: string | null | undefined, locale: Locale) {
+    // dd/mm/aaaa en es-ES (Europe/Madrid), nunca mm/dd/aaaa del locale del navegador.
     return value && Number.isFinite(Date.parse(value))
-        ? new Date(value).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-ES', { timeZone: 'Europe/Madrid' })
+        ? createFormatters(locale).formatDateNumeric(value)
         : null;
 }
 

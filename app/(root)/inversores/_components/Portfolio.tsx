@@ -3,6 +3,7 @@ import type {
   InvestorPortfolio,
 } from "@/lib/actions/investors.actions";
 import { ownershipLimitations, ownershipNote } from "@/lib/research/ownership-display";
+import { holdingClassLabel } from "@/lib/ownership-display";
 import { createFormatters } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -228,7 +229,7 @@ export async function Portfolio({
                   {row.ticker ? ` · ${row.ticker}` : ""}
                 </h3>
                 <span className="text-xs text-gray-500">
-                  {row.source_form} · {row.title_of_class}
+                  {row.source_form} · {holdingClassLabel(row.title_of_class, locale) ?? row.title_of_class}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

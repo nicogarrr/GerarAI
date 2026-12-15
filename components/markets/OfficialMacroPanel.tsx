@@ -11,12 +11,13 @@ const OBSERVED_LABEL = {
     year: 'markets.horizon.officialMacroObservedYear',
 } as const;
 
-/** Source decimals capped at 2 (minimum 2 for the policy rate, 1 for
- * unemployment): upstream floats arrived as «10,2500000001 %». */
-function officialPercentDigits(provider: OfficialMacroProvider, value: number): number {
-    const [mantissa, exponent = '0'] = String(value).toLowerCase().split('e');
-    const decimals = (mantissa.split('.')[1]?.length ?? 0) - Number(exponent);
-    return Math.min(2, Math.max(provider === 'ecb' ? 2 : 1, decimals));
+/** Periodo observado en el idioma activo: el backend manda «2026-10»,
+ * «2026» o «2026-10-15» en crudo y se pintaba tal cual. */
+function observedLabel(item: OfficialMacroRow, fmt: Formatters): string | null {
+    if (!item.observed) return null;
+    if (item.observedKind === 'year') return item.observed;
+    if (item.observedKind === 'month') return fmt.formatUserDate(`${item.observed}-01`, { month: 'long', year: 'numeric' }, item.observed);
+    return fmt.formatUserDate(item.observed, undefined, item.observed);
 }
 
 export function OfficialMacroPanel({ sources, t, fmt }: { sources: OfficialMacroSource[]; t: TranslateFn; fmt: Formatters }) {
@@ -31,10 +32,10 @@ export function OfficialMacroPanel({ sources, t, fmt }: { sources: OfficialMacro
                             <li key={item.id} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
                                 <span>{t(item.labelKey)}</span>
                                 <div className="min-w-0 max-w-full tabular-nums">
-                                    <p>{item.value === null ? t(item.status === 'stale' ? 'markets.horizon.officialMacroStale' : 'markets.horizon.officialMacroUnavailable') : fmt.formatPercent(item.value, { fromRatio: false, digits: officialPercentDigits(provider, item.value) })}</p>
+                                    <p>{item.value === null ? t(item.status === 'stale' ? 'markets.horizon.officialMacroStale' : 'markets.horizon.officialMacroUnavailable') : fmt.formatMacroRate(item.value, { minDigits: provider === 'ecb' ? 2 : 1 })}</p>
                                     <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-400">
-                                        {item.observed ? <span className="min-w-0">{t(OBSERVED_LABEL[item.observedKind])} <time dateTime={item.observed} className="whitespace-nowrap">{item.observed}</time></span> : null}
-                                        {item.datasetUpdated ? <span className="min-w-0">{t('markets.horizon.officialMacroDatasetUpdate')} <time dateTime={item.datasetUpdated} className="whitespace-nowrap">{item.datasetUpdated}</time></span> : null}
+                                        {item.observed ? <span className="min-w-0">{t(OBSERVED_LABEL[item.observedKind])} <time dateTime={item.observed} className="whitespace-nowrap">{observedLabel(item, fmt)}</time></span> : null}
+                                        {item.datasetUpdated ? <span className="min-w-0">{t('markets.horizon.officialMacroDatasetUpdate')} <time dateTime={item.datasetUpdated} className="whitespace-nowrap">{fmt.formatUserDate(item.datasetUpdated, undefined, item.datasetUpdated)}</time></span> : null}
                                         {item.fetchedAt ? <span className="min-w-0">{t('markets.horizon.officialMacroFetched')} <time dateTime={item.fetchedAt} className="whitespace-nowrap">{fmt.formatUserDate(item.fetchedAt)}</time></span> : null}
                                     </div>
                                 </div>

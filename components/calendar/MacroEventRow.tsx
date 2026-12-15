@@ -4,6 +4,7 @@ import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import type { MacroEvent } from '@/lib/actions/macro-calendar.actions';
 import { macroEventText } from '@/lib/calendar/macro-text';
 import type { Locale } from '@/lib/i18n/locale';
+import { formatClockTime } from '@/lib/format';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 /** Fallback español sin RequestScope (tests y render directo): el acceso es de main (lib/i18n/t). */
@@ -22,7 +23,7 @@ export function MacroEventRow({ event, dateLabel, ti = esT, locale = 'es' }: { e
         <li className="flex flex-wrap items-center gap-x-1 px-3 py-2 sm:gap-x-4 sm:gap-y-1 sm:px-4 sm:py-3">
             <span id={`${id}-when`} className="flex flex-1 flex-wrap items-baseline gap-x-2 sm:contents">
                 <span className="text-xs whitespace-nowrap text-gray-400 sm:-order-1 sm:w-28 sm:text-sm sm:font-medium sm:text-gray-100">{dateLabel}</span>{' '}
-                {event.time_et && <span className="text-xs whitespace-nowrap text-gray-500">{event.time_et} ET</span>}
+                {event.time_et && <span className="text-xs whitespace-nowrap text-gray-500">{formatClockTime(event.time_et, event.time_et, locale)} ET</span>}
             </span>
             <span id={`${id}-what`} className="order-last basis-full text-sm font-medium text-gray-100 sm:-order-1 sm:grow sm:basis-40 sm:font-normal sm:text-gray-200">
                 {macroEventText(event.title, locale)}{' '}
