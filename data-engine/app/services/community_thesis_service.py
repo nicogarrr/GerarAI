@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 from datetime import UTC, datetime, timedelta
@@ -29,6 +30,7 @@ from typing import Any
 from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.core.tenancy import session_tenant_id
 from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocument, NewsEvent
 from app.models.community_thesis import (
@@ -77,11 +79,19 @@ def _identity(db: Session) -> tuple[int, str, str | None]:
     return tenant_id, str(user_id), db.info.get("username")
 
 
-def _publication(db: Session, publication_id: int) -> CommunityThesisPublication:
-    pub = db.get(
-        CommunityThesisPublication, publication_id,
-        execution_options={"include_all_tenants": True},
-    )
+def _publication(db: Session, publication_id: int, *, for_update: bool = False) -> CommunityThesisPublication:
+    if for_update:
+        # PostgreSQL serializa las mutaciones sociales del mismo origen.
+        # Refresca también la fila si ya estaba cargada en esta sesión.
+        pub = db.scalar(select(CommunityThesisPublication)
+                        .where(CommunityThesisPublication.id == publication_id)
+                        .with_for_update(of=CommunityThesisPublication)
+                        .execution_options(include_all_tenants=True, populate_existing=True))
+    else:
+        pub = db.get(
+            CommunityThesisPublication, publication_id,
+            execution_options={"include_all_tenants": True},
+        )
     if pub is None:
         raise CommunityThesisError(404, "Tesis no encontrada.")
     return pub
@@ -880,8 +890,8 @@ MAX_COMMENTS_PER_DAY = 30
 
 
 def _visible_publication(db: Session, publication_id: int,
-                         tenant_id: int, user_id: str) -> CommunityThesisPublication:
-    pub = _publication(db, publication_id)
+                         tenant_id: int, user_id: str, *, for_update: bool = False) -> CommunityThesisPublication:
+    pub = _publication(db, publication_id, for_update=for_update)
     if not can_see_in_feed(pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
         raise CommunityThesisError(404, "Tesis no encontrada.")
     return pub
@@ -987,7 +997,7 @@ def delete_comment(db: Session, publication_id: int, comment_id: int) -> dict[st
 
 def toggle_like(db: Session, publication_id: int) -> dict[str, Any]:
     tenant_id, user_id, username = _identity(db)
-    pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    pub = _visible_publication(db, publication_id, tenant_id, user_id, for_update=True)
     row = db.scalar(
         select(CommunityThesisLike).where(
             CommunityThesisLike.publication_id == pub.id,
@@ -1020,7 +1030,7 @@ def fork(db: Session, publication_id: int) -> dict[str, Any]:
     Idempotente: un fork por persona y publicación de origen.
     """
     tenant_id, user_id, username = _identity(db)
-    pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    pub = _visible_publication(db, publication_id, tenant_id, user_id, for_update=True)
     if _is_owner(pub, tenant_id, user_id):
         raise CommunityThesisError(422, "Ya es tu tesis: no necesitas hacer fork.")
     if not can_read_full(pub.visibility, is_owner=False,
@@ -1035,7 +1045,9 @@ def fork(db: Session, publication_id: int) -> dict[str, Any]:
             CommunityThesisPublication.user_id == user_id,
         ).execution_options(include_all_tenants=True))
     if existing is not None:
-        return _serialize(db, existing, tenant_id, user_id, full=True)
+        data = _serialize(db, existing, tenant_id, user_id, full=True)
+        db.rollback()  # suelta el bloqueo en el camino idempotente
+        return data
     source = db.get(KnowledgeDocument, pub.document_id,
                     execution_options={"include_all_tenants": True})
     if source is None:
@@ -1169,6 +1181,37 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
             "channels": _channel_opt_ins(db, tenant_id, user_id)}
 
 
+_NOTIFY_REDIS: dict[str, Any] = {"client": None, "down_until": 0.0}
+_NOTIFY_COOLDOWN_SECONDS = 60
+_NOTIFY_DEDUP_SECONDS = 600
+_NOTIFY_CLAIM = """
+if redis.call('EXISTS', KEYS[1], KEYS[2]) > 0 then
+    return 0
+end
+redis.call('SET', KEYS[1], '1', 'EX', ARGV[1])
+redis.call('SET', KEYS[2], '1', 'EX', ARGV[2])
+return 1
+"""
+
+
+def _claim_external_activity(db: Session, pub: CommunityThesisPublication, kind: str) -> bool:
+    # Hash tags mantienen ambas claves en la misma ranura del cluster Redis.
+    target = hashlib.sha256(f"{pub.tenant_id}:{pub.user_id}".encode()).hexdigest()
+    sender = hashlib.sha256(f"{db.info.get('tenant_id')}:{db.info.get('user_id')}".encode()).hexdigest()
+    key = f"community-alert:v1:{{{target}}}"
+    client = redis_client_with_backoff(_NOTIFY_REDIS, connect_timeout=0.25, socket_timeout=0.4)
+    if client is None:
+        return False  # La bandeja en app se deriva de actividad y no depende de Redis.
+    try:
+        return bool(client.eval(
+            _NOTIFY_CLAIM, 2, f"{key}:recipient", f"{key}:{sender}:{pub.id}:{kind}",
+            _NOTIFY_COOLDOWN_SECONDS, _NOTIFY_DEDUP_SECONDS,
+        ))
+    except Exception:  # noqa: BLE001 - nunca enviar sin poder aplicar el límite
+        redis_down(_NOTIFY_REDIS)
+        return False
+
+
 def _notify_author(db: Session, pub: CommunityThesisPublication, *,
                    kind: str, actor: str | None) -> None:
     """Aviso externo al autor, solo si el canal existe y tiene opt-in.
@@ -1185,7 +1228,7 @@ def _notify_author(db: Session, pub: CommunityThesisPublication, *,
         return
     try:
         channels = _channel_opt_ins(db, pub.tenant_id, pub.user_id)
-        if not any(channels.values()):
+        if not any(channels.values()) or not _claim_external_activity(db, pub, kind):
             return
         from app.core.config import get_settings
 
