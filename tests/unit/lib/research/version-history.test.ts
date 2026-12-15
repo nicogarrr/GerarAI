@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapseVersionHistory, versionHistoryBadges } from '@/lib/research/version-history';
+import { collapseVersionHistory, thesisVersionsTotal, versionHistoryBadges } from '@/lib/research/version-history';
 
 const e = (version: number, summary: string | null, status = 'ok', rating = 'hold') => ({ version, status, rating, diff: { change_summary: summary } });
 
@@ -29,5 +29,16 @@ describe('versionHistoryBadges', () => {
         expect(versionHistoryBadges({ status: 'ok', rating: 'hold' }, t)).toEqual([{ key: 'status', text: 'OK' }, { key: 'rating', text: 'rating: HOLD' }]);
         expect(versionHistoryBadges({ status: 'x', rating: 'x' }, t)).toEqual([{ key: 'status', text: 'X' }]);
         expect(versionHistoryBadges({ status: 'a', rating: '', diff: { rating_changed: true } }, t).map((b) => b.key)).toEqual(['status', 'rating-change']);
+    });
+});
+
+describe('thesisVersionsTotal', () => {
+    it('un solo total: count real manda sobre las listas topadas (25/50, última v75)', () => {
+        expect(thesisVersionsTotal(75, 50, 25)).toBe(75);
+    });
+    it('si el count degrada a 0, nunca menos de lo mostrado', () => {
+        expect(thesisVersionsTotal(0, 50, 25)).toBe(50);
+        expect(thesisVersionsTotal(null, 0, 0)).toBe(0);
+        expect(thesisVersionsTotal(undefined)).toBe(0);
     });
 });
