@@ -24,8 +24,8 @@ function ListRow({ list, onRevoke }: {
   return (
     <li className="rounded-xl border border-gray-800 bg-surface-1 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-base font-semibold text-gray-100">{list.title}</span>
-        <span className="text-xs text-gray-400">
+        <span className="min-w-0 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{list.title}</span>
+        <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
           {list.kind === 'model'
             ? t('research.sharedLists.kindModelBadge')
             : t('research.sharedLists.kindWatchlistBadge')}
@@ -38,9 +38,9 @@ function ListRow({ list, onRevoke }: {
         </span>
       </div>
       {list.description && (
-        <p className="mt-1 text-sm text-gray-400">{list.description}</p>
+        <p className="mt-1 text-sm text-gray-400 [overflow-wrap:anywhere]">{list.description}</p>
       )}
-      <p className="mt-2 text-sm text-gray-300">
+      <p className="mt-2 text-sm text-gray-300 [overflow-wrap:anywhere]">
         {list.items.slice(0, 8).map((item) => item.weight_pct !== null
           && item.weight_pct !== undefined
           ? `${item.symbol} ${t('research.sharedLists.weight', {
@@ -50,7 +50,7 @@ function ListRow({ list, onRevoke }: {
       </p>
       {onRevoke && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-gray-400">
+          <span className="text-sm text-gray-400">
             {list.revoked
               ? t('research.sharedLists.revoked')
               : t('research.sharedLists.active')}
@@ -68,8 +68,10 @@ function ListRow({ list, onRevoke }: {
 
 export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }: { canPublish?: boolean; hideUsernameHint?: boolean }) {
   const t = useT();
-  const [mine, setMine] = useState<SharedList[] | null>(null);
-  const [library, setLibrary] = useState<SharedList[] | null>(null);
+  // undefined = cargando, null = no disponible, [] = vacio de verdad:
+  // antes al cargar ya se leia «aun no has compartido ninguna lista».
+  const [mine, setMine] = useState<SharedList[] | null | undefined>(undefined);
+  const [library, setLibrary] = useState<SharedList[] | null | undefined>(undefined);
   const [kind, setKind] = useState<'watchlist' | 'model'>('model');
   const [visibility, setVisibility] = useState<'link' | 'community'>('link');
   const [title, setTitle] = useState('');
@@ -217,11 +219,18 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
       </details>
       )}
 
+      {notice && (
+        <p className="text-sm text-teal-300" data-testid="shared-lists-notice" role="status">{notice}</p>
+      )}
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
           {t('research.sharedLists.mine')}
         </h3>
-        {mine === null || mine.length === 0 ? (
+        {mine === undefined ? (
+          <p className="mt-2 text-sm text-gray-400" role="status">{t('common.states.loading')}</p>
+        ) : mine === null ? (
+          <p className="mt-2 text-sm text-gray-400" role="status">{t('research.sharedLists.unavailable')}</p>
+        ) : mine.length === 0 ? (
           <p className="mt-2 text-sm text-gray-400">
             {t('research.sharedLists.emptyMine')}
           </p>
@@ -238,7 +247,11 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
         <h3 className="text-sm font-semibold text-gray-100">
           {t('research.sharedLists.library')}
         </h3>
-        {library === null || library.length === 0 ? (
+        {library === undefined ? (
+          <p className="mt-2 text-sm text-gray-400" role="status">{t('common.states.loading')}</p>
+        ) : library === null ? (
+          <p className="mt-2 text-sm text-gray-400" role="status">{t('research.sharedLists.unavailable')}</p>
+        ) : library.length === 0 ? (
           <p className="mt-2 text-sm text-gray-400">
             {t('research.sharedLists.libraryEmpty')}
           </p>
