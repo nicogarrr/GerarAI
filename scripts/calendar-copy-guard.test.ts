@@ -8,7 +8,8 @@ const page = readFileSync('app/(root)/calendar/page.tsx', 'utf8') + readFileSync
 const esCatalysts = JSON.parse(readFileSync('lib/i18n/messages/es/calendar.json', 'utf8')).catalysts;
 
 test('calendario: singular/plural y fechas sin mayúscula en la preposición', () => {
-  assert.match(page, /calendar\.count === 1 \? ti\('calendar\.catalysts\.countSingular'\) : ti\('calendar\.catalysts\.countPlural'\)/);
+  // Forma vigente (CalendarEvents.tsx): la colección se llama events.
+  assert.match(page, /events\.length === 1 \? ti\('calendar\.catalysts\.countSingular'\) : ti\('calendar\.catalysts\.countPlural'\)/);
   assert.equal(esCatalysts.countSingular, 'evento');
   assert.equal(esCatalysts.countPlural, 'eventos');
   assert.doesNotMatch(page, /font-semibold capitalize/);
