@@ -11,7 +11,7 @@ import GuidedTourGate from "@/components/GuidedTourGate";
 import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
 import { ExperienceModeProvider } from "@/components/ui/experience-mode";
-import { EXPERIENCE_MODE_COOKIE, parseExperienceMode } from "@/lib/ui/experience-mode";
+import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode, type ExperienceMode } from "@/lib/ui/experience-mode";
 import OnlineBanner from "@/components/OnlineBanner";
 import { ServiceStatusBanner } from "@/components/system/ServiceStatusBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -36,13 +36,14 @@ export const revalidate = 0;
 // muestra "No se pudo completar la respuesta". 60 s es el maximo del plan Hobby.
 export const maxDuration = 60;
 
-async function getLayoutUser(): Promise<User> {
+async function getLayoutUser(): Promise<User & { experienceMode: ExperienceMode | null }> {
     try {
         const user = await requireAuthenticatedUser();
         return {
             id: user.id,
             name: user.name ?? user.email ?? 'Usuario',
             email: user.email ?? '',
+            experienceMode: user.experienceMode ?? null,
         };
     } catch (error) {
         // Cuenta pending/rejected con sesión viva: pantalla de estado honesta.
@@ -73,9 +74,11 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     const { collapsed, experienceMode } = await ssr.measure('cookies', () => cookies().then(
         (jar) => ({
             collapsed: jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1',
-            // Sin cookie = avanzado (comportamiento histórico): nadie
-            // pierde detalle por no haber elegido en Ajustes > Perfil.
-            experienceMode: parseExperienceMode(jar.get(EXPERIENCE_MODE_COOKIE)?.value),
+            // Manda la elección de la cuenta; la cookie es el respaldo
+            // de este navegador. Sin elección en ninguno, avanzado
+            // (Experto, comportamiento histórico): nadie pierde detalle
+            // por no haber elegido en el onboarding o en Ajustes > Perfil.
+            experienceMode: resolveExperienceMode(user.experienceMode, jar.get(EXPERIENCE_MODE_COOKIE)?.value),
         }),
     ));
     const requestHeaders = await headers();
