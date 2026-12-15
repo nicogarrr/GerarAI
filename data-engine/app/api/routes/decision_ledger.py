@@ -51,9 +51,34 @@ class DecisionLedgerEntryOut(BaseModel):
     outcome: str
 
 
+class PendingHorizonOut(BaseModel):
+    days: int
+    target_date: str
+    status: Literal["pending"] = "pending"
+
+
+class PendingSampleOut(BaseModel):
+    ticker: str
+    decision_type: str
+    decision_date: str
+    stance: str
+    registered: bool = True
+    horizons: list[PendingHorizonOut]
+
+
+class HorizonCountsOut(BaseModel):
+    total: int
+    verified: int
+    pending: int
+    unverifiable: int
+
+
 class DecisionLedgerOut(BaseModel):
     status: Literal["ready", "pending", "no_data"]
     entries_total: int
+    pending_total: int = 0
+    pending_sample: list[PendingSampleOut] = []
+    horizon_counts: dict[str, HorizonCountsOut] = {}
     counts_by_type: dict[str, int]
     benchmark_ticker: str
     horizon_days: list[int]
