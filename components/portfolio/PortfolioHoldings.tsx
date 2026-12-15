@@ -302,10 +302,13 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
       <div className="flex items-center justify-between gap-2">
         <Link prefetch={false}
           href={`/research/${holding.symbol}`}
-          className="flex min-h-[44px] items-center gap-2 font-mono text-lg font-bold text-teal-400 hover:text-teal-300"
+          className="flex min-h-12 min-w-0 items-center gap-3 text-teal-400 hover:text-teal-300"
         >
-          <CompanyLogo ticker={holding.symbol} name={holding.symbol} className="size-8 shrink-0 rounded-lg" />
-          {holding.symbol}
+          <CompanyLogo ticker={holding.symbol} name={holding.name ?? holding.symbol} className="size-9 shrink-0 rounded-lg" />
+          <span className="min-w-0">
+            <span className="block text-base font-semibold leading-snug text-gray-100">{holding.name ?? holding.symbol}</span>
+            <span className="block font-mono text-sm font-bold">{holding.symbol}</span>
+          </span>
         </Link>
         <Button
           variant="ghost"
@@ -313,7 +316,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           onClick={() => setConfirmSymbol(holding.symbol)}
           disabled={deleting}
           aria-busy={deleting}
-          className="min-h-[44px] min-w-[44px] text-red-400 hover:text-red-300 hover:bg-red-950/20"
+          className="min-h-12 min-w-12 shrink-0 text-red-400 hover:text-red-300 hover:bg-red-950/20"
           title={ti('portfolio.holdings.deleteTitle')}
           aria-label={ti('portfolio.holdings.deleteAria', { symbol: holding.symbol })}
         >
@@ -405,8 +408,11 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
     <TableRow className="border-gray-700 hover:bg-gray-800/50">
       <TableCell>
         <div className="flex items-center gap-2">
-          <CompanyLogo ticker={holding.symbol} name={holding.symbol} className="size-8 shrink-0 rounded-lg" />
-          <Link prefetch={false} href={`/research/${holding.symbol}`} className="font-mono font-bold text-teal-400 hover:text-teal-300 transition-colors">{holding.symbol}</Link><TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
+          <CompanyLogo ticker={holding.symbol} name={holding.name ?? holding.symbol} className="size-9 shrink-0 rounded-lg" />
+          <Link prefetch={false} href={`/research/${holding.symbol}`} className="min-w-0 transition-colors hover:text-teal-300">
+            <span className="block max-w-56 text-sm font-semibold leading-snug text-gray-100">{holding.name ?? holding.symbol}</span>
+            <span className="block font-mono text-sm font-bold text-teal-400">{holding.symbol}</span>
+          </Link><TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
           <details className="relative">
             <summary className="min-h-11 cursor-pointer rounded px-2 py-2 text-sm text-gray-400 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
             <div className="mt-1 min-w-36 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
