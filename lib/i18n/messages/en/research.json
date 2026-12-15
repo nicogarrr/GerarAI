@@ -372,7 +372,7 @@
     "back": "Back to Research",
     "link": "How we did",
     "pendingTitle": "Sample still maturing",
-    "pendingBody": "{count} companies have not yet reached 6 or 12 months since their fair-value thesis: they are being tracked and count as neither hits nor misses."
+    "pendingBody": "Companies being tracked: {count}. They have not yet reached 6 or 12 months since their fair-value thesis and count as neither hits nor misses."
   },
   "decisionLedger": {
     "title": "Decision ledger: what we said and what happened",
@@ -418,8 +418,9 @@
     "outcome": "{days} days: return {realized}, excess versus {benchmark} {excess}",
     "other": "Other",
     "pendingSampleTitle": "Sample still to be verified",
-    "pendingSampleBody": "{count} decisions have not yet reached 30, 90 or 365 days: they are being tracked and count as neither hits nor misses.",
-    "verifiedCounts": "{days}d: {verified} verified of {total} · {pending} pending",
+    "pendingSampleBody": "Decisions being tracked: {count}. They have not yet reached 30, 90 or 365 days and count as neither hits nor misses.",
+    "pendingSampleShowing": "Showing {shown} of {total}.",
+    "verifiedCounts": "{days}d: verified {verified} of {total} · pending {pending}",
     "horizonPending": "{days}d: pending until {date}",
     "horizonUnverifiable": "{days}d: not verifiable"
   },
