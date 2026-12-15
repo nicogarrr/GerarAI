@@ -326,8 +326,17 @@ export async function researchRequest<T>(
     // invalid, zero and negative values use a safe 60s fallback. If the wait
     // does not fit the caller's existing deadline, surface 429 immediately.
     // Never turn a 60s lockout into repeated 5s retries.
-    if (response.status === 429 && init.retryOnRateLimit !== false && (method === 'GET' || method === 'HEAD')) {
-      const raw = response.headers.get('Retry-After');
+    // Un 503 con Retry-After CORTO (<=5 s: pool de BD saturado o admision,
+    // que responden 1-2 s) es saturacion transitoria: mismo unico reintento
+    // dentro del deadline en vez de declarar error a la primera. Un 503 con
+    // Retry-After largo (cola de trabajos caida, 30 s) o sin cabecera no se
+    // reintenta: no es una espera corta y el error debe verse ya.
+    const retryAfterHeader = response.headers.get('Retry-After');
+    const shortBusy503 = response.status === 503 && retryAfterHeader !== null
+      && Number.isFinite(Number(retryAfterHeader)) && Number(retryAfterHeader) > 0
+      && Number(retryAfterHeader) <= 5;
+    if ((response.status === 429 || shortBusy503) && init.retryOnRateLimit !== false && (method === 'GET' || method === 'HEAD')) {
+      const raw = retryAfterHeader;
       const numeric = raw?.trim() ? Number(raw) : NaN;
       const seconds = Number.isFinite(numeric) ? numeric : raw ? (Date.parse(raw) - Date.now()) / 1000 : NaN;
       const waitMs = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds * 1000) : 60_000;

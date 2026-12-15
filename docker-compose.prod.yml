@@ -182,7 +182,8 @@ x-worker-db-env: &worker-db-env
   DB_STATEMENT_TIMEOUT_MS: ${WORKER_DB_STATEMENT_TIMEOUT_MS:-0}
   DB_POOL_SIZE: ${WORKER_DB_POOL_SIZE:-4}
   DB_MAX_OVERFLOW: ${WORKER_DB_MAX_OVERFLOW:-2}
-  DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
+  # Workers: una tarea encolada puede esperar conexion 30 s.
+  DB_POOL_TIMEOUT: ${WORKER_DB_POOL_TIMEOUT:-30}
   DB_POOL_RECYCLE: ${DB_POOL_RECYCLE:-1800}
 
 # Web Push necesita llegar tanto a la API de suscripcion como a los procesos
@@ -461,7 +462,11 @@ services:
       DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-60000}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
-      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
+      # HTTP fail-fast: 5 s cabe en el presupuesto del cliente web (8/15 s);
+      # 30 s retenia el hilo tras el timeout del cliente y acababa en 500.
+      # Al vencer, 503 con Retry-After (main.py). Knob propio para no
+      # arrastrar a los workers, que conservan 30 s.
+      DB_POOL_TIMEOUT: ${BACKEND_DB_POOL_TIMEOUT:-5}
       DB_POOL_RECYCLE: ${DB_POOL_RECYCLE:-1800}
       FMP_API_KEY: ${FMP_API_KEY:-}
       # Solo adiciones de mapeo: sin FINNHUB no hay screener Finnhub en prod

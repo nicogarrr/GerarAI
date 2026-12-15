@@ -82,3 +82,36 @@ it('does not coalesce independently abortable calls or writes', async () => {
     await Promise.all([researchRequest('/api/write', { method: 'POST' }), researchRequest('/api/write', { method: 'POST' })]);
     expect(fetcher).toHaveBeenCalledTimes(4);
 });
+
+const busy503 = (wait: string | null) => new Response('{"detail":"Database busy; try again shortly."}', {
+    status: 503, headers: wait === null ? {} : { 'Retry-After': wait },
+});
+it('reintenta una vez un GET tras 503 con Retry-After corto y devuelve el dato', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn()
+        .mockImplementationOnce(async () => busy503('2'))
+        .mockImplementationOnce(async () => new Response('{"ok":true}'));
+    vi.stubGlobal('fetch', fetcher);
+    const result = researchRequest<{ ok: boolean }>('/api/busy-then-ok');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await result).toEqual({ ok: true });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+});
+it.each(['30', '0', 'garbage', null])('no reintenta un 503 sin espera corta valida (%s)', async (wait) => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn().mockImplementation(async () => busy503(wait));
+    vi.stubGlobal('fetch', fetcher);
+    const result = researchRequest('/api/busy-long').catch(error => error);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(((await result) as { statusCode: number }).statusCode).toBe(503);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it('no reintenta un POST tras 503 con Retry-After corto', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn().mockImplementation(async () => busy503('1'));
+    vi.stubGlobal('fetch', fetcher);
+    const result = researchRequest('/api/busy-write', { method: 'POST', body: '{}' }).catch(error => error);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(((await result) as { statusCode: number }).statusCode).toBe(503);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+});
