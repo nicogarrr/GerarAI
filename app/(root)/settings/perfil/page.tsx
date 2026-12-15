@@ -14,7 +14,7 @@ import LanguageForm from '@/components/settings/LanguageForm';
 import UsernameForm from '@/components/settings/UsernameForm';
 import HorizonForm from '@/components/settings/HorizonForm';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
-import { EXPERIENCE_MODE_COOKIE, parseExperienceModeChoice } from '@/lib/ui/experience-mode';
+import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode } from '@/lib/ui/experience-mode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -42,11 +42,12 @@ export default async function SettingsProfilePage() {
   // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
   // SectionRetry. La sesión (auth local) no lleva techo: no va al backend.
   const currency = await withSettingsTimeout(getPortfolioCurrencySettings().catch(() => null));
-  // Nivel guardado: manda la cuenta; la cookie es el respaldo local.
-  // Sin elección en ninguno, null: ningún nivel va preseleccionado.
+  // Nivel efectivo: manda la cuenta; la cookie es el respaldo local;
+  // sin elección en ninguno, Simple. Siempre hay un nivel marcado: el
+  // mismo que está pintando Inicio y la ficha (antes ninguno salía
+  // marcado aunque la app ya pintaba con un nivel efectivo).
   const cookieExperienceMode = (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value ?? null;
-  const experienceMode = parseExperienceModeChoice(accountExperienceMode)
-    ?? parseExperienceModeChoice(cookieExperienceMode);
+  const experienceMode = resolveExperienceMode(accountExperienceMode, cookieExperienceMode);
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
@@ -55,7 +56,7 @@ export default async function SettingsProfilePage() {
       <Panel title={t('settings.language.title')} description={t('settings.language.description')}>
         <LanguageForm />
       </Panel>
-      <Panel title={t('settings.experience.title')} description={t('settings.experience.description')}>
+      <Panel id="nivel" className="scroll-mt-24" title={t('settings.experience.title')} description={t('settings.experience.description')}>
         <ExperienceModeForm initial={experienceMode} />
       </Panel>
       <Panel id="username" className="scroll-mt-24" title={t('settings.username.title')} description={t('settings.username.description')}>
