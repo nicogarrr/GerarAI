@@ -93,9 +93,16 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
             : null,
     ].filter((notice): notice is string => notice !== null);
 
+    // Degradado y sin eventos: antes solo quedaba la viñeta (i) con el
+    // aviso dentro y la lista en blanco (parecía rota tras recargar).
+    // El vacío degradado se declara en el cuerpo, con reintento, y sin
+    // duplicar el aviso en la viñeta.
+    const noFollow = calendar.held_count === 0 && !calendar.watchlist_count;
+    const degradedEmpty = degraded && groups.length === 0 && !noFollow;
+
     return (
         <>
-            {notices.length > 0 ? (
+            {notices.length > 0 && !degradedEmpty ? (
                 <div className="flex justify-end">
                     <CalendarInfoTip
                         label={ti('calendar.catalysts.headerTitle')}
@@ -107,7 +114,7 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                 </div>
             ) : null}
 
-            {calendar.held_count === 0 && !calendar.watchlist_count ? (
+            {noFollow ? (
                 <div className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">
                     <p>{ti('calendar.catalysts.emptyNoFollow1')}</p>
                     <p className="mt-1">{ti('calendar.catalysts.emptyNoFollow2')}</p>
@@ -121,7 +128,16 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                     </div>
                 </div>
             ) : groups.length === 0 ? (
-                !degraded && (
+                degraded ? (
+                    <div role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
+                        {notices.length > 0
+                            ? notices.map((notice) => <p key={notice}>{notice}</p>)
+                            : <p>{ti('calendar.catalysts.degradedPartial')}</p>}
+                        <Link href="/calendar" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                            {ti('common.actions.retry')}
+                        </Link>
+                    </div>
+                ) : (
                     <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">
                         {ti('calendar.catalysts.emptyRange')}
                     </p>
