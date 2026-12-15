@@ -29,6 +29,9 @@ class DiscoveryEvidenceOut(BaseModel):
     title: str | None
     url: str | None
     status: Literal["verificada", "N/D"]
+    # Fecha de la evidencia: sin ella una hipótesis de octubre se leía como
+    # lectura de hoy. None = la fuente guardada no trae fecha (se declara).
+    date: datetime | None = None
 
 
 class BottleneckSignalOut(BaseModel):
@@ -96,6 +99,7 @@ def list_bottlenecks(db: Session = Depends(get_db)) -> BottlenecksOut:
                 title=item.title,
                 url=item.url,
                 status="verificada" if item.url else NO_DATA,
+                date=item.date,
             # Fuentes realmente distintas: varios chunks de un mismo filing cuentan una vez.
             ) for item in distinct_sources(
                 resolved[ident] for ident in (row.evidence_ids or []) if ident in resolved
@@ -206,7 +210,7 @@ def list_discoveries(
         evidence = [
             DiscoveryEvidenceOut(
                 id=item.id, title=item.title, url=item.url,
-                status="verificada" if item.url else NO_DATA)
+                status="verificada" if item.url else NO_DATA, date=item.date)
             for item in distinct_sources(
                 resolved[ident] for ident in (row.evidence_ids or []) if ident in resolved
             )
