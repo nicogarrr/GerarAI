@@ -165,8 +165,10 @@ describe('valor justo no publicable (coherencia 15-dic-2026)', () => {
     expect(text).not.toContain('35/35');
     expect(text).not.toContain('+90');
     expect(text).toContain('Valoración sin publicar');
-    // Puntuación decisoria: 95 - 35 de valoración no publicable.
-    expect(text).toContain('Puntuación 60/100');
+    // Puntuación decisoria: lo que ganan los bloques sin valoración
+    // no publicable (88 de desglose - 35), no 95 - 35 de una cifra
+    // que los bloques nunca ganaron.
+    expect(text).toContain('Puntuación 53/100');
   });
   it('sin valor justo tampoco hay 35/35 ni potencial (fail-closed)', () => {
     const noFair = rankingItem({ ...fixture, ticker: 'NOFV', score: 88, fair_value: null, confidence_cap_reason: null });
@@ -216,8 +218,8 @@ describe('cordura: potencial extremo y plausibilidad explícita', () => {
     expect(text).toContain('+166,0 %');
     expect(text).toContain('Valoración 32/35');
     expect(text).not.toContain('35/35');
-    // Puntuación decisoria: 95 - (35 - 32) de exceso sobre la curva.
-    expect(text).toContain('Puntuación 92/100');
+    // Puntuación decisoria: desglose 88 con valoración acotada a 32.
+    expect(text).toContain('Puntuación 85/100');
     expect(text).toContain('Valor justo a 2026-12-10');
     expect(text).toContain('precio sin fecha de sesión declarada');
   });
@@ -232,7 +234,7 @@ describe('cordura: potencial extremo y plausibilidad explícita', () => {
     expect(text).not.toContain('+187');
     expect(text).not.toContain('35/35');
     expect(text).toContain('Valoración fuera de banda');
-    expect(text).toContain('Puntuación 60/100');
+    expect(text).toContain('Puntuación 53/100');
   });
 });
 
