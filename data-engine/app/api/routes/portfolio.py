@@ -2822,6 +2822,22 @@ def _scenario_returns(intrinsic: float | None, price: float, horizon: int) -> tu
     return cagr, total_return
 
 
+def _positive_intrinsic(raw: object) -> float | None:
+    """Valor intrínseco persistido -> float positivo finito o None.
+
+    Un ``listed_share_values`` con texto/bool/NaN hacía ``float(...)`` y la
+    ruta entera caía con 500; un negativo se colaba hasta el CAGR. Lo no
+    computable es None (escenario ausente), nunca una excepción ni un cero.
+    """
+    if isinstance(raw, bool) or raw is None:
+        return None
+    try:
+        value = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
 def _intrinsic_for_comparison(
     thesis: ThesisVersion, position: Position, company: Company
 ) -> tuple[dict[str, float | None] | None, str]:
@@ -2842,7 +2858,7 @@ def _intrinsic_for_comparison(
     listed = basis.get("listed_share_values") if isinstance(basis, dict) else None
     if isinstance(listed, dict) and any(listed.get(key) is not None for key in _SCENARIO_KEYS):
         return (
-            {key: (float(listed[key]) if listed.get(key) is not None else None) for key in _SCENARIO_KEYS},
+            {key: _positive_intrinsic(listed.get(key)) for key in _SCENARIO_KEYS},
             "listed_share",
         )
     if basis.get("adr_ratio"):
@@ -2850,9 +2866,9 @@ def _intrinsic_for_comparison(
     if basis.get("value_per_share_basis") == "ordinary_share":
         return (
             {
-                "bear": float(thesis.bear_value) if thesis.bear_value is not None else None,
-                "base": float(thesis.base_value) if thesis.base_value is not None else None,
-                "bull": float(thesis.bull_value) if thesis.bull_value is not None else None,
+                "bear": _positive_intrinsic(thesis.bear_value),
+                "base": _positive_intrinsic(thesis.base_value),
+                "bull": _positive_intrinsic(thesis.bull_value),
             },
             "ordinary_share",
         )
@@ -2994,11 +3010,39 @@ def portfolio_forecast(db: Session = Depends(get_db)) -> dict:
                 # probabilidades podrian ser de otra epoca de inputs. N/D.
                 model = None
         price = float(position.market_price)
+        # Banda de plausibilidad 0,2x-5x (la misma que retiene el potencial
+        # en Cartera/Inicio y el margen del historial): si el valor BASE de
+        # la tesis cae fuera (p. ej. 27x el precio), la posición no entra en
+        # la previsión — su CAGR extremo dominaba el agregado ponderado
+        # aunque la ficha ya lo marcaba fuera de banda. Un escenario lateral
+        # (bear/bull) fuera de banda se descarta solo él: su masa de
+        # probabilidad queda visible como parcial, nunca renormalizada.
+        base_intrinsic = intrinsic.get("base")
+        if (
+            base_intrinsic is not None
+            and price > 0
+            and not 0.2 * (1 - 1e-9) <= base_intrinsic / price <= 5 * (1 + 1e-9)
+        ):
+            excluded_out.append(
+                {
+                    **base_info,
+                    "reason_code": "outside_plausibility_band",
+                    "reason": "Valor base de la tesis fuera de la banda de plausibilidad (0,2x-5x el precio): excluida de la previsión.",
+                }
+            )
+            continue
         horizon = model.horizon_years if model is not None else _DEFAULT_HORIZON_YEARS
         cagrs: dict[str, float] = {}
         total_returns: dict[str, float] = {}
         for key in _SCENARIO_KEYS:
-            result = _scenario_returns(intrinsic[key], price, horizon)
+            value = intrinsic[key]
+            if (
+                value is not None
+                and price > 0
+                and not 0.2 * (1 - 1e-9) <= value / price <= 5 * (1 + 1e-9)
+            ):
+                continue
+            result = _scenario_returns(value, price, horizon)
             if result is not None:
                 cagrs[key], total_returns[key] = result
         if not cagrs:
@@ -3130,7 +3174,7 @@ def portfolio_forecast(db: Session = Depends(get_db)) -> dict:
         "Precios: última sincronización de cada posición, con su fuente y fecha en cada fila. OFICIAL solo con procedencia conocida (IBKR Flex o refresco de mercado)."
         + (f" MANUAL/NO OFICIAL en: {', '.join(manual)}." if manual else "")
         + (f" NO VERIFICADA en: {', '.join(unverified)}." if unverified else ""),
-        "Valores intrínsecos y probabilidades: solo tesis publicadas y modelos publicables; los borradores nunca cuentan.",
+        "Valores intrínsecos y probabilidades: solo tesis publicadas y modelos publicables; los borradores nunca cuentan. Un valor base fuera de la banda de plausibilidad (0,2x-5x el precio) excluye la posición y un escenario lateral fuera de banda se descarta dejando su masa visible.",
         "HIPÓTESIS etiquetada (INFERENCIA, no objetivo del modelo): los intrínsecos son valores presentes descontados; el CAGR supone convergencia del precio al intrínseco en el horizonte del modelo vigente (5 años sin modelo).",
         "Escenarios: son contribuciones ponderadas del subset valorado (peso x CAGR), nunca la rentabilidad total de la cartera. La cobertura es la fracción de cartera usada. Si los horizontes de convergencia se mezclan, es un proxy anual ponderado, no un CAGR de comprar y mantener. Nunca se da un esperado de cartera completa con huecos.",
         "El esperado del CAGR es la media de los CAGR por escenario ponderada por probabilidad (no es el CAGR del valor esperado: no coinciden). Solo se da con probabilidad total del 100 % y sin entradas inválidas descartadas; con menos, solo se muestra el parcial y la probabilidad usada."
