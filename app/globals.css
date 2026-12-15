@@ -58,7 +58,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
  * Conservamos los cinco destinos y el tamaño de fuente sin solapar letras.
  * El mismo token reserva espacio para la barra, el foco y el comparador.
  */
-@media (max-width: 389px) {
+@media (max-width: 479px) {
     html:is([data-text-size='grande'], [data-text-size='muy-grande']):has(nav[data-bottom-nav]) {
         --bottom-nav-h: 5.6rem;
     }
