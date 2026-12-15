@@ -99,6 +99,8 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     const lastCapturedHtml = useRef('');
     const captureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const evaluateRef = useRef<() => void>(() => undefined);
     const screenerWasFiltered = useRef(false);
 
     const readSnapshot = useCallback((): LastGoodSnapshot | null => {
@@ -158,6 +160,21 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         }
     }, [cache, isScreener, readSnapshot, route, routeEvidence, screen, search, userId]);
 
+    const clearLoadDeadline = useCallback(() => {
+        if (loadTimer.current !== null) clearTimeout(loadTimer.current);
+        loadTimer.current = null;
+    }, []);
+
+    const startLoadDeadline = useCallback(() => {
+        if (loadTimer.current !== null || timedOutRef.current) return;
+        loadTimer.current = setTimeout(() => {
+            loadTimer.current = null;
+            timedOutRef.current = true;
+            setLoadTimedOut(true);
+            evaluateRef.current();
+        }, LAST_GOOD_TIMEOUT_MS);
+    }, []);
+
     const evaluate = useCallback(() => {
         const node = liveRef.current;
         if (!node || !screen) return;
@@ -167,6 +184,14 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         }
         const state = readLiveState(node, readLiveText(node));
         stateRef.current = state;
+        if (state === 'loading' || state === 'empty') {
+            // Una recarga espontánea en la misma URL tiene su propio plazo.
+            startLoadDeadline();
+        } else {
+            clearLoadDeadline();
+            timedOutRef.current = false;
+            setLoadTimedOut(false);
+        }
         setScreenState((previous) => (previous === state ? previous : state));
         if (shouldSaveSnapshot(state)) {
             // Espera a que el streaming se asiente: guardar a mitad de
@@ -184,13 +209,10 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         } else if (state === 'good' || state === 'partial') {
             setServing(null);
             setRetryState('idle');
-            timedOutRef.current = false;
-            setLoadTimedOut(false);
             if (retryTimer.current) clearTimeout(retryTimer.current);
         }
-    }, [capture, isScreener, readSnapshot, screen, search]);
+    }, [capture, clearLoadDeadline, isScreener, readSnapshot, screen, search, startLoadDeadline]);
 
-    const evaluateRef = useRef(evaluate);
     useEffect(() => {
         evaluateRef.current = evaluate;
     }, [evaluate]);
@@ -211,16 +233,12 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         if (retryTimer.current) clearTimeout(retryTimer.current);
         if (!screen) return;
         const first = setTimeout(() => evaluateRef.current(), 350);
-        const deadline = setTimeout(() => {
-            timedOutRef.current = true;
-            setLoadTimedOut(true);
-            evaluateRef.current();
-        }, LAST_GOOD_TIMEOUT_MS);
+        startLoadDeadline();
         return () => {
             clearTimeout(first);
-            clearTimeout(deadline);
+            clearLoadDeadline();
         };
-    }, [isScreener, pathname, screen, search]);
+    }, [clearLoadDeadline, isScreener, pathname, screen, search, startLoadDeadline]);
 
     // La pantalla viva manda: cada cambio (streaming, refresh, caída) se
     // reclasifica con un pequeño respiro para no medir DOM a medias.
