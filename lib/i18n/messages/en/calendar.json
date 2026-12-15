@@ -410,6 +410,7 @@
     "auctionsHighYield": "High yield: {rate}",
     "showingPage": "Showing {n} on this page.",
     "groupedDuplicates": "{n} duplicates grouped.",
-    "nextEvent": "Next: {title}, {date}."
+    "nextEvent": "Next: {title}, {date}.",
+    "countsLine": "{shown} events on this page of {total} in total · {ok} of {sources} sources with data"
   }
 }

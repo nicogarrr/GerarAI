@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { Formatters } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
+import { fxConversionExample, summarizeAsOf } from '@/lib/market/mercado-lectura';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -60,8 +61,10 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
     // una vez en la cabecera (formateada es-ES) en vez de repetir la
     // fecha ISO cruda en cada fila; si las fechas difieren, cada fila
     // lleva la suya formateada para no mezclar sesiones en silencio.
-    const dates = [...new Set(free.indicators.map((item) => item.date).filter(Boolean))];
-    const singleAsOf = dates.length === 1 ? dates[0] : null;
+    const asOf = summarizeAsOf(free.indicators.map((item) => item.date));
+    const singleAsOf = asOf.kind === 'single' ? asOf.date : null;
+    const ecbEurUsd = free.indicators.find((item) => item.id === 'ecb-eurusd');
+    const fxExample = ecbEurUsd ? fxConversionExample(ecbEurUsd.value) : null;
     return (
         <section aria-label={t('markets.horizon.freeTitle')} className="mb-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
             <h2 className="text-sm font-semibold text-gray-200">{t('markets.horizon.freeTitle')}</h2>
@@ -69,6 +72,13 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
                 <p className="mt-1 text-sm text-gray-400">
                     {t('markets.horizon.officialMacroObservedDate')}{' '}
                     <time dateTime={singleAsOf}>{fmt.formatUserDate(singleAsOf)}</time>
+                </p>
+            ) : asOf.kind === 'mixed' ? (
+                <p className="mt-1 text-sm text-gray-400">
+                    {t('markets.horizon.mixedAsOf', {
+                        earliest: fmt.formatUserDate(asOf.earliest),
+                        latest: fmt.formatUserDate(asOf.latest),
+                    })}
                 </p>
             ) : null}
             <ul className="mt-2 space-y-1 text-sm text-gray-300">
@@ -91,6 +101,14 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
                     </li>
                 ))}
             </ul>
+            {fxExample ? (
+                <p className="mt-2 text-sm text-gray-400">
+                    {t('markets.horizon.fxConversion', {
+                        eur100: fmt.formatNumber(fxExample.base100InQuote, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                        usd100: fmt.formatNumber(fxExample.quote100InBase, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                    })}
+                </p>
+            ) : null}
             {free.indicators.length === 0 ? (
                 <p className="mt-2 text-sm text-gray-400">{t('markets.horizon.freeNone')}</p>
             ) : null}

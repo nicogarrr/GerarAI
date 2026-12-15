@@ -88,6 +88,15 @@ export default async function HoyPage() {
                                 <dd className="mt-1 text-xl font-semibold tabular-nums text-gray-100">{pulso.planos}</dd>
                             </div>
                         </dl>
+                        {/* Conteos que suman: suben + bajan + sin cambio =
+                            medidos. Sin los planos, 16 + 22 frente a 39
+                            medidos dejaba un índice sin explicar. */}
+                        <p className="mt-3 text-sm tabular-nums text-gray-400">
+                            {t('markets.hoy.planosDetalle', {
+                                suben: pulso.suben, bajan: pulso.bajan,
+                                planos: pulso.planos, medidos: pulso.medidos,
+                            })}
+                        </p>
                         {/* As-of único: sesión y dato más reciente en un solo
                             bloque, no dos párrafos de fecha seguidos. */}
                         {pulso.fechaSesion !== null || pulso.actualizadoEn !== null ? (
@@ -114,6 +123,7 @@ export default async function HoyPage() {
                                     : null}
                             </p>
                         ) : null}
+                        <p className="mt-1 text-sm text-gray-400">{t('markets.hoy.fuente')}</p>
                     </section>
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         {pulso.lideres.length ? (

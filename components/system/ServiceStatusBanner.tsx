@@ -33,17 +33,34 @@ function isLlmOnlyDegraded(data: unknown): boolean {
 
 // Una comprobación incompleta o una sonda ilegible no confirman una caída.
 // Mismo contrato que /estado: HTTP 200 puede ser un servicio degradado.
-async function readStatus(signal: AbortSignal): Promise<Status> {
+type ProbeResult = { status: Status; providersOnly: boolean };
+
+// Solo proveedores (precios/fundamentales) degradados, con la IA como
+// mucho también degradada y el resto ok: el aviso nombra qué se ve
+// afectado en vez del genérico «algún componente…». Sin prueba
+// completa de components no se afirma: manda el mensaje genérico.
+function isProvidersOnlyDegraded(data: unknown): boolean {
+  if (!data || typeof data !== 'object' || !('components' in data)) return false;
+  const components = data.components;
+  if (!components || typeof components !== 'object') return false;
+  const entries = Object.entries(components as Record<string, unknown>);
+  return entries.length > 1
+    && entries.some(([name, value]) => name === 'providers' && value !== 'ok')
+    && entries.every(([name, value]) => name === 'providers' || name === 'llm' || value === 'ok');
+}
+
+async function readStatus(signal: AbortSignal): Promise<ProbeResult> {
   try {
     const res = await fetch('/api/backend-status', { cache: 'no-store', signal });
-    if (res.status >= 500) return 'down';
-    if (!res.ok) return 'unknown';
+    if (res.status >= 500) return { status: 'down', providersOnly: false };
+    if (!res.ok) return { status: 'unknown', providersOnly: false };
     const data: unknown = await res.json();
     const status = data && typeof data === 'object' && 'status' in data ? data.status : null;
-    if (status === 'degraded' && isLlmOnlyDegraded(data)) return 'ok';
-    return status === 'ok' || status === 'degraded' || status === 'down' ? status : 'unknown';
+    if (status === 'degraded' && isLlmOnlyDegraded(data)) return { status: 'ok', providersOnly: false };
+    const resolved: Status = status === 'ok' || status === 'degraded' || status === 'down' ? status : 'unknown';
+    return { status: resolved, providersOnly: resolved === 'degraded' && isProvidersOnlyDegraded(data) };
   } catch {
-    return 'unknown';
+    return { status: 'unknown', providersOnly: false };
   }
 }
 
@@ -59,6 +76,7 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   const locale = useLocale();
   const [status, setStatus] = useState<Status | null>(null);
   const [failedAt, setFailedAt] = useState<number | null>(null);
+  const [providersOnly, setProvidersOnly] = useState(false);
   const [checking, setChecking] = useState(false);
   const pending = useRef<AbortController | null>(null);
 
@@ -73,8 +91,11 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     if (pending.current !== controller) return;
     pending.current = null;
     const now = Date.now();
-    setStatus(next);
-    setFailedAt(previous => next === 'down' ? previous ?? now : null);
+    setStatus(next.status);
+    setProvidersOnly(next.providersOnly);
+    // Hora del aviso en esta visita, también en degradado: sin ella el
+    // banner parecía eterno. No se afirma cuándo empezó en el servidor.
+    setFailedAt(previous => next.status === 'down' || next.status === 'degraded' ? previous ?? now : null);
     setChecking(false);
   }, []);
 
@@ -90,7 +111,8 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     };
   }, [check]);
 
-  const message = status === 'degraded' ? degraded
+  const message = status === 'degraded' && providersOnly ? t('ui.system.providersDegraded')
+    : status === 'degraded' ? degraded
     : status === 'unknown' ? unknown
       : status === 'down' ? t('ui.system.maintenanceBanner') : null;
 
@@ -105,7 +127,7 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     >
       <span role="status" aria-live="polite" aria-atomic="true" className="min-w-0 py-1">
         {message}
-        {failedAt !== null ? ` ${t('ui.system.failedAt', { time: new Date(failedAt).toLocaleTimeString(locale) })}` : null}
+        {failedAt !== null ? ` ${t(status === 'degraded' ? 'ui.system.degradedSince' : 'ui.system.failedAt', { time: new Date(failedAt).toLocaleTimeString(locale) })}` : null}
       </span>
       {message && (
         <>
