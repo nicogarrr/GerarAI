@@ -52,6 +52,6 @@ describe('P10 UX móvil', () => {
         expect(src('components/insider/InsiderOperationsView.tsx')).toContain('<details');
         const comunidad = src('app/(root)/comunidad/page.tsx');
         expect(comunidad.match(/<details/g)?.length).toBeGreaterThanOrEqual(2);
-        expect(comunidad.indexOf('usernameHint')).toBeLessThan(comunidad.indexOf('<CommunityHubJump'));
+        expect(comunidad.indexOf('community-username-inline')).toBeLessThan(comunidad.indexOf('<CommunityHubJump'));
     });
 });
