@@ -1133,6 +1133,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         // mudo y Cartera sí explicaba el motivo en la misma cartera.
         : insight.kind === 'no-cost-basis' && costReview ? t('portfolio.summary.costReviewNotice')
         : insight.kind === 'movement' && insight.partial ? t('home.portfolio.partial')
+        : insight.kind === 'no-cost-basis' && unquotedCount > 0 ? t('home.portfolio.gainExcludedEstimate')
         : null;
     // Desglose y fecha canónicos, los mismos que Cartera (misma cifra,
     // misma explicación): bruto + caja − deuda = neto y una sola
@@ -1250,8 +1251,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                         </InfoTip>
                                     ) : null}
                                 </span>
-                                <span className={`block text-lg font-bold tabular-nums ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
-                                    {insight.kind !== 'movement' ? '—' : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                {/* El % lo deriva insight de las filas (cifra canónica,
+                                    nunca el precalculado del snapshot: un resumen viejo en
+                                    localStorage traía el agregado con la estimación de
+                                    última venta ya sumada, IAW-06). */}
+                                <span className={`block text-lg font-bold tabular-nums ${changeToneClass(insight.kind === 'movement' ? insight.totalPercent : null)}`}>
+                                    {insight.kind !== 'movement' ? '—' : formatPercent(insight.totalPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                 </span>
                             </span>
                         </div>

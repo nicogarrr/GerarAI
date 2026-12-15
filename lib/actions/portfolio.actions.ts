@@ -454,10 +454,11 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
     // ganancia 500 → +25 % en vez de +50 %) y descuadraba Cartera con /inicio.
     const valued = holdings.filter(
         (holding): holding is PortfolioHolding & { cost: number; gain: number } =>
-            // Sin cotización pero con venta ejecutada (last_sell) la G/P
-            // estimada es la de la fila e Inicio: excluirla aquí dejaba el
-            // resumen en N/D (totalGain null) con la fila pintando su G/P.
-            !holding.fxMissing && (!holding.quoteMissing || holding.pnlBasis === 'last_sell') && holding.cost !== null && holding.cost > 0
+            // Sin cotización no entra en NINGÚN agregado: la G/P estimada
+            // por última venta (last_sell) vive solo en la fila, con su
+            // etiqueta de estimación. Sumarla aquí la presentaba como
+            // ganancia verificada de la cartera en carteras mixtas (IAW-06).
+            !holding.fxMissing && !holding.quoteMissing && holding.cost !== null && holding.cost > 0
             && holding.gain !== null && !holding.costReviewMessage,
     );
     // Excluidas = posiciones ABIERTAS fuera del cálculo; una fila cerrada

@@ -233,7 +233,8 @@
     "reviewAll": "Review your portfolio",
     "cachedAt": "Saved at {time}",
     "shownScope": "Showing {n} of {total} positions.",
-    "weightScope": "Each position % is over the value of positions, excluding cash."
+    "weightScope": "Each position % is over the value of positions, excluding cash.",
+    "gainExcludedEstimate": "Portfolio P/L only includes positions with a verified quote; the last-sale estimate is only shown per row."
   },
   "alerts": {
     "title": "Alerts",

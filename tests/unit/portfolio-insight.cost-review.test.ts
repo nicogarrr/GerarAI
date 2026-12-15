@@ -32,9 +32,19 @@ describe('portfolioGainDisplay: una sola regla Inicio/Cartera (A21)', () => {
 });
 
 describe('G/P estimada desde venta ejecutada (last_sell)', () => {
-    it('sin cotización pero con venta, entra como en la fila e Inicio; sin venta, no', () => {
+    it('queda fuera del agregado aunque la fila la muestre etiquetada (IAW-06)', () => {
         const estimada = { symbol: 'VENDIDA', cost: 1000, gain: 200, gainPercent: 20, quoteMissing: true, pnlBasis: 'last_sell' as const };
-        expect(portfolioGainDisplay({ holdings: [estimada] })).toEqual({ displayable: true, partial: false });
+        // La estimación por última venta se muestra SOLO en la fila (con su
+        // marca); ningún agregado la incluye: no es un precio verificable.
+        expect(portfolioGainDisplay({ holdings: [estimada] })).toEqual({ displayable: false, partial: false });
         expect(portfolioGainDisplay({ holdings: [{ ...estimada, pnlBasis: null }] })).toEqual({ displayable: false, partial: false });
+    });
+
+    it('cartera mixta: la estimada queda fuera y la verificada manda (parcial)', () => {
+        const verificada = { symbol: 'REAL', cost: 1000, gain: 100, gainPercent: 10 };
+        const estimada = { symbol: 'EST', cost: 1000, gain: 900, gainPercent: 90, quoteMissing: true, pnlBasis: 'last_sell' as const };
+        expect(portfolioGainDisplay({ holdings: [verificada, estimada] })).toEqual({ displayable: true, partial: true });
+        const insight = buildPortfolioInsight({ holdings: [verificada, estimada] });
+        expect(insight.kind === 'movement' && insight.totalPercent).toBeCloseTo(10, 6);
     });
 });

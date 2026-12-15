@@ -366,7 +366,7 @@ async function renderHome(name: Name, locale: 'es' | 'en', overrides?: {
 }
 
 describe('inicio en estados límite (datos reales del backend)', () => {
-    beforeEach(() => vi.clearAllMocks());
+    beforeEach(() => { vi.clearAllMocks(); window.localStorage.clear(); });
 
     it.each(['empty', 'unquoted', 'sold', 'dividend_only', 'partial_sold'] as const)('%s: sin valores rotos en castellano ni en inglés', async (name) => {
         for (const locale of ['es', 'en'] as const) {
@@ -407,6 +407,44 @@ describe('inicio en estados límite (datos reales del backend)', () => {
         expect(card.querySelector('a[href="/portfolio"]')).toHaveTextContent('Revisar tu cartera');
         expect(screen.queryByTestId('home-holding-grid')).not.toBeInTheDocument();
         expect(screen.queryByTestId('home-portfolio-no-quote')).not.toBeInTheDocument();
+    });
+
+    it('IAW-06: un resumen viejo en localStorage con la estimación agregada no se pinta (+50 % viejo → +10 % canónico)', async () => {
+        // Caché escrita por una build anterior: totalGainPercent incluía la
+        // estimación last_sell. Inicio deriva el % de las filas (insight),
+        // nunca del precalculado del snapshot.
+        const real = { ...SCENARIOS.unquoted.positions.items[0], ticker: 'REAL', quote_missing: false,
+            market_price: 11, market_value: 110, market_value_native: 110, market_value_base: 110,
+            average_cost: 10, cost_basis: 100, cost_basis_base: 100, unrealized_pnl: 10,
+            unrealized_pnl_base: 10, unrealized_pnl_native: 10 };
+        const est = { ...SCENARIOS.partial_sold.positions.items[0], ticker: 'EST',
+            pnl_basis: 'last_sell', mark_date: '2026-02-05',
+            cost_basis: 100, cost_basis_base: 100, unrealized_pnl: 90,
+            unrealized_pnl_base: 90, unrealized_pnl_native: 90 };
+        // La caché guarda el CONTRATO del frontend (PortfolioSummary), no el
+        // del backend: la build vieja escribió el agregado ya contaminado.
+        const toHolding = (row: Record<string, unknown>) => ({
+            symbol: row.ticker, quantity: row.quantity, avgPrice: row.average_cost,
+            value: row.market_value_base, cost: row.cost_basis_base, gain: row.unrealized_pnl_base,
+            gainPercent: row.unrealized_pnl_base !== null && row.cost_basis_base
+                ? (row.unrealized_pnl_base as number) / (row.cost_basis_base as number) * 100 : null,
+            currentPrice: row.market_price, nativeCurrency: 'EUR', baseCurrency: 'EUR',
+            fxMissing: false, valueMissing: false, quoteMissing: row.quote_missing === true,
+            pnlBasis: row.pnl_basis ?? null, markDate: row.mark_date ?? null,
+        });
+        const staleSummary = {
+            totalValue: 152, equityValue: 152, cash: 0, baseCurrency: 'EUR',
+            totalCost: 200, totalGain: 100, totalGainPercent: 50,
+            holdings: [toHolding(real), toHolding(est)],
+        };
+        window.localStorage.setItem('gerarai:home-portfolio:u1', JSON.stringify({ summary: staleSummary, fetchedAt: '2026-12-15T20:00:00.000Z' }));
+        h.requireAuthenticatedUser.mockResolvedValue({ id: 'u1' });
+        h.researchRequest.mockImplementation(async () => { throw new Error('backend caído'); });
+        const view = render(<LocaleProvider locale="es"><PersonalizedOverview userId="u1" /></LocaleProvider>);
+        await waitFor(() => expect(view.container.textContent).toContain('REAL'));
+        const text = (view.container.textContent ?? '').replace(/\s+/g, ' ');
+        expect(text).toMatch(/\+10,00\s?%/);
+        expect(text).not.toMatch(/\+50,00\s?%/);
     });
 
     it('distingue la estimación de última venta sin presentarla como una ganancia de la cartera', async () => {
