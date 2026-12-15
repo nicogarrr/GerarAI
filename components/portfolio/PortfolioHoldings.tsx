@@ -35,6 +35,7 @@ import ExportActivitiesButton from '@/components/portfolio/ExportActivitiesButto
 import { cn } from '@/lib/utils';
 import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import { lazyToast as toast } from '@/lib/lazy-toast';
+import { PlainSummary, useExperienceMode } from '@/components/ui/experience-mode';
 import { showErrorToast } from '@/lib/toast';
 
 /** Cartera sin posiciones: estado tranquilo, no un fallo del motor. */
@@ -272,6 +273,9 @@ type HoldingItemProps = {
   /** Columnas mayoritariamente vacías: se ocultan enteras (ver padre). */
   hideAverage?: boolean;
   hideGain?: boolean;
+  /** Nivel Simple: sin columnas de analistas ni DCA/valor justo (el
+      detalle sigue en la ficha y en Intermedio/Experto). */
+  showSignals?: boolean;
   /** Peso ya formateado: un string estable deja a memo saltarse la fila. */
   weightLabel: string;
   signals: ReturnType<typeof useHoldingSignalsState>;
@@ -285,7 +289,7 @@ type HoldingItemProps = {
 // posiciones ×2 (tarjeta móvil + fila de escritorio) — solo cambia la fila
 // afectada, o el orden de las ya pintadas.
 /** Tarjeta de una posición (móvil). */
-const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates, hideAverage, hideGain }: HoldingItemProps) {
+const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates, hideAverage, hideGain, showSignals = true }: HoldingItemProps) {
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
@@ -372,6 +376,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           el resumen de la posición; en una cartera de 20 posiciones la
           tarjeta pasaba de 13 datos a 8 visibles, y el resto sigue a un
           toque, como el menú «Detalle» de la fila de escritorio. */}
+      {showSignals ? (
       <details className="mt-3 rounded-lg border border-gray-800 px-3 py-1">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm text-gray-300 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
         <dl className="space-y-1.5 pb-2 text-sm">
@@ -381,13 +386,14 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         </dl>
       </details>
+      ) : null}
     </div>
 
   );
 });
 
 /** Fila de una posición (tabla de escritorio). */
-const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates, hideAverage, hideGain }: HoldingItemProps) {
+const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, deleting, setConfirmSymbol, fxRates, hideAverage, hideGain, showSignals = true }: HoldingItemProps) {
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
@@ -458,6 +464,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         </div>
       </TableCell>}
+      {showSignals ? (<>
       <TableCell className="text-right text-sm">
         <AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} />
       </TableCell>
@@ -484,6 +491,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
           )}
         </div>
       </TableCell>
+      </>) : null}
     </TableRow>
 
   );
@@ -513,6 +521,12 @@ export function sortHoldings(holdings: PortfolioHolding[], sort: HoldingSort, lo
 
 export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency, fxRates, cashAsOf, positionsAsOf }: Props) {
   const ti = useT();
+  // Densidad por nivel (mismo dato, distinta presentación): Simple ve
+  // valor, peso y G/P sin columnas de analistas/DCA/valor justo ni la
+  // línea de cobertura; Intermedio suma esas columnas; Experto suma
+  // además la cobertura de valor justo, como en Inicio.
+  const experienceMode = useExperienceMode();
+  const showSignals = experienceMode !== 'principiante';
   const locale = useLocale();
   const f = useFormat();
   const router = useRouter();
@@ -600,7 +614,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // verificada ocultaba la columna entera cuando las 7 posiciones iban
   // en revisión, y con ella la única estimación disponible.
   const hideGain = majorityMissing(openHoldings.map((h) => (holdingGainKnown(h) ? h.gain : h.nativeGainUnverified ?? null)));
-  const columnCount = 9 - (hideAverage ? 1 : 0) - (hideGain ? 1 : 0);
+  const columnCount = 9 - (hideAverage ? 1 : 0) - (hideGain ? 1 : 0) - (showSignals ? 0 : 2);
 
   // Sync props if they change (e.g. from server revalidation): ajuste
   // durante el render (reset al cambiar la prop), no efecto con setState.
@@ -687,7 +701,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
           <p className="text-sm font-normal text-gray-500">
             {ti('portfolio.holdings.pnlNote', { currency: cashCurrency })}
           </p>
-          {coverage && coverage.total > 0 ? (
+          {experienceMode === 'avanzado' && coverage && coverage.total > 0 ? (
             <p className="flex items-center gap-1 text-sm font-normal text-gray-500" data-testid="fair-value-coverage">
               <span>
                 {signals.fairValuesFailed
@@ -729,6 +743,13 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
         )}
       </CardHeader>
       <CardContent>
+        {openHoldings.length > 0 ? (
+        <div className="mb-3">
+          <PlainSummary nextStep={ti('portfolio.holdings.plainNext')}>
+            {ti('portfolio.holdings.plainSummary')}
+          </PlainSummary>
+        </div>
+        ) : null}
         {reviewGroups.length > 0 ? (
           <div role="status" className="mb-3 rounded-lg border border-gray-700/70 bg-gray-800/30 p-3 text-sm text-gray-300">
             {reviewGroups.map(({ message, count }) => (
@@ -776,6 +797,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     fxRates={fxRates}
                     hideAverage={hideAverage}
                     hideGain={hideGain}
+                    showSignals={showSignals}
                   />
                 ))}
               {groupSmall ? (
@@ -799,6 +821,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     fxRates={fxRates}
                     hideAverage={hideAverage}
                     hideGain={hideGain}
+                    showSignals={showSignals}
                   />
                 )) : null}
               {showCash && (
@@ -828,8 +851,10 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colValue')}</TableHead>
                   <TableHead className="text-right text-gray-400"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></TableHead>
                   {hideGain ? null : <TableHead className="text-right text-gray-400"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></TableHead>}
+                  {showSignals ? (<>
                   <TableHead className="text-right text-gray-400" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</TableHead>
                   <TableHead className="text-right text-gray-400" title={ti('portfolio.holdings.dcaFairTitle')}>{ti('portfolio.holdings.colDcaFair')}</TableHead>
+                  </>) : null}
 
                 </TableRow>
               </TableHeader>
@@ -845,6 +870,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                       fxRates={fxRates}
                       hideAverage={hideAverage}
                       hideGain={hideGain}
+                      showSignals={showSignals}
                     />
                   ))}
                 {groupSmall ? (
@@ -872,6 +898,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                       fxRates={fxRates}
                       hideAverage={hideAverage}
                       hideGain={hideGain}
+                      showSignals={showSignals}
                     />
                   )) : null}
                 {showCash && (
@@ -888,8 +915,10 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     </TableCell>
                     <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
                     {hideGain ? null : <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>}
+                    {showSignals ? (<>
                     <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
                     <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
+                    </>) : null}
 
                   </TableRow>
                 )}
